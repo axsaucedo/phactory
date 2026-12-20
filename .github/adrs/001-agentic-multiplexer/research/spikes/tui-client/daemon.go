@@ -161,7 +161,7 @@ func newPane(req Req) (*Pane, error) {
 	}
 	argv := req.Argv
 	if len(argv) == 0 {
-		argv = []string{"/bin/zsh", "-f"}
+		argv = shellArgv
 	}
 	m, s, err := openPty()
 	if err != nil {
@@ -220,6 +220,10 @@ func newPane(req Req) (*Pane, error) {
 		p.exited = true
 		emit(p)
 		p.mu.Unlock()
+		lmu.Lock() // a pane that exits leaves the layout, as in tmux
+		removePane(id)
+		relayout()
+		lmu.Unlock()
 		log.Printf("pane %d exited: %v", id, c.ProcessState)
 	}()
 	log.Printf("pane %d started pid %d %v", id, c.Process.Pid, argv)
@@ -324,22 +328,76 @@ func serve(c net.Conn) {
 			q.mu.Unlock()
 		}
 		reply(Reply{OK: true, Panes: out})
-	case "new":
+	case "new", "newtab", "split":
+		// new: argv in a new tab. newtab/split: next to pane ID, in its folder.
+		lmu.Lock()
+		if req.ID != 0 && req.Cwd == "" {
+			req.Cwd = paneCwd(p)
+		}
+		if ti := tabIndex(req.ID); req.ID != 0 && ti >= 0 {
+			if r, ok := tabRects(tabs[ti])[req.ID]; ok && req.Op == "split" {
+				req.Cols, req.Rows = r.W/2, r.H // close to the final size, so the program starts right
+			}
+		}
 		np, err := newPane(req)
 		if err != nil {
+			lmu.Unlock()
 			fail(err.Error())
 			return
 		}
+		if req.Op == "split" {
+			dir := byte('h')
+			if string(req.Data) == "v" {
+				dir = 'v'
+			}
+			splitPane(req.ID, np.id, dir)
+		} else {
+			addTab(np.id)
+		}
+		relayout()
+		lmu.Unlock()
 		reply(Reply{OK: true, ID: np.id})
+	case "layout", "ui-size", "focus", "tab", "resize-pane":
+		lmu.Lock()
+		switch req.Op {
+		case "ui-size":
+			if req.Cols > 0 && req.Rows > 2 {
+				uiCols, uiRows = req.Cols, req.Rows
+			}
+		case "focus":
+			if ti := tabIndex(req.ID); ti >= 0 {
+				curTab, tabs[ti].Active = ti, req.ID
+			}
+		case "tab": // A: 1-based index, or B: +1/-1
+			if n := len(tabs); n > 0 {
+				if req.A > 0 && req.A <= n {
+					curTab = req.A - 1
+				} else if req.B != 0 {
+					curTab = ((curTab+req.B)%n + n) % n
+				}
+			}
+		case "resize-pane":
+			resizePane(req.ID, req.Data[0], req.A)
+		}
+		if req.Op != "layout" {
+			relayout()
+		}
+		b, _ := json.Marshal(layoutLocked())
+		lmu.Unlock()
+		reply(Reply{OK: true, Text: string(b)})
 	case "kill":
 		p.mu.Lock()
 		p.killed = true
 		p.mu.Unlock()
 		syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP)
 		p.master.Close()
+		lmu.Lock()
+		removePane(p.id)
 		pmu.Lock()
 		delete(panes, p.id)
 		pmu.Unlock()
+		relayout()
+		lmu.Unlock()
 		reply(Reply{OK: true})
 	case "input":
 		p.master.Write(req.Data)
@@ -564,6 +622,9 @@ func runDaemon(logPath string) {
 			log.Printf("heartbeat uptime=%ds panes=%v goroutines=%d heap_mb=%d", int(time.Since(start).Seconds()), st, runtime.NumGoroutine(), ms.HeapAlloc>>20)
 		}
 	}()
+	if sh := os.Getenv("AMUX_SHELL"); sh != "" {
+		shellArgv = strings.Fields(sh)
+	}
 	log.Printf("daemon pid %d listening on %s", os.Getpid(), sp)
 	for {
 		c, err := ln.Accept()
@@ -578,3 +639,7 @@ func sb(t *ghostty.Terminal) int {
 	n, _ := t.ScrollbackRows()
 	return int(n)
 }
+
+func tabIndex(id int) int { i, _ := tabOf(id); return i }
+
+func homeDir() string { h, _ := os.UserHomeDir(); return h }

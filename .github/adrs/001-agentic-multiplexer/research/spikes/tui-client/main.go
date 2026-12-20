@@ -7,7 +7,9 @@
 //	amux redraw ID | cells ID | compare ID1 ID2 | modes ID
 //	amux key ID C-c|S-Enter|Up|... | paste ID 'text'
 //	amux attach ID               pass-through client, detach with Ctrl-\
-//	amux compose ID1 ID2         composing client: tab bar + two panes
+//	amux ui                      the client: tabs and splits drawn by us (ui.go)
+//	amux split ID h|v | newtab ID | focus ID | tab N   layout actions (layout lives in the daemon)
+//	amux list -json              layout as JSON: tabs, pane rectangles, folder, active, state
 package main
 
 import (
@@ -60,7 +62,9 @@ func main() {
 		fmt.Print(must(Req{Op: "text", ID: atoi(a[0])}).Text)
 	case "list":
 		if len(a) > 0 && a[0] == "-json" {
-			b, _ := json.MarshalIndent(must(Req{Op: "list"}).Panes, "", " ")
+			var L Layout
+			json.Unmarshal([]byte(must(Req{Op: "layout"}).Text), &L)
+			b, _ := json.MarshalIndent(L, "", " ")
 			fmt.Println(string(b))
 			return
 		}
@@ -158,8 +162,16 @@ func main() {
 		attach(atoi(a[0]))
 	case "bench-echo":
 		benchEcho(atoi(a[0]), atoi(a[1]))
-	case "compose":
-		compose(atoi(a[0]), atoi(a[1]))
+	case "ui":
+		runUI()
+	case "split":
+		fmt.Println(must(Req{Op: "split", ID: atoi(a[0]), Data: []byte(a[1]), Argv: dashes(a[2:])}).ID)
+	case "newtab":
+		fmt.Println(must(Req{Op: "newtab", ID: atoi(a[0]), Argv: dashes(a[1:])}).ID)
+	case "focus":
+		must(Req{Op: "focus", ID: atoi(a[0])})
+	case "tab":
+		must(Req{Op: "tab", A: atoi(a[0])})
 	default:
 		die("unknown command %s", os.Args[1])
 	}
@@ -170,4 +182,11 @@ func get(s []string, i int) string {
 		return s[i]
 	}
 	return "<none>"
+}
+
+func dashes(a []string) []string {
+	if len(a) > 0 && a[0] == "--" {
+		return a[1:]
+	}
+	return a
 }
