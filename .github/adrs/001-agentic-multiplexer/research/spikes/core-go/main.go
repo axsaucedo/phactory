@@ -66,7 +66,7 @@ func main() {
 				st += " (exited)"
 			}
 			msg, _ := json.Marshal(p.Status.Msg)
-			fmt.Printf("%d\tpid=%d\t%dx%d\t%s\tmsg=%s\t%s\t%q\n", p.ID, p.Pid, p.Cols, p.Rows, st, msg, strings.Join(p.Argv, " "), p.Title)
+			fmt.Printf("%d\tpid=%d\t%dx%d\t%s\tmsg=%s\t%s\t%q\tsb=%d\n", p.ID, p.Pid, p.Cols, p.Rows, st, msg, strings.Join(p.Argv, " "), p.Title, p.Scrollback)
 		}
 	case "new":
 		req := Req{Op: "new"}
@@ -149,6 +149,8 @@ func main() {
 		}
 	case "attach":
 		attach(atoi(a[0]))
+	case "bench-echo":
+		benchEcho(atoi(a[0]), atoi(a[1]))
 	case "compose":
 		compose(atoi(a[0]), atoi(a[1]))
 	default:

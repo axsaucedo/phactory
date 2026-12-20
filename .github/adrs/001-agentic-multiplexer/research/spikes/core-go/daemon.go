@@ -54,7 +54,9 @@ var (
 	smu    sync.Mutex
 	subs   = map[*sub]bool{}
 	start  = time.Now()
-	linger = time.Millisecond // batch pty reads: wait this long after each read
+	// Pause after each pty read so reads batch up. Off by default: on macOS a
+	// pty read returns about 1 KB, so even 1 ms capped throughput at 0.9 MB/s.
+	linger time.Duration
 )
 
 var stateNames = map[ghostty.ProgramStatusState]string{
@@ -173,6 +175,7 @@ func newPane(req Req) (*Pane, error) {
 	p.term, err = ghostty.NewTerminal(
 		ghostty.WithSize(uint16(cols), uint16(rows)),
 		ghostty.WithMaxScrollbackLines(50000),
+		ghostty.WithMaxScrollbackBytes(1<<40), // lines are the limit, not bytes
 		// Replies to the program's queries (DA, DECRQM, OSC 7501 ; ? ...).
 		// While a pass-through client is attached its own terminal answers
 		// the standard queries, so we only send what it cannot: OSC 7501.
@@ -252,7 +255,7 @@ func getPane(id int) *Pane {
 
 func (p *Pane) info() PaneInfo { // caller holds p.mu
 	return PaneInfo{ID: p.id, Pid: p.cmd.Process.Pid, Argv: p.argv, Cwd: p.cwd, Cols: p.cols, Rows: p.rows,
-		Bytes: p.bytes, Exited: p.exited, Status: p.status, Title: p.title}
+		Bytes: p.bytes, Exited: p.exited, Status: p.status, Title: p.title, Scrollback: sb(p.term)}
 }
 
 // redraw returns the VT bytes that recreate the pane: screen, scrollback,
@@ -505,6 +508,11 @@ func runDaemon(logPath string) {
 		return
 	}
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	if v := os.Getenv("AMUX_LINGER_US"); v != "" {
+		var us int
+		fmt.Sscanf(v, "%d", &us)
+		linger = time.Duration(us) * time.Microsecond
+	}
 	signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE)
 	sp := sockPath()
 	os.Remove(sp)
@@ -541,4 +549,9 @@ func runDaemon(logPath string) {
 		}
 		go serve(c)
 	}
+}
+
+func sb(t *ghostty.Terminal) int {
+	n, _ := t.ScrollbackRows()
+	return int(n)
 }

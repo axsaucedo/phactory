@@ -40,16 +40,17 @@ type Status struct {
 }
 
 type PaneInfo struct {
-	ID     int      `json:"id"`
-	Pid    int      `json:"pid"`
-	Argv   []string `json:"argv"`
-	Cwd    string   `json:"cwd"`
-	Cols   int      `json:"cols"`
-	Rows   int      `json:"rows"`
-	Bytes  int64    `json:"bytes"`
-	Exited bool     `json:"exited"`
-	Status Status   `json:"status"`
-	Title  string   `json:"title,omitempty"`
+	ID         int      `json:"id"`
+	Pid        int      `json:"pid"`
+	Argv       []string `json:"argv"`
+	Cwd        string   `json:"cwd"`
+	Cols       int      `json:"cols"`
+	Rows       int      `json:"rows"`
+	Bytes      int64    `json:"bytes"`
+	Exited     bool     `json:"exited"`
+	Status     Status   `json:"status"`
+	Title      string   `json:"title,omitempty"`
+	Scrollback int      `json:"scrollback"`
 }
 
 type Reply struct {
