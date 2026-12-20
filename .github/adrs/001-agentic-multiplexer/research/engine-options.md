@@ -236,6 +236,79 @@ For a multiplexer server, not for a terminal app, these are the questions that m
 **What it buys.** Full control and no Zig. Neither matters to the product the owner described. The strong conformance sinks (esctest, vttest) would make it verifiable, which is why the software-factory research liked it as a factory project, but that is a different goal from replacing tmux soon.
 
 
+### 2.6 alacritty_terminal (Rust)
+
+**What it is.** The state and grid library extracted from the Alacritty terminal, with the `vte` parser underneath. Apache-2.0. Version 0.26.0 of 2026-04-06; 106 reverse dependencies on crates.io and 3.9 million downloads (**reported**, sub-worker via the crates.io API). Zed's terminal uses a pinned fork of it and Lapce a git dependency (**reported**, their Cargo.toml). Zellij uses it only as a dev-dependency, as a **test oracle** for its new native client (**reported**, `zellij-terminal/Cargo.toml`), which is a useful precedent for differential testing.
+
+**Gives.** Grid with scrollback, reflow on resize, damage tracking, selection, vi mode, regex search; it tracks the kitty keyboard mode flags. About 10k lines and 138 tests plus 50 reference-test files (**reported**).
+
+**Leaves to you.** Key encoding: it lives in the Alacritty app, and the maintainer closed a request to move it into the crate on 2026-12-15, saying "I do not want Alacritty to ever support the full extent of [kitty] protocol" (**reported**, alacritty#9130). No images at all (graphics issue open since 2021). No ANSI redraw for reattach; a serde feature can dump the grid as data, and a bug opened today shows deserialising crafted data is unsafe (#9142) (**reported**). No notification or clipboard surfacing beyond events you wire up.
+
+**Maturity and cost.** 0.x with roughly one breaking change per release, a release every 3 to 8 months; 4 commits to the crate in 90 days; one main maintainer (**reported**). Stable and slow, which is good for a library, but slow because it is deliberately minimal.
+
+**Verdict.** The best pure-Rust option if Zig must be avoided, but you would write the reattach formatter, the key encoder and image support yourself, which is a large share of what a multiplexer server needs.
+
+### 2.7 wezterm-term and termwiz (Rust)
+
+**What it is.** The emulator core of WezTerm, which has its own built-in multiplexer. `wezterm-term` is **not published on crates.io**; you take it as a git dependency from the monorepo. `termwiz` (the surrounding toolkit) is, at 0.23.3 from March 2025 (**reported**). MIT.
+
+**Gives.** The most complete Rust feature set: sixel, iTerm2 and kitty images, kitty keyboard flags and a kitty key encoder, reflow, and a surface type with change-based diffing (**reported**, file listing and grep).
+
+**Maintenance.** The last tagged WezTerm release is from 2024-02-03; nightlies continue. 69 commits in 90 days, most by a second committer; the original author's last commit was 2026-10-10. A "next release" checklist issue has been open since October 2024 (**reported**). The prior research measured the same slowdown.
+
+**Verdict.** Richest Rust engine, worst maintenance outlook, and not packaged for embedding. Not a candidate except as a source to read.
+
+### 2.8 vt100 and vte (Rust)
+
+**vte** is only the parser state machine (Paul Williams' diagram) with no meaning attached: 113 million downloads, 223 dependents, stable (**reported**). Everything else in the Rust list uses it, so it is the right base only if we write our own.
+
+**vt100** (0.18.1, 2026-10-19, MIT) is small (depends on vte, unicode-width, itoa) and has exactly the reattach primitive: `contents_formatted`, `contents_diff(prev)`, `state_formatted`, `input_mode_formatted` (**reported**, sub-worker grep of `screen.rs`). That is why shpool uses a fork of it for its reattach redraw, and why herdr started on it. But it has **no reflow**, no images, no key encoding and no kitty keyboard tracking; maintenance came back in October 2026 after a 15-month gap (**reported**). herdr left it after nine days (2.1) and Turborepo replaced its vendored vt100 with libghostty-vt in June 2026 because "Ghostty's VT library is actively maintained, supports modern terminal features" (**reported**, vercel/turborepo#13135).
+
+**avt** (asciinema's virtual terminal, Apache-2.0, 0.21.0) is another small Rust option with dirty-row observers and OSC 133, moving fast; not evaluated further (**reported**).
+
+**Verdict.** Fine for a quick prototype or a test harness; two serious users already outgrew it.
+
+### 2.9 Zellij's own grid
+
+Zellij's emulator is `zellij-server/src/panes/grid.rs`, 7,743 lines, in a panes directory of 25,946 lines, on the `vte` parser, with sixel support and about 455 grid tests (**reported**, `wc -l` and grep by a sub-worker). It is tied to Zellij's internals and not usable on its own. Zellij renders changed chunks of each pane into ANSI on the server and sends them to a thin client. Its new native client has a separate emulation module with kitty and sixel. MIT.
+
+**Verdict.** Not embeddable. Worth reading as the most-tested composing design (about 6,500 Rust tests across the project, **reported**).
+
+### 2.10 Go options
+
+- **charm.land/cvt** (Charm's emulator, previously `charmbracelet/x/vt`, now deprecated in its favour): v1.0.0 on 2026-12-04, v1.0.1 on 12-16, Apache-2.0, about 20.7k lines and 209 test and fuzz functions, with reflow, kitty keyboard and graphics, sixel, damage, selection, search, OSC 133 and a `Render()` that returns the screen as ANSI, a reattach primitive (**reported**, sub-worker listing of the repo and pkg.go.dev). It is three weeks old as a v1, and 67 of its 71 commits are by one community contributor. Used inside Charm's own tools (Bubble Tea, VHS, Crush).
+- **hinshun/vt10x**: last commit in 2022, no reflow, no modern protocols. Dead (**reported**).
+- **go-libghostty**: cgo bindings to libghostty-vt by Mitchell Hashimoto (2.1). Another route runs libghostty-vt as WebAssembly inside Go (hauntty), which avoids cgo at some speed cost (**reported**, not evaluated).
+- **creack/pty** is the standard Go pty package: 1,263 importers, quiet but stable (**reported**).
+
+**Verdict.** In Go, use go-libghostty. cvt is the pure-Go fallback to watch, and a good second engine for the emulators spike.
+
+### 2.11 Others looked at and set aside
+
+- **rio-vt** (Rust, MIT, from the Rio terminal): an embeddable core with images and a C ABI sibling; its maintainer's own benchmark claims parsing several times faster than alacritty_terminal, but a PR to put it in Zed was closed on process grounds, and one person writes 86 of 94 recent commits (**reported**, zed#62149). Too young and too dependent on one person.
+- **libtsm** (C): a small VT state machine, little activity, no modern features found (**reported**).
+- **Microsoft Terminal's** core is not a published library (**reported**).
+- **SwiftTerm** (Swift): a pure-Swift emulator, active; relevant only if the server were Swift, which it should not be (**reported**).
+
+### 2.12 Side by side
+
+| | libghostty-vt | alacritty_terminal | wezterm-term | vt100 | charm cvt | libvterm | xterm.js headless | tmux -CC | Our own |
+|---|---|---|---|---|---|---|---|---|---|
+| Language, embedding | Zig core, C ABI; Zig, Rust, Go, Swift bindings | Rust crate | Rust, git dep only | Rust crate | Go module | C | TypeScript, Node sidecar | tmux process | any |
+| Reattach redraw as VT | Yes, formatter with 12 state extras | No | Partly (surface diffs) | Yes, formatted and diff | Yes, `Render()` | No | Yes, serialize addon, known gaps | via capture-pane | write it |
+| Full-state save and restore | Yes, snapshot (format not yet stable) | serde of grid | No | No | Scrollback sink | No | Yes (text) | tmux-resurrect | write it |
+| Reflow | Yes | Yes | Yes | No | Yes | Weak | Yes | Yes | write it |
+| Damage tracking | Dirty rows with stable ids | Yes | Yes | Diffs | Yes | Callbacks | Yes | n/a | write it |
+| Key and mouse encoding | Yes, kitty included | No | Yes, kitty included | No | Yes | Partial | Yes | tmux's | write it |
+| Images | Kitty | None | Sixel, iTerm2, kitty | None | Kitty, sixel | None | Addon | Sixel build option | write it |
+| Notification and clipboard callbacks | Yes (OSC 9, 777, 52, progress) | Events | Yes | No | Partial | Callbacks | Events | swallowed | write it |
+| Tests and fuzzing | 3,683 tests, AFL++ 24/7, esctest in CI | 138 tests, ref tests | about 120 tests | 166 tests, fuzz | 209 tests and fuzz | small | large | 409 regress scripts | ours |
+| Release and ABI | 1.x semver ABI since 2026-11 | 0.x, breaks each release | no releases since 2024 | 0.x | v1 since 2026-12 | last release about 2023 | 6.x | stable | ours |
+| Bus factor | One dominant author, large user base | One maintainer | Slowing | Two | One contributor | One, archived mirror | Microsoft | tmux maintainer | us |
+| Licence | MIT | Apache-2.0 | MIT | MIT | Apache-2.0 | MIT | MIT | ISC | ours |
+| Agent-era users | herdr, Boo, zmx, cmux, Turborepo, Neovim, 40+ agent tools | Zed | WezTerm | shpool, mprocs, tui-term | Charm tools | Vim, Emacs vterm | VS Code, Superset, Wave | iTerm2 | DanTerm |
+
+Grades as in the sections above; cells are a summary, not new claims.
 
 ## Part 3: where it is drawn
 
