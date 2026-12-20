@@ -391,6 +391,7 @@ fn request(s: &mut State, cid: u64, v: &Value) -> Value {
                 let (c, r) = (p.term.cols().unwrap(), p.term.rows().unwrap());
                 let mut fresh = Terminal::new(c, r).unwrap();
                 let _ = fresh.set_scrollback_max_lines(s.scrollback);
+                let _ = fresh.set_scrollback_max_bytes(Some(usize::MAX));
                 fresh.vt_write(&redraw(&p.term));
                 json!({"ok":true,"diff": screen::diff(&screen::dump(&p.term), &screen::dump(&fresh)),
                        "scrollback":[p.term.scrollback_rows().unwrap_or(0), fresh.scrollback_rows().unwrap_or(0)]})
@@ -406,6 +407,9 @@ fn new_pane(s: &mut State, id: u32, argv: Vec<String>, cwd: String, env: &[(Stri
     let sp = pty::spawn(&argv, &cwd, env, cols, rows)?;
     let mut term = Terminal::new(cols, rows).map_err(|e| std::io::Error::other(format!("{e:?}")))?;
     let _ = term.set_scrollback_max_lines(s.scrollback);
+    // The library's default byte cap is about one page (~400 KB), which silently holds only a few
+    // hundred lines; the line limit is the one we mean, so lift the byte cap.
+    let _ = term.set_scrollback_max_bytes(Some(usize::MAX));
     let st = Rc::new(RefCell::new(Status::default()));
     term.register_effects(Handler { pty: sp.master.try_clone()?, st: st.clone() })
         .and_then(|h| h.with_on_pty_write())
