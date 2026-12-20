@@ -1,7 +1,7 @@
 #!/bin/zsh -f
 # Redraw check: amux ui runs inside a pane of a second daemon (whose libghostty terminal is
 # the outer terminal); each composed pane region is compared cell by cell with the pane.
-set -e
+set -e; setopt no_err_exit 2>/dev/null || true
 W=${0:A:h}/../../../../../..; B=$W/.github/adrs/001-agentic-multiplexer/research/spikes/tui-client/bin/amux
 R=$W/.github/adrs/001-agentic-multiplexer/research/spikes/tui-client/region.py
 D=~/.r3-tr.sock; O=~/.r3-tro.sock

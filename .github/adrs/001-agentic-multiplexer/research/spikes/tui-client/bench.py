@@ -93,11 +93,11 @@ def main():
         ids = [l.split("\t")[0] for l in L.splitlines()]
         c0, d0, t0 = cpu(pid), cpu(dpid), time.time()
         for i in ids:
-            a("send", i, "for i in {1..200000}; do echo \\\"line $i of the scroll test with some text\\\"; done; echo DONE-SCROLL\\r")
+            a("send", i, "for i in {1..200000}; do echo \\\"line $i of the scroll test with some text\\\"; done; echo DONE-$((40+2))\\r")
         end = time.time() + 90
         while time.time() < end:
             drain(fd, 0.2)
-            if all("DONE-SCROLL" in a("text", i) for i in ids): break
+            if all("DONE-42" in a("text", i) for i in ids): break
         el = time.time() - t0
         res["scroll 2x200k lines: wall s"] = round(el, 1)
         res["scroll: client CPU s"] = round(cpu(pid) - c0, 2)
@@ -120,11 +120,11 @@ def main():
     panes = subprocess.run(["tmux", "-L", sock, "list-panes", "-F", "#{pane_id}"], env=env, capture_output=True, text=True).stdout.split()
     c0, d0, t0 = cpu(pid), cpu(int(srv)), time.time()
     for p in panes:
-        subprocess.run(["tmux", "-L", sock, "send-keys", "-t", p, 'for i in {1..200000}; do echo "line $i of the scroll test with some text"; done; echo DONE-SCROLL', "Enter"], env=env)
+        subprocess.run(["tmux", "-L", sock, "send-keys", "-t", p, 'for i in {1..200000}; do echo "line $i of the scroll test with some text"; done; echo DONE-$((40+2))', "Enter"], env=env)
     end = time.time() + 120
     while time.time() < end:
         drain(fd, 0.2)
-        if all("DONE-SCROLL" in subprocess.run(["tmux", "-L", sock, "capture-pane", "-p", "-t", p], env=env, capture_output=True, text=True).stdout for p in panes): break
+        if all("DONE-42" in subprocess.run(["tmux", "-L", sock, "capture-pane", "-p", "-t", p], env=env, capture_output=True, text=True).stdout for p in panes): break
     res["tmux scroll 2x200k lines: wall s"] = round(time.time() - t0, 1)
     res["tmux scroll: client CPU s"] = round(cpu(pid) - c0, 2)
     res["tmux scroll: server CPU s"] = round(cpu(int(srv)) - d0, 2)
