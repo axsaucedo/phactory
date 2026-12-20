@@ -88,6 +88,11 @@ struct Script {
         case "reopen": reopen()
         case "input": input()
         case "claude": claude()
+        case "history": // open Cmd-K with past sessions, type a filter, close; no screenshots (titles are private)
+            at(1.5) { post("k", "k", .command) }
+            at(2.5) { type("proj") }
+            at(3.0) { app.log("filtered rows: \(app.switcher?.shown.count ?? -1)"); post("\u{1b}", "\u{1b}", [], 53) }
+            at(3.5) { NSApp.terminate(nil) }
         case "keytest":
             at(2.0) { app.showTab(0); type("echo one\r") }
             at(3.0) {
@@ -138,7 +143,7 @@ struct Script {
         step(0.8) { shot("b2-tab2"); app.mode.selectedSegment = 1; app.refreshSidebar() }
         step(0.5) { shot("b3-needs-me"); app.mode.selectedSegment = 0; app.refreshSidebar() }
         step(0.3) { post("k", "k", .command) }
-        step(0.8) { if let s = app.switcher { shot("b4-switcher", s.panel) }; post("\u{1b}", "\u{1b}", [], 53) }
+        step(0.8) { if let s = app.switcher, env["ROOST_NO_HISTORY"] != nil { shot("b4-switcher", s.panel) }; post("\u{1b}", "\u{1b}", [], 53) }
         step(0.8) { app.log("switcher closed=\(!(app.switcher?.panel.isVisible ?? false))"); memory("5tabs-9panes") }
         step(0.5) { app.layout.save(); NSApp.terminate(nil) }
     }
@@ -157,14 +162,21 @@ struct Script {
     }
 
     // Typing feel, chords, wide characters, scrollback, resize, paste.
+    // Setup commands go in through the daemon (amux send); only the thing
+    // under test is typed as key events, so queued keys cannot race.
     func input() {
-        let v = app.views[app.layout.tabs[0].root.panes[0]]!
+        // The last tab holds a fresh shell made with `amux new` before launch.
+        let last = app.layout.tabs.count - 1
+        app.showTab(last)
+        let v = app.views[app.layout.tabs[last].root.panes[0]]!
+        let id = "\(v.paneId)"
         let clock = Script.clock
         v.setProcessOutputHandler { clock.hit() }
-        at(2.0) { app.showTab(0); app.window.makeFirstResponder(v); type("clear; cat\r") }
-        var t = 3.0
-        for _ in 0..<60 {
-            t += 0.1
+        func run(_ c: String) { amux(["send", id, c + "\\n"]) }
+        at(1.5) { app.window.makeFirstResponder(v); run("clear; stty -icanon -echo; cat; stty sane") }
+        var t = 2.5
+        for _ in 0..<100 {
+            t += 0.08
             at(t) { clock.mark(); post("x", "x") }
         }
         t += 0.5
@@ -172,28 +184,26 @@ struct Script {
             let s = clock.samples.sorted()
             let q = { (f: Double) in s.isEmpty ? -1 : s[min(s.count - 1, Int(Double(s.count) * f))] }
             app.log(String(format: "keystroke-to-echo ms n=%d p50=%.2f p90=%.2f max=%.2f", s.count, q(0.5), q(0.9), s.last ?? -1))
-            post("\u{4}", "d", .control)
+            amux(["key", id, "C-c"])
         }
-        at(t + 0.6) { type("clear; od -c\r") }
+        at(t + 0.5) { run("stty sane; clear; od -c") }
         at(t + 1.2) {
             post("∫", "b", .option)                      // option-b: ESC b with option-as-alt
-            post("\u{1}", "a", [.control], 0)            // ctrl-a goes to the prefix, not the pane
-            post("\u{1}", "a", [.control], 0)            // ...and C-a C-a is next pane, so focus moves
-        }
-        at(t + 1.6) {
-            app.log("after C-a C-a in tab 1 focused=\(String(describing: app.focused))")
-            app.window.makeFirstResponder(v)
             post("\u{5}", "e", .control)                 // ctrl-e
             post("\u{1b}", "\u{1b}", [], 53)             // escape
             post("\r", "\r", .shift, 36)                 // shift-return
-            type("\r")
-            post("\u{4}", "d", .control)
+            post("\u{4}", "d", .control)                 // ends od
+        }
+        at(t + 2.2) {
+            write("keys-od.txt", amux(["text", id]))
+            post("\u{1}", "a", .control); post("\u{1}", "a", .control) // C-a C-a: next pane
         }
         at(t + 2.6) {
-            write("keys-od.txt", amux(["text", "\(v.paneId)"]))
-            type("clear; printf 'wide: 日本語 中文 한국어|\\nemoji: 👍| ❤️| 👨‍👩‍👧| 🇩🇪|\\n'; seq 1 400 | sed 's/^/scroll line /'; printf 'wide: 日本語 中文 한국어|\\nemoji: 👍| ❤️| 🇩🇪|\\n'\r")
+            app.log("after C-a C-a in tab 1 focused=\(String(describing: app.focused)) (was \(id))")
+            app.window.makeFirstResponder(v)
+            run("clear; sh wide.sh")
         }
-        at(t + 3.6) { shot("i1-wide") }
+        at(t + 3.6) { shot("i1-wide"); write("wide.txt", amux(["text", id])) }
         at(t + 3.8) {
             for _ in 0..<10 {
                 if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 30, wheel2: 0, wheel3: 0),
@@ -206,19 +216,19 @@ struct Script {
                 if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -30, wheel2: 0, wheel3: 0),
                    let e = NSEvent(cgEvent: cg) { v.scrollWheel(with: e) }
             }
-            type("clear; cat -v\r")
+            run("clear; printf '\\e[?2004h'; cat -v")
         }
-        at(t + 5.2) { v.pasteText("paste one\npaste two\npaste three") }
-        at(t + 5.8) {
-            post("\u{4}", "d", .control)
-            write("paste-shell.txt", amux(["text", "\(v.paneId)"]))
+        at(t + 5.4) { v.pasteText("paste one\npaste two\npaste three") }
+        at(t + 6.0) {
+            write("paste-shell.txt", amux(["text", id]))
+            amux(["key", id, "C-c"])
             var f = app.window.frame
             f.size = NSSize(width: 1000, height: 560)
             app.window.setFrame(f, display: true)
         }
-        at(t + 7.0) { type("clear; stty size\r") }
+        at(t + 7.0) { run("printf '\\e[?2004l'; clear; stty size") }
         at(t + 7.8) {
-            write("resize.txt", amux(["text", "\(v.paneId)"]) + "\n" + amux(["list"]))
+            write("resize.txt", amux(["text", id]) + "\n" + amux(["list"]))
             shot("i3-resized")
             NSApp.terminate(nil)
         }

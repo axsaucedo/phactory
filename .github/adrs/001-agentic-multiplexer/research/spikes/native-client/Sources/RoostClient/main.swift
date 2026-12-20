@@ -13,6 +13,9 @@ final class PaneView: LocalProcessTerminalView {
     var paneId = 0
 }
 
+/// A stack that lays out from the top inside a scroll view.
+final class TopStack: NSStackView { override var isFlipped: Bool { true } }
+
 final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelegate, UNUserNotificationCenterDelegate {
     var window: NSWindow!
     let theme = Theme.load()
@@ -20,7 +23,7 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
     var info: [Int: PaneInfo] = [:]
     var views: [Int: PaneView] = [:]
     var webs: [ObjectIdentifier: WKWebView] = [:]
-    let sidebar = NSStackView()
+    let sidebar = TopStack()
     let mode = NSSegmentedControl(labels: ["Tabs", "Needs me"], trackingMode: .selectOne, target: nil, action: nil)
     let content = NSView()
     var prefix = false
@@ -397,7 +400,9 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
         var items: [Switcher.Item] = layout.tabs.enumerated().flatMap { (i, t) in
             t.root.panes.map { id in Switcher.Item(text: "\(i + 1)  \(label(id))", detail: statusLine(id), pane: id) }
         }
+        let panes = items.count
         if env["ROOST_NO_HISTORY"] == nil { items += pastSessions() }
+        log("switcher items: \(panes) panes, \(items.count - panes) past sessions")
         switcher = Switcher(items: items, parent: window) { [weak self] it in
             guard let self else { return }
             if let id = it.pane { self.focus(pane: id) }

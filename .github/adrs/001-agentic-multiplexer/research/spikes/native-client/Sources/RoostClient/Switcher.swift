@@ -9,7 +9,7 @@ func pastSessions() -> [Switcher.Item] {
     guard !path.isEmpty, sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return [] }
     defer { sqlite3_close(db) }
     var st: OpaquePointer?
-    let q = "select id, cwd, coalesce(title, first_prompt, ''), \"end\" from s where harness='claude' and parent is null order by \"end\" desc limit 300"
+    let q = "select id, cwd, coalesce(title, first_prompt, ''), \"end\" from s where harness='claude' and coalesce(parent, '') in ('', '0') order by \"end\" desc limit 300"
     guard sqlite3_prepare_v2(db, q, -1, &st, nil) == SQLITE_OK else { return [] }
     defer { sqlite3_finalize(st) }
     var out: [Switcher.Item] = []
