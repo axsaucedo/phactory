@@ -92,6 +92,7 @@ sequenceDiagram
   S->>C: forwarded or re-composed output
 ```
 
+Holding the state is not optional. abduco and dtach hold none and only forward bytes, so a reattached screen stays blank until the program redraws on its own (**reported**, sub-worker summary of their READMEs; see 3.4).
 
 ### 1.5 Client and server
 
