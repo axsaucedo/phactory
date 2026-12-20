@@ -236,3 +236,61 @@ For a multiplexer server, not for a terminal app, these are the questions that m
 **What it buys.** Full control and no Zig. Neither matters to the product the owner described. The strong conformance sinks (esctest, vttest) would make it verifiable, which is why the software-factory research liked it as a factory project, but that is a different goal from replacing tmux soon.
 
 
+
+## Part 3: where it is drawn
+
+### 3.1 Two models before four places
+
+Section 1.3 showed tmux's model: one server, one outer terminal, the server **composes** every pane into it. There is a second model, and it matters more than the choice of toolkit:
+
+```
+COMPOSE (tmux, Zellij, herdr TUI)          PASS THROUGH (Boo, zmx, cmux, native agent apps)
+┌──────────── iTerm ────────────┐         ┌── surface A ──┐ ┌── surface B ──┐
+│ pane A │ pane B │ status bar  │         │ session A     │ │ session B     │
+└───────────────────────────────┘         └───────────────┘ └───────────────┘
+   one emulator in iTerm, which                each session gets its own real
+   only sees what the server drew              emulator; bytes flow to it as-is
+```
+
+In pass-through, while you watch a session its bytes go straight to a real emulator, so kitty keyboard, images, notifications, native scrollback and search work without the server re-implementing them. The server's emulator is used only to redraw on attach and to answer queries while nobody watches. Boo does this byte for byte while attached (**read**, Boo README), and zmx does the same (**reported**). The price: splits and tabs can no longer be faked inside one terminal. They need either several real terminal surfaces (a native window with many terminal views, as cmux does) or a window manager. Boo and zmx simply have no splits.
+
+A composing TUI can still be good, but every feature has to be carried across by hand, forever. herdr's open issues show the tax even on libghostty-vt: kitty images that vanish, OSC colour replies leaking into pane input (**reported**, herdr #6441, #5561, #5995).
+
+### 3.2 The four places
+
+| | TUI inside iTerm | Native Mac window | Web or webview | Hybrid: one daemon, several clients |
+|---|---|---|---|---|
+| Model | Compose (or pass-through for a single pane) | Pass-through, one terminal view per pane | Compose in the page, xterm.js or libghostty WASM per pane | Daemon holds state; each client picks |
+| Real sidebar, badges | Drawn in characters | Yes, AppKit or SwiftUI | Yes, HTML | Per client |
+| OS notifications | Only if iTerm passes OSC 9/777 | Yes, native, clickable | Through the browser or Electron | Daemon can send them itself |
+| Images, fonts, ligatures | Only what the composer re-emits; fonts are iTerm's | Full, our renderer or libghostty's | Good in xterm.js addons | Per client |
+| Works over ssh | Yes | No, needs a remote protocol | Through a web server | The TUI client does |
+| Cost to build | Lowest: one binary | High: renderer, input methods, menus, signing | Medium, plus Electron or Tauri weight | Highest in total, but staged |
+| Who | herdr TUI, Zellij, Boo, Claude Squad, cmux-tui | cmux, Ghostty, Rex, Paneflow (GPUI), Condr (GPUI), Warp, Zed | VS Code, Superset, Wave, Tabby, Hyper (archived), Conductor (Tauri) | Rex, Condr, herdr plus herdr-app, cmux plus cmux-tui, Zellij plus zellij-terminal, WezTerm |
+
+All rows **reported** by a sub-worker from `gh api` metadata, READMEs, package manifests and issue threads on 2026-12-20, except where marked above.
+
+What changed course (**reported** unless marked):
+
+- **herdr** went from a TUI to also shipping a native desktop app; Hacker News commenters said the original TUI "is more stable" and disliked a new set of shortcuts.
+- **cmux** is a Swift app on libghostty; its founder tried Electron and Tauri orchestrators first and left because "the performance bugged me". It later added a Rust TUI multiplexer (`cmux-tui`). Its heaviest bugs are in extras: an embedded browser pane reaching 70 GB of memory (#2962).
+- **Zellij**, the classic TUI, now ships `zellij-terminal`, a native OpenGL client for Zellij sessions (also in the prior research, **read** there).
+- **OpenCode** went Tauri to Electron to a native Rust UI; **Conductor** rebuilt for speed; **Hyper** is archived; **Vibe Kanban** is sunsetting.
+- The pattern among agent tools started in 2026: a server that owns ptys and libghostty-vt state, with a TUI client first and a native client after (herdr, cmux, Condr, Rex, Zellij).
+
+Nobody found regretted the daemon split. The regrets are about Electron's weight and about a native app arriving with different keys and new bugs than the TUI people already used.
+
+
+
+### 3.4 The server protocol
+
+How the existing tools talk between client and server (**reported**, sub-worker reading of each project's source, files named):
+
+- **tmux**: `imsg` messages over a Unix socket (`tmux-protocol.h`). The client identifies itself (TERM, features, cwd, even its tty file descriptors), then sends commands, resizes and raw key bytes. The server sends back **already-rendered escape sequences for that client's terminal**, diffed against what it last drew (`tty.c`, `screen-redraw.c`). The client just copies them to its tty.
+- **Zellij**: length-framed protobuf over a Unix socket (`zellij-utils/src/ipc.rs`). The server sends a rendered ANSI string per frame, plus a newer structured per-pane viewport update for CLI, web and agent subscribers.
+- **WezTerm**: frames of leb128 length, serial and PDU id, payload in varbincode, optionally zstd-compressed, over Unix socket, ssh or TLS (`codec/src/lib.rs`). The client keeps its own model of each remote pane and receives **changed lines as cell data**, hyperlinks and images included.
+- **Boo**: a small framed Unix-socket protocol (`src/protocol.zig`). Raw bytes in both directions while attached, a VT redraw from libghostty on attach.
+- **shpool**: u32 length-prefixed JSON headers, then a stream of typed chunks (data, heartbeat, exit status). Keeps a vt100 emulator only to restore a screenful on attach.
+- **dtach and abduco**: raw bytes only, no state; on attach they can only ask the program to redraw itself (Ctrl-L or SIGWINCH).
+
+A simple protocol for us, sketched (an estimate, not designed): a Unix socket, each message a 4-byte length plus a 1-byte type plus a payload. Control messages are small JSON objects (`list`, `attach {session, cols, rows}`, `resize`, `send-keys`, `subscribe status`), so agents and shell scripts can drive it with any tool. Pane data is raw bytes: on attach, one VT-formatted redraw from the emulator; after that, the pty's output as it comes. This is Boo's design with JSON control, and it serves a TUI client, a native client (which feeds the bytes into its own libghostty surface) and a web client the same way. Structured cell diffs, as WezTerm sends, are only worth it if a client cannot run an emulator of its own, and every client we consider can.
