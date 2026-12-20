@@ -83,6 +83,14 @@ def ready_pos(t, which):
     return hits[0] if which == "left" else hits[-1]
 
 
+def refocus(t, side):
+    if t.name == "amux":
+        t.a("focus", "1" if side == "left" else "2")
+    else:
+        t.tm("select-pane", "-t", "{left}" if side == "left" else "{right}")
+    time.sleep(0.05)
+
+
 def sizes(logs): return {s: os.path.getsize(f) for s, f in logs.items()}
 
 
@@ -100,6 +108,7 @@ def run_keys(tname):
             if move: press(t, *move); time.sleep(0.3)
             other = "right" if side == "left" else "left"
             for label, kind, args in k.KEYS:
+                refocus(t, side)  # a bound key (C-l, C-a ...) may have moved focus; undo it without keys
                 before = sizes(logs)
                 t.send(o.key(*args))
                 g = got(logs, before, side)
