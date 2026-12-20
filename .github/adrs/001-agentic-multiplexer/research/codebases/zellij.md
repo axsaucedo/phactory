@@ -154,6 +154,7 @@ zellij.wait_until("first terminal prompt rendered", |grid| {
 
 The old black-box e2e suite still exists (docker container, ssh in, compare snapshots; CONTRIBUTING.md "Running the end-to-end tests").
 
+Speed: on CI the integration test job took 21 minutes including the build; unit tests 10 minutes on Linux, 19 on macOS (measured, `gh run view 50384639239 --json jobs`, 2026-12-18). A local timing of one integration test file was attempted but stopped before the build finished (see section 15).
 
 Tooling: `cargo xtask` wraps build, test, integration tests (nextest), e2e and release; protobuf regenerated with `cargo x proto`. Built-in diagnostics arrived this month: a DevTools plugin and `zellij action dump-diagnostics` (#6052), after years of "cannot reproduce" threads. No AGENTS.md.
 
@@ -198,6 +199,7 @@ Open questions for our ADRs:
 
 ## 15. Not done / could not read
 
+- The local timing of one integration test file (`cargo test -p zellij-integration-tests --test basic`) was stopped while still compiling, after the toolchain had to download Rust 1.95 first. CI timings stand in.
 - Parts of sections 4, 5, 7, 8 and 12 come from three helper agents in this session that read the code and GitHub; their file and line citations are given as they reported them and I re-checked only some (IPC enums, client queue, thread names, harness, vt_parser history, test counts, CLI, and everything marked measured).
 - Not read: the inbox-integrations docs page, GitHub Discussions, the 0.46 benchmark tables, LWN coverage, reactions to the YAML to KDL migration. No issue specifically about large-scrollback memory was found; the memory figure above is my own measurement on 0.46.1.
 - No libghostty discussion exists in the repo or issues as far as searched; the only reference is the maintainer's post about Rex.
