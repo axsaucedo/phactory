@@ -455,6 +455,9 @@ func serve(c net.Conn) {
 			pmu.Lock()
 			outer = req.Facts
 			pmu.Unlock()
+			if b, err := json.Marshal(req.Facts); err == nil {
+				os.WriteFile(sockPath()+".facts", b, 0o600)
+			}
 			log.Printf("outer facts %+v", *req.Facts)
 		}
 		p.mu.Lock()
@@ -583,6 +586,14 @@ func runDaemon(logPath string) {
 	// stays ignored in every child we exec, so panes would survive a hangup.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP, syscall.SIGPIPE)
 	sp := sockPath()
+	// The last outer terminal's facts survive a restart, so panes started
+	// before anyone attaches (an agent started headless) still get colours.
+	if b, err := os.ReadFile(sp + ".facts"); err == nil {
+		var f Facts
+		if json.Unmarshal(b, &f) == nil {
+			outer = &f
+		}
+	}
 	os.Remove(sp)
 	ln, err := net.Listen("unix", sp)
 	if err != nil {

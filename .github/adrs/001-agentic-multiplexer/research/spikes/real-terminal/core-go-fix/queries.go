@@ -131,8 +131,10 @@ func strQuery(b []byte) bool {
 			return true
 		}
 		return strings.HasPrefix(s, "4;") && strings.HasSuffix(s, ";?")
-	case 'P': // XTGETTCAP, DECRQSS
-		return strings.HasPrefix(s, "+q") || strings.HasPrefix(s, "$q")
+	case 'P': // DECRQSS. XTGETTCAP (+q) passes: libghostty does not answer
+		// it, so the outer terminal is its only answerer (Neovim asks for
+		// Ms, the OSC 52 capability). Rule: strip only what the daemon answers.
+		return strings.HasPrefix(s, "$q")
 	case '_': // kitty graphics query action
 		if strings.HasPrefix(s, "G") {
 			ctl, _, _ := strings.Cut(s[1:], ";")
