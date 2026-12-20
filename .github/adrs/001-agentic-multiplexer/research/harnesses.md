@@ -78,6 +78,7 @@ How a wrapper learns the id of a process it started: pass `--session-id` (best),
 | Agent teams | per teammate | `TeammateIdle` hook; teammates open as tmux or iTerm2 split panes (`teammateMode`), so a multiplexer will be the host of those panes. Needs `it2` for iTerm2. cmux has `cmux claude-teams` for the same reason (read, its README) |
 | Worktrees | name, path, branch | statusline `worktree.*` and `workspace.git_worktree`; `WorktreeCreate` hook can supply the path (a multiplexer could own worktree creation) |
 | Workflows, dynamic workflows | in the transcript and Remote Control | no hook list seen; not examined further |
+| Cloud sessions (`--cloud`, `--teleport`) | by session id | list lives on claude.ai; `claude --cloud <id>` attaches. Not local files. |
 | Plan, goal, PR | PR in the statusline and `claude agents` rows | `pr.*` fields |
 
 So "visualise the features of each session" can be built from supported surfaces: model, effort, permission mode, context %, cost, repo, branch, worktree, PR and review state, subagent count, background task count, last assistant message, time since last turn.
