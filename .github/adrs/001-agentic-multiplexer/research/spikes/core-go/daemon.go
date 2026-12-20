@@ -45,6 +45,7 @@ type Pane struct {
 	status   Status
 	title    string
 	attached int
+	killed   bool
 }
 
 var (
@@ -239,6 +240,13 @@ func (p *Pane) readLoop() {
 			p.mu.Unlock()
 		}
 		if err != nil {
+			p.mu.Lock()
+			if p.killed { // free the terminal and its scrollback
+				p.term.Close()
+				p.term = nil
+				log.Printf("pane %d terminal freed", p.id)
+			}
+			p.mu.Unlock()
 			return
 		}
 		if linger > 0 {
@@ -324,6 +332,9 @@ func serve(c net.Conn) {
 		}
 		reply(Reply{OK: true, ID: np.id})
 	case "kill":
+		p.mu.Lock()
+		p.killed = true
+		p.mu.Unlock()
 		syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP)
 		p.master.Close()
 		pmu.Lock()
@@ -513,7 +524,9 @@ func runDaemon(logPath string) {
 		fmt.Sscanf(v, "%d", &us)
 		linger = time.Duration(us) * time.Microsecond
 	}
-	signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE)
+	// Catch SIGHUP and SIGPIPE rather than ignore them: an ignored signal
+	// stays ignored in every child we exec, so panes would survive a hangup.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP, syscall.SIGPIPE)
 	sp := sockPath()
 	os.Remove(sp)
 	ln, err := net.Listen("unix", sp)
