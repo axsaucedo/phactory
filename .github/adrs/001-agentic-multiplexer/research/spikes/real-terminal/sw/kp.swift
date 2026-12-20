@@ -8,7 +8,11 @@ let codes: [String: CGKeyCode] = ["a":0,"s":1,"d":2,"f":3,"h":4,"g":5,"z":6,"x":
  "ret":36,"tab":48," ":49,"space":49,"bs":51,"esc":53,"left":123,"right":124,"down":125,"up":126,"home":115,"end":119,"pgup":116,"pgdn":121,"del":117,
  "f1":122,"f2":120,"f3":99,"f4":118,"f5":96,"f6":97,"f7":98,"f8":100,"f9":101,"f10":109,"f11":103,"f12":111]
 let a = CommandLine.arguments
-func post(_ pid: pid_t, _ e: CGEvent) { e.postToPid(pid); usleep(8000) }
+let stamp = ProcessInfo.processInfo.environment["KP_TS"] != nil
+func post(_ pid: pid_t, _ e: CGEvent) {
+  if stamp && e.type == .keyDown { print(String(format: "%.6f", Date().timeIntervalSince1970)); fflush(stdout) }
+  e.postToPid(pid); usleep(8000)
+}
 switch a[1] {
 case "front":
   let f = NSWorkspace.shared.frontmostApplication!; print(f.processIdentifier, f.localizedName ?? "")

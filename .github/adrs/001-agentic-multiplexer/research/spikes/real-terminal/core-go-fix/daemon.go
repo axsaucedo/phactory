@@ -85,11 +85,25 @@ func broadcast(id int, frame []byte, event bool) {
 		}
 		select {
 		case s.ch <- frame:
+			continue
 		default:
-			s.dead = true
-			close(s.ch)
-			delete(subs, s)
 		}
+		// Queue full. A pass-through client behind a real terminal is
+		// slower than the pty (Ghostty drew a 37 MB cat at 28 MB/s, the
+		// daemon reads at 46+ MB/s), so dropping it on a full queue cut the
+		// client off. Wait for it instead: the pty reader stalls and the
+		// program blocks on write, as it would in a plain terminal. Give up
+		// only on a client that takes no frame for 10 s.
+		if s.attach {
+			select {
+			case s.ch <- frame:
+				continue
+			case <-time.After(10 * time.Second):
+			}
+		}
+		s.dead = true
+		close(s.ch)
+		delete(subs, s)
 	}
 }
 
