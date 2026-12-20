@@ -4,6 +4,7 @@ package main
 // tabs, run AppleScript, and the commands open / focus / here / layout.
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -50,7 +51,9 @@ func hereCmd() string {
 }
 
 func osa(script string) (string, error) {
-	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "osascript", "-e", script).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
 

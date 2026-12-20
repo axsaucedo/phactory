@@ -72,13 +72,13 @@ end tell`)
 func ghosttyHere() (string, string) {
 	out, _ := osa(`tell application "Ghostty"
 set t to selected tab of front window
-set me to id of focused terminal of t
+set mine to id of focused terminal of t
 set ts to {}
 repeat with x in terminals of t
-if id of x is not me then set end of ts to "ghostty:" & (id of x)
+if id of x is not mine then set end of ts to "ghostty:" & (id of x)
 end repeat
 set AppleScript's text item delimiters to ","
-return me & " " & (ts as text)
+return mine & " " & (ts as text)
 end tell`)
 	f := strings.SplitN(out, " ", 2)
 	if len(f) < 2 {
