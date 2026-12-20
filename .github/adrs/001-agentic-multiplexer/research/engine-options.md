@@ -133,3 +133,106 @@ The direction is clear either way: **every feature the outer terminal has must b
 The size of the pain, by issue counts (**reported**, a sub-worker ran the GitHub search API on 2026-12-20): anthropics/claude-code has 332 issues with "tmux" in the title, 38 open, and 3,113 mentioning it anywhere. Rough themes in the titles: agent teams spawning tmux panes (about 144), rendering, flicker and scroll (about 92), keys, paste, mouse and focus (about 88), notifications and titles (about 47), images and colour (about 25). The most commented, "screen flicker" (#769), has 308 comments. openai/codex has 55 tmux-titled issues, mostly scroll, colour, paste and hangs.
 
 What this means for the emulator: it must implement modes 2026, 2027, 2004 (bracketed paste), 1004 (focus), the kitty keyboard protocol and the notification OSCs, and the server must re-send all of these modes on reattach. A composing server must also forward them to the outer terminal, which is exactly where tmux keeps falling behind.
+
+## Part 2: the emulator options
+
+### 2.0 What to judge an emulator on
+
+For a multiplexer server, not for a terminal app, these are the questions that matter:
+
+1. **State.** Does it hold the full screen, modes, title, cwd and scrollback, and let you read it?
+2. **Reattach.** Can it write the screen back out as escape sequences that recreate it in another terminal, modes included? This is the feature most libraries do not have, and everyone who lacks it writes their own, badly.
+3. **Persistence.** Can the whole terminal be saved to disk and restored after the server restarts?
+4. **Reflow.** Does scrollback re-wrap on resize?
+5. **Damage tracking.** Can it tell you which rows changed, so a client gets diffs and not full screens?
+6. **Encoders.** Does it turn key and mouse events into bytes for the current modes (kitty keyboard, SGR mouse)? Without this the server must know every keyboard mode itself.
+7. **Side effects.** Does it surface notifications, clipboard writes, title and cwd changes, and answer queries while detached?
+8. **Images.** Kitty graphics, sixel.
+9. **Evidence of correctness.** Tests, fuzzing, conformance runs, and how many people run it daily.
+10. **Cost of owning it.** Language, build, ABI stability, release cadence, bus factor, licence.
+
+### 2.1 libghostty-vt (Ghostty's engine as a C library)
+
+**What it is.** The emulation core of the Ghostty terminal, written in Zig and exported as a C library with no threads, no window, no pty and no renderer. You feed it bytes, it holds the terminal, you ask it questions. MIT. (**read**, https://mitchellh.com/writing/libghostty-1-0 and the headers in `include/ghostty/vt/` at ghostty commit ef34846 of 2026-12-19.)
+
+**How you embed it.** From C, or anything with a C FFI. Official examples exist for C, C++, Zig, Swift (an XCFramework) and WebAssembly (`example/` in the repo, **measured** by listing it). Community bindings: Rust (libghostty-rs, by a Ghostty maintainer, 429 stars, pushed today), Go (go-libghostty by Mitchell Hashimoto himself, 171 stars, cgo, static link by default, "I'm not promising any API stability yet" for the Go API), and about ten other languages (**measured**, `gh api repos/...`; **read**, their READMEs). Building it from source needs **exactly Zig 0.17.x** ("Zig 0.16 and Zig 0.18 do not" work, `PACKAGING-LIBGHOSTTY.md`, **reported** by a sub-worker; `minimum_zig_version = "0.17.0"` at tags vt-1.0.0 and vt-1.1.0, **measured** with `gh api .../contents/build.zig.zon?ref=<tag>`). This laptop has Zig 0.15.2 (**measured**, `zig version`), so the first build means installing a second Zig side by side or using a prebuilt library. The release tarball is about 4 MB against about 40 MB for the full repo archive (**reported**, Neovim PR review).
+
+**What it gives you**, from the headers (**read**, `include/ghostty/vt/*.h`, 15,796 lines, **measured** with `wc -l`):
+
+- A whole terminal: `ghostty_terminal_new`, `ghostty_terminal_vt_write`, resize with reflow, primary and alternate screens, scrollback limited by bytes or lines.
+- **A formatter for reattach.** `ghostty_formatter_*` turns the terminal into plain text, HTML or VT. The header says VT output "is meant to be written to another terminal to recreate the screen", and twelve "extras" add palette, modes, scroll region, tab stops, cwd (OSC 7), keyboard modes, cursor, style, hyperlink, protection, kitty keyboard flags and character sets. This is exactly the reattach redraw of 1.4, done for you. Boo uses it for that (**read**, https://github.com/coder/boo README, Architecture).
+- **Snapshots for persistence.** `ghostty_snapshot_encode` and a decoder save and restore the complete state, including half-parsed input, ordered so the visible screen restores first and old scrollback streams in after. Caveat: "Snapshot format version 1 is a work in progress and doesn't carry a binary-compatibility guarantee" (**read**, `dist/doxygen/pages/guides/snapshots.md`). So a snapshot on disk may not load after a library upgrade. A VT-formatted dump is plain escape sequences and always replays.
+- **Render state with dirty rows.** `ghostty_render_state_*` copies what is needed for one frame and iterates only dirty rows (`row_iterator_next_dirty`), with stable row ids across updates. This is damage tracking for a client protocol.
+- **Encoders** for keys (legacy, modifyOtherKeys, kitty), mouse, focus and paste, driven by the terminal's current modes.
+- **Effects**: callbacks for writing replies to the pty (so queries are answered while detached), bell, title, pwd changes, clipboard read and write, **desktop notifications via OSC 9 and OSC 777**, **progress reports**, colour scheme queries, and unknown sequences (**read**, `GHOSTTY_TERMINAL_OPT_*` in `terminal.h` and `guides/effects.md`). For an agent multiplexer, the notification and progress callbacks are status signals for free, and the unknown-sequence callback is a ready-made log of what we do not handle.
+- Kitty graphics (decoded with Wuffs), search, selection. Each optional feature can be compiled out (`-Dvt-features`, **read**, `pages/features.md`).
+
+**What it leaves to you.** The pty, the process, the socket, layout of panes, drawing (fonts, GPU), and any wire protocol. Sixel is not listed among its image protocols in what I read.
+
+**Evidence of correctness.** 3,683 Zig tests under `src/terminal` (**measured**, `grep -rh '^test "' src/terminal | wc -l`); AFL++ fuzzing on dedicated machines around the clock (**read**, `pages/stability.md`); esctest runs headless in CI, reporting only (**read**, `test/esctest/README.md`). Neovim's terminal test suite found five bugs, fixed upstream before the switch merged (**read**, PR 43184). It is the engine of the Ghostty app (65,317 stars, **measured**) and, per its author, of more terminals than the app itself.
+
+**Maturity and ABI.** 1.0 on 2026-11-06, 1.0.1 on 11-11, 1.0.2 on 11-24, 1.1.0 on 12-10 (**measured**, tag dates via `gh api`). The C ABI is semver: minor releases only add functions, types, enum values and fields at the end of sized structs; nothing is removed or re-typed; checked in CI with libabigail (**read**, `pages/stability.md` and the 1.0 post). Behaviour changes come as new functions. The Ghostty README still says the API signatures "are still in flux" in one place (**reported**), an inconsistency worth knowing about.
+
+**Bus factor and cost.** Mitchell Hashimoto has 12,397 of the commits; the next contributor has 1,056 (**measured**, `gh api repos/ghostty-org/ghostty/contributors`). 362 commits touched `src/terminal` in the last 90 days (**measured**). So it is very active and very dependent on one person, though its user base (JetBrains, Neovim, KDE, OrbStack, per the 1.0 post, **read**) makes abandonment unlikely to go unnoticed. Downstream projects carry patches: herdr vendors the source with tracked local patches, for example one exposing the modifyOtherKeys mode as a query (**read**, `vendor/libghostty-vt.patches.md` in herdrdev/herdr).
+
+**Who chose it, and who left something for it.**
+
+- **Neovim** replaced libvterm on 2026-12-12 (+2,870, -13,103 lines). Reasons: libvterm "is missing some features and moving too slowly"; the headline gain is scrollback reflow, closing a 10-year-old issue; it also fixed underline colours, ncurses colour init and a crash on resize with Codex running inside (**read**, https://github.com/neovim/neovim/pull/43184 and linked issues; **reported**, the tracking issue #33155 and news.txt via sub-worker). Costs: an adapter layer, changed default colours, and Zig in the build, which a packager objected to.
+- **herdr** launched on 2026-03-27 with the vt100 crate and switched to libghostty-vt nine days later in 0.4.0 ("The legacy vt100 pane backend has been removed, making Ghostty the single terminal backend") (**read**, herdr CHANGELOG.md lines 1185-1188). Fixes that followed mention wrapped-text copy and wide characters.
+- **Boo** (Coder, Zig): "GNU screen works the same way boo does... But that emulator is decades old... Whatever it doesn't understand gets dropped or mangled on redraw" (**read**, README).
+- **zmx** (Zig, 2,343 stars): session persistence only, restores state on reattach with libghostty-vt (**read**, README and https://bower.sh/you-might-not-need-tmux).
+- **cmux** embeds the full libghostty (renderer included) through a Ghostty fork as a git submodule (**measured**, `.gitmodules`).
+- The awesome-libghostty list has 161 entries: 53 terminal apps and clients, 44 "AI tools and agent orchestration", 28 libraries (**measured**, counting `- [` lines per section). Rex, Mitchell Hashimoto's own closed-source agent workspace, is reported to be a Go server on libghostty with a Swift app (**reported**, secondary articles only).
+
+**Verdict.** The best fit by a wide margin for a server: it is the only option here that ships reattach formatting, full-state snapshots, encoders and notification callbacks together. The costs are Zig in the build, young 1.x releases, and one dominant maintainer.
+
+### 2.2 libvterm
+
+**What it is.** A small C99 library by Paul Evans: VT220/xterm emulation, callback-based, "doesn't call malloc in normal running" (**reported**, sub-worker read of https://www.leonerd.org.uk/code/libvterm/). Its home is a Bazaar branch on Launchpad; the last listed release is 0.3.3 and the page was last modified in January 2023. Neovim's GitHub mirror is now archived (**reported**). Vim's `:terminal` still uses a modified bundled copy, and Emacs' vterm package builds on it.
+
+**What it gives and lacks.** Screen state and callbacks; no reattach formatter, no snapshot. Scrollback is the embedder's job, which is exactly where Neovim struggled with reflow for ten years. No primary source found this session on kitty keyboard, images or OSC 8 (**not verified**; my understanding is it lacks the first two).
+
+**Verdict.** The case study in why not to pick a slow-moving small library: Neovim, its biggest user, just left it for the reasons a multiplexer would care about most. Not a candidate.
+
+### 2.3 xterm.js headless
+
+**What it is.** The emulator inside VS Code, Tabby, Hyper, Wave and most web terminals, in TypeScript. `@xterm/headless` runs it without a DOM, and `@xterm/addon-serialize` writes the buffer back out as escape sequences. xterm.js 6.0.0 shipped 2025-12-22 (**reported**, sub-worker `gh api`).
+
+**How VS Code uses it** (**reported**, sub-worker read of `src/vs/platform/terminal/node/ptyService.ts` in microsoft/vscode): a separate pty-host process keeps one headless xterm per terminal next to its node-pty process. Every byte from the pty is written into it. When the window reloads or reconnects, VS Code serialises the headless buffer (with or without scrollback and the alternate screen) and the new window's xterm replays it. After a full restart only the screen text comes back; the processes are gone. This is the same design as a multiplexer server, in Node.
+
+**Limits.** Serialisation fidelity has open bugs: SGR mouse mode not restored (#6333), saved cursor, charset and pending wrap lost (#6232), scroll region written after the cursor so the cursor jumps home (#6233), no image serialisation (#5845) (**reported**, open issues in xtermjs/xterm.js). It needs a Node or browser runtime, so a Zig, Rust or Go server would run it as a sidecar. No performance numbers found.
+
+**Verdict.** The right engine only if the client is a web page and the server is Node. Even then, libghostty-vt now builds to WebAssembly under 1 MB with an xterm.js-compatible wrapper, ghostty-web (**read**, 1.0 post). Not a candidate for the server.
+
+### 2.4 Keep tmux as the engine, through control mode
+
+**What it is.** `tmux -CC` turns tmux into a server that speaks a line protocol instead of drawing. iTerm2 uses it to show tmux windows as native tabs and panes as native splits, drawn by iTerm itself; tmux only keeps the processes and state. George Nachman, iTerm2's author, designed it (**reported**, https://github.com/tmux/tmux/wiki/Control-Mode via sub-worker).
+
+**What goes over the wire.** Each command's reply is wrapped in `%begin ... %end`. Asynchronous lines start with `%`: `%output %<pane> <bytes>` carries the raw bytes a pane wrote (control characters and backslash escaped as octal), plus `%layout-change`, `%window-add`, `%session-changed`, `%pause`/`%continue` for flow control, and format subscriptions. A sub-worker ran it on a private server (**measured**, `printf 'list-windows\n' | tmux -L engine-options-cc -C new-session -x 80 -y 24`):
+
+```
+%begin 1797755166 524 0
+%end 1797755166 524 0
+%window-add @0
+%sessions-changed
+%session-changed $0 0
+%begin 1797755166 530 1
+1: zsh* (1 pane) [80x24] [layout b25d,80x24,0,0,0] @0 (active)
+%end 1797755166 530 1
+%exit
+```
+
+**What it gives.** Persistence, sessions, layouts, and a mature server (tmux 3.8a, very active), with zero emulator work on our side for the server. The client still needs its own emulator for each pane, because `%output` is raw bytes. On attach the client must ask `capture-pane` for each pane's screen, which is tmux's 3.4-era emulator speaking.
+
+
+**Verdict.** A credible fallback and the fastest path to a native-looking client, but it ties the product to the emulator we are trying to get away from. Its best use is as the **test oracle** (the prior research's plan) rather than the engine.
+
+### 2.5 Write our own
+
+**What it is.** A parser (a few hundred lines; the DEC state machine is well documented), a grid, scrollback with reflow, a few hundred escape sequences and modes, key and mouse encoders, a reattach formatter, Unicode width tables, images.
+
+**Evidence of cost.** Ghostty's terminal core is about 216k lines of Zig with 3,683 tests (**measured**, `wc -l` and grep on `src/terminal`). DanTerm, an agent-built pure-Swift terminal, took about seven months of commits to reach signed releases (**measured** in the prior research). tmux-rs, a hand port of tmux to Rust, took one person six months and is "easy to crash" (**read** in the prior research). Everyone in the agent space who started small left for libghostty: herdr in nine days, Boo by design.
+
+**What it buys.** Full control and no Zig. Neither matters to the product the owner described. The strong conformance sinks (esctest, vttest) would make it verifiable, which is why the software-factory research liked it as a factory project, but that is a different goal from replacing tmux soon.
+
+
