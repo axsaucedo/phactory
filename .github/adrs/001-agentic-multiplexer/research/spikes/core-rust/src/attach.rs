@@ -17,10 +17,47 @@ pub enum In {
 /// Leave the outer terminal as we found it: kitty keyboard, mouse, paste, focus, alt screen, cursor.
 pub const RESTORE: &[u8] = b"\x1b[=0;1u\x1b[<10u\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1004l\x1b[?2004l\x1b[?2026l\x1b[?1049l\x1b[?25h\x1b[0m\r\n";
 
-/// Key the detach chord is recognised by: legacy 0x1c, or kitty-encoded CSI 92;5u
-/// (once the program inside turns the kitty keyboard on, the outer terminal sends that).
-pub fn is_prefix(d: &[u8]) -> bool {
-    d == b"\x1c" || d.starts_with(b"\x1b[92;5u") || d.starts_with(b"\x1b[92;5:1u")
+/// The prefix key Ctrl-\\: legacy 0x1c, or kitty-encoded CSI 92;5u (once the program inside turns
+/// the kitty keyboard on, the outer terminal sends that). Returns its length at the start of d.
+fn prefix_len(d: &[u8]) -> Option<usize> {
+    if d.first() == Some(&0x1c) { return Some(1) }
+    for p in [&b"\x1b[92;5u"[..], b"\x1b[92;5:1u"] { if d.starts_with(p) { return Some(p.len()) } }
+    None
+}
+
+/// What a chunk of keyboard input means: bytes for the pane, and commands after the prefix.
+pub enum Key { Bytes(Vec<u8>), Cmd(u8) }
+
+/// Split input at the prefix key. `prefix` carries "prefix seen" across reads.
+/// The key after the prefix becomes a Cmd (its kitty form CSI <code>u is decoded too);
+/// prefix twice sends one literal Ctrl-\\.
+pub fn keys(mut d: &[u8], prefix: &mut bool) -> Vec<Key> {
+    let mut out = Vec::new();
+    let mut cur = Vec::new();
+    while !d.is_empty() {
+        if *prefix {
+            *prefix = false;
+            if let Some(n) = prefix_len(d) { cur.push(0x1c); d = &d[n..]; continue }
+            if d[0] == 0x1b && d.len() > 2 && d[1] == b'[' {
+                let end = d.iter().position(|&b| b == b'u').unwrap_or(d.len() - 1);
+                let code: u32 = std::str::from_utf8(&d[2..end]).ok().and_then(|x| x.split(';').next()?.parse().ok()).unwrap_or(0);
+                out.push(Key::Bytes(std::mem::take(&mut cur)));
+                out.push(Key::Cmd(code as u8));
+                d = &d[end + 1..];
+                continue;
+            }
+            out.push(Key::Bytes(std::mem::take(&mut cur)));
+            out.push(Key::Cmd(d[0]));
+            d = &d[1..];
+            continue;
+        }
+        if let Some(n) = prefix_len(d) { *prefix = true; d = &d[n..]; continue }
+        cur.push(d[0]);
+        d = &d[1..];
+    }
+    out.push(Key::Bytes(cur));
+    out.retain(|k| !matches!(k, Key::Bytes(b) if b.is_empty()));
+    out
 }
 
 /// Drop terminal replies that the outer terminal sends because the stream we pass through
@@ -126,7 +163,7 @@ pub fn run(pane: u32, filter: bool) {
     let mut prefix = false;
     let mut dropped = 0usize;
     let mut why = "closed";
-    for ev in rx {
+    'ev: for ev in rx {
         match ev {
             In::Sock(b'O', p) => {
                 let (_, d) = proto::split_pane(&p);
@@ -141,14 +178,13 @@ pub fn run(pane: u32, filter: bool) {
             In::Stdin(d) => {
                 let (d, n) = if filter { filter_replies(&d) } else { (d, 0) };
                 dropped += n;
-                if prefix {
-                    prefix = false;
-                    if d == b"d" || d.starts_with(b"\x1b[100u") || d.starts_with(b"\x1b[100;1u") { why = "detached"; break }
-                    if is_prefix(&d) { let _ = sock.write_all(&pane_frame(b'I', pane, b"\x1c")); }
-                    continue;
+                for k in keys(&d, &mut prefix) {
+                    match k {
+                        Key::Cmd(b'd') => { why = "detached"; break 'ev }
+                        Key::Cmd(_) => {}
+                        Key::Bytes(b) => { let _ = sock.write_all(&pane_frame(b'I', pane, &b)); }
+                    }
                 }
-                if is_prefix(&d) { prefix = true; continue }
-                if !d.is_empty() { let _ = sock.write_all(&pane_frame(b'I', pane, &d)); }
             }
             In::Resize(c, r) => {
                 let _ = sock.write_all(&json_frame(&json!({"op":"resize","pane":pane,"cols":c,"rows":r})));

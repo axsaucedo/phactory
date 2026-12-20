@@ -1,7 +1,7 @@
 // Composing client: a tab bar line plus two panes side by side, drawn from libghostty-vt render
 // state. The client runs its own Terminal per pane, fed by the same stream (redraw + live bytes).
 // Ctrl-\ o switches focus, Ctrl-\ d detaches. Crude on purpose: this is to learn what composing costs.
-use crate::attach::{is_prefix, spawn_io, In, RESTORE};
+use crate::attach::{keys, spawn_io, In, Key, RESTORE};
 use crate::proto::{self, json_frame, pane_frame};
 use crate::{pty, screen};
 use libghostty_vt::render::{CellIterator, RenderState, RowIterator};
@@ -117,15 +117,14 @@ pub fn run(a: u32, b: u32) {
                 }
                 In::Sock(..) => {}
                 In::Stdin(d) => {
-                    if prefix {
-                        prefix = false;
-                        if d == b"d" { break 'outer }
-                        if d == b"o" { focus = 1 - focus; continue }
-                        if is_prefix(&d) { let _ = sock.write_all(&pane_frame(b'I', views[focus].id, b"\x1c")); }
-                        continue;
+                    for k in keys(&d, &mut prefix) {
+                        match k {
+                            Key::Cmd(b'd') => break 'outer,
+                            Key::Cmd(b'o') => { focus = 1 - focus; full = true }
+                            Key::Cmd(_) => {}
+                            Key::Bytes(b) => { let _ = sock.write_all(&pane_frame(b'I', views[focus].id, &b)); }
+                        }
                     }
-                    if is_prefix(&d) { prefix = true; continue }
-                    let _ = sock.write_all(&pane_frame(b'I', views[focus].id, &d));
                 }
                 In::Resize(c, r) => {
                     (cols, rows) = (c, r);
