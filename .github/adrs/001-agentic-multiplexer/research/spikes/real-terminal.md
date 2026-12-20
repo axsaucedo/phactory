@@ -122,6 +122,7 @@ Captured by the daemon's log of removed queries (`pane N query ...`), with each 
 
 What it means:
 
+- **Shift-enter works in both terminals under our client**, because Claude Code enables kitty flags 5 and both terminals then send `CSI 13;2u`. Measured end to end in both: a two-line prompt typed with shift-enter arrived as two lines. Measured end to end in Ghostty: a two-line prompt typed with shift-enter arrived in Claude's input box as two lines, and a three-line Cmd-V paste stayed one unsubmitted paste. In tmux 3.4 it does not reach the program at all (round 2).
 - **iTerm2 legacy shift-F3 is a cursor position report.** See section 1.
 - Real mouse motion and focus changes arrive as `CSI < 35;x;y M` and `CSI I` / `CSI O` when the program enables them (seen in `kprobe.py`'s log, from the real pointer crossing the window).
 
@@ -129,6 +130,15 @@ What it means:
 
 | step | Ghostty, pass-through | iTerm2, pass-through |
 |---|---|---|
+| Claude Code startup, status in `list` | works: `idle`, title "Claude Code" | works: `idle` |
+| prompt with a tool call | works: `working` with message "Echo r3-ok", then `done` | works |
+| permission prompt | works: "Create a file named t1.txt" gave `blocked/permission msg="approve Bash: printf 'hi' > t1.txt ..."` in `list`; Enter approved it, `done`, file written | works: `blocked/permission msg="approve Write: .../t2.txt"`, Enter approved, `done`, file written |
+| shift-enter newline | works (two-line prompt in the input box) | works (two-line prompt in the input box) |
+| three-line paste (Cmd-V) | works: three lines in the box, not submitted (clipboard saved and restored) | works, same |
+| mouse wheel | not run | not testable: synthetic scroll events posted to iTerm2 had no effect |
+| resize while streaming | not run | works: four window resizes (73x21, 98x33, 61x18, 80x27) during a 300-line answer, clean final screen |
+| ctrl-enter | submits the prompt | submits the prompt |
+| detach and reattach | works: screen identical to the daemon's text; title replayed after the fix; Claude's logo image came back, because Claude redrew it | works: identical screen in a new window of a different size |
 | Codex startup, status | works, via `amux send`: a hooks-review dialog showed as `blocked/permission`, then `idle`, `working`, `done`. Codex reports OSC 7501 | not run |
 | Codex drawing on reattach | correct, including the prompt box shaded from the cached background colour | not run |
 | bell | not checked | passes (bell icon in the iTerm2 tab) |
@@ -209,8 +219,10 @@ Run "Try it" first, then in each terminal:
 
 1. In the Claude pane, type a line, press **shift-enter**, type a second line: two lines in the box? Then **ctrl-enter**: newline, submit, or nothing?
 2. **Option-b and option-f** in the `zsh -f` pane: does the cursor jump a word (iTerm2 with Esc+ should send `ESC b`)? Then **ctrl-left** and **option-left**.
+3. (passed in both from synthetic keys; worth a real check) Copy three lines of text and **paste** into Claude's box with Cmd-V: does it stay one paste (not submitted line by line)?
 4. **Scroll the mouse wheel** over Claude: does Claude scroll its history, or does the terminal scroll?
 5. Ask Claude "write the numbers 1 to 400, one per line" and **resize the window** while it streams. Anything left broken after it stops?
+6. (passed in both) Ask Claude to **create a file** `t.txt`: a permission prompt should appear. In a second terminal run the `list` command below: does it show `blocked` with the message? Approve with Enter.
 7. **Detach** with Ctrl-\ mid-stream, wait, reattach: same screen, same title, logo back?
 8. Press **Cmd-Left**: what happens in Claude?
 9. Select some text with the mouse and **Cmd-C**: is the copy right?
@@ -258,6 +270,7 @@ rm -f ~/.r3-rt-go.sock ~/.r3-rt-go.sock.facts
 ## Not done / could not read
 
 - The composing client under real terminals.
+- The mouse wheel (synthetic scroll events were ignored), resize while streaming in Ghostty, and OSC 9/777 notifications. All are on the owner's checklist.
 - iTerm2 key rows marked (*) are unreliable because they come from synthetic events.
 - Synchronised output and tearing, compared with tmux: not measured.
 - Which grapheme iTerm2 measures differently, and why iTerm2's replies were five seconds late in one run.
