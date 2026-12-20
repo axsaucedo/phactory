@@ -77,6 +77,13 @@ type Layout struct {
 }
 
 var (
+	lmu       sync.Mutex // guards tabs, curTab, uiCols, uiRows; taken before any p.mu
+	tabs      []*Tab
+	curTab    int
+	nextTab   = 1
+	uiCols    = 120
+	uiRows    = 40
+	shellArgv = []string{"/bin/zsh", "-f"}
 )
 
 func leaves(n *Node, out []int) []int {

@@ -35,7 +35,21 @@ type upane struct {
 }
 
 type ui struct {
-	full     bool
+	mu         sync.Mutex
+	panes      map[int]*upane
+	L          Layout
+	out        *bufio.Writer
+	dirty      chan struct{}
+	quit       chan struct{}
+	full       bool
+	prefix     bool
+	repeatTo   time.Time // prefix stays armed for repeated resize keys
+	tabHits    [][3]int  // x0, x1, tab index
+	pressed    bool
+	dragPane   int
+	curStyle   int
+	dec        decoder
+	lastChrome string
 }
 
 const (
@@ -610,18 +624,35 @@ func (u *ui) draw() {
 	if u.full {
 		out.WriteString("\x1b[0m\x1b[2J")
 	}
+	// Chrome (tab bar, borders) is drawn into its own buffer and only sent
+	// when it changed, so a keystroke costs one pane row, not the whole frame.
+	pane := u.out
+	var chrome strings.Builder
+	u.out = bufio.NewWriter(&chrome)
 	u.drawBar()
 	t := u.tab()
 	if t != nil {
 		for _, lp := range t.Panes {
-			p := u.panes[lp.ID]
-			if p == nil {
-			}
-			}
 			if lp.Border {
 				u.drawBorder(lp, t.Panes)
 			}
 		}
+	}
+	u.out.Flush()
+	u.out = pane
+	if t != nil {
+		for _, lp := range t.Panes {
+			if p := u.panes[lp.ID]; p != nil {
+				if u.full {
+					p.full = true
+				}
+				u.drawPane(p)
+			}
+		}
+	}
+	if c := chrome.String(); u.full || c != u.lastChrome {
+		out.WriteString(c)
+		u.lastChrome = c
 	}
 	u.full = false
 	if p := u.panes[u.L.Focus]; p != nil && !p.scrolled {
