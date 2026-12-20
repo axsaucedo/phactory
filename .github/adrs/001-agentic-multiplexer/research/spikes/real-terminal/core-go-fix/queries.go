@@ -25,6 +25,7 @@ import (
 type qfilter struct {
 	st  int // 0 ground, 1 ESC, 2 CSI, 3 string (OSC/DCS/APC), 4 ESC inside string
 	buf []byte
+	log func(q []byte) // called with each query removed (may be nil)
 }
 
 const strCap = 64 << 10 // longer strings (images) are passed on without holding them
@@ -54,6 +55,8 @@ func (f *qfilter) run(in []byte) []byte {
 			if c >= 0x40 && c <= 0x7e {
 				if !csiQuery(f.buf[2:len(f.buf)-1], c) {
 					out = append(out, f.buf...)
+				} else if f.log != nil {
+					f.log(f.buf)
 				}
 				f.st = 0
 			}
@@ -75,6 +78,8 @@ func (f *qfilter) run(in []byte) []byte {
 			if end {
 				if !strQuery(f.buf) {
 					out = append(out, f.buf...)
+				} else if f.log != nil {
+					f.log(f.buf)
 				}
 				f.st = 0
 			} else if c == 0x1b {

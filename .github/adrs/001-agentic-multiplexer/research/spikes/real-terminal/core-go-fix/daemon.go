@@ -176,6 +176,7 @@ func newPane(req Req) (*Pane, error) {
 	nextID++
 	pmu.Unlock()
 	p := &Pane{id: id, master: m, argv: argv, cwd: req.Cwd, cols: cols, rows: rows, status: Status{State: "none"}}
+	p.qf.log = func(q []byte) { log.Printf("pane %d query %q attached=%d", id, q, p.attached) }
 	p.term, err = ghostty.NewTerminal(
 		ghostty.WithSize(uint16(cols), uint16(rows)),
 		ghostty.WithMaxScrollbackLines(50000),
