@@ -24,22 +24,24 @@ class Tracker:
             key = r["harness"] + ":" + str(r.get("session_id"))[:8]
             ev = r["hook_event_name"]
             bg = self.bg.setdefault(key, set())
-            if r.get("agent_id"):           # events from inside a subagent
-                if ev == "SubagentStop":
+            if r.get("agent_id"):
+                # Subagent events. Claude also runs an internal helper agent (no agent_type) after every turn: ignore it.
+                if ev == "SubagentStart" and r.get("agent_type"):
+                    bg.add(r["agent_id"])
+                elif ev == "SubagentStop":
                     bg.discard(r["agent_id"])
                 return self._show(key)
-            if ev == "SubagentStart":
-                bg.add(r.get("agent_id") or r.get("tool_use_id") or "agent")
-            if ev == "SubagentStop":
-                bg.discard(r.get("agent_id") or "agent")
             if ev in WORKING:
                 new = "waiting_user" if (ev == "PreToolUse" and r.get("tool_name") in ASK_TOOLS) else "working"
             elif ev == "PermissionRequest":
-                new = "waiting_permission"
+                # Claude fires PermissionRequest for AskUserQuestion too, about 5 s late: it is a question.
+                new = "waiting_user" if r.get("tool_name") in ASK_TOOLS else "waiting_permission"
             elif ev == "Notification":
                 nt = r.get("notification_type")
                 new = {"permission_prompt": "waiting_permission", "elicitation_dialog": "waiting_user",
                        "agent_needs_input": "waiting_user", "idle_prompt": "idle"}.get(nt, self.state.get(key))
+                if self.state.get(key) == "waiting_user" and new == "waiting_permission":
+                    new = "waiting_user"   # the late permission_prompt notification also fires for questions
             elif ev in IDLE:
                 new = "idle"
             elif ev == "SessionEnd":
