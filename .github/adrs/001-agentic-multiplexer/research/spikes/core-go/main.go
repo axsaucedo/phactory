@@ -1,7 +1,7 @@
 // amux: spike of an agent-first multiplexer core on libghostty-vt.
 //
 //	amux daemon [log]            start the daemon (detaches; prints its pid)
-//	amux list | stats | events   one-shot queries; events streams status
+//	amux list [-json] | text ID | stats | events  one-shot queries; events streams status
 //	amux new [-cwd D] [-env K=V]... [--] argv...
 //	amux kill ID | send ID 'go-quoted text' | resize ID COLS ROWS
 //	amux redraw ID | cells ID | compare ID1 ID2 | modes ID
@@ -56,7 +56,14 @@ func main() {
 			lp = a[0]
 		}
 		runDaemon(lp)
+	case "text":
+		fmt.Print(must(Req{Op: "text", ID: atoi(a[0])}).Text)
 	case "list":
+		if len(a) > 0 && a[0] == "-json" {
+			b, _ := json.MarshalIndent(must(Req{Op: "list"}).Panes, "", " ")
+			fmt.Println(string(b))
+			return
+		}
 		for _, p := range must(Req{Op: "list"}).Panes {
 			st := p.Status.State
 			if p.Status.Kind != "" {

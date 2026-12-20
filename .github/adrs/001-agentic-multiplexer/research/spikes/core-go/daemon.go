@@ -384,6 +384,16 @@ func serve(c net.Conn) {
 		txt := modeSummary(p.term)
 		p.mu.Unlock()
 		reply(Reply{OK: true, Text: txt})
+	case "text": // plain text of the screen, for agents and harnesses
+		p.mu.Lock()
+		f, err := ghostty.NewFormatter(p.term, ghostty.WithFormatterFormat(ghostty.FormatterFormatPlain), ghostty.WithFormatterTrim(true))
+		var txt string
+		if err == nil {
+			txt, _ = f.FormatString()
+			f.Close()
+		}
+		p.mu.Unlock()
+		reply(Reply{OK: err == nil, Text: txt})
 	case "cells":
 		p.mu.Lock()
 		txt := cellDump(p.term)
