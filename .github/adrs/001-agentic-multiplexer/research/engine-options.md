@@ -391,9 +391,22 @@ Sources: rows on bindings and picks **reported** by a sub-worker from READMEs an
 
 **How the language follows from the engine.** With libghostty-vt as the engine, Zig is the only language that avoids FFI, and Go and Rust each have a binding written by someone on the Ghostty team. The FFI surface a multiplexer server needs is small: create, write, resize, format, snapshot, encode keys, and a dozen callbacks. That is a thin wrapper in any of the three. So the choice is about the rest of the program: the session index, the daemon, the protocol and the CLI, which is ordinary systems code where Go and Rust are both strong and Zig is weakest for agents.
 
+## Measured results (from the emulators spike)
 
 
+| Engine | Screen matches tmux on recorded Claude Code, Codex, Neovim, shell | Throughput (MB/s, 6.6 MB scroll stream / Claude / Codex) | Memory per pane | Reattach redraw correct (modes, cursor, wide chars) | Snapshot or dump size | Build effort here |
 |---|---|---|---|---|---|---|
+| libghostty-vt 1.1.0 (C, prebuilt xcframework; no binding tried) | yes: 3 rows (shared emoji line), 0 attribute cells | 739 / 271 / 319 | 61 MB | yes: VT formatter round trip 0 cells differ on all 5, cursor right, scrollback kept, kitty keyboard, mouse, focus, paste, alt screen restored | VT dump 9 to 16 KB per screen incl. palette; binary snapshot not tested | minutes: signed prebuilt download, `clang` 0.16 s, +2.3 MB stripped; Zig 0.17 not needed |
+| alacritty_terminal 0.26 | yes: 3 rows, 0 attribute cells | 128 / 155 / 173 | 177 MB | no serialiser; must write our own | - | 16 s clean build, +0.22 MB |
+| vt100 0.18 | no reflow on resize: 43 rows, 72 cells | 63 / 124 / 149 | 217 MB | screen exact, but no scrollback, no kitty keyboard or focus modes | 0.2 to 6.7 KB | 7 s, +0.09 MB |
+| charm cvt | not tested | | | | | |
+| tmux 3.4 (`capture-pane -e`) as reference | reference | ~17 (rough, through a pty) | 168 MB server growth | text and colours only, no modes; a naive redraw shifted Claude's screen by one row | 1.3 to 7 KB | installed |
+
+Also measured, outside the original table: avt 0.21 (9 rows, 10 cells; 114/164/180 MB/s; 117 MB; screen-only serialiser without mouse modes; answers no queries), wezterm-term from git (9 rows, 34 cells; 28/28/40 MB/s; 30 MB; no serialiser; 7.5 min first fetch, +5 MB), libvterm 0.3.3 (3 rows but 2,467 cells, because it has no faint attribute and agent TUIs use dim text heavily; no scrollback storage or serialiser).
+
+Agent status: Claude Code sends `OSC 7501 ; ?` and emits status records only if the terminal answers; tmux never answers. libghostty-vt answers by itself once its program-status callback is set, and fired that callback for every record Claude Code and Codex wrote. Codex emits without asking.
+
+What the spike confirmed from the list below: 2 (screen text, for tmux as reference), 3 (formatter redraw), 5 (throughput and memory), 6 (the status callback; OSC 9/777 only on synthetic input, as neither agent emitted them). Not confirmed: 1 (source build with Zig 0.17 and Rust/Go bindings), 4 (snapshot), 7 (incremental build times).
 
 ## Recommendation
 
