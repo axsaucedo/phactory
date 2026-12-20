@@ -311,7 +311,31 @@ func (p *Pane) redraw() ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return f.Format()
+	b, err := f.Format()
+	if err != nil {
+		return b, err
+	}
+	// The formatter leaves out the title and the cursor shape; add them so a
+	// reattach looks like the live window. A block cursor is left alone so
+	// the outer terminal's own default stays in charge.
+	if p.title != "" {
+		b = append(b, "\x1b]2;"+p.title+"\x07"...)
+	}
+	if rs, err := ghostty.NewRenderState(); err == nil {
+		if rs.Update(p.term) == nil {
+			st, _ := rs.CursorVisualStyle()
+			blink, _ := rs.CursorBlinking()
+			n := map[ghostty.CursorStyle]int{ghostty.CursorStyleBar: 6, ghostty.CursorStyleUnderline: 4}[st]
+			if n > 0 {
+				if blink {
+					n--
+				}
+				b = append(b, fmt.Sprintf("\x1b[%d q", n)...)
+			}
+		}
+		rs.Close()
+	}
+	return b, nil
 }
 
 func (p *Pane) resize(cols, rows int) {
