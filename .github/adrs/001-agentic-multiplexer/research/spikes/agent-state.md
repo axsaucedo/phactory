@@ -1,0 +1,102 @@
+# Spike: where agent state comes from
+
+
+## Hypothesis
+
+Hooks plus session files give correct agent status (working, waiting on the user, waiting on a permission, finished/idle, background work still running) within one second, for Claude Code and Codex CLI, without reading the screen.
+
+
+
+
+## What I ran (all measured)
+
+Everything ran on a private tmux server (`tmux -L agentstate`), in throwaway projects under the worktree's `./tmp`. Code is in `spikes/agent-state/`:
+
+- `setup.sh` writes `tmp/proj-claude/.claude/settings.json` and `tmp/proj-codex/.codex/hooks.json`, registering `rec.py` for every hook event of each harness.
+- `rec.py` is the hook: it appends one JSON line per event (timestamp, event, session id, tool, notification type, agent id/type, background task list, parent pid, `TMUX_PANE`, `CLAUDE_CODE_ENTRYPOINT`).
+- `poll.py` polls every 100 ms (an effective 0.2 to 0.4 s per cycle) and logs changes in: Claude session files and transcript tail, Codex rollout tail, the pane screen via `capture-pane` (ground truth), and the process tree under each pane.
+- `drive.sh` sends keys to my own panes and writes scenario marks into the log. `state.py` is the state machine; `latency.py` and `timeline.py` compare it with the screen.
+- Outputs: `latency-results.txt` (per scenario, screen time and the delay of each source) and `timeline-hooks-and-files.txt` (every hook and file change, with the derived state).
+
+
+Hook docs read: https://code.claude.com/docs/en/hooks (event list, Notification matchers, Interrupt, StopFailure). The Codex docs page (learn.chatgpt.com/docs/hooks) was behind a Vercel bot check for curl, so I read the event list from the source tree instead (`gh api repos/openai/codex/contents/codex-rs/hooks/src/events`: session_start, user_prompt_submit, pre_tool_use, permission_request, post_tool_use, compact, stop, interrupt, session_end, model_request). Codex has no Notification event and no SubagentStart; SubagentStop exists.
+
+## Results
+
+Delay is source time minus the time the screen showed the change; negative means the source was first. Screen sampling is every 0.2 to 0.4 s, so treat numbers as plus or minus 0.3 s. "File" is the Claude session file `status` for Claude, the rollout tail for Codex. Full numbers in `latency-results.txt`.
+
+| Scenario | Claude Code: hooks | Claude Code: session file | Codex: hooks | Codex: rollout |
+|---|---|---|---|---|
+| Prompt that just answers | correct; working late +0.7 s, idle -0.2 s | correct; within 0.1 s | correct; working late +3.0 s on first prompt (SessionStart fires lazily at the first prompt), idle -0.04 s | correct; within 0.2 s |
+| Tool call | correct; working +0.9 s late | correct | correct; working +0.6 s | correct |
+| Permission prompt | correct via PermissionRequest +0.5 s; the `permission_prompt` notification is +6 s | `waiting`, -0.06 s, but cannot say permission vs question | correct via PermissionRequest, -0.07 s | nothing (no record while waiting) |
+| Question to the user | correct only by treating PreToolUse AskUserQuestion as "waiting on user" (-0.4 s); PermissionRequest and `permission_prompt` also fire ~5 s later and would mislabel it | `waiting`, -0.3 s | not applicable (no question tool in default mode) | - |
+| Long-running tool (sleep 12) | correct: working throughout, idle -0.35 s | correct | correct | correct |
+| Background shell outliving the turn | correct idle at Stop; Stop payload lists the running shell in `background_tasks`; nothing fires when it ends, but Claude starts a self-started turn (UserPromptSubmit) to report it | correct and best: status `shell` while it runs, `busy` for the self-started turn, then `idle` | wrong for background: Stop says idle, no hook mentions the running process | partial: an `item_completed` CommandExecution record appears when it ends, nothing clear at start |
+| Subagent | correct: SubagentStart/SubagentStop carry agent id and type; the Agent tool returned at once (background agent), then a self-started turn | correct (busy then idle, no subagent detail) | correct as "working": PreToolUse spawn_agent / wait_agent, SubagentStop; no SubagentStart | the subagent gets its own rollout file |
+| Interrupt (Escape) | correct: Interrupt hook, +0.5 s after the file | correct: idle (flashed `shell` for 0.2 s) | correct: Interrupt hook -0.4 s; but the interrupted foreground command kept running as a "background terminal" and no hook says so | correct: `turn_aborted` |
+| Kill -9 of the agent | no event; state stays "working" forever | the file stays, stuck at `busy`, until a new Claude process cleans it up; a `kill(pid, 0)` check detected death in 0.2 s | no event | no record |
+| Headless child (`claude -p` / `codex exec`) started by the session | its hooks fire with the same `TMUX_PANE` and its own session id; mistaken for the parent unless filtered on `CLAUDE_CODE_ENTRYPOINT=sdk-cli`; filtered correctly | the child writes its own session file with `kind: interactive` (!), `entrypoint: sdk-cli` and the same pane; filter on entrypoint | child hooks did not fire in my run (its project was not trusted); it writes its own rollout with the same cwd | separate file, separate id |
+| Clean exit | SessionEnd, file removed | file removed | SessionEnd fires even with no prompt sent | - |
+
+Summary per state, against "within one second without the screen":
+
+- **Waiting on a permission:** held for both. Claude: session file or PermissionRequest. Codex: PermissionRequest.
+- **Waiting on the user (a question):** held for Claude only via PreToolUse on AskUserQuestion. Not tested on Codex.
+- **Finished / idle:** held for both, usually before the screen redrew.
+- **Working:** late for hooks (up to 1.7 s Claude, 3 s Codex first prompt); on time from Claude's session file and Codex's rollout (`task_started`).
+- **Background work still running:** held for Claude (file status `shell`, `background_tasks`). Did not hold for Codex from hooks; needs the process tree or rollout.
+- **Gone / crashed:** no harness reports it. Needs a pid liveness check.
+
+
+
+- `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `PreCompact`, `PostCompact` -> **working**. Exception: `PreToolUse` with tool `AskUserQuestion` (Codex: `request_user_input`) -> **waiting_user**.
+- `PermissionRequest` -> **waiting_permission** (unless the tool is a question tool). Claude `Notification`: `permission_prompt` -> waiting_permission only if not already waiting_user; `elicitation_dialog`, `agent_needs_input` -> waiting_user.
+- `Stop`, `StopFailure`, `Interrupt` -> **idle**. `SessionEnd` -> **gone**.
+- Ignore events whose `CLAUDE_CODE_ENTRYPOINT` is not `cli` (headless children), and events from Claude's internal helper agent (a `SubagentStop` with an `agent_id` but empty `agent_type`, which fires after every turn).
+- Background is a separate counter, not a state: Claude `SubagentStart`/`SubagentStop` with a type, plus `background_tasks` on Stop; Codex has no equivalent.
+- Override everything with **gone** when the pid is dead (Claude: pid from the session file, guarded by its `procStart` against pid reuse; Codex: pid is the hook's parent process).
+- For Claude, prefer the session file `status` for the coarse state (`busy` working, `waiting`, `idle`, `shell` idle-with-background) and use hooks only to refine "waiting" and to name the tool.
+
+Cases it cannot tell apart, and what would resolve each:
+
+- **Codex background terminals.** Codex runs commands in "background terminals" even in the foreground, and an interrupted command keeps running. Resolve with the process tree under the agent pid (children that are not its MCP servers or helpers), or the app-server protocol, which was not tested.
+- **Question vs permission from the Claude session file alone.** Both are `waiting`. Resolve with the PreToolUse tool name.
+
+## What must be installed
+
+- **Claude Code:** one hook command for about eight events (`UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `Notification`, `SubagentStart`, `SubagentStop`, `Stop`, `StopFailure`, `Interrupt`, `SessionEnd`), installed as a Claude plugin (plugins can carry hooks, and the owner can enable or disable it cleanly) or written into user settings. Plus a reader for `~/.claude/sessions/*.json`, which needs nothing installed. The session file `status` field and its values are not documented anywhere I found: treat it as an internal format that may change, and keep hooks as the fallback.
+- **Codex:** a hook entry in `~/.codex/hooks.json` (or a Codex plugin's bundled hooks; `codex-rs/plugin/src/bundled_hooks.rs` exists, not tested), which the user must trust once through `/hooks`. Plus a reader for the rollout files in `~/.codex/sessions/YYYY/MM/DD/`.
+- **The hook itself must be fast.** Codex shows "Running hooks" and waits: my Python recorder took 0.45 s per call because it shelled out to `ps` (measured with `time`), and that delay was visible. The real hook should only write one line to a socket or file and exit (a tiny binary or `printf | nc -U`), with `async` where the harness allows it.
+
+## How the multiplexer knows which pane a session belongs to
+
+Set an env var at spawn (for example the multiplexer's own pane id, as tmux does with `TMUX_PANE`). Measured: both harnesses pass the environment through to their hooks, so the hook can report the pane with every event; Claude also records `tmux: "<session>:@<window>.%<pane>"` in its session file when inside tmux. The catch is inheritance: every process started inside the pane carries the same var, including headless children (`claude -p`, `codex exec`) and agents those start. So each event needs the pane id **and** the agent's pid (the hook's parent pid), and the multiplexer should own the rule "the session in this pane is the one whose process is the pane's direct child, or the first interactive one to start there". The tty (`pane_tty`) gives the same answer for processes in the foreground, but not for app-server-run sessions, whose hooks run outside any pane (the owner's script handles this with a state file; not reproduced here).
+
+## Stability concerns
+
+- The Claude session file and its `status` values (`busy`, `waiting`, `idle`, `shell`) are undocumented and could change in any release. Claude Code ships often (2.1.353 at the time).
+- The hook event lists differ between harnesses and change across versions (Claude listed 35 events on the docs page read this session; Codex lacks Notification and SubagentStart).
+- Claude fires `PermissionRequest` for AskUserQuestion: a behaviour that looks like a quirk and could change.
+- Hooks are synchronous by default in Codex; a slow hook slows the agent.
+- A killed Claude leaves a stale `busy` file until the next Claude start cleans it.
+- Codex trust is per hook hash: changing the hook command means the user must trust it again.
+
+
+
+
+
+## Not tested / could not read
+
+- A full working day of real data: the passive recorder has just started; no counts yet.
+- Claude `StopFailure` (API errors), compaction, `Elicitation` (MCP input), agent teams, `--resume`, and the statusline payload as a source.
+- The Codex hooks docs page directly (bot check on curl); the event list came from the source tree instead, so payload fields for Codex are as observed, not as documented.
+- Each scenario ran once; latencies are single samples.
+
+## What this means for the design
+
+- Ship one tiny, fast hook per harness as a plugin, that only forwards the event plus the pane env var and parent pid to the multiplexer's socket. Never do work inside the hook.
+- The multiplexer sets a pane id env var at spawn and treats the first interactive agent process in the pane as the owner; ignore `sdk-cli` entrypoints and other children.
+- Always run a pid liveness check; no harness tells you it crashed.
+- Do not try to tell "finished" from "asked me something in prose" automatically in round 1; show the last message instead and let the user decide.
+- No screen reading was needed for any of the five states. It stays useful only as a test oracle, as in this spike.
