@@ -85,14 +85,14 @@ def parse_capture(text, cols, rows):
 
 def snapshot():
     cols, rows, cy, cx, hist = map(int, tmux("display", "-p", "-t", "r", "#{pane_width} #{pane_height} #{cursor_y} #{cursor_x} #{history_size}").split())
-    cap = tmux("capture-pane", "-p", "-e", "-t", "r")
+    cap = tmux("capture-pane", "-p", "-e", "-N", "-t", "r")
     lines, attrs = parse_capture(cap, cols, rows)
     return {"cols": cols, "rows": rows, "cursor": [cy, cx], "lines": lines, "attrs": attrs, "history": hist}, cap
 
 
 def play(rec, out, roundtrip=False):
     os.makedirs(out, exist_ok=True)
-    d = os.path.join(TMP, os.path.basename(rec.rstrip("/")))
+    d = os.path.join(TMP, "segs-" + os.path.basename(rec.rstrip("/")))
     os.makedirs(d, exist_ok=True)
     for f in os.listdir(d):
         os.remove(os.path.join(d, f))
