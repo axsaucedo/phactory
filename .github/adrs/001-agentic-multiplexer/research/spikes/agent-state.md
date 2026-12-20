@@ -1,5 +1,8 @@
 # Spike: where agent state comes from
 
+**Update after the follow-up round (OSC 7501).** There is a better primary source than any of the ones below: both agents report their own status to the terminal with OSC 7501 when the pty is ours. Measured in a raw Python pty with no tmux: Claude Code 2.1.353 sends `OSC 7501 ; ?` at startup and emits records only if the terminal answers that probe; `TERM` and `TERM_PROGRAM` made no difference (xterm-256color, xterm-ghostty, xterm-kitty, iTerm.app all silent without an answer). Codex 0.177.3 emits records with no probe at all. The records arrived first or tied with the fastest other source in every transition (working, blocked permission, blocked question, done, idle on interrupt, clear on exit), typically 0.05 to 0.2 s before the hooks. Claude's records also carry the question or the permission text and a child record per background shell. So the conclusion is: OSC 7501 primary, session file and hooks as cross-checks and for what 7501 does not carry (session id, pid, crash, Codex background). Details in "Follow-up: OSC 7501 in a pty we own" and the rewritten state machine section.
+
+**Summary (first round).** The hypothesis mostly held, but not in the form it was stated. For Claude Code (2.1.353) the best single source is not the hooks: it is the `status` field Claude Code already writes into its per-process session file (`~/.claude/sessions/<pid>.json`), which took the values `busy`, `waiting`, `idle` and `shell` and changed within about 0.3 s of the screen in every scenario. Hooks add what the file cannot say: whether "waiting" is a permission prompt or a question, which tool is running, and the list of background tasks at the end of a turn. For Codex CLI (0.177.3) there is no session status file; hooks plus the rollout file tail (`task_started`, `task_complete`, `turn_aborted`) give the same states, with permission prompts reported in under 0.1 s. Hooks were late on the "started working" edge (0.3 to 1.7 s for Claude, up to 3 s on Codex's first prompt), which matters little because the user just pressed Enter. They were on time (under 0.5 s, often before the screen) for every edge that matters: waiting on a permission, waiting on a question, finished. Neither harness reports a crash; a liveness check on the pid is required. Background work is visible only partly: Claude reports it (file status `shell`, `background_tasks` in the Stop payload), Codex does not, beyond its rollout and the process tree. A multiplexer can do all of this without reading the screen, as long as it sets an env var at spawn and installs one small hook per harness.
 
 ## Hypothesis
 
@@ -48,7 +51,58 @@ Summary per state, against "within one second without the screen":
 - **Background work still running:** held for Claude (file status `shell`, `background_tasks`). Did not hold for Codex from hooks; needs the process tree or rollout.
 - **Gone / crashed:** no harness reports it. Needs a pid liveness check.
 
+## Follow-up: OSC 7501 in a pty we own (measured)
 
+OSC 7501 is a draft "Program Status Protocol" (revision 0.4, read by the notifications research at control-codes.page/proposals/osc-7501; I re-read the probe and reply format there this session). A program writes `ESC ] 7501 ; state=<idle|working|blocked|done|error|clear> : kind=... : app=... : msg=<base64> : id=<child> ST` and the terminal keeps one record per id.
+
+**How I ran it.** `ptyrec.py` forks the agent into a pty of its own (160x45, no tmux, `TMUX`, `TMUX_PANE`, `TERM_PROGRAM`, `ITERM_SESSION_ID` and `LC_TERMINAL` unset), answers the queries a terminal must answer (DA1, DA2, cursor position, OSC 10/11 colours, DECRQM, XTVERSION; it stays silent on the kitty keyboard query), optionally answers the 7501 probe with `OSC 7501 ; ? : states=idle,working,done,blocked,error : kinds=permission,question,auth ST`, drives a scripted scenario and logs every OSC sequence next to the hook events and the session file. Same isolation as before: the throwaway projects, `--setting-sources project,local` for Claude, per-invocation `-c` trust and `--dangerously-bypass-hook-trust` for Codex. `~/.codex/config.toml` had the same md5 before and after this Codex run. Merged timelines are in `agent-state/osc7501-results.txt`; `osc_timeline.py` prints them.
+
+**Gating.** Claude Code sends `OSC 7501 ; ?` together with DA1, XTVERSION and the kitty keyboard query about 1 s after start. With the probe answered it emitted records; without an answer it emitted none, in all four `TERM` / `TERM_PROGRAM` combinations tried (xterm-256color; xterm-ghostty with TERM_PROGRAM=ghostty; xterm-kitty; xterm-256color with TERM_PROGRAM=iTerm.app). With a fake `TMUX` variable pointing at a socket that does not exist, it still probed the pty and emitted once answered, so "inside tmux it asks tmux" depends on a reachable tmux, not on the variable alone (one run). Codex never probed: it emitted from the first frame with no answer, as its source suggests. Codex also emits a second status sequence, OSC 21337 (`status=Idle;indicator=#00d75f;...`), whose owner I did not identify, and OSC 8 hyperlinks.
+
+**What the records carry.**
+
+| | Claude Code | Codex |
+|---|---|---|
+| Root states seen | idle (start), working, blocked, done (turn end), idle (after Esc), clear (exit) | idle, working, blocked, done (turn end), idle (next prompt typed, after Esc), clear (exit) |
+| `app` | `claude-code` | `codex` |
+| `kind` on blocked | `permission`, `question` (AskUserQuestion correctly a question) | `permission` |
+| `msg` | yes: the current tool's description ("Writing b.txt"), the permission ("approve Write: <path>"), the question with options ("answer: Do you prefer red or blue? (Red · Blue)"), "1 shell still running" | none |
+| Child records | yes: a background shell gets `id=<task id>` with `title`, and `state=clear:id=<task id>` when it ends | none, neither for background terminals nor for approvals in this run |
+| Background after the turn | root stays `working` with msg "1 shell still running" until the shell ends | root goes `done`; background terminal not reported |
+
+**Latency** (one run each; source time minus the 7501 record; positive means later than 7501):
+
+| Transition | Claude: session file | Claude: hook | Codex: hook |
+|---|---|---|---|
+| working (prompt sent) | +0.03 to +0.10 | UserPromptSubmit +0.07 to +0.26 | UserPromptSubmit +0.4 to +1.2 (SessionStart is lazy) |
+| blocked permission | +0.06 | PermissionRequest +0.05; Notification +6.05 | PermissionRequest -0.02 |
+| blocked question | +0.11 | PreToolUse AskUserQuestion -0.01 | n/a |
+| done / idle at turn end | +0.01 to +0.08 | Stop -0.01 to -0.06 (the record follows Stop) | Stop -0.02 to -0.13 |
+| idle after Esc | +0.05 | Interrupt +0.08 | Interrupt -0.02 |
+| exit | file removed | SessionEnd +0.05 | SessionEnd -0.54 (clear came after) |
+
+All three are within about 0.1 s of each other for Claude, so for Claude the choice is about what each carries, not speed. For Codex, 7501 is up to 1.2 s faster than the hooks on the working edge and equal elsewhere.
+
+**What 7501 does not give** (measured unless marked): the session id (needed to resume), the agent's pid (needed for crash detection and to ignore headless children), a crash (a killed process sends nothing; the spec makes the terminal drop `working`/`blocked` on process exit, which a multiplexer can do because it owns the child; not run), Codex background terminals, Claude subagent child records (not tested in this round), and `StopFailure` / `error` (not triggered). Headless children: a `claude -p` started inside the pane writes to its own stdout, which is captured by the parent's tool call, not the pane, so it should not reach the pane's 7501 stream; not tested in this round.
+
+## Follow-up: `claude agents --json` (not run)
+
+
+## The state machine (rewritten after the follow-up)
+
+**Primary source and cross-checks, per harness:**
+
+- **Claude Code:** primary is OSC 7501 on the pty we own (we must answer the probe). It gives working / blocked permission / blocked question / done / idle / clear, the human message, and background shells as child records. Cross-checks: the session file (`~/.claude/sessions/<pid>.json`) gives the session id, pid, pane and a second opinion on status within 0.1 s; hooks give tool names, `background_tasks` at Stop, subagent start/stop and `StopFailure`. If a pane never answers the probe (an old Claude, or the agent started under another terminal), fall back to session file plus hooks as in the first round.
+- **Codex:** primary is OSC 7501 (no probe needed) for working / blocked permission / done / idle / clear. Cross-checks: hooks, which also give the session id, the pid (hook parent) and tool names, and the rollout file for turn start and background command completion. Background terminals come only from the process tree under the agent pid.
+- **Both:** the multiplexer's own knowledge that the child process exited overrides everything (gone; drop `working`/`blocked` as the spec says).
+
+**Mapping.** One state per pane, taken from the 7501 root record when the pane has sent one:
+
+- `working` -> working; `blocked` -> waiting_permission or waiting_user by `kind`; `done` -> finished (unseen until the user looks); `idle` -> idle; `error` -> error; `clear` -> no agent. Child records in `working` -> the background flag.
+- Without 7501, the first-round hook mapping below applies, with the session file for Claude's coarse state.
+- Process exit -> gone, whatever the last record said.
+
+First-round hook mapping, kept as the fallback (implemented in `state.py`):
 
 - `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `PreCompact`, `PostCompact` -> **working**. Exception: `PreToolUse` with tool `AskUserQuestion` (Codex: `request_user_input`) -> **waiting_user**.
 - `PermissionRequest` -> **waiting_permission** (unless the tool is a question tool). Claude `Notification`: `permission_prompt` -> waiting_permission only if not already waiting_user; `elicitation_dialog`, `agent_needs_input` -> waiting_user.
@@ -60,8 +114,10 @@ Summary per state, against "within one second without the screen":
 
 Cases it cannot tell apart, and what would resolve each:
 
+- **Finished vs waiting for a reply.** Both are "idle" (7501 `done`) to every source. Only the content tells: `last_assistant_message` in the Stop payload (both harnesses) ends with a question or not. A cheap heuristic, or let the user mark it. Not tested.
 - **Codex background terminals.** Codex runs commands in "background terminals" even in the foreground, and an interrupted command keeps running. Resolve with the process tree under the agent pid (children that are not its MCP servers or helpers), or the app-server protocol, which was not tested.
 - **Question vs permission from the Claude session file alone.** Both are `waiting`. Resolve with the PreToolUse tool name.
+- **Background work finishing in Claude.** No hook fires when a background shell ends; the file goes `shell` -> `busy` (a self-started turn) -> `idle`. Watching the file resolves it, and so does the 7501 child record (`clear:id=<task>`).
 
 ## What must be installed
 
@@ -81,6 +137,7 @@ Set an env var at spawn (for example the multiplexer's own pane id, as tmux does
 - Hooks are synchronous by default in Codex; a slow hook slows the agent.
 - A killed Claude leaves a stale `busy` file until the next Claude start cleans it.
 - Codex trust is per hook hash: changing the hook command means the user must trust it again.
+- OSC 7501 is a draft by one author (revision 0.4). Claude's emission depends on our probe answer, so a change in how it probes (or a DA1 reply arriving first) would silence it; keep the hook path working as the fallback and alert when a pane running Claude never sends a record.
 
 
 
@@ -90,11 +147,14 @@ Set an env var at spawn (for example the multiplexer's own pane id, as tmux does
 
 - A full working day of real data: the passive recorder has just started; no counts yet.
 - Claude `StopFailure` (API errors), compaction, `Elicitation` (MCP input), agent teams, `--resume`, and the statusline payload as a source.
+- OSC 7501 for: Claude subagents, `StopFailure` / `error`, a `claude -p` child inside the pane, a kill, Codex approvals of other types (child records per approval were not seen), and through tmux. `claude agents --json` (not run, see above). Each 7501 scenario ran once.
 - The Codex hooks docs page directly (bot check on curl); the event list came from the source tree instead, so payload fields for Codex are as observed, not as documented.
 - Each scenario ran once; latencies are single samples.
 
 ## What this means for the design
 
+- **(Follow-up) Make OSC 7501 the primary source.** The multiplexer answers the `OSC 7501 ; ?` probe in every pane and keeps the records per pane; that alone gives all states for both agents with no install. Add the session file reader (Claude) and the small hook (both) only for session id, pid, tool names and Codex background work, and as the fallback when a pane sends no records.
+- (First round, now the fallback) Build the state layer on files the harnesses already write, with hooks as refinements. For Claude: the session file for the coarse state and pid, hooks for permission vs question and tool names. For Codex: hooks for states, the rollout for "turn started" and background completion, and the process tree under the agent pid for background terminals.
 - Ship one tiny, fast hook per harness as a plugin, that only forwards the event plus the pane env var and parent pid to the multiplexer's socket. Never do work inside the hook.
 - The multiplexer sets a pane id env var at spawn and treats the first interactive agent process in the pane as the owner; ignore `sdk-cli` entrypoints and other children.
 - Always run a pid liveness check; no harness tells you it crashed.
