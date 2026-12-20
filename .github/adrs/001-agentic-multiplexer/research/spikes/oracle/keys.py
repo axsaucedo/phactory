@@ -56,7 +56,7 @@ def run_mode(tname, mode, filt=None):
     t = h.TARGETS[tname](100, 30, filt=filt)
     log = os.path.join(h.TMP, "probe-%s-%s.log" % (tname, mode))
     open(log, "wb").close()
-    t.start()
+    t.start(); t.ready()
     try:
         t.type("%s %s %s %s\r" % (sys.executable, os.path.join(h.HERE, "probe.py"), log, " ".join(MODES[mode])))
         t.wait_text("READY")
@@ -65,6 +65,11 @@ def run_mode(tname, mode, filt=None):
         row = next(i for i, l in enumerate(scr["lines"]) if "READY" in l)
         col = scr["lines"][row].index("READY")
         o = t.run.outer; res = {}
+        if mode == "events":  # first chunk is the probe's cursor report, pane-relative (1-based)
+            import re
+            m = re.search(rb"\x1b\[(\d+);(\d+)R", delivered(h_log := log, 0))
+            r = int(m.group(1)) if m else 0
+            res["_expect_click_row"] = r + 1
         for label, kind, args in (KEYS if mode != "events" else EVENTS):
             before = os.path.getsize(log)
             if kind == "key": b = o.key(*args)
@@ -102,6 +107,7 @@ def main(targets):
             cells = [show(ref)] + [("same" if allres[n][m][label]["got"] == ref else show(allres[n][m][label]["got"])) for n in names[1:]]
             print("| %s | %s | %s |" % (m, label, " | ".join(cells)))
     print("\nseconds per target:", {n: allres[n]["_secs"] for n in names})
+    print("click: expected pane row vs delivered:", {n: (allres[n]["events"].get("_expect_click_row"), bytes.fromhex(allres[n]["events"]["click"]["got"])[:12]) for n in names})
     print("origins:", {n: {m: allres[n][m]["_origin"] for m in MODES} for n in names})
 
 

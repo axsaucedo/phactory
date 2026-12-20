@@ -6,6 +6,8 @@ import json, os, pty, select, shutil, signal, struct, subprocess, termios, fcntl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WT = os.path.abspath(os.path.join(HERE, *[".."] * 6))
+TMP = os.environ.get("ORACLE_TMP") or os.path.join(WT, "tmp", "oracle")
+PID = os.getpid() % 100000
 VTTERM = os.path.join(WT, "tmp", "bin", "vtterm")
 os.makedirs(TMP, exist_ok=True)
 
@@ -108,11 +110,13 @@ class PtyRun:
 def scratch_env(name):
     """A clean environment: scratch HOME and XDG dirs, /bin/sh, no multiplexer variables."""
     home = os.path.join(TMP, "home-" + name)
+    shutil.rmtree(home, ignore_errors=True)  # fresh state every start (tuios restores old sessions)
     os.makedirs(home, exist_ok=True)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("TMUX", "ZELLIJ", "HERDR", "TUIOS", "ZDOTDIR", "ITERM", "TERM_PROGRAM"))}
     env.update(HOME=home, SHELL="/bin/sh", TERM="xterm-ghostty", COLORTERM="truecolor", LANG="en_US.UTF-8",
                XDG_CONFIG_HOME=home + "/.config", XDG_DATA_HOME=home + "/.local/share", XDG_STATE_HOME=home + "/.local/state",
+               XDG_CACHE_HOME=home + "/.cache", XDG_RUNTIME_DIR=os.path.expanduser("~/.r2o-%s-%d" % (name, PID)), PS1="$ ",
                ENV="/dev/null")
     os.makedirs(env["XDG_RUNTIME_DIR"], mode=0o700, exist_ok=True)
     # Ghostty's terminfo is not installed for the scratch HOME; fall back to xterm-256color.
@@ -139,8 +143,24 @@ class Target:
         self.env = scratch_env(self.name)
 
     def start(self): raise NotImplementedError
+    def ready(self):
+        """Keys typed right after start are dropped by some targets (Zellij, tuios): retry a
+        harmless command until its output shows, then clear the screen."""
+        for i in range(40):
+            self.run.write(b"echo ok-$((40+2))\r")
+            end = time.time() + 0.3 + 0.05 * i
+            while time.time() < end:
+                if "ok-42" in self.run.text():
+                    self.run.write(b"clear\r"); time.sleep(0.3); return i + 1
+                time.sleep(0.02)
+        raise TimeoutError("target never echoed input")
+
     def stop(self):
         if getattr(self, "run", None): self.run.stop()
+        shutil.rmtree(self.env["XDG_RUNTIME_DIR"], ignore_errors=True)
+        if self.env.get("HERDR_SOCKET_PATH"):
+            try: os.unlink(self.env["HERDR_SOCKET_PATH"])
+            except OSError: pass
     def send(self, b): self.run.write(b)
     def type(self, s): self.run.write(s.encode())
     def wait_text(self, s, timeout=8.0): return self.run.wait_text(s, timeout)
@@ -162,7 +182,9 @@ class Tmux(Target):
     name = "tmux"
     origin = (0, 1)  # status line at the top
 
+    def __init__(self, *a, conf=os.path.join(HERE, "tmux.conf"), sock=None, **k):
         super().__init__(*a, **k)
+        self.conf, self.sock = conf, sock or "oracle%d" % PID
         self.env["ORACLE_CLIP"] = os.path.join(self.env["HOME"], "clip")
 
     def tm(self, *args):
@@ -210,6 +232,7 @@ class Zellij(Target):
     def stop(self):
         subprocess.run(["zellij", "kill-session", self.session], env=self.env, capture_output=True)
         subprocess.run(["zellij", "delete-session", "--force", self.session], env=self.env, capture_output=True)
+        super().stop(); kill_mine("zellij", self.env["HOME"])
 
 
 class Herdr(Target):
@@ -217,7 +240,13 @@ class Herdr(Target):
 
     def start(self):
         self.env["HERDR_HOME"] = os.path.join(self.env["HOME"], ".herdr")
+        self.env["HERDR_SOCKET_PATH"] = os.path.expanduser("~/.r2o-h%d.sock" % PID)
         self.run = PtyRun(["herdr"], self.env, self.cols, self.rows, cwd=self.env["HOME"], filt=self.filt)
+        end = time.time() + 15
+        while time.time() < end and not ("esc close" in self.run.text() or "$" in self.run.text()):
+            time.sleep(0.05)
+        if "esc close" in self.run.text():
+            self.run.write(b"\x1b")  # first-run settings dialog
         self.run.wait_text("$", timeout=15)
 
     def stop(self):

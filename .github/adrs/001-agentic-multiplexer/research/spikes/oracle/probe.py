@@ -15,6 +15,8 @@ saved = termios.tcgetattr(fd)
 tty.setraw(fd)
 label = ",".join(sorted(modes)) or "legacy"
 os.write(1, ("".join(on[m] for m in sorted(modes)) + "READY %s\r\n" % label).encode())
+if "mouse" in modes:
+    os.write(1, b"\x1b[6n")  # cursor report: lets the harness work out pane-relative click cells
 seen = b""
 with open(log, "ab", buffering=0) as f:
     while True:
