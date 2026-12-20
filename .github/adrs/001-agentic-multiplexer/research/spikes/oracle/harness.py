@@ -127,6 +127,7 @@ def scratch_env(name):
 
 def kill_mine(name, home):
     """Kill processes called <name> whose environment has our scratch HOME (never the owner's)."""
+    for pid in subprocess.run(["pgrep", "-f", "(^|/)%s( |$)" % name], capture_output=True, text=True).stdout.split():
         env = subprocess.run(["ps", "-E", "-p", pid, "-o", "command="], capture_output=True, text=True).stdout
         if "HOME=" + home + " " in env + " ":
             os.kill(int(pid), signal.SIGTERM)
@@ -265,6 +266,7 @@ class Tuios(Target):
 
     def stop(self):
         super().stop(); kill_mine("tuios", self.env["HOME"])
+        time.sleep(0.3); shutil.rmtree(self.env["XDG_RUNTIME_DIR"], ignore_errors=True)  # the daemon recreates it
 
 
 TARGETS = {c.name: c for c in (Direct, Tmux, Zellij, Herdr, Tuios)}
