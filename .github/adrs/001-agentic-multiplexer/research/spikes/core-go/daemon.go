@@ -344,6 +344,32 @@ func serve(c net.Conn) {
 			return
 		}
 		reply(Reply{OK: true, Data: d})
+	case "key": // encode a named key with the pane's modes and type it
+		p.mu.Lock()
+		b, err := encodeKey(p.term, string(req.Data))
+		p.mu.Unlock()
+		if err != nil {
+			fail(err.Error())
+			return
+		}
+		p.master.Write(b)
+		reply(Reply{OK: true, Data: b})
+	case "paste": // bracketed if the program asked for it
+		p.mu.Lock()
+		bp, _ := p.term.Mode(ghostty.ModeBracketedPaste)
+		p.mu.Unlock()
+		b, err := ghostty.PasteEncode(req.Data, bp)
+		if err != nil {
+			fail(err.Error())
+			return
+		}
+		p.master.Write(b)
+		reply(Reply{OK: true, Data: b})
+	case "modes":
+		p.mu.Lock()
+		txt := modeSummary(p.term)
+		p.mu.Unlock()
+		reply(Reply{OK: true, Text: txt})
 	case "cells":
 		p.mu.Lock()
 		txt := cellDump(p.term)

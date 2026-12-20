@@ -4,7 +4,8 @@
 //	amux list | stats | events   one-shot queries; events streams status
 //	amux new [-cwd D] [-env K=V]... [--] argv...
 //	amux kill ID | send ID 'go-quoted text' | resize ID COLS ROWS
-//	amux redraw ID | cells ID | compare ID1 ID2
+//	amux redraw ID | cells ID | compare ID1 ID2 | modes ID
+//	amux key ID C-c|S-Enter|Up|... | paste ID 'text'
 //	amux attach ID               pass-through client, detach with Ctrl-\
 //	amux compose ID1 ID2         composing client: tab bar + two panes
 package main
@@ -96,6 +97,13 @@ func main() {
 			die("bad text: %v", err)
 		}
 		must(Req{Op: "input", ID: atoi(a[0]), Data: []byte(s)})
+	case "key":
+		fmt.Printf("%q\n", must(Req{Op: "key", ID: atoi(a[0]), Data: []byte(a[1])}).Data)
+	case "paste":
+		s, _ := strconv.Unquote(`"` + a[1] + `"`)
+		fmt.Printf("%q\n", must(Req{Op: "paste", ID: atoi(a[0]), Data: []byte(s)}).Data)
+	case "modes":
+		fmt.Println(must(Req{Op: "modes", ID: atoi(a[0])}).Text)
 	case "resize":
 		must(Req{Op: "resize", ID: atoi(a[0]), Cols: atoi(a[1]), Rows: atoi(a[2])})
 	case "redraw":
