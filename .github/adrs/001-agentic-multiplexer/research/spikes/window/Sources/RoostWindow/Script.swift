@@ -29,6 +29,41 @@ struct Script {
         }
     }
 
+    // One key chord as AppKit would deliver it: chars, chars without modifiers, flags, key code.
+    func chord(_ c: String, _ raw: String, _ mods: NSEvent.ModifierFlags, _ code: UInt16) {
+        let w = app.window!
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: w.windowNumber, context: nil, characters: c,
+                                        charactersIgnoringModifiers: raw, isARepeat: false, keyCode: code) { w.sendEvent(e) }
+        }
+    }
+
+    // ROOST_CASE=keys: what bytes reach the program for the chords agents care about.
+    // ROOST_CASE=claude: does a real Claude Code report OSC 7501 status through SwiftTerm's reply?
+    func runCase(_ name: String) {
+        if name == "keys" {
+            at(1.0) { typeKeys("od -c\r") }
+            at(1.5) {
+                chord("∫", "b", .option, 11)          // option-b, should be ESC b with option-as-alt
+                chord("\u{1}", "a", .control, 0)     // ctrl-a
+                chord("\r", "\r", .shift, 36)        // shift-return, the classic agent newline
+                chord("\u{1}", "A", [.control, .shift], 0) // ctrl-shift-a
+                chord("\u{1b}", "\u{1b}", [], 53)      // escape
+                typeKeys("\r")
+                chord("\u{4}", "d", .control, 2)      // ctrl-d ends od
+            }
+            at(3.0) { dump("keys"); NSApp.terminate(nil) }
+        } else if name == "claude" {
+            let dir = ProcessInfo.processInfo.environment["ROOST_CLAUDE_DIR"]!
+            at(1.0) { send(1, "cd \(dir) && $HOME/.local/bin/claude --setting-sources project,local\n") }
+            at(12.0) { shot("3-claude"); dump("claude") }
+            at(13.0) { send(1, "\u{3}"); }
+            at(13.5) { send(1, "\u{3}"); }
+            at(15.0) { dump("claude-after"); NSApp.terminate(nil) }
+        }
+    }
+
     func send(_ i: Int, _ s: String) { app.panes[i].term?.send(data: ArraySlice(Array(s.utf8))) }
 
     func shot(_ name: String) {
@@ -50,6 +85,7 @@ struct Script {
     }
 
     func run() {
+        if let c = ProcessInfo.processInfo.environment["ROOST_CASE"] { runCase(c); return }
         let demo = """
         clear; printf '\\e[1mbold\\e[0m \\e[2mfaint\\e[0m \\e[3mitalic\\e[0m \\e[4munderline\\e[0m \\e[7minverse\\e[0m\\n'; \
         for i in {0..15}; do printf "\\e[48;5;${i}m  "; done; printf '\\e[0m\\n'; \
