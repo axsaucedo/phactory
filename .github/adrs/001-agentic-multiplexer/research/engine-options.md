@@ -105,11 +105,16 @@ With tmux in iTerm there are two emulators in series: tmux's and iTerm's. A feat
 | Feature | What happens through tmux 3.4 (the version installed) |
 |---|---|
 | True colour | Works only if tmux is told the outer terminal supports it (`terminal-features ... RGB` or `Tc`). A classic setup bug. |
+| Kitty keyboard protocol | tmux does not speak it to the inner program, even in 3.8a; it offers its own `extended-keys` (xterm `modifyOtherKeys`/CSI u, reworked in 3.5). PRs for kitty keyboard were closed unmerged; one is "potentially for 3.9". Shift+Enter and similar chords need tmux options on both sides. |
+| Images | Kitty graphics: not in any released tmux; landed on master for the unreleased 3.9 behind a build flag. Sixel: only if tmux was built with it (3.4 added it). Otherwise only through `allow-passthrough`, which bypasses tmux and breaks as soon as you switch pane or scroll. |
 | OSC 52 clipboard | Works with `set-clipboard on` and an outer terminal that accepts it. |
 | OSC 8 hyperlinks | Supported since tmux 3.4 if the outer terminal declares it (`hyperlinks` feature). |
 | OSC 9 / 777 notifications | Swallowed unless wrapped in tmux's passthrough (`ESC Ptmux; ...`) and `allow-passthrough on`. A program has to know it runs under tmux. |
+| Synchronised output (mode 2026) | Not implemented for inner programs before tmux 3.7 (3.8a is the latest release, from 2026-12-09). tmux 3.4 wraps its own redraws in it, but a pane's begin/end frames are not passed on, so a full agent redraw can tear. |
 | Scrollback | tmux keeps its own; the outer terminal's native scrollback and search see only tmux's drawing. Mouse selection crosses pane borders. |
 | Focus events | Off by default (`focus-events on` needed), matters to Neovim's autoread. |
+
+The table rows are **reported**: a sub-worker read tmux's CHANGES file and man page (https://github.com/tmux/tmux/blob/master/CHANGES) and the tmux roadmap issue #5406.
 
 **A tiny experiment confirms the notification and image rows** (**measured**, 2026-12-20, tmux 3.4 on a private server `tmux -L eo-exp -f <conf>`; a Python `pty.fork` captured every byte the tmux client wrote to its "outer terminal" while a pane printed OSC 9, OSC 777, OSC 8, OSC 52, a mode 2026 frame and a kitty graphics APC; scripts in this worktree's `tmp/exp/`, `cap.py` and `emit.sh`). With `terminal-features` declaring hyperlinks, sync and clipboard: OSC 8 and OSC 52 reached the outer terminal; OSC 9, OSC 777 and the kitty image did not, with `allow-passthrough` on or off; a pane's `?2026h` was not forwarded as such, but tmux wrapped its own redraws in it. An OSC 9 wrapped in tmux's `ESC Ptmux;` envelope got through only with `allow-passthrough on`. So today an agent's "I need you" notification dies inside tmux unless the agent knows it is under tmux and wraps it.
 
@@ -117,3 +122,14 @@ The direction is clear either way: **every feature the outer terminal has must b
 
 ### 1.7 What agent TUIs ask of an emulator
 
+
+- **Heavy redraw.** Claude Code has two renderers. "Classic" draws on the main screen and leaves the conversation in the terminal's native scrollback, which is what makes resize and Ctrl-L duplicate or flood scrollback. "Fullscreen" (once called no-flicker mode) uses the alternate screen like Neovim, sends only changed cells, captures the mouse and scrolls in-app; it is the default for new users since 2026 and is turned off under iTerm's tmux `-CC` mode, which the docs call incompatible (**reported**, same sources). Codex's TUI (Rust, ratatui and crossterm) uses an inline viewport with history in normal scrollback, wraps frames in synchronised updates, and has an `alternate_screen = always | never | auto` setting whose auto mode looks for multiplexers (**reported**, sub-worker reading of `codex-rs/tui` in openai/codex). So the emulator has to be good at both styles: a flood of main-screen redraws feeding scrollback, and an alternate-screen app with the mouse.
+- **Wide and emoji characters.** Spinners, emoji and box drawing. If the multiplexer and the outer terminal disagree on a character's width (1 or 2 columns), every later cell on the line shifts and the screen garbles. Mode 2027 (grapheme clustering) lets program and terminal agree; herdr configures it through libghostty-vt (**read**, `vendor/libghostty-vt.patches.md` in https://github.com/herdrdev/herdr).
+- **Bracketed paste.** Pasted text arrives wrapped in markers so the agent does not treat a pasted newline as "submit". A multiplexer that loses the mode on reattach turns a paste into a burst of submitted prompts. Codex has a tmux issue where paste plus Enter wedges the composer (#28167, **reported**).
+- **Focus events.** The terminal tells the program when its pane gains or loses focus (mode 1004). Agents can use it to decide when to notify; tmux needs `focus-events on`.
+- **Keyboard protocol.** Shift+Enter for a newline needs the kitty protocol or modifyOtherKeys. `/terminal-setup` failing inside tmux is one of Claude Code's most commented tmux issues (#6072, **reported**).
+- **Notifications and titles.** Agents emit OSC 9/777 for "needs you" and set the title to their task. In tmux these are swallowed (measured in 1.6); Claude Code's changelog says notifications reach the outer terminal only with `allow-passthrough on` (**reported**).
+
+The size of the pain, by issue counts (**reported**, a sub-worker ran the GitHub search API on 2026-12-20): anthropics/claude-code has 332 issues with "tmux" in the title, 38 open, and 3,113 mentioning it anywhere. Rough themes in the titles: agent teams spawning tmux panes (about 144), rendering, flicker and scroll (about 92), keys, paste, mouse and focus (about 88), notifications and titles (about 47), images and colour (about 25). The most commented, "screen flicker" (#769), has 308 comments. openai/codex has 55 tmux-titled issues, mostly scroll, colour, paste and hangs.
+
+What this means for the emulator: it must implement modes 2026, 2027, 2004 (bracketed paste), 1004 (focus), the kitty keyboard protocol and the notification OSCs, and the server must re-send all of these modes on reattach. A composing server must also forward them to the outer terminal, which is exactly where tmux keeps falling behind.
