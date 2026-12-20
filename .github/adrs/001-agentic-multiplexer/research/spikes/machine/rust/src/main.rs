@@ -103,7 +103,7 @@ fn main() {
         let lf = OpenOptions::new().create(true).append(true).open(&logp).unwrap();
         let mut c = Command::new(&a[0]);
         c.args(&a[1..]).env("PTYSPIKE_CHILD", "1").stdin(Stdio::null()).stdout(lf.try_clone().unwrap()).stderr(lf);
-        c.pre_exec(|| { unsafe { setsid(); } Ok(()) });
+        unsafe { c.pre_exec(|| { setsid(); Ok(()) }); }
         let ch = c.spawn().unwrap(); println!("daemon pid {}", ch.id()); return;
     }
     let lf = Arc::new(Mutex::new(OpenOptions::new().create(true).append(true).open(&logp).unwrap()));
