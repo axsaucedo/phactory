@@ -25,6 +25,12 @@ case "post":
   // start from no modifiers held, whatever the app believed before
   let z = CGEvent(keyboardEventSource: src, virtualKey: 56, keyDown: false)!; z.type = .flagsChanged; z.flags = []; post(pid, z)
   for spec in a.dropFirst(3) {
+    if spec.hasPrefix("scroll:") { // scroll:<x>,<y>,<lines> at a screen point (negative lines = down)
+      let v = spec.dropFirst(7).split(separator: ",").map { Int32($0)! }
+      let e = CGEvent(scrollWheelEvent2Source: src, units: .line, wheelCount: 1, wheel1: v[2], wheel2: 0, wheel3: 0)!
+      e.location = CGPoint(x: Double(v[0]), y: Double(v[1])); e.flags = []
+      post(pid, e); continue
+    }
     if spec.hasPrefix("sleep:") { usleep(UInt32(spec.dropFirst(6))! * 1000); continue }
     if spec.hasPrefix("text:") {
       for ch in spec.dropFirst(5).utf16 {
