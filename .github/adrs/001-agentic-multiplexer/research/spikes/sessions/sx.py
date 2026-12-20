@@ -185,8 +185,9 @@ def codex_meta():
     out = {}
     for r in rows:
         m = dict(r)
-        if '"parent_thread_id"' in (m["thread_source"] or ""):
-            m["parent"] = json.loads(m["thread_source"])["subagent"]["thread_spawn"]["parent_thread_id"]
+        if '"parent_thread_id"' in (m["source"] or ""):  # subagent threads keep their spawn info as JSON in source
+            m["parent"] = json.loads(m["source"])["subagent"]["thread_spawn"]["parent_thread_id"]
+            m["source"] = "subagent"
         out[m["rollout_path"]] = m
     return out
 
@@ -331,6 +332,82 @@ def find(q, limit=10, show=True):
     return rows
 
 
+HEADLESS = {"sdk-cli", "sdk-py", "sdk-ts", "sdk", "exec"}  # claude -p / Agent SDK children, codex exec
+
+
+def facts(r, now):
+    """Plain facts about one session that a pruning rule can read."""
+    cwd = r["cwd"] or ""
+    return dict(
+        turns=r["turns"],
+        empty=r["turns"] == 0,
+        one_turn=r["turns"] <= 1,
+        short=(r["end"] or 0) - (r["start"] or 0) < 60,
+        headless=r["entrypoint"] in HEADLESS,
+        child=bool(r["parent"]),
+        tmp=cwd.startswith(("/private/tmp", "/tmp", "/var/folders")),
+        gone=bool(cwd) and not os.path.isdir(cwd),
+        once=r["sittings"] <= 1,
+        named=r["title_source"] in ("custom-title", "agent-name", "codex-name"),
+        pr=bool(r["prs"]),
+        edits=r["files_touched"] > 0,
+        age_days=(now - (r["end"] or r["mtime"])) / 86400,
+    )
+
+
+RULES = {
+    # never had a real prompt: nothing to resume
+    "empty": lambda f: f["empty"],
+    # a quick throwaway nobody came back to: headless, temp or vanished folder, at most 2 prompts, one sitting,
+    # never named, no PR, older than 30 days
+    "throwaway": lambda f: (f["headless"] or f["tmp"] or f["gone"] or f["child"]) and f["once"] and not f["named"]
+                           and not f["pr"] and f["age_days"] > 30 and not f["edits"]
+                           and f["turns"] <= 2,
+    # a short exchange (at most 3 prompts) older than 90 days that was never named, never returned to,
+    # opened no PR and edited no file
+    "stale": lambda f: f["age_days"] > 90 and f["turns"] <= 3 and f["once"] and not f["named"] and not f["pr"]
+                       and not f["edits"],
+}
+
+
+def extra_bytes(r):
+    """Claude keeps subagent transcripts and tool results in a folder next to the session file."""
+    d = r["path"][:-6] if r["harness"] == "claude" else None
+    if not d or not os.path.isdir(d):
+        return 0
+    return sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(d) for f in fs)
+
+
+def stats_and_prune(rule=None, sample=0):
+    con = connect()
+    con.row_factory = sqlite3.Row
+    rows = con.execute("select * from s").fetchall()
+    now = time.time()
+    live = live_ids()
+    fs = [(r, facts(r, now)) for r in rows]
+    if not rule:
+        for h in ("claude", "codex", "copilot", None):
+            sub = [f for r, f in fs if h is None or r["harness"] == h]
+            line = "  ".join(f"{k} {sum(1 for f in sub if f[k])}" for k in
+                             ("empty", "one_turn", "short", "headless", "child", "tmp", "gone", "once", "named", "pr", "edits"))
+            print(f"{h or 'all':8} n {len(sub)}  {line}")
+        return
+    pick = [(r, f) for r, f in fs if RULES[rule](f) and r["id"] not in live]
+    size = sum(r["size"] for r, _ in pick)
+    extra = sum(extra_bytes(r) for r, _ in pick)
+    total = sum(r["size"] for r, _ in fs)
+    by = {}
+    for r, _ in pick:
+        by[r["harness"]] = by.get(r["harness"], 0) + 1
+    print(f"DRY RUN rule={rule}: would remove {len(pick)} of {len(fs)} sessions {by}, "
+          f"{size / 1e9:.2f} GB of {total / 1e9:.2f} GB transcripts + {extra / 1e9:.2f} GB side folders")
+    import random
+    random.seed(0)
+    for r, f in random.sample(pick, min(sample, len(pick))):
+        print(f"  {r['harness']:7} {age(r['end']):>5} turns {r['turns']:3} {r['entrypoint']:10} "
+              f"{os.path.basename(r['cwd'] or '?')[:20]:20} {(r['title'] or r['first_prompt'] or '')[:80]!r}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "help"
     if cmd == "build":
@@ -339,5 +416,9 @@ if __name__ == "__main__":
         t = time.time()
         find(" ".join(sys.argv[2:]))
         print(f"({(time.time() - t) * 1000:.0f} ms)")
+    elif cmd == "stats":
+        stats_and_prune()
+    elif cmd == "prune":
+        stats_and_prune(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0)
     else:
         print(__doc__)
