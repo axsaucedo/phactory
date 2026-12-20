@@ -9,6 +9,7 @@ Round 1 desk research, written 2026-12-20. Nothing here was benchmarked; the emu
 - libghostty-vt has become the default engine of the agent-era tools: 44 agent tools and 53 terminal apps in the awesome-libghostty list, plus Neovim, JetBrains and KDE (**read**). It ships what a multiplexer server needs and others leave to you: a VT formatter written for "recreate the screen in another terminal", a versioned binary snapshot to save and restore a whole terminal, callbacks for desktop notifications, progress, clipboard and the working directory, key and mouse encoders, and dirty-row render state.
 - The main costs of libghostty-vt are a young 1.x C ABI (1.0 on 2026-11-06, 1.1 on 2026-12-10), a build that needs Zig 0.17 when 0.15.2 is installed here, and a dependency on one project's maintainers. All three are manageable; none is a reason to write our own.
 - Writing our own emulator is the most expensive path and buys nothing the product needs. The engine is the well-understood part; the product is not.
+- Recommendation: libghostty-vt as the engine, a Rust daemon that holds one terminal per pane and serves thin clients, starting with a TUI client inside iTerm and leaving room for a native Mac client. Runner-ups: the same in Go with go-libghostty; or keeping tmux as the engine through control mode. tmux stays the test oracle either way.
 
 ## Part 1: how it works
 
@@ -388,3 +389,43 @@ Sources: rows on bindings and picks **reported** by a sub-worker from READMEs an
 **Agent skill by language** has no clean benchmark. SWE-bench Multilingual and similar benchmarks put Rust and Go close and ahead of C and C++ (**reported**, search snippets only; the benchmarks differ in method). My own judgement, labelled as such: Go is the easiest for agents to write and review, Rust next with better compile-time safety, Swift fine for UI, Zig the riskiest.
 
 **How the language follows from the engine.** With libghostty-vt as the engine, Zig is the only language that avoids FFI, and Go and Rust each have a binding written by someone on the Ghostty team. The FFI surface a multiplexer server needs is small: create, write, resize, format, snapshot, encode keys, and a dozen callbacks. That is a thin wrapper in any of the three. So the choice is about the rest of the program: the session index, the daemon, the protocol and the CLI, which is ordinary systems code where Go and Rust are both strong and Zig is weakest for agents.
+
+
+
+|---|---|---|---|---|---|---|
+
+## Recommendation
+
+**Engine: libghostty-vt.** It is the only option that ships everything a multiplexer server needs: reattach formatting with modes, full-state snapshots, key and mouse encoders for the kitty protocol, notification, progress and clipboard callbacks, reflow, damage tracking, and kitty images. It has the strongest evidence of correctness of any library here, and every agent-era multiplexer that started elsewhere moved to it (herdr from vt100, Turborepo from vt100, Neovim from libvterm). Its costs, Zig 0.17 in the build and one dominant author, are real but bounded: the C ABI is versioned and checked, and a release tarball or prebuilt library keeps Zig out of our own code.
+
+**Language: Rust**, with libghostty-rs or a thin `-sys` binding of our own. Reasons: the closest product to ours (herdr) is Rust on libghostty-vt, so its patches and bugs are a map; there is a pure-Rust fallback engine and test oracle in the same language (alacritty_terminal, as Zellij uses it); ratatui plus insta snapshots is a proven way to test a TUI client; portable-pty is mature; and the compiler catches more of an agent's mistakes. Go is close behind (see runner-up 1). Zig is not recommended for our own code: the engine is Zig, but our code is a daemon, an index and a CLI, and Zig's churn and weak agent support would tax all of it.
+
+
+
+
+**Not recommended:** writing our own emulator, libvterm, xterm.js on the server, wezterm-term, and a Zig codebase of our own.
+
+### What the measured spike must confirm
+
+1. libghostty-vt builds here, from the vt-1.1.0 release with Zig 0.17 installed side by side (not replacing 0.15.2), and links from Rust and Go. Record the time and steps.
+2. Replaying recorded Claude Code (classic and fullscreen), Codex, Neovim and shell sessions gives the same screen text as tmux `capture-pane` and as Ghostty, cell for cell, including wide characters and emoji.
+3. A VT redraw from the formatter with all extras, written into a fresh terminal, recreates the screen and the modes (bracketed paste, mouse, kitty keyboard, cursor) for a session mid-flight. Compare with vt100's `contents_formatted` and cvt's `Render()`.
+4. Snapshot encode and decode round-trips a long session, and how big it is; whether a VT dump plus scrollback text is an adequate persistence format given that the snapshot format is not yet stable.
+6. The desktop notification and progress callbacks fire for Claude Code and Codex, so they can feed agent status.
+7. Rust and Go incremental build times for a small daemon linking the library.
+
+## What this means for the design
+
+- **The daemon is the product's spine.** It owns ptys, emulator state, agent status and the session index, and every client, including scripts and agents, talks to it over one small protocol. Nobody in the landscape regretted this split.
+- **Use the emulator's side effects as status signals.** OSC 9/777 notifications, OSC 9;4 progress, titles and OSC 7 cwd arrive as callbacks in libghostty-vt; combined with hooks they give "needs you" without reading the screen. The agent-state spike should test this.
+- **Keep tmux as the oracle, not the engine.** Same input to both, compare screens.
+- **Pin and vendor.** Pin a vt-1.x release, build it in one place with a pinned Zig, and keep any local patches in a tracked file, as herdr does.
+
+## Not done / could not read
+
+- Nothing was benchmarked; that is the emulators spike. libghostty-vt was not built here.
+- I did not read the full snapshot and formatter guides beyond their introductions, so image and kitty-graphics state in snapshots is unverified.
+- Read by sub-workers only, not by me (graded **reported** above): libvterm's page, VS Code's `ptyService.ts`, tmux CHANGES and the control-mode wiki, Claude Code's changelog and fullscreen docs, Codex's TUI source, all Rust and Go crate facts, the Zellij, WezTerm and shpool protocol sources, the landscape table in 3.2, and the Zig release notes (search snippets only).
+- Not found: a primary source on libvterm's support for kitty keyboard, images or OSC 8; any first-party statement on Conductor's or Rex's stack (secondary only); herdr's docs site (rendered only page chrome) and herdr's wire format in detail; JetBrains' post (403 in the prior research).
+- No primary source confirms Claude Code is built on Ink; only renderer behaviour from its changelog and docs is used here.
+- Agent skill per language rests on search snippets of benchmarks with different methods and one public Zig test; treat that row of the language table as judgement.
