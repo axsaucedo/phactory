@@ -93,6 +93,10 @@ struct Script {
             at(2.5) { type("proj") }
             at(3.0) { app.log("filtered rows: \(app.switcher?.shown.count ?? -1)"); post("\u{1b}", "\u{1b}", [], 53) }
             at(3.5) { NSApp.terminate(nil) }
+        case "web": // a web pane beside the current tab's focused pane, kept in the layout
+            at(1.5) { app.showTab(0); app.addWeb(env["ROOST_WEB"]!) }
+            at(3.5) { shot("web"); app.log("layout has web: \(amux(["layout"]).contains("web"))"); NSApp.terminate(nil) }
+        case "smoke": at(3.0) { shot("smoke"); NSApp.terminate(nil) }
         case "keytest":
             at(2.0) { app.showTab(0); type("echo one\r") }
             at(3.0) {

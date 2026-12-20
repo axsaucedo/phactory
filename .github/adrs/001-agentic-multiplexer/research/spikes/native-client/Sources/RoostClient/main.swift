@@ -89,6 +89,7 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
         layout = Layout.load()
         let alive = Set(info.keys)
         layout.tabs = layout.tabs.compactMap { t in t.root.pruned(alive).map { t.root = $0; return t } }
+        for t in layout.tabs where !t.root.panes.contains(t.focus ?? -1) { t.focus = t.root.panes.first } // focus on a pane that died
         let placed = Set(layout.tabs.flatMap { $0.root.panes })
         for id in info.keys.sorted() where !placed.contains(id) { layout.tabs.append(Tab(root: Node(pane: id))) }
         if layout.tabs.isEmpty, let id = newPane(cwd: NSHomeDirectory()) { layout.tabs.append(Tab(root: Node(pane: id))) }
@@ -181,12 +182,14 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
         content.layoutSubtreeIfNeeded()
         equalize(v)
         if let f = t.focus ?? t.root.panes.first { window.makeFirstResponder(views[f]) }
-        window.title = "roost - tab \(i + 1) of \(layout.tabs.count) - \(folder(t.focus ?? 0))"
+        window.title = "roost - tab \(i + 1) of \(layout.tabs.count) - \(folder(t.focus ?? t.root.panes.first ?? 0))"
         layout.save()
         refreshSidebar()
     }
 
     var focused: Int? { (window.firstResponder as? PaneView)?.paneId }
+    /// The pane keys act on: the focused one, else the tab's remembered focus.
+    var current: Int? { focused ?? layout.tabs[layout.active].focus ?? layout.tabs[layout.active].root.panes.first }
 
     func folder(_ id: Int) -> String {
         guard let p = info[id] else { return "?" }
@@ -194,7 +197,7 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
     }
 
     func split(_ dir: String) {
-        guard let cur = focused, let p = info[cur], let id = newPane(cwd: cwdOf(pid: p.pid) ?? p.cwd) else { return }
+        guard let cur = current, let p = info[cur], let id = newPane(cwd: cwdOf(pid: p.pid) ?? p.cwd) else { return }
         let t = layout.tabs[layout.active]
         t.root = t.root.splitting(cur, with: Node(pane: id), dir: dir)
         t.focus = id
@@ -202,14 +205,14 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
     }
 
     func newTab() {
-        let cwd = focused.flatMap { info[$0] }.map { cwdOf(pid: $0.pid) ?? $0.cwd } ?? NSHomeDirectory()
+        let cwd = current.flatMap { info[$0] }.map { cwdOf(pid: $0.pid) ?? $0.cwd } ?? NSHomeDirectory()
         guard let id = newPane(cwd: cwd) else { return }
         layout.tabs.insert(Tab(root: Node(pane: id)), at: layout.active + 1)
         showTab(layout.active + 1)
     }
 
     func addWeb(_ url: String) {
-        guard let cur = focused else { return }
+        guard let cur = current else { return }
         let t = layout.tabs[layout.active]
         t.root = t.root.splitting(cur, with: Node(web: url), dir: "h")
         showTab(layout.active)
@@ -434,6 +437,7 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
             info[v.paneId] = nil
             let alive = Set(info.keys)
             layout.tabs = layout.tabs.compactMap { t in t.root.pruned(alive).map { t.root = $0; return t } }
+        for t in layout.tabs where !t.root.panes.contains(t.focus ?? -1) { t.focus = t.root.panes.first } // focus on a pane that died
             if layout.tabs.isEmpty { NSApp.terminate(nil); return }
             showTab(min(layout.active, layout.tabs.count - 1))
         }
