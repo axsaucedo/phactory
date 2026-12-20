@@ -294,3 +294,24 @@ How the existing tools talk between client and server (**reported**, sub-worker 
 - **dtach and abduco**: raw bytes only, no state; on attach they can only ask the program to redraw itself (Ctrl-L or SIGWINCH).
 
 A simple protocol for us, sketched (an estimate, not designed): a Unix socket, each message a 4-byte length plus a 1-byte type plus a payload. Control messages are small JSON objects (`list`, `attach {session, cols, rows}`, `resize`, `send-keys`, `subscribe status`), so agents and shell scripts can drive it with any tool. Pane data is raw bytes: on attach, one VT-formatted redraw from the emulator; after that, the pty's output as it comes. This is Boo's design with JSON control, and it serves a TUI client, a native client (which feeds the bytes into its own libghostty surface) and a web client the same way. Structured cell diffs, as WezTerm sends, are only worth it if a client cannot run an emulator of its own, and every client we consider can.
+
+## Part 4: the language
+
+Installed here (**measured**, `zig version; rustc --version; go version; swift --version`): Zig 0.15.2, Rust 1.95.0, Go 1.25.1, Swift 6.4.4 with Xcode 27.3.
+
+| | Zig | Rust | Go | Swift (client only) |
+|---|---|---|---|---|
+| libghostty-vt | Native: import the Zig module, no FFI. But pinned to Zig 0.17.x, not the 0.15.2 installed | libghostty-rs (safe wrapper plus `-sys`, builds via Zig or links a prebuilt lib); herdr keeps its own crate | go-libghostty via cgo, static link, by Mitchell Hashimoto, Go API not yet stable | Official XCFramework; Ghostty's and cmux's own apps |
+| Other emulators | none in Zig worth naming | alacritty_terminal, wezterm-term, vt100 (2.6) | charmbracelet/x/vt, vt10x (2.6) | SwiftTerm |
+| pty | `std.posix` plus libc `openpty`/`forkpty` by hand (Boo, zmx) | portable-pty (from WezTerm, used by herdr) or nix | creack/pty | Darwin `forkpty` through C interop |
+| Agents writing it | Weakest: the language changes every minor release; models mix versions | Good; the compiler catches agents' mistakes, slow compile loop | Good; simple, fast loop | Good for AppKit, weaker on Swift concurrency rules |
+| Build loop | Fast, incremental | Slowest: cold builds in minutes, plus Zig for vendored libghostty | Seconds | Xcode, tens of seconds incremental |
+| Agent-era picks | Boo, zmx, wispterm | herdr, Condr, Paneflow, cmux-tui, Zellij | Rex's server (reported), Claude Squad, leapmux | cmux, Ghostty, most native agent terminals |
+
+Sources: rows on bindings and picks **reported** by a sub-worker from READMEs and manifests (Uzaaft/libghostty-rs, mitchellh/go-libghostty, herdrdev/herdr Cargo.toml, coder/boo build.zig.zon), with go-libghostty's README and herdr's Cargo.toml also **read** by me. Build times are estimates, not timed.
+
+**Zig churn, concretely.** Three libghostty users, three Zig versions: Boo pins 0.15.2 with a pre-1.0 Ghostty commit (**measured**, Boo's build.zig.zon), cmux-tui needs 0.16.0, and libghostty-vt 1.x needs 0.17 (**reported**, **measured** for the last). Zig 0.16 made I/O an interface passed to every I/O function, and "existing code will likely not compile without changes" (**reported**, Zig 0.16 release notes via search). An agent-written Zig codebase pays this on every Zig upgrade, and agents' training data trails the language: a public test had most models fail on Zig 0.15's changed `ArrayList` API, with only the strongest models passing (**reported**, https://akitaonrails.com/en/2026/01/11/ai-agents-comparing-top-llms-on-the-zig-challenge/).
+
+**Agent skill by language** has no clean benchmark. SWE-bench Multilingual and similar benchmarks put Rust and Go close and ahead of C and C++ (**reported**, search snippets only; the benchmarks differ in method). My own judgement, labelled as such: Go is the easiest for agents to write and review, Rust next with better compile-time safety, Swift fine for UI, Zig the riskiest.
+
+**How the language follows from the engine.** With libghostty-vt as the engine, Zig is the only language that avoids FFI, and Go and Rust each have a binding written by someone on the Ghostty team. The FFI surface a multiplexer server needs is small: create, write, resize, format, snapshot, encode keys, and a dozen callbacks. That is a thin wrapper in any of the three. So the choice is about the rest of the program: the session index, the daemon, the protocol and the CLI, which is ordinary systems code where Go and Rust are both strong and Zig is weakest for agents.
