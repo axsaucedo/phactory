@@ -111,6 +111,9 @@ With tmux in iTerm there are two emulators in series: tmux's and iTerm's. A feat
 | Scrollback | tmux keeps its own; the outer terminal's native scrollback and search see only tmux's drawing. Mouse selection crosses pane borders. |
 | Focus events | Off by default (`focus-events on` needed), matters to Neovim's autoread. |
 
+**A tiny experiment confirms the notification and image rows** (**measured**, 2026-12-20, tmux 3.4 on a private server `tmux -L eo-exp -f <conf>`; a Python `pty.fork` captured every byte the tmux client wrote to its "outer terminal" while a pane printed OSC 9, OSC 777, OSC 8, OSC 52, a mode 2026 frame and a kitty graphics APC; scripts in this worktree's `tmp/exp/`, `cap.py` and `emit.sh`). With `terminal-features` declaring hyperlinks, sync and clipboard: OSC 8 and OSC 52 reached the outer terminal; OSC 9, OSC 777 and the kitty image did not, with `allow-passthrough` on or off; a pane's `?2026h` was not forwarded as such, but tmux wrapped its own redraws in it. An OSC 9 wrapped in tmux's `ESC Ptmux;` envelope got through only with `allow-passthrough on`. So today an agent's "I need you" notification dies inside tmux unless the agent knows it is under tmux and wraps it.
+
+The direction is clear either way: **every feature the outer terminal has must be re-implemented by a composing multiplexer**, and tmux is perpetually catching up. zmx's author puts it as "native scrollback, terminal notifications, and terminal titles now just work" after leaving tmux (**read**, https://bower.sh/you-might-not-need-tmux), and quotes kitty's author that multiplexers "act as a drag on the ecosystem as a whole".
 
 ### 1.7 What agent TUIs ask of an emulator
 
