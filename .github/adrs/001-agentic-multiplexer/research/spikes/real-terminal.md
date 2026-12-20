@@ -5,6 +5,7 @@
 - **Doubled replies are real in both terminals, and the fix is small.** The round 2 Rust client doubled 10 of 22 queries in Ghostty. In iTerm2 the second set of answers arrived about five seconds late in one burst, so a program would read them as typed keys. The fix: the daemon answers every query, queries are removed from what the client sees, and the outer terminal's colours and cell size are asked once on attach and handed to the daemon. After it, every query got exactly one answer in both terminals. About 280 lines in a new file plus about 80 changed lines in the daemon and client. **measured**
 - **iTerm2 3.7.9 speaks the kitty keyboard protocol.** It answers the flags query and sends `CSI 13;2u` for shift-enter when the program asks for it, so shift-enter works in iTerm2 under our pass-through client. Without the protocol iTerm2 sends a bare `\r` for shift-enter and ctrl-enter. **measured** (synthetic key events; see the caveats)
 - **A big burst of output cut the attached client off.** A 37 MB `cat` filled the daemon's queue because Ghostty draws at about 28 MB/s, and the daemon dropped the client. Waiting for the client instead fixed it: the same `cat` took 1.09 s through our daemon, 1.31 s in bare Ghostty and 3.57 s inside tmux 3.4 in Ghostty. **measured**
+- **Reattach lost four things:** the window title, the cursor shape, every image, and (in iTerm2) line layout where iTerm2 and libghostty disagree on an emoji's width. Title and cursor shape are now replayed (20 lines, verified in both terminals); images and the width mismatch remain. **measured**
 - **Key latency is not a reason to worry.** From a posted key event to the program reading it: median 3.4 ms in bare Ghostty, 3.9 ms through our daemon, 3.5 ms through tmux. **measured**
 - **Scripting real terminals from outside is fragile, and that matters for the "terminal's own tabs" shape.** iTerm2 asks before it lets a program script it and before it runs a `.command` file. Ghostty asks before running an `-e` command, and its scripting and window commands land in whichever Ghostty process answers first, so two programs driving Ghostty at once ended up in each other's windows (it happened here, see "Incidents"). **measured**
 
@@ -100,6 +101,7 @@ Captured by the daemon's log of removed queries (`pane N query ...`), with each 
 | key | Ghostty legacy | Ghostty kitty | iTerm2 legacy | iTerm2 kitty |
 |---|---|---|---|---|
 | shift-enter | `ESC[27;2;13~` | `ESC[13;2u` | `\r` | `ESC[13;2u` |
+| ctrl-enter | nothing | `ESC[13;5u` | nothing | `\r` (*) |
 | option-enter | `ESC \r` | `ESC[13;3u` | `ESC \r` | `ESC[13u` (*) |
 | shift-tab | `ESC[Z` | `ESC[9;2u` | `ESC[Z` | `ESC[9;2u` |
 | option-backspace | `ESC DEL` | `ESC[127;3u` | `ESC DEL` | `ESC[127u` (*) |
@@ -145,11 +147,14 @@ What it means:
 | OSC 52 copy to the system clipboard | works | works | n/a | works | n/a |
 | iTerm2 inline image (OSC 1337) | not supported by Ghostty | n/a | n/a | shown | **lost** |
 | kitty image | shown | shown | **lost** | shown | **lost** |
+| cursor shape (blinking bar) | unfocused window, hollow | same | same | bar | **block**, bar after the fix |
+| title | set | set | **lost**, set after the fix | profile name | profile name |
 
 **measured** (screenshots in `tmp/shots/`, clipboard read with `pbpaste` and restored with `pbcopy` afterwards).
 
 - **The palette question.** The attach redraw leaves the palette alone (round 2's change), and the theme colours were right in both terminals. With the facts fix, the daemon also knows the real palette, so a program asking OSC 4 gets the theme's colour.
 - **The wrapped line in iTerm2.** Live, the line with the flag, skin-tone emoji and ☺ fit in 80 columns. Redrawn from the daemon's screen, iTerm2 wrapped it, so iTerm2 and libghostty disagree on the width of at least one of those graphemes. In a full-screen app like Claude Code the same disagreement shifts everything after it on that row. Ghostty and libghostty share code and agreed. **measured**, the culprit character not isolated.
+- **Images on reattach.** Both protocols pass through live. On reattach the formatter sends no images, so the draw test's static images were gone. Claude Code draws its logo as a kitty image and redrew it after our reattach, so for Claude the loss did not show. Replaying images needs the daemon to keep the image data (libghostty does keep kitty images) and re-send it; iTerm2's OSC 1337 images are not kept at all.
 - **Scrollback.** In pass-through the terminal's own scrollback holds whatever the redraw wrote plus everything after it; the redraw includes the daemon's scrollback, so after a reattach the 80 numbered lines from the streamed answer were in the window. I did not scroll the window to check the depth.
 - **Synchronised output.** Claude's redraws looked clean in screenshots, but a screenshot cannot catch tearing. Not measured.
 
@@ -167,6 +172,7 @@ What it means:
 
 ## 7. Endurance
 
+The daemon has run since 20:14 with two panes, a `zsh -f` shell and an idle Claude Code, and writes a heartbeat line every 60 s. No sleep happened during the run (`pmset -g log`). It is left running for the "Try it" section.
 
 ## Bugs found
 
@@ -177,6 +183,8 @@ What it means:
 | Answers change source with attach state; iTerm2's empty `ESC]7501;?ESC\` doubles the status query | Go round 2 column | daemon (Go round 2); **fixed** |
 | A large output burst drops the attached client | client gone after a 37 MB cat in Ghostty | daemon; **fixed** (wait instead of drop, 10 s limit) |
 | XTGETTCAP stripped with no answerer | Neovim's `ESCP+q4D73` | my first fix; **fixed** |
+| Title not replayed on attach | Ghostty showed its default title after attach | daemon redraw; **fixed** |
+| Cursor shape not replayed on reattach | bar became block in iTerm2 | daemon redraw; **fixed** |
 | Images lost on reattach | kitty and OSC 1337 images gone | daemon redraw; open, costly |
 | Grapheme width disagreement with iTerm2 | the emoji line wrapped on reattach | libghostty against iTerm2; open |
 | Ghostty cannot show iTerm2 inline images | draw test | terminal (expected) |
@@ -192,6 +200,7 @@ For the first version: **target Ghostty** for correctness (widths match the daem
 
 - Shift-enter makes a newline in Claude Code. In tmux it does nothing.
 - Big outputs finish about three times faster than in tmux.
+- A static image printed by a program (not Claude, which redraws its own) is gone after a reattach.
 - In iTerm2, a line with complex emoji can wrap differently after a reattach.
 - Status (idle, working, blocked with the permission text) is visible from outside for both Claude Code and Codex without hooks.
 
@@ -202,18 +211,22 @@ Run "Try it" first, then in each terminal:
 2. **Option-b and option-f** in the `zsh -f` pane: does the cursor jump a word (iTerm2 with Esc+ should send `ESC b`)? Then **ctrl-left** and **option-left**.
 4. **Scroll the mouse wheel** over Claude: does Claude scroll its history, or does the terminal scroll?
 5. Ask Claude "write the numbers 1 to 400, one per line" and **resize the window** while it streams. Anything left broken after it stops?
+7. **Detach** with Ctrl-\ mid-stream, wait, reattach: same screen, same title, logo back?
 8. Press **Cmd-Left**: what happens in Claude?
 9. Select some text with the mouse and **Cmd-C**: is the copy right?
 10. In the shell pane run `printf '\e]9;hello\a'`: does a notification appear (Ghostty and iTerm2 handle OSC 9 differently)?
 
 ## Try it
 
+The daemon is left running on `~/.r3-rt-go.sock` with pane 5 (`zsh -f`) and pane 6 (an idle Claude Code on Haiku in a throwaway folder, no pending prompt). Binary: `tmp/bin/amux`.
 
 Open a new Ghostty or iTerm2 window yourself (not a tab of your tmux) and run:
 
 ```sh
 export AMUX_SOCK=~/.r3-rt-go.sock
 A=tmp/bin/amux
+$A attach 6      # Claude Code; Ctrl-\ detaches
+$A attach 5      # the zsh -f shell
 $A list          # status of every pane, from any other shell
 $A events        # live status changes
 ```
@@ -237,6 +250,7 @@ rm -f ~/.r3-rt-go.sock ~/.r3-rt-go.sock.facts
 
 - **Make the daemon the only answerer of terminal queries**, remove queries from the client stream, and cache the outer terminal's facts per attach (persisted). Strip only what the daemon answers; let the rest through. This replaces any reply filtering on the client, which cannot work (shift-F3 in iTerm2 legacy is a cursor report).
 - **Never drop a slow pass-through client on a full queue.** Apply back-pressure (or, like tmux, drop frames and redraw), because real terminals draw slower than the daemon reads.
+- **Replay title and cursor shape on attach** (done here, 20 lines). Decide whether images are replayed; Claude Code redraws its own, other programs' images are lost.
 - **Target Ghostty first**; support iTerm2 through the kitty protocol and test grapheme widths against it.
 - **For the "terminal's own tabs" shape, scripting is the risk**, not drawing: Ghostty asks before running commands and picks a process when several run, and iTerm2 asks once per scripting app. A product built on that shape needs a single long-lived terminal process and must expect the owner to grant permissions once.
 - Keep using pass-through as the default view. Nothing here argued for composing in the terminal.
