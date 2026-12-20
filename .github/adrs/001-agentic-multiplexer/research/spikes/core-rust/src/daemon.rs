@@ -297,7 +297,12 @@ fn request(s: &mut State, cid: u64, v: &Value) -> Value {
     let pane_id = v["pane"].as_u64().unwrap_or(0) as u32;
     let size = |v: &Value| (v["cols"].as_u64().unwrap_or(120) as u16, v["rows"].as_u64().unwrap_or(40) as u16);
     match v["op"].as_str().unwrap_or("") {
-        "list" => json!({"ok":true,"panes": s.panes.iter().map(|(i, p)| pane_info(*i, p)).collect::<Vec<_>>()}),
+        "list" => json!({"ok":true,"panes": s.panes.iter().map(|(i, p)| {
+            let mut v = pane_info(*i, p);
+            v["attached"] = json!(s.clients.values().filter(|c| c.subs.contains(i)).count());
+            v["title"] = json!(String::from_utf8_lossy(p.term.title().unwrap_or(b"")));
+            v
+        }).collect::<Vec<_>>()}),
         "new" => {
             let (cols, rows) = size(v);
             let argv: Vec<String> = v["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
