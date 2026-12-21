@@ -12,6 +12,7 @@ scene((() => {
     { id: "autodom", label: "Grouped by domain, automatically",
       gain: "There's no setup, and a mixed tab stays put, as webshop's 2 panes are different projects in the same domain. It also gives the domain a place on screen.",
       lose: "It's only as good as the domain rule, which gets about half right until you tag them. It also adds one more heading to the tab bar.",
+      from: "We came up with this one by keying tty7's automatic grouping on the domain instead of the repository." },
     { id: "named", label: "Named groups you switch between",
       gain: "You get separate groups (work, side projects, reading), each with a short tab bar, and the switcher still shows the marks of the hidden groups.",
       from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },

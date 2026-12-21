@@ -13,6 +13,7 @@ scene((() => {
       from: "tuios marks each entry, keeps a .bak copy and only removes its own entries on uninstall, but it repeats a 700-character inline script 14 times. herdr installs hooks too." },
     { id: "wrap", label: "A wrapper on PATH",
       gain: "We don't write anything in ~/.claude. Inside phactory panes 'claude' runs our wrapper, and it adds the hooks to each run with --settings.",
+      from: "cmux's cmux-claude-wrapper injects 33 KB of hook settings on every launch." },
   ];
   function files(o, phase, removed) {
     const add = s => `<span class="add">${esc(s)}</span>`, del = s => `<span class="del">${esc(s)}</span>`, cm = s => `<span class="cm">${esc(s)}</span>`;

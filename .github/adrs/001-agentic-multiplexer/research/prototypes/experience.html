@@ -790,6 +790,7 @@ scene((() => {
       ? `<h4>Added to ~/.claude/settings.json</h4><pre>${esc(o === "hooks" ? HOOKJSON : HOOKJSON.replace("SessionStart", "UserPromptSubmit, PostToolUse,\n  SubagentStart, SubagentStop, SessionEnd,\n  Interrupt, Notification, SessionStart"))}</pre><p style="margin:4px 0;color:var(--muted)">We install one script file and add one line per event. Codex gets the same in ~/.codex/hooks.json and asks you to trust it once.</p>`
       : o === "osc" ? `<p style="margin:0;color:var(--muted)">We don't install anything. phactory answers Claude's <code>OSC 7501 ; ?</code> probe, and Codex sends its records without being asked. We get the session id by launching the agent with an id we choose.</p>`
     notes: `<ul><li><b>Measured</b> (spikes/agent-state.md): OSC 7501 arrived first or tied on every transition. Claude's records carry the message and Codex's don't, and Claude needs us to answer its probe. We measured the hook delays (UserPromptSubmit +0.07 to +0.26 s, PermissionRequest +0.05 s, Codex working +0.4 to +1.2 s, first prompt up to 3 s). permission_prompt arrived 6 s late and also fired for a question, and no agent reported its own crash.</li>
+      <li><b>Read</b> (notifications.md, codebases/herdr.md): herdr reads the screen and has open issues where blocked shows as idle or done. tuios misread a Codex footer change in #1588.</li>
       <li><b>Made up</b>: the projects, the prompts and the exact screen-reader mistakes in this run (each is a kind of mistake people have reported, but we didn't reproduce them). We also made up what Claude's record says on an API error, as we didn't trigger one in the spike.</li></ul>`,
   };
 })());
@@ -1148,6 +1149,7 @@ scene((() => {
       from: "tuios marks each entry, keeps a .bak copy and only removes its own entries on uninstall, but it repeats a 700-character inline script 14 times. herdr installs hooks too." },
     { id: "wrap", label: "A wrapper on PATH",
       gain: "We don't write anything in ~/.claude. Inside phactory panes 'claude' runs our wrapper, and it adds the hooks to each run with --settings.",
+      from: "cmux's cmux-claude-wrapper injects 33 KB of hook settings on every launch." },
   ];
   function files(o, phase, removed) {
     const add = s => `<span class="add">${esc(s)}</span>`, del = s => `<span class="del">${esc(s)}</span>`, cm = s => `<span class="cm">${esc(s)}</span>`;
@@ -1201,6 +1203,7 @@ scene((() => {
     { id: "autodom", label: "Grouped by domain, automatically",
       gain: "There's no setup, and a mixed tab stays put, as webshop's 2 panes are different projects in the same domain. It also gives the domain a place on screen.",
       lose: "It's only as good as the domain rule, which gets about half right until you tag them. It also adds one more heading to the tab bar.",
+      from: "We came up with this one by keying tty7's automatic grouping on the domain instead of the repository." },
     { id: "named", label: "Named groups you switch between",
       gain: "You get separate groups (work, side projects, reading), each with a short tab bar, and the switcher still shows the marks of the hidden groups.",
       from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },
@@ -1397,6 +1400,7 @@ scene((() => {
   }
   return {
     id: "s7", short: "Temporary sessions, relations", title: "Temporary sessions and how sessions relate", adr: "ADR-001 sections 2 and 5",
+    lede: "We wipe a temporary session unless you keep it, and it can sit outside any project or inside one. Some of them become projects. You can watch one start, spawn helpers and get promoted, and then compare 3 ways to see which session came from which.",
     optLabel: "Show relations", options: OPTS, toggles: TG, build,
     render: (S, o) => desk(term(S, { mode: "ph", crumbs: o === "crumb" }), S),
       <li><b>Read</b> (codebases/small-and-adjacent.md, ADR-001 section 5): T3 Code's scratch threads and promote, Claude Code's /cd carrying the history over, and tty7's grouping.</li>
