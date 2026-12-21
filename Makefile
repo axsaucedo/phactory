@@ -1,0 +1,68 @@
+# phactory. Run `make help` for the targets.
+
+# The one place the Ghostty library is pinned. The checksum is the one in the
+# release's own SHA256SUMS, copied here so a changed file on the server fails.
+GHOSTTY_VT_VERSION := 1.1.0
+GHOSTTY_VT_SHA256  := b5f38b438b152a9814ecb17b97b8303e61a56533613034f4486af4395def236a
+GHOSTTY_VT_URL     := https://release.files.ghostty.org/libghostty-vt/$(GHOSTTY_VT_VERSION)/ghostty-vt-$(GHOSTTY_VT_VERSION).xcframework.zip
+GHOSTTY_DIR        := deps/ghostty-vt
+
+PH := target/release/ph
+RUNNER := target/tools/runner
+DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
+DEV_SOCK := $(HOME)/.ph-dev.sock
+
+# The runner puts test sockets at ~/.ph-test-*.sock (macOS caps socket paths
+# at 104 bytes, so they cannot live in the worktree; PH_SOCK_PREFIX changes
+# the name) and everything else under tmp/runner.
+export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
+
+.PHONY: help setup build tools test battery battery-quick run clean
+
+help: ## Show the targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
+
+setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the Rust crates
+	@if [ "$$(cat $(GHOSTTY_DIR)/VERSION 2>/dev/null)" = "$(GHOSTTY_VT_VERSION)" ]; then \
+		echo "libghostty-vt $(GHOSTTY_VT_VERSION) is already in $(GHOSTTY_DIR)"; \
+	else \
+		set -e; rm -rf deps/dl $(GHOSTTY_DIR); mkdir -p deps/dl $(GHOSTTY_DIR)/lib; \
+		echo "downloading libghostty-vt $(GHOSTTY_VT_VERSION)"; \
+		curl -fsSL -o deps/dl/vt.zip $(GHOSTTY_VT_URL); \
+		echo "$(GHOSTTY_VT_SHA256)  deps/dl/vt.zip" | shasum -a 256 -c -; \
+		unzip -q deps/dl/vt.zip -d deps/dl; \
+		cp deps/dl/ghostty-vt.xcframework/macos-arm64_x86_64/libghostty-vt.a $(GHOSTTY_DIR)/lib/; \
+		cp -R deps/dl/ghostty-vt.xcframework/macos-arm64_x86_64/Headers $(GHOSTTY_DIR)/include; \
+		echo $(GHOSTTY_VT_VERSION) > $(GHOSTTY_DIR)/VERSION; rm -rf deps/dl; \
+	fi
+	cargo fetch --locked
+
+build: ## Build the ph binary (target/release/ph)
+	cargo build --release --locked
+
+tools:
+	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
+	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
+
+test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
+	@mkdir -p tmp
+	cargo test --locked --quiet
+	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
+
+battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
+	@mkdir -p tmp
+	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
+
+battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
+	@mkdir -p tmp
+	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+
+run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
+	@mkdir -p tmp/dev
+	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
+	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
+	$(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
+
+clean: ## Remove build output and test leftovers (keeps deps/)
+	cargo clean
+	rm -rf tmp/runner tmp/dev

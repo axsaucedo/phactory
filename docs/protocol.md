@@ -1,0 +1,142 @@
+# The ph daemon protocol
+
+This is everything the `ph` daemon does that a client, an agent or a test can see: how it starts, where it keeps things, the wire format, the requests, the state snapshot, keys, panes, streams and layout. The workflows in `tests/workflows` and the battery check it from outside, through the socket. When the code and this page differ, one of them has a bug: fix it or change the page on purpose.
+
+
+## 0. Where things live
+
+For real use there is one daemon per user, with everything in one folder, `~/.ph/` (mode 0700):
+
+| What | Path | Why there |
+|---|---|---|
+| Socket | `~/.ph/ph.sock` | Short and fixed, so every client and agent finds it without asking. macOS caps socket paths at 104 bytes; with a home of `/Users/<name>` this stays far under it. |
+| Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
+
+
+
+## 1. Starting and stopping
+
+The runner starts the daemon with a command it is given, for example:
+
+```
+runner run --daemon-cmd '/path/to/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows
+```
+
+The runner fills in the placeholders:
+
+| Placeholder | Meaning |
+|---|---|
+| `{sock}` | Unix socket path to listen on. Always under `$HOME`, short (macOS caps socket paths at 104 bytes). |
+| `{state}` | File where the layout is saved after every change. |
+| `{dir}` | A fresh empty folder for this run, also the daemon's working directory. |
+| `{restore}` | The word `restore` when the runner restarts the daemon after killing it, else empty. |
+
+The daemon runs in the foreground until it gets SIGTERM or SIGKILL. It must have its socket accepting connections within 5 s. Anything printed to stdout or stderr goes to `{dir}/daemon.stderr`, which the runner attaches to failure reports, so print panics and stack traces there.
+
+Environment the runner sets for the daemon:
+
+| Variable | Meaning |
+|---|---|
+| `PH_DEFAULT_CMD` | The program for a pane opened without argv (by `newtab`/`split` with empty argv, or by `C-a c`, `C-a s`, `C-a i`). Split on spaces. Falls back to `$SHELL`. The runner sets it to `<phfake> sh`. |
+
+The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
+
+
+
+**Save.** Write `{state}` after every request that changes anything, including focus and tab switches, atomically (write a temporary file, then rename). The file format is the daemon's own; only the restore behaviour is tested.
+
+
+## 2. Transport and framing
+
+A Unix stream socket. Every message in both directions is a frame:
+
+```
+1 byte type | 4 bytes payload length, big-endian | payload
+```
+
+| Type | Direction | Payload |
+|---|---|---|
+| `J` | both | One JSON object: a request or a reply. |
+| `O` | daemon to stream client | Raw pane output bytes. |
+| `E` | daemon to stream client | JSON status event `{"pane":"A","state":"blocked","kind":"permission"}`. |
+| `R` | daemon to stream client | Feature 4: bytes that redraw one pane on a blank terminal. |
+
+
+
+## 3. Requests and replies
+
+Request fields (all optional except `op`):
+
+| Field | Type | Used by |
+|---|---|---|
+| `op` | string | every request |
+| `argv` | string array | program for a new pane; empty means `PH_DEFAULT_CMD` |
+| `cwd` | string | working folder for a new pane; empty means the folder of the pane it splits |
+| `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |
+| `cols`, `rows` | int | `ui-size` |
+| `history` | bool | `read` (feature 3) |
+
+
+
+| op | What it does | Reply |
+|---|---|---|
+| `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
+| `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
+| `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
+
+A request naming a pane that does not exist gets `{"ok":false,"err":"no such pane X"}`. A request that needs a pane when there is none gets an error, never a crash.
+
+## 4. The state snapshot
+
+`state` returns this JSON in `text`. Pane order within a tab is the split tree's leaves left to right, top to bottom. Tab order is the order the owner sees.
+
+```json
+```
+
+| Key | Meaning |
+|---|---|
+| `subs` | Open stream connections. |
+| `drops` | Feature 4: stream clients dropped for going over budget, since start. |
+| `unhandled` | Input sequences or prefix keys that did nothing. |
+| `term_w`,`term_h` | The size the pane's terminal emulator has. Must equal `w`,`h`. |
+| `title` | The pane's window title (OSC 0/2). The fake programs set it to `size=WxH` of what they were told. |
+| `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
+| `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
+| `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
+| `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
+| `mode` | Feature 5: `copy` in copy mode, else empty. |
+
+
+## 5. Keys, pastes and the outer terminal
+
+The client puts the owner's terminal (Ghostty) in kitty keyboard mode with flag 1 and bracketed paste, and sends the daemon exactly the bytes the terminal produces, in `input`. The daemon decodes them into key, paste, mouse and focus events, runs the prefix bindings, and re-encodes everything else for the focused pane according to the modes that pane's program asked for (legacy, kitty flags, bracketed paste).
+
+How the runner writes keys: plain printable keys and Enter (`\r`) as themselves; any key with modifiers as kitty CSI u, `ESC [ codepoint ; 1+mods u` with shift 1, alt 2, ctrl 4 (so `C-a` is `ESC[97;5u`, `S-Enter` is `ESC[13;2u`, `N` with shift is plain `N`); Escape as `ESC[27u`; arrows as `ESC[A` to `ESC[D`. A paste is `ESC[200~` text `ESC[201~`.
+
+
+| Key | Action |
+|---|---|
+| `1`..`9` | tab by number |
+
+
+A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
+
+## 6. Panes, programs and status
+
+
+
+
+
+## 7. Streams
+
+
+## 8. Layout
+
+
+
+## 9. The five features the language experiment added
+
+
+
+
+
