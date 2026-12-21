@@ -20,12 +20,20 @@ import (
 
 type inProc struct {
 	c     *Core
+	spawn Spawner
+	wait  time.Duration
 	dir   string
 	conns []net.Conn
 }
 
 func newInProc(dir string) *inProc {
-	return &inProc{c: NewCore(fakeSpawner, filepath.Join(dir, "state.json")), dir: dir}
+	return &inProc{c: NewCore(fakeSpawner, filepath.Join(dir, "state.json")), dir: dir, spawn: fakeSpawner}
+}
+
+// newInProcPty: the core in this process but with real ptys and real child
+// processes (no fake pty interface). Measures what the fake programs buy.
+func newInProcPty(dir string) *inProc {
+	return &inProc{c: NewCore(ptySpawner, filepath.Join(dir, "state.json")), dir: dir, spawn: ptySpawner, wait: 2 * time.Second}
 }
 
 func (t *inProc) Do(r Req) Reply { return t.c.Do(r) }
@@ -34,7 +42,7 @@ func (t *inProc) Snap() (Snap, error) {
 	err := json.Unmarshal([]byte(t.c.Do(Req{Op: "state"}).Text), &s)
 	return s, err
 }
-func (t *inProc) Patience() time.Duration { return 0 }
+func (t *inProc) Patience() time.Duration { return t.wait }
 
 // Crash: drop the core on the floor, as SIGKILL would, and restore.
 func (t *inProc) Crash() error {
@@ -42,7 +50,7 @@ func (t *inProc) Crash() error {
 	for _, p := range t.c.panes {
 		p.proc.Kill()
 	}
-	t.c = NewCore(fakeSpawner, t.c.statePath)
+	t.c = NewCore(t.spawn, t.c.statePath)
 	if err := t.c.Restore(); err != nil {
 		return err
 	}
@@ -68,6 +76,8 @@ func (t *inProc) Client(kind string) error {
 }
 
 func (t *inProc) Close() {
+	t.c.mu.Lock()
+	defer t.c.mu.Unlock()
 	for _, c := range t.conns {
 		c.Close()
 	}

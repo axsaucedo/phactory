@@ -70,3 +70,7 @@ func TestWorkflowsA(t *testing.T) {
 	self, _ := os.Executable()
 	runSet(t, func(dir string) (Target, error) { return newOutside(self, dir) })
 }
+
+func TestWorkflowsR(t *testing.T) {
+	runSet(t, func(dir string) (Target, error) { return newInProcPty(dir), nil })
+}

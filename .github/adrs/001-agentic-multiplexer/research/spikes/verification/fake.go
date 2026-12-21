@@ -12,6 +12,7 @@ package main
 //          without saying anything, like a crash or ctrl-c).
 //   keys   asks for kitty keyboard flag 1 and bracketed paste, and prints
 //          every input chunk it receives, escaped.
+//   keylog like keys, but prints everything received so far as all=...
 //   query  sends a DA1 query on start and prints the replies it gets.
 // Every program sets its title to size=WxH so a test can see the size the
 // program itself was given.
@@ -24,6 +25,7 @@ import (
 
 type fakeProg struct {
 	kind    string
+	all     []byte // keylog: everything received so far
 	session string
 	line    []byte
 	agent   bool
@@ -67,7 +69,7 @@ func (f *fakeProg) Start(cols, rows int, argv []string) string {
 			out += "agent " + f.session + " ready\r\n"
 		}
 		return out + osc7501("idle", "") + "> "
-	case "keys":
+	case "keys", "keylog":
 		return out + "\x1b[>1u\x1b[?2004hkeys ready\r\n"
 	case "query":
 		return out + "query\r\n\x1b[c"
@@ -84,6 +86,10 @@ func (f *fakeProg) Resize(cols, rows int) string {
 
 // Input returns output and whether the program exits.
 func (f *fakeProg) Input(b []byte) (string, bool) {
+	if f.kind == "keylog" { // the whole input so far, however it was split into reads
+		f.all = append(f.all, b...)
+		return "all=" + strings.Trim(strconv.Quote(string(f.all)), "\"") + "\r\n", false
+	}
 	if f.kind == "keys" || f.kind == "query" {
 		return "got " + strings.Trim(strconv.Quote(string(b)), "\"") + "\r\n", false
 	}
