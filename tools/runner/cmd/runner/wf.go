@@ -568,6 +568,8 @@ func doStep(d *Daemon, st step) string {
 		}
 	case "term", "samescreen", "termkeys", "termraw", "termpaste", "termsize", "termkill", "termclose", "phrun", "phbg":
 		return d.termStep(w)
+	case "tmuxcopy":
+		return d.tmuxCopy(arg(1), num(2), num(3), arg(4), w[min(5, len(w)):])
 	case "sleep": // only for fault timing in the battery, never for state
 		time.Sleep(time.Duration(num(1)) * time.Millisecond)
 	case "expect":
@@ -592,6 +594,9 @@ func doStep(d *Daemon, st step) string {
 			}
 			var bad []string
 			for _, x := range want {
+				if v, ok := m[strings.TrimPrefix(x[2], "$")]; ok && strings.HasPrefix(x[2], "$") {
+					x[2] = v // another key's value: what tmux copied
+				}
 				got, ok := m[x[0]]
 				gn, _ := strconv.ParseFloat(got, 64)
 				wn, _ := strconv.ParseFloat(x[2], 64)
