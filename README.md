@@ -2,7 +2,7 @@
 
 phactory, the phantom factory, is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who works with many coding agents at once. A background daemon, `ph`, owns every pane's program and keeps each pane's screen with Ghostty's emulator library, so closing the window loses nothing, and the layout and the agents come back after a crash or a reboot. Agents and people drive it through the same small set of commands.
 
-This is phase 0, "sit in it": tabs, splits and your tmux keys inside Ghostty, detach and attach, a status mark per agent pane, restore with agents resumed, the same keys across panes and Neovim splits, the basic commands and a skill for agents. macOS only, built for Ghostty and kept working in iTerm2.
+This is phase 0, "sit in it", plus the first step of phase 1: tabs, splits and your tmux keys inside Ghostty, detach and attach, a status mark per agent pane, restore with agents resumed, the same keys across panes and Neovim splits, the basic commands and a skill for agents, and now scrollback, copy mode to the clipboard, mouse selection inside one pane and zoom. macOS only, built for Ghostty and kept working in iTerm2.
 
 ## Install
 
@@ -46,11 +46,14 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
 | `C-a N` | the pane waiting longest for you |
 | `C-a C-a` | a literal `C-a` |
+| `C-a [` | copy mode (below) |
+| `C-a PageUp` | copy mode, a page up |
+| `C-a z` | zoom the pane to the whole tab, and back |
 | `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
 | `C-\` | back to the pane you were in before |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-Click a pane to focus it, click a tab to switch. The wheel scrolls the pane under the pointer when its program handles the mouse (Claude Code, Neovim, less).
+Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
 ## Commands
 
@@ -113,9 +116,15 @@ if vim.env.PH_PANE then
 end
 ```
 
-## Copying text
+## Scrolling, copying and zoom
 
-There is no copy mode yet (phase 1). The client takes the mouse so that clicks and the wheel reach the right pane, so a plain drag selects nothing. Hold shift while dragging to use Ghostty's own selection instead: it copies whole screen lines, so with panes side by side it takes the neighbouring pane's text and the borders too. For a column of one pane, Ghostty's rectangular selection (shift and option while dragging) is the least bad answer until copy mode. `ph read <pane> --history` prints a pane's text, which you can pipe to `pbcopy`.
+**Scrolling.** The wheel over a pane scrolls that pane's history, five rows a notch, as in your tmux. Over a program that asked for the mouse (Claude Code, Neovim, less) the wheel goes to the program instead, as before. While a pane is scrolled back its border says how far (`30/2957 lines back · not live`), new output does not move what you are reading, and typing anything goes to the program and brings the pane back to live, as does wheeling down to the bottom. Plain `PageUp` goes to the program, as in your tmux; `C-a PageUp` enters copy mode a page up. Each pane keeps about 50,000 rows of history at 118 columns (48 MiB; fewer rows when the pane is wider), and the history survives detaching.
+
+**Copy mode.** `C-a [` (or a mouse drag) enters it: the border says `COPY`, the status line shows the keys, and the cursor is copy mode's own. Your tmux vi keys work: `h j k l`, `w b e`, `0 ^ $`, `g G`, `H M L`, `C-u C-d C-b C-f`, `v` (or Space) to start a selection, `V` for whole lines, `/` and `?` to search (shown on the status line, matches highlighted), `n N`, `y` or Enter to copy and leave, `q` or Escape to leave. They were checked against tmux 3.4 itself. What you copy goes to the system clipboard through Ghostty (OSC 52), with the trailing newline stripped as your tmux binding does. Ghostty allows this by default; nothing to enable. It also works over ssh.
+
+**The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go, staying where it is (press `q` or type to go back to live). A double click copies a word, a triple click a line. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
+
+**Zoom.** `C-a z` makes the focused pane fill the tab and again puts the layout back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
 
 ## Going back to tmux
 
@@ -125,7 +134,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 | What | Phase |
 |---|---|
-| Copy mode, zoom, moving panes and tabs with keys, the scratch popup, scrollback with keys, keys shown on screen, the glow shader, usage across providers | 1 |
+| Moving panes and tabs with keys, the scratch popup, the next-needs-me key, keys shown on screen, the glow shader, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
 | The finder for sessions and projects | 2 |
 | Notifications when an agent needs you | 3 |
 | Quick temporary sessions | 4 |
