@@ -13,3 +13,9 @@ One entry per bug: what it was, how it was found, the commit that fixed it, and 
 ## Feature 3
 
 **B4. The snapshot's `text` was the whole scrollback, not the visible screen.** The plain formatter covers the history too, so every `state` call formatted up to 10,000 rows per pane, and `text` did not match protocol.md ("the visible screen"). No core workflow caught it because they only use `~=` matches. How found: reading the runner's failure output for f5c in the first baseline run (A.text held 50 flood lines in a 9-row pane). Fix: `paneText` restricts the formatter to a selection over the active area unless history is asked for. Commit in feature 3. Minutes: 3.
+
+## Feature 4
+
+**B5. Stream clients leaked: a client that hung up kept its fd and goroutine until output flowed; a dropped client that stopped reading was never disconnected; the queue counted frames, so a client reading normally was dropped in a flood and lost output** (baseline finding 3). How found: battery and h4/f4a (baseline), confirmed by reading `serve` and `broadcast`. Fix: stream.go. Each client has a byte-counted queue written by its own goroutine; going over budget closes the connection (which also unblocks a write stuck on a full socket); a reader goroutine closes the client as soon as it hangs up. Commit in feature 4. Minutes: about 8 for the whole of feature 4.
+
+**B6 (not a daemon bug, a dispute). f4a's `stuck.closed` stays false although the daemon closed the stalled client 1.6 s into the second flood.** How found: workflow f4a, then a debug print, `lsof` on the runner and a hand-made python client. See disputes.md D1. Minutes: about 6 spent before writing it up.

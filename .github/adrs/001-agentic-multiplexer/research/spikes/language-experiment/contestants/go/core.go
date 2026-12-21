@@ -45,8 +45,6 @@ type Pane struct {
 
 func (p *Pane) ended() bool { return p.exit != "" }
 
-}
-
 type Core struct {
 	mu          sync.Mutex
 	spawn       Spawner
@@ -69,6 +67,7 @@ type Core struct {
 
 func NewCore(spawn Spawner, statePath string) *Core {
 	return &Core{spawn: spawn, panes: map[int]*Pane{}, nextID: 1, nextTab: 1, uiCols: 120, uiRows: 40,
+		subs: map[*Sub]bool{}, statePath: statePath, defaultArgv: []string{"/bin/sh"}, scrollback: 10 << 20, clientBuf: 8 << 20}
 }
 
 // Do runs one command. Everything outside goes through here.
@@ -326,6 +325,7 @@ func (c *Core) feed(p *Pane, b []byte) {
 	if strings.Contains(string(b), "\x1b]133;A") && p.state != "none" {
 		c.setStatus(p, "none", "")
 	}
+	c.broadcast(p.id, frame('O', b))
 }
 
 func (c *Core) exited(id int) {
@@ -364,6 +364,7 @@ func (c *Core) setStatus(p *Pane, state, kind string) {
 	}
 	c.logState("status", p)
 	b, _ := json.Marshal(map[string]any{"pane": p.name, "state": state, "kind": kind})
+	c.broadcast(-1, frame('E', b))
 }
 
 // visible: a client is attached and looking at this pane.
@@ -499,21 +500,6 @@ func (c *Core) binding(e inEv) {
 	}
 }
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return s
-}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	}
-}
-
-		default:
-		}
-	}
-}
-
 // ---- state out: one snapshot that every runner reads ----
 
 type SPane struct {
@@ -548,11 +534,13 @@ type Snap struct {
 	Focus     string `json:"focus"`
 	Clients   int    `json:"clients"`
 	Subs      int    `json:"subs"`
+	Drops     int    `json:"drops"`
 	Unhandled int    `json:"unhandled"`
 	Tabs      []STab `json:"tabs"`
 }
 
 func (c *Core) snapshot(checkRedraw bool) Snap {
+	s := Snap{Cols: c.uiCols, Rows: c.uiRows, Clients: c.clients, Subs: len(c.subs), Drops: c.drops, Unhandled: c.unhandled}
 	for i, t := range c.tabs {
 		st := STab{Active: i == c.curTab}
 		rs := c.tabRects(t)

@@ -103,14 +103,13 @@ func serve(core *Core, c net.Conn) {
 		return
 	}
 	if req.Op == "subscribe" {
-		s := core.Subscribe(max(16, req.A))
-		ok, _ := json.Marshal(Reply{OK: true})
-		writeFrame(c, 'J', ok)
-		for f := range s.ch {
-			if _, err := c.Write(f); err != nil {
-				break
-			}
+		s, err := core.Subscribe(c, req.Pane, req.A)
+		if err != nil {
+			out, _ := json.Marshal(Reply{Err: err.Error()})
+			writeFrame(c, 'J', out)
+			return
 		}
+		s.run()
 		core.Unsubscribe(s)
 		return
 	}
@@ -123,6 +122,9 @@ func runDaemon(sock, statePath, logPath string, restore bool) int {
 	core.defaultArgv = defaultArgv()
 	if n, err := strconv.ParseUint(os.Getenv("PH_SCROLLBACK_BYTES"), 10, 64); err == nil {
 		core.scrollback = uint(n)
+	}
+	if n, err := strconv.Atoi(os.Getenv("PH_CLIENT_BUFFER")); err == nil && n > 0 {
+		core.clientBuf = n
 	}
 	if logPath != "" {
 		core.logf, _ = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
@@ -148,3 +150,5 @@ func runDaemon(sock, statePath, logPath string, restore bool) int {
 		go serve(core, c)
 	}
 }
+
+func jsonReply(r Reply) ([]byte, error) { return json.Marshal(r) }
