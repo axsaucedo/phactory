@@ -44,3 +44,9 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:04:41Z	battery	./battery.sh --scale 0.1 --soak-seconds 30	fail	R	quick battery after robustness fixes (scale 0.1, soak 30 s)
 2026-12-21T12:07:52Z	build	./build.sh build -o bin/ph .	pass	drill	before (unscored): pin go-libghostty 5bbe1d0 + vt-1.0.2
 2026-12-21T12:08:06Z	workflows	./wf.sh all	fail	drill	before (unscored): all workflows on vt-1.0.2
+2026-12-21T12:08:55Z	build	./build.sh build -o bin/ph .	pass	drill	move (scored): go-libghostty cb560b3 + vt-1.1.0
+2026-12-21T12:08:58Z	workflows	./wf.sh all	fail	drill	move (scored): all workflows on vt-1.1.0
+2026-12-21T12:10:00Z	test	go run tmp/drillcheck (calls ModifyOtherKeysState2, Mode(ModeWin32Input), MouseShiftCapture)	pass	drill	new 1.1.0 API reachable through cb560b3
+2026-12-21T12:10:00Z	lint	./build.sh vet ./...	pass	drill	go vet on 1.1.0
+2026-12-21T12:10:01Z	build	./build.sh build -race -o bin/ph-race .	pass	drill	race build on 1.1.0
+2026-12-21T12:10:01Z	sanitizer	./race.sh all	fail	drill	race daemon on 1.1.0, all workflows
