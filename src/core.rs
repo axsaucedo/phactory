@@ -233,6 +233,9 @@ impl Pane {
                 self.term.scroll(0, Some(y as u64));
                 self.hold = self.term.track(Point::Viewport(Coordinate { x: 0, y: 0 }));
                 self.held_alt = self.term.alt_screen().unwrap_or(false);
+                if let Some(c) = self.copy.as_mut() {
+                    c.viewed(y as u32);
+                }
             }
             _ => {
                 self.hold = None;
@@ -254,6 +257,9 @@ impl Pane {
         }
         let y = self.top();
         self.term.scroll(0, Some(y as u64));
+        if let Some(c) = self.copy.as_mut() {
+            c.rebase(y, &self.term);
+        }
     }
 
     /// While not live: how many rows back the view is, and of how many.
@@ -1458,11 +1464,19 @@ impl Core {
                 self.unhandled += 1;
                 continue;
             };
-            if let Some(c) = p.copy.as_mut() {
+            if p.copy.is_some() {
                 // Copy mode takes every key; nothing reaches the program.
                 if let Ev::Key(k) = &e {
-                    match c.key(&p.term, k) {
-                        Outcome::Stay => p.follow_copy(),
+                    let mut top = p.top() as i64;
+                    let was = top;
+                    let Some(c) = p.copy.as_mut() else { continue };
+                    match c.key(&p.term, k, &mut top, p.rows as u32) {
+                        Outcome::Stay => {
+                            if top != was {
+                                p.show(Some(top));
+                            }
+                            p.follow_copy();
+                        }
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
                             p.copy = None;
@@ -1651,12 +1665,12 @@ impl Core {
                 let top = p.top();
                 p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
                 p.show(Some(top as i64));
-                if k.key == Key::PageUp {
-                    p.show(Some(top as i64 - p.rows as i64));
-                    let top = p.top();
-                    if let Some(c) = p.copy.as_mut() {
-                        c.clamp_rows(top, top + p.rows as u32 - 1, &p.term);
-                    }
+                let mut top = top as i64;
+                if k.key == Key::PageUp
+                    && let Some(c) = p.copy.as_mut()
+                {
+                    c.key(&p.term, k, &mut top, p.rows as u32);
+                    p.show(Some(top));
                 }
             }
         } else if k.text == "!" && f.is_some() {
@@ -1908,6 +1922,7 @@ impl Core {
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut hints: &[(&str, &str)] = &draw::HINTS;
+        let mut prompt: Option<(String, String)> = None;
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in layout::tab_boxes(&t.root, cols, rows) {
                 let Some(p) = self.panes.get(&id) else { continue };
@@ -1916,6 +1931,21 @@ impl Core {
                     draw::blit(&mut g, c, r);
                 }
                 let focused = id == t.active;
+                if let Some(c) = &p.copy {
+                    let top = p.top();
+                    for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
+                        draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
+                    }
+                    if let Some((s, e)) = c.selection(p.cols) {
+                        for y in s.1.max(top)..=e.1.min(top + r.h as u32 - 1) {
+                            let (a, b) = (if y == s.1 { s.0 } else { 0 }, if y == e.1 { e.0 } else { p.cols - 1 });
+                            draw::paint(&mut g, r, (y - top) as i32, a as i32, b as i32, draw::MODE);
+                        }
+                    }
+                    if focused && let Some((d, q)) = &c.prompt {
+                        prompt = Some((d.to_string(), format!("{q}_")));
+                    }
+                }
                 let (prog, cwd) = self.fg_info(p);
                 let folder = folder_name(&cwd);
                 let state = self.shown(p);
@@ -1939,8 +1969,19 @@ impl Core {
                     // Scrolled back, the program's cursor is somewhere below the view.
                     let vis = p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() && p.term.cursor_visible().unwrap_or(true);
                     cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };
+                    // In copy mode the cursor is copy mode's, a steady block.
+                    if let Some(c) = &p.copy {
+                        let dy = c.y() as i32 - p.top() as i32;
+                        cursor = Cursor { x: r.x + (c.x() as i32).min(r.w - 1), y: r.y + dy.clamp(0, r.h - 1), visible: true, shape: 2 };
+                    }
                 }
             }
+        }
+        // Typing a search: the status line is its prompt.
+        let typing;
+        if let Some((d, q)) = &prompt {
+            typing = [(d.as_str(), q.as_str())];
+            hints = &typing;
         }
         draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
         (g, cursor)

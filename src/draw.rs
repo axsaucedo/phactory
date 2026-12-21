@@ -84,6 +84,22 @@ pub fn read_pane(t: &Terminal) -> Grid {
     out
 }
 
+/// Search matches in copy mode: tmux's cyan, off the reserved keys.
+pub const MATCH: (u8, u8, u8) = (90, 190, 210);
+
+/// Colour columns a..=b of row `dy` of the pane at `r` as a selection or a
+/// match: dark text on `bg`.
+pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
+    let Some(row) = g.get_mut((r.y + dy) as usize).filter(|_| dy >= 0 && dy < r.h) else { return };
+    for x in a.max(0)..=b.min(r.w - 1) {
+        if let Some(c) = row.get_mut((r.x + x) as usize) {
+            c.st.fg_color = rgb((20, 20, 24));
+            c.st.bg_color = rgb(bg);
+            c.st.inverse = false;
+        }
+    }
+}
+
 /// Copy a pane's cells into the frame at `r`.
 pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
     for (y, row) in cells.iter().enumerate().take(r.h.max(0) as usize) {

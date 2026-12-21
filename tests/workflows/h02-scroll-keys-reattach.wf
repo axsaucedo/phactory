@@ -11,7 +11,7 @@ expect p1.text~="END"
 termkeys T PageUp
 expect p1.scroll= p1.mode= p1.text~="[5~"
 termkeys T C-a PageUp
-expect p1.mode=copy p1.scroll="20/83" T.screen~="COPY · 20/83 back" T.row.23~="v select"
+expect p1.mode=copy p1.scroll="18/83" T.screen~="COPY · 18/83 back" T.row.23~="v select"
 termkeys T q
 expect p1.mode= p1.scroll= T.screen!~="COPY"
 termkeys T C-a [
