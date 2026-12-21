@@ -11,7 +11,7 @@ expect A.size=50x18
 history A
 expect A.hist.gaps=0 A.hist.last=1999 A.hist~="END"
 say A flood 60000
-expect@30 A.text~="END"
+expect@30 A.text~="line 059999"
 history A
 expect A.hist.last=59999 A.hist.gaps=0 A.hist.first>=1 A.hist.bytes<=4194304
 history B

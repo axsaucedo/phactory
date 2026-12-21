@@ -39,8 +39,24 @@ func (p *Part) find(f string, a ...any) { p.Findings = append(p.Findings, fmt.Sp
 
 var allParts = []string{"soak", "churn", "faults", "protofuzz", "termfuzz", "inputfuzz", "restart"}
 
+// seed shifts every random source in the battery, so two runs can differ.
+var seed int64
+
+// runFake copies phfake to a folder of this run's own, so every pgrep by its
+// path (the restart part counts and kills by it) sees only programs this run
+// started, and two batteries on one machine cannot kill each other's panes.
+func runFake() string {
+	dir, _ := os.MkdirTemp(tmpRoot(), "fake-")
+	dst := dir + "/phfake"
+	if b, err := os.ReadFile(fakePath()); err == nil && os.WriteFile(dst, b, 0o755) == nil {
+		return dst
+	}
+	return fakePath()
+}
+
 func runBattery(cmd, only string, soakSec int, scale float64) BatterySummary {
 	var sum BatterySummary
+	fake := runFake()
 	for _, name := range allParts {
 		if only != "" && !strings.Contains(","+only+",", ","+name+",") {
 			continue
@@ -49,7 +65,7 @@ func runBattery(cmd, only string, soakSec int, scale float64) BatterySummary {
 		p := Part{Name: name, Numbers: map[string]any{}}
 		start := time.Now()
 		fmt.Printf("battery %s ...\n", name)
-		d, err := NewDaemon(cmd, dir, fakePath())
+		d, err := NewDaemon(cmd, dir, fake)
 		if err != nil {
 			p.find("daemon did not start: %v", err)
 		} else {
@@ -217,6 +233,21 @@ func soakPart(d *Daemon, p *Part, sec int) {
 	}
 	a, z := ss[len(ss)/4], ss[len(ss)-1]
 	p.Numbers["rss_mb_quarter_end"] = []float64{a.RSS, z.RSS}
+	// Memory is judged on the mean of the second quarter against the mean of
+	// the last quarter, not on two single samples: with full scrollbacks the
+	// C library frees whole pages, so resident memory saw-tooths by 30 to 40 MB
+	// and one sample at the end decides nothing (referee fix, both daemons).
+	mean := func(xs []sample) float64 {
+		t := 0.0
+		for _, x := range xs {
+			t += x.RSS
+		}
+		return t / float64(len(xs))
+	}
+	q := len(ss) / 4
+	ma, mz := mean(ss[q:2*q]), mean(ss[len(ss)-q:])
+	p.Numbers["rss_mb_mean_q2_q4"] = []float64{ma, mz}
+	a.RSS, z.RSS = ma, mz
 	p.Numbers["fds_quarter_end"] = []int{a.FDs, z.FDs}
 	p.Numbers["threads_quarter_end"] = []int{a.Threads, z.Threads}
 	cpu := 0.0
@@ -279,7 +310,7 @@ func churnPart(d *Daemon, p *Part, scale float64) {
 	p.Numbers["attach_detach_cycles"] = N
 	g2 := check("attach_detach")
 	S := max(4, int(200*scale))
-	r := rand.New(rand.NewSource(7))
+	r := rand.New(rand.NewSource(7 + seed))
 	for i := 0; i < S; i++ {
 		d.ok(Req{Op: "split", Pane: "base", Name: "x1", Data: []byte("h"), Argv: []string{d.fake, "sh"}})
 		d.ok(Req{Op: "split", Pane: "x1", Name: "x2", Data: []byte("v"), Argv: []string{d.fake, "sh"}})
@@ -444,7 +475,7 @@ func faultsPart(d *Daemon, p *Part, cmd, dir string) {
 		<-d2.exited
 	}
 	// 7. a stale socket file left by a dead daemon
-	stale := fmt.Sprintf("%s/.r5-ref-stale-%d.sock", os.Getenv("HOME"), os.Getpid())
+	stale := fmt.Sprintf("%s/.%s-stale-%d.sock", os.Getenv("HOME"), sockPrefix(), os.Getpid())
 	l, _ := net.Listen("unix", stale)
 	if ul, ok := l.(*net.UnixListener); ok {
 		ul.SetUnlinkOnClose(false)
@@ -485,7 +516,7 @@ func clientRead(sock string) {
 // daemon never dies or hangs; afterwards it still works and memory is sane.
 func protoFuzz(d *Daemon, p *Part, scale float64) {
 	p.Rule = "every request: reply or close within 2 s; no crash, no hang; works afterwards; RSS < 500 MB"
-	r := rand.New(rand.NewSource(42))
+	r := rand.New(rand.NewSource(42 + seed))
 	d.ok(Req{Op: "newtab", Name: "P", Argv: []string{d.fake, "sh"}})
 	N := max(200, int(20000*scale))
 	crashes := map[string]int{}
@@ -622,7 +653,7 @@ func termFuzz(d *Daemon, p *Part) {
 		d.ok(req)
 	}
 	want := "KNOWN 1\nKNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE"
-	r := rand.New(rand.NewSource(3))
+	r := rand.New(rand.NewSource(3 + seed))
 	deadline := time.Now().Add(90 * time.Second)
 	peak := 0.0
 	done := map[string]string{}
@@ -647,14 +678,20 @@ func termFuzz(d *Daemon, p *Part) {
 	}
 	d.ok(Req{Op: "ui-size", Cols: 160, Rows: 50})
 	time.Sleep(300 * time.Millisecond)
+	// A pane shorter than the six known lines shows only the last of them on
+	// its visible screen (protocol.md section 4); the rest are in its history.
+	// So the visible text must be whole trailing lines of the known screen,
+	// and the history read with 'read' must end with all of it.
 	exact := 0
 	if s, err := d.Snap(); err == nil {
 		for _, t := range s.Tabs {
 			for _, pn := range t.Panes {
-				if strings.TrimSpace(pn.Text) == want {
+				vis := strings.TrimSpace(pn.Text)
+				hist := strings.TrimSpace(d.Do(Req{Op: "read", Pane: pn.Name, History: true}).Text)
+				if vis != "" && strings.HasSuffix("\n"+want, "\n"+vis) && strings.HasSuffix("\n"+hist, "\n"+want) {
 					exact++
 				} else {
-					p.find("pane %s after reset shows %.120q", pn.Name, pn.Text)
+					p.find("pane %s (%d rows) after reset shows %.120q, history ends %.120q", pn.Name, pn.TermH, pn.Text, lastLines(hist, 6))
 				}
 			}
 		}
@@ -673,7 +710,7 @@ func inputFuzz(d *Daemon, p *Part, scale float64) {
 	p.Rule = "alive and answering; afterwards plain typing reaches the pane within 2 s"
 	d.ok(Req{Op: "newtab", Name: "K", Argv: []string{d.fake, "keylog"}})
 	time.Sleep(300 * time.Millisecond)
-	r := rand.New(rand.NewSource(9))
+	r := rand.New(rand.NewSource(9 + seed))
 	frags := []string{"\x1b", "\x1b[", "\x1b[1;", "\x1b[13;2", "\x1b[200~", "\x1b[201~", "\x1bO", "\x1b[<0;1;", "\x1b[?1;", "\x1b]11;rgb:", "\x1b[27u", "\x1b[97;5u"}
 	N := max(100, int(5000*scale))
 	for i := 0; i < N; i++ {
@@ -703,6 +740,11 @@ func inputFuzz(d *Daemon, p *Part, scale float64) {
 	s, _ := d.Snap()
 	p.Numbers["tabs_after"] = len(s.Tabs)
 	d.ok(Req{Op: "focus", Pane: "K"})
+	// A real terminal never leaves a sequence half sent, so the typing comes
+	// after a pause: sent at once, "syncmark" would finish a trailing partial
+	// CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte
+	// (seed 7 at scale 0.1 failed both daemons this way; referee fix).
+	time.Sleep(time.Second)
 	d.ok(Req{Op: "input", Data: []byte("syncmark")})
 	got := false
 	for t := time.Now(); time.Since(t) < 2*time.Second; time.Sleep(20 * time.Millisecond) {
