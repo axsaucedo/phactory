@@ -11,8 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 )
 
 type Req struct {
@@ -107,4 +111,32 @@ func serve(core *Core, c net.Conn) {
 	}
 	out, _ := json.Marshal(core.Do(req))
 	writeFrame(c, 'J', out)
+}
+
+func runDaemon(sock, statePath, logPath string, restore bool) int {
+	core := NewCore(ptySpawner, statePath)
+	core.defaultArgv = defaultArgv()
+	if logPath != "" {
+		core.logf, _ = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	}
+	if restore {
+		if err := core.Restore(); err != nil {
+			log.Printf("restore: %v", err)
+		}
+	}
+	signal.Ignore(syscall.SIGPIPE)
+	os.Remove(sock)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			log.Print(err)
+			return 1
+		}
+		go serve(core, c)
+	}
 }

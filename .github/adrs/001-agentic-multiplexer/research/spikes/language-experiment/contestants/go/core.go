@@ -4,16 +4,12 @@ package main
 // Core.Do(Req) Reply. The socket server and the tests both call it. One mutex
 // guards everything (round 3 had one per pane plus one for the layout).
 //
-// The only things swapped in tests are how a program is started (a real pty
-// and process, or a fake program in the same process) and nothing else: no
-// clock is needed, because nothing here depends on time. Order of attention
-// uses a counter, not timestamps.
+// Order of attention uses a counter, not timestamps.
 
 import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -21,16 +17,18 @@ import (
 	ghostty "go.mitchellh.com/libghostty"
 )
 
-// Proc is a running program in a pane, real or fake.
+// Proc is a running program in a pane. Write and Resize are ignored once
+// it has ended.
 type Proc interface {
 	Write(b []byte)
 	Resize(cols, rows int)
 	Kill()
+	Pid() int
 }
 
 // Spawner starts argv for pane id. The program's output must reach
-// c.Feed(id, b) and its end c.Exited(id) (fake programs use c.later instead).
-type Spawner func(c *Core, id int, argv []string, cwd string, cols, rows int) (Proc, error)
+// c.Feed(id, b) and its end c.Exited(id, reason).
+type Spawner func(c *Core, id int, name string, argv []string, cwd string, cols, rows int) (Proc, error)
 
 type Pane struct {
 	id         int
@@ -43,13 +41,10 @@ type Pane struct {
 	title      string
 	state      string // none, idle, working, blocked, done, error
 	kind       string
-	unseen     bool // done or error that nobody has looked at yet
-	waitSeq    int  // order in which it started needing attention
 }
 
-type Sub struct {
-	ch   chan []byte
-	dead bool
+func (p *Pane) ended() bool { return p.exit != "" }
+
 }
 
 type Core struct {
@@ -67,16 +62,13 @@ type Core struct {
 	dec         decoder
 	prefix      bool
 	seq         int
-	queue       []func() // work queued by in-process fake programs
 	statePath   string   // layout saved here after every change ("" = off)
 	logf        *os.File // daily-use log of commands and state changes (nil = off)
 	defaultArgv []string
-	unhandled   int // input sequences or keys that did nothing
 }
 
 func NewCore(spawn Spawner, statePath string) *Core {
 	return &Core{spawn: spawn, panes: map[int]*Pane{}, nextID: 1, nextTab: 1, uiCols: 120, uiRows: 40,
-		subs: map[*Sub]bool{}, statePath: statePath, defaultArgv: []string{"fake", "sh"}}
 }
 
 // Do runs one command. Everything outside goes through here.
@@ -84,7 +76,6 @@ func (c *Core) Do(r Req) Reply {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	rep := c.do(r)
-	c.drain()
 	if r.Op != "state" && r.Op != "redraw" {
 		c.save() // focus and tab changes too, not only layout changes
 	}
@@ -98,25 +89,32 @@ func (c *Core) Feed(id int, b []byte) {
 	if p := c.panes[id]; p != nil {
 		c.feed(p, b)
 	}
-	c.drain()
 }
 
-func (c *Core) Exited(id int) {
+// Exited: a pane's program ended by itself. A clean exit closes the pane as
+// in tmux; a non-zero code or a signal keeps it in place, marked error with
+// its last screen, until the owner closes it.
+func (c *Core) Exited(id int, reason string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.exited(id)
-	c.drain()
+	p := c.panes[id]
+	if p == nil || p.ended() {
+		return
+	}
+	if reason == "0" {
+		c.exited(id)
+		return
+	}
+	p.exit = reason
+	c.logState("exit "+reason, p)
+	c.setStatus(p, "error", "")
+	c.save()
 }
 
-// later queues work from a fake program; it runs before Do returns.
-func (c *Core) later(f func()) { c.queue = append(c.queue, f) }
-
-func (c *Core) drain() {
-	for len(c.queue) > 0 {
-		f := c.queue[0]
-		c.queue = c.queue[1:]
-		f()
-	}
+// closePane: the owner closes a pane (kill, C-a x).
+func (c *Core) closePane(p *Pane) {
+	p.proc.Kill()
+	c.exited(p.id)
 }
 
 func (c *Core) byName(n string) *Pane {
@@ -167,8 +165,7 @@ func (c *Core) do(r Req) Reply {
 		if p == nil {
 			return Reply{Err: "no pane"}
 		}
-		p.proc.Kill()
-		c.exited(p.id)
+		c.closePane(p)
 	case "focus":
 		if p != nil {
 			c.focusPane(p.id)
@@ -262,7 +259,6 @@ func (c *Core) startPane(id int, name string, argv []string, cwd string, cols, r
 	p := &Pane{id: id, name: name, argv: argv, cwd: cwd, cols: cols, rows: rows, state: "none"}
 	t, err := ghostty.NewTerminal(
 		ghostty.WithSize(uint16(cols), uint16(rows)),
-		ghostty.WithMaxScrollbackLines(10000),
 		ghostty.WithWritePty(func(_ *ghostty.Terminal, d []byte) { // replies to the program's queries
 			if p.proc != nil {
 				p.proc.Write(d)
@@ -278,7 +274,7 @@ func (c *Core) startPane(id int, name string, argv []string, cwd string, cols, r
 	}
 	p.term = t
 	c.panes[id] = p
-	if p.proc, err = c.spawn(c, id, argv, cwd, cols, rows); err != nil {
+	if p.proc, err = c.spawn(c, id, name, argv, cwd, cols, rows); err != nil {
 		delete(c.panes, id)
 		t.Close()
 		return nil, err
@@ -303,7 +299,6 @@ func (c *Core) feed(p *Pane, b []byte) {
 	if strings.Contains(string(b), "\x1b]133;A") && p.state != "none" {
 		c.setStatus(p, "none", "")
 	}
-	c.broadcast(frame('O', b))
 }
 
 func (c *Core) exited(id int) {
@@ -342,7 +337,6 @@ func (c *Core) setStatus(p *Pane, state, kind string) {
 	}
 	c.logState("status", p)
 	b, _ := json.Marshal(map[string]any{"pane": p.name, "state": state, "kind": kind})
-	c.broadcast(frame('E', b))
 }
 
 // visible: a client is attached and looking at this pane.
@@ -452,8 +446,7 @@ func (c *Core) binding(e inEv) {
 	case isKey(e, 'c', 0):
 		c.open("newtab", f, 0, "", nil, "")
 	case isKey(e, 'x', 0) && f != nil:
-		f.proc.Kill()
-		c.exited(f.id)
+		c.closePane(f)
 	case e.kind == evKey && e.text == "N":
 		if id := c.nextNeedy(); id != 0 {
 			c.focusPane(id)
@@ -477,34 +470,17 @@ func (c *Core) binding(e inEv) {
 	}
 }
 
-func (c *Core) Subscribe(n int) *Sub {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	s := &Sub{ch: make(chan []byte, n)}
-	c.subs[s] = true
 	return s
 }
 
-func (c *Core) Unsubscribe(s *Sub) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !s.dead {
-		s.dead = true
-		close(s.ch)
-		delete(c.subs, s)
 	}
 }
 
-// broadcast: a client that cannot keep up is dropped; it can reattach and
-// get a full redraw, which is better than stalling every pane.
-func (c *Core) broadcast(f []byte) {
-	for s := range c.subs {
-		select {
-		case s.ch <- f:
 		default:
-			s.dead = true
-			close(s.ch)
-			delete(c.subs, s)
 		}
 	}
 }
@@ -527,6 +503,8 @@ type SPane struct {
 	Cursor string   `json:"cursor"`
 	Redraw string   `json:"redraw,omitempty"`
 	Argv   []string `json:"argv"`
+	Pid    int      `json:"pid"`
+	Exit   string   `json:"exit"`
 }
 
 type STab struct {
@@ -546,7 +524,6 @@ type Snap struct {
 }
 
 func (c *Core) snapshot(checkRedraw bool) Snap {
-	s := Snap{Cols: c.uiCols, Rows: c.uiRows, Clients: c.clients, Subs: len(c.subs), Unhandled: c.unhandled}
 	for i, t := range c.tabs {
 		st := STab{Active: i == c.curTab}
 		rs := c.tabRects(t)
@@ -557,8 +534,10 @@ func (c *Core) snapshot(checkRedraw bool) Snap {
 			}
 			r := rs[id]
 			sp := SPane{Name: p.name, X: r.X, Y: r.Y, W: r.W, H: r.H, TermW: p.cols, TermH: p.rows, Title: p.title,
-				State: p.state, Kind: p.kind, Unseen: p.unseen, Argv: p.argv}
-			sp.Text, sp.Cursor = screenText(p.term)
+				State: p.state, Kind: p.kind, Unseen: p.unseen, Argv: p.argv, Exit: p.exit}
+			if !p.ended() {
+				sp.Pid = p.proc.Pid()
+			}
 			if checkRedraw {
 				sp.Redraw = redrawCheck(p.term, p.cols, p.rows)
 			}
@@ -593,14 +572,10 @@ func worse(a, b string) string {
 	return a
 }
 
-func screenText(t *ghostty.Terminal) (string, string) {
-	f, err := ghostty.NewFormatter(t, ghostty.WithFormatterFormat(ghostty.FormatterFormatPlain), ghostty.WithFormatterTrim(true))
 	if err != nil {
-		return "", ""
 	}
 	defer f.Close()
 	txt, _ := f.FormatString()
-	return txt, cursorOf(t)
 }
 
 func cursorOf(t *ghostty.Terminal) string {
@@ -679,17 +654,13 @@ func cellDump(t *ghostty.Terminal) string {
 // ---- save and restore ----
 
 type saved struct {
-	Tabs    []*Tab             `json:"tabs"`
-	Cur     int                `json:"cur"`
-	NextID  int                `json:"next_id"`
-	NextTab int                `json:"next_tab"`
-	Panes   map[int]savedPane  `json:"panes"`
 }
 
 type savedPane struct {
 	Name string   `json:"name"`
 	Argv []string `json:"argv"`
 	Cwd  string   `json:"cwd"`
+	Pid  int      `json:"pid,omitempty"` // to end it if the daemon died and left it running
 }
 
 func (c *Core) save() {
@@ -698,15 +669,16 @@ func (c *Core) save() {
 	}
 	s := saved{Tabs: c.tabs, Cur: c.curTab, NextID: c.nextID, NextTab: c.nextTab, Panes: map[int]savedPane{}}
 	for id, p := range c.panes {
-		s.Panes[id] = savedPane{p.name, p.argv, p.cwd}
+		sp := savedPane{Name: p.name, Argv: p.argv, Cwd: p.cwd}
+		if !p.ended() {
+			sp.Pid = p.proc.Pid()
+		}
+		s.Panes[id] = sp
 	}
 	b, _ := json.Marshal(s)
-	os.WriteFile(c.statePath+".tmp", b, 0o600)
-	os.Rename(c.statePath+".tmp", c.statePath)
 }
 
 // Restore rebuilds the layout from the saved file and starts every program
-// again, resuming agents by their session id.
 func (c *Core) Restore() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -718,24 +690,15 @@ func (c *Core) Restore() error {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return err
 	}
-	c.tabs, c.curTab, c.nextID, c.nextTab = s.Tabs, s.Cur, s.NextID, s.NextTab
-	ids := make([]int, 0, len(s.Panes))
-	for id := range s.Panes {
-		ids = append(ids, id)
 	}
-	sort.Ints(ids)
 	for _, t := range c.tabs {
 		relink(t.Root, nil)
 	}
-	for _, id := range ids {
-		sp := s.Panes[id]
-		if _, err := c.startPane(id, sp.Name, resumeArgv(sp.Argv), sp.Cwd, 80, 24); err != nil {
-			return err
+		killStale(sp.Pid, resumeArgv(sp.Argv))
+		killStale(sp.Pid, sp.Argv)
 		}
-		c.panes[id].argv = sp.Argv
 	}
 	c.relayout()
-	c.drain()
 	return nil
 }
 

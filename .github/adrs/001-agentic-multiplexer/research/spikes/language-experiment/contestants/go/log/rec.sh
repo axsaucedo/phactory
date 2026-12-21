@@ -10,6 +10,6 @@ mkdir -p "$(dirname "$OUT")"
 "$@" > "$OUT" 2>&1; rc=$?
 [ $rc -eq 0 ] && res=pass || res=fail
 printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$T" "$kind" "$*" "$res" "$feat" "$note" >> "$HERE/attempts.tsv"
-if [ "$kind" = workflows ]; then grep -E "^(FAIL|PASS)" "$OUT" | grep -v "^PASS" | cut -c1-400; echo "passed: $(grep -c ^PASS "$OUT") failed: $(grep -c ^FAIL "$OUT")"; else tail -n ${TAILN:-40} "$OUT"; fi
+if grep -qE "^(PASS|FAIL) " "$OUT"; then grep -E "^(FAIL|PASS)" "$OUT" | grep -v "^PASS" | cut -c1-400; echo "passed: $(grep -c ^PASS "$OUT") failed: $(grep -c ^FAIL "$OUT")"; else tail -n ${TAILN:-40} "$OUT"; fi
 echo "== $res (rc=$rc)"
 exit $rc

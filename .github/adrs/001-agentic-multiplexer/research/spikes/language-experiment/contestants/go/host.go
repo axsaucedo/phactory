@@ -1,18 +1,18 @@
 package main
 
 // The real world: ptys, processes, the socket, and main. Nothing here holds
-// state or makes decisions; it moves bytes between the OS and Core.
+// layout state or makes decisions; it moves bytes between the OS and Core.
 
 import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net"
 	"os"
 	"os/exec"
-	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -50,24 +50,61 @@ func openPty() (*os.File, *os.File, error) {
 	return m, s, err
 }
 
+// ptyProc is one pane's program. Its own mutex guards the master fd, so a
+// resize or write can never touch an fd that a close has released (the
+// round 4 core raced here, baseline finding 10).
 type ptyProc struct {
-	m   *os.File
-	cmd *exec.Cmd
+	mu     sync.Mutex
+	m      *os.File
+	pid    int
+	closed bool
+	done   chan struct{} // closed once the program is reaped
 }
 
-func (p *ptyProc) Write(b []byte)        { p.m.Write(b) }
-func (p *ptyProc) Resize(cols, rows int) { setWinsize(p.m, cols, rows) }
-func (p *ptyProc) Kill() {
-	syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP)
-	p.m.Close()
-}
-
-// ptySpawner starts argv on a real pty. "fake X" runs this binary's fake X.
-func ptySpawner(c *Core, id int, argv []string, cwd string, cols, rows int) (Proc, error) {
-	if argv[0] == "fake" {
-		self, _ := os.Executable()
-		argv = append([]string{self}, argv...)
+func (p *ptyProc) Write(b []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		p.m.Write(b)
 	}
+}
+
+func (p *ptyProc) Resize(cols, rows int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		setWinsize(p.m, cols, rows)
+	}
+}
+
+func (p *ptyProc) Pid() int { return p.pid }
+
+// Kill ends the program: hangup to its process group and the pty closed; if
+// it is still there a second later, SIGKILL the group. The wait goroutine
+// reaps it either way, so nothing is left as a zombie.
+func (p *ptyProc) Kill() {
+	syscall.Kill(-p.pid, syscall.SIGHUP)
+	p.closeMaster()
+	go func() {
+		select {
+		case <-p.done:
+		case <-time.After(time.Second):
+			syscall.Kill(-p.pid, syscall.SIGKILL)
+		}
+	}()
+}
+
+func (p *ptyProc) closeMaster() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		p.closed = true
+		p.m.Close()
+	}
+}
+
+// ptySpawner starts argv on a new pty as a session leader.
+func ptySpawner(c *Core, id int, name string, argv []string, cwd string, cols, rows int) (Proc, error) {
 	m, s, err := openPty()
 	if err != nil {
 		return nil, err
@@ -75,7 +112,7 @@ func ptySpawner(c *Core, id int, argv []string, cwd string, cols, rows int) (Pro
 	setWinsize(m, cols, rows)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
-	cmd.Env = append(os.Environ(), "PH_ROLE=fake", fmt.Sprintf("PH_PANE=%d", id))
+	cmd.Env = append(os.Environ(), "PH_PANE="+name, "TERM=xterm-256color")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err := cmd.Start(); err != nil {
@@ -84,7 +121,10 @@ func ptySpawner(c *Core, id int, argv []string, cwd string, cols, rows int) (Pro
 		return nil, err
 	}
 	s.Close()
+	p := &ptyProc{m: m, pid: cmd.Process.Pid, done: make(chan struct{})}
+	readDone := make(chan struct{})
 	go func() {
+		defer close(readDone)
 		b := make([]byte, 64<<10)
 		for {
 			n, err := m.Read(b)
@@ -92,99 +132,76 @@ func ptySpawner(c *Core, id int, argv []string, cwd string, cols, rows int) (Pro
 				c.Feed(id, b[:n])
 			}
 			if err != nil {
-				break
+				return
 			}
 		}
 	}()
 	go func() {
 		cmd.Wait()
-		c.Exited(id)
-	}()
-	return &ptyProc{m: m, cmd: cmd}, nil
-}
-
-// runFake hosts a fake program on the real pty it was started on.
-func runFake(argv []string) {
-	var t syscall.Termios // raw mode, as a real full-screen program would set
-	ioctl(0, syscall.TIOCGETA, unsafe.Pointer(&t))
-	t.Lflag &^= syscall.ECHO | syscall.ICANON | syscall.ISIG | syscall.IEXTEN
-	t.Iflag &^= syscall.ICRNL | syscall.IXON
-	t.Oflag &^= syscall.OPOST
-	ioctl(0, syscall.TIOCSETA, unsafe.Pointer(&t))
-	size := func() (int, int) {
-		var ws [4]uint16
-		ioctl(0, syscall.TIOCGWINSZ, unsafe.Pointer(&ws))
-		return int(ws[1]), int(ws[0])
-	}
-	f := newFake(argv)
-	cols, rows := size()
-	os.Stdout.WriteString(f.Start(cols, rows, argv))
-	win := make(chan os.Signal, 4)
-	signal.Notify(win, syscall.SIGWINCH)
-	in := make(chan []byte)
-	go func() {
-		b := make([]byte, 4096)
-		for {
-			n, err := os.Stdin.Read(b)
-			if err != nil {
-				close(in)
-				return
-			}
-			in <- append([]byte(nil), b[:n]...)
-		}
-	}()
-	for {
+		close(p.done)
+		// Let the last output in before the pane is marked ended. A child
+		// that kept the pty open (a background job) must not hold this up.
 		select {
-		case <-win:
-			os.Stdout.WriteString(f.Resize(size()))
-		case b, ok := <-in:
-			if !ok {
-				return
-			}
-			out, exit := f.Input(b)
-			os.Stdout.WriteString(out)
-			if exit {
-				return
-			}
+		case <-readDone:
+		case <-time.After(500 * time.Millisecond):
 		}
-	}
+		p.closeMaster()
+		c.Exited(id, exitReason(cmd.ProcessState))
+	}()
+	return p, nil
 }
 
-func runDaemon(sock, statePath, logPath string, restore bool) {
-	core := NewCore(ptySpawner, statePath)
-	if logPath != "" {
-		core.logf, _ = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+// exitReason: "0".."255" for an exit code, "sigN" for a signal.
+func exitReason(ps *os.ProcessState) string {
+	if ps == nil {
+		return "0"
 	}
-	if restore {
-		if err := core.Restore(); err != nil {
-			log.Printf("restore: %v", err)
-		}
+	if ws, ok := ps.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return fmt.Sprintf("sig%d", int(ws.Signal()))
 	}
-	signal.Ignore(syscall.SIGPIPE)
-	os.Remove(sock)
-	ln, err := net.Listen("unix", sock)
+	return fmt.Sprint(ps.ExitCode())
+}
+
+// killStale ends a program a previous daemon started and left behind when
+// it died (a program that ignores hangup survives its pty closing). Only a
+// process that still leads its own group and runs the same command is
+// killed, so a reused pid is left alone.
+func killStale(pid int, argv []string) {
+	if pid <= 1 || len(argv) == 0 {
+		return
+	}
+	out, err := exec.Command("ps", "-o", "pgid=,command=", "-p", fmt.Sprint(pid)).Output()
 	if err != nil {
-		log.Fatal(err)
+		return
 	}
-	for {
-		c, err := ln.Accept()
-		if err != nil {
-			log.Fatal(err)
-		}
-		go serve(core, c)
+	f := strings.Fields(string(out))
+	if len(f) < 2 || f[0] != fmt.Sprint(pid) || !strings.HasPrefix(strings.Join(f[1:], " "), strings.Join(argv, " ")) {
+		return
 	}
+	syscall.Kill(-pid, syscall.SIGKILL)
+}
+
+func defaultArgv() []string {
+	if f := strings.Fields(os.Getenv("PH_DEFAULT_CMD")); len(f) > 0 {
+		return f
+	}
+	if sh := os.Getenv("SHELL"); sh != "" {
+		return []string{sh}
+	}
+	return []string{"/bin/sh"}
 }
 
 func main() {
 	a := os.Args[1:]
 	if len(a) == 0 {
-		fmt.Println("usage: ph daemon SOCK STATE [LOG] [restore] | ph do SOCK JSON | ph fake KIND ... | ph export LOG")
+		fmt.Println("usage: ph daemon SOCK STATE [LOG] [restore] | ph do SOCK JSON")
 		return
 	}
 	switch a[0] {
-	case "fake":
-		runFake(append([]string{"fake"}, a[1:]...))
 	case "daemon":
+		if len(a) < 3 {
+			log.Fatal("usage: ph daemon SOCK STATE [LOG] [restore]")
+		}
 		lp, restore := "", false
 		for _, x := range a[3:] {
 			if x == "restore" {
@@ -193,8 +210,11 @@ func main() {
 				lp = x
 			}
 		}
-		runDaemon(a[1], a[2], lp, restore)
+		os.Exit(runDaemon(a[1], a[2], lp, restore))
 	case "do":
+		if len(a) < 3 {
+			log.Fatal("usage: ph do SOCK JSON")
+		}
 		var r Req
 		json.Unmarshal([]byte(a[2]), &r)
 		rep, c, err := call(a[1], r)
@@ -204,7 +224,5 @@ func main() {
 		c.Close()
 		b, _ := json.Marshal(rep)
 		fmt.Println(string(b))
-	case "export":
-		fmt.Print(exportLog(a[1]))
 	}
 }

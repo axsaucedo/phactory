@@ -1,2 +1,8 @@
 time	kind	command	outcome	feature	note
 2026-12-21T11:37:58Z	workflows	./wf.sh all	fail	0	baseline: starting core, unchanged
+2026-12-21T11:40:29Z	build	./build.sh build -o bin/ph .	pass	1	pid, exit, SIGKILL after 1s, PH_DEFAULT_CMD
+2026-12-21T11:40:35Z	workflows	./wf.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup	pass	1	core + f1 after first implementation
+2026-12-21T11:40:42Z	lint	./build.sh vet ./...	pass	1	go vet
+2026-12-21T11:40:43Z	build	./build.sh build -race -o bin/ph-race .	pass	1	race build
+2026-12-21T11:40:50Z	sanitizer	./wf.sh all	fail	1	all workflows against the -race daemon
+2026-12-21T11:41:38Z	sanitizer	./race.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup	pass	1	race daemon, core + f1
