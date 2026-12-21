@@ -39,3 +39,9 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:12:59Z	build	cargo build --release (1f92d00 + pkg-config feature + hand-written .pc)	fail	drill	links, 4 compile errors: handler traits OnPtyWrite/OnProgramStatus/OnSemanticPrompt missing; Terminal has 2 lifetimes (unscored before-step)
 2026-12-21T12:12:59Z	build	cargo build --release (1f92d00, 1.0.2)	pass	drill	callbacks as closures: on_pty_write/on_program_status/on_semantic_prompt (unscored before-step)
 2026-12-21T12:13:44Z	workflows	runner run core+features (1.0.2 build)	pass	drill	23/25, same as on 1.1.0 (f4a, f5c disputed) (unscored before-step)
+2026-12-21T12:13:57Z	build	cargo build --release (6759524, vt-1.1.0 via pkg-config)	fail	drill	Cargo: feature pkg-config no longer exists (pkg-config is now the default, source build moved behind 'vendored')
+2026-12-21T12:14:11Z	build	cargo build --release (6759524, 1.1.0)	fail	drill	2 compile errors: Terminal now takes 1 lifetime; on_pty_write etc. replaced by handler traits registered with register_effects
+2026-12-21T12:14:20Z	build	cargo build --release (6759524, 1.1.0)	pass	drill	compiles after porting 3 callbacks to handler traits
+2026-12-21T12:15:12Z	workflows	runner run core+features (6759524, 1.1.0)	pass	drill	23/25, same two disputed
+2026-12-21T12:15:12Z	lint	cargo clippy -- -D warnings	pass	drill	clean
+2026-12-21T12:16:10Z	battery	battery/run.sh churn,faults,protofuzz,termfuzz,inputfuzz,restart --scale 0.1 (1.1.0 drill build)	fail	drill	same as before the drill: all pass except termfuzz 2/4 (dispute 1)
