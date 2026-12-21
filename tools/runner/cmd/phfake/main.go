@@ -23,6 +23,7 @@ import (
 	"math/rand"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -256,6 +257,11 @@ func main() {
 	f := &fakeProg{kind: "sh"}
 	if len(argv) > 1 {
 		f.kind = argv[1]
+	}
+	// Started under an agent's name with no mode (`claude --resume S`, as a
+	// shell would after a restore): be the agent.
+	if n := filepath.Base(os.Args[0]); (n == "claude" || n == "codex") && (len(argv) < 2 || strings.HasPrefix(argv[1], "-")) {
+		f.kind = "agent"
 	}
 	for i := 2; i+1 < len(argv); i++ {
 		if argv[i] == "--session-id" || argv[i] == "--resume" {

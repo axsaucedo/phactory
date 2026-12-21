@@ -20,7 +20,10 @@ package main
 //   expect@20 ...            expect with 20 s of patience instead of 2 s
 //   responsive MS            for 1 s, every state call must answer within MS
 //   readlog                  read the daemon's log into keys log and log.lines
-// "fake X ..." in a pane's argv is replaced by the phfake executable.
+// "fake X ..." in a pane's argv is replaced by the phfake executable, and
+// "fake:NAME X ..." by phfake under that name (claude, codex, nvim), so the
+// daemon sees a process called NAME. Those names are also first on the
+// daemon's PATH, so a shell in a pane that types `claude` gets the fake.
 
 import (
 	"fmt"
@@ -388,6 +391,9 @@ func relevant(m map[string]string, st step) map[string]string {
 func (d *Daemon) argv(w []string) []string {
 	if len(w) > 0 && w[0] == "fake" {
 		return append([]string{d.fake}, w[1:]...)
+	}
+	if len(w) > 0 && strings.HasPrefix(w[0], "fake:") { // phfake under another name: fake:claude
+		return append([]string{fakeBin(d.fake) + "/" + w[0][5:]}, w[1:]...)
 	}
 	return w
 }

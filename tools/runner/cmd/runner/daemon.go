@@ -64,6 +64,7 @@ func (d *Daemon) Start(restore bool) error {
 		"PH_SCROLLBACK_BYTES=4194304",
 		"PH_CLIENT_BUFFER=8388608",
 		"PH_FAKE="+d.fake,
+		"PATH="+fakeBin(d.fake)+":"+os.Getenv("PATH"),
 		// What a daemon started from inside the owner's tmux would inherit;
 		// no pane may see it.
 		"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1")
@@ -367,6 +368,23 @@ func fakesRunning(fake string) []int {
 }
 
 var _ = bufio.NewReader
+
+var fakeBinOnce sync.Once
+
+// fakeBin: a folder of hard links to phfake named like the real programs
+// (claude, codex, nvim), so the daemon sees those process names (macOS
+// names a process after a symlink's target, so they cannot be symlinks).
+func fakeBin(fake string) string {
+	dir := filepath.Join(filepath.Dir(fake), "fakebin")
+	fakeBinOnce.Do(func() {
+		os.MkdirAll(dir, 0o755)
+		for _, n := range []string{"claude", "claude.exe", "codex", "nvim"} {
+			os.Remove(filepath.Join(dir, n))
+			os.Link(fake, filepath.Join(dir, n))
+		}
+	})
+	return dir
+}
 
 // sockPrefix names the sockets under $HOME; PH_SOCK_PREFIX lets two people
 // running the runner on one machine tell their sockets apart.
