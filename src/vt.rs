@@ -46,6 +46,7 @@ pub trait Effects {
     fn pty_write(&mut self, _data: &[u8]) {}
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
+    fn bell(&mut self) {}
     /// Cells and the pixel size of a cell, for size queries (`CSI 14/16/18 t`).
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         None
@@ -124,6 +125,10 @@ unsafe extern "C" fn on_program_status(_t: ffi::GhosttyTerminal, ud: *mut std::f
     with_fx(ud, |fx| fx.program_status(ProgramStatus { id, state, kind, message }));
 }
 
+unsafe extern "C" fn on_bell(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void) {
+    with_fx(ud, |fx| fx.bell());
+}
+
 unsafe extern "C" fn on_semantic_prompt(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, e: *const ffi::GhosttyTerminalSemanticPrompt) {
     // SAFETY: C passes a valid event for the call.
     let Some(e) = (unsafe { e.as_ref() }) else { return };
@@ -190,13 +195,15 @@ impl Terminal {
         let pty: ffi::GhosttyTerminalWritePtyFn = Some(on_pty_write);
         let st: ffi::GhosttyTerminalProgramStatusFn = Some(on_program_status);
         let sp: ffi::GhosttyTerminalSemanticPromptFn = Some(on_semantic_prompt);
+        let bell: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void) = on_bell;
         let sz: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut SizeReport) -> bool = on_size;
         // The header takes userdata and callbacks as the pointer value itself.
         let r = self.set(O::GHOSTTY_TERMINAL_OPT_USERDATA, ud as *const _)
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_WRITE_PTY, pty.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, st.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)))
-            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _));
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_BELL, bell as *const _));
         let old = std::mem::replace(&mut self.fx, ud);
         if !old.is_null() {
             // SAFETY: old came from Box::into_raw and C now points at ud.

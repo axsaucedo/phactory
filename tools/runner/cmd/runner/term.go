@@ -18,7 +18,8 @@ package main
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
-// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code.
+// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code,
+// N.bells (BEL bytes the client wrote) and N.title (the last window title).
 
 import (
 	"bytes"
@@ -242,6 +243,13 @@ func (t *term) keys(name string, m map[string]string) {
 	}
 	t.mu.Lock()
 	m[name+".code"] = t.code
+	m[name+".bells"] = strconv.Itoa(bytes.Count(t.out, []byte{7}))
+	if i := bytes.LastIndex(t.out, []byte("\x1b]2;")); i >= 0 {
+		rest := t.out[i+4:]
+		if j := bytes.Index(rest, []byte("\x1b\\")); j >= 0 {
+			m[name+".title"] = string(rest[:j])
+		}
+	}
 	t.mu.Unlock()
 	m[name+".alive"] = strconv.FormatBool(t.alive())
 }

@@ -58,6 +58,8 @@ struct Seen {
     /// Columns, rows and the cell size in pixels, for size queries; None
     /// until a client has said how big its cells are.
     size: Option<(u16, u16, u32, u32)>,
+    /// The program rang the bell.
+    bell: bool,
 }
 
 fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
@@ -103,6 +105,9 @@ impl vt::Effects for Fx {
     }
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         self.seen.borrow().size
+    }
+    fn bell(&mut self) {
+        self.seen.borrow_mut().bell = true;
     }
 }
 
@@ -222,6 +227,8 @@ struct Client {
     pane: Option<PaneId>,
     prev: Grid,
     cursor: Option<Cursor>,
+    /// The window title last sent.
+    title: String,
 }
 
 /// A `ph wait`: the pane, the states that end it, text that ends it once
@@ -308,6 +315,10 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
+    /// A pane rang the bell since the last frame.
+    bell: bool,
+    /// The name of the tab in front, for the window title.
+    tab_title: String,
     /// The owner's terminal's colours and cell size, from the last client
     /// that attached; programs asking for them get these.
     facts: Facts,
@@ -347,6 +358,8 @@ impl Core {
             log: None,
             last: None,
             facts: Facts::default(),
+            bell: false,
+            tab_title: String::new(),
         };
         c.log = log;
         c
@@ -583,6 +596,8 @@ impl Core {
                 p.shape = n;
             }
             let seen = std::mem::take(&mut p.seen.borrow_mut().status);
+            // A bell in any pane rings the owner's terminal, as in tmux.
+            self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
             let of = frame(b'O', &b);
             let mut dropped = Vec::new();
             for s in &self.subs {
@@ -811,7 +826,7 @@ impl Core {
                         self.apply_facts(id);
                     }
                 }
-                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None });
+                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -1701,6 +1716,7 @@ impl Core {
     /// A client still busy with earlier frames is skipped and gets one
     /// fresh frame when it catches up.
     fn render(&mut self) {
+        let bell = std::mem::take(&mut self.bell);
         if !self.dirty || self.ui.is_empty() {
             return;
         }
@@ -1739,8 +1755,17 @@ impl Core {
                 frames[ascii as usize] = Some(self.compose(ascii));
             }
             let Some((g, c)) = &frames[ascii as usize] else { continue };
+            let title = format!("ph · {}", self.tab_title);
             let cl = &mut self.ui[i];
-            let bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
+            // The window title names the tab in front; ST, not BEL, ends it.
+            if cl.title != title {
+                bytes.extend_from_slice(format!("\x1b]2;{title}\x1b\\").as_bytes());
+                cl.title = title;
+            }
+            if bell {
+                bytes.push(7);
+            }
             if bytes.is_empty() {
                 continue;
             }
@@ -1770,6 +1795,7 @@ impl Core {
             let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(draw::TabView { name, marks, active: ti == self.cur });
         }
+        self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         if let Some(t) = self.tabs.get(self.cur) {
