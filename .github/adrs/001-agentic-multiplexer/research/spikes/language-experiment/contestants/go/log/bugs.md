@@ -25,3 +25,29 @@ One entry per bug: what it was, how it was found, the commit that fixed it, and 
 **B7. Input to a new pane was echoed twice** (the pty's own echo before the program switched to raw mode, then the program's). How found: workflow f5b (5 of 5 failures), then a hand-made python client. Fix: hold a new pane's input until its first output or one second (host.go `setReady`), see disputes.md D3. Commit in feature 5. Minutes: about 8 from the first f5b failure to green.
 
 No other bugs in feature 5: copy mode passed f5a and the copy logic of f5b on the first build. f5c fails on what I believe is a wrong expectation (disputes.md D2).
+
+## Robustness block (after feature 5)
+
+These are the baseline findings that no feature touched, fixed in one commit after feature 5 and timed separately in times.tsv (row R). All were found by the referee's battery (baseline.md) unless said otherwise; I confirmed each by reading the code and then by my own quick battery run (scale 0.1, soak 30 s), which went from 4 failing parts (faults, protofuzz, termfuzz; churn had already passed after feature 4) to 1 (termfuzz, disputed as D4).
+
+**B8. Crash: `key` or `redraw` with no pane dereferenced nil** (baseline 1). Fix: ops that act on a pane resolve it once at the top of `do`, falling back to the focused pane and replying "no pane" when there is none; plus a recover in `serve` that logs the stack and replies an error. Minutes: 3.
+
+**B9. Frame length trusted, up to 4 GiB allocated from a 9-byte header** (baseline 2). Protofuzz before the fix: 47 daemon deaths (7 on lengths near 4 GiB, 40 on truncated frames) and 48 watchdog kills above 3 GB. Fix: refuse lengths over 16 MiB with an error reply; read the payload through a LimitReader so memory grows only with bytes received. After: 0 deaths, RSS 22 MB at the end. Minutes: 3.
+
+**B10. Half-sent requests held forever** (baseline 4). Fix: 5 s read deadline on the request. After: 50 of 50 cut. Minutes: 1.
+
+**B11. Silent close on bad frames** (protocol.md section 2). Fix: error replies for a non-J frame, bad JSON, and a too-large frame. Found by reading protocol.md. Minutes: 1.
+
+**B12. Second daemon took over a live socket** (baseline 6). Fix: dial the socket first and exit 1 if a daemon answers, before reading state or touching any program. Minutes: 2.
+
+**B13. Unwritable state was silent** (baseline 8). Fix: log on stderr when saving starts failing and when it recovers. Minutes: 2.
+
+**B14. Duplicate pane names** (baseline 5's likely cause of the storms leak). Churn's storms already came back clean after feature 1 (the SIGKILL follow-up and the race fix may have been the real cause; I did not isolate it). Names are now unique anyway: `newtab`/`split` with an existing name is refused. Found also by my own hand test, which made two panes named A. Minutes: 1.
+
+**B15. Unterminated paste swallowed all later keys** (baseline 9), and a partial escape sequence could grow the decoder's buffer without bound (found by reading). Fix: a paste with no end for 2 s is closed by force; a partial sequence past 4 KiB is dropped. Minutes: 3.
+
+**B16. Restore returned half-built state when one pane failed to start, and a damaged state file with a broken tree would have crashed `tabRects`** (found by reading). Fix: broken trees dropped, failed panes removed with their sibling taking the space, active pane and tab clamped. Minutes: 4.
+
+**B17. SIGTERM did not exit 0 and left pane programs to the hangup alone** (protocol.md section 1, found by reading). Fix: SIGTERM ends every pane (SIGKILL after a second) and exits 0; Accept errors other than shutdown back off instead of exiting. Minutes: 2.
+
+**B18. ui-size had no upper bound** (baseline 2, second half). Fix: above 1000 x 1000 refused. Minutes: 1.
