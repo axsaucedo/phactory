@@ -53,7 +53,7 @@ battery: build tools ## The full robustness battery, 10-minute soak included (ab
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
 
-battery-quick: build tools ## A shortened battery for use while developing
+battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
 
