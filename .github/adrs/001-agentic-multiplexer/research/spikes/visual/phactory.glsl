@@ -21,6 +21,7 @@ const vec3 GREY      = vec3(88.0, 88.0, 92.0) / 255.0;
 #define MOTION 1        // animated frame between old and new pane rect (palette channel)
 #define POPUP_FX 1      // popup scale-in, backdrop blur
 #define FOCUS_DIM 0     // dim everything outside the focused pane
+// #define DEBUG_GRID    // draw the cursor corner, grid origin and focused rect
 
 vec3 P(int i) { return floor(iPalette[i] * 255.0 + 0.5); }
 // Ghostty hands the shader colours in its blending space: on macOS (alpha-blending = native) that
@@ -80,13 +81,14 @@ Grid grid() {
     g.live = P(248) == vec3(80.0, 72.0, 1.0);
     vec3 a = P(249);
     g.cell = iCurrentCursor.zw;
-    g.org = vec2(iCurrentCursor.x - a.x * g.cell.x, iCurrentCursor.y + a.y * g.cell.y); // left, top (y up)
+    // On macOS (Metal) fragCoord is y-down and iCurrentCursor.xy is the cursor's left, bottom corner.
+    g.org = vec2(iCurrentCursor.x - a.x * g.cell.x, iCurrentCursor.y - g.cell.y - a.y * g.cell.y); // left, top of cell 0,0
     return g;
 }
 // Rect in cells -> centre and half size in pixels, measured on the border line (cell centres).
 vec4 rectPx(Grid g, vec4 r) {
-    vec2 tl = vec2(g.org.x + (r.x + 0.5) * g.cell.x, g.org.y - (r.y + 0.5) * g.cell.y);
-    vec2 br = vec2(g.org.x + (r.x + r.z - 0.5) * g.cell.x, g.org.y - (r.y + r.w - 0.5) * g.cell.y);
+    vec2 tl = g.org + (r.xy + 0.5) * g.cell;
+    vec2 br = g.org + (r.xy + r.zw - 0.5) * g.cell;
     return vec4((tl + br) * 0.5, abs(br - tl) * 0.5);
 }
 float sdBox(vec2 p, vec2 c, vec2 h) { vec2 d = abs(p - c) - h; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
@@ -130,7 +132,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     // --- keyed chrome: recolour, plus a halo gathered from nearby keyed pixels ----------------
     vec4 ck = chrome(raw, p);
-    bool belowTabs = p.y < g.org.y - 2.0 * g.cell.y;
+    bool belowTabs = p.y > g.org.y + 2.0 * g.cell.y;
     if (ck.w > 0.0) {
         col = ck.rgb;
         if (moving && isKey(raw, K_ACTIVE) && belowTabs) col = GREY;  // the travelling frame replaces it
@@ -165,7 +167,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     }
 
 #if FOCUS_DIM
-    if (g.live && belowTabs && p.y > g.cell.y) {
+    if (g.live && belowTabs && p.y < res.y - g.cell.y) {
         vec4 a = rectPx(g, newR);
         if (sdBox(p, a.xy, a.zw + g.cell * 0.5) > 0.0) col *= 0.72;
     }
@@ -197,6 +199,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             col += K_POPUP / 255.0 * exp(-d / 8.0) * 0.25 * pu;
         }
     }
+#endif
+#ifdef DEBUG_GRID
+    if (length(p - iCurrentCursor.xy) < 6.0) col = vec3(1, 0, 0);
+    if (length(p - g.org) < 6.0) col = vec3(0, 1, 0);
+    vec4 dbg = rectPx(g, newR);
+    if (abs(sdBox(p, dbg.xy, dbg.zw)) < 1.0) col = vec3(1, 1, 0);
 #endif
     fragColor = vec4(col, 1.0);
 }

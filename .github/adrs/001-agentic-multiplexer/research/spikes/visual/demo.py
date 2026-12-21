@@ -17,6 +17,7 @@ SCENES = sys.argv[2:] or ["all"]
 SANITISE = os.environ.get("PH_SANITISE", "1") == "1"
 DIM_CELLS = os.environ.get("PH_DIM", "0") == "1"      # effect 7 done in cells
 LOG = os.environ.get("PH_LOG")                        # frame timing log
+POKE = os.environ.get("PH_POKE", "0") == "1"          # with custom-shader-animation = false: ask for frames only while animating
 
 # Reserved key colours. Mid-range values (no channel under 30) because we measured that very low
 # channel values come back one step off in the shader's texture.
@@ -268,10 +269,20 @@ def transition(new_layout, new_active=None, dur=0.16):
         anchor = cursor_cell(new_layout, na)
         kind = 2 if len(new_layout) == 1 or len(old) == 1 else 1
         show(extra=signal(anchor, a, new_layout[na], kind, int(dur * 100)) + stamp())
-        time.sleep(dur + 0.05)
+        rest(dur + 0.05)
         show(extra=signal(anchor, new_layout[na], new_layout[na], 0, 0))  # rest: old = new
     else:
         show()
+
+
+def rest(sec):
+    """Wait out a shader animation. With POKE, rewrite one status cell at 60 Hz so Ghostty renders
+    frames (and the shader animates) only now; the rest of the time the screen is idle."""
+    end = time.monotonic() + sec
+    while time.monotonic() < end:
+        if POKE:
+            w(b"\x1b7\x1b[%d;%dH \x1b8" % (ROWS, COLS)); sys.stdout.flush()
+        time.sleep(1 / 60)
 
 
 def shrink(r):  # where a new pane grows from: a zero-width strip at its left edge
@@ -297,6 +308,7 @@ def popup_open(dur=0.12):
         anchor = cursor_cell(state["layout"], state["active"])
         r = state["layout"][state["active"]]
         show(extra=signal(anchor, r, r, 0, int(dur * 100), popup=POPUP) + stamp())
+        rest(dur + 0.05)
     else:
         show()
 
@@ -307,6 +319,7 @@ def popup_close():
         anchor = cursor_cell(state["layout"], state["active"])
         r = state["layout"][state["active"]]
         show(extra=signal(anchor, r, r, 0, 10, popup=POPUP, popup_open=0) + stamp())
+        rest(0.15)
     else:
         show()
 
