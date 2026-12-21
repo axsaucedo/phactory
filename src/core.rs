@@ -393,6 +393,8 @@ pub struct Core {
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
     bell: bool,
+    /// Text copied since the last frame, for the owner's clipboard.
+    clip: Option<String>,
     /// The name of the tab in front, for the window title.
     tab_title: String,
     /// The owner's terminal's colours and cell size, from the last client
@@ -435,6 +437,7 @@ impl Core {
             last: None,
             facts: Facts::default(),
             bell: false,
+            clip: None,
             tab_title: String::new(),
         };
         c.log = log;
@@ -1480,6 +1483,7 @@ impl Core {
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
                             p.copy = None;
+                            self.clip = Some(text.clone());
                             self.buffer = text;
                         }
                     }
@@ -1840,6 +1844,14 @@ impl Core {
     /// fresh frame when it catches up.
     fn render(&mut self) {
         let bell = std::mem::take(&mut self.bell);
+        // Copied text goes to the clipboard of the machine the owner sits
+        // at, through his terminal (OSC 52), which also works over ssh where
+        // pbcopy would fill the far machine's. Ghostty allows these writes
+        // by default (clipboard-write = allow).
+        let clip = self.clip.take().map(|t| {
+            use base64::Engine;
+            format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
+        });
         if !self.dirty || self.ui.is_empty() {
             return;
         }
@@ -1888,6 +1900,9 @@ impl Core {
             }
             if bell {
                 bytes.push(7);
+            }
+            if let Some(c) = &clip {
+                bytes.extend_from_slice(c.as_bytes());
             }
             if bytes.is_empty() {
                 continue;
