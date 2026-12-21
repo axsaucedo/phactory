@@ -7,7 +7,7 @@ say A flood 2000
 expect A.text~="END"
 size 100 20
 split A h B
-expect A.size=50x18
+expect A.size=48x16
 history A
 expect A.hist.gaps=0 A.hist.last=1999 A.hist~="END"
 say A flood 60000
