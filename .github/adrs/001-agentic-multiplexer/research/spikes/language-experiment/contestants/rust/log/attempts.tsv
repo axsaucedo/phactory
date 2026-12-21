@@ -45,3 +45,10 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:15:12Z	workflows	runner run core+features (6759524, 1.1.0)	pass	drill	23/25, same two disputed
 2026-12-21T12:15:12Z	lint	cargo clippy -- -D warnings	pass	drill	clean
 2026-12-21T12:16:10Z	battery	battery/run.sh churn,faults,protofuzz,termfuzz,inputfuzz,restart --scale 0.1 (1.1.0 drill build)	fail	drill	same as before the drill: all pass except termfuzz 2/4 (dispute 1)
+2026-12-21T12:30:00Z	sanitizer	RUSTFLAGS=-Zsanitizer=address cargo +nightly build; runner run core+features	pass	drill	ASan build: 23/25 (same two disputed), no ASan reports
+2026-12-21T12:30:00Z	sanitizer	ASan build: battery churn,faults,protofuzz,termfuzz,inputfuzz,restart --scale 0.1	fail	drill	no ASan reports; churn RSS 17->66 MB under ASan (quarantine; release build stays 3->5 MB); termfuzz dispute 1
+2026-12-21T12:30:00Z	sanitizer	RUSTFLAGS=-Zsanitizer=thread cargo +nightly build -Zbuild-std; runner run core+features	pass	drill	TSan build: 23/25, no TSan warnings
+2026-12-21T12:30:00Z	sanitizer	TSan build: battery churn,faults,protofuzz,inputfuzz,restart --scale 0.1	fail	drill	no TSan warnings; restart 1/5 ok: window size not restored after a restart (slow TSan daemon exposes it)
+2026-12-21T12:30:00Z	build	./build.sh build --release	pass	drill	window size saved in the state file and restored
+2026-12-21T12:30:00Z	sanitizer	TSan build: battery restart --scale 0.1	pass	drill	5/5
+2026-12-21T12:30:00Z	workflows	runner run core+features (release)	pass	drill	23/25 (disputed two)

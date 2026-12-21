@@ -197,6 +197,10 @@ struct Saved {
     tabs: Vec<Tab>,
     cur: usize,
     next_id: PaneId,
+    #[serde(default)]
+    cols: u16,
+    #[serde(default)]
+    rows: u16,
     panes: BTreeMap<PaneId, SavedPane>,
 }
 
@@ -1151,6 +1155,8 @@ impl Core {
             tabs: self.tabs.clone(),
             cur: self.cur,
             next_id: self.next_id,
+            cols: self.ui_cols,
+            rows: self.ui_rows,
             panes: self
                 .panes
                 .values()
@@ -1219,6 +1225,10 @@ impl Core {
             }
         };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
+        if s.cols > 2 && s.rows > 3 && s.cols <= 1000 && s.rows <= 1000 {
+            self.ui_cols = s.cols;
+            self.ui_rows = s.rows;
+        }
         // Keep only tabs whose every leaf is a known pane, each pane once.
         let mut used = std::collections::BTreeSet::new();
         for t in s.tabs {
