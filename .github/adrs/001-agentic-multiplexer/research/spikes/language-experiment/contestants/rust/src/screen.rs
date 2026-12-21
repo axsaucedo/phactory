@@ -104,6 +104,12 @@ pub fn screen_text(t: &Terminal) -> String {
     text(t, Point::Active(Coordinate { x: 0, y: 0 }), Point::Active(Coordinate { x: cols - 1, y: rows as u32 - 1 }), false)
 }
 
+/// The whole scrollback plus the visible screen, oldest first.
+pub fn history_text(t: &Terminal) -> String {
+    let (cols, rows) = (t.cols().unwrap_or(1), t.rows().unwrap_or(1));
+    text(t, Point::Screen(Coordinate { x: 0, y: 0 }), Point::Active(Coordinate { x: cols - 1, y: rows as u32 - 1 }), false)
+}
+
 /// Bytes that recreate the terminal on a blank one of the same size.
 pub fn redraw(t: &Terminal) -> Vec<u8> {
     let Ok(mut f) = Formatter::new(t) else { return Vec::new() };

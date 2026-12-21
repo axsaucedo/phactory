@@ -559,6 +559,13 @@ impl Core {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
             },
+            "read" => match need(target) {
+                Ok(id) => {
+                    let t = &self.panes[&id].term;
+                    Reply::text(if r.history { screen::history_text(t) } else { screen::screen_text(t) })
+                }
+                Err(e) => e,
+            },
             other => Reply::err(format!("unknown op {other}")),
         };
         Some(rep)

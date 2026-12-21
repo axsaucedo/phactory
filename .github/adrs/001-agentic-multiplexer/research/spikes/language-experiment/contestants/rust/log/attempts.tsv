@@ -15,3 +15,7 @@ time	kind	command	outcome	feature	note
 2026-12-21T11:53:05Z	lint	cargo clippy -- -D warnings	fail	2	1 collapsible if in move_pane
 2026-12-21T11:53:05Z	lint	cargo clippy -- -D warnings	pass	2	clean
 2026-12-21T11:53:10Z	workflows	runner run core+f1+f2	pass	2	18/18 after clippy fix
+2026-12-21T11:53:23Z	build	./build.sh build	pass	3	read op
+2026-12-21T11:53:31Z	workflows	runner run --only f3a,f3b	pass	3	2/2 first run
+2026-12-21T11:54:08Z	workflows	runner run core+f1-f3 --repeat 3	pass	3	60/60
+2026-12-21T11:54:08Z	lint	cargo clippy -- -D warnings	pass	3	clean
