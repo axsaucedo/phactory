@@ -1,48 +1,39 @@
 # ADR-002: The engine
 
+Status: **decided for phase 0** by the owner on 2026-12-21. We revisit it as we learn.
+
+## The daemon
+
+One background process owns every pane's program and its pty. Inside each pane it keeps the screen with Ghostty's emulator library, libghostty-vt, linked from a pinned prebuilt release. A client only draws and forwards input, so closing the window loses nothing.
 
 
 
+## The language and the binding
+
+Rust, on a stable toolchain. The Go and Rust experiment found the two equally robust, so the choice rests on Rust's lighter runtime and on more existing code to learn from.
+
+
+## The client
+
+Our own client draws tabs and splits inside the owner's terminal, composing every tab. Ghostty is the first target and iTerm2 is kept working. "Attach to one pane" exists from the start, so the terminal's own tabs or a native window can be added later without changing the daemon.
+
+## The look
+
+We draw our own borders on all four sides of a pane and our own tab bar. The colours of the chrome are reserved so that a Ghostty shader can find them and add glow and motion on top, with text left crisp. Animation state lives in the daemon. The shader arrives in phase 1, animates on change and then rests, and the tool must look right without it.
+
+## The protocol
+
+
+## How we know it is right
+
+Tests are multi-step workflows that check what the tool does and how its state changes across the steps. A workflow is a plain-text file that runs against the real program, with small fake programs standing in for agents and editors. Rules that must always hold are checked after every step.
+
+There are no tests of one small component in isolation, unless one is needed to fix something in place as a design decision, and then the reason is written down. A set of workflows is hidden from the agents that build the tool. Before a change lands, the battery runs: a soak at 22 panes, thousands of open and close cycles, killed programs and clients, malformed requests, hostile program output and a restart loop. tmux is the reference wherever it can do the same thing.
+
+The daemon writes down commands and state changes, never pane output, so a bug he hits can be exported as a workflow.
 
 
 
+## Where the code starts
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+From the Rust daemon of the language experiment with our own binding, `research/spikes/language-experiment/contestants/rust-own-binding/`. It passes the experiment's 30 workflows and its battery.
