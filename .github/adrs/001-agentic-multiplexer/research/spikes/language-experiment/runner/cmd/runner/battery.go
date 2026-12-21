@@ -233,6 +233,21 @@ func soakPart(d *Daemon, p *Part, sec int) {
 	}
 	a, z := ss[len(ss)/4], ss[len(ss)-1]
 	p.Numbers["rss_mb_quarter_end"] = []float64{a.RSS, z.RSS}
+	// Memory is judged on the mean of the second quarter against the mean of
+	// the last quarter, not on two single samples: with full scrollbacks the
+	// C library frees whole pages, so resident memory saw-tooths by 30 to 40 MB
+	// and one sample at the end decides nothing (referee fix, both daemons).
+	mean := func(xs []sample) float64 {
+		t := 0.0
+		for _, x := range xs {
+			t += x.RSS
+		}
+		return t / float64(len(xs))
+	}
+	q := len(ss) / 4
+	ma, mz := mean(ss[q:2*q]), mean(ss[len(ss)-q:])
+	p.Numbers["rss_mb_mean_q2_q4"] = []float64{ma, mz}
+	a.RSS, z.RSS = ma, mz
 	p.Numbers["fds_quarter_end"] = []int{a.FDs, z.FDs}
 	p.Numbers["threads_quarter_end"] = []int{a.Threads, z.Threads}
 	cpu := 0.0
