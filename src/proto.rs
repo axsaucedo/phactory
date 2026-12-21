@@ -108,6 +108,29 @@ pub struct Req {
     pub timeout_ms: i64,
     /// The pane a command came from (its PH_PANE), empty for the owner.
     pub from: String,
+    /// `ui`: what the client's own terminal said about itself on attach.
+    pub facts: Option<Facts>,
+}
+
+/// The owner's terminal's colours (`rrggbb`, empty if it did not say) and
+/// cell size in pixels, asked once by the client on attach, so the daemon
+/// can answer programs that ask the same questions.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Facts {
+    pub fg: String,
+    pub bg: String,
+    pub cursor: String,
+    /// Colours 0 to 15 of the palette.
+    pub palette: Vec<String>,
+    pub cell_w: u32,
+    pub cell_h: u32,
+}
+
+impl Facts {
+    pub fn is_empty(&self) -> bool {
+        *self == Facts::default()
+    }
 }
 
 #[derive(Debug, Default, Serialize)]

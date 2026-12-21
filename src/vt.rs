@@ -46,6 +46,33 @@ pub trait Effects {
     fn pty_write(&mut self, _data: &[u8]) {}
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
+    /// Cells and the pixel size of a cell, for size queries (`CSI 14/16/18 t`).
+    fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
+        None
+    }
+}
+
+/// GhosttySizeReportSize and GhosttyTerminalSizeFn from size_report.h and
+/// terminal.h, declared by hand: the generated ffi.rs does not take them.
+#[repr(C)]
+struct SizeReport {
+    rows: u16,
+    columns: u16,
+    cell_width: u32,
+    cell_height: u32,
+}
+
+unsafe extern "C" fn on_size(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, out: *mut SizeReport) -> bool {
+    let mut got = None;
+    with_fx(ud, |fx| got = fx.size());
+    // SAFETY: C passes a valid out-pointer for the call.
+    match (got, unsafe { out.as_mut() }) {
+        (Some((columns, rows, cell_width, cell_height)), Some(o)) => {
+            *o = SizeReport { rows, columns, cell_width, cell_height };
+            true
+        }
+        _ => false,
+    }
 }
 
 /// # Safety
@@ -163,11 +190,13 @@ impl Terminal {
         let pty: ffi::GhosttyTerminalWritePtyFn = Some(on_pty_write);
         let st: ffi::GhosttyTerminalProgramStatusFn = Some(on_program_status);
         let sp: ffi::GhosttyTerminalSemanticPromptFn = Some(on_semantic_prompt);
+        let sz: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut SizeReport) -> bool = on_size;
         // The header takes userdata and callbacks as the pointer value itself.
         let r = self.set(O::GHOSTTY_TERMINAL_OPT_USERDATA, ud as *const _)
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_WRITE_PTY, pty.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, st.map_or(ptr::null(), |f| f as *const _)))
-            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)));
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _));
         let old = std::mem::replace(&mut self.fx, ud);
         if !old.is_null() {
             // SAFETY: old came from Box::into_raw and C now points at ud.
@@ -184,6 +213,22 @@ impl Terminal {
     pub fn set_scrollback_max_bytes(&mut self, n: Option<usize>) -> Result<()> {
         let v = n.unwrap_or(usize::MAX);
         self.set(ffi::GhosttyTerminalOption::GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &v as *const usize as *const _)
+    }
+
+    /// The default foreground, background and cursor colours and the 256
+    /// colour palette, as programs that ask for them should be told: the
+    /// owner's own terminal's (`None` leaves a colour as it is).
+    pub fn set_colors(&mut self, fg: Option<(u8, u8, u8)>, bg: Option<(u8, u8, u8)>, cursor: Option<(u8, u8, u8)>, palette: &[(u8, u8, u8); 256]) -> Result<()> {
+        use ffi::GhosttyTerminalOption as O;
+        let rgb = |c: (u8, u8, u8)| ffi::GhosttyColorRgb { r: c.0, g: c.1, b: c.2 };
+        for (opt, c) in [(O::GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, fg), (O::GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, bg), (O::GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, cursor)] {
+            if let Some(c) = c {
+                let v = rgb(c);
+                self.set(opt, &v as *const _ as *const _)?;
+            }
+        }
+        let pal: Vec<ffi::GhosttyColorRgb> = palette.iter().map(|c| rgb(*c)).collect();
+        self.set(O::GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, pal.as_ptr() as *const _)
     }
 
     /// Feed program output. Callbacks run inside this call.

@@ -94,6 +94,7 @@ Request fields (all optional except `op`):
 | `cols`, `rows` | int | `ui-size` |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
+| `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 
 
@@ -146,6 +147,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `1`..`9` | tab by number |
+
 
 
 

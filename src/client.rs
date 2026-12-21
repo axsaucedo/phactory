@@ -96,12 +96,19 @@ fn size() -> (u16, u16) {
     (ws.ws_col.max(1), ws.ws_row.max(1))
 }
 
-/// Ask the terminal whether it speaks the kitty keyboard protocol, with
-/// device attributes as the end marker (every terminal answers those).
-/// Returns whether it does and any typing that arrived meanwhile.
-fn probe() -> (bool, Vec<u8>) {
+/// Ask the terminal, once, what the daemon needs to know about it: whether
+/// it speaks the kitty keyboard protocol, its foreground, background and
+/// cursor colours, the first 16 palette colours and its cell size in pixels.
+/// Device attributes go last as the end marker (every terminal answers
+/// them). Returns what it said and any typing that arrived meanwhile.
+fn probe() -> (bool, proto::Facts, Vec<u8>) {
+    let mut q = String::from("\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
+    for i in 0..16 {
+        q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
+    }
+    q.push_str("\x1b[16t\x1b[c");
     let mut out = std::io::stdout();
-    let _ = out.write_all(b"\x1b[?u\x1b[c");
+    let _ = out.write_all(q.as_bytes());
     let _ = out.flush();
     let mut got = Vec::new();
     let until = Instant::now() + Duration::from_millis(500);
@@ -112,7 +119,7 @@ fn probe() -> (bool, Vec<u8>) {
         if unsafe { libc::poll(&mut p, 1, left.max(1)) } <= 0 {
             break;
         }
-        let mut b = [0u8; 1024];
+        let mut b = [0u8; 4096];
         // SAFETY: read into a local buffer.
         let n = unsafe { libc::read(0, b.as_mut_ptr().cast(), b.len()) };
         if n <= 0 {
@@ -124,13 +131,52 @@ fn probe() -> (bool, Vec<u8>) {
         }
     }
     let kitty = find_reply(&got, b'u').is_some();
-    let mut rest = got;
-    for f in [b'u', b'c'] {
-        if let Some((a, b)) = find_reply(&rest, f) {
-            rest.drain(a..b);
+    let mut f = proto::Facts { palette: vec![String::new(); 16], ..Default::default() };
+    let mut rest = Vec::new();
+    let mut i = 0;
+    while i < got.len() {
+        // An OSC reply, ended by ST or BEL: a colour.
+        if got[i..].starts_with(b"\x1b]") {
+            let end = (i + 2..got.len()).find(|&j| got[j] == 7 || got[j..].starts_with(b"\x1b\\"));
+            let Some(e) = end else { break };
+            let body = String::from_utf8_lossy(&got[i + 2..e]).into_owned();
+            let parts: Vec<&str> = body.split(';').collect();
+            let rgb = |s: &str| -> String { s.strip_prefix("rgb:").map(|v| v.split('/').map(|c| c.get(..2).unwrap_or("")).collect::<String>()).filter(|h| h.len() == 6).unwrap_or_default() };
+            match parts.as_slice() {
+                ["10", c] => f.fg = rgb(c),
+                ["11", c] => f.bg = rgb(c),
+                ["12", c] => f.cursor = rgb(c),
+                ["4", n, c] => {
+                    if let Some(slot) = n.parse::<usize>().ok().and_then(|n| f.palette.get_mut(n)) {
+                        *slot = rgb(c);
+                    }
+                }
+                _ => {}
+            }
+            i = if got[e] == 7 { e + 1 } else { e + 2 };
+            continue;
         }
+        // A CSI reply: kitty flags (?..u), device attributes (?..c), cell size (6;h;w t).
+        if got[i..].starts_with(b"\x1b[") {
+            let mut j = i + 2;
+            while j < got.len() && (got[j].is_ascii_digit() || got[j] == b';' || got[j] == b'?') {
+                j += 1;
+            }
+            if j < got.len() && matches!(got[j], b'u' | b'c' | b't') && (got[j] != b't' || got[i + 2..j].starts_with(b"6;")) {
+                if got[j] == b't' {
+                    let v: Vec<u32> = String::from_utf8_lossy(&got[i + 4..j]).split(';').filter_map(|x| x.parse().ok()).collect();
+                    if let [h, w] = v[..] {
+                        (f.cell_h, f.cell_w) = (h, w);
+                    }
+                }
+                i = j + 1;
+                continue;
+            }
+        }
+        rest.push(got[i]);
+        i += 1;
     }
-    (kitty, rest)
+    (kitty, f, rest)
 }
 
 /// The span of a `CSI ? ... <f>` reply in `b`.
@@ -191,7 +237,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
         unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
     }
 
-    let (kitty, early) = probe();
+    let (kitty, facts, early) = probe();
     let _ = KITTY.set(kitty);
     let keys = if kitty { "\x1b[>1u" } else { "\x1b[>4;2m" };
     let mut out = std::io::stdout();
@@ -205,7 +251,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "cwd": cwd});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "cwd": cwd, "facts": facts});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));

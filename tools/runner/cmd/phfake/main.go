@@ -12,6 +12,9 @@
 //	phfake mouse    asks for SGR mouse reports and focus events, prints input.
 //	phfake query    sends DA1 on start and prints the replies.
 //	phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
+//	phfake colours  asks for the background, foreground and cursor colours,
+//	                palette colour 1 and the cell size, then a second later
+//	                prints each answer and how many answers came for each.
 //	phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //	                logic: C-h/C-l move between its splits, and at its edge (or
 //	                for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
@@ -135,6 +138,8 @@ func (f *fakeProg) Start(argv []string) string {
 		return out + "hupless ready\r\n"
 	case "editor":
 		return out + "editor ready split=left\r\n"
+	case "colours":
+		return out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b[16t"
 	}
 	return out + f.prompt()
 }
@@ -147,6 +152,9 @@ func (f *fakeProg) Input(b []byte) (string, bool) {
 		return "all=" + strings.Trim(strconv.Quote(string(f.all)), "\"") + "\r\n", false
 	case "editor":
 		return f.editorKeys(b), false
+	case "colours":
+		f.all = append(f.all, b...)
+		return "", false
 	case "keys", "query", "mouse":
 		return "got " + strings.Trim(strconv.Quote(string(b)), "\"") + "\r\n", false
 	case "hupless", "soak", "hostile":
@@ -271,6 +279,19 @@ func (f *fakeProg) editorKeys(b []byte) string {
 	return out.String()
 }
 
+// firstMatch: the first part of s from start up to and including end.
+func firstMatch(s, start, end string) string {
+	i := strings.Index(s, start)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(s[i:], end)
+	if j < 0 {
+		return ""
+	}
+	return s[i : i+j]
+}
+
 // soak: an agent cycling through states on its own, with output bursts.
 func soak(seed int64) {
 	r := rand.New(rand.NewSource(seed))
@@ -352,6 +373,22 @@ func main() {
 		seed, _ = strconv.ParseInt(argv[2], 10, 64)
 	}
 	switch f.kind {
+	case "colours":
+		go func() {
+			time.Sleep(time.Second)
+			all := string(f.all) // racy by design of a test: replies come within the second
+			var b strings.Builder
+			for _, k := range []string{"10", "11", "12", "4;1"} {
+				i := strings.Index(all, "\x1b]"+k+";")
+				v := ""
+				if i >= 0 {
+					v = strings.SplitN(strings.SplitN(all[i+len(k)+3:], "\x1b", 2)[0], "\x07", 2)[0]
+				}
+				fmt.Fprintf(&b, "osc%s=%s n=%d\r\n", k, v, strings.Count(all, "\x1b]"+k+";"))
+			}
+			fmt.Fprintf(&b, "cell=%q n=%d\r\n", strings.TrimPrefix(firstMatch(all, "\x1b[6;", "t"), "\x1b[6;"), strings.Count(all, "\x1b[6;"))
+			os.Stdout.WriteString(b.String())
+		}()
 	case "soak":
 		go soak(seed)
 	case "hostile":

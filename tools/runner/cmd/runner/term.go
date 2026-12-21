@@ -145,11 +145,22 @@ func (d *Daemon) startTerm(name string, cols, rows int, args []string) error {
 				t.mu.Lock()
 				t.out = append(t.out, buf[:n]...)
 				t.mu.Unlock()
-				// Answer the client's two questions the way Ghostty does.
-				if bytes.Contains(buf[:n], []byte("\x1b[?u")) {
+				// Answer the client's questions the way Ghostty does, with
+				// colours and a cell size of our own so a test can tell
+				// them from the emulator library's defaults.
+				q := buf[:n]
+				if bytes.Contains(q, []byte("\x1b[?u")) {
 					m.Write([]byte("\x1b[?0u"))
 				}
-				if bytes.Contains(buf[:n], []byte("\x1b[c")) {
+				for k, v := range map[string]string{"10": "c0c0/c0c0/c0c0", "11": "1010/2020/3030", "12": "ffff/cccc/0000", "4;1": "d6d6/3232/3232"} {
+					if bytes.Contains(q, []byte("\x1b]"+k+";?")) {
+						m.Write([]byte("\x1b]" + k + ";rgb:" + v + "\x1b\\"))
+					}
+				}
+				if bytes.Contains(q, []byte("\x1b[16t")) {
+					m.Write([]byte("\x1b[6;33;16t"))
+				}
+				if bytes.Contains(q, []byte("\x1b[c")) {
 					m.Write([]byte("\x1b[?62;22c"))
 				}
 			}

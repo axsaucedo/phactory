@@ -8,7 +8,7 @@
 // stream output through a per-client queue with a byte budget.
 use crate::input::{self, Decoder, Ev, KeyEv};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
-use crate::proto::{Reply, Req, frame};
+use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::{self, Sub};
 use crate::copy::{Copy, Outcome};
 use crate::draw::{self, Cursor, Grid};
@@ -55,6 +55,9 @@ struct Seen {
     /// Status reports and shell prompt marks (None), in the order they came:
     /// a prompt then an agent's first report must end as the report.
     status: Vec<Option<(String, String, String)>>,
+    /// Columns, rows and the cell size in pixels, for size queries; None
+    /// until a client has said how big its cells are.
+    size: Option<(u16, u16, u32, u32)>,
 }
 
 fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
@@ -97,6 +100,9 @@ impl vt::Effects for Fx {
     }
     fn prompt_start(&mut self) {
         self.seen.borrow_mut().status.push(None);
+    }
+    fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
+        self.seen.borrow().size
     }
 }
 
@@ -229,6 +235,8 @@ struct Saved {
     #[serde(default)]
     rows: u16,
     panes: BTreeMap<PaneId, SavedPane>,
+    #[serde(default)]
+    facts: Facts,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -293,6 +301,9 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
+    /// The owner's terminal's colours and cell size, from the last client
+    /// that attached; programs asking for them get these.
+    facts: Facts,
 }
 
 impl Core {
@@ -328,6 +339,7 @@ impl Core {
             waits: Vec::new(),
             log: None,
             last: None,
+            facts: Facts::default(),
         };
         c.log = log;
         c
@@ -559,7 +571,7 @@ impl Core {
             if let Some(n) = cursor_shape(&b) {
                 p.shape = n;
             }
-            let seen = std::mem::take(&mut *p.seen.borrow_mut());
+            let seen = std::mem::take(&mut p.seen.borrow_mut().status);
             let of = frame(b'O', &b);
             let mut dropped = Vec::new();
             for s in &self.subs {
@@ -573,7 +585,7 @@ impl Core {
                 }
             }
             self.drop_subs(dropped);
-            for ev in seen.status {
+            for ev in seen {
                 match ev {
                     Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
                     None => {
@@ -769,6 +781,13 @@ impl Core {
                     self.ui_cols = r.cols as u16;
                     self.ui_rows = r.rows as u16;
                     self.relayout();
+                }
+                if let Some(f) = r.facts.clone().filter(|f| !f.is_empty()) {
+                    self.facts = f;
+                    let ids: Vec<PaneId> = self.panes.keys().copied().collect();
+                    for id in ids {
+                        self.apply_facts(id);
+                    }
                 }
                 self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None });
                 self.clients += 1;
@@ -995,6 +1014,7 @@ impl Core {
                 learn_due: None,
             },
         );
+        self.apply_facts(id);
         Ok(())
     }
 
@@ -1261,8 +1281,12 @@ impl Core {
                     p.cache = None;
                     p.cols = w;
                     p.rows = h;
-                    let _ = p.term.resize(w, h, 8, 16);
+                    let (cw, ch) = (self.facts.cell_w, self.facts.cell_h);
+                    let _ = p.term.resize(w, h, if cw > 0 { cw } else { 8 }, if ch > 0 { ch } else { 16 });
                     pty::resize(p.master.as_raw_fd(), w, h);
+                    if cw > 0 && ch > 0 {
+                        p.seen.borrow_mut().size = Some((w, h, cw, ch));
+                    }
                 }
             }
         }
@@ -1589,6 +1613,22 @@ impl Core {
         self.fg_job(p).into_iter().find_map(|(pid, n)| agent_kind(&n).map(|k| (pid, k)))
     }
 
+    /// Tell a pane's terminal the owner's colours and cell size, so it
+    /// answers programs that ask (Neovim and Codex shade from the
+    /// background colour) with his terminal's values, not the library's.
+    fn apply_facts(&mut self, id: PaneId) {
+        let f = &self.facts;
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if f.is_empty() {
+            return;
+        }
+        let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
+        if f.cell_w > 0 && f.cell_h > 0 {
+            let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
+            p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
+        }
+    }
+
     /// Look at what runs in a pane now: the folder of the program in front
     /// and the agent session in its foreground job, both kept for restore.
     /// Done after output settles and on status changes, never on a timer, so
@@ -1815,6 +1855,7 @@ impl Core {
             next_id: self.next_id,
             cols: self.ui_cols,
             rows: self.ui_rows,
+            facts: self.facts.clone(),
             panes: self
                 .panes
                 .values()
@@ -1883,6 +1924,7 @@ impl Core {
             }
         };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
+        self.facts = s.facts.clone();
         if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;
@@ -1954,6 +1996,34 @@ fn agent_kind(name: &str) -> Option<&'static str> {
         "codex" => Some("codex"),
         _ => None,
     }
+}
+
+/// `rrggbb` as a colour.
+fn hex(s: &str) -> Option<(u8, u8, u8)> {
+    let v = u32::from_str_radix(s, 16).ok().filter(|_| s.len() == 6)?;
+    Some(((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// The 256-colour palette: the owner's first 16 where his terminal gave
+/// them, xterm's otherwise, then xterm's 6x6x6 cube and grey ramp.
+fn palette(first: &[String]) -> [(u8, u8, u8); 256] {
+    const XTERM: [(u8, u8, u8); 16] = [
+        (0, 0, 0), (205, 0, 0), (0, 205, 0), (205, 205, 0), (0, 0, 238), (205, 0, 205), (0, 205, 205), (229, 229, 229),
+        (127, 127, 127), (255, 0, 0), (0, 255, 0), (255, 255, 0), (92, 92, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255),
+    ];
+    let mut p = [(0, 0, 0); 256];
+    let level = |v: usize| if v == 0 { 0 } else { (55 + v * 40) as u8 };
+    for (i, c) in p.iter_mut().enumerate() {
+        *c = match i {
+            0..16 => first.get(i).and_then(|h| hex(h)).unwrap_or(XTERM[i]),
+            16..232 => (level((i - 16) / 36), level((i - 16) / 6 % 6), level((i - 16) % 6)),
+            _ => {
+                let g = (8 + (i - 232) * 10) as u8;
+                (g, g, g)
+            }
+        };
+    }
+    p
 }
 
 /// Vim or Neovim, by process name.
