@@ -1,0 +1,2 @@
+time	kind	command	outcome	feature	note
+2026-12-21T11:37:58Z	workflows	./wf.sh all	fail	0	baseline: starting core, unchanged
