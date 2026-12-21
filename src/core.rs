@@ -264,11 +264,21 @@ impl Core {
 
     pub fn run(mut self, rx: Receiver<Msg>, sock_path: &str) {
         loop {
-            let first = match rx.recv_timeout(Duration::from_millis(20)) {
-                Ok(m) => Some(m),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
-                Err(_) => return,
+            // Sleep until a message comes, or until something is due: a
+            // SIGKILL after a grace period, a lone ESC or an unfinished
+            // paste to flush, the end of a shutdown. With nothing due the
+            // core blocks, so an idle daemon uses no CPU at all.
+            let first = match self.next_due() {
+                None => rx.recv().ok(),
+                Some(t) => match rx.recv_timeout(t) {
+                    Ok(m) => Some(m),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                    Err(_) => return,
+                },
             };
+            if first.is_none() && self.next_due().is_none() {
+                return; // every sender is gone
+            }
             let mut batch: Vec<Msg> = first.into_iter().collect();
             let until = Instant::now() + Duration::from_millis(2);
             while batch.len() < 256 && Instant::now() < until {
@@ -343,6 +353,15 @@ impl Core {
             }
             Msg::PtyOut(..) => {}
         }
+    }
+
+    fn next_due(&self) -> Option<Duration> {
+        let now = Instant::now();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).min();
+        if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() {
+            due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
+        }
+        due.map(|d| d.saturating_duration_since(now).max(Duration::from_millis(1)))
     }
 
     fn tick(&mut self) {

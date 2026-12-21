@@ -192,6 +192,11 @@ impl Decoder {
         self.buf.drain(..at);
     }
 
+    /// Bytes are waiting for a sequence to complete (or time out).
+    pub fn pending(&self) -> bool {
+        !self.buf.is_empty() || self.in_paste
+    }
+
     /// Called on a timer: an incomplete sequence that has waited long enough
     /// is taken as typed (a lone ESC is Escape; an unfinished paste is pasted).
     pub fn flush_stale(&mut self, now: Instant) -> Vec<Ev> {
