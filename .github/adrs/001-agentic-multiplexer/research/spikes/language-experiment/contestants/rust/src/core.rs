@@ -545,6 +545,20 @@ impl Core {
                 self.subs.push(sub);
                 return None;
             }
+            "move-pane" => match need(target) {
+                Ok(id) => {
+                    let dir = if r.dir == "v" { Dir::V } else { Dir::H };
+                    match self.move_pane(id, r.tab, dir) {
+                        Ok(()) => Reply::ok(),
+                        Err(e) => Reply::err(e),
+                    }
+                }
+                Err(e) => e,
+            },
+            "move-tab" => match self.move_tab(r.tab, r.to) {
+                Ok(()) => Reply::ok(),
+                Err(e) => Reply::err(e),
+            },
             other => Reply::err(format!("unknown op {other}")),
         };
         Some(rep)
@@ -757,6 +771,76 @@ impl Core {
         self.save();
     }
 
+    /// Move a pane next to the active pane of tab `tab` (1-based), or into a
+    /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
+    /// its program, screen and process stay; it is focused.
+    fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
+        let src = self.tab_of(id).ok_or("pane not in a tab")?;
+        if tab < 0 || tab as usize > self.tabs.len() {
+            return Err(format!("no tab {tab}"));
+        }
+        let alone = matches!(self.tabs[src].root, Node::Leaf(_));
+        if tab as usize == src + 1 && alone {
+            return Err("the pane is alone in that tab".into());
+        }
+        // Remember the target tab by identity, since removing the pane may
+        // remove its tab and shift the numbers.
+        let target_pane = if tab == 0 { None } else { Some(self.tabs[tab as usize - 1].active) };
+        if let Some(t) = target_pane.filter(|t| *t != id)
+            && let Some(ti) = self.tab_of(t)
+            && let Some(r) = self.rects(ti).get(&t)
+            && (if dir == Dir::H { r.w < 3 } else { r.h < 4 })
+        {
+            return Err("target pane too small to split".into());
+        }
+        // Leave the old tree.
+        if alone {
+            self.tabs.remove(src);
+            if src < self.cur {
+                self.cur -= 1;
+            }
+            self.cur = self.cur.min(self.tabs.len().saturating_sub(1));
+        } else {
+            let t = &mut self.tabs[src];
+            if let Some(took) = t.root.remove(id)
+                && t.active == id
+            {
+                t.active = took;
+            }
+        }
+        // Join the new one.
+        let at = target_pane.map(|t| if t == id { self.tabs[src].active } else { t });
+        match at.and_then(|a| self.tab_of(a).map(|ti| (a, ti))) {
+            Some((a, ti)) => {
+                self.tabs[ti].root.split(a, id, dir);
+                self.tabs[ti].active = id;
+                self.cur = ti;
+            }
+            None => {
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id });
+                self.cur = self.tabs.len() - 1;
+            }
+        }
+        self.relayout();
+        self.mark_seen();
+        Ok(())
+    }
+
+    /// Move tab `tab` to position `to` (both 1-based); the tab in front stays in front.
+    fn move_tab(&mut self, tab: i64, to: i64) -> Result<(), String> {
+        let n = self.tabs.len() as i64;
+        if tab < 1 || tab > n || to < 1 || to > n {
+            return Err(format!("tabs are numbered 1 to {n}"));
+        }
+        let front = self.tabs.get(self.cur).map(|t| t.active);
+        let t = self.tabs.remove(tab as usize - 1);
+        self.tabs.insert(to as usize - 1, t);
+        if let Some(f) = front {
+            self.cur = self.tab_of(f).unwrap_or(0);
+        }
+        Ok(())
+    }
+
     // ---- attention ----
 
     fn visible(&self, id: PaneId) -> bool {
@@ -922,6 +1006,10 @@ impl Core {
             }
         } else if k.is('x', none) && f.is_some() {
             self.close_pane(f.unwrap_or_default());
+        } else if k.text == "!" && f.is_some() {
+            if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
+                self.unhandled += 1;
+            }
         } else if k.text == "N" {
             if let Some(id) = self.next_needy() {
                 self.focus_pane(id);
