@@ -444,7 +444,7 @@ func faultsPart(d *Daemon, p *Part, cmd, dir string) {
 		<-d2.exited
 	}
 	// 7. a stale socket file left by a dead daemon
-	stale := fmt.Sprintf("%s/.r5-ref-stale-%d.sock", os.Getenv("HOME"), os.Getpid())
+	stale := fmt.Sprintf("%s/.%s-stale-%d.sock", os.Getenv("HOME"), sockPrefix(), os.Getpid())
 	l, _ := net.Listen("unix", stale)
 	if ul, ok := l.(*net.UnixListener); ok {
 		ul.SetUnlinkOnClose(false)

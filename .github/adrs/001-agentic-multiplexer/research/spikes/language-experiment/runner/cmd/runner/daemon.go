@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 var sockN = 0
@@ -44,7 +45,7 @@ func (d *Daemon) expand(restore bool) string {
 func NewDaemon(tmpl, dir, fake string) (*Daemon, error) {
 	sockN++
 	d := &Daemon{tmpl: tmpl, dir: dir, fake: fake, timeout: 5 * time.Second,
-		sock:  fmt.Sprintf("%s/.r5-ref-%d-%d.sock", os.Getenv("HOME"), os.Getpid(), sockN),
+		sock:  fmt.Sprintf("%s/.%s-%d-%d.sock", os.Getenv("HOME"), sockPrefix(), os.Getpid(), sockN),
 		state: filepath.Join(dir, "state.json"), log: filepath.Join(dir, "ph.log"),
 		pids: map[string]int{}, extra: map[string]string{}, streams: map[string]*stream{}}
 	return d, d.Start(false)
@@ -185,8 +186,31 @@ type stream struct {
 	redraw   []byte
 	out      []byte
 	closed   bool
+	stalled  bool // never reads; closed is found by poll, see peerGone
 	frames   int
 	startErr string
+}
+
+// peerGone reports whether the daemon has closed this connection, without
+// reading from it. A client that never reads cannot see an EOF behind the
+// frames still queued in its receive buffer, but the kernel reports the
+// hang-up through poll (POLLHUP) all the same.
+func peerGone(c net.Conn) bool {
+	rc, err := c.(*net.UnixConn).SyscallConn()
+	if err != nil {
+		return true
+	}
+	gone := false
+	rc.Control(func(fd uintptr) {
+		pfd := struct {
+			fd      int32
+			events  int16
+			revents int16
+		}{fd: int32(fd), events: 0x1} // POLLIN
+		syscall.Syscall(syscall.SYS_POLL, uintptr(unsafe.Pointer(&pfd)), 1, 0)
+		gone = pfd.revents&0x10 != 0 // POLLHUP
+	})
+	return gone
 }
 
 // openStream subscribes to pane; it starts reading after delay (-1 = never).
@@ -195,7 +219,7 @@ func (d *Daemon) openStream(name, pane string, delay time.Duration) error {
 	if err != nil || !rep.OK {
 		return fmt.Errorf("subscribe failed: %v %s", err, rep.Err)
 	}
-	s := &stream{c: c}
+	s := &stream{c: c, stalled: delay < 0}
 	d.streams[name] = s
 	if delay < 0 {
 		return nil
@@ -233,6 +257,9 @@ func (d *Daemon) streamKeys(m map[string]string) {
 		m[n+".first"] = string(rune(max(s.first, ' ')))
 		if s.first == 0 {
 			m[n+".first"] = ""
+		}
+		if s.stalled && !s.closed {
+			s.closed = peerGone(s.c)
 		}
 		m[n+".closed"] = strconv.FormatBool(s.closed)
 		m[n+".bytes"] = strconv.Itoa(len(s.out))
@@ -330,3 +357,12 @@ func fakesRunning(fake string) []int {
 }
 
 var _ = bufio.NewReader
+
+// sockPrefix names the sockets under $HOME; PH_SOCK_PREFIX lets two people
+// running the runner on one machine tell their sockets apart.
+func sockPrefix() string {
+	if p := os.Getenv("PH_SOCK_PREFIX"); p != "" {
+		return p
+	}
+	return "r5-ref"
+}
