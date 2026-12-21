@@ -50,3 +50,16 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:10:00Z	lint	./build.sh vet ./...	pass	drill	go vet on 1.1.0
 2026-12-21T12:10:01Z	build	./build.sh build -race -o bin/ph-race .	pass	drill	race build on 1.1.0
 2026-12-21T12:10:01Z	sanitizer	./race.sh all	fail	drill	race daemon on 1.1.0, all workflows
+2026-12-21T12:11:12Z	build	./build.sh build -o bin/ph-clean .	pass	R	clean build timing (fresh GOCACHE)
+2026-12-21T12:11:28Z	build	./build.sh build -o bin/ph .	pass	R	incremental build timing after touching core.go
+2026-12-21T11:46:30Z	test	python tmp/man/stuck.py (hand stalled client, ~/.r5-go-man.sock)	pass	4	logged afterwards (run outside rec.sh): daemon closes stalled client, lsof shows it gone
+2026-12-21T11:47:00Z	test	python tmp/man/stuck.py with poll/send probes	pass	4	logged afterwards: POLLHUP, EPIPE, EOF after 7371 bytes
+2026-12-21T11:47:55Z	workflows	PH_VERBOSE=1 ./wf.sh features --only f4a-stream-backpressure (debug build with timestamps)	fail	4	logged afterwards: drop at +1.6 s, runner still reports stuck.closed=false
+2026-12-21T11:48:00Z	build	./build.sh build -o bin/ph . (debug timestamps)	pass	4	logged afterwards
+2026-12-21T11:49:00Z	workflows	./wf.sh features --only f4a-stream-backpressure (with lsof on runner)	fail	4	logged afterwards: runner's stalled socket shows peer (none)
+2026-12-21T11:50:00Z	build	./build.sh build -o bin/ph . (debug prints removed)	pass	4	logged afterwards
+2026-12-21T11:58:00Z	test	python tmp/man/echo.py (send right after newtab)	pass	5	logged afterwards: shows the pty's own echo of early input
+2026-12-21T11:59:00Z	test	python tmp/man/copy.py (f5b and f5c by hand, waiting 0.3 s)	pass	5	logged afterwards: copy logic right; g lands on the prompt row
+2026-12-21T12:05:00Z	test	python tmp/man/hostile.py (4 hostile panes, random sizes)	pass	R	logged afterwards: all panes exact at full size
+2026-12-21T12:06:00Z	test	python tmp/man/hostile.py 40 14 (end small)	pass	R	logged afterwards: 5-row panes show KNOWN 2.., matches battery's termfuzz finding
+2026-12-21T12:12:00Z	build	./build.sh build after a one-line edit to core.go, then reverted, rebuilt, and a stripped build	pass	R	logged afterwards: timing and size measurements (3 builds)
