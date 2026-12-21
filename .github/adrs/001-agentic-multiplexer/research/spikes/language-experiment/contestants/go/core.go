@@ -9,6 +9,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -72,6 +73,7 @@ type Core struct {
 	clientBuf   int    // per-client budget of unsent stream bytes (PH_CLIENT_BUFFER)
 	drops       int    // stream clients dropped for going over budget
 	buffer      string // the copy buffer (copy mode y, get-buffer)
+	saveFailing bool   // the last save failed (reported once on stderr)
 }
 
 func NewCore(spawn Spawner, statePath string) *Core {
@@ -154,6 +156,16 @@ func (c *Core) do(r Req) Reply {
 			return Reply{Err: "no such pane " + r.Pane}
 		}
 	}
+	// Ops that act on a pane fall back to the focused one, once, here.
+	switch r.Op {
+	case "kill", "send", "key", "redraw", "read", "move-pane", "resize-pane", "focus":
+		if p == nil {
+			p = c.panes[c.focus()]
+		}
+		if p == nil {
+			return Reply{Err: "no pane"}
+		}
+	}
 	switch r.Op {
 	case "newtab", "split":
 		at := p
@@ -181,6 +193,9 @@ func (c *Core) do(r Req) Reply {
 	case "tab": // A: 1-based index, or B: +1/-1
 		c.switchTab(r.A, r.B)
 	case "ui-size":
+		if r.Cols > 1000 || r.Rows > 1000 {
+			return Reply{Err: "window larger than 1000 x 1000"}
+		}
 		if r.Cols > 2 && r.Rows > 3 {
 			c.uiCols, c.uiRows = r.Cols, r.Rows
 			c.relayout()
@@ -276,6 +291,10 @@ func (c *Core) open(op string, at *Pane, dir byte, name string, argv []string, c
 	c.nextID++
 	if name == "" {
 		name = fmt.Sprintf("p%d", id)
+	}
+	if c.byName(name) != nil {
+		c.nextID--
+		return nil, fmt.Errorf("a pane named %s exists", name)
 	}
 	p, err := c.startPane(id, name, argv, cwd, cols, rows)
 	if err != nil {
@@ -741,9 +760,49 @@ func (c *Core) save() {
 		s.Panes[id] = sp
 	}
 	b, _ := json.Marshal(s)
+	err := os.WriteFile(c.statePath+".tmp", b, 0o600)
+	if err == nil {
+		err = os.Rename(c.statePath+".tmp", c.statePath)
+	}
+	// Say so on stderr when saving starts failing and when it works again,
+	// not on every request.
+	if (err != nil) != c.saveFailing {
+		c.saveFailing = err != nil
+		if err != nil {
+			log.Printf("cannot save the layout to %s: %v (layout changes are not being saved)", c.statePath, err)
+		} else {
+			log.Printf("saving the layout to %s works again", c.statePath)
+		}
+	}
+}
+
+// Shutdown ends every pane's program (SIGTERM to the daemon): hangup, and
+// SIGKILL for whatever is still there after a second.
+func (c *Core) Shutdown() {
+	c.mu.Lock()
+	var procs []Proc
+	for _, p := range c.panes {
+		procs = append(procs, p.proc)
+	}
+	c.mu.Unlock()
+	for _, p := range procs {
+		p.Kill()
+	}
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for _, p := range procs {
+		if pp, ok := p.(*ptyProc); ok {
+			select {
+			case <-pp.done:
+			case <-time.After(time.Until(deadline)):
+			}
+		}
+	}
 }
 
 // Restore rebuilds the layout from the saved file and starts every program
+// again, resuming agents by their session id. A damaged file never crashes
+// the daemon: broken trees are dropped, and a pane whose program cannot be
+// started is left out with its sibling taking the space.
 func (c *Core) Restore() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -755,16 +814,58 @@ func (c *Core) Restore() error {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return err
 	}
-	}
-	for _, t := range c.tabs {
-		relink(t.Root, nil)
-	}
+	for _, sp := range s.Panes { // programs the dead daemon left running
 		killStale(sp.Pid, resumeArgv(sp.Argv))
 		killStale(sp.Pid, sp.Argv)
+	}
+	c.nextID, c.nextTab = max(1, s.NextID), max(1, s.NextTab)
+	var missing []int
+	for _, t := range s.Tabs {
+		if t == nil || !validTree(t.Root) {
+			continue
+		}
+		relink(t.Root, nil)
+		c.tabs = append(c.tabs, t)
+		for _, id := range leaves(t.Root, nil) {
+			c.nextID = max(c.nextID, id+1)
+			sp, ok := s.Panes[id]
+			if !ok || len(sp.Argv) == 0 || c.panes[id] != nil {
+				missing = append(missing, id)
+				continue
+			}
+			if _, err := c.startPane(id, sp.Name, resumeArgv(sp.Argv), sp.Cwd, 80, 24); err != nil {
+				log.Printf("restore pane %s: %v", sp.Name, err)
+				missing = append(missing, id)
+				continue
+			}
+			c.panes[id].argv = sp.Argv
 		}
 	}
+	for _, id := range missing {
+		c.removePane(id)
+	}
+	for _, t := range c.tabs {
+		if c.panes[t.Active] == nil || findLeaf(t.Root, t.Active) == nil {
+			t.Active = leaves(t.Root, nil)[0]
+		}
+	}
+	c.curTab = max(0, min(s.Cur, len(c.tabs)-1))
 	c.relayout()
 	return nil
+}
+
+// validTree: every node is a leaf or has two valid children.
+func validTree(n *Node) bool {
+	if n == nil {
+		return false
+	}
+	if n.A == nil && n.B == nil {
+		return true
+	}
+	if n.Ratio <= 0 || n.Ratio >= 1 {
+		n.Ratio = 0.5
+	}
+	return validTree(n.A) && validTree(n.B)
 }
 
 // resumeArgv: an agent started with --session-id X comes back with --resume X.

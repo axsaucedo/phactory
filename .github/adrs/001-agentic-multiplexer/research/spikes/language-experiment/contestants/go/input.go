@@ -13,6 +13,7 @@ package main
 import (
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	ghostty "go.mitchellh.com/libghostty"
@@ -47,6 +48,7 @@ type inEv struct {
 type decoder struct {
 	buf     []byte
 	inPaste bool
+	pasteAt time.Time // when the open paste started
 	kitty   bool // outer answered CSI ? u
 	gotDA   bool // outer answered DA1
 }
@@ -121,9 +123,20 @@ func xmods(p string) ghostty.Mods {
 }
 
 // feed decodes as much as it can; an incomplete sequence stays buffered.
+//
+// A paste start with no end for 2 s is closed by force, so a lost paste-end
+// cannot swallow every later key; and a partial sequence that grows past
+// 4 KiB is dropped, so garbage cannot grow the buffer without bound.
 func (d *decoder) feed(b []byte) []inEv {
-	d.buf = append(d.buf, b...)
 	var out []inEv
+	if d.inPaste && (time.Since(d.pasteAt) > 2*time.Second || len(d.buf) > 16<<20) {
+		out = append(out, inEv{kind: evPaste, paste: d.buf})
+		d.buf, d.inPaste = nil, false
+	}
+	if !d.inPaste && len(d.buf) > 4096 {
+		d.buf = nil
+	}
+	d.buf = append(d.buf, b...)
 	for len(d.buf) > 0 {
 		if d.inPaste {
 			i := strings.Index(string(d.buf), "\x1b[201~")
@@ -223,7 +236,7 @@ func (d *decoder) one(b []byte) ([]inEv, int, bool) {
 func (d *decoder) csi(params string, final byte) []inEv {
 	switch {
 	case params == "200" && final == '~':
-		d.inPaste = true
+		d.inPaste, d.pasteAt = true, time.Now()
 		return nil
 	case strings.HasPrefix(params, "<") && (final == 'M' || final == 'm'):
 		f := strings.Split(params[1:], ";")

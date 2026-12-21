@@ -9,15 +9,19 @@ import (
 	"bufio"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 )
 
 type Req struct {
@@ -60,13 +64,26 @@ func frame(t byte, p []byte) []byte {
 	return []byte(b.String())
 }
 
+const maxFrame = 16 << 20
+
+var errTooLarge = errors.New("frame larger than 16 MiB")
+
+// readFrame reads one frame. The length in the header is checked against
+// maxFrame and never allocated up front: the payload grows only as bytes
+// actually arrive.
 func readFrame(r *bufio.Reader) (byte, []byte, error) {
 	var h [5]byte
 	if _, err := io.ReadFull(r, h[:]); err != nil {
 		return 0, nil, err
 	}
-	p := make([]byte, binary.BigEndian.Uint32(h[1:]))
-	_, err := io.ReadFull(r, p)
+	n := int64(binary.BigEndian.Uint32(h[1:]))
+	if n > maxFrame {
+		return h[0], nil, errTooLarge
+	}
+	p, err := io.ReadAll(io.LimitReader(r, n))
+	if err == nil && int64(len(p)) < n {
+		err = io.ErrUnexpectedEOF
+	}
 	return h[0], p, err
 }
 
@@ -95,13 +112,41 @@ func call(sock string, req Req) (Reply, net.Conn, error) {
 }
 
 // serve: one connection of the socket server. All logic is in Core.Do.
+// A request must arrive whole within 5 s. A bad request gets an error reply
+// where one can be sent; a panic in a handler is logged with its stack and
+// answered as an error instead of taking the daemon and every pane down.
 func serve(core *Core, c net.Conn) {
 	defer c.Close()
+	reply := func(r Reply) {
+		c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		out, _ := json.Marshal(r)
+		writeFrame(c, 'J', out)
+	}
+	defer func() {
+		if e := recover(); e != nil {
+			log.Printf("panic serving a request: %v\n%s", e, debug.Stack())
+			reply(Reply{Err: fmt.Sprint("internal error: ", e)})
+		}
+	}()
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	t, b, err := readFrame(bufio.NewReader(c))
-	var req Req
-	if err != nil || t != 'J' || json.Unmarshal(b, &req) != nil {
+	if err == errTooLarge {
+		reply(Reply{Err: err.Error()})
 		return
 	}
+	if err != nil {
+		return // closed, timed out, or cut off mid-frame: nobody to answer
+	}
+	var req Req
+	if t != 'J' {
+		reply(Reply{Err: fmt.Sprintf("frame type %q, want J", t)})
+		return
+	}
+	if err := json.Unmarshal(b, &req); err != nil {
+		reply(Reply{Err: "bad request: " + err.Error()})
+		return
+	}
+	c.SetReadDeadline(time.Time{})
 	if req.Op == "subscribe" {
 		s, err := core.Subscribe(c, req.Pane, req.A)
 		if err != nil {
@@ -113,11 +158,22 @@ func serve(core *Core, c net.Conn) {
 		core.Unsubscribe(s)
 		return
 	}
-	out, _ := json.Marshal(core.Do(req))
-	writeFrame(c, 'J', out)
+	reply(core.Do(req))
 }
 
 func runDaemon(sock, statePath, logPath string, restore bool) int {
+	// A live daemon on the socket is left alone; a stale file is removed.
+	if probe, err := net.DialTimeout("unix", sock, time.Second); err == nil {
+		probe.Close()
+		log.Printf("another daemon is listening on %s", sock)
+		return 1
+	}
+	os.Remove(sock)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
 	core := NewCore(ptySpawner, statePath)
 	core.defaultArgv = defaultArgv()
 	if n, err := strconv.ParseUint(os.Getenv("PH_SCROLLBACK_BYTES"), 10, 64); err == nil {
@@ -129,23 +185,31 @@ func runDaemon(sock, statePath, logPath string, restore bool) int {
 	if logPath != "" {
 		core.logf, _ = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	}
+	signal.Ignore(syscall.SIGPIPE)
+	term := make(chan os.Signal, 1)
+	signal.Notify(term, syscall.SIGTERM, syscall.SIGINT)
+	var stopping atomic.Bool
+	go func() {
+		<-term
+		stopping.Store(true)
+		ln.Close()
+		core.Shutdown()
+		os.Exit(0)
+	}()
 	if restore {
 		if err := core.Restore(); err != nil {
 			log.Printf("restore: %v", err)
 		}
 	}
-	signal.Ignore(syscall.SIGPIPE)
-	os.Remove(sock)
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		log.Print(err)
-		return 1
-	}
 	for {
 		c, err := ln.Accept()
 		if err != nil {
-			log.Print(err)
-			return 1
+			if stopping.Load() {
+				select {} // the signal goroutine exits the process
+			}
+			log.Printf("accept: %v", err) // e.g. out of fds: back off, keep serving
+			time.Sleep(100 * time.Millisecond)
+			continue
 		}
 		go serve(core, c)
 	}
