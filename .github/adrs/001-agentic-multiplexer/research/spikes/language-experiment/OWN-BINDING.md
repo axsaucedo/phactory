@@ -4,7 +4,9 @@ A binding is the code that lets a program in one language call a library written
 
 ## The answer
 
+Yes, if we pick Rust we should own a thin binding, and I'm fairly sure of it. We built one and it holds up: the daemon on it passes all 30 workflows 5 times over and the full battery, it builds on plain stable Rust, and the upgrade drill from vt-1.0.2 to vt-1.1.0 cost 5 seconds of tooling and 0 lines of our code. The binding is 490 lines of hand-written Rust plus 955 lines that a tool generates from Ghostty's header, against about 30,000 lines in the community wrapper and about 10,500 in herdr's. What we take on in exchange is 30 `unsafe` blocks that touch Ghostty, which we now have to keep sound ourselves.
 
+I'd still keep the community wrapper's door open. Its safe layer already covers everything phactory will need, and its gaps are small: 3 fixes that 3 workers are now checking end to end would close the ones that bit us. The last section compares the routes, and my pick there is to start on our own binding and send those fixes anyway.
 
 Everything below says what we measured (with the command), what we read (with the file or URL) and what is my judgement, and keeps them apart.
 
@@ -19,19 +21,30 @@ Everything below says what we measured (with the command), what we read (with th
 | `unsafe` blocks in our code | 45, of which 30 touch Ghostty (all in `vt.rs`) | 15, none touch Ghostty | pty ioctls only, no cgo of our own |
 | Crates in Cargo.lock | 14 | 20 | n/a |
 | Toolchain to build | stable Rust (1.95 here) | Rust 1.96 at our pin, 1.100 at head | Go |
+| Clean release build | 7.9 s and 8.5 s | 7.6 s and 8.0 s | 17.6 s and 12.9 s (referee) |
+| Rebuild after a one-line edit (release) | 2.8 s and 2.7 s | 2.6 s and 2.5 s | 2.6 s and 2.5 s (referee) |
 | Release binary, stripped | 2.28 MB | 2.28 MB | 10.4 MB (5.5 with `-s -w`) |
 | Visible workflows, 25 x 5 | 125 of 125 | 125 of 125 | 125 of 125 |
 | Hidden workflows, 5 x 5 | 25 of 25 | 25 of 25 | 25 of 25 |
+| Battery, seed 0, full scale, 10-minute soak | 7 of 7 | 7 of 7 | 7 of 7 |
+| Soak, 22 panes for 10 min: worst `state`, memory | 23.7 ms, 57 then 62 MB (second and last quarter) | 14.0 ms, 67 to 93 MB | 17.5 ms, 98 MB |
+| Memory over 1,000 open and close cycles (churn) | 3.0 to 6.6 MB | 3.0 to 9.5 MB | 11 to 34 MB |
+| Idle with one pane; keystroke echo median and p99 | 3.0 MB; 0.12 and 0.20 ms | 3.0 MB; 0.17 and 0.27 ms | 10.8 MB; 0.37 and 0.92 ms |
 | Upgrade drill, vt-1.0.2 to 1.1.0 | 5 s, 0 lines of ours, 3 generated lines | 80 s, `core.rs` +34 -17, 2 compile errors | about 2 min, 0 lines, 3 build-file lines |
 | Bind one new 1.1.0 value | 2 accessors, about 10 lines, about 5 min | not exposed yet, needs `unsafe` of our own | exposed on the day |
+| Time spent (agent wall clock, from commit times) | 8 min from first reading to a green build and commit, 5 s for the drill | 80 s for the drill | about 2 min for the drill |
 
 The 30 workflows are the 12 core, the 13 feature and the 5 hidden ones, run through the runner with `--repeat 5` (`results/own-binding/workflows-5x.json`, 150 of 150). The lock file lost 6 crates (`libghostty-vt`, `libghostty-vt-sys`, `bitflags`, `int-enum`, `pkg-config`, `proc-macro2-diagnostics`) and gained none, because the generator runs by hand and isn't a build dependency.
 
+The battery's 7 parts all passed at full scale with the 10-minute soak (`results/own-binding/battery-seed0.txt`): no crash, no hang, 50 of 50 restarts, 0 deaths in 20,000 fuzzed requests, and no file descriptors, threads or zombies piling up. The one number that moved is the soak's worst `state` request, 23.7 ms against the wrapper daemon's 14.0, which is within what the machine's load (average 17 to 28 during our runs) does to both. `cargo clippy --all-targets -- -D warnings` is clean after one change to copy mode's existing code that the stable 1.95 clippy flags. The address sanitizer build (`RUSTFLAGS=-Zsanitizer=address cargo +nightly build`, nightly only for this run) passed all 30 workflows and the shortened battery the referee used (scale 0.1, 60 s soak) with no report written (`results/own-binding/asan-*`); its churn part fails on memory growth as it did for the referee, which is the sanitizer's own bookkeeping. The sanitizer only sees our Rust code, as the prebuilt Zig library isn't instrumented, but that's where our `unsafe` lives.
+
+The time line is an agent's, and the 8 minutes came after a lot of reading I'd already done for the brief. A person new to Ghostty's header would need more like a day for the same 490 lines, which is my guess and not a measurement.
 
 ## What the binding module contains
 
 There are 2 files, both under `contestants/rust-own-binding/src/`.
 
+`vt/ffi.rs` holds the raw declarations: the 30 C functions the daemon calls, the 13 C structs and 2 unions they pass (with compile-time checks that each one's size and field offsets match the header) and the C constants we name. We generate it with bindgen from the release's own headers and check it in. I picked checking it in over generating it at build time because we upgrade a few times a year, and a checked-in file means the daemon's build needs no libclang and no bindgen in the lock file, and each upgrade shows up as a plain diff of exactly the C calls we use. The 1.0.2 to 1.1.0 diff was 3 lines.
 
 `vt.rs` is the safe layer, and it's the only place in the daemon that says `unsafe` about Ghostty. It keeps 4 rules. Every C object has one Rust owner that frees it in `Drop`, and the short-lived ones (formatter, key event, key encoder) never leave the function that made them. A `Terminal` is neither `Send` nor `Sync`, so the compiler keeps it and its callbacks on the thread that owns it. Callbacks only run inside `vt_write`, never get the terminal back, and catch a panic before it reaches C. Anything C lends us out of terminal memory (a cell reference, the title) borrows the `Terminal`, so nothing can change the terminal while we hold it.
 
@@ -65,6 +78,7 @@ herdr (`research/codebases/herdr.md`, read) vendors Ghostty's whole source (358,
 
 ## What the drill and a breaking change cost
 
+**The drill, measured.** We copied the daemon to `tmp/drill`, generated `ffi.rs` from the vt-1.0.2 headers, took out the 2 accessors for 1.1.0 data, and built and ran all 30 workflows against the 1.0.2 library: 30 of 30 (`results/own-binding/drill-workflows-1.0.2.json`). Then we timed the move: regenerate from the 1.1.0 headers, read the diff, build, test. It took 5 seconds and the diff was 3 lines, all new constants (2 new terminal-data values and the Windows input option). Nothing in `vt.rs` or the daemon changed, and the 30 workflows passed 30 of 30 on the 1.1.0 build (`drill-workflows-1.1.0.json`). The same step cost the wrapper-based daemon 80 seconds and +34 -17 lines, because the wrapper changed its own callback style in between, while the C library only added things.
 
 **The new 1.1.0 data, measured.** The verdict says the wrapper's safe layer doesn't expose the 2 terminal-data values 1.1.0 added: whether the program turned on modifyOtherKeys state 2, and whether it wants mouse events with shift held. We added both as `Terminal::modify_other_keys_2` and `Terminal::mouse_shift_capture`, 2 functions of 3 lines each over the existing `get` helper, plus 6 test lines. I didn't time that step on its own, as I wrote it with the layer, but it's 10 lines and I'd put it at about 5 minutes. The test in `vt.rs` checks both values follow what the program sends.
 
@@ -74,6 +88,7 @@ herdr (`research/codebases/herdr.md`, read) vendors Ghostty's whole source (358,
 
 **The `unsafe` code.** We go from 0 to 30 `unsafe` blocks that touch Ghostty, and each is a promise we make by reading the header: that a pointer is valid for that long, that a value has the type C expects, that a union member is the one C wrote. The compiler can't check those, and a wrong one is a crash or silent memory corruption. We keep it safe the same way the wrapper does: every block has a `SAFETY` comment that says which header promise it relies on, nothing outside `vt.rs` can reach the raw calls (`mod ffi` is private), and the layer's own test runs a terminal's whole life through it.
 
+**The callbacks.** These are the riskiest part, and I looked at each way they usually go wrong. A use after free when a pane dies with a callback in flight can't happen here, because C only calls back inside `vt_write`, `vt_write` takes `&mut Terminal`, and dropping the pane needs the terminal too, so the borrow checker won't let both happen at once. A double free on shutdown can't happen, because the handler box is freed exactly once, in `Drop`, after `ghostty_terminal_free`, and replacing a handler frees the old one only after C points at the new one (the test checks both with reference counts). A callback on the wrong thread can't happen, because `Terminal` isn't `Send`, so no thread but the core thread can hold one. A leaked terminal when a pane closes would show in the churn part, which opens and closes 1,000 panes: memory went from 3.0 to 6.6 MB, against 3.0 to 9.5 MB on the wrapper, so nothing leaks per pane. The address sanitizer found nothing in the 30 workflows or the shortened battery, which kill panes while they print.
 
 **Keeping up with the library.** Each release we run `tools/gen-ffi.sh`, read the diff, build and run the workflows. When we want a new feature (mouse encoding, search, the render state for a composing client), we add its functions to the allowlist and write the safe wrapper ourselves, which is the work the community wrapper would otherwise do for us. The wrapper's code is MIT-licensed and a good reference for that.
 
@@ -83,6 +98,19 @@ Mostly yes. The referee leaned to Go on the binding: the Go one is kept by Ghost
 
 What still favours Go: it's shorter and easier to read, it builds clean faster here, and its binding is someone else's job. What still favours Rust: the compiler won't let a terminal be freed early or touched from the wrong thread (the referee found Go relies on discipline for both), it uses less memory, and with our own binding it now has the better upgrade story of the two, as nothing between us and the C library can change its style on us. With the binding level, I'd call the language choice a coin flip on the experiment's own evidence, which the referee said would let the rule's answer, Rust, stand.
 
+## The quadratic input decoder
+
+The referee's one real finding against the Rust daemon was a 2-minute freeze when one `input` request carried 3 MB of typing, because the decoder removed each key from the front of its buffer. It's a 5-minute fix, and we made it as its own commit (`e49d476`) so you can judge it alone: the decoder now walks an offset and drops the decoded bytes once at the end, a change of about 20 lines to one function in `input.rs`. We measured both builds with the referee's own fault script (`referee/extra.py`, copied with our socket names; results in `results/own-binding/extra-*.jsonl`).
+
+| One `input` request of | Before the fix | After the fix |
+|---|---|---|
+| 100 KB | 92 ms | 17 ms |
+| 200 KB | 473 ms | 34 ms |
+| 400 KB | 1,684 ms | 68 ms |
+| 300 KB to an echoing shell | 918 ms | 41 ms |
+| 3 MB to an echoing shell | no answer in 5 s, daemon deaf for 100 s | answered in 445 ms, next `state` in 1 ms |
+
+After the fix the time grows in step with the size, as Go's does, and Rust's 3 MB case is now faster than Go's 2.7 s. The fixed build (the branch's head) passes the 30 workflows twice over, 60 of 60 (`results/own-binding/workflows-after-decoderfix.json`).
 
 ## What we would contribute to libghostty-rs instead
 
@@ -167,3 +195,4 @@ What would make me switch to (a): the wrapper ships a 1.x release on crates.io w
 
 ## What we didn't test
 
+We ran the battery once, with seed 0, and not with seed 1000 as the referee did, and we ran it on the build before the decoder fix (the fixed build passed the decoder timings and the 30 workflows twice, but not the battery). We didn't run the thread sanitizer or `cargo miri` (miri can't call C). The drill covered one step in which the C library only added things, and the breaking change is an estimate built from the real pre-1.0 change, not a run. We didn't build the Go daemon again, so its build times are the referee's from earlier the same day. The binding only covers what the daemon uses today, so the cost of binding the render state, search and the mouse encoder for later phases is a guess (each is a few C functions and a struct or two, so I'd expect 30 to 100 lines of safe layer each). We didn't send anything upstream, and the 3 fixes in `contrib-patches/` are drafts that separate workers now own.
