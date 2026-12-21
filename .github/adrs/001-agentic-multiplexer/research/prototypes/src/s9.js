@@ -4,6 +4,7 @@
 const PICKS = [
   { id: "1", scene: "s1", title: "1. An agent needs me (ADR-003 sections 1 and 2)", qs: [
     { id: "src", q: "Status comes from", opts: ["The agent's own report (OSC 7501)", "+ hooks we install", "Hooks first", "Reading the screen", "Keep today's tmux setup"], rec: 0 },
+    { id: "states", q: "The 6 states and the roll-up", opts: ["They look right", "Something is missing or wrong (say what)"], rec: 0 }] },
   { id: "2", scene: "s2", title: "2. What interrupts me (ADR-003 section 3)", qs: [
     { id: "how", q: "Interrupt by", opts: ["Mark always, interrupt rarely", "Inbox, answering in place", "Persistent sidebar"], rec: 0 },
     { id: "life", q: "Active / paused / dormant", opts: ["Derived, shown in the popup", "Not needed"], rec: 0 },
@@ -21,6 +22,7 @@ const PICKS = [
     { id: "where", q: "Temporary sessions", opts: ["Outside a project, or inside one", "Only outside, in a scratch folder"], rec: 0 },
     { id: "rel", q: "Show relations as", opts: ["Indented in the popup list", "A small tree in the preview", "A breadcrumb on the pane", "Indentation plus the breadcrumb"], rec: 0 }] },
   { id: "8", scene: "s8", title: "8. A day in phactory", qs: [
+    { id: "day", q: "The day as a whole", opts: ["It feels right", "Something is off (say what)"], rec: 0 }] },
 ];
 const PKEY = "phactory-experience-picks";
 let pstate = {};
@@ -30,6 +32,7 @@ function initPicks() {
   const host = document.getElementById("picks");
   host.innerHTML = PICKS.map(p => `<div class="pick" data-p="${p.id}"><div class="q">${esc(p.title)}<small><a href="#${p.scene}">replay the scene</a></small></div><div>` +
     p.qs.map(q => `<div style="margin-bottom:4px"><span style="color:var(--muted);font-size:13px;margin-right:8px">${esc(q.q)}:</span>` +
+    `<textarea placeholder="Comment (optional): why, what's missing, what you'd change" data-c="${p.id}">${esc(pstate[p.id + ".comment"] || "")}</textarea></div></div>`).join("");
   host.querySelectorAll("input[type=radio]").forEach(r => r.onchange = () => { const [, pid, qid] = r.name.split("-"); pstate[pid + "." + qid] = +r.value; save(); updatePicks(); });
   host.querySelectorAll("textarea").forEach(t => t.oninput = () => { pstate[t.dataset.c + ".comment"] = t.value; save(); updatePicks(); });
   document.getElementById("copy").onclick = () => {

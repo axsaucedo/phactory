@@ -5,11 +5,19 @@ const DOM = { "price-svc": "shop", "webshop-ui": "shop", "basket-api": "shop", "
 scene((() => {
   const OPTS = [
     { id: "none", label: "No groups, just tabs", rec: true,
+      gain: "There's nothing new to learn, as tabs work like they do today. You see the domain where you search (the popup's filter and column), and as a faint label on each tab if you want it.",
     { id: "auto", label: "Grouped by project, automatically",
+      gain: "There's no setup. Tabs line up under their repository, and worktrees under their repo.",
+      from: "tty7 works out the groups from each tab's folder every time it draws them, and you can pin a group to keep it." },
     { id: "autodom", label: "Grouped by domain, automatically",
+      gain: "There's no setup, and a mixed tab stays put, as webshop's 2 panes are different projects in the same domain. It also gives the domain a place on screen.",
+      lose: "It's only as good as the domain rule, which gets about half right until you tag them. It also adds one more heading to the tab bar.",
     { id: "named", label: "Named groups you switch between",
+      gain: "You get separate groups (work, side projects, reading), each with a short tab bar, and the switcher still shows the marks of the hidden groups.",
+      from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },
   ];
   const TG = [
+    { id: "dom", label: "Domain on tabs", short: "Domain", values: [{ id: "off", label: "only in the popup" }, { id: "on", label: "faint label on each tab", note: "We show the domain of the tab's focused pane in small dim text before the name. It takes about 6 columns per tab." }] },
   ];
   function init(o, tg) {
     const S = {
@@ -46,20 +54,32 @@ scene((() => {
   };
   function build(o, tg) {
     const steps = []; const at = (t, fn, cap) => steps.push({ t, fn, cap });
+      "<b>^a g</b> opens the popup. Before you type anything it shows who needs you and then your recent projects. <b>This is where you see the domain</b>, as a column next to how we worked it out (folder or git remote).");
     const q = "@shop";
     for (let i = 1; i <= q.length; i++) at(4 + i * 0.1, S => { S.popup.query = q.slice(0, i); });
+    at(4.7, S => { S.popup.rows = [{ sec: "projects in @shop (4)" }, ...projRows("shop", "price-svc")]; S.popup.count = "4 projects"; }, "You type <b>@shop</b> and the domain works as a filter. It shows everything in the domain, and nothing moves on disk.");
     const q2 = "@shop cache";
     for (let i = q.length + 1; i <= q2.length; i++) at(6.5 + (i - q.length) * 0.08, S => { S.popup.query = q2.slice(0, i); });
     at(7.2, S => { S.popup.rows = [{ sec: "sessions in @shop matching 'cache' (3)" },
       { sel: true, cols: [col(mark("working"), "", 2), col("price-svc", "", 13), col("add cache metrics", ""), col("live, tab 1", "dim", 12)] },
       { cols: [col(mark("idle"), "", 2), col("price-svc", "", 13), col("add a cache to the price lookup", ""), col("yesterday", "dim", 12)] },
       { cols: [col(GL.none, "dim", 2), col("basket-api", "", 13), col("why the basket cache goes stale on deploy", ""), col("9 Dec", "dim", 12)] }];
+      S.popup.count = "3 sessions"; }, "If you add words, it searches sessions inside the domain.");
+    at(9.0, S => { S.popup.query = "tide"; S.popup.rows = [{ sec: "projects" }, ...projRows("personal", "tide-api")]; S.popup.count = ""; }, "We filed tide-api under 'personal' because of its git remote, which is the half of the rule that gets it wrong.");
+    at(10.2, S => { S.popup.foot = 'move <b>tide-api</b> to domain: <span style="color:var(--s-unknown)">@sailing</span><span class="caret">▌</span> · <span class="k">enter</span> save · existing: shop ops personal research money'; }, "You press <b>m</b> and type the domain. phactory stores it as a tag, so folders never move.");
     at(11.5, S => { S.popup.rows = [{ sec: "projects" }, ...projRows("personal", "tide-api*")]; S.popup.foot = null; S.toast = "tide-api → @sailing (was @personal, from its git remote)"; });
     at(13.0, S => { S.popup = null; S.toast = null; });
     if (o === "autodom") {
+      at(14.0, S => { S.focus = "a2"; }, "You move to the right-hand pane in the webshop tab. Its project is webshop-ui, but its domain is still shop, so the tab stays where it is.");
+      at(17.0, S => { S.focus = "a1"; }, "The group headings are domains (shop, ops, personal, research). We work them out the same way as in the popup, and you fix them with the same one-key tag.");
     } else if (o === "auto") {
+      at(14.0, S => { S.focus = "a2"; }, "Now you move to the right-hand pane in the webshop tab. Its project is webshop-ui instead of price-svc, so the tab jumps to another group.");
     } else if (o === "named") {
+      at(14.0, S => { S.P.a8.body = K.cQ("draw the tide chart", [], "Chart", "Curve or table?", ["Curve", "Table"]); setSt(S, "a8", "blocked", { kind: "question", msg: "Curve or table?", since: S.now }); notify(S, "a8"); }, "tide-app, in the hidden 'side' group, asks a question, and the switcher shows the triangle next to 'side'.");
+      at(16.0, S => { S.grp = "side"; goTab(S, 4, "a8"); }, "<b>^a n</b> works across groups, so you land in 'side' on tide-app. The tab bar now only shows side's tabs.");
     } else {
+      at(14.0, S => { S.P.a8.body = K.cQ("draw the tide chart", [], "Chart", "Curve or table?", ["Curve", "Table"]); setSt(S, "a8", "blocked", { kind: "question", msg: "Curve or table?", since: S.now }); notify(S, "a8"); }, "tide-app asks a question, and it's just another tab with a mark.");
+      at(16.0, S => goTab(S, 4, "a8"), "You press <b>^a n</b> and you're there.");
     }
     return { dur: 19, init: () => init(o, tg), steps };
   }
@@ -86,5 +106,7 @@ scene((() => {
   return {
     id: "s6", short: "Projects, domains, groups", title: "Projects, domains and groups", adr: "ADR-001 sections 2 to 4",
     optLabel: "Group tabs", options: OPTS, toggles: TG, build, render,
+      <li><b>Read</b>: tty7's automatic repo groups (codebases/small-and-adjacent.md) and herdr's spaces (your trial notes).</li>
+      <li><b>Made up</b>: the project and domain names, the session titles and the keys (<code>@</code> filter, <code>m</code> to move).</li></ul>`,
   };
 })());

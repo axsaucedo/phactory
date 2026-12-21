@@ -4,8 +4,15 @@
 scene((() => {
   const OPTS = [
     { id: "none", label: "Nothing in agent settings", rec: true,
+      gain: "We don't touch your Claude and Codex settings. We add one condition to .zshrc, which we need anyway while you run tmux and phactory side by side.",
+      lose: "You don't get tool names, session ids for sessions you started by hand or API errors, beyond what the agents report themselves (see scene 1).",
+      from: "Zellij only reads OSC 7501 and doesn't install anything. Making it the default is new in phactory." },
     { id: "plugin", label: "Hooks, as one script file",
+      gain: "You get every detail from scene 1's '+ hooks' option. We install one script file of our own that we list and version, and one command removes it by deleting only our lines.",
+      lose: "We add lines to your ~/.claude/settings.json and ~/.codex/hooks.json, and Codex asks you to trust the hook again each time it changes. A slow hook also slows down the agent.",
+      from: "tuios marks each entry, keeps a .bak copy and only removes its own entries on uninstall, but it repeats a 700-character inline script 14 times. herdr installs hooks too." },
     { id: "wrap", label: "A wrapper on PATH",
+      gain: "We don't write anything in ~/.claude. Inside phactory panes 'claude' runs our wrapper, and it adds the hooks to each run with --settings.",
   ];
   function files(o, phase, removed) {
     const add = s => `<span class="add">${esc(s)}</span>`, del = s => `<span class="del">${esc(s)}</span>`, cm = s => `<span class="cm">${esc(s)}</span>`;
@@ -26,11 +33,14 @@ scene((() => {
     let ours = installed ? (o === "none" ? add("~/.local/share/phactory/   the daemon's state, the session index, scratch folders") : o === "plugin" ? add("~/.local/share/phactory/hook     one small script: forwards the event to the socket, exits") + add("~/.local/share/phactory/         state, index, scratch") : add("~/.local/share/phactory/bin/claude   the wrapper, first on PATH inside phactory panes") + add("~/.local/share/phactory/hook        the hook it injects with --settings") + add("~/.local/share/phactory/            state, index, scratch")) : cm("(nothing yet)");
     F.push({ fn: "phactory's own files", tag: "", body: ours });
     // how to remove
+    const rm = o === "none" ? "Delete the PH_PANE condition from .zshrc. Everything else we add lives in ~/.local/share/phactory." : o === "plugin" ? "ph integrations remove\n" + cm("It removes only the entries whose command is ~/.local/share/phactory/hook and keeps a .bak of each file. Then you remove the .zshrc condition as above.") : "Delete ~/.local/share/phactory/bin from PATH.\n" + cm("There's nothing in ~/.claude to undo, and you remove the Codex hooks as in the hooks option.");
     F.push({ fn: "How to remove it", tag: removed ? "done: back to before" : "", body: removed ? add(rm) : rm });
     return F;
   }
   function build(o) {
     const steps = [];
+    steps.push({ t: 3, fn: S => S.phase = "after", cap: { none: "After you install with nothing in agent settings, you have one changed line in .zshrc and phactory's own folder.", plugin: "After you install with hooks, our lines show up in 2 of your agent files.", wrap: "After you install with a wrapper, your agent files stay untouched, but 'claude' in a phactory pane is no longer the program you think it is." }[o] });
+    steps.push({ t: 7, fn: S => S.phase = "removed", cap: "This is how you remove it again." });
     return { dur: 10, init: () => ({ P: {}, tabs: [], log: [] }), steps };
   }
   function render(S, o) {

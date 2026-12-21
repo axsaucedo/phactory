@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>phactory: the open decisions, played out</title>
 <style>
 :root {
   --bg:#f5f4f0; --fg:#1d1d1f; --muted:#67666c; --card:#ffffff; --line:#e2dfd8; --accent:#0a7fc0; --accent-soft:#e3f1fa;
@@ -251,6 +252,8 @@ details.notes p, details.notes li { margin:4px 0; }
 <body>
 <header class="top">
   <div>
+    <h1><span class="ghost">ᗣ</span>phactory: the open decisions, played out</h1>
+    <p>We put together 8 short scenes, one for each open decision. Each scene replays the same scripted moment under every option, so you can press play, switch the option and see how what you'd get changes. It's a mock we draw in the browser, so we made up the pane contents, but the timings come from what we measured in the spikes. Once you've picked what you prefer in the panel at the bottom, copy it and paste it back to us.</p>
   </div>
   <button class="themebtn" id="themebtn" title="Switch light and dark">◐ theme: auto</button>
 </header>
@@ -258,9 +261,12 @@ details.notes p, details.notes li { margin:4px 0; }
 <main>
   <div class="intro">
     <div class="legend" id="legend"></div>
+    <p style="color:var(--muted);font-size:13.5px;margin-top:8px">The 6 states come from ADR-003 section 2. <b>We never show unknown as idle</b>, so a pane that hasn't told us anything gets a question mark instead of the grey idle circle.</p>
   </div>
   <div id="scenes"></div>
   <section class="scene" id="picks-sec">
+    <h2><span class="num">✓</span> My picks <small>we save them in this browser as you go</small></h2>
+    <p class="lede">Pick the option you prefer for each scene, and add a comment if you want to say why or what's missing. Then copy the text and paste it into the Claude session.</p>
     <div class="picks"><div id="picks"></div>
       <div class="acts"><button id="copy">Copy my picks</button><span id="pickcount" style="color:var(--muted)"></span></div>
       <pre id="out"></pre>
@@ -529,6 +535,7 @@ function sceneShell(def, n) {
       <span class="speed"><button data-s="0.5">½×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></span></div>
     <div class="beats"></div>
     <div class="caption"></div>
+    ${def.notes ? `<details class="notes"><summary>What we measured and what we made up</summary>${def.notes}</details>` : ""}`;
   return sec;
 }
 
