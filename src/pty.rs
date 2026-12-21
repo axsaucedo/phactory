@@ -155,6 +155,22 @@ pub fn group(pgid: i32) -> Vec<i32> {
     buf
 }
 
+/// A process's whole command line, arguments joined by spaces, or empty.
+pub fn args(pid: i32) -> String {
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+    let mut buf = vec![0u8; 256 << 10];
+    let mut len = buf.len();
+    // SAFETY: sysctl writes at most len bytes into buf and the length back into len.
+    let r = unsafe { libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+    if r != 0 || len < 4 {
+        return String::new();
+    }
+    // argc, the executable path, padding NULs, then argc NUL-ended arguments.
+    let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
+    let mut parts = buf[4..len].split(|b| *b == 0).filter(|s| !s.is_empty()).skip(1);
+    (0..argc).filter_map(|_| parts.next()).map(|s| String::from_utf8_lossy(s).into_owned()).collect::<Vec<_>>().join(" ")
+}
+
 /// The folder a process is in now.
 pub fn cwd(pid: i32) -> Option<String> {
     // SAFETY: proc_vnodepathinfo is plain data; proc_pidinfo fills at most `size` bytes.

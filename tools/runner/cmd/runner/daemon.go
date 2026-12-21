@@ -65,6 +65,10 @@ func (d *Daemon) Start(restore bool) error {
 		"PH_CLIENT_BUFFER=8388608",
 		"PH_FAKE="+d.fake,
 		"PATH="+fakeBin(d.fake)+":"+os.Getenv("PATH"),
+		// Where Claude Code keeps its session files; the fake agent writes
+		// them here the way Claude does, and the daemon reads them.
+		"CLAUDE_CONFIG_DIR="+filepath.Join(d.dir, "claude"),
+		"CODEX_HOME="+filepath.Join(d.dir, "codex"),
 		// What a daemon started from inside the owner's tmux would inherit;
 		// no pane may see it.
 		"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1")
@@ -143,6 +147,24 @@ func (d *Daemon) Crash() error {
 	st, _ := d.Snap()
 	d.cmd.Process.Signal(syscall.SIGKILL)
 	<-d.exited
+	if err := d.Start(true); err != nil {
+		return err
+	}
+	for i := 0; i < st.Clients; i++ {
+		d.Do(Req{Op: "attach"})
+	}
+	return nil
+}
+
+// Restart: a clean stop (SIGTERM, as at logout) and a start with restore.
+func (d *Daemon) Restart() error {
+	st, _ := d.Snap()
+	d.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-d.exited:
+	case <-time.After(5 * time.Second):
+		return fmt.Errorf("the daemon did not stop within 5 s of SIGTERM")
+	}
 	if err := d.Start(true); err != nil {
 		return err
 	}

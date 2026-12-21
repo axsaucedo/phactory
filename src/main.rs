@@ -1,5 +1,6 @@
 // ph: the phactory multiplexer. One daemon owns every pane; `ph` attaches to
 // it, and the other commands are thin clients of its socket.
+mod agents;
 mod client;
 mod copy;
 mod core;
@@ -154,7 +155,7 @@ fn ls(as_json: bool) -> i32 {
         for p in t["panes"].as_array().into_iter().flatten() {
             rows.push(json!({
                 "tab": i + 1, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"],
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
                 "focused": t["active"] == true && p["name"] == s["focus"],
             }));
         }

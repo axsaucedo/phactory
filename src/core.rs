@@ -13,6 +13,7 @@ use crate::stream::{self, Sub};
 use crate::copy::{Copy, Outcome};
 use crate::draw::{self, Cursor, Grid};
 use crate::vt::{self, Key, Mode, Mods, StatusKind, StatusState, Terminal};
+use crate::agents::{self, Session};
 use crate::{pty, screen};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -178,6 +179,12 @@ pub struct Pane {
     cache: Option<Grid>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     shape: u8,
+    /// The folder the program in front was last seen in, saved for restore.
+    here: String,
+    /// The agent session last seen running in the pane, saved for restore.
+    agent: Option<Session>,
+    /// When to look again at the pane's processes (after output settles).
+    learn_due: Option<Instant>,
 }
 
 impl Drop for Pane {
@@ -233,6 +240,8 @@ struct SavedPane {
     pid: i32,
     #[serde(default)]
     start: u64,
+    #[serde(default)]
+    agent: Option<Session>,
 }
 
 pub struct Config {
@@ -471,7 +480,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.2)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.2)).chain(self.panes.values().filter_map(|p| p.learn_due)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -519,6 +528,10 @@ impl Core {
     fn tick(&mut self) {
         let now = Instant::now();
         self.end_waits();
+        let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
+        for id in due {
+            self.learn(id);
+        }
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {
                 pty::kill_group(d.0, libc::SIGKILL);
@@ -538,6 +551,7 @@ impl Core {
             p.credit.give(chunks);
             p.term.vt_write(&b);
             p.cache = None;
+            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
             self.dirty = true;
             if let Some(n) = cursor_shape(&b) {
                 p.shape = n;
@@ -961,6 +975,9 @@ impl Core {
                 msg: String::new(),
                 cache: None,
                 shape: 0,
+                here: String::new(),
+                agent: None,
+                learn_due: None,
             },
         );
         Ok(())
@@ -1112,6 +1129,7 @@ impl Core {
         }
         p.state = state.into();
         p.kind = kind.into();
+        p.learn_due = Some(Instant::now());
         match state {
             "blocked" => {
                 self.seq += 1;
@@ -1544,6 +1562,23 @@ impl Core {
         self.fg_job(p).into_iter().find_map(|(pid, n)| agent_kind(&n).map(|k| (pid, k)))
     }
 
+    /// Look at what runs in a pane now: the folder of the program in front
+    /// and the agent session in its foreground job, both kept for restore.
+    /// Done after output settles and on status changes, never on a timer, so
+    /// an idle daemon stays idle.
+    fn learn(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
+        let found = if p.exit.is_empty() { Some((self.fg_info(p).1, self.fg_agent(p).and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy())))) } else { None };
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.learn_due = None;
+        if let Some((here, agent)) = found {
+            p.here = here;
+            p.agent = agent;
+            self.save();
+        }
+    }
+
     /// The state the owner sees for a pane (ADR-003). Done becomes idle
     /// once seen. With no report, a known agent is "unknown" (never idle)
     /// and anything else, a shell or an editor, is "none": no mark at all.
@@ -1723,6 +1758,7 @@ impl Core {
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                     "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                     "shown": shown, "prog": prog, "cwd": cwd, "msg": p.msg,
+                    "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 });
                 if check_redraw {
                     v["redraw"] = json!(screen::redraw_check(&p.term));
@@ -1755,7 +1791,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), cwd: p.cwd.clone(), pid: p.pid, start: p.start }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
                 .collect(),
         }
     }
@@ -1843,10 +1879,33 @@ impl Core {
             let rs = self.rects(ti);
             for id in ids {
                 let sp = s.panes[&id].clone();
-                let run = resume_argv(&sp.argv);
                 let r = rs.get(&id).copied().unwrap_or_default();
-                if let Err(e) = self.start_pane(id, sp.name.clone(), sp.argv.clone(), run, sp.cwd.clone(), size(r)) {
+                // A folder that is gone: the home folder, and say so in the pane.
+                let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+                let gone = !sp.cwd.is_empty() && !std::path::Path::new(&sp.cwd).is_dir();
+                let cwd = if gone { home } else { sp.cwd.clone() };
+                // An agent we started with an id we chose resumes as its own
+                // program. Anything else comes back as a shell (the pane's own
+                // if it was one), with the agent session that ran in it, if
+                // any, resumed by typing its resume command.
+                let resumed = resume_argv(&sp.argv);
+                let (argv, run, typed) = if resumed != sp.argv {
+                    (sp.argv.clone(), resumed, None)
+                } else {
+                    let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
+                    (shell.clone(), shell, sp.agent.as_ref().map(|a| a.resume.clone()).filter(|c| !c.is_empty()))
+                };
+                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
+                    continue;
+                }
+                let Some(p) = self.panes.get_mut(&id) else { continue };
+                if gone {
+                    p.term.vt_write(format!("\x1b[33mph: {} no longer exists, so this pane opened in your home folder.\x1b[0m\r\n", sp.cwd).as_bytes());
+                }
+                if let Some(t) = typed {
+                    p.agent = sp.agent.clone();
+                    p.input.send(format!("{t}\r").into_bytes());
                 }
             }
         }
@@ -1880,6 +1939,12 @@ fn size(r: Rect) -> (u16, u16) {
     (r.w.clamp(1, 1000) as u16, r.h.clamp(1, 1000) as u16)
 }
 
+/// A shell, by its program's name: it comes back as itself after a restart.
+fn is_shell(argv: &[String]) -> bool {
+    let n = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
+    matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
+}
+
 /// An agent started with --session-id X comes back with --resume X.
 fn resume_argv(argv: &[String]) -> Vec<String> {
     argv.iter().map(|a| if a == "--session-id" { "--resume".to_string() } else { a.clone() }).collect()
@@ -1887,6 +1952,8 @@ fn resume_argv(argv: &[String]) -> Vec<String> {
 
 /// Cells a resize key moves a divider, and how long it repeats.
 const RESIZE_STEP: i32 = 5;
+/// How long after a pane's output we look at its processes again.
+const LEARN_AFTER: Duration = Duration::from_secs(1);
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

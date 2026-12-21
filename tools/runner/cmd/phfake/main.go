@@ -63,6 +63,39 @@ type fakeProg struct {
 	rows     int
 	exitCode int
 	sig      int
+	resumed  bool
+}
+
+// writeSession leaves the file an agent keeps for its session, as the real
+// one does: Claude Code's <config>/sessions/<pid>.json, or the first line of
+// a Codex rollout file named after the session id.
+func writeSession(id string) {
+	pid := os.Getpid()
+	cwd, _ := os.Getwd()
+	switch filepath.Base(os.Args[0]) {
+	case "claude", "claude.exe":
+		dir := os.Getenv("CLAUDE_CONFIG_DIR")
+		if dir == "" {
+			return
+		}
+		if id == "" {
+			id = fmt.Sprintf("fake-%d", pid)
+		}
+		os.MkdirAll(dir+"/sessions", 0o700)
+		os.WriteFile(fmt.Sprintf("%s/sessions/%d.json", dir, pid), []byte(fmt.Sprintf(`{"pid":%d,"sessionId":%q,"cwd":%q}`, pid, id, cwd)), 0o600)
+	case "codex":
+		dir := os.Getenv("CODEX_HOME")
+		if dir == "" {
+			return
+		}
+		if id == "" {
+			id = fmt.Sprintf("fake-%d", pid)
+		}
+		id += strings.Repeat("0", max(0, 36-len(id))) // Codex ids are 36-character UUIDs
+		day := dir + "/sessions/" + time.Now().Format("2006/01/02")
+		os.MkdirAll(day, 0o700)
+		os.WriteFile(day+"/rollout-"+time.Now().Format("2006-01-02T15-04-05")+"-"+id+".jsonl", []byte(fmt.Sprintf(`{"type":"session_meta","payload":{"id":%q,"cwd":%q}}`+"\n", id, cwd)), 0o600)
+	}
 }
 
 func osc7501(state, kind string) string {
@@ -81,7 +114,8 @@ func (f *fakeProg) Start(argv []string) string {
 	switch f.kind {
 	case "agent":
 		f.agent = true
-		if strings.Contains(strings.Join(argv, " "), "--resume") {
+		writeSession(f.session)
+		if strings.Contains(strings.Join(argv, " "), "--resume") || f.resumed {
 			out += "resumed " + f.session + "\r\n"
 		} else {
 			out += "agent " + f.session + " ready\r\n"
@@ -152,6 +186,7 @@ func (f *fakeProg) run(line string) (string, bool) {
 			if len(w) > 2 {
 				f.session = w[2]
 			}
+			writeSession(f.session)
 			return "agent " + f.session + " ready\r\n" + osc7501("idle", "") + "> ", false
 		case w[0] == "flood" && len(w) == 2:
 			n, _ := strconv.Atoi(w[1])
@@ -263,7 +298,10 @@ func main() {
 	if n := filepath.Base(os.Args[0]); (n == "claude" || n == "codex") && (len(argv) < 2 || strings.HasPrefix(argv[1], "-")) {
 		f.kind = "agent"
 	}
-	for i := 2; i+1 < len(argv); i++ {
+	if filepath.Base(os.Args[0]) == "codex" && len(argv) > 2 && argv[1] == "resume" { // codex resume ID
+		f.kind, f.session, f.resumed = "agent", argv[2], true
+	}
+	for i := 1; i+1 < len(argv); i++ {
 		if argv[i] == "--session-id" || argv[i] == "--resume" {
 			f.session = argv[i+1]
 		}

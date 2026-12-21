@@ -20,6 +20,8 @@ package main
 //   expect@20 ...            expect with 20 s of patience instead of 2 s
 //   responsive MS            for 1 s, every state call must answer within MS
 //   readlog                  read the daemon's log into keys log and log.lines
+//   restart                  stop the daemon with SIGTERM and start it with restore
+//   write FILE "text"        write a file in the run's folder (the daemon's state folder)
 // "fake X ..." in a pane's argv is replaced by the phfake executable, and
 // "fake:NAME X ..." by phfake under that name (claude, codex, nvim), so the
 // daemon sees a process called NAME. Those names are also first on the
@@ -28,6 +30,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -177,6 +180,7 @@ func Flatten(s Snap) map[string]string {
 			m[k+"shown"] = p.Shown
 			m[k+"cwd"] = p.Cwd
 			m[k+"msg"] = p.Msg
+			m[k+"session"] = p.Session
 			if p.Redraw != "" {
 				m[k+"redraw"] = p.Redraw
 			}
@@ -470,6 +474,16 @@ func doStep(d *Daemon, st step) string {
 		return do(Req{Op: "send", Pane: arg(1), Data: []byte(strings.Join(w[2:], " ") + "\r")})
 	case "type":
 		return do(Req{Op: "send", Pane: arg(1), Data: []byte(arg(2))})
+	case "restart": // new: a clean stop (SIGTERM) and a start with restore
+		before, _ := d.Snap()
+		if err := d.Restart(); err != nil {
+			return "restart failed: " + err.Error()
+		}
+		if bad := settle(d, func(s Snap) []string { return sameLayout(before, s) }); len(bad) > 0 {
+			return "after a clean stop and restore the layout differs: " + strings.Join(bad, "; ")
+		}
+	case "write": // new: write a file in the run's folder (a config file)
+		return errText(os.WriteFile(filepath.Join(d.dir, arg(1)), []byte(arg(2)+"\n"), 0o600))
 	case "crash":
 		before, _ := d.Snap()
 		if err := d.Crash(); err != nil {

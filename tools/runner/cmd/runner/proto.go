@@ -62,6 +62,7 @@ type SPane struct {
 	Shown  string   `json:"shown,omitempty"` // the state as drawn
 	Cwd    string   `json:"cwd,omitempty"`
 	Msg    string   `json:"msg,omitempty"`
+	Session string  `json:"session,omitempty"`
 }
 
 type STab struct {
