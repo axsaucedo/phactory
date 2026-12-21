@@ -69,10 +69,13 @@ func setSize(f *os.File, cols, rows int) {
 }
 
 func openPTY() (*os.File, *os.File, error) {
-	m, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
+	// Non-blocking, so Go's poller owns the master and closing it really
+	// closes it (a blocked read would otherwise keep the terminal open).
+	fd, err := syscall.Open("/dev/ptmx", syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, nil, err
 	}
+	m := os.NewFile(uintptr(fd), "ptmx")
 	var name [128]byte
 	if err := ioctlPtr(m.Fd(), syscall.TIOCPTYGRANT, nil); err != nil {
 		return nil, nil, err
@@ -302,6 +305,11 @@ func (d *Daemon) phCommand(name string, args []string, wait bool) string {
 	target := ""
 	if len(args) > 0 && strings.HasPrefix(args[0], "@") {
 		target, args = args[0], args[1:]
+	}
+	for i, a := range args {
+		if a == "fake" {
+			args[i] = d.fake
+		}
 	}
 	cmd := exec.Command(phBin(), args...)
 	cmd.Env = d.phEnv(target)

@@ -152,7 +152,7 @@ func lastLines(s string, n int) string {
 func Flatten(s Snap) map[string]string {
 	m := map[string]string{"tabs": strconv.Itoa(len(s.Tabs)), "focus": s.Focus, "clients": strconv.Itoa(s.Clients),
 		"subs": strconv.Itoa(s.Subs), "unhandled": strconv.Itoa(s.Unhandled), "drops": strconv.Itoa(s.Drops), "active": "",
-		"cols": strconv.Itoa(s.Cols), "rows": strconv.Itoa(s.Rows)}
+		"cols": strconv.Itoa(s.Cols), "rows": strconv.Itoa(s.Rows), "looking": strconv.FormatBool(s.Looking)}
 	for i, t := range s.Tabs {
 		var names []string
 		for _, p := range t.Panes {
@@ -261,6 +261,9 @@ func outerKey(spec string) []byte {
 	for len(spec) > 2 && spec[1] == '-' {
 		mods += map[byte]int{'S': 1, 'M': 2, 'C': 4}[spec[0]]
 		spec = spec[2:]
+	}
+	if t, ok := map[string]int{"PageUp": 5, "PageDown": 6}[spec]; ok {
+		return []byte(fmt.Sprintf("\x1b[%d;%d~", t, mods))
 	}
 	named := map[string]int{"Enter": 13, "Tab": 9, "Escape": 27, "Backspace": 127, "Space": 32}
 	cp, ok := named[spec]
