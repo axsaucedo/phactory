@@ -291,6 +291,8 @@ pub struct Core {
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
+    /// The pane focused before the current one, for C-\.
+    last: Option<PaneId>,
 }
 
 impl Core {
@@ -325,6 +327,7 @@ impl Core {
             tab_spans: Vec::new(),
             waits: Vec::new(),
             log: None,
+            last: None,
         };
         c.log = log;
         c
@@ -786,6 +789,18 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "move-focus" => match need(target) {
+                // `ph move left` from an editor at its edge: focus the pane
+                // next to the asking one, wrapping as the keys do.
+                Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
+                    Some(to) => {
+                        self.focus_pane(to);
+                        Reply::text(self.panes[&to].name.clone())
+                    }
+                    None => Reply::err("no pane that way"),
+                },
+                Err(e) => e,
+            },
             "move-tab" => match self.move_tab(r.tab, r.to) {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
@@ -1165,6 +1180,9 @@ impl Core {
 
     fn focus_pane(&mut self, id: PaneId) {
         let old = self.focus();
+        if old != Some(id) {
+            self.last = old;
+        }
         if let Some(ti) = self.tab_of(id) {
             self.cur = ti;
             self.tabs[ti].active = id;
@@ -1367,12 +1385,21 @@ impl Core {
             'j' => Some(b'D'),
             'k' => Some(b'U'),
             'l' => Some(b'R'),
+            '\\' => Some(b'P'),
             _ => None,
         };
         if k.mods == Mods::CTRL
             && let Some(d) = dir
+            && let Some(f) = self.focus()
         {
-            if let Some(id) = self.neighbour(d) {
+            // Vim or Neovim anywhere in the focused pane's foreground job
+            // gets the key itself, as with vim-tmux-navigator; it moves
+            // between its own splits and calls `ph move` at its edge.
+            if self.panes.get(&f).is_some_and(|p| self.fg_job(p).iter().any(|(_, n)| is_vim(n))) {
+                return false;
+            }
+            let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
+            if let Some(id) = to {
                 self.focus_pane(id);
             }
             return true;
@@ -1400,17 +1427,17 @@ impl Core {
 
     /// The pane next to the focused one in direction L, R, U or D: the one
     /// whose box touches that side and overlaps it most.
-    fn neighbour(&self, d: u8) -> Option<PaneId> {
-        let t = self.tabs.get(self.cur)?;
+    fn neighbour(&self, from: PaneId, d: u8) -> Option<PaneId> {
+        let t = self.tabs.get(self.tab_of(from)?)?;
         let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
-        let f = *boxes.get(&t.active)?;
+        let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
         // At the window's edge it wraps to the far side, as tmux does.
         let (x1, y0, y1) = (boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
         let pick = |wrap: bool| {
             boxes
                 .iter()
-                .filter(|(id, _)| **id != t.active)
+                .filter(|(id, _)| **id != from)
                 .filter_map(|(id, b)| {
                     let (touch, ov) = match d {
                         b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
@@ -1927,6 +1954,11 @@ fn agent_kind(name: &str) -> Option<&'static str> {
         "codex" => Some("codex"),
         _ => None,
     }
+}
+
+/// Vim or Neovim, by process name.
+fn is_vim(name: &str) -> bool {
+    matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
 }
 
 /// A tab's name: the last part of its focused pane's folder, `~` for home.

@@ -31,6 +31,8 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
   ph wait <pane> --state S[,S2] [--timeout SECS] [--json]
                               wait until the pane's agent reports one of the states
                               (working blocked done idle error none); exit 1 on timeout
+  ph move left|right|up|down  focus the pane next to this one (for an editor at
+                              its edge; see the README for Neovim)
   ph kill-server              stop the daemon and every pane, forget the layout
 
 Panes are named p1, p2, ... (a bare number works too). Inside a pane,
@@ -87,6 +89,17 @@ fn main() {
             let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
             done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
         }
+        "move" if a.len() > 1 => {
+            let d = match arg(1).as_str() {
+                "left" => "L",
+                "right" => "R",
+                "up" => "U",
+                "down" => "D",
+                _ => fail_exit("ph move left|right|up|down"),
+            };
+            let from = std::env::var("PH_PANE").unwrap_or_default();
+            done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
+        }
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "-h" | "--help" | "help" => {
             println!("{HELP}");
@@ -98,6 +111,10 @@ fn main() {
         }
     };
     std::process::exit(code)
+}
+
+fn fail_exit(e: &str) -> ! {
+    std::process::exit(fail(e))
 }
 
 fn fail(e: &str) -> i32 {

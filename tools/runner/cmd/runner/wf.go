@@ -272,7 +272,7 @@ func outerKey(spec string) []byte {
 	if t, ok := map[string]int{"PageUp": 5, "PageDown": 6}[spec]; ok {
 		return []byte(fmt.Sprintf("\x1b[%d;%d~", t, mods))
 	}
-	named := map[string]int{"Enter": 13, "Tab": 9, "Escape": 27, "Backspace": 127, "Space": 32}
+	named := map[string]int{"Enter": 13, "Tab": 9, "Escape": 27, "Backspace": 127, "Space": 32, "backslash": 92}
 	cp, ok := named[spec]
 	if !ok {
 		cp = int([]rune(spec)[0])

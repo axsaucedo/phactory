@@ -12,6 +12,9 @@
 //	phfake mouse    asks for SGR mouse reports and focus events, prints input.
 //	phfake query    sends DA1 on start and prints the replies.
 //	phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
+//	phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
+//	                logic: C-h/C-l move between its splits, and at its edge (or
+//	                for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
 //	phfake soak N   an agent that cycles states by itself with output bursts (seed N).
 //	phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //
@@ -22,6 +25,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -129,6 +133,8 @@ func (f *fakeProg) Start(argv []string) string {
 		return out + "query\r\n\x1b[c"
 	case "hupless":
 		return out + "hupless ready\r\n"
+	case "editor":
+		return out + "editor ready split=left\r\n"
 	}
 	return out + f.prompt()
 }
@@ -139,6 +145,8 @@ func (f *fakeProg) Input(b []byte) (string, bool) {
 	case "keylog":
 		f.all = append(f.all, b...)
 		return "all=" + strings.Trim(strconv.Quote(string(f.all)), "\"") + "\r\n", false
+	case "editor":
+		return f.editorKeys(b), false
 	case "keys", "query", "mouse":
 		return "got " + strings.Trim(strconv.Quote(string(b)), "\"") + "\r\n", false
 	case "hupless", "soak", "hostile":
@@ -234,6 +242,33 @@ func (f *fakeProg) run(line string) (string, bool) {
 		return "^C\r\n" + f.prompt(), f.kind == "agent"
 	}
 	return "said: " + line + "\r\n> ", false
+}
+
+// editorKeys: C-h/C-j/C-k/C-l (legacy bytes or kitty CSI u) move between
+// the two splits, and past the edge ask ph to move, as vim-tmux-navigator
+// does with tmux.
+func (f *fakeProg) editorKeys(b []byte) string {
+	var out strings.Builder
+	in := string(b)
+	for _, k := range []struct{ legacy, kitty, dir string }{
+		{"\x08", "\x1b[104;5u", "left"}, {"\x0a", "\x1b[106;5u", "down"}, {"\x0b", "\x1b[107;5u", "up"}, {"\x0c", "\x1b[108;5u", "right"},
+	} {
+		n := strings.Count(in, k.legacy) + strings.Count(in, k.kitty)
+		for i := 0; i < n; i++ {
+			switch {
+			case k.dir == "left" && f.line != nil && string(f.line) == "right", k.dir == "right" && string(f.line) != "right":
+				f.line = []byte(map[string]string{"left": "left", "right": "right"}[k.dir])
+				fmt.Fprintf(&out, "split=%s\r\n", k.dir)
+			default:
+				err := exec.Command(os.Getenv("PH_BIN"), "move", k.dir).Run()
+				fmt.Fprintf(&out, "edge %s, ph move: %v\r\n", k.dir, err)
+			}
+		}
+	}
+	if strings.Contains(in, "\x1c") || strings.Contains(in, "\x1b[92;5u") {
+		out.WriteString("got C-backslash\r\n")
+	}
+	return out.String()
 }
 
 // soak: an agent cycling through states on its own, with output bursts.
