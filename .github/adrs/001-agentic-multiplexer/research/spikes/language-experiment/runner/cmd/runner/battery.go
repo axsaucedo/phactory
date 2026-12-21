@@ -748,6 +748,7 @@ func restartLoop(d *Daemon, p *Part, scale float64) {
 			p.find("restart %d failed: %v", i+1, err)
 			break
 		}
+		d.ok(Req{Op: "ui-size", Cols: 160, Rows: 50}) // the client sends its size again on reconnect
 		bad := settle(d, func(s Snap) []string {
 			b := sameLayout(before, s)
 			m := Flatten(s)
