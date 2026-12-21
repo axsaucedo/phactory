@@ -136,6 +136,7 @@ I read the safe crate at our pin `6759524` and at today's head `2ebb50d` (2026-1
 | Terminal query replies (size, device attributes, colour scheme, XTVERSION, ENQ) | safe (`OnSize`, `OnDeviceAttributes`, `OnColorScheme`, `OnXtversion`, `OnEnquiry`) | safe | none |
 | Colour and palette setters | safe (`color` keys) | safe | none |
 | 1.1.0: modifyOtherKeys state 2 and mouse shift capture | sys only | sys only | about 50 lines with tests, in the crate's own `keys!` macro style |
+| 1.1.0: Windows key events and win32-input-mode | sys only | sys only | not needed on macOS |
 | Builds on its declared compiler | no (see 2) | no | 1 line |
 
 So for phactory the wrapper's real gaps are the 2 new terminal values and the build, and both are small.
@@ -186,10 +187,12 @@ The 3 smallest contributions that would unblock us (the build fix, the 2 safe ac
 
 | | (a) Pin the wrapper, contribute what we need | (b) Our own thin binding | (c) Pin the wrapper now, keep our binding as a fallback |
 |---|---|---|---|
+| Effort now | 3 small patches, then wait for review (median 10 days, 5 of 22 outside PRs merged) | done: 490 lines plus generated declarations, 8 min of agent time | both: keep 2 daemons' binding code compiling |
 | Effort per library upgrade | follow the wrapper's interface changes: +34 -17 in this drill, about 6 call sites for #151 and #152 | regenerate, read a short C diff, build: 5 s and 0 lines in this drill | the wrapper's cost, plus keeping the fallback in step |
 | What we control | our call sites and our patches | everything between the daemon and the C library | everything, at double the upkeep |
 | What we depend on others for | 2 maintainers' review time, their release date, their API taste, their compiler floor | only Ghostty's C header, which has only added things since 1.0 | both |
 
+I'd pick (b) and still send the 3 patches. Our binding is small, already passes everything the experiment has, and its upgrade cost is the lowest of the 3 options (including Go). The wrapper is good work, but it's mid-redesign, unreleased, and run by 2 people who say they're stretched ("We're just two people", in #135); depending on it means we take their churn at every step for features we can bind in minutes. Sending the patches costs little, helps the people whose code we'll keep reading as a reference, and tells us how responsive they are, which is the thing that would change my mind.
 
 What would make me switch to (a): the wrapper ships a 1.x release on crates.io with a stated stability promise, it builds on its declared compiler, and our patches get reviewed within a week or two. Then the 490 lines and 30 `unsafe` blocks would be someone else's to keep, and we'd likely need more of the library (render state, search, mouse) where its 20,000 lines of safe code start to pay off. I wouldn't pick (c), since keeping 2 bindings in step is more work than either one alone.
 
