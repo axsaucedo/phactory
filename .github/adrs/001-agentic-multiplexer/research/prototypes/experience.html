@@ -155,6 +155,7 @@ details.notes p, details.notes li { margin:4px 0; }
 .sidebar .row { display:flex; gap:6px; padding:1px 4px; border-radius:3px; white-space:nowrap; overflow:hidden; }
 .sidebar .row.sel { background:var(--t-sel); }
 .sidebar .row .x { color:var(--t-dim); overflow:hidden; text-overflow:ellipsis; }
+.popup { position:absolute; left:9%; right:9%; top:56px; max-height:calc(100% - 96px); min-height:180px; background:var(--t-pop); border:1px solid var(--t-focus); border-radius:8px; box-shadow:var(--t-shadow); display:flex; flex-direction:column; overflow:hidden; z-index:5; }
 .popup .ph { display:flex; align-items:center; gap:8px; padding:5px 10px; border-bottom:1px solid var(--t-border); }
 .popup .ph .q { flex:1; }
 .popup .ph .title { color:var(--t-focus); font-weight:700; }
@@ -407,6 +408,7 @@ function popupHtml(P) {
     if (r.sec) return `<div class="sec">${esc(r.sec)}</div>`;
     return `<div class="row ${r.sel ? "sel" : ""}">${r.cols.map(c => typeof c === "string" ? `<span class="c">${c}</span>` : `<span class="c ${c.cls || ""}" style="${c.w ? "width:" + c.w + "ch;flex:none" : ""}">${c.h}</span>`).join("")}</div>`;
   }).join("");
+  return `<div class="popup"><div class="ph"><span class="title">${esc(P.title || "ᗣ go")}</span><span class="q">${P.noQuery ? "" : (P.query ? esc(P.query) : '<span style="opacity:.5">type to search sessions, projects, @domain</span>') + '<span class="caret">▌</span>'}</span><span style="opacity:.6">${esc(P.count || "")}</span></div>
     <div class="pb"><div class="list">${rows}</div>${P.preview ? `<div class="prev">${P.preview}</div>` : ""}</div>
     <div class="pf">${P.foot || '<span class="k">enter</span> go · <span class="k">tab</span> preview · <span class="k">esc</span> close'}</div></div>`;
 }
@@ -537,6 +539,7 @@ function goTab(S, i, focus) {
 function logE(S, src, text, cls) { S.log.push({ t: S.now, src, text, cls }); }
 function sideLog(S, title, extraHtml) {
   const evs = S.log.slice(-16).map(e => `<div class="ev ${e.cls || ""}"><span class="ts">${fmt(e.t)}</span>${e.src ? `<span class="src ${e.src}">${e.src}</span>` : ""}${e.text}</div>`).join("");
+  return `${extraHtml ? '<div style="margin-bottom:10px">' + extraHtml + '</div>' : ""}<h4>${title || "What phactory heard"}</h4>${evs || '<div class="ev note">nothing yet</div>'}`;
 }
 function desk(inner, S, extra) {
   const showB = S.banner && (S.T - S.banner.at) < (S.banner.dur || 4.5) && S.T >= S.banner.at;
@@ -1013,6 +1016,7 @@ scene((() => {
     { id: "plugin", label: "Hooks, as one script file",
     { id: "wrap", label: "A wrapper on PATH",
   ];
+  function files(o, phase, removed) {
     const add = s => `<span class="add">${esc(s)}</span>`, del = s => `<span class="del">${esc(s)}</span>`, cm = s => `<span class="cm">${esc(s)}</span>`;
     const installed = phase === "after";
     const F = [];
@@ -1031,6 +1035,7 @@ scene((() => {
     let ours = installed ? (o === "none" ? add("~/.local/share/phactory/   the daemon's state, the session index, scratch folders") : o === "plugin" ? add("~/.local/share/phactory/hook     one small script: forwards the event to the socket, exits") + add("~/.local/share/phactory/         state, index, scratch") : add("~/.local/share/phactory/bin/claude   the wrapper, first on PATH inside phactory panes") + add("~/.local/share/phactory/hook        the hook it injects with --settings") + add("~/.local/share/phactory/            state, index, scratch")) : cm("(nothing yet)");
     F.push({ fn: "phactory's own files", tag: "", body: ours });
     // how to remove
+    F.push({ fn: "How to remove it", tag: removed ? "done: back to before" : "", body: removed ? add(rm) : rm });
     return F;
   }
   function build(o) {
@@ -1038,6 +1043,7 @@ scene((() => {
     return { dur: 10, init: () => ({ P: {}, tabs: [], log: [] }), steps };
   }
   function render(S, o) {
+    const F = files(o, S.phase === "removed" ? "before" : S.phase, S.phase === "removed");
     return `<div class="files">${F.map(f => `<div class="file ${f.none ? "none" : ""}"><div class="fn"><span>${esc(f.fn)}</span><span>${esc(f.tag || "")}</span></div><pre>${f.body}</pre></div>`).join("")}</div>`;
   }
   return {
@@ -1129,6 +1135,209 @@ scene((() => {
     optLabel: "Group tabs", options: OPTS, toggles: TG, build, render,
   };
 })());
+/* ---------------------------------------------------------------------
+   Scene 7: Temporary sessions and how sessions relate
+   --------------------------------------------------------------------- */
+scene((() => {
+  const OPTS = [
+    { id: "indent", label: "Indented in the popup list", rec: true,
+    { id: "tree", label: "A small tree in the preview",
+    { id: "crumb", label: "A breadcrumb on the pane",
+  ];
+  const TG = [{ id: "where", label: "Temporary sessions", short: "Temporary", values: [
+  function init() {
+    return {
+      tabs: [{ name: "webshop", panes: ["p1"] }, { name: "infra", panes: ["p3"] }],
+      at: 0, focus: "p1", log: [], sess: "main",
+      P: {
+        p1: { agent: "claude", proj: "price-svc", st: "idle", crumb: "price-svc › add cache metrics", body: K.cIdle(["dim|⏺ Cache metrics added.", ""]) },
+        p3: { agent: "claude", proj: "infra-tf", st: "working", crumb: "infra-tf › tidy the modules", body: K.cWork("tidy the modules", ["⏺ Read(main.tf)"]) },
+      },
+    };
+  }
+  function family(S, o) {
+    // rows for the go popup after promotion
+    const promoted = S.promoted;
+    const rows = [];
+    const r = (st, name, what, when, depth, sel) => rows.push({ sel, cols: [col(mark(st), "", 2), col((depth ? "  ".repeat(depth - 1) + "└ " : "") + esc(name), "", o === "indent" ? 40 : 34), col(esc(what), "dim"), col(esc(when), "dim", 9)] });
+    if (o === "indent") {
+      rows.push({ sec: promoted ? "tide-tables · new project, from a brainstorm" : "temporary · outside any project" });
+      r(S.P.t1.st, promoted ? "brainstorm: tide app for sailors" : "~ brainstorm: tide app for sailors", promoted ? "was temporary, promoted 10:51" : "wiped 28 Dec unless kept", "live", 1, true);
+      r("done", "worker: compare tide data sources", "background, started by brainstorm", "finished", 2);
+      r(S.P.t2.st, "draft the data model", "pane started by brainstorm", "live", 2);
+      rows.push({ sec: "tide-app" });
+      r("idle", "chart screen", "", "2 days", 1);
+      if (S.P.t3) { rows.push({ sec: "temporary in price-svc" }); r(S.P.t3.st, "~ find the retry-bug session", "wiped 28 Dec unless kept · k keep · x wipe now", "live", 1); }
+    } else {
+      rows.push({ sec: "sessions matching 'tide'" });
+      r(S.P.t1.st, "brainstorm: tide app for sailors", promoted ? "tide-tables" : "temporary", "live", 0, true);
+      r("done", "worker: compare tide data sources", promoted ? "tide-tables" : "temporary", "finished", 0);
+      r(S.P.t2.st, "draft the data model", promoted ? "tide-tables" : "temporary", "live", 0);
+      r("idle", "chart screen", "tide-app", "2 days", 0);
+      if (S.P.t3) r(S.P.t3.st, "~ find the retry-bug session", "temporary in price-svc", "live", 0);
+    }
+    return rows;
+  }
+  function treePreview(S) {
+    const pr = S.promoted ? "tide-tables" : "~ scratch 1221-a";
+    return `<div style="color:var(--t-dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em">family</div>
+<div class="ln">${esc(pr)}${S.promoted ? ' <span style="color:var(--t-dim)">(project since 10:51)</span>' : ""}</div>
+<div class="ln">└ ${mark(S.P.t1.st)} brainstorm <span style="color:var(--t-focus)">◀ you are here</span></div>
+<div class="ln">   ├ ${mark("done")} worker: compare tide data</div>
+<div class="ln">   └ ${mark(S.P.t2.st)} draft the data model</div>
+<div class="ln dim"> </div><div class="ln dim">started 10:44 from the popup</div><div class="ln dim">${S.promoted ? "promoted 10:51, folder moved to" : "folder"}</div><div class="ln dim">  ${S.promoted ? "~/Programming/tide-tables" : "~/.local/share/phactory/scratch/1221-a"}</div>`;
+  }
+  function build(o, tg) {
+    const steps = []; const at = (t, fn, cap) => steps.push({ t, fn, cap });
+    const both = tg.where === "both";
+    at(3.0, S => {
+      S.popup = null;
+      S.tabs.push({ name: "~ brainstorm", panes: ["t1"] }); goTab(S, 2, "t1");
+      S.P.t1 = { agent: "claude", proj: "scratch 1221-a", temp: "wiped 28 Dec unless kept", crumb: "~ scratch 1221-a › brainstorm", st: "working", body: K.cWork("help me think through a tide-table app for sailors", ["⏺ Let me start with who would use it and when."], "Brainstorming") };
+    at(6.0, S => {
+      S.P.t1.body = K.cWork("help me think through a tide-table app for sailors", ["⏺ Agent(compare tide data sources) · running in background", "⏺ Bash(ph spawn --split right -- claude \"draft the data model\")"], "Brainstorming");
+      S.tabs[2].panes.push("t2");
+      S.P.t2 = { agent: "claude", proj: "scratch 1221-a", temp: "with its parent", crumb: "~ scratch 1221-a › brainstorm › data model", st: "working", body: K.cWork("draft the data model", ["⏺ Write(model.md)"], "Modelling") };
+    if (both) {
+      at(9.0, S => { goTab(S, 0, "p1"); S.tabs[0].panes.push("t3"); S.focus = "t3"; S.P.t3 = { agent: "claude", proj: "price-svc", temp: "in price-svc · wiped 28 Dec", crumb: "price-svc › ~ find the retry-bug session", st: "working", body: K.cWork("find the session where we fixed the flaky retry", ["⏺ Bash(ph find \"flaky retry\" --json)"], "Searching") }; },
+    }
+    const tp = both ? 13 : 9.5;
+    at(tp + 2, S => {
+      S.popup = null; S.promoted = true;
+      S.tabs[2].name = "tide-tables";
+      for (const id of ["t1", "t2"]) { S.P[id].temp = null; S.P[id].proj = "tide-tables"; S.P[id].crumb = S.P[id].crumb.replace("~ scratch 1221-a", "tide-tables"); }
+      S.toast = "moved scratch/1221-a → ~/Programming/tide-tables · 2 sessions and 1 worker now belong to tide-tables";
+    at(tp + 4.5, S => { S.toast = null; S.popup = { title: "ᗣ go", query: "tide", rows: family(S, o), preview: o === "tree" ? treePreview(S) : null, count: "" }; },
+    return { dur: both ? 25 : 18, init, steps };
+  }
+  return {
+    id: "s7", short: "Temporary sessions, relations", title: "Temporary sessions and how sessions relate", adr: "ADR-001 sections 2 and 5",
+    optLabel: "Show relations", options: OPTS, toggles: TG, build,
+    render: (S, o) => desk(term(S, { mode: "ph", crumbs: o === "crumb" }), S),
+  };
+})());
+/* ---------------------------------------------------------------------
+   Scene 8: A day in phactory (the recommended defaults strung together)
+   --------------------------------------------------------------------- */
+scene((() => {
+  function init() {
+    return {
+      plain: ["dim|Last login: Mon Dec 21 08:57:12 on ttys000"], clock: "08:58",
+      tabs: [{ name: "webshop", panes: ["p1", "p2"] }, { name: "infra", panes: ["p3", "p4"] }, { name: "notes", panes: ["p5"] }, { name: "research", panes: ["p6", "p7"] }, { name: "tide", panes: ["p8", "p9"] }],
+      at: 0, focus: "p1", log: [], sess: "main",
+      P: {
+        p1: { agent: "claude", proj: "price-svc" }, p2: { agent: "claude", proj: "webshop-ui" }, p3: { agent: "claude", proj: "infra-tf" }, p4: { agent: "shell", proj: "infra-tf", body: K.shell([]) },
+        p8: { agent: "claude", proj: "tide-app" }, p9: { agent: "claude", proj: "tide-api" },
+      },
+    };
+  }
+  function build() {
+    const steps = []; const at = (t, fn, cap) => steps.push({ t, fn, cap });
+    const type = (t0, id, text, done) => { for (let i = 1; i <= text.length; i++) at(t0 + i * 0.05, S => { S.P[id].typing = text.slice(0, i); }); at(t0 + text.length * 0.05 + 0.3, S => { S.P[id].typing = ""; done(S); }); return t0 + text.length * 0.05 + 0.3; };
+    const agents = ["p1", "p2", "p3", "p6", "p7", "p8", "p9"];
+    const cmd = "ph attach";
+    for (let i = 1; i <= cmd.length; i++) at(1 + i * 0.12, S => { S.plain = ["dim|Last login: Mon Dec 21 08:57:12 on ttys000", "~ ❯ " + cmd.slice(0, i)]; });
+    at(2.6, S => {
+      S.plain = null;
+      for (const id of agents) { const p = S.P[id]; p.st = "unknown"; p.body = ["dim|resuming: " + (p.agent === "codex" ? "codex resume 019b…" : "claude --resume " + id.replace("p", "a") + "1f…")]; }
+      S.toast = "restored 5 tabs, 9 panes · resuming 7 agents";
+    agents.forEach((id, k) => at(3.4 + k * 0.45, S => { const p = S.P[id]; p.st = "idle"; p.body = p.agent === "codex" ? K.xIdle() : K.cIdle(["dim|⏺ (resumed) Last time: " + ["cache added, 14 tests pass", "drawer focus fixed", "plan written to tf.plan", "", "3 papers summarised", "reading list sorted", "chart sketch done", "API stubs in place"][k] + ".", ""]); }));
+    // work
+    let t = type(10, "p1", "add metrics for the cache hit rate", S => { S.P.p1.body = K.cWork("add metrics for the cache hit rate", ["⏺ Read(src/price/cache.ts)"], "Brewing"); S.P.p1.st = "working"; });
+    t = type(14.5, "p3", "apply the bucket plan", S => { S.P.p3.body = K.cWork("apply the bucket plan", ["⏺ Read(tf.plan)"], "Moseying"); S.P.p3.st = "working"; });
+    type(18.5, "p2", "make the cart drawer keyboard friendly", S => { S.P.p2.body = K.cWork("make the cart drawer keyboard friendly", ["⏺ Read(src/cart/Drawer.tsx)"], "Refactoring"); S.P.p2.st = "working"; });
+    // interruption
+    at(38, S => { goTab(S, 1, "p3"); S.hint = '<span class="k">^a n</span> → infra-tf, waiting 0:08 (1 of 1)'; }, "<b>^a n</b> takes you there.");
+    at(44, S => { goTab(S, 0, "p1"); S.hint = '<span class="k">^a -</span> back to where you were'; }, "<b>^a -</b> returns you to where you were.");
+    at(46, S => { S.hint = ""; });
+    // find an old session
+    const q = "flaky retry";
+    for (let i = 1; i <= q.length; i++) at(64 + i * 0.12, S => { S.popup.query = q.slice(0, i); });
+      { sel: true, cols: [col(GL.none, "dim", 2), col("basket-api", "", 12), col("why the checkout retry is flaky", "", 34), col("17 Dec", "dim", 7)] },
+      { cols: [col("", "", 2), col("", "", 12), col('… "the retry is <b>flaky</b> because the timeout is shorter than…"', "dim")] },
+      { cols: [col(GL.none, "dim", 2), col("price-svc", "", 12), col("retry budget for the price client", "", 34), col("2 Dec", "dim", 7)] },
+      { cols: [col(GL.none, "dim", 2), col("~ temp", "", 12), col("look for the flaky retry session", "", 34), col("wiped", "dim", 7)] }];
+    at(70, S => { S.popup = null; S.tabs.push({ name: "basket-api", panes: ["r1"] }); S.P.r1 = { agent: "claude", proj: "basket-api", st: "unknown", body: ["dim|resuming: claude --resume 4f2a…"] }; goTab(S, 5, "r1"); }, "<b>enter</b> resumes it in a new tab, in its own folder.");
+    at(71.2, S => { S.P.r1.st = "idle"; S.P.r1.body = K.cIdle(["dim|⏺ (resumed) Fixed: the timeout is now twice the backoff. Merged.", ""]); });
+    type(73, "r1", "same bug in price-svc's client? check and tell me", S => { S.P.r1.body = K.cWork("same bug in price-svc's client? check and tell me", ["⏺ Read(../price-svc/src/client.ts)"], "Comparing"); S.P.r1.st = "working"; });
+    at(84, S => { S.P.r1.body = K.cDone("same bug in price-svc's client? check and tell me", ["⏺ Read(../price-svc/src/client.ts)"], "Same pattern there; a two-line fix. Want me to make it?"); setSt(S, "r1", "idle"); }, "It answers while you watch.");
+    // temp session
+    at(97, S => { S.popup = null; S.tabs.push({ name: "~ idea", panes: ["s1"] }); S.P.s1 = { agent: "claude", proj: "scratch 1221-b", temp: "wiped 28 Dec unless kept", st: "idle", caret: true, body: K.cIdle() }; goTab(S, 6, "s1"); });
+    type(98, "s1", "a small app to log sailing trips: what is the smallest useful version?", S => { S.P.s1.body = K.cWork("a small app to log sailing trips: what is the smallest useful version?", ["⏺ Thinking about who logs a trip, and when."], "Brainstorming"); S.P.s1.st = "working"; });
+    at(121, S => { S.toast = null; });
+  }
+  function render(S) {
+    if (S.plain) return `<div class="win"><div class="chrome"><i></i><i></i><i></i><span>Ghostty</span></div><div class="term" style="padding:10px 12px;justify-content:flex-start">${S.plain.map(x => rItem(x)).join("")}<span class="caret">▌</span></div></div>`;
+    return desk(term(S, { mode: "ph" }), S);
+  }
+  return {
+    id: "s8", short: "A day in phactory", title: "A day in phactory", adr: "the recommended defaults together",
+    build, render,
+  };
+})());
+/* ---------------------------------------------------------------------
+   My picks: one answer per scene question, a comment each, copy as text
+   --------------------------------------------------------------------- */
+const PICKS = [
+  { id: "1", scene: "s1", title: "1. An agent needs me (ADR-003 sections 1 and 2)", qs: [
+    { id: "src", q: "Status comes from", opts: ["The agent's own report (OSC 7501)", "+ hooks we install", "Hooks first", "Reading the screen", "Keep today's tmux setup"], rec: 0 },
+  { id: "2", scene: "s2", title: "2. What interrupts me (ADR-003 section 3)", qs: [
+    { id: "how", q: "Interrupt by", opts: ["Mark always, interrupt rarely", "Inbox, answering in place", "Persistent sidebar"], rec: 0 },
+    { id: "life", q: "Active / paused / dormant", opts: ["Derived, shown in the popup", "Not needed"], rec: 0 },
+    { id: "acts", q: "Snooze / settle / quiet", opts: ["Later, when I run more sessions", "In the first version", "Never"], rec: 0 }] },
+  { id: "3", scene: "s3", title: "3. How a notification reaches me (ADR-003 section 4)", qs: [
+    { id: "how", q: "Delivered by", opts: ["terminal-notifier", "A small signed helper app", "In-terminal mark only", "A phone message", "A combination (say which)"], rec: 0 }] },
+  { id: "4", scene: "s4", title: "4. An agent drives phactory (ADR-003 sections 5 and 6)", qs: [
+    { id: "surface", q: "Agents learn it by", opts: ["A skill + the ph command; a tool server later", "A tool server first", "Both from the start"], rec: 0 }] },
+  { id: "5", scene: "s5", title: "5. What gets installed (ADR-003 section 7)", qs: [
+    { id: "install", q: "Install", opts: ["Nothing in agent settings", "Hooks, as one script file", "A wrapper on PATH"], rec: 0 }] },
+  { id: "6", scene: "s6", title: "6. Projects, domains and groups (ADR-001 sections 2 to 4)", qs: [
+    { id: "groups", q: "Group tabs", opts: ["No groups, just tabs", "Grouped by project, automatically", "Grouped by domain, automatically", "Named groups I switch between"], rec: 0 },
+    { id: "dom", q: "Domain on tabs", opts: ["Only in the popup", "Faint label on each tab"], rec: 0 }] },
+  { id: "7", scene: "s7", title: "7. Temporary sessions and relations (ADR-001 sections 2 and 5)", qs: [
+    { id: "where", q: "Temporary sessions", opts: ["Outside a project, or inside one", "Only outside, in a scratch folder"], rec: 0 },
+    { id: "rel", q: "Show relations as", opts: ["Indented in the popup list", "A small tree in the preview", "A breadcrumb on the pane", "Indentation plus the breadcrumb"], rec: 0 }] },
+  { id: "8", scene: "s8", title: "8. A day in phactory", qs: [
+];
+const PKEY = "phactory-experience-picks";
+let pstate = {};
+function initPicks() {
+  try { pstate = JSON.parse(localStorage.getItem(PKEY) || "{}"); } catch (e) { pstate = {}; }
+  const save = () => { try { localStorage.setItem(PKEY, JSON.stringify(pstate)); } catch (e) {} };
+  const host = document.getElementById("picks");
+  host.innerHTML = PICKS.map(p => `<div class="pick" data-p="${p.id}"><div class="q">${esc(p.title)}<small><a href="#${p.scene}">replay the scene</a></small></div><div>` +
+    p.qs.map(q => `<div style="margin-bottom:4px"><span style="color:var(--muted);font-size:13px;margin-right:8px">${esc(q.q)}:</span>` +
+  host.querySelectorAll("input[type=radio]").forEach(r => r.onchange = () => { const [, pid, qid] = r.name.split("-"); pstate[pid + "." + qid] = +r.value; save(); updatePicks(); });
+  host.querySelectorAll("textarea").forEach(t => t.oninput = () => { pstate[t.dataset.c + ".comment"] = t.value; save(); updatePicks(); });
+  document.getElementById("copy").onclick = () => {
+    const text = picksText();
+    const done = () => toastPage("Copied. Paste it into the Claude session.");
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand("copy"); } catch (e) {} ta.remove(); done(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  };
+  updatePicks();
+}
+function picksText() {
+  const lines = ["# phactory experience picks", ""];
+  for (const p of PICKS) {
+    lines.push("## " + p.title);
+    for (const q of p.qs) {
+      const v = pstate[p.id + "." + q.id];
+      lines.push("- " + q.q + ": " + (typeof v === "number" ? q.opts[v] + (v === q.rec ? " [as recommended]" : " [NOT the recommendation]") : "OPEN"));
+    }
+    const c = (pstate[p.id + ".comment"] || "").trim();
+    if (c) lines.push("  - Comment: " + c.replace(/\n+/g, " "));
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function updatePicks() {
+  const total = PICKS.reduce((n, p) => n + p.qs.length, 0);
+  const done = PICKS.reduce((n, p) => n + p.qs.filter(q => typeof pstate[p.id + "." + q.id] === "number").length, 0);
+  document.getElementById("pickcount").textContent = done + " of " + total + " answered";
+  document.getElementById("out").textContent = picksText();
+}
+function toastPage(msg) { const t = document.getElementById("toastpage"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1600); }
 
 
 /* ======================================================================
