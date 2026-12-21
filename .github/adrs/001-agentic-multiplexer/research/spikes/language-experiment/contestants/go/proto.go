@@ -192,6 +192,7 @@ func runDaemon(sock, statePath, logPath string, restore bool) int {
 	go func() {
 		<-term
 		stopping.Store(true)
+		time.AfterFunc(3*time.Second, func() { os.Exit(0) }) // even if the core is wedged
 		ln.Close()
 		core.Shutdown()
 		os.Exit(0)

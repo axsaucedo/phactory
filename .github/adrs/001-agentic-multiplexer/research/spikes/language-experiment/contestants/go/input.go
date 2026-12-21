@@ -49,8 +49,8 @@ type decoder struct {
 	buf     []byte
 	inPaste bool
 	pasteAt time.Time // when the open paste started
-	kitty   bool // outer answered CSI ? u
-	gotDA   bool // outer answered DA1
+	kitty   bool      // outer answered CSI ? u
+	gotDA   bool      // outer answered DA1
 }
 
 var csiTilde = map[int]ghostty.Key{1: ghostty.KeyHome, 2: ghostty.KeyInsert, 3: ghostty.KeyDelete, 4: ghostty.KeyEnd,

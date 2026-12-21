@@ -54,6 +54,13 @@ func openPty() (*os.File, *os.File, error) {
 // resize or write can never touch an fd that a close has released (the
 // round 4 core raced here, baseline finding 10).
 //
+// Input is queued and written by the pane's own writer goroutine, never
+// under the core lock. A program that stops reading its input would
+// otherwise block that write, and with it the core lock, the pane's own
+// output reader, and the whole daemon (found by the battery's input fuzz:
+// the program blocks writing its echo, the daemon blocks writing its input).
+// The queue holds at most maxInput bytes; beyond that new input is dropped.
+//
 // Input that arrives before the program has printed anything is held until
 // its first output, or for at most a second. A program that has not started
 // yet has not switched its terminal to raw mode, so the pty itself would
@@ -61,14 +68,18 @@ func openPty() (*os.File, *os.File, error) {
 // race of tmux new-window followed at once by send-keys, which agents hit
 // all the time.
 type ptyProc struct {
-	mu     sync.Mutex
-	m      *os.File
-	pid    int
-	closed bool
-	ready  bool          // the program has printed something, or a second has passed
-	held   []byte        // input waiting for ready
-	done   chan struct{} // closed once the program is reaped
+	mu      sync.Mutex
+	cond    *sync.Cond
+	m       *os.File
+	pid     int
+	closed  bool
+	ready   bool          // the program has printed something, or a second has passed
+	queue   []byte        // input not yet written
+	dropped int           // input bytes dropped because the queue was full
+	done    chan struct{} // closed once the program is reaped
 }
+
+const maxInput = 8 << 20
 
 func (p *ptyProc) Write(b []byte) {
 	p.mu.Lock()
@@ -76,25 +87,42 @@ func (p *ptyProc) Write(b []byte) {
 	if p.closed {
 		return
 	}
-	if !p.ready {
-		p.held = append(p.held, b...)
+	if len(p.queue)+len(b) > maxInput {
+		p.dropped += len(b)
 		return
 	}
-	p.m.Write(b)
+	p.queue = append(p.queue, b...)
+	p.cond.Signal()
 }
 
-// setReady releases held input.
+// setReady lets the writer start.
 func (p *ptyProc) setReady() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.ready {
-		return
+	if !p.ready {
+		p.ready = true
+		p.cond.Signal()
 	}
-	p.ready = true
-	if !p.closed && len(p.held) > 0 {
-		p.m.Write(p.held)
+}
+
+// writer writes queued input until the pty is closed.
+func (p *ptyProc) writer() {
+	for {
+		p.mu.Lock()
+		for !p.closed && (!p.ready || len(p.queue) == 0) {
+			p.cond.Wait()
+		}
+		if p.closed {
+			p.mu.Unlock()
+			return
+		}
+		b := p.queue
+		p.queue = nil
+		p.mu.Unlock()
+		if _, err := p.m.Write(b); err != nil {
+			return
+		}
 	}
-	p.held = nil
 }
 
 func (p *ptyProc) Resize(cols, rows int) {
@@ -127,6 +155,8 @@ func (p *ptyProc) closeMaster() {
 	defer p.mu.Unlock()
 	if !p.closed {
 		p.closed = true
+		p.queue = nil
+		p.cond.Broadcast()
 		p.m.Close()
 	}
 }
@@ -150,6 +180,8 @@ func ptySpawner(c *Core, id int, name string, argv []string, cwd string, cols, r
 	}
 	s.Close()
 	p := &ptyProc{m: m, pid: cmd.Process.Pid, done: make(chan struct{})}
+	p.cond = sync.NewCond(&p.mu)
+	go p.writer()
 	time.AfterFunc(time.Second, p.setReady)
 	readDone := make(chan struct{})
 	go func() {

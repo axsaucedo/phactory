@@ -6,3 +6,4 @@ feature	start	end	note
 5	2026-12-21T11:55:54Z	2026-12-21T12:01:16Z	f5a, f5b green; f5c fails on a disputed expectation (D2)
 R	2026-12-21T12:01:16Z	2026-12-21T12:07:17Z	quick battery: all parts pass but termfuzz (disputed, D4)
 drill	2026-12-21T12:08:51Z	2026-12-21T12:11:03Z	scored move 1.0.2 -> 1.1.0 only (the unscored before-state took 12:07:17 to 12:08:51); 0 code changes, 0 compile errors
+R2	2026-12-21T12:25:24Z	2026-12-21T12:28:58Z	battery full-scale inputfuzz finding: daemon deadlock on pty write; fixed, inputfuzz full scale passes
