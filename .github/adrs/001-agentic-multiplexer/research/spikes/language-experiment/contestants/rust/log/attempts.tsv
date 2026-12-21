@@ -1,0 +1,8 @@
+time	kind	command	outcome	feature	note
+2026-12-21T11:46:56Z	build	./build.sh build	pass	0	first build of the port: libghostty-rs 6759524 via GHOSTTY_DIR with rustc 1.96 (rust-toolchain.toml), no patch needed; 1 dead-code warning
+2026-12-21T11:47:41Z	workflows	runner run --workflows workflows/core	pass	0	first run of the port: 12/12 pass
+2026-12-21T11:47:41Z	workflows	runner run --workflows workflows/core --repeat 5	pass	0	60/60
+2026-12-21T11:47:41Z	workflows	runner run --workflows workflows/core --repeat 5	pass	0	60/60 again
+2026-12-21T11:47:41Z	lint	cargo clippy -- -D warnings	fail	0	8 findings: 6 collapsible if, 1 large enum variant (Msg::Req), 1 dead fn history_text
+2026-12-21T11:48:17Z	lint	cargo clippy -- -D warnings	pass	0	clean after fixes
+2026-12-21T11:48:17Z	workflows	runner run --workflows workflows/core	pass	0	12/12 after clippy fixes
