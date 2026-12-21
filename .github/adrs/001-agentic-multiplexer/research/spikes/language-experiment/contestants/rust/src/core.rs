@@ -53,13 +53,36 @@ struct Seen {
     prompt: bool,
 }
 
+fn status_names(r: &effect::ProgramStatus) -> Option<(&'static str, &'static str)> {
+    if !r.id().is_empty() {
+        return None; // only the root record is the pane's own state
+    }
+    let s = match r.state().ok()? {
+        ProgramStatusState::Idle => "idle",
+        ProgramStatusState::Working => "working",
+        ProgramStatusState::Done => "done",
+        ProgramStatusState::Blocked => "blocked",
+        ProgramStatusState::Error => "error",
+        ProgramStatusState::Clear => "none",
+        _ => return None,
+    };
+    let k = match r.kind() {
+        Ok(ProgramStatusKind::Permission) => "permission",
+        Ok(ProgramStatusKind::Question) => "question",
+        Ok(ProgramStatusKind::Auth) => "auth",
+        _ => "",
+    };
+    Some((s, k))
+}
+
+/// The terminal's callbacks: replies go to the program, the rest is noted
+/// for the core to act on after vt_write returns.
 struct Fx {
     input: InputQ,
     seen: Rc<RefCell<Seen>>,
 }
 
 impl effect::OnPtyWrite for Fx {
-    // Replies to the program's own queries (DA1, DECRQM, OSC 7501 ; ?).
     fn on_pty_write(&mut self, _t: &Terminal<'_>, data: &[u8]) {
         self.input.send(data.to_vec());
     }
@@ -67,26 +90,9 @@ impl effect::OnPtyWrite for Fx {
 
 impl effect::OnProgramStatus for Fx {
     fn on_program_status(&mut self, _t: &Terminal<'_>, r: effect::ProgramStatus) {
-        if !r.id().is_empty() {
-            return; // only the root record is the pane's own state
+        if let Some((st, k)) = status_names(&r) {
+            self.seen.borrow_mut().status.push((st.into(), k.into()));
         }
-        let Ok(state) = r.state() else { return };
-        let s = match state {
-            ProgramStatusState::Idle => "idle",
-            ProgramStatusState::Working => "working",
-            ProgramStatusState::Done => "done",
-            ProgramStatusState::Blocked => "blocked",
-            ProgramStatusState::Error => "error",
-            ProgramStatusState::Clear => "none",
-            _ => return,
-        };
-        let k = match r.kind() {
-            Ok(ProgramStatusKind::Permission) => "permission",
-            Ok(ProgramStatusKind::Question) => "question",
-            Ok(ProgramStatusKind::Auth) => "auth",
-            _ => "",
-        };
-        self.seen.borrow_mut().status.push((s.into(), k.into()));
     }
 }
 
