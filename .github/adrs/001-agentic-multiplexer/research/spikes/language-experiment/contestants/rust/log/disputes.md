@@ -1,3 +1,9 @@
 # Disputes
 
-None yet.
+## 1. termfuzz expects more lines than a small pane can show
+
+The battery's termfuzz part fails two of four panes with findings like `pane h3 after reset shows "KNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE"`. After its reset the hostile program prints six lines (`KNOWN 1` to `KNOWN 5`, then `HOSTILE DONE`). The two panes that fail are the ones below a vertical split, which end the run 4 or 5 rows tall, so `KNOWN 1` has scrolled into the scrollback. protocol.md section 4 says `text` is "the visible screen", which is what this daemon returns.
+
+Reproduced by hand (2026-12-21, `ph do` against my daemon): four `phfake hostile` panes in a 2x2 split, window resized during the flood and left at 40x12. The panes are 20x5, 20x4, 19x5 and 19x4 and show `KNOWN 2`.. or `KNOWN 3`.. on screen, which is what any terminal of that size shows. At 120x40 all four show the full known screen.
+
+My guess at why the Go core passes: its `screenText` formats the whole screen with the formatter's default range, which includes the scrollback (after the reset, that is just `KNOWN 1`). That is the accident; the protocol's rule is the visible screen. I did not change `text` to include history, since that would be tuning to the check rather than to the contract. Suggested fix for the check: compare against the last `h` lines of the known screen, or end the part at a window size where every pane has at least 6 rows.

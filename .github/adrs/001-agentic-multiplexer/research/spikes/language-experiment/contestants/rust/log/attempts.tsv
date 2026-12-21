@@ -6,3 +6,4 @@ time	kind	command	outcome	feature	note
 2026-12-21T11:47:41Z	lint	cargo clippy -- -D warnings	fail	0	8 findings: 6 collapsible if, 1 large enum variant (Msg::Req), 1 dead fn history_text
 2026-12-21T11:48:17Z	lint	cargo clippy -- -D warnings	pass	0	clean after fixes
 2026-12-21T11:48:17Z	workflows	runner run --workflows workflows/core	pass	0	12/12 after clippy fixes
+2026-12-21T11:51:08Z	battery	battery/run.sh --soak-seconds 30 --scale 0.1	fail	0	6 of 7 parts pass; termfuzz 2/4 panes 'exact': the two small panes (4-5 rows) cannot show 6 lines on the visible screen; disputed, see disputes.md
