@@ -181,6 +181,14 @@ impl Copy {
         self.base = top;
     }
 
+    pub fn has_selection(&self) -> bool {
+        self.anchor.is_some()
+    }
+
+    pub fn clear(&mut self) {
+        self.anchor = None;
+    }
+
     /// Keep the cursor between rows `a` and `b` (the view, after a scroll).
     pub fn clamp_rows(&mut self, a: u32, b: u32, t: &Terminal) {
         self.y = self.y.clamp(a, b);
@@ -203,6 +211,49 @@ impl Copy {
         let b = (self.x, self.y);
         let (s, e) = if (a.1, a.0) <= (b.1, b.0) { (a, b) } else { (b, a) };
         Some(if self.lines { ((0, s.1), (cols.saturating_sub(1), e.1)) } else { (s, e) })
+    }
+
+    /// Start a selection at (x, y), as a mouse press does.
+    pub fn select_from(&mut self, x: u16, y: u32, t: &Terminal) {
+        self.x = x;
+        self.y = y;
+        self.settle(t);
+        self.anchor = Some((self.x, self.y));
+        self.lines = false;
+    }
+
+    /// Move the cursor to (x, y), as a mouse drag does.
+    pub fn move_to(&mut self, x: u16, y: u32, t: &Terminal) {
+        self.x = x;
+        self.y = y;
+        self.settle(t);
+    }
+
+    /// Select the word (or run of separators) under (x, y); `line` the row.
+    pub fn select_word(&mut self, x: u16, y: u32, line: bool, t: &Terminal) {
+        let cols = t.cols().unwrap_or(1).max(1);
+        if line {
+            self.anchor = Some((0, y));
+            self.x = cols - 1;
+            self.y = y;
+            self.lines = true;
+            return;
+        }
+        let mut r = Rows { t, total: total(t), got: HashMap::new() };
+        let i = r.index(x, y).min(r.len(y));
+        let c = class(r.at((y, i)));
+        let (mut s, mut e) = (i, i);
+        while s > 0 && class(r.at((y, s - 1))) == c {
+            s -= 1;
+        }
+        while e + 1 < r.len(y) && class(r.at((y, e + 1))) == c {
+            e += 1;
+        }
+        self.anchor = Some((r.col((y, s)), y));
+        self.x = r.col((y, e));
+        self.y = y;
+        self.lines = false;
+        self.settle(t);
     }
 
     pub fn text(&self, t: &Terminal) -> String {

@@ -307,6 +307,15 @@ struct Client {
     title: String,
 }
 
+/// What a held left button is doing.
+#[derive(Clone, Copy)]
+enum Drag {
+    /// Selecting in a pane from (column, screen row); `on` once it moved.
+    Select { pane: PaneId, x: u16, y: u32, on: bool },
+    /// Moving the divider whose second box starts at `at`, crossing `cross`.
+    Border { dir: Dir, at: i32, cross: i32, grab: i32 },
+}
+
 /// A `ph wait`: the pane, the states that end it, text that ends it once
 /// on the pane's screen, the deadline, where to reply.
 type Wait = (PaneId, Vec<String>, String, Option<Instant>, SyncSender<Option<Reply>>);
@@ -395,6 +404,12 @@ pub struct Core {
     bell: bool,
     /// Text copied since the last frame, for the owner's clipboard.
     clip: Option<String>,
+    /// A mouse drag in progress: a selection or a divider.
+    drag: Option<Drag>,
+    /// The last left click: when, where, and how many in a row.
+    clicks: (Option<Instant>, i32, i32, u8),
+    /// A double or triple click leaves copy mode a moment later, as tmux.
+    leave: Option<(PaneId, Instant)>,
     /// The name of the tab in front, for the window title.
     tab_title: String,
     /// The owner's terminal's colours and cell size, from the last client
@@ -438,6 +453,9 @@ impl Core {
             facts: Facts::default(),
             bell: false,
             clip: None,
+            drag: None,
+            clicks: (None, 0, 0, 0),
+            leave: None,
             tab_title: String::new(),
         };
         c.log = log;
@@ -597,7 +615,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -649,6 +667,16 @@ impl Core {
         let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
         for id in due {
             self.learn(id);
+        }
+        if let Some((id, at)) = self.leave
+            && now >= at
+        {
+            self.leave = None;
+            if let Some(p) = self.panes.get_mut(&id) {
+                p.copy = None;
+                p.show(None);
+                self.dirty = true;
+            }
         }
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {
@@ -1704,6 +1732,20 @@ impl Core {
     fn mouse(&mut self, m: input::MouseEv) {
         let (wheel, motion) = (m.b & 64 != 0, m.b & 32 != 0);
         let click = m.press && !wheel && !motion;
+        let left = m.b & 3 == 0 && !wheel;
+        // A drag that started on a divider or in a pane follows the
+        // pointer wherever it goes until the button comes up.
+        if let Some(d) = self.drag {
+            if motion && left {
+                self.drag_to(d, m);
+                return;
+            }
+            if !m.press {
+                self.drag = None;
+                self.drag_end(d);
+                return;
+            }
+        }
         if m.y == 0 {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
                 self.switch_tab(i as i64 + 1, 0);
@@ -1713,10 +1755,60 @@ impl Core {
         let Some(t) = self.tabs.get(self.cur) else { return };
         let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
         let Some((&id, &bx)) = boxes.iter().find(|(_, b)| m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) else { return };
+        // A press on a border between two panes grabs the divider, as tmux
+        // does with the mouse on, whatever the program asked for.
+        let (cols, rows) = (self.ui_cols as i32, self.ui_rows as i32);
+        if click && left {
+            let edge = if m.x == bx.x && bx.x > 0 {
+                Some((Dir::H, m.x, m.y))
+            } else if m.x == bx.x + bx.w - 1 && m.x + 1 < cols {
+                Some((Dir::H, m.x + 1, m.y))
+            } else if m.y == bx.y && bx.y > 1 {
+                Some((Dir::V, m.y, m.x))
+            } else if m.y == bx.y + bx.h - 1 && m.y + 1 < rows - 1 {
+                Some((Dir::V, m.y + 1, m.x))
+            } else {
+                None
+            };
+            if let Some((dir, at, cross)) = edge {
+                let grab = if dir == Dir::H { m.x } else { m.y };
+                self.drag = Some(Drag::Border { dir, at, cross, grab });
+                return;
+            }
+        }
         if click && Some(id) != self.focus() {
             self.focus_pane(id);
         }
         let r = layout::inner(bx);
+        // A left press in a pane whose program did not ask for the mouse:
+        // one starts a selection if it drags, two select a word and three a
+        // row, copied at once, as tmux's.
+        let tracking = self.panes.get(&id).is_some_and(|p| p.term.mouse_tracking().unwrap_or(false));
+        if click && left && !tracking && m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h {
+            let now = Instant::now();
+            let again = self.clicks.0.is_some_and(|t| now.duration_since(t) < CLICK_TIME) && (self.clicks.1, self.clicks.2) == (m.x, m.y);
+            let n = if again { (self.clicks.3 % 3) + 1 } else { 1 };
+            self.clicks = (Some(now), m.x, m.y, n);
+            let Some(p) = self.panes.get_mut(&id) else { return };
+            let (x, y) = ((m.x - r.x) as u16, p.top() + (m.y - r.y) as u32);
+            if n == 1 {
+                self.drag = Some(Drag::Select { pane: id, x, y, on: false });
+                return;
+            }
+            if p.copy.is_none() {
+                let top = p.top();
+                p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
+                p.show(Some(top as i64));
+            }
+            let Some(c) = p.copy.as_mut() else { return };
+            c.select_word(x, y, n == 3, &p.term);
+            let text = c.text(&p.term);
+            p.cache = None;
+            self.clip = Some(text.clone());
+            self.buffer = text;
+            self.leave = Some((id, now + Duration::from_millis(300)));
+            return;
+        }
         let Some(p) = self.panes.get_mut(&id) else { return };
         // The wheel over a program that did not ask for the mouse scrolls
         // the pane's history, as tmux's does, five rows a notch.
@@ -1746,6 +1838,64 @@ impl Core {
                 p.input.send(input::encode_for(t, &k));
             }
         }
+    }
+
+    /// The pointer moved with the button held.
+    fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
+        match d {
+            Drag::Border { dir, at, cross, grab } => {
+                let Some(t) = self.tabs.get_mut(self.cur) else { return };
+                let to = at + if dir == Dir::H { m.x } else { m.y } - grab;
+                if let Some(now) = t.root.drag(layout::area(self.ui_cols, self.ui_rows), dir, at, cross, to) {
+                    self.drag = Some(Drag::Border { dir, at: now, cross, grab: grab + now - at });
+                    self.relayout();
+                }
+            }
+            Drag::Select { pane, x, y, on } => {
+                let Some(r) = self.tabs.get(self.cur).and_then(|t| layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows).get(&pane).copied()).map(layout::inner) else { return };
+                let Some(p) = self.panes.get_mut(&pane) else { return };
+                if !on {
+                    // The first move enters copy mode where the view is, as
+                    // tmux's drag does, and starts the selection at the press.
+                    if p.copy.is_none() {
+                        let top = p.top();
+                        p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
+                        p.show(Some(top as i64));
+                    }
+                    if let Some(c) = p.copy.as_mut() {
+                        c.select_from(x, y, &p.term);
+                    }
+                    self.drag = Some(Drag::Select { pane, x, y, on: true });
+                    self.clicks.0 = None; // a press after a drag is a new first click
+                }
+                // Past the top or bottom edge the view scrolls a row a move.
+                let top = p.top() as i64;
+                let dy = if m.y < r.y { -1 } else if m.y >= r.y + r.h { 1 } else { 0 };
+                if dy != 0 {
+                    p.show(Some(top + dy));
+                }
+                let top = p.top();
+                let row = top + (m.y - r.y).clamp(0, r.h - 1) as u32;
+                let col = (m.x - r.x).clamp(0, r.w - 1) as u16;
+                if let Some(c) = p.copy.as_mut() {
+                    c.move_to(col, row, &p.term);
+                }
+                p.cache = None;
+            }
+        }
+    }
+
+    /// The button came up: a selection is copied and copy mode stays where
+    /// it is, as his `MouseDragEnd1Pane` binding does.
+    fn drag_end(&mut self, d: Drag) {
+        let Drag::Select { pane, on: true, .. } = d else { return };
+        let Some(p) = self.panes.get_mut(&pane) else { return };
+        let Some(c) = p.copy.as_mut().filter(|c| c.has_selection()) else { return };
+        let text = c.text(&p.term);
+        c.clear();
+        p.cache = None;
+        self.clip = Some(text.clone());
+        self.buffer = text;
     }
 
     // ---- drawing ----
@@ -2288,6 +2438,8 @@ const RESIZE_STEP: i32 = 5;
 /// How long after a pane's output we look at its processes again.
 const LEARN_AFTER: Duration = Duration::from_secs(1);
 const REPEAT_TIME: Duration = Duration::from_millis(600);
+/// Two clicks closer than this, on the same cell, are a double click.
+const CLICK_TIME: Duration = Duration::from_millis(400);
 /// Rows one notch of the wheel scrolls a pane's history, as in tmux.
 const WHEEL_ROWS: i64 = 5;
 
