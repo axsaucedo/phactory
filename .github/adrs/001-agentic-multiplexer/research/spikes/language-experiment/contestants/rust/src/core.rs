@@ -10,6 +10,7 @@ use crate::input::{self, Decoder, Ev, KeyEv};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::{Reply, Req, frame};
 use crate::stream::{self, Sub};
+use crate::copy::{Copy, Outcome};
 use crate::{pty, screen};
 use libghostty_vt::Terminal;
 use libghostty_vt::effect::{self, ProgramStatusKind, ProgramStatusState, SemanticPromptKind};
@@ -30,6 +31,8 @@ use std::time::{Duration, Instant};
 const MAX_PENDING_INPUT: usize = 4 << 20;
 /// Chunks of pty output in flight from one pane's reader to the core.
 const PTY_CREDIT: i32 = 4;
+/// Longest a new pane's input waits for its program's first output.
+const READY_WAIT: Duration = Duration::from_millis(500);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
 
@@ -168,6 +171,7 @@ pub struct Pane {
     pub unseen: bool,
     wait_seq: u64,
     pub exit: String,
+    copy: Option<Copy>,
 }
 
 impl Drop for Pane {
@@ -229,6 +233,7 @@ pub struct Core {
     last_saved: Vec<u8>,
     save_err: String,
     shutting: Option<Instant>,
+    buffer: String,
 }
 
 impl Core {
@@ -253,6 +258,7 @@ impl Core {
             last_saved: Vec::new(),
             save_err: String::new(),
             shutting: None,
+            buffer: String::new(),
         }
     }
 
@@ -566,6 +572,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             other => Reply::err(format!("unknown op {other}")),
         };
         Some(rep)
@@ -647,7 +654,12 @@ impl Core {
             e.to_string()
         };
         // Writer thread: the only place that blocks on the program's input.
+        // It holds input until the program has written something (or for
+        // READY_WAIT), so text sent right after a pane opens reaches the
+        // program after it has set up its terminal, instead of being echoed
+        // by the tty's default cooked mode first.
         let (wtx, wrx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let pending = Arc::new(AtomicUsize::new(0));
         let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
         let wpending = pending.clone();
@@ -655,6 +667,7 @@ impl Core {
             .name(format!("pane-{id}-in"))
             .spawn(move || {
                 use std::io::Write;
+                let _ = ready_rx.recv_timeout(READY_WAIT);
                 for b in wrx {
                     let ok = wf.write_all(&b).is_ok();
                     wpending.fetch_sub(b.len(), Ordering::SeqCst);
@@ -674,11 +687,15 @@ impl Core {
             .spawn(move || {
                 use std::io::Read;
                 let mut buf = vec![0u8; 64 << 10];
+                let mut ready = Some(ready_tx);
                 loop {
                     let n = match rf.read(&mut buf) {
                         Ok(0) | Err(_) => return,
                         Ok(n) => n,
                     };
+                    if let Some(r) = ready.take() {
+                        let _ = r.try_send(());
+                    }
                     if !rcredit.take() || rtx.send(Msg::PtyOut(id, buf[..n].to_vec())).is_err() {
                         return;
                     }
@@ -724,6 +741,7 @@ impl Core {
                 unseen: false,
                 wait_seq: 0,
                 exit: String::new(),
+                copy: None,
             },
         );
         Ok(())
@@ -976,10 +994,24 @@ impl Core {
                 self.prefix = true;
                 continue;
             }
-            let Some(p) = f.and_then(|id| self.panes.get(&id)) else {
+            let Some(p) = f.and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
             };
+            if let Some(c) = p.copy.as_mut() {
+                // Copy mode takes every key; nothing reaches the program.
+                if let Ev::Key(k) = &e {
+                    match c.key(&p.term, k) {
+                        Outcome::Stay => {}
+                        Outcome::Leave => p.copy = None,
+                        Outcome::Copied(text) => {
+                            p.copy = None;
+                            self.buffer = text;
+                        }
+                    }
+                }
+                continue;
+            }
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
@@ -1013,6 +1045,10 @@ impl Core {
             }
         } else if k.is('x', none) && f.is_some() {
             self.close_pane(f.unwrap_or_default());
+        } else if k.is('[', none) && f.is_some() {
+            if let Some(p) = f.and_then(|id| self.panes.get_mut(&id)) {
+                p.copy = Some(Copy::enter(&p.term));
+            }
         } else if k.text == "!" && f.is_some() {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
                 self.unhandled += 1;
@@ -1083,7 +1119,7 @@ impl Core {
                     "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
                     "text": screen::screen_text(&p.term),
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
-                    "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": "",
+                    "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 });
                 if check_redraw {
                     v["redraw"] = json!(screen::redraw_check(&p.term));

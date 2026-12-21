@@ -18,3 +18,9 @@ What I checked, 2026-12-21:
 - A small Go client (`tmp/goprobe` in my worktree, not committed) that subscribes, never reads, and floods 100,000 lines: after the drop, a one-byte write fails with `broken pipe`, but `recvfrom(MSG_PEEK|MSG_DONTWAIT)` returns 1 byte and a zero-length read returns `0, nil`. The client's receive buffer still holds the reply, the R frame and the first output frames, about 6 KB, and a close cannot be seen behind unread data without reading it.
 
 So if the runner tells "closed" for a client that never reads by peeking or by a zero-length read, no daemon can pass this line, since protocol.md requires the reply and the R frame to be sent before any output. A write probe, or reading what is pending at check time, would see it. I could not confirm which method the runner uses, since its source is off limits. A private copy of f4a with only `stuck.closed=true` removed from line 19 passes, including the `back` stream's R frame with `END`.
+
+## 3. f5c expects g to land below the oldest line
+
+f5c floods 50 lines into a 100x10 pane, then `C-a [ g 0 v $ y` and expects the buffer to contain `line 000000` and not `line 000001`. protocol.md says `g` goes to "the oldest line kept in the scrollback". In this pane the oldest line kept is the shell's own line `$ flood 50`, with `line 000000` below it, and nothing has been dropped (the cap is 4 MiB). So the daemon copies `$ flood 50` and the check fails.
+
+Checked against tmux 3.4 on 2026-12-21, on a private server (`tmux -L r5-rust-f5c -f /dev/null`, window 100x10, `phfake sh`, `flood 50`, then `copy-mode`, `history-top`, `start-of-line`, `begin-selection`, `end-of-line`, `copy-selection-and-cancel`, `show-buffer`): tmux's buffer is `$ flood 50` as well, and `capture-pane -S -` shows `$ flood 50` as the first history line. So the expectation matches neither the protocol nor tmux. Suggested fix: expect `buffer~="flood 50"`, or move down one line (`g j 0 v $ y`) to test `line 000000`.

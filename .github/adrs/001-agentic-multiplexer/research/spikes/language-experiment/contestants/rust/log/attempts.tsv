@@ -23,3 +23,10 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:00:21Z	workflows	runner run --only f4a x3	fail	4	f4a fails deterministically at line 19 stuck.closed=false; daemon shows drops=1 subs=1; lsof: runner's stuck socket peer is (none)
 2026-12-21T12:00:21Z	test	tmp/goprobe: Go client probing a dropped stalled stream	pass	4	write probe gets EPIPE; MSG_PEEK and zero-length read cannot see the close while unread frames are pending
 2026-12-21T12:00:21Z	workflows	runner run tmp/wfcopy/f4a-minus-stuck-closed.wf (private copy, line 19 without stuck.closed)	pass	4	rest of f4a passes incl. back.first=R back.redraw~=END
+2026-12-21T12:01:07Z	build	./build.sh build	pass	5	copy mode + get-buffer compiled first time
+2026-12-21T12:03:33Z	workflows	runner run --only f5a,f5b,f5c	fail	5	f5a pass; f5b and f5c fail: say arrives before phfake sets raw mode, the tty echoes it, the expect matches the echo
+2026-12-21T12:03:33Z	build	./build.sh build	pass	5	hold new pane input until first output or 500 ms
+2026-12-21T12:04:01Z	workflows	runner run --only f5a,f5b,f5c	fail	5	f5a, f5b pass; f5c gets '$ flood 50' (the oldest kept line, same as tmux 3.4), expects 'line 000000'
+2026-12-21T12:04:01Z	test	tmux -L r5-rust-f5c: history-top, start-of-line, begin-selection, end-of-line, copy	pass	5	tmux 3.4 copies '$ flood 50' too
+2026-12-21T12:06:14Z	lint	cargo clippy -- -D warnings	pass	5	clean
+2026-12-21T12:06:14Z	workflows	runner run core+features --repeat 3	fail	5	69/75: all pass 3/3 except f4a (dispute 2) and f5c (dispute 3)
