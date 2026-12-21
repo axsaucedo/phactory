@@ -167,26 +167,29 @@ impl Decoder {
         out
     }
 
+    /// Decode everything complete in the buffer. It walks an offset and drops
+    /// the decoded bytes once at the end: removing each key from the front as
+    /// it went made one big input take time growing with the square of its size.
     fn run(&mut self, out: &mut Vec<Ev>) {
-        while !self.buf.is_empty() {
+        let mut at = 0;
+        while at < self.buf.len() {
             if self.in_paste {
-                let Some(i) = find(&self.buf, PASTE_END) else { return };
-                out.push(Ev::Paste(self.buf[..i].to_vec()));
-                self.buf.drain(..i + PASTE_END.len());
+                let Some(i) = find(&self.buf[at..], PASTE_END) else { break };
+                out.push(Ev::Paste(self.buf[at..at + i].to_vec()));
+                at += i + PASTE_END.len();
                 self.in_paste = false;
                 continue;
             }
-            match self.one(0) {
-                One::More => return,
-                One::Skip(n) => {
-                    self.buf.drain(..n);
-                }
+            match self.one(at) {
+                One::More => break,
+                One::Skip(n) => at += n,
                 One::Evs(n, evs) => {
-                    self.buf.drain(..n);
+                    at += n;
                     out.extend(evs);
                 }
             }
         }
+        self.buf.drain(..at);
     }
 
     /// Called on a timer: an incomplete sequence that has waited long enough
