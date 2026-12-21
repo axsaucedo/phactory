@@ -1,0 +1,26 @@
+# Decided for step 2b. C-h/j/k/l wrap at the window's edge as tmux does.
+# A tab is named after its focused pane's folder, not its program. A pane
+# whose program is a known agent shows the agent's name without ".exe".
+ref: tmux
+term T 120 40
+expect clients=1 tabs=1
+split p1 h B
+expect focus=B tab.1.panes=p1,B
+termkeys T C-l
+expect focus=p1
+termkeys T C-h
+expect focus=B
+split B v C
+expect focus=C
+termkeys T C-j
+expect focus=B
+termkeys T C-k
+expect focus=C
+termkeys T C-l
+expect focus=p1
+say p1 cd /usr
+expect p1.cwd=/usr tab.1.name=usr T.row.0~=" 1 usr"
+focus C
+expect tab.1.name~="d16-moves" T.row.0!~=" 1 usr"
+newtab X fake:claude.exe keys
+expect X.text~="keys ready" X.shown=unknown T.screen~="? unknown · claude · " T.screen!~="claude.exe"
