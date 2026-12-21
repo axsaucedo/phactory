@@ -8,6 +8,18 @@ use std::time::{Duration, Instant};
 
 pub const MAX_FRAME: usize = 16 << 20;
 
+/// The protocol a ph binary speaks. A client and a daemon that disagree
+/// refuse to talk (except kill-server), so an old daemon left running after
+/// an upgrade says so instead of misbehaving. Change it whenever requests,
+/// replies or frames change meaning. Daemons from before it say nothing,
+/// which reads as 1.
+pub const PROTO: u32 = 2;
+
+/// Why a client and a daemon of different builds will not talk.
+pub fn mismatch(daemon: u32) -> String {
+    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). Stop it with `ph kill-server` (forgets the layout), or with `pkill -TERM -f \"ph daemon\"` to keep the layout for the next start, then run ph again.")
+}
+
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut v = Vec::with_capacity(payload.len() + 5);
     v.push(kind);
@@ -108,11 +120,40 @@ pub struct Req {
     pub timeout_ms: i64,
     /// The pane a command came from (its PH_PANE), empty for the owner.
     pub from: String,
+    /// `wait`: text that ends the wait once it is on the pane's screen.
+    pub text: String,
+    /// The client's protocol (PROTO); 0 from clients that do not say.
+    pub v: u32,
+    /// `ui`: what the client's own terminal said about itself on attach.
+    pub facts: Option<Facts>,
+}
+
+/// The owner's terminal's colours (`rrggbb`, empty if it did not say) and
+/// cell size in pixels, asked once by the client on attach, so the daemon
+/// can answer programs that ask the same questions.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Facts {
+    pub fg: String,
+    pub bg: String,
+    pub cursor: String,
+    /// Colours 0 to 15 of the palette.
+    pub palette: Vec<String>,
+    pub cell_w: u32,
+    pub cell_h: u32,
+}
+
+impl Facts {
+    pub fn is_empty(&self) -> bool {
+        *self == Facts::default()
+    }
 }
 
 #[derive(Debug, Default, Serialize)]
 pub struct Reply {
     pub ok: bool,
+    /// The daemon's protocol, set on every reply as it is sent.
+    pub v: u32,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub err: String,
     #[serde(skip_serializing_if = "is_zero")]

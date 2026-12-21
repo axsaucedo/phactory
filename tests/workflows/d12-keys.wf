@@ -1,7 +1,7 @@
 # Keys as in tmux, through the real client: splits and new tabs in
 # the folder the program is in now, moving between panes, resizing with a
 # repeat, tabs by number and by C-PageUp/C-PageDown, a literal C-a,
-# closing, tabs renumbered and named after their program, and detach.
+# closing, tabs renumbered and named after their folder, and detach.
 ref: tmux
 term T 120 40
 expect clients=1 tabs=1
@@ -24,7 +24,7 @@ expect p1.size=53x36 p2.size=63x17
 termkeys T Left
 expect p1.size=48x36 p2.size=68x17
 termkeys T C-a c
-expect tabs=2 active=2 p4.cwd=/usr tab.2.name=phfake
+expect tabs=2 active=2 p4.cwd=/usr tab.2.name=usr
 termkeys T M-1
 expect active=1 focus=p2
 termkeys T C-PageDown
@@ -34,9 +34,9 @@ expect active=1
 termkeys T C-a x
 expect tab.1.panes=p1,p3 tabs=2
 termkeys T C-a c
-expect tabs=3 active=3 T.row.0~=" 3 phfake"
+expect tabs=3 active=3 T.row.0~=" 3 usr"
 kill p4
-expect tabs=2 tab.2.panes=p5 T.row.0~=" 2 phfake" T.row.0!~=" 3 "
+expect tabs=2 tab.2.panes=p5 T.row.0~=" 2 usr" T.row.0!~=" 3 "
 split p5 h K fake keys
 expect focus=K K.text~="keys ready"
 termkeys T C-a C-a

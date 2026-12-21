@@ -18,7 +18,8 @@ package main
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
-// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code.
+// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code,
+// N.bells (BEL bytes the client wrote) and N.title (the last window title).
 
 import (
 	"bytes"
@@ -145,11 +146,22 @@ func (d *Daemon) startTerm(name string, cols, rows int, args []string) error {
 				t.mu.Lock()
 				t.out = append(t.out, buf[:n]...)
 				t.mu.Unlock()
-				// Answer the client's two questions the way Ghostty does.
-				if bytes.Contains(buf[:n], []byte("\x1b[?u")) {
+				// Answer the client's questions the way Ghostty does, with
+				// colours and a cell size of our own so a test can tell
+				// them from the emulator library's defaults.
+				q := buf[:n]
+				if bytes.Contains(q, []byte("\x1b[?u")) {
 					m.Write([]byte("\x1b[?0u"))
 				}
-				if bytes.Contains(buf[:n], []byte("\x1b[c")) {
+				for k, v := range map[string]string{"10": "c0c0/c0c0/c0c0", "11": "1010/2020/3030", "12": "ffff/cccc/0000", "4;1": "d6d6/3232/3232"} {
+					if bytes.Contains(q, []byte("\x1b]"+k+";?")) {
+						m.Write([]byte("\x1b]" + k + ";rgb:" + v + "\x1b\\"))
+					}
+				}
+				if bytes.Contains(q, []byte("\x1b[16t")) {
+					m.Write([]byte("\x1b[6;33;16t"))
+				}
+				if bytes.Contains(q, []byte("\x1b[c")) {
 					m.Write([]byte("\x1b[?62;22c"))
 				}
 			}
@@ -231,6 +243,13 @@ func (t *term) keys(name string, m map[string]string) {
 	}
 	t.mu.Lock()
 	m[name+".code"] = t.code
+	m[name+".bells"] = strconv.Itoa(bytes.Count(t.out, []byte{7}))
+	if i := bytes.LastIndex(t.out, []byte("\x1b]2;")); i >= 0 {
+		rest := t.out[i+4:]
+		if j := bytes.Index(rest, []byte("\x1b\\")); j >= 0 {
+			m[name+".title"] = string(rest[:j])
+		}
+	}
 	t.mu.Unlock()
 	m[name+".alive"] = strconv.FormatBool(t.alive())
 }

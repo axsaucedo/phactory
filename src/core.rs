@@ -8,11 +8,12 @@
 // stream output through a per-client queue with a byte budget.
 use crate::input::{self, Decoder, Ev, KeyEv};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
-use crate::proto::{Reply, Req, frame};
+use crate::proto::{self, Facts, Reply, Req, frame};
 use crate::stream::{self, Sub};
 use crate::copy::{Copy, Outcome};
 use crate::draw::{self, Cursor, Grid};
 use crate::vt::{self, Key, Mode, Mods, StatusKind, StatusState, Terminal};
+use crate::agents::{self, Session};
 use crate::{pty, screen};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -54,6 +55,11 @@ struct Seen {
     /// Status reports and shell prompt marks (None), in the order they came:
     /// a prompt then an agent's first report must end as the report.
     status: Vec<Option<(String, String, String)>>,
+    /// Columns, rows and the cell size in pixels, for size queries; None
+    /// until a client has said how big its cells are.
+    size: Option<(u16, u16, u32, u32)>,
+    /// The program rang the bell.
+    bell: bool,
 }
 
 fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
@@ -96,6 +102,12 @@ impl vt::Effects for Fx {
     }
     fn prompt_start(&mut self) {
         self.seen.borrow_mut().status.push(None);
+    }
+    fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
+        self.seen.borrow().size
+    }
+    fn bell(&mut self) {
+        self.seen.borrow_mut().bell = true;
     }
 }
 
@@ -178,8 +190,17 @@ pub struct Pane {
     cache: Option<Grid>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     shape: u8,
-    /// A shell prompt mark came after the last status report.
-    prompted: bool,
+    /// The folder the program in front was last seen in, saved for restore.
+    here: String,
+    /// The agent session last seen running in the pane, saved for restore.
+    agent: Option<Session>,
+    /// Restored with a resume command typed that has not yet been seen to
+    /// start an agent: keep the session until one runs, so a resume that
+    /// failed (the agent's binary briefly missing during an update) is
+    /// tried again at the next restore instead of being forgotten.
+    resuming: bool,
+    /// When to look again at the pane's processes (after output settles).
+    learn_due: Option<Instant>,
 }
 
 impl Drop for Pane {
@@ -192,7 +213,7 @@ impl Drop for Pane {
 pub struct Tab {
     pub root: Node,
     pub active: PaneId,
-    /// Set by the owner; empty means the tab is named after its program.
+    /// Set by the owner; empty means the tab is named after its focused pane's folder.
     #[serde(default)]
     pub name: String,
 }
@@ -206,9 +227,13 @@ struct Client {
     pane: Option<PaneId>,
     prev: Grid,
     cursor: Option<Cursor>,
+    /// The window title last sent.
+    title: String,
 }
 
-type Wait = (PaneId, Vec<String>, Option<Instant>, SyncSender<Option<Reply>>);
+/// A `ph wait`: the pane, the states that end it, text that ends it once
+/// on the pane's screen, the deadline, where to reply.
+type Wait = (PaneId, Vec<String>, String, Option<Instant>, SyncSender<Option<Reply>>);
 
 /// Over this many bytes not yet read by a client, frames wait: the client
 /// gets one fresh frame when it catches up instead of every one in between.
@@ -224,6 +249,8 @@ struct Saved {
     #[serde(default)]
     rows: u16,
     panes: BTreeMap<PaneId, SavedPane>,
+    #[serde(default)]
+    facts: Facts,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -235,6 +262,8 @@ struct SavedPane {
     pid: i32,
     #[serde(default)]
     start: u64,
+    #[serde(default)]
+    agent: Option<Session>,
 }
 
 pub struct Config {
@@ -284,6 +313,15 @@ pub struct Core {
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
+    /// The pane focused before the current one, for C-\.
+    last: Option<PaneId>,
+    /// A pane rang the bell since the last frame.
+    bell: bool,
+    /// The name of the tab in front, for the window title.
+    tab_title: String,
+    /// The owner's terminal's colours and cell size, from the last client
+    /// that attached; programs asking for them get these.
+    facts: Facts,
 }
 
 impl Core {
@@ -318,6 +356,10 @@ impl Core {
             tab_spans: Vec::new(),
             waits: Vec::new(),
             log: None,
+            last: None,
+            facts: Facts::default(),
+            bell: false,
+            tab_title: String::new(),
         };
         c.log = log;
         c
@@ -422,7 +464,10 @@ impl Core {
                 let _ = self.request(*r, None);
                 self.save();
             }
-            Msg::Req(r, _, reply) if r.op == "wait" => self.wait(&r, reply),
+            Msg::Req(r, _, reply) if r.op == "wait" => {
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": r.pane, "state": r.state, "len": r.text.len()}));
+                self.wait(&r, reply)
+            }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
                 let mut entry = (!matches!(op.as_str(), "state" | "redraw")).then(|| {
@@ -473,7 +518,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.2)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -489,22 +534,23 @@ impl Core {
             return;
         };
         let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        if want.is_empty() {
-            let _ = reply.send(Some(Reply::err("say which state to wait for: --state done")));
+        if want.is_empty() && r.text.is_empty() {
+            let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
             return;
         }
         let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
-        self.waits.push((id, want, deadline, reply));
+        self.waits.push((id, want, r.text.clone(), deadline, reply));
         self.end_waits();
     }
 
     fn end_waits(&mut self) {
         let now = Instant::now();
         let panes = &self.panes;
-        self.waits.retain(|(id, want, deadline, reply)| {
+        self.waits.retain(|(id, want, text, deadline, reply)| {
             let rep = match panes.get(id) {
                 None => Some(Reply::err("the pane closed")),
                 Some(p) if want.contains(&p.state) => Some(Reply::text(p.state.clone())),
+                Some(p) if !text.is_empty() && screen::screen_text(&p.term).contains(text.as_str()) => Some(Reply::text(text.clone())),
                 Some(_) if deadline.is_some_and(|d| now >= d) => Some(Reply::err("timed out")),
                 Some(_) => None,
             };
@@ -521,6 +567,10 @@ impl Core {
     fn tick(&mut self) {
         let now = Instant::now();
         self.end_waits();
+        let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
+        for id in due {
+            self.learn(id);
+        }
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {
                 pty::kill_group(d.0, libc::SIGKILL);
@@ -540,11 +590,14 @@ impl Core {
             p.credit.give(chunks);
             p.term.vt_write(&b);
             p.cache = None;
+            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
             self.dirty = true;
             if let Some(n) = cursor_shape(&b) {
                 p.shape = n;
             }
-            let seen = std::mem::take(&mut *p.seen.borrow_mut());
+            let seen = std::mem::take(&mut p.seen.borrow_mut().status);
+            // A bell in any pane rings the owner's terminal, as in tmux.
+            self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
             let of = frame(b'O', &b);
             let mut dropped = Vec::new();
             for s in &self.subs {
@@ -558,15 +611,12 @@ impl Core {
                 }
             }
             self.drop_subs(dropped);
-            for ev in seen.status {
+            for ev in seen {
                 match ev {
                     Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
                     None => {
                         if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                             self.set_status(id, "none", "", "");
-                        }
-                        if let Some(p) = self.panes.get_mut(&id) {
-                            p.prompted = true;
                         }
                     }
                 }
@@ -622,8 +672,19 @@ impl Core {
                 if r.op == "split" && at.is_none() {
                     return Some(Reply::err("no pane to split"));
                 }
+                let (cur, actives) = (self.cur, self.tabs.iter().map(|t| t.active).collect::<Vec<_>>());
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
-                    Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
+                    Ok(id) => {
+                        // A pane opened by an agent (from a pane) does not take
+                        // the owner's focus: his typing stays where it was.
+                        if !r.from.is_empty() && !actives.is_empty() {
+                            self.cur = cur;
+                            for (t, a) in self.tabs.iter_mut().zip(actives) {
+                                t.active = a;
+                            }
+                        }
+                        Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
+                    }
                     Err(e) => Reply::err(e),
                 }
             }
@@ -735,7 +796,7 @@ impl Core {
                 let Some(sub) = stream::start(sid, pane, sock, budget, max_frames) else {
                     return Some(Reply::err("cannot start stream"));
                 };
-                let ok = serde_json::to_vec(&Reply::ok()).unwrap_or_default();
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
                 sub.push(&frame(b'J', &ok));
                 if let Some(id) = pane {
                     sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
@@ -749,7 +810,7 @@ impl Core {
                 let Some(sub) = stream::start(sid, None, sock, self.cfg.client_buffer, usize::MAX) else {
                     return Some(Reply::err("cannot start stream"));
                 };
-                let ok = serde_json::to_vec(&Reply::ok()).unwrap_or_default();
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
                 sub.push(&frame(b'J', &ok));
                 if let Some(id) = pane {
                     sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
@@ -758,7 +819,14 @@ impl Core {
                     self.ui_rows = r.rows as u16;
                     self.relayout();
                 }
-                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None });
+                if let Some(f) = r.facts.clone().filter(|f| !f.is_empty()) {
+                    self.facts = f;
+                    let ids: Vec<PaneId> = self.panes.keys().copied().collect();
+                    for id in ids {
+                        self.apply_facts(id);
+                    }
+                }
+                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -777,6 +845,18 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "move-focus" => match need(target) {
+                // `ph move left` from an editor at its edge: focus the pane
+                // next to the asking one, wrapping as the keys do.
+                Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
+                    Some(to) => {
+                        self.focus_pane(to);
+                        Reply::text(self.panes[&to].name.clone())
+                    }
+                    None => Reply::err("no pane that way"),
+                },
+                Err(e) => e,
+            },
             "move-tab" => match self.move_tab(r.tab, r.to) {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
@@ -788,6 +868,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "version" => Reply::ok(),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.
@@ -966,9 +1047,13 @@ impl Core {
                 msg: String::new(),
                 cache: None,
                 shape: 0,
-                prompted: false,
+                here: String::new(),
+                agent: None,
+                resuming: false,
+                learn_due: None,
             },
         );
+        self.apply_facts(id);
         Ok(())
     }
 
@@ -1104,7 +1189,6 @@ impl Core {
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.prompted = false;
         if p.state != state || p.kind != kind {
             let e = serde_json::json!({"pane": p.name, "state": state, "kind": kind});
             self.log(e);
@@ -1119,6 +1203,7 @@ impl Core {
         }
         p.state = state.into();
         p.kind = kind.into();
+        p.learn_due = Some(Instant::now());
         match state {
             "blocked" => {
                 self.seq += 1;
@@ -1154,6 +1239,9 @@ impl Core {
 
     fn focus_pane(&mut self, id: PaneId) {
         let old = self.focus();
+        if old != Some(id) {
+            self.last = old;
+        }
         if let Some(ti) = self.tab_of(id) {
             self.cur = ti;
             self.tabs[ti].active = id;
@@ -1232,8 +1320,12 @@ impl Core {
                     p.cache = None;
                     p.cols = w;
                     p.rows = h;
-                    let _ = p.term.resize(w, h, 8, 16);
+                    let (cw, ch) = (self.facts.cell_w, self.facts.cell_h);
+                    let _ = p.term.resize(w, h, if cw > 0 { cw } else { 8 }, if ch > 0 { ch } else { 16 });
                     pty::resize(p.master.as_raw_fd(), w, h);
+                    if cw > 0 && ch > 0 {
+                        p.seen.borrow_mut().size = Some((w, h, cw, ch));
+                    }
                 }
             }
         }
@@ -1356,12 +1448,21 @@ impl Core {
             'j' => Some(b'D'),
             'k' => Some(b'U'),
             'l' => Some(b'R'),
+            '\\' => Some(b'P'),
             _ => None,
         };
         if k.mods == Mods::CTRL
             && let Some(d) = dir
+            && let Some(f) = self.focus()
         {
-            if let Some(id) = self.neighbour(d) {
+            // Vim or Neovim anywhere in the focused pane's foreground job
+            // gets the key itself, as with vim-tmux-navigator; it moves
+            // between its own splits and calls `ph move` at its edge.
+            if self.panes.get(&f).is_some_and(|p| self.fg_job(p).iter().any(|(_, n)| is_vim(n))) {
+                return false;
+            }
+            let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
+            if let Some(id) = to {
                 self.focus_pane(id);
             }
             return true;
@@ -1389,25 +1490,30 @@ impl Core {
 
     /// The pane next to the focused one in direction L, R, U or D: the one
     /// whose box touches that side and overlaps it most.
-    fn neighbour(&self, d: u8) -> Option<PaneId> {
-        let t = self.tabs.get(self.cur)?;
+    fn neighbour(&self, from: PaneId, d: u8) -> Option<PaneId> {
+        let t = self.tabs.get(self.tab_of(from)?)?;
         let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
-        let f = *boxes.get(&t.active)?;
+        let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
-        boxes
-            .iter()
-            .filter(|(id, _)| **id != t.active)
-            .filter_map(|(id, b)| {
-                let (touch, ov) = match d {
-                    b'L' => (b.x + b.w == f.x, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                    b'R' => (f.x + f.w == b.x, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                    b'U' => (b.y + b.h == f.y, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                    _ => (f.y + f.h == b.y, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                };
-                (touch && ov > 0).then_some((*id, ov))
-            })
-            .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
-            .map(|(id, _)| id)
+        // At the window's edge it wraps to the far side, as tmux does.
+        let (x1, y0, y1) = (boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
+        let pick = |wrap: bool| {
+            boxes
+                .iter()
+                .filter(|(id, _)| **id != from)
+                .filter_map(|(id, b)| {
+                    let (touch, ov) = match d {
+                        b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                        b'R' => (if wrap { b.x == 0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                        b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                        _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                    };
+                    (touch && ov > 0).then_some((*id, ov))
+                })
+                .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
+                .map(|(id, _)| id)
+        };
+        pick(false).or_else(|| pick(true))
     }
 
     /// The folder the focused pane's program is in now (not where it started).
@@ -1517,20 +1623,74 @@ impl Core {
 
     // ---- drawing ----
 
-    /// The program in front in a pane and the folder it is in now.
+    /// The program in front in a pane (an agent's name if one is anywhere
+    /// in the foreground job, else the job leader's, without `.exe`) and the
+    /// folder it is in now.
     fn fg_info(&self, p: &Pane) -> (String, String) {
         let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
         let mut name = if pid > 0 { pty::name(pid) } else { String::new() };
         if name.is_empty() {
             name = p.argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
         }
+        if let Some((_, a)) = self.fg_agent(p) {
+            name = a.into();
+        }
+        let name = name.strip_suffix(".exe").unwrap_or(&name).to_string();
         let cwd = (pid > 0).then(|| pty::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
         (name, cwd)
     }
 
+    /// Every process of the pane's foreground job, with its name.
+    fn fg_job(&self, p: &Pane) -> Vec<(i32, String)> {
+        let Some(pg) = (p.pid > 0).then(|| pty::foreground(p.master.as_raw_fd())).flatten() else { return Vec::new() };
+        pty::group(pg).into_iter().map(|pid| (pid, pty::name(pid))).collect()
+    }
+
+    /// A known agent in the pane's foreground job, recognised by its
+    /// process name: its pid and which agent it is.
+    fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
+        self.fg_job(p).into_iter().find_map(|(pid, n)| agent_kind(&n).map(|k| (pid, k)))
+    }
+
+    /// Tell a pane's terminal the owner's colours and cell size, so it
+    /// answers programs that ask (Neovim and Codex shade from the
+    /// background colour) with his terminal's values, not the library's.
+    fn apply_facts(&mut self, id: PaneId) {
+        let f = &self.facts;
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if f.is_empty() {
+            return;
+        }
+        let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
+        if f.cell_w > 0 && f.cell_h > 0 {
+            let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
+            p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
+        }
+    }
+
+    /// Look at what runs in a pane now: the folder of the program in front
+    /// and the agent session in its foreground job, both kept for restore.
+    /// Done after output settles and on status changes, never on a timer, so
+    /// an idle daemon stays idle.
+    fn learn(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
+        let found = if p.exit.is_empty() { Some((self.fg_info(p).1, self.fg_agent(p).and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy())))) } else { None };
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.learn_due = None;
+        if let Some((here, agent)) = found {
+            p.here = here;
+            if agent.is_some() || !p.resuming {
+                p.resuming = false;
+                p.agent = agent;
+            }
+            self.save();
+        }
+    }
+
     /// The state the owner sees for a pane (ADR-003). Done becomes idle
-    /// once seen. With no report, a shell at its prompt is "none" and
-    /// anything else is "unknown", never idle.
+    /// once seen. With no report, a known agent is "unknown" (never idle)
+    /// and anything else, a shell or an editor, is "none": no mark at all.
     fn shown(&self, p: &Pane) -> &'static str {
         match p.state.as_str() {
             "blocked" => "blocked",
@@ -1539,11 +1699,8 @@ impl Core {
             "idle" => "idle",
             "done" if p.unseen => "done",
             "done" => "idle",
-            _ => {
-                let fg = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()) } else { None };
-                let shell = fg.is_some_and(|pid| matches!(pty::name(pid).as_str(), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu"));
-                if shell || (p.prompted && fg == Some(p.pid)) { "none" } else { "unknown" }
-            }
+            _ if self.fg_agent(p).is_some() => "unknown",
+            _ => "none",
         }
     }
 
@@ -1559,6 +1716,7 @@ impl Core {
     /// A client still busy with earlier frames is skipped and gets one
     /// fresh frame when it catches up.
     fn render(&mut self) {
+        let bell = std::mem::take(&mut self.bell);
         if !self.dirty || self.ui.is_empty() {
             return;
         }
@@ -1597,8 +1755,17 @@ impl Core {
                 frames[ascii as usize] = Some(self.compose(ascii));
             }
             let Some((g, c)) = &frames[ascii as usize] else { continue };
+            let title = format!("ph · {}", self.tab_title);
             let cl = &mut self.ui[i];
-            let bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
+            // The window title names the tab in front; ST, not BEL, ends it.
+            if cl.title != title {
+                bytes.extend_from_slice(format!("\x1b]2;{title}\x1b\\").as_bytes());
+                cl.title = title;
+            }
+            if bell {
+                bytes.push(7);
+            }
             if bytes.is_empty() {
                 continue;
             }
@@ -1625,9 +1792,10 @@ impl Core {
                     c.1 += 1;
                 }
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| self.fg_info(p).0).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(draw::TabView { name, marks, active: ti == self.cur });
         }
+        self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         if let Some(t) = self.tabs.get(self.cur) {
@@ -1639,8 +1807,7 @@ impl Core {
                 }
                 let focused = id == t.active;
                 let (prog, cwd) = self.fg_info(p);
-                let home = std::env::var("HOME").unwrap_or_default();
-                let folder = if cwd == home { "~".to_string() } else { cwd.rsplit('/').next().unwrap_or("").to_string() };
+                let folder = folder_name(&cwd);
                 let state = self.shown(p);
                 let msg = if state == "blocked" && !p.kind.is_empty() {
                     if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
@@ -1711,13 +1878,14 @@ impl Core {
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                     "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                     "shown": shown, "prog": prog, "cwd": cwd, "msg": p.msg,
+                    "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 });
                 if check_redraw {
                     v["redraw"] = json!(screen::redraw_check(&p.term));
                 }
                 panes.push(v);
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| self.fg_info(p).0).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes}));
         }
         let mut s = json!({
@@ -1740,10 +1908,11 @@ impl Core {
             next_id: self.next_id,
             cols: self.ui_cols,
             rows: self.ui_rows,
+            facts: self.facts.clone(),
             panes: self
                 .panes
                 .values()
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), cwd: p.cwd.clone(), pid: p.pid, start: p.start }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
                 .collect(),
         }
     }
@@ -1808,6 +1977,7 @@ impl Core {
             }
         };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
+        self.facts = s.facts.clone();
         if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;
@@ -1831,10 +2001,34 @@ impl Core {
             let rs = self.rects(ti);
             for id in ids {
                 let sp = s.panes[&id].clone();
-                let run = resume_argv(&sp.argv);
                 let r = rs.get(&id).copied().unwrap_or_default();
-                if let Err(e) = self.start_pane(id, sp.name.clone(), sp.argv.clone(), run, sp.cwd.clone(), size(r)) {
+                // A folder that is gone: the home folder, and say so in the pane.
+                let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+                let gone = !sp.cwd.is_empty() && !std::path::Path::new(&sp.cwd).is_dir();
+                let cwd = if gone { home } else { sp.cwd.clone() };
+                // An agent we started with an id we chose resumes as its own
+                // program. Anything else comes back as a shell (the pane's own
+                // if it was one), with the agent session that ran in it, if
+                // any, resumed by typing its resume command.
+                let resumed = resume_argv(&sp.argv);
+                let (argv, run, typed) = if resumed != sp.argv {
+                    (sp.argv.clone(), resumed, None)
+                } else {
+                    let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
+                    (shell.clone(), shell, sp.agent.as_ref().map(|a| a.resume.clone()).filter(|c| !c.is_empty()))
+                };
+                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
+                    continue;
+                }
+                let Some(p) = self.panes.get_mut(&id) else { continue };
+                if gone {
+                    p.term.vt_write(format!("\x1b[33mph: {} no longer exists, so this pane opened in your home folder.\x1b[0m\r\n", sp.cwd).as_bytes());
+                }
+                if let Some(t) = typed {
+                    p.agent = sp.agent.clone();
+                    p.resuming = true;
+                    p.input.send(format!("{t}\r").into_bytes());
                 }
             }
         }
@@ -1848,8 +2042,63 @@ impl Core {
     }
 }
 
+/// Which agent a process is, by its name: Claude Code's binary is
+/// `claude` (`claude.exe` in some releases), Codex's is `codex`.
+fn agent_kind(name: &str) -> Option<&'static str> {
+    match name.strip_suffix(".exe").unwrap_or(name) {
+        "claude" => Some("claude"),
+        "codex" => Some("codex"),
+        _ => None,
+    }
+}
+
+/// `rrggbb` as a colour.
+fn hex(s: &str) -> Option<(u8, u8, u8)> {
+    let v = u32::from_str_radix(s, 16).ok().filter(|_| s.len() == 6)?;
+    Some(((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// The 256-colour palette: the owner's first 16 where his terminal gave
+/// them, xterm's otherwise, then xterm's 6x6x6 cube and grey ramp.
+fn palette(first: &[String]) -> [(u8, u8, u8); 256] {
+    const XTERM: [(u8, u8, u8); 16] = [
+        (0, 0, 0), (205, 0, 0), (0, 205, 0), (205, 205, 0), (0, 0, 238), (205, 0, 205), (0, 205, 205), (229, 229, 229),
+        (127, 127, 127), (255, 0, 0), (0, 255, 0), (255, 255, 0), (92, 92, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255),
+    ];
+    let mut p = [(0, 0, 0); 256];
+    let level = |v: usize| if v == 0 { 0 } else { (55 + v * 40) as u8 };
+    for (i, c) in p.iter_mut().enumerate() {
+        *c = match i {
+            0..16 => first.get(i).and_then(|h| hex(h)).unwrap_or(XTERM[i]),
+            16..232 => (level((i - 16) / 36), level((i - 16) / 6 % 6), level((i - 16) % 6)),
+            _ => {
+                let g = (8 + (i - 232) * 10) as u8;
+                (g, g, g)
+            }
+        };
+    }
+    p
+}
+
+/// Vim or Neovim, by process name.
+fn is_vim(name: &str) -> bool {
+    matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
+}
+
+/// A tab's name: the last part of its focused pane's folder, `~` for home.
+fn folder_name(cwd: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if cwd == home { "~".to_string() } else { cwd.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_string() }
+}
+
 fn size(r: Rect) -> (u16, u16) {
     (r.w.clamp(1, 1000) as u16, r.h.clamp(1, 1000) as u16)
+}
+
+/// A shell, by its program's name: it comes back as itself after a restart.
+fn is_shell(argv: &[String]) -> bool {
+    let n = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
+    matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
 }
 
 /// An agent started with --session-id X comes back with --resume X.
@@ -1859,6 +2108,8 @@ fn resume_argv(argv: &[String]) -> Vec<String> {
 
 /// Cells a resize key moves a divider, and how long it repeats.
 const RESIZE_STEP: i32 = 5;
+/// How long after a pane's output we look at its processes again.
+const LEARN_AFTER: Duration = Duration::from_secs(1);
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

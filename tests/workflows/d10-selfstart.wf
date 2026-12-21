@@ -2,7 +2,7 @@
 # the daemon survives its terminal closing. kill-server stops it.
 ref: own
 term T 80 24 @own
-expect@5 T.row.0~=" 1 phfake" T.alive=true
+expect@5 T.row.0~=" 1 " T.alive=true
 phrun L @own ls
 expect L.code=0 L.out~="p1"
 termclose T

@@ -12,6 +12,12 @@
 //	phfake mouse    asks for SGR mouse reports and focus events, prints input.
 //	phfake query    sends DA1 on start and prints the replies.
 //	phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
+//	phfake colours  asks for the background, foreground and cursor colours,
+//	                palette colour 1 and the cell size, then a second later
+//	                prints each answer and how many answers came for each.
+//	phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
+//	                logic: C-h/C-l move between its splits, and at its edge (or
+//	                for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
 //	phfake soak N   an agent that cycles states by itself with output bursts (seed N).
 //	phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //
@@ -22,7 +28,9 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -62,6 +70,39 @@ type fakeProg struct {
 	rows     int
 	exitCode int
 	sig      int
+	resumed  bool
+}
+
+// writeSession leaves the file an agent keeps for its session, as the real
+// one does: Claude Code's <config>/sessions/<pid>.json, or the first line of
+// a Codex rollout file named after the session id.
+func writeSession(id string) {
+	pid := os.Getpid()
+	cwd, _ := os.Getwd()
+	switch filepath.Base(os.Args[0]) {
+	case "claude", "claude.exe":
+		dir := os.Getenv("CLAUDE_CONFIG_DIR")
+		if dir == "" {
+			return
+		}
+		if id == "" {
+			id = fmt.Sprintf("fake-%d", pid)
+		}
+		os.MkdirAll(dir+"/sessions", 0o700)
+		os.WriteFile(fmt.Sprintf("%s/sessions/%d.json", dir, pid), []byte(fmt.Sprintf(`{"pid":%d,"sessionId":%q,"cwd":%q}`, pid, id, cwd)), 0o600)
+	case "codex":
+		dir := os.Getenv("CODEX_HOME")
+		if dir == "" {
+			return
+		}
+		if id == "" {
+			id = fmt.Sprintf("fake-%d", pid)
+		}
+		id += strings.Repeat("0", max(0, 36-len(id))) // Codex ids are 36-character UUIDs
+		day := dir + "/sessions/" + time.Now().Format("2006/01/02")
+		os.MkdirAll(day, 0o700)
+		os.WriteFile(day+"/rollout-"+time.Now().Format("2006-01-02T15-04-05")+"-"+id+".jsonl", []byte(fmt.Sprintf(`{"type":"session_meta","payload":{"id":%q,"cwd":%q}}`+"\n", id, cwd)), 0o600)
+	}
 }
 
 func osc7501(state, kind string) string {
@@ -80,7 +121,10 @@ func (f *fakeProg) Start(argv []string) string {
 	switch f.kind {
 	case "agent":
 		f.agent = true
-		if strings.Contains(strings.Join(argv, " "), "--resume") {
+		if !(f.resumed && filepath.Base(os.Args[0]) == "codex") { // a resumed Codex appends to its old rollout
+			writeSession(f.session)
+		}
+		if strings.Contains(strings.Join(argv, " "), "--resume") || f.resumed {
 			out += "resumed " + f.session + "\r\n"
 		} else {
 			out += "agent " + f.session + " ready\r\n"
@@ -94,6 +138,10 @@ func (f *fakeProg) Start(argv []string) string {
 		return out + "query\r\n\x1b[c"
 	case "hupless":
 		return out + "hupless ready\r\n"
+	case "editor":
+		return out + "editor ready split=left\r\n"
+	case "colours":
+		return out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b[16t"
 	}
 	return out + f.prompt()
 }
@@ -104,6 +152,11 @@ func (f *fakeProg) Input(b []byte) (string, bool) {
 	case "keylog":
 		f.all = append(f.all, b...)
 		return "all=" + strings.Trim(strconv.Quote(string(f.all)), "\"") + "\r\n", false
+	case "editor":
+		return f.editorKeys(b), false
+	case "colours":
+		f.all = append(f.all, b...)
+		return "", false
 	case "keys", "query", "mouse":
 		return "got " + strings.Trim(strconv.Quote(string(b)), "\"") + "\r\n", false
 	case "hupless", "soak", "hostile":
@@ -151,6 +204,7 @@ func (f *fakeProg) run(line string) (string, bool) {
 			if len(w) > 2 {
 				f.session = w[2]
 			}
+			writeSession(f.session)
 			return "agent " + f.session + " ready\r\n" + osc7501("idle", "") + "> ", false
 		case w[0] == "flood" && len(w) == 2:
 			n, _ := strconv.Atoi(w[1])
@@ -198,6 +252,46 @@ func (f *fakeProg) run(line string) (string, bool) {
 		return "^C\r\n" + f.prompt(), f.kind == "agent"
 	}
 	return "said: " + line + "\r\n> ", false
+}
+
+// editorKeys: C-h/C-j/C-k/C-l (legacy bytes or kitty CSI u) move between
+// the two splits, and past the edge ask ph to move, as vim-tmux-navigator
+// does with tmux.
+func (f *fakeProg) editorKeys(b []byte) string {
+	var out strings.Builder
+	in := string(b)
+	for _, k := range []struct{ legacy, kitty, dir string }{
+		{"\x08", "\x1b[104;5u", "left"}, {"\x0a", "\x1b[106;5u", "down"}, {"\x0b", "\x1b[107;5u", "up"}, {"\x0c", "\x1b[108;5u", "right"},
+	} {
+		n := strings.Count(in, k.legacy) + strings.Count(in, k.kitty)
+		for i := 0; i < n; i++ {
+			switch {
+			case k.dir == "left" && f.line != nil && string(f.line) == "right", k.dir == "right" && string(f.line) != "right":
+				f.line = []byte(map[string]string{"left": "left", "right": "right"}[k.dir])
+				fmt.Fprintf(&out, "split=%s\r\n", k.dir)
+			default:
+				err := exec.Command(os.Getenv("PH_BIN"), "move", k.dir).Run()
+				fmt.Fprintf(&out, "edge %s, ph move: %v\r\n", k.dir, err)
+			}
+		}
+	}
+	if strings.Contains(in, "\x1c") || strings.Contains(in, "\x1b[92;5u") {
+		out.WriteString("got C-backslash\r\n")
+	}
+	return out.String()
+}
+
+// firstMatch: the first part of s from start up to and including end.
+func firstMatch(s, start, end string) string {
+	i := strings.Index(s, start)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(s[i:], end)
+	if j < 0 {
+		return ""
+	}
+	return s[i : i+j]
 }
 
 // soak: an agent cycling through states on its own, with output bursts.
@@ -257,7 +351,15 @@ func main() {
 	if len(argv) > 1 {
 		f.kind = argv[1]
 	}
-	for i := 2; i+1 < len(argv); i++ {
+	// Started under an agent's name with no mode (`claude --resume S`, as a
+	// shell would after a restore): be the agent.
+	if n := filepath.Base(os.Args[0]); (n == "claude" || n == "codex") && (len(argv) < 2 || strings.HasPrefix(argv[1], "-")) {
+		f.kind = "agent"
+	}
+	if filepath.Base(os.Args[0]) == "codex" && len(argv) > 2 && argv[1] == "resume" { // codex resume ID
+		f.kind, f.session, f.resumed = "agent", argv[2], true
+	}
+	for i := 1; i+1 < len(argv); i++ {
 		if argv[i] == "--session-id" || argv[i] == "--resume" {
 			f.session = argv[i+1]
 		}
@@ -273,6 +375,22 @@ func main() {
 		seed, _ = strconv.ParseInt(argv[2], 10, 64)
 	}
 	switch f.kind {
+	case "colours":
+		go func() {
+			time.Sleep(time.Second)
+			all := string(f.all) // racy by design of a test: replies come within the second
+			var b strings.Builder
+			for _, k := range []string{"10", "11", "12", "4;1"} {
+				i := strings.Index(all, "\x1b]"+k+";")
+				v := ""
+				if i >= 0 {
+					v = strings.SplitN(strings.SplitN(all[i+len(k)+3:], "\x1b", 2)[0], "\x07", 2)[0]
+				}
+				fmt.Fprintf(&b, "osc%s=%s n=%d\r\n", k, v, strings.Count(all, "\x1b]"+k+";"))
+			}
+			fmt.Fprintf(&b, "cell=%q n=%d\r\n", strings.TrimPrefix(firstMatch(all, "\x1b[6;", "t"), "\x1b[6;"), strings.Count(all, "\x1b[6;"))
+			os.Stdout.WriteString(b.String())
+		}()
 	case "soak":
 		go soak(seed)
 	case "hostile":

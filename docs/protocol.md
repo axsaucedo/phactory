@@ -10,6 +10,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | What | Path | Why there |
 |---|---|---|
 | Socket | `~/.ph/ph.sock` | Short and fixed, so every client and agent finds it without asking. macOS caps socket paths at 104 bytes; with a home of `/Users/<name>` this stays far under it. |
+| Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 
 
@@ -43,6 +44,20 @@ Environment the runner sets for the daemon:
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
 
+**Restore.** With `restore`, read `{state}` and rebuild every tab, split, pane name, the tab order, the active tab and pane and the client window size (so programs come back at the size they had even before a client reattaches), then start each pane again:
+
+- Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
+
+
+
+```
+claude  some-proxy.example  MY_PROFILE=work claude --resume {id}
+claude  *                   MY_PROFILE=home claude --resume {id}
+```
+
+The command is worked out when the session is found and saved in the layout, so the agent's command line itself is never saved.
+
+The snapshot (section 4) gives each pane's `session`: the id of the agent session last seen in it.
 
 **Save.** Write `{state}` after every request that changes anything, including focus and tab switches, atomically (write a temporary file, then rename). The file format is the daemon's own; only the restore behaviour is tested.
 
@@ -79,6 +94,8 @@ Request fields (all optional except `op`):
 | `cols`, `rows` | int | `ui-size` |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
+| `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
+
 
 
 
@@ -104,6 +121,7 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
+| `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
@@ -130,6 +148,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `1`..`9` | tab by number |
+
 
 
 

@@ -142,6 +142,35 @@ pub fn name(pid: i32) -> String {
     String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
 }
 
+/// Every process in a process group: the whole foreground job, not only its
+/// leader, so Neovim started by a notes app or an agent behind a wrapper
+/// still counts.
+pub fn group(pgid: i32) -> Vec<i32> {
+    const PROC_PGRP_ONLY: u32 = 2; // sys/proc_info.h; not in the libc crate
+    let mut buf = vec![0i32; 256];
+    // SAFETY: proc_listpids writes at most buffersize bytes of pids into buf.
+    let n = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid as u32, buf.as_mut_ptr().cast(), (buf.len() * 4) as i32) };
+    buf.truncate((n.max(0) / 4) as usize);
+    buf.retain(|p| *p > 0);
+    buf
+}
+
+/// A process's whole command line, arguments joined by spaces, or empty.
+pub fn args(pid: i32) -> String {
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+    let mut buf = vec![0u8; 256 << 10];
+    let mut len = buf.len();
+    // SAFETY: sysctl writes at most len bytes into buf and the length back into len.
+    let r = unsafe { libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+    if r != 0 || len < 4 {
+        return String::new();
+    }
+    // argc, the executable path, padding NULs, then argc NUL-ended arguments.
+    let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
+    let mut parts = buf[4..len].split(|b| *b == 0).filter(|s| !s.is_empty()).skip(1);
+    (0..argc).filter_map(|_| parts.next()).map(|s| String::from_utf8_lossy(s).into_owned()).collect::<Vec<_>>().join(" ")
+}
+
 /// The folder a process is in now.
 pub fn cwd(pid: i32) -> Option<String> {
     // SAFETY: proc_vnodepathinfo is plain data; proc_pidinfo fills at most `size` bytes.
