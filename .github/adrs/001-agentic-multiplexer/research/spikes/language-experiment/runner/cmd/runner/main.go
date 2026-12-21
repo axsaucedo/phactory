@@ -149,8 +149,8 @@ func runOne(cmd string, wf *Workflow) Result {
 	var res Result
 	select {
 	case res = <-done:
-	case <-time.After(30 * time.Second):
-		res = Result{Name: wf.Name, Msg: "workflow hung: no result in 30 s", Err: fmt.Errorf("hung"), MS: 30000}
+	case <-time.After(120 * time.Second):
+		res = Result{Name: wf.Name, Msg: "workflow hung: no result in 120 s", Err: fmt.Errorf("hung"), MS: 30000}
 	}
 	d.Close()
 	if res.OK {

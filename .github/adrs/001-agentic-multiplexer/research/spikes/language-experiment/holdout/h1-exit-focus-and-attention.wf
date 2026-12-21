@@ -1,0 +1,20 @@
+# Hold-out, feature 1.
+ref: own
+size 120 40
+attach
+newtab A
+split A h B
+split B v C
+focus B
+expect B.pid>=1 C.pid>=1
+say B exit 0
+expect focus=C tab.1.panes=A,C
+gone B
+newtab D
+say C selfkill 15
+expect C.exit=sig15 C.unseen=true tab.1.mark=error
+gone C
+keys C-a N
+expect focus=C C.unseen=false active=1
+keys C-a x
+expect focus=A tab.1.panes=A

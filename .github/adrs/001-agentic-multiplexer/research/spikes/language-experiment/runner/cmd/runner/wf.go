@@ -17,6 +17,7 @@ package main
 //   move A 2 [h|v]           move pane A into tab 2 (0 = a new tab at the end)
 //   movetab 3 1              move tab 3 to position 1
 //   stream N A delay-ms|stall  a client on pane A's output (feature 4); keys N.*
+//   expect@20 ...            expect with 20 s of patience instead of 2 s
 //   responsive MS            for 1 s, every state call must answer within MS
 // "fake X ..." in a pane's argv is replaced by the phfake executable.
 
@@ -335,7 +336,11 @@ func (d *Daemon) flat(s Snap) map[string]string {
 }
 
 func settle(d *Daemon, check func(Snap) []string) []string {
-	deadline := time.Now().Add(d.Patience())
+	return settleFor(d, d.Patience(), check)
+}
+
+func settleFor(d *Daemon, patience time.Duration, check func(Snap) []string) []string {
+	deadline := time.Now().Add(patience)
 	for {
 		s, err := d.Snap()
 		if err != nil {
@@ -375,6 +380,9 @@ var floodRe = regexp.MustCompile(`line (\d{6}) `)
 
 func doStep(d *Daemon, st step) string {
 	w := st.w
+	if strings.HasPrefix(w[0], "expect@") {
+		w = append([]string{"expect"}, w[1:]...)
+	}
 	arg := func(i int) string {
 		if i < len(w) {
 			return w[i]
@@ -520,6 +528,10 @@ func doStep(d *Daemon, st step) string {
 	case "sleep": // only for fault timing in the battery, never for state
 		time.Sleep(time.Duration(num(1)) * time.Millisecond)
 	case "expect":
+		patience := d.Patience()
+		if n, err := strconv.Atoi(strings.TrimPrefix(st.w[0], "expect@")); err == nil && n > 0 {
+			patience = time.Duration(n) * time.Second
+		}
 		var want [][3]string
 		for _, e := range w[1:] {
 			for _, op := range []string{"!~=", "~=", "<=", ">=", "="} {
@@ -529,7 +541,7 @@ func doStep(d *Daemon, st step) string {
 				}
 			}
 		}
-		bad := settle(d, func(s Snap) []string {
+		bad := settleFor(d, patience, func(s Snap) []string {
 			m := d.flat(s)
 			if strings.Contains(st.text, "daemon.") {
 				m["daemon.rss_mb"] = fmt.Sprintf("%.0f", rssMB(d.Pid()))

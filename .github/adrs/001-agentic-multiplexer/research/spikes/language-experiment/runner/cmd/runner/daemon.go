@@ -239,6 +239,7 @@ func (d *Daemon) streamKeys(m map[string]string) {
 		lines, gaps, _, last := floodLines(string(s.out))
 		m[n+".lines"], m[n+".gaps"], m[n+".last"] = strconv.Itoa(lines), strconv.Itoa(gaps), strconv.Itoa(last)
 		m[n+".redraw"] = string(s.redraw)
+		m[n+".out"] = string(s.out)
 		m[n+".end"] = strconv.FormatBool(strings.Contains(string(s.out), "END"))
 		s.mu.Unlock()
 	}
