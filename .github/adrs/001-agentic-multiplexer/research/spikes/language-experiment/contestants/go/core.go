@@ -230,6 +230,14 @@ func (c *Core) do(r Req) Reply {
 	case "redraw":
 		b, err := redraw(p.term)
 		return Reply{OK: err == nil, Data: b}
+	case "read": // the screen as text, with the whole scrollback if asked
+		if p == nil {
+			p = c.panes[c.focus()]
+		}
+		if p == nil {
+			return Reply{Err: "no pane"}
+		}
+		return Reply{OK: true, Text: paneText(p.term, r.Hist)}
 	case "state":
 		b, _ := json.Marshal(c.snapshot(r.A == 1))
 		return Reply{OK: true, Text: string(b)}
@@ -277,6 +285,7 @@ func (c *Core) startPane(id int, name string, argv []string, cwd string, cols, r
 	p := &Pane{id: id, name: name, argv: argv, cwd: cwd, cols: cols, rows: rows, state: "none"}
 	t, err := ghostty.NewTerminal(
 		ghostty.WithSize(uint16(cols), uint16(rows)),
+		ghostty.WithMaxScrollbackBytes(c.scrollback),
 		ghostty.WithWritePty(func(_ *ghostty.Terminal, d []byte) { // replies to the program's queries
 			if p.proc != nil {
 				p.proc.Write(d)
@@ -558,6 +567,7 @@ func (c *Core) snapshot(checkRedraw bool) Snap {
 			if !p.ended() {
 				sp.Pid = p.proc.Pid()
 			}
+			sp.Text, sp.Cursor = paneText(p.term, false), cursorOf(p.term)
 			if checkRedraw {
 				sp.Redraw = redrawCheck(p.term, p.cols, p.rows)
 			}
@@ -592,10 +602,29 @@ func worse(a, b string) string {
 	return a
 }
 
+// paneText: the visible screen as plain text, or with history the whole
+// scrollback and the screen, oldest first. Trailing spaces and empty lines
+// trimmed. The formatter alone covers the scrollback too, so the visible
+// screen is a selection over the active area.
+func paneText(t *ghostty.Terminal, history bool) string {
+	opts := []ghostty.FormatterOption{ghostty.WithFormatterFormat(ghostty.FormatterFormatPlain), ghostty.WithFormatterTrim(true)}
+	if !history {
+		cols, _ := t.Cols()
+		rows, _ := t.Rows()
+		a, err1 := t.GridRef(ghostty.Point{Tag: ghostty.PointTagActive})
+		z, err2 := t.GridRef(ghostty.Point{Tag: ghostty.PointTagActive, X: cols - 1, Y: uint32(rows) - 1})
+		if err1 != nil || err2 != nil {
+			return ""
+		}
+		opts = append(opts, ghostty.WithFormatterSelection(&ghostty.Selection{Start: *a, End: *z}))
+	}
+	f, err := ghostty.NewFormatter(t, opts...)
 	if err != nil {
+		return ""
 	}
 	defer f.Close()
 	txt, _ := f.FormatString()
+	return txt
 }
 
 func cursorOf(t *ghostty.Terminal) string {

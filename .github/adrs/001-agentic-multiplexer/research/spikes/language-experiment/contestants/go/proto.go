@@ -15,6 +15,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -120,6 +121,9 @@ func serve(core *Core, c net.Conn) {
 func runDaemon(sock, statePath, logPath string, restore bool) int {
 	core := NewCore(ptySpawner, statePath)
 	core.defaultArgv = defaultArgv()
+	if n, err := strconv.ParseUint(os.Getenv("PH_SCROLLBACK_BYTES"), 10, 64); err == nil {
+		core.scrollback = uint(n)
+	}
 	if logPath != "" {
 		core.logf, _ = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	}

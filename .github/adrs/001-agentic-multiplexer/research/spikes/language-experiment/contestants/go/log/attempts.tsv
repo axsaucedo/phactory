@@ -11,3 +11,8 @@ time	kind	command	outcome	feature	note
 2026-12-21T11:42:34Z	lint	./build.sh vet ./...	pass	2	go vet
 2026-12-21T11:42:34Z	build	./build.sh build -race -o bin/ph-race .	pass	2	race build
 2026-12-21T11:42:37Z	sanitizer	./race.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup,f2a-move-pane,f2b-reorder-tabs,f2c-move-then-crash	pass	2	race daemon, core+f1+f2
+2026-12-21T11:43:25Z	build	./build.sh build -o bin/ph .	pass	3	byte-capped scrollback, read op, visible-only text
+2026-12-21T11:43:28Z	workflows	./wf.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup,f2a-move-pane,f2b-reorder-tabs,f2c-move-then-crash,f3a-history-read,f3b-history-cap	pass	3	core + f1-f3
+2026-12-21T11:43:38Z	lint	./build.sh vet ./...	pass	3	go vet
+2026-12-21T11:43:38Z	build	./build.sh build -race -o bin/ph-race .	pass	3	race build
+2026-12-21T11:43:41Z	sanitizer	./race.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup,f2a-move-pane,f2b-reorder-tabs,f2c-move-then-crash,f3a-history-read,f3b-history-cap	pass	3	race daemon, core+f1-f3
