@@ -35,3 +35,4 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:00:04Z	lint	./build.sh vet ./...	pass	5	go vet
 2026-12-21T12:00:04Z	build	./build.sh build -race -o bin/ph-race .	pass	5	race build
 2026-12-21T12:00:07Z	sanitizer	./race.sh all	fail	5	race daemon, all workflows
+2026-12-21T12:01:11Z	workflows	./wf.sh features --only f5a-copy-line,f5b-copy-wrap-wide --repeat 5	pass	5	f5a,f5b x5 with held first input
