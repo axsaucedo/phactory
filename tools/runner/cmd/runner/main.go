@@ -68,30 +68,31 @@ func main() {
 		os.Exit(2)
 	}
 	var summary any
-	code := 0
+	var passed, failed int
+	start := time.Now()
 	switch os.Args[1] {
 	case "run":
 		s := runWorkflows(*cmd, dirs, *only, *repeat)
-		summary = s
-		if s.Failed > 0 {
-			code = 1
-		}
+		summary, passed, failed = s, s.Passed, s.Failed
 	case "battery":
 		s := runBattery(*cmd, *only, *soakSec, *scale)
-		summary = s
-		if s.Failed > 0 {
-			code = 1
-		}
+		summary, passed, failed = s, s.Passed, s.Failed
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
 		os.Exit(2)
 	}
+	// With --json the full summary goes to the file and the screen keeps
+	// one line per workflow or part plus the total; without it, as before.
 	b, _ := json.MarshalIndent(summary, "", "  ")
 	if *jsonOut != "" {
 		os.WriteFile(*jsonOut, b, 0o644)
+	} else {
+		fmt.Println(string(b))
 	}
-	fmt.Println(string(b))
-	os.Exit(code)
+	fmt.Printf("%d passed, %d failed in %.1f s\n", passed, failed, time.Since(start).Seconds())
+	if failed > 0 {
+		os.Exit(1)
+	}
 }
 
 type RunSummary struct {
