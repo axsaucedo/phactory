@@ -53,3 +53,4 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:30:00Z	sanitizer	TSan build: battery restart --scale 0.1	pass	post	5/5
 2026-12-21T12:30:00Z	workflows	runner run core+features (release)	pass	post	23/25 (disputed two)
 2026-12-21T12:34:38Z	battery	battery/run.sh --scale 1 --soak-seconds 600 (release, before the window-size fix)	fail	post	all pass except termfuzz (dispute 1); soak passed but its 22 programs were killed at 168 s, apparently by another battery running on the machine
+2026-12-21T12:52:07Z	battery	battery/run.sh --scale 1 --soak-seconds 600 (final binary, machine otherwise idle)	fail	post	all pass except termfuzz (dispute 1); soak RSS 74->93 MB; one stream client gone at 132 s

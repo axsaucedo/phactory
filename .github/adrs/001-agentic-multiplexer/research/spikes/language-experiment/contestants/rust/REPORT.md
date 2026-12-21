@@ -1,6 +1,6 @@
 # Rust contestant: report
 
-The Rust daemon passes 23 of the 25 visible workflows, and the other two fail on checks I believe are wrong (disputes 2 and 3). Over the whole experiment it never crashed, hung or leaked under the battery: a 20,000-request protocol fuzz, 1,000 create/close and attach/detach cycles, 50 kill -9 restarts and 5,000 chunks of input fuzz all passed. ASan and TSan reported nothing. The binding upgrade from vt-1.0.2 to vt-1.1.0 took 80 seconds and two compile errors, all in the community wrapper's API, none in the C library.
+The Rust daemon passes 23 of the 25 visible workflows, and the other two fail on checks I believe are wrong (disputes 2 and 3). In my runs it never crashed, hung or leaked under the battery: a 20,000-request protocol fuzz, 1,000 create/close and attach/detach cycles, 50 kill -9 restarts and 5,000 chunks of input fuzz all passed. ASan and TSan reported nothing. The binding upgrade from vt-1.0.2 to vt-1.1.0 took 80 seconds and two compile errors, all in the community wrapper's API, none in the C library.
 
 Read the minutes with care. I built phase 0 to the protocol's robustness rules and to the kinds of fault in baseline.md, and that work already covered most of features 1 and 4 and the scrollback cap of feature 3. So those features cost about a minute each here, and their real cost sits in phase 0. All times are wall-clock minutes of one agent session on 2026-12-21, measured with `date -u`.
 
@@ -73,7 +73,19 @@ Final full run: release build, `battery/run.sh --scale 1 --soak-seconds 600`, fr
 
 **The soak in that run is not clean.** At 168 s every soak program died at once, and the daemon kept the 22 panes as error panes as it should (all pids 0 in its final state file). Nothing in my daemon closes or signals panes on its own, and the same thing happened at 290 s of an earlier 300 s soak. Both times another battery was running on the machine, mine or the Go contestant's. The battery's restart part counts fake programs system-wide (`fake_programs_running_start_end` read 27 while my soak's 22 were alive), so I suspect a battery part cleans up fake programs by name. If so, two batteries on one machine kill each other's panes. I could not check this without reading `battery.go`. The referee should run the two daemons one at a time, as the README says.
 
-CLEAN-RERUN-PLACEHOLDER
+**Clean re-run with the final binary** (after the window-size fix), `--scale 1 --soak-seconds 600`, from 12:40 to 12:51, with no other battery on the machine:
+
+| Part | Pass | Numbers |
+|---|---|---|
+| soak | yes | 22 panes for 600 s, all programs alive to the end; RSS 74 MB at 25 % and 93 MB at the end (growth 19 MB, under the 20 MB limit), peak 93 MB; worst `state` 12 ms; mean CPU 0.7 % |
+| churn | yes | fds 10 to 10 in every phase, 0 zombies, 1 child; RSS 3 to 9 MB |
+| faults | yes | as above; worst `state` with a stalled client 9 ms |
+| protofuzz | yes | 20,000 requests: 17,956 replies, 2,044 closes, 0 deaths, 0 hangs, RSS 34 MB at the end |
+| termfuzz | no | the same two small panes, dispute 1 |
+| inputfuzz | yes | 5,000 chunks, typing reaches the pane |
+| restart | yes | 50 of 50, 5 fake programs at start and end |
+
+Two things to watch in it. First, the soak's RSS climbs as 22 scrollbacks fill toward their 4 MiB caps, then moves up and down as the library frees whole pages. The 19 MB growth after the 25 % mark passed, but only just under the 20 MB limit. That is the feature 3 cap doing its job, not a leak: an earlier 300 s soak swung between 40 and 80 MB with no trend. The Go core's flat 46 MB in baseline.md came from the library's one-page default scrollback, which feature 3 replaces. Second, at 132 s the daemon's fds fell from 76 to 73 and its threads from 71 to 69. That is one stream client's three fds and two threads going away, and the soak has one reading client, so it was dropped or it left. I did not see which. If it was dropped, the cause is the protocol's old-style all-panes stream, which still drops a client whose queue reaches 16 frames, as protocol.md section 7 says today's behaviour is. Per-pane streams use the byte budget.
 
 ## The upgrade drill
 
@@ -178,4 +190,4 @@ Rust 1.96 (`rustup toolchain install 1.96`), selected by `rust-toolchain.toml` i
 - The optional bindgen leg of the drill.
 - `cargo miri`: the pure-Rust parts (layout, decoder) are small, and the workflows cover them. I judged it not worth the time.
 - No fuzzer of my own; I relied on the battery's protocol, terminal and input fuzz.
-- A clean 10-minute soak with nothing else on the machine: see the soak note above.
+- Finding out why the soak's one reading client went away at 132 s.
