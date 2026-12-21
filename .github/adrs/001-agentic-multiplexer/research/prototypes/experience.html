@@ -124,6 +124,7 @@ details.notes p, details.notes li { margin:4px 0; }
 .pane.focus { border-color:var(--t-focus); }
 .pane.temp { border-style:dashed; }
 .pane.dim { opacity:.55; }
+.pane.flash { animation:flash 1.6s ease-out 1 both; }
 @keyframes flash { 0% { box-shadow:0 0 0 3px var(--s-blocked); } 100% { box-shadow:0 0 0 0 transparent; } }
 .pane .lbl { position:absolute; left:10px; right:10px; bottom:-1px; height:16px; display:flex; gap:0; align-items:center; font-size:11px; white-space:nowrap; overflow:hidden; }
 .pane .lbl > * { background:var(--t-bg); padding:0 5px; }
@@ -140,6 +141,7 @@ details.notes p, details.notes li { margin:4px 0; }
 .ln.held { color:var(--s-unknown); font-style:italic; }
 .ibox { border:1px solid var(--t-border); border-radius:4px; padding:1px 6px; margin-top:4px; white-space:pre; overflow:hidden; color:var(--t-dim); }
 .ibox .typed { color:var(--t-fg); }
+.caret { color:var(--t-fg); }
 @keyframes blink { 50% { opacity:0; } }
 .dlg { border:1px solid var(--claude); border-radius:5px; padding:3px 8px; margin-top:4px; }
 .dlg.q { border-color:var(--s-unknown); }
@@ -180,6 +182,7 @@ details.notes p, details.notes li { margin:4px 0; }
 .tmux .pane { border-radius:0; margin:0; border-color:#444; }
 .tmux .pane.focus { border-color:#00afff; }
 /* macOS-ish banner and other desk things */
+.banner { position:absolute; right:16px; top:14px; width:330px; background:color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter:blur(14px); color:var(--fg); border-radius:14px; box-shadow:0 8px 30px rgba(0,0,0,.28); padding:10px 12px; display:flex; gap:10px; z-index:10; font:13px -apple-system, sans-serif; animation:slidein .35s ease-out both; }
 .banner .ic { width:34px; height:34px; border-radius:8px; flex:none; display:grid; place-items:center; font-size:20px; color:#fff; }
 .banner .ic.tn { background:linear-gradient(#777,#444); font-size:15px; }
 .banner .ic.ph { background:linear-gradient(135deg,#1a9be0,#0a5f9a); }
@@ -193,6 +196,7 @@ details.notes p, details.notes li { margin:4px 0; }
 @keyframes slidein { from { transform:translateX(40px); opacity:0; } to { transform:none; opacity:1; } }
 .cursor { position:absolute; width:18px; height:18px; z-index:12; transition:all .5s; pointer-events:none; }
 .cursor::before { content:"➤"; position:absolute; transform:rotate(-120deg); font-size:18px; color:#111; text-shadow:0 0 2px #fff; }
+.cursor.click::after { content:""; position:absolute; left:-10px; top:-10px; width:36px; height:36px; border-radius:50%; border:2px solid var(--accent); animation:ping .6s ease-out 1 both; animation-delay:var(--d, 0s); }
 @keyframes ping { from { transform:scale(.3); opacity:1; } to { transform:scale(1.4); opacity:0; } }
 .otherapp { position:absolute; left:120px; top:70px; right:60px; bottom:40px; background:var(--card); border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.25); z-index:4; padding:0; overflow:hidden; font:13px -apple-system, sans-serif; }
 .otherapp .bar { height:30px; background:var(--bg); border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 12px; color:var(--muted); gap:8px; }
@@ -201,9 +205,11 @@ details.notes p, details.notes li { margin:4px 0; }
 .phone { position:absolute; right:26px; bottom:22px; width:210px; height:400px; border-radius:30px; background:#111; padding:10px; z-index:11; box-shadow:0 10px 40px rgba(0,0,0,.35); }
 .phone .scr { background:linear-gradient(#2c3e57,#192433); border-radius:22px; height:100%; padding:34px 10px 10px; color:#fff; font:12px -apple-system, sans-serif; }
 .phone .clock { text-align:center; font-size:34px; font-weight:300; margin-bottom:16px; }
+.phone .note { background:rgba(255,255,255,.88); color:#111; border-radius:12px; padding:8px 10px; margin-bottom:6px; animation:slidein .35s ease-out both; }
 .phone .note .a { font-size:10px; color:#666; text-transform:uppercase; }
 .dock { position:absolute; left:50%; bottom:4px; transform:translateX(-50%); display:flex; gap:8px; padding:4px 10px; background:rgba(255,255,255,.35); backdrop-filter:blur(8px); border-radius:12px; z-index:8; }
 .dock i { width:26px; height:26px; border-radius:7px; background:#888; display:grid; place-items:center; color:#fff; font-style:normal; font-size:13px; position:relative; }
+.dock i.bounce { animation:bounce .5s ease-in-out 3 both; }
 @keyframes bounce { 50% { transform:translateY(-10px); } }
 .dock i .bd { position:absolute; top:-5px; right:-5px; background:#e33; color:#fff; border-radius:8px; font-size:9px; padding:0 4px; }
 /* split view for scene 4 */
@@ -348,6 +354,7 @@ function paneHtml(S, id, cfg) {
   }
   const pre = p.noHist || p.agent === "shell" ? [] : hist(p);
   const body = pre.concat(p.body || []).map(x => rItem(x, p)).join("");
+  return `<div class="${cls}" style="flex:${p.w || 1};${p.flash ? "animation-delay:-" + Math.max(0, S.T - p.flash).toFixed(2) + "s" : ""}">${body}<div class="lbl">${lbl}</div></div>`;
 }
 
 function tabHtml(S, t, i, cfg) {
@@ -373,6 +380,7 @@ function term(S, cfg) {
     const start = Math.min(Math.max(0, ai - 2), list.length - maxTabs);
     shown = list.slice(start, start + maxTabs);
   }
+  if (cfg.groupSwitch) tabs += `<span class="grp sw">${cfg.groupSwitch.map(g => `<b class="${g.n === cfg.group ? "on" : ""}">${esc(g.n)}${g.st ? " " + mark(g.st) : ""}</b>`).join("")}</span>`;
   let lastHead = null;
   for (const { t, i } of shown) {
     if (cfg.autoGroups && t.head !== lastHead) { tabs += `<span class="grp">${esc(t.head)} ›</span>`; lastHead = t.head; }
@@ -414,8 +422,10 @@ function popupHtml(P) {
 }
 const col = (h, cls, w) => ({ h, cls, w });
 
+function banner(b, age) {
   if (!b) return "";
   const ic = b.icon === "ph" ? '<div class="ic ph">ᗣ</div>' : b.icon === "gh" ? '<div class="ic gh">👻</div>' : '<div class="ic tn">⌘</div>';
+  return `<div class="banner" style="animation-delay:-${(age || 0).toFixed(2)}s">${ic}<div style="min-width:0"><div class="app">${esc(b.app || "terminal-notifier")} · now</div><div class="bt">${esc(b.title)}</div>${b.sub ? `<div class="bs">${esc(b.sub)}</div>` : ""}<div class="bb">${esc(b.body)}</div>${b.acts ? `<div class="acts">${b.acts.map(a => `<span>${esc(a)}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 
 /* ======================================================================
@@ -543,6 +553,7 @@ function sideLog(S, title, extraHtml) {
 }
 function desk(inner, S, extra) {
   const showB = S.banner && (S.T - S.banner.at) < (S.banner.dur || 4.5) && S.T >= S.banner.at;
+  return inner + (showB ? banner(S.banner, S.T - S.banner.at) : "") + (extra || "");
 }
 function notify(S, id, opt) {
   // policy shared by phactory options: blocked, done or error in a pane he is not looking at -> one banner, replaced not stacked
@@ -785,9 +796,11 @@ function waitRows(S, opts) {
       if (it.fold) { rows.push({ cols: [col("+" + it.fold + " dormant sessions, folded", "dim")] }); continue; }
       if (opts.max && rows.length > opts.max) { if (!rows.more) { rows.push({ cols: [col("…", "dim")] }); rows.more = 1; } continue; }
       const p = it.p;
+      const age = p.since !== undefined && (p.st === "blocked" || p.st === "done") ? fmt(S.T - p.since) : p.lastMin && p.st !== "working" ? ago(p.lastMin) : "";
       let what = p.st === "blocked" ? (p.kind || "") + (p.msg ? ": " + p.msg : "") : p.st === "error" ? (p.msg || "") : p.msg || p.task || "";
       if (p.snoozed) what = "snoozed until " + p.snoozed; if (p.settled) what = "settled: back when it needs you";
       if (p.quiet) what += " · quiet";
+      const keys = opts.keys && p.st === "blocked" ? (p.kind === "permission" ? '<span style="color:var(--t-focus)">a</span> allow <span style="color:var(--t-focus)">d</span> deny' : '<span style="color:var(--t-focus)">1-3</span> answer') : opts.acts && !p.snoozed && !p.settled && (p.st === "done" || p.st === "idle") ? '<span style="color:var(--t-focus)">z</span> snooze <span style="color:var(--t-focus)">D</span> settle <span style="color:var(--t-focus)">q</span> quiet' : "";
       rows.push({ sel: S.sel === it.id, cols: [col(mark(p.st), "", 2), col(esc(p.proj), "", 14), col(esc(p.agent), "dim", 7), col(esc(what), "dim"), col(keys, "dim"), col(age, "dim", 5)] });
     }
   }
@@ -937,11 +950,13 @@ scene((() => {
       setSt(S, "p3", "blocked", { kind: "permission", msg: "approve Bash: terraform apply tf.plan", since: S.now });
       if (o === "tn") S.banner = { at: S.now, dur: 4, icon: "tn", app: "terminal-notifier", title: "infra-tf needs a permission", sub: "phactory · tab 2 · claude", body: "approve Bash: terraform apply tf.plan" };
       if (o === "app") S.banner = { at: S.now, dur: 4, icon: "ph", app: "phactory", title: "infra-tf needs a permission", sub: "tab 2 · claude · waiting since 10:42", body: "approve Bash: terraform apply tf.plan", acts: ["Show", "Snooze 1 h"] };
+      if (o === "mark") S.bounce = S.now;
     if (o === "phone") {
       at(7.0, S => { S.front = "ghostty"; goTab(S, 1, "p3"); }, "You come back to the desk and press <b>^a n</b>.");
       return { dur: 11, init, steps };
     }
     at(3.8, S => { S.cursor = o === "mark" ? "dock" : "banner"; }, o === "mark" ? "You notice the dock icon and click Ghostty." : "You click the banner.");
+    at(4.4, S => { S.click = S.now; });
     at(5.0, S => { S.click = false; S.cursor = null; S.front = "ghostty"; if (o !== "mark") goTab(S, 1, "p3"); S.bounce = false; S.banner = null; },
     at(8.0, S => { S.hint = ""; S.P.p3.body = K.cWork("apply the bucket plan", ["⏺ Bash(terraform apply tf.plan)"], "Applying"); setSt(S, "p3", "working"); }, "You read the prompt in the pane and approve it.");
     return { dur: 10, init, steps };
@@ -949,8 +964,12 @@ scene((() => {
   function render(S, o) {
     const front = S.front === "ghostty";
     const other = `<div class="otherapp" style="${front ? "z-index:1;opacity:.0" : ""}"><div class="bar">◀ ▶ &nbsp; a long article about tides and harbours</div><div class="pg"><b style="color:var(--fg)">Why the tide is late in narrow harbours</b><div style="width:92%"></div><div style="width:85%"></div><div style="width:88%"></div><div style="width:60%"></div><div style="width:90%"></div><div style="width:76%"></div></div></div>`;
+    const dock = `<div class="dock"><i style="background:#3b7ddd">◎</i><i class="${S.bounce ? "bounce" : ""}" style="background:#222;${S.bounce ? "animation-delay:-" + (S.T - S.bounce).toFixed(2) + "s" : ""}">👻${S.bounce ? '<span class="bd">1</span>' : ""}</i><i style="background:#999">✉</i>${o === "app" ? '<i style="background:#0a7fc0">ᗣ</i>' : ""}</div>`;
     let cur = "";
+    if (S.cursor === "banner") cur = `<div class="cursor ${S.click ? "click" : ""}" style="right:180px;top:44px;--d:-${S.click ? (S.T - S.click).toFixed(2) : 0}s"></div>`;
+    if (S.cursor === "dock") cur = `<div class="cursor ${S.click ? "click" : ""}" style="left:50%;bottom:20px;--d:-${S.click ? (S.T - S.click).toFixed(2) : 0}s"></div>`;
     let phone = "";
+    if (o === "phone") phone = `<div class="phone"><div class="scr"><div class="clock">10:43</div>${S.phone && !S.phone.gone ? `<div class="note" style="animation-delay:-${(S.T - S.phone.at).toFixed(2)}s"><div class="a">ntfy · phactory</div><b>${esc(S.phone.title)}</b><div>${esc(S.phone.body)}</div></div>` : S.phone && S.phone.gone ? '<div class="note" style="opacity:.6"><div class="a">ntfy · phactory</div>withdrawn: you answered at the desk</div>' : ""}</div></div>`;
     return desk(`<div style="position:relative;z-index:${front ? 5 : 2}">${term(S, { mode: "ph" })}</div>` + other + dock + cur + phone, S);
   }
   return {
@@ -991,6 +1010,7 @@ scene((() => {
       at(20.5, tx("say", "infra-tf is waiting for your approval of terraform apply. I left it alone."));
       at(23.0, S => { tx("cmd", C("ph read p3 --last 4", "read", '{pane:"p3", last:4}'))(S); tx("out", "Plan: 2 to add, 1 to change, 0 to destroy.\nDo you want to proceed?")(S); });
     } else {
+      at(19.2, S => { tx("out", '{"ok":true}')(S); S.P.p3.body = ["user|> apply the bucket plan", "⏺ Bash(terraform apply tf.plan)", "dim|  ⎿ approved (1. Yes)", "acc|✻ Applying… (esc to interrupt)", { box: "input" }]; setSt(S, "p3", "working"); S.P.p3.flash = S.now; },
     }
     return { dur: 26, init, steps };
   }
@@ -1127,6 +1147,7 @@ scene((() => {
       const g = S.grp || "work";
       cfg.group = g;
       const roll = name => { let best = "none"; S.tabs.filter(t => t.g === name).forEach(t => { const r = rollup(S, t); if (RANK[r] > RANK[best]) best = r; }); return best; };
+      cfg.groupSwitch = ["work", "side", "reading"].map(n => ({ n, st: n !== g && ["blocked", "error", "done"].includes(roll(n)) ? roll(n) : null }));
     }
     return desk(term(S2, cfg), S);
   }
