@@ -9,6 +9,9 @@ Written 2026-12-21 for round 4. The page is [experience.html](experience.html): 
 
 ## How to open it
 
+Open `.github/adrs/001-agentic-multiplexer/research/prototypes/experience.html` in a browser. The theme button at the top right cycles auto, light and dark. Each scene has option buttons, a player, numbered beats you can click, a caption that says what just happened, and a "what we measured and what we made up" note.
+
+The page is built from the sources in [src/](src/): `template.html` holds the page shell, player and picks panel, and `s1.js` to `s9.js` hold one scene each. To change it, edit those and run `python3 src/build.py`, which writes `experience.html`.
 
 ## The scenes and what each is for
 
