@@ -211,8 +211,10 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], ascii: bool) -> Vec<(i32, i32)> {
         x = put(g, x, 0, " ", base, w);
         let nm: String = t.name.chars().take(20).collect();
         x = put(g, x, 0, &nm, name, w);
-        x = put(g, x, 0, " ", base, w);
-        for m in &t.marks {
+        if t.marks.iter().any(|m| *m != "none") {
+            x = put(g, x, 0, " ", base, w);
+        }
+        for m in t.marks.iter().filter(|m| **m != "none") {
             x = put(g, x, 0, mark(m, ascii), Style { fg_color: rgb(state_color(m)), ..base }, w);
         }
         x = put(g, x, 0, " ", base, w);
@@ -245,15 +247,21 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
     let text = fg(if p.focused { BRIGHT } else { DIM });
     let st = fg(state_color(p.state));
     let end = right - 2;
+    // A pane with no agent (a shell, an editor) has no face and no mark.
     let mut x = put(g, b.x + 2, b.y, " ", text, end);
-    x = put(g, x, b.y, face(p.state, ascii), st, end);
+    let mut first = true;
     if p.state != "none" {
+        x = put(g, x, b.y, face(p.state, ascii), st, end);
         x = put(g, x, b.y, &format!(" {} {}", mark(p.state, ascii), p.state), st, end);
+        first = false;
     }
     let sep = if ascii { " - " } else { " · " };
     for part in [&p.prog, &p.msg, &p.folder] {
         if !part.is_empty() {
-            x = put(g, x, b.y, sep, text, end);
+            if !first {
+                x = put(g, x, b.y, sep, text, end);
+            }
+            first = false;
             x = put(g, x, b.y, part, text, end);
         }
     }

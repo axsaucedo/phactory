@@ -142,6 +142,19 @@ pub fn name(pid: i32) -> String {
     String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
 }
 
+/// Every process in a process group: the whole foreground job, not only its
+/// leader, so Neovim started by a notes app or an agent behind a wrapper
+/// still counts.
+pub fn group(pgid: i32) -> Vec<i32> {
+    const PROC_PGRP_ONLY: u32 = 2; // sys/proc_info.h; not in the libc crate
+    let mut buf = vec![0i32; 256];
+    // SAFETY: proc_listpids writes at most buffersize bytes of pids into buf.
+    let n = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid as u32, buf.as_mut_ptr().cast(), (buf.len() * 4) as i32) };
+    buf.truncate((n.max(0) / 4) as usize);
+    buf.retain(|p| *p > 0);
+    buf
+}
+
 /// The folder a process is in now.
 pub fn cwd(pid: i32) -> Option<String> {
     // SAFETY: proc_vnodepathinfo is plain data; proc_pidinfo fills at most `size` bytes.

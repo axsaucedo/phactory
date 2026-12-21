@@ -8,4 +8,4 @@ termkeys T C-a s
 expect p1.size=48x26 p2.size=48x26
 termsize T 80 24
 expect cols=80 rows=24 p1.size=38x20 p2.size=38x20 p2.pos=41,2
-expect T.row.23~="C-a s split" T.row.22~="╰──" T.row.1~="╭─ (•ᴗ•)"
+expect T.row.23~="C-a s split" T.row.22~="╰──" T.row.1~="╭─ phfake"

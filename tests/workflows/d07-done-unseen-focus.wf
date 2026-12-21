@@ -11,8 +11,8 @@ expect R.state=working
 termraw T "\x1b[O"
 expect looking=false
 say R finish
-expect R.state=done R.unseen=true R.shown=done tab.1.shown=done T.row.0~="·●"
+expect R.state=done R.unseen=true R.shown=done tab.1.shown=done T.row.0~=" ●"
 termkeys T C-l
-expect focus=R R.unseen=true R.shown=done T.row.0~="·●"
+expect focus=R R.unseen=true R.shown=done T.row.0~=" ●"
 termraw T "\x1b[I"
-expect looking=true R.unseen=false R.shown=idle T.row.0~="·○"
+expect looking=true R.unseen=false R.shown=idle T.row.0~=" ○"

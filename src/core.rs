@@ -178,8 +178,6 @@ pub struct Pane {
     cache: Option<Grid>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     shape: u8,
-    /// A shell prompt mark came after the last status report.
-    prompted: bool,
 }
 
 impl Drop for Pane {
@@ -192,7 +190,7 @@ impl Drop for Pane {
 pub struct Tab {
     pub root: Node,
     pub active: PaneId,
-    /// Set by the owner; empty means the tab is named after its program.
+    /// Set by the owner; empty means the tab is named after its focused pane's folder.
     #[serde(default)]
     pub name: String,
 }
@@ -564,9 +562,6 @@ impl Core {
                     None => {
                         if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                             self.set_status(id, "none", "", "");
-                        }
-                        if let Some(p) = self.panes.get_mut(&id) {
-                            p.prompted = true;
                         }
                     }
                 }
@@ -966,7 +961,6 @@ impl Core {
                 msg: String::new(),
                 cache: None,
                 shape: 0,
-                prompted: false,
             },
         );
         Ok(())
@@ -1104,7 +1098,6 @@ impl Core {
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.prompted = false;
         if p.state != state || p.kind != kind {
             let e = serde_json::json!({"pane": p.name, "state": state, "kind": kind});
             self.log(e);
@@ -1517,20 +1510,38 @@ impl Core {
 
     // ---- drawing ----
 
-    /// The program in front in a pane and the folder it is in now.
+    /// The program in front in a pane (an agent's name if one is anywhere
+    /// in the foreground job, else the job leader's, without `.exe`) and the
+    /// folder it is in now.
     fn fg_info(&self, p: &Pane) -> (String, String) {
         let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
         let mut name = if pid > 0 { pty::name(pid) } else { String::new() };
         if name.is_empty() {
             name = p.argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
         }
+        if let Some((_, a)) = self.fg_agent(p) {
+            name = a.into();
+        }
+        let name = name.strip_suffix(".exe").unwrap_or(&name).to_string();
         let cwd = (pid > 0).then(|| pty::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
         (name, cwd)
     }
 
+    /// Every process of the pane's foreground job, with its name.
+    fn fg_job(&self, p: &Pane) -> Vec<(i32, String)> {
+        let Some(pg) = (p.pid > 0).then(|| pty::foreground(p.master.as_raw_fd())).flatten() else { return Vec::new() };
+        pty::group(pg).into_iter().map(|pid| (pid, pty::name(pid))).collect()
+    }
+
+    /// A known agent in the pane's foreground job, recognised by its
+    /// process name: its pid and which agent it is.
+    fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
+        self.fg_job(p).into_iter().find_map(|(pid, n)| agent_kind(&n).map(|k| (pid, k)))
+    }
+
     /// The state the owner sees for a pane (ADR-003). Done becomes idle
-    /// once seen. With no report, a shell at its prompt is "none" and
-    /// anything else is "unknown", never idle.
+    /// once seen. With no report, a known agent is "unknown" (never idle)
+    /// and anything else, a shell or an editor, is "none": no mark at all.
     fn shown(&self, p: &Pane) -> &'static str {
         match p.state.as_str() {
             "blocked" => "blocked",
@@ -1539,11 +1550,8 @@ impl Core {
             "idle" => "idle",
             "done" if p.unseen => "done",
             "done" => "idle",
-            _ => {
-                let fg = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()) } else { None };
-                let shell = fg.is_some_and(|pid| matches!(pty::name(pid).as_str(), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu"));
-                if shell || (p.prompted && fg == Some(p.pid)) { "none" } else { "unknown" }
-            }
+            _ if self.fg_agent(p).is_some() => "unknown",
+            _ => "none",
         }
     }
 
@@ -1625,7 +1633,7 @@ impl Core {
                     c.1 += 1;
                 }
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| self.fg_info(p).0).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(draw::TabView { name, marks, active: ti == self.cur });
         }
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
@@ -1639,8 +1647,7 @@ impl Core {
                 }
                 let focused = id == t.active;
                 let (prog, cwd) = self.fg_info(p);
-                let home = std::env::var("HOME").unwrap_or_default();
-                let folder = if cwd == home { "~".to_string() } else { cwd.rsplit('/').next().unwrap_or("").to_string() };
+                let folder = folder_name(&cwd);
                 let state = self.shown(p);
                 let msg = if state == "blocked" && !p.kind.is_empty() {
                     if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
@@ -1717,7 +1724,7 @@ impl Core {
                 }
                 panes.push(v);
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| self.fg_info(p).0).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes}));
         }
         let mut s = json!({
@@ -1846,6 +1853,22 @@ impl Core {
         self.relayout();
         self.save();
     }
+}
+
+/// Which agent a process is, by its name: Claude Code's binary is
+/// `claude` (`claude.exe` in some releases), Codex's is `codex`.
+fn agent_kind(name: &str) -> Option<&'static str> {
+    match name.strip_suffix(".exe").unwrap_or(name) {
+        "claude" => Some("claude"),
+        "codex" => Some("codex"),
+        _ => None,
+    }
+}
+
+/// A tab's name: the last part of its focused pane's folder, `~` for home.
+fn folder_name(cwd: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if cwd == home { "~".to_string() } else { cwd.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_string() }
 }
 
 fn size(r: Rect) -> (u16, u16) {
