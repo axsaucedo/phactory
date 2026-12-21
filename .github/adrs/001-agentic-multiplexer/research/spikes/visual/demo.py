@@ -30,7 +30,7 @@ GREY = (88, 88, 92)
 FG = (187, 187, 187)
 BG = None
 
-COLS, ROWS = os.get_terminal_size()
+COLS, ROWS = os.get_terminal_size(sys.stdin.fileno())
 w = sys.stdout.buffer.write
 
 
@@ -128,7 +128,9 @@ class Screen:
                 f, b = self.fg[y][x], self.bg[y][x]
                 if (f, b) != cur:
                     s = b"\x1b[0;38;2;%d;%d;%dm" % f
-                    if b:
+                    if isinstance(b, int):          # a palette index the client animates with OSC 4
+                        s += b"\x1b[48;5;%dm" % b
+                    elif b:
                         s += b"\x1b[48;2;%d;%d;%dm" % b
                     out.append(s)
                     cur = (f, b)
@@ -158,8 +160,8 @@ def draw(layout, active, tabs, t, popup=None, popup_scale=1.0):
     # tab bar: labels on row 0, a thin line on row 1 with the active tab's span in the key colour
     x = 1
     spin = "◐◓◑◒"[int(t * 4) % 4]
-    for i, (name, state) in enumerate(tabs):
-        mark = {"working": (spin, (150, 150, 255)), "blocked": ("!", K_BLOCKED), "done": ("✓", K_DONE), "idle": (" ", FG)}[state]
+    for i, (name, tstate) in enumerate(tabs):
+        mark = {"working": (spin, (150, 150, 255)), "blocked": ("!", K_BLOCKED), "done": ("✓", K_DONE), "idle": (" ", FG)}[tstate]
         label = f" {i + 1} {name} "
         s.put(x, 0, label, (240, 240, 240) if i == 0 else (150, 150, 150))
         s.put(x + len(label), 0, mark[0] + " ", mark[1])
@@ -195,9 +197,17 @@ def draw(layout, active, tabs, t, popup=None, popup_scale=1.0):
         for yy in range(y, y + ph):
             s.put(x, yy, " " * pw, FG, (14, 14, 20))
         box(s, (x, y, pw, ph), K_POPUP, "find")
-        items = ["> api", "  api-refactor   claude  working", "  docs-sweep     codex   blocked", "  fix-flaky-ci   claude  done"]
-        for i, it in enumerate(items[: ph - 2]):
-            s.put(x + 2, y + 1 + i, it[: pw - 4], (230, 230, 230) if i == 0 else FG, (14, 14, 20))
+        items = state.get("items") or [[((230, 230, 230), "> api")], [(FG, "  api-refactor   claude  working")], [(FG, "  docs-sweep     codex   blocked")], [(FG, "  fix-flaky-ci   claude  done")]]
+        for i, line in enumerate(items[: ph - 2]):
+            cx = x + 2
+            row_bg = state.get("row_bg", {}).get(i, (14, 14, 20))
+            s.put(x + 1, y + 1 + i, " " * (pw - 2), FG, row_bg)
+            for color, chunk in line:
+                if callable(chunk):
+                    chunk = chunk(t)
+                chunk = chunk[: max(0, x + pw - 2 - cx)]
+                s.put(cx, y + 1 + i, chunk, color, row_bg)
+                cx += len(chunk)
     return s
 
 
@@ -324,6 +334,46 @@ def popup_close():
         show()
 
 
+SPIN = lambda t: "◐◓◑◒"[int(t * 4) % 4]
+DIMG = (110, 110, 116)
+
+
+def session_items(promoted):
+    """The session finder: every row carries state in its mark, colour and position."""
+    temp = [(K_DONE, "  ✦ "), (FG, "api-refactor/") , ((230, 230, 230), "spike-glow"), (DIMG, "    promoted just now")] if promoted else \
+           [((150, 150, 160), "  ~ "), (DIMG, "scratch: try glow shader"), (DIMG, "        temp · 4m")]
+    return [
+        [((230, 230, 230), "> "), (FG, "sess")],
+        [(K_BLOCKED, "  ! "), ((240, 240, 240), "docs-sweep"), (DIMG, "  codex  "), (K_BLOCKED, "needs you: approve rm -rf build/")],
+        [((150, 150, 255), "  "), ((150, 150, 255), SPIN), (FG, " api-refactor"), (DIMG, "  claude  working 12m  ·  2 workers")],
+        [(DIMG, "    ├ "), (FG, "worker: tests"), (DIMG, "        running  "), ((150, 150, 255), SPIN)],
+        [(DIMG, "    └ "), (FG, "worker: docs"), (DIMG, "         done  "), (K_DONE, "✓")],
+        temp,
+        [(DIMG, "    fix-flaky-ci  claude  ended 2h ago  ·  resume ⏎")],
+    ]
+
+
+def sessions_scene():
+    global POPUP
+    old = POPUP
+    POPUP = (COLS // 2 - 34, ROWS // 2 - 6, 68, 10)
+    state["items"] = session_items(False)
+    popup_open(); hold(1.2)
+    # promote the temporary session: the row's background is palette 247, faded from bright to the
+    # popup colour with a few OSC 4 writes. This one-time highlight works in any terminal, shader or not.
+    state["items"] = session_items(True)
+    state["row_bg"] = {5: 247}
+    for k in range(13):
+        u = k / 12
+        c = tuple(int(a + (b - a) * u) for a, b in zip((60, 140, 100), (14, 14, 20)))
+        show(extra=osc4(247, c))
+        time.sleep(1 / 30)
+    hold(1.2)
+    popup_close(); hold(0.4)
+    state["items"] = None; state["row_bg"] = {}
+    POPUP = old
+
+
 def main():
     w(b"\x1b[?1049h\x1b[2J")
     if MODE == "shader":
@@ -350,6 +400,8 @@ def main():
             transition(L_TWO, "A"); hold(1.0)
         if want("popup"):
             popup_open(); hold(1.2); popup_close(); hold(0.6)
+        if want("sessions"):
+            sessions_scene()
         if want("states"):
             state["tabs"][0] = ("api", "blocked"); hold(1.5)
             state["tabs"][0] = ("api", "done"); hold(1.5)
