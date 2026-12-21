@@ -251,7 +251,7 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
         x = put(g, x, b.y, &format!(" {} {}", mark(p.state, ascii), p.state), st, end);
     }
     let sep = if ascii { " - " } else { " · " };
-    for part in [&p.prog, &p.folder, &p.msg] {
+    for part in [&p.prog, &p.msg, &p.folder] {
         if !part.is_empty() {
             x = put(g, x, b.y, sep, text, end);
             x = put(g, x, b.y, part, text, end);
