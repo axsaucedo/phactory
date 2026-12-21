@@ -314,6 +314,7 @@ Crude counts of issues whose title contains the word, from `gh issue list --sear
 | herdr (Rust) | 3,183 | 8 | 1 | 32 |
 | tuios (Go) | 452 | 2 | 1 | 1 |
 
+These are small and cannot be compared fairly (different ages, users, sizes). They do say: panics are a real class in Rust tools (usually an `unwrap` on something unexpected), and freezes and lag are the class in the one-main-loop designs. The dominant bug class in all of them is the same and has nothing to do with language: terminal behaviour (keys, paste, status detection, drawing) - see the round 1 landscape. Matches the owner's point that tests should be workflows, not component checks.
 
 ### What the published evidence says (all **reported**: search summaries, not opened in full)
 
