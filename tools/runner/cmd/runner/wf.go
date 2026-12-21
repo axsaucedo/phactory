@@ -176,6 +176,7 @@ func Flatten(s Snap) map[string]string {
 			m[k+"tab"] = strconv.Itoa(i + 1)
 			m[k+"exit"] = p.Exit
 			m[k+"mode"] = p.Mode
+			m[k+"scroll"] = p.Scroll
 			m[k+"pid"] = strconv.Itoa(p.Pid)
 			m[k+"shown"] = p.Shown
 			m[k+"cwd"] = p.Cwd

@@ -76,6 +76,54 @@ unsafe extern "C" fn on_size(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void
     }
 }
 
+/// GhosttyTerminalScrollViewport, GhosttyTerminalScrollbar and
+/// ghostty_terminal_scroll_viewport from terminal.h, declared by hand for
+/// the same reason: the generated ffi.rs does not take them. The tag is a C
+/// int and the value a 16-byte union aligned to 8, as in the header.
+#[repr(C)]
+struct ScrollViewport {
+    tag: i32,
+    value: [i64; 2],
+}
+
+#[repr(C)]
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Scrollbar {
+    pub total: u64,
+    pub offset: u64,
+    pub len: u64,
+}
+
+unsafe extern "C" {
+    fn ghostty_terminal_scroll_viewport(t: ffi::GhosttyTerminal, b: ScrollViewport) -> ffi::GhosttyResult::Type;
+    fn ghostty_terminal_grid_ref_track(t: ffi::GhosttyTerminal, p: ffi::GhosttyPoint, out: *mut *mut std::ffi::c_void) -> ffi::GhosttyResult::Type;
+    fn ghostty_tracked_grid_ref_point(r: *mut std::ffi::c_void, tag: ffi::GhosttyPointTag::Type, out: *mut ffi::GhosttyPointCoordinate) -> ffi::GhosttyResult::Type;
+    fn ghostty_tracked_grid_ref_free(r: *mut std::ffi::c_void);
+}
+
+/// A cell the library keeps following as output scrolls, the scrollback is
+/// trimmed or the screen reflows (grid_ref_tracked.h, declared by hand).
+/// It may outlive its terminal: then it simply has no value.
+pub struct Tracked(*mut std::ffi::c_void);
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from ghostty_terminal_grid_ref_track and is freed once.
+        unsafe { ghostty_tracked_grid_ref_free(self.0) }
+    }
+}
+
+impl Tracked {
+    /// Where the cell is now, in screen space (row 0 the oldest kept);
+    /// None once the row it was on has been trimmed away.
+    pub fn at(&self) -> Option<Coordinate> {
+        let mut c = ffi::GhosttyPointCoordinate { x: 0, y: 0 };
+        // SAFETY: self.0 is live; c is written on success.
+        let r = unsafe { ghostty_tracked_grid_ref_point(self.0, ffi::GhosttyPointTag::GHOSTTY_POINT_TAG_SCREEN, &mut c) };
+        (r == ffi::GhosttyResult::GHOSTTY_SUCCESS).then_some(Coordinate { x: c.x, y: c.y })
+    }
+}
+
 /// # Safety
 /// `s` is null or valid for `len` bytes for the length of the call (C's promise).
 unsafe fn bytes<'a>(p: *const u8, len: usize) -> &'a [u8] {
@@ -161,7 +209,7 @@ impl Drop for Terminal {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Coordinate { pub x: u16, pub y: u32 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Point { Active(Coordinate), Screen(Coordinate) }
+pub enum Point { Active(Coordinate), Viewport(Coordinate), Screen(Coordinate) }
 
 /// A DEC private or ANSI mode, packed the way C's ghostty_mode_new does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -268,7 +316,22 @@ impl Terminal {
     /// True on the alternate screen (C's enum: 0 primary, 1 alternate).
     pub fn alt_screen(&self) -> Result<bool> { self.get::<u32>(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN).map(|v| v == 1) }
     pub fn total_rows(&self) -> Result<usize> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_TOTAL_ROWS) }
-    pub fn scrollback_rows(&self) -> Result<usize> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS) }
+
+    /// Where the viewport is in the scrollable area: rows in all, the first
+    /// row shown, rows shown. At the bottom, offset + len == total.
+    pub fn scrollbar(&self) -> Result<Scrollbar> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_SCROLLBAR) }
+
+    /// Move the viewport: by `delta` rows (up is negative), or with `to`
+    /// to that row from the top of the scrollback; `None, None` is the bottom.
+    pub fn scroll(&mut self, delta: i64, to: Option<u64>) {
+        let b = match (delta, to) {
+            (_, Some(row)) => ScrollViewport { tag: 3, value: [row as i64, 0] },
+            (0, None) => ScrollViewport { tag: 1, value: [0, 0] },
+            (d, None) => ScrollViewport { tag: 2, value: [d, 0] },
+        };
+        // SAFETY: raw is live; the value matches the tag as the header says.
+        unsafe { ghostty_terminal_scroll_viewport(self.raw, b) };
+    }
 
     pub fn title(&self) -> Result<&[u8]> {
         let mut s = ffi::GhosttyString { ptr: ptr::null(), len: 0 };
@@ -286,18 +349,31 @@ impl Terminal {
     }
 
 
+    /// Follow a cell as the terminal changes.
+    pub fn track(&self, p: Point) -> Option<Tracked> {
+        let mut r = ptr::null_mut();
+        // SAFETY: raw is live; r is written on success.
+        let ok = unsafe { ghostty_terminal_grid_ref_track(self.raw, point(p), &mut r) } == ffi::GhosttyResult::GHOSTTY_SUCCESS;
+        (ok && !r.is_null()).then_some(Tracked(r))
+    }
+
     pub fn grid_ref(&self, p: Point) -> Result<GridRef<'_>> {
-        use ffi::GhosttyPointTag as T;
-        let (tag, c) = match p {
-            Point::Active(c) => (T::GHOSTTY_POINT_TAG_ACTIVE, c),
-            Point::Screen(c) => (T::GHOSTTY_POINT_TAG_SCREEN, c),
-        };
-        let pt = ffi::GhosttyPoint { tag, value: ffi::GhosttyPointValue { coordinate: ffi::GhosttyPointCoordinate { x: c.x, y: c.y } } };
+        let pt = point(p);
         let mut r = ffi::GhosttyGridRef { node: ptr::null_mut(), x: 0, y: 0 };
         // SAFETY: raw is live; r is written on success.
         ok(unsafe { ffi::ghostty_terminal_grid_ref(self.raw, pt, &mut r) })?;
         Ok(GridRef { r, _t: PhantomData })
     }
+}
+
+fn point(p: Point) -> ffi::GhosttyPoint {
+    use ffi::GhosttyPointTag as T;
+    let (tag, c) = match p {
+        Point::Active(c) => (T::GHOSTTY_POINT_TAG_ACTIVE, c),
+        Point::Viewport(c) => (T::GHOSTTY_POINT_TAG_VIEWPORT, c),
+        Point::Screen(c) => (T::GHOSTTY_POINT_TAG_SCREEN, c),
+    };
+    ffi::GhosttyPoint { tag, value: ffi::GhosttyPointValue { coordinate: ffi::GhosttyPointCoordinate { x: c.x, y: c.y } } }
 }
 
 // ---- cells ----

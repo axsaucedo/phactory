@@ -21,6 +21,9 @@ const DIM: (u8, u8, u8) = (150, 150, 150);
 const BRIGHT: (u8, u8, u8) = (230, 230, 230);
 const BAR_BG: (u8, u8, u8) = (28, 28, 34);
 const TAB_BG: (u8, u8, u8) = (44, 44, 52);
+/// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
+/// kept off the reserved keys so a shader never takes it for "blocked".
+pub const MODE: (u8, u8, u8) = (240, 200, 90);
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Cell {
@@ -54,14 +57,15 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
-/// Every cell of a pane's visible screen.
+/// Every cell of what a pane shows: its viewport, which is the live screen
+/// unless the owner scrolled back.
 pub fn read_pane(t: &Terminal) -> Grid {
     let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     let mut out = grid(cols, rows);
     let mut buf = ['\0'; 16];
     for (y, row) in out.iter_mut().enumerate() {
         for (x, c) in row.iter_mut().enumerate() {
-            let Ok(r) = t.grid_ref(Point::Active(Coordinate { x: x as u16, y: y as u32 })) else { continue };
+            let Ok(r) = t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: y as u32 })) else { continue };
             let mut st = r.style().unwrap_or_default();
             st.fg_color = sanitise(st.fg_color);
             st.bg_color = sanitise(st.bg_color);
@@ -189,6 +193,8 @@ pub struct PaneView {
     pub prog: String,
     pub folder: String,
     pub msg: String,
+    /// Shown on the right of the top border when the pane is not live.
+    pub mode: String,
 }
 
 /// Row 0: each tab's number and name, one mark per pane, the active tab on
@@ -266,11 +272,23 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
         }
     }
     put(g, x, b.y, " ", text, end);
+    if !p.mode.is_empty() {
+        let w = p.mode.chars().count() as i32 + 2;
+        put(g, (end - w).max(b.x + 1), b.y, &format!(" {} ", p.mode), Style { fg_color: rgb(MODE), bold: true, ..Default::default() }, end);
+    }
 }
 
 /// The last row: key hints on the left, dropping the least important first
 /// when narrow, and how many agents need the owner on the right.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, ascii: bool) {
+/// The keys the status line offers: the usual ones, and while the focused
+/// pane is scrolled back or in copy mode, the ones that matter there.
+pub const HINTS: [(&str, &str); 7] =
+    [("C-a s", "split"), ("C-a i", "split below"), ("C-a c", "new tab"), ("C-a d", "detach"), ("C-h/j/k/l", "move"), ("M-1..9", "tab"), ("C-a x", "close")];
+pub const SCROLL_HINTS: [(&str, &str); 3] = [("type", "back to live"), ("wheel down", "to the bottom"), ("C-a [", "copy mode")];
+pub const COPY_HINTS: [(&str, &str); 7] =
+    [("v", "select"), ("V", "line"), ("y", "copy"), ("/ ?", "search"), ("n N", "next"), ("q", "quit"), ("w b e 0 $ g G", "move")];
+
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, hints: &[(&str, &str)], ascii: bool) {
     let Some(y) = g.len().checked_sub(1) else { return };
     let w = g[y].len() as i32;
     let base = Style { fg_color: rgb(DIM), bg_color: rgb(BAR_BG), ..Default::default() };
@@ -285,15 +303,13 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
     if prefix {
         x = put(g, x, y as i32, " C-a ", Style { fg_color: rgb((20, 20, 24)), bg_color: rgb(K_ACTIVE), bold: true, ..base }, w);
     }
-    const HINTS: [(&str, &str); 7] =
-        [("C-a s", "split"), ("C-a i", "split below"), ("C-a c", "new tab"), ("C-a d", "detach"), ("C-h/j/k/l", "move"), ("M-1..9", "tab"), ("C-a x", "close")];
     let room = w - rw - x;
-    let mut n = HINTS.len();
-    let len = |n: usize| HINTS[..n].iter().map(|(k, d)| (k.len() + d.len() + 3) as i32).sum::<i32>();
+    let mut n = hints.len();
+    let len = |n: usize| hints[..n].iter().map(|(k, d)| (k.chars().count() + d.chars().count() + 3) as i32).sum::<i32>();
     while n > 0 && len(n) > room {
         n -= 1;
     }
-    for (k, d) in &HINTS[..n] {
+    for (k, d) in &hints[..n] {
         x = put(g, x, y as i32, " ", base, w);
         x = put(g, x, y as i32, k, key, w);
         x = put(g, x, y as i32, &format!(" {d} "), base, w);

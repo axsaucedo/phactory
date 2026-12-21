@@ -59,6 +59,7 @@ type SPane struct {
 	Pid    int      `json:"pid,omitempty"`  // feature 1
 	Exit   string   `json:"exit,omitempty"` // feature 1
 	Mode   string   `json:"mode,omitempty"` // feature 5
+	Scroll string   `json:"scroll,omitempty"` // rows back/rows of history while not live
 	Shown  string   `json:"shown,omitempty"` // the state as drawn
 	Cwd    string   `json:"cwd,omitempty"`
 	Msg    string   `json:"msg,omitempty"`

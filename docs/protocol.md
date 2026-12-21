@@ -40,6 +40,7 @@ Environment the runner sets for the daemon:
 | Variable | Meaning |
 |---|---|
 | `PH_DEFAULT_CMD` | The program for a pane opened without argv (by `newtab`/`split` with empty argv, or by `C-a c`, `C-a s`, `C-a i`). Split on spaces. Falls back to `$SHELL`. The runner sets it to `<phfake> sh`. |
+| `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
@@ -132,6 +133,7 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `mode` | Feature 5: `copy` in copy mode, else empty. |
+| `scroll` | Empty while the pane shows its live screen. Scrolled back or in copy mode, `N/M`: the view starts N rows above the live screen, of M rows of history. |
 
 
 ## 5. Keys, pastes and the outer terminal
@@ -148,6 +150,8 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `1`..`9` | tab by number |
+| `[` | feature 5: copy mode where the view is |
+| `PageUp` | copy mode, a page up |
 
 
 
@@ -165,6 +169,7 @@ A pasted block goes to a program with bracketed paste on as one bracketed block;
 
 
 
+
 ## 8. Layout
 
 
@@ -173,5 +178,6 @@ A pasted block goes to a program with bracketed paste on as one bracketed block;
 
 
 
+**Feature 3: scrollback.** Each pane keeps scrollback within `PH_SCROLLBACK_BYTES` of emulator memory (default 48 MiB when unset); the oldest lines go first. `read` with `pane` and `history: true` returns in `text` the whole scrollback plus the visible screen as plain text (same trimming as the snapshot `text`), oldest first. With `history` false it returns the visible screen. Measured for orientation: libghostty-vt with a 4 MiB cap keeps 3,650 rows of a 120-column pane.
 
 

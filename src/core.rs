@@ -12,7 +12,7 @@ use crate::proto::{self, Facts, Reply, Req, frame};
 use crate::stream::{self, Sub};
 use crate::copy::{Copy, Outcome};
 use crate::draw::{self, Cursor, Grid};
-use crate::vt::{self, Key, Mode, Mods, StatusKind, StatusState, Terminal};
+use crate::vt::{self, Coordinate, Key, Mode, Mods, Point, StatusKind, StatusState, Terminal};
 use crate::agents::{self, Session};
 use crate::{pty, screen};
 use serde::{Deserialize, Serialize};
@@ -185,6 +185,12 @@ pub struct Pane {
     wait_seq: u64,
     pub exit: String,
     copy: Option<Copy>,
+    /// The first row shown while the view is not live (scrolled back or in
+    /// copy mode), followed by the library as output scrolls and old rows
+    /// are trimmed, so new output never moves what the owner is reading.
+    hold: Option<vt::Tracked>,
+    /// Which screen the hold was made on: a switch drops it.
+    held_alt: bool,
     msg: String,
     /// The pane's cells as last read, until its terminal changes.
     cache: Option<Grid>,
@@ -201,6 +207,70 @@ pub struct Pane {
     resuming: bool,
     /// When to look again at the pane's processes (after output settles).
     learn_due: Option<Instant>,
+}
+
+impl Pane {
+    /// The first row shown, in screen space (row 0 is the oldest kept).
+    fn top(&self) -> u32 {
+        match &self.hold {
+            Some(h) => h.at().map_or(0, |c| c.y),
+            None => self.term.scrollbar().map_or(0, |s| s.offset as u32),
+        }
+    }
+
+    /// The row the live screen starts at: the most the view can start at.
+    fn bottom(&self) -> u32 {
+        self.term.scrollbar().map_or(0, |s| s.total.saturating_sub(s.len) as u32)
+    }
+
+    /// Show the pane from row `top` on and hold it there; `None`, or the
+    /// bottom outside copy mode, goes back to live.
+    fn show(&mut self, top: Option<i64>) {
+        self.cache = None;
+        let bottom = self.bottom() as i64;
+        match top.map(|y| y.clamp(0, bottom)) {
+            Some(y) if y < bottom || self.copy.is_some() => {
+                self.term.scroll(0, Some(y as u64));
+                self.hold = self.term.track(Point::Viewport(Coordinate { x: 0, y: 0 }));
+                self.held_alt = self.term.alt_screen().unwrap_or(false);
+            }
+            _ => {
+                self.hold = None;
+                self.term.scroll(0, None);
+            }
+        }
+    }
+
+    /// After output or a resize: a held view stays on the rows it showed.
+    /// A switch to or from the alternate screen ends it.
+    fn keep_view(&mut self) {
+        if self.hold.is_none() {
+            return;
+        }
+        if self.term.alt_screen().unwrap_or(false) != self.held_alt {
+            self.copy = None;
+            self.show(None);
+            return;
+        }
+        let y = self.top();
+        self.term.scroll(0, Some(y as u64));
+    }
+
+    /// While not live: how many rows back the view is, and of how many.
+    fn back(&self) -> Option<(u32, u32)> {
+        self.hold.as_ref().map(|_| (self.bottom().saturating_sub(self.top()), self.bottom()))
+    }
+
+    /// Copy mode's cursor stays on screen: the view follows it.
+    fn follow_copy(&mut self) {
+        let Some(y) = self.copy.as_ref().map(|c| c.y() as i64) else { return };
+        let (top, rows) = (self.top() as i64, self.rows as i64);
+        if y < top {
+            self.show(Some(y));
+        } else if y >= top + rows {
+            self.show(Some(y - rows + 1));
+        }
+    }
 }
 
 impl Drop for Pane {
@@ -589,6 +659,7 @@ impl Core {
             let Some(p) = self.panes.get_mut(&id) else { continue };
             p.credit.give(chunks);
             p.term.vt_write(&b);
+            p.keep_view();
             p.cache = None;
             p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
             self.dirty = true;
@@ -1044,6 +1115,8 @@ impl Core {
                 wait_seq: 0,
                 exit: String::new(),
                 copy: None,
+                hold: None,
+                held_alt: false,
                 msg: String::new(),
                 cache: None,
                 shape: 0,
@@ -1322,6 +1395,7 @@ impl Core {
                     p.rows = h;
                     let (cw, ch) = (self.facts.cell_w, self.facts.cell_h);
                     let _ = p.term.resize(w, h, if cw > 0 { cw } else { 8 }, if ch > 0 { ch } else { 16 });
+                    p.keep_view();
                     pty::resize(p.master.as_raw_fd(), w, h);
                     if cw > 0 && ch > 0 {
                         p.seen.borrow_mut().size = Some((w, h, cw, ch));
@@ -1388,15 +1462,24 @@ impl Core {
                 // Copy mode takes every key; nothing reaches the program.
                 if let Ev::Key(k) = &e {
                     match c.key(&p.term, k) {
-                        Outcome::Stay => {}
+                        Outcome::Stay => p.follow_copy(),
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
                             p.copy = None;
                             self.buffer = text;
                         }
                     }
+                    if p.copy.is_none() {
+                        p.show(None);
+                    }
+                    p.cache = None;
                 }
                 continue;
+            }
+            // Scrolled back: typing goes to the program and the view goes
+            // back to live, as in a terminal.
+            if p.hold.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                p.show(None);
             }
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
@@ -1559,9 +1642,22 @@ impl Core {
             self.close_pane(f.unwrap_or_default());
         } else if k.is('d', none) {
             self.detach_from();
-        } else if k.is('[', none) && f.is_some() {
-            if let Some(p) = f.and_then(|id| self.panes.get_mut(&id)) {
-                p.copy = Some(Copy::enter(&p.term));
+        } else if (k.is('[', none) || (k.key == Key::PageUp && k.mods == none)) && f.is_some() {
+            // C-a [ enters copy mode where the view is; C-a PageUp also goes
+            // a page up, as tmux's default `copy-mode -u`.
+            if let Some(p) = f.and_then(|id| self.panes.get_mut(&id))
+                && p.copy.is_none()
+            {
+                let top = p.top();
+                p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
+                p.show(Some(top as i64));
+                if k.key == Key::PageUp {
+                    p.show(Some(top as i64 - p.rows as i64));
+                    let top = p.top();
+                    if let Some(c) = p.copy.as_mut() {
+                        c.clamp_rows(top, top + p.rows as u32 - 1, &p.term);
+                    }
+                }
             }
         } else if k.text == "!" && f.is_some() {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
@@ -1603,6 +1699,19 @@ impl Core {
             self.focus_pane(id);
         }
         let r = layout::inner(bx);
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        // The wheel over a program that did not ask for the mouse scrolls
+        // the pane's history, as tmux's does, five rows a notch.
+        if wheel && !p.term.mouse_tracking().unwrap_or(false) && !p.term.alt_screen().unwrap_or(false) {
+            let d = if m.b & 1 == 0 { -WHEEL_ROWS } else { WHEEL_ROWS };
+            let top = p.top() as i64 + d;
+            p.show(Some(top));
+            let top = p.top();
+            if let Some(c) = p.copy.as_mut() {
+                c.clamp_rows(top, top + p.rows as u32 - 1, &p.term);
+            }
+            return;
+        }
         let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) else { return };
         let t = &p.term;
         if t.mouse_tracking().unwrap_or(false) {
@@ -1798,6 +1907,7 @@ impl Core {
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
+        let mut hints: &[(&str, &str)] = &draw::HINTS;
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in layout::tab_boxes(&t.root, cols, rows) {
                 let Some(p) = self.panes.get(&id) else { continue };
@@ -1814,15 +1924,25 @@ impl Core {
                 } else {
                     p.msg.clone()
                 };
-                draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg }, ascii);
+                let mode = match (p.copy.is_some(), p.back()) {
+                    (true, Some((0, _)) | None) => "COPY".to_string(),
+                    (true, Some((n, of))) => format!("COPY · {n}/{of} back"),
+                    (false, Some((n, of))) => format!("{n}/{of} lines back · not live"),
+                    (false, None) => String::new(),
+                };
+                if focused {
+                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.hold.is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
+                }
+                draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
                 if focused {
                     let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
-                    let vis = p.exit.is_empty() && p.copy.is_none() && p.term.cursor_visible().unwrap_or(true);
+                    // Scrolled back, the program's cursor is somewhere below the view.
+                    let vis = p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() && p.term.cursor_visible().unwrap_or(true);
                     cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };
                 }
             }
         }
-        draw::status_line(&mut g, &counts, self.prefix, ascii);
+        draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
         (g, cursor)
     }
 
@@ -1877,6 +1997,7 @@ impl Core {
                     "text": screen::screen_text(&p.term),
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                     "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                    "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                     "shown": shown, "prog": prog, "cwd": cwd, "msg": p.msg,
                     "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 });
@@ -2111,6 +2232,8 @@ const RESIZE_STEP: i32 = 5;
 /// How long after a pane's output we look at its processes again.
 const LEARN_AFTER: Duration = Duration::from_secs(1);
 const REPEAT_TIME: Duration = Duration::from_millis(600);
+/// Rows one notch of the wheel scrolls a pane's history, as in tmux.
+const WHEEL_ROWS: i64 = 5;
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.
 fn resize_dir(k: &KeyEv) -> Option<u8> {

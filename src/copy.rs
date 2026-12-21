@@ -39,11 +39,24 @@ fn has_text(t: &Terminal, x: u16, y: u32) -> bool {
 }
 
 impl Copy {
-    pub fn enter(t: &Terminal) -> Self {
-        let y = t.scrollback_rows().unwrap_or(0) as u32 + t.cursor_y().unwrap_or(0) as u32;
-        let mut c = Copy { x: t.cursor_x().unwrap_or(0), y: y.min(total(t) - 1), anchor: None };
+    /// At the program's cursor when the view is live (`top` is then the
+    /// live screen's first row), else at the bottom left of the view.
+    pub fn enter(t: &Terminal, top: u32, held: bool) -> Self {
+        let rows = t.rows().unwrap_or(1).max(1) as u32;
+        let (x, y) = if held { (0, top + rows - 1) } else { (t.cursor_x().unwrap_or(0), top + t.cursor_y().unwrap_or(0) as u32) };
+        let mut c = Copy { x, y: y.min(total(t) - 1), anchor: None };
         c.settle(t);
         c
+    }
+
+    pub fn y(&self) -> u32 {
+        self.y
+    }
+
+    /// Keep the cursor between rows `a` and `b` (the view, after a scroll).
+    pub fn clamp_rows(&mut self, a: u32, b: u32, t: &Terminal) {
+        self.y = self.y.clamp(a, b);
+        self.settle(t);
     }
 
     /// Never rest on the second cell of a wide character, nor off the grid.
