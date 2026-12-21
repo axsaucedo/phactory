@@ -16,6 +16,8 @@ DEV_SOCK := $(HOME)/.ph-dev.sock
 # at 104 bytes, so they cannot live in the worktree; PH_SOCK_PREFIX changes
 # the name) and everything else under tmp/runner.
 export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
+# The runner starts the real client and the ph commands from this binary.
+export PH_BIN := $(CURDIR)/$(PH)
 
 .PHONY: help setup build tools test battery battery-quick run clean
 
