@@ -18,6 +18,7 @@ A caution about the times before anything else. They are short because the Go co
 | R2 | Deadlock found by my first full battery run (B19) | 9 | 2 | 1 | full-scale inputfuzz passes |
 | drill | vt-1.0.2 to vt-1.1.0 (scored half) | about 2 | 1 | 1 | same results as before the move |
 
+The 12 core workflows passed in every run after every change, also against a `-race` build. After each feature I ran `go vet ./...` and the whole set against `go build -race` with `GORACE=log_path=...`; no race was ever reported. (I checked with a wrapper script that the runner passes `GORACE` through to the daemon, so a race would have been written to the log.)
 
 For scale: the round 4 core I started from had 1,525 lines of daemon code in the six files I kept (cloc on core, host, input, keys, layout and proto in `research/spikes/verification/`), plus 1,366 lines of fake programs, an in-process test harness, unit tests and a log exporter, which I removed. The final daemon is 2,111 lines, so the five features and the robustness fixes added about 590 lines.
 

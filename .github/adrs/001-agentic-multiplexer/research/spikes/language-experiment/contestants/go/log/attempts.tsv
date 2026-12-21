@@ -73,3 +73,5 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:27:51Z	build	./build.sh build -race -o bin/ph-race .	pass	R2	race build
 2026-12-21T12:27:53Z	sanitizer	./race.sh all	fail	R2	race daemon, all workflows
 2026-12-21T12:29:02Z	battery	./battery.sh --scale 1 --soak-seconds 600 --json tmp/battery-final2.json	fail	R2	final full battery after the deadlock fix (scale 1, soak 600 s)
+2026-12-21T12:43:15Z	test	runner run w02 through tmp/racewrap.sh (prints the daemon env)	pass	R2	GORACE log_path reaches the daemon through the runner, so race.sh's no-race result is real
+2026-12-21T12:43:15Z	sanitizer	./race.sh features --only f3b-history-cap	pass	R2	logged afterwards: run while checking the env; no race
