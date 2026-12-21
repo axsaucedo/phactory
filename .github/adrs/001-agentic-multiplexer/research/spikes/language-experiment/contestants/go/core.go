@@ -200,6 +200,24 @@ func (c *Core) do(r Req) Reply {
 			return Reply{Err: err.Error()}
 		}
 		p.proc.Write(b)
+	case "move-pane":
+		if p == nil {
+			p = c.panes[c.focus()]
+		}
+		if p == nil {
+			return Reply{Err: "no pane"}
+		}
+		dir := byte('h')
+		if r.Dir == "v" {
+			dir = 'v'
+		}
+		if err := c.movePane(p.id, r.Tab, dir); err != nil {
+			return Reply{Err: err.Error()}
+		}
+	case "move-tab":
+		if err := c.moveTab(r.Tab, r.To); err != nil {
+			return Reply{Err: err.Error()}
+		}
 	case "attach":
 		c.clients++
 		c.markSeen()
@@ -447,6 +465,8 @@ func (c *Core) binding(e inEv) {
 		c.open("newtab", f, 0, "", nil, "")
 	case isKey(e, 'x', 0) && f != nil:
 		c.closePane(f)
+	case e.kind == evKey && e.text == "!" && f != nil: // break the pane out into a new tab
+		c.movePane(f.id, 0, 'h')
 	case e.kind == evKey && e.text == "N":
 		if id := c.nextNeedy(); id != 0 {
 			c.focusPane(id)

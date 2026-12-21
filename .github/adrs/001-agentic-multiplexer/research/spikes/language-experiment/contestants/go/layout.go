@@ -1,5 +1,7 @@
 package main
 
+import "fmt"
+
 // Layout: tabs, each a binary tree of splits whose leaves are panes. Copied
 // from the round 3 tui-client spike (layout.go) with the package globals
 // (tabs, curTab, uiCols, uiRows) moved into Core. The arithmetic is unchanged.
@@ -179,4 +181,55 @@ func (c *Core) resizePane(id int, d byte, n int) {
 		par.Ratio = min(0.9, max(0.1, par.Ratio+delta))
 		return
 	}
+}
+
+// movePane takes a pane out of its tree (its sibling takes the space, an
+// emptied tab disappears) and splits it next to the active pane of tab
+// `tab` (1-based, as numbered before the move), or into a new tab at the
+// end when tab is 0. The program and its screen stay; it gets its new size
+// and the focus.
+func (c *Core) movePane(id, tab int, dir byte) error {
+	if tab < 0 || tab > len(c.tabs) {
+		return fmt.Errorf("no such tab %d", tab)
+	}
+	from, _ := c.tabOf(id)
+	if from < 0 {
+		return fmt.Errorf("pane not in a tab")
+	}
+	var target *Tab
+	if tab > 0 {
+		target = c.tabs[tab-1]
+		if tab-1 == from && target.Root.A == nil {
+			c.focusPane(id) // alone in the target tab already
+			return nil
+		}
+	}
+	c.removePane(id)
+	if target == nil {
+		c.addTab(id)
+	} else {
+		c.splitPane(target.Active, id, dir)
+	}
+	c.focusPane(id)
+	c.relayout()
+	return nil
+}
+
+// moveTab moves tab `tab` to position `to` (both 1-based); the tab in
+// front stays in front.
+func (c *Core) moveTab(tab, to int) error {
+	n := len(c.tabs)
+	if tab < 1 || tab > n || to < 1 || to > n {
+		return fmt.Errorf("tab out of range")
+	}
+	cur := c.tabs[c.curTab]
+	t := c.tabs[tab-1]
+	rest := append(append([]*Tab{}, c.tabs[:tab-1]...), c.tabs[tab:]...)
+	c.tabs = append(append(append([]*Tab{}, rest[:to-1]...), t), rest[to-1:]...)
+	for i, x := range c.tabs {
+		if x == cur {
+			c.curTab = i
+		}
+	}
+	return nil
 }

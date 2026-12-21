@@ -30,6 +30,10 @@ type Req struct {
 	Rows int      `json:"rows,omitempty"`
 	A    int      `json:"a,omitempty"`
 	B    int      `json:"b,omitempty"`
+	Tab  int      `json:"tab,omitempty"`     // move-pane, move-tab: 1-based tab (move-pane: 0 = new tab)
+	To   int      `json:"to,omitempty"`      // move-tab: new 1-based position
+	Dir  string   `json:"dir,omitempty"`     // move-pane: "v" below, else right
+	Hist bool     `json:"history,omitempty"` // read: scrollback too
 }
 
 type Reply struct {
