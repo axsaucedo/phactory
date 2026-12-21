@@ -39,8 +39,15 @@ func runSet(t *testing.T, mk func(dir string) (Target, error)) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res := Run(wf, tg)
-			tg.Close()
+			done := make(chan Result, 1)
+			go func() { done <- Run(wf, tg) }()
+			var res Result
+			select {
+			case res = <-done:
+				tg.Close()
+			case <-time.After(10 * time.Second): // a hang is a failure too
+				res = Result{Name: wf.Name, Err: fmt.Errorf("workflow %q hung: no step finished in 10 s", wf.Name), Elapsed: 10 * time.Second}
+			}
 			if res.Err != nil {
 				fails[wf.Name]++
 				if fails[wf.Name] == 1 {
