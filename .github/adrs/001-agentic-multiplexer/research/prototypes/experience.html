@@ -1079,6 +1079,7 @@ scene((() => {
   const OPTS = [
     { id: "none", label: "No groups, just tabs", rec: true,
     { id: "auto", label: "Grouped by project, automatically",
+    { id: "autodom", label: "Grouped by domain, automatically",
     { id: "named", label: "Named groups you switch between",
   ];
   const TG = [
@@ -1128,6 +1129,8 @@ scene((() => {
       { cols: [col(GL.none, "dim", 2), col("basket-api", "", 13), col("why the basket cache goes stale on deploy", ""), col("9 Dec", "dim", 12)] }];
     at(11.5, S => { S.popup.rows = [{ sec: "projects" }, ...projRows("personal", "tide-api*")]; S.popup.foot = null; S.toast = "tide-api → @sailing (was @personal, from its git remote)"; });
     at(13.0, S => { S.popup = null; S.toast = null; });
+    if (o === "autodom") {
+    } else if (o === "auto") {
     } else if (o === "named") {
     } else {
     }
@@ -1137,8 +1140,10 @@ scene((() => {
     const S2 = Object.assign({}, S);
     S2.tabs = S.tabs.map(t => {
       const fp = S.P[t.panes.includes(S.focus) ? S.focus : t.panes[0]];
+      return Object.assign({}, t, { dom: fp ? DOM[fp.proj] || "" : "", head: fp ? (o === "autodom" ? "@" + (DOM[fp.proj] || "other") : fp.proj) : "", group: t.g });
     });
     let cfg = { mode: "ph", domOnTabs: tg.dom === "on", maxTabs: 99 };
+    if (o === "auto" || o === "autodom") {
       const order = S2.tabs.map((t, i) => ({ t, i })).sort((a, b) => a.t.head.localeCompare(b.t.head) || a.i - b.i);
       const map = order.map(x => x.i); S2.tabs = order.map(x => x.t); S2.at = map.indexOf(S.at);
       cfg.autoGroups = true;
