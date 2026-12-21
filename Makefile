@@ -44,8 +44,9 @@ tools:
 	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
 	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
 
-test: build tools ## Run every workflow in tests/workflows against ph
+test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
 	@mkdir -p tmp
+	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 25 minutes)

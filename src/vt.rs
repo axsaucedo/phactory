@@ -477,6 +477,11 @@ pub fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {
     out
 }
 
+// Not a workflow, on purpose. The binding's ownership rules (callbacks run
+// only inside vt_write, a replaced handler is freed exactly once and only
+// after C points at the new one, dropping the terminal frees the last) cannot
+// be seen through the socket, and breaking one is memory corruption that a
+// workflow may pass by luck. This pins them where a broken rule fails at once.
 #[cfg(test)]
 mod tests {
     use super::*;
