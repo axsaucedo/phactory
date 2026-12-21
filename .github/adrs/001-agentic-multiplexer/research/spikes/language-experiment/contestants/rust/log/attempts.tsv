@@ -19,3 +19,7 @@ time	kind	command	outcome	feature	note
 2026-12-21T11:53:31Z	workflows	runner run --only f3a,f3b	pass	3	2/2 first run
 2026-12-21T11:54:08Z	workflows	runner run core+f1-f3 --repeat 3	pass	3	60/60
 2026-12-21T11:54:08Z	lint	cargo clippy -- -D warnings	pass	3	clean
+2026-12-21T11:55:52Z	workflows	runner run --only f4a,f4b	fail	4	f4b pass; f4a fails line 19: stuck.closed=false although the daemon shows drops=1 subs=1
+2026-12-21T12:00:21Z	workflows	runner run --only f4a x3	fail	4	f4a fails deterministically at line 19 stuck.closed=false; daemon shows drops=1 subs=1; lsof: runner's stuck socket peer is (none)
+2026-12-21T12:00:21Z	test	tmp/goprobe: Go client probing a dropped stalled stream	pass	4	write probe gets EPIPE; MSG_PEEK and zero-length read cannot see the close while unread frames are pending
+2026-12-21T12:00:21Z	workflows	runner run tmp/wfcopy/f4a-minus-stuck-closed.wf (private copy, line 19 without stuck.closed)	pass	4	rest of f4a passes incl. back.first=R back.redraw~=END
