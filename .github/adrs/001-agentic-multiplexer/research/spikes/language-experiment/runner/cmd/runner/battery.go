@@ -740,6 +740,11 @@ func inputFuzz(d *Daemon, p *Part, scale float64) {
 	s, _ := d.Snap()
 	p.Numbers["tabs_after"] = len(s.Tabs)
 	d.ok(Req{Op: "focus", Pane: "K"})
+	// A real terminal never leaves a sequence half sent, so the typing comes
+	// after a pause: sent at once, "syncmark" would finish a trailing partial
+	// CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte
+	// (seed 7 at scale 0.1 failed both daemons this way; referee fix).
+	time.Sleep(time.Second)
 	d.ok(Req{Op: "input", Data: []byte("syncmark")})
 	got := false
 	for t := time.Now(); time.Since(t) < 2*time.Second; time.Sleep(20 * time.Millisecond) {
