@@ -35,3 +35,7 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:10:12Z	build	./build.sh build --release	pass	5	paste end inferred from a 200 ms input gap
 2026-12-21T12:11:07Z	battery	battery/run.sh --only inputfuzz --scale 1 (release)	pass	5	5000 chunks, typing reaches the pane after
 2026-12-21T12:11:07Z	workflows	runner run core+features (release)	fail	5	23/25, f4a and f5c disputed
+2026-12-21T12:12:59Z	build	cargo build --release (libghostty-rs 1f92d00, vt-1.0.2 via GHOSTTY_DIR)	fail	drill	old build script has no GHOSTTY_DIR; tried a Zig source build, failed with Zig 0.15.2 (unscored before-step)
+2026-12-21T12:12:59Z	build	cargo build --release (1f92d00 + pkg-config feature + hand-written .pc)	fail	drill	links, 4 compile errors: handler traits OnPtyWrite/OnProgramStatus/OnSemanticPrompt missing; Terminal has 2 lifetimes (unscored before-step)
+2026-12-21T12:12:59Z	build	cargo build --release (1f92d00, 1.0.2)	pass	drill	callbacks as closures: on_pty_write/on_program_status/on_semantic_prompt (unscored before-step)
+2026-12-21T12:13:44Z	workflows	runner run core+features (1.0.2 build)	pass	drill	23/25, same as on 1.1.0 (f4a, f5c disputed) (unscored before-step)

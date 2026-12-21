@@ -53,49 +53,26 @@ struct Seen {
     prompt: bool,
 }
 
-struct Fx {
-    input: InputQ,
-    seen: Rc<RefCell<Seen>>,
-}
-
-impl effect::OnPtyWrite for Fx {
-    // Replies to the program's own queries (DA1, DECRQM, OSC 7501 ; ?).
-    fn on_pty_write(&mut self, _t: &Terminal<'_>, data: &[u8]) {
-        self.input.send(data.to_vec());
+fn status_names(r: &effect::ProgramStatus) -> Option<(&'static str, &'static str)> {
+    if !r.id().is_empty() {
+        return None; // only the root record is the pane's own state
     }
-}
-
-impl effect::OnProgramStatus for Fx {
-    fn on_program_status(&mut self, _t: &Terminal<'_>, r: effect::ProgramStatus) {
-        if !r.id().is_empty() {
-            return; // only the root record is the pane's own state
-        }
-        let Ok(state) = r.state() else { return };
-        let s = match state {
-            ProgramStatusState::Idle => "idle",
-            ProgramStatusState::Working => "working",
-            ProgramStatusState::Done => "done",
-            ProgramStatusState::Blocked => "blocked",
-            ProgramStatusState::Error => "error",
-            ProgramStatusState::Clear => "none",
-            _ => return,
-        };
-        let k = match r.kind() {
-            Ok(ProgramStatusKind::Permission) => "permission",
-            Ok(ProgramStatusKind::Question) => "question",
-            Ok(ProgramStatusKind::Auth) => "auth",
-            _ => "",
-        };
-        self.seen.borrow_mut().status.push((s.into(), k.into()));
-    }
-}
-
-impl effect::OnSemanticPrompt for Fx {
-    fn on_semantic_prompt(&mut self, _t: &Terminal<'_>, r: effect::SemanticPrompt) {
-        if matches!(r.kind(), Ok(SemanticPromptKind::PromptStart)) {
-            self.seen.borrow_mut().prompt = true;
-        }
-    }
+    let s = match r.state().ok()? {
+        ProgramStatusState::Idle => "idle",
+        ProgramStatusState::Working => "working",
+        ProgramStatusState::Done => "done",
+        ProgramStatusState::Blocked => "blocked",
+        ProgramStatusState::Error => "error",
+        ProgramStatusState::Clear => "none",
+        _ => return None,
+    };
+    let k = match r.kind() {
+        Ok(ProgramStatusKind::Permission) => "permission",
+        Ok(ProgramStatusKind::Question) => "question",
+        Ok(ProgramStatusKind::Auth) => "auth",
+        _ => "",
+    };
+    Some((s, k))
 }
 
 /// Input for one pane's program, written by its own thread so a program that
@@ -157,7 +134,7 @@ pub struct Pane {
     pub name: String,
     pub argv: Vec<String>,
     pub cwd: String,
-    pub term: Terminal<'static>,
+    pub term: Terminal<'static, 'static>,
     seen: Rc<RefCell<Seen>>,
     master: OwnedFd,
     pub pid: i32,
@@ -712,10 +689,22 @@ impl Core {
             })
             .map_err(fail)?;
         let seen = Rc::new(RefCell::new(Seen::default()));
-        term.register_effects(Fx { input: input.clone(), seen: seen.clone() })
-            .and_then(|h| h.with_on_pty_write())
-            .and_then(|h| h.with_on_program_status())
-            .and_then(|h| h.with_on_semantic_prompt())
+        let (q, s1, s2) = (input.clone(), seen.clone(), seen.clone());
+        term.on_pty_write(move |_t, d: &[u8]| q.send(d.to_vec()))
+            .and_then(|t| {
+                t.on_program_status(move |_t, r: effect::ProgramStatus| {
+                    if let Some((st, k)) = status_names(&r) {
+                        s1.borrow_mut().status.push((st.into(), k.into()));
+                    }
+                })
+            })
+            .and_then(|t| {
+                t.on_semantic_prompt(move |_t, r: effect::SemanticPrompt| {
+                    if matches!(r.kind(), Ok(SemanticPromptKind::PromptStart)) {
+                        s2.borrow_mut().prompt = true;
+                    }
+                })
+            })
             .map_err(|e| {
                 pty::kill_group(pid, libc::SIGKILL);
                 format!("effects: {e:?}")

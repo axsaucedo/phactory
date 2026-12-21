@@ -8,7 +8,7 @@ publish = false
 # prebuilt vt-1.1.0 library through GHOSTTY_DIR (see build.sh). Not the
 # `vendored` feature, which would build Ghostty from source with Zig.
 [dependencies]
-libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "6759524", default-features = false }
+libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "1f92d00", default-features = false, features = ["pkg-config"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
