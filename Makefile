@@ -8,8 +8,16 @@ GHOSTTY_VT_URL     := https://release.files.ghostty.org/libghostty-vt/$(GHOSTTY_
 GHOSTTY_DIR        := deps/ghostty-vt
 
 PH := target/release/ph
+RUNNER := target/tools/runner
+DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
+DEV_SOCK := $(HOME)/.ph-dev.sock
 
-.PHONY: help setup build clean
+# Test sockets go to ~/.ph-test-*.sock (macOS caps socket paths at 104 bytes,
+# so they cannot live in the worktree); everything else under tmp/runner.
+export PH_SOCK_PREFIX := ph-test
+export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
+
+.PHONY: help setup build tools test battery battery-quick run clean
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -31,6 +39,28 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 
 build: ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
+
+tools:
+	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
+	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
+
+test: build tools ## Run every workflow in tests/workflows against ph
+	@mkdir -p tmp
+	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
+
+battery: build tools ## The full robustness battery, 10-minute soak included (about 25 minutes)
+	@mkdir -p tmp
+	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
+
+battery-quick: build tools ## A shortened battery for use while developing
+	@mkdir -p tmp
+	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+
+run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
+	@mkdir -p tmp/dev
+	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
+	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
+	$(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
 
 clean: ## Remove build output and test leftovers (keeps deps/)
 	cargo clean
