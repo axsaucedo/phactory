@@ -221,17 +221,6 @@ impl Terminal {
         Ok(c.value)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    /// New in vt-1.1.0: modifyOtherKeys state 2 is on (CSI > 4 ; 2 m).
-    pub fn modify_other_keys_2(&self) -> Result<bool> {
-        self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_MODIFY_OTHER_KEYS_STATE_2)
-    }
-    #[cfg_attr(not(test), allow(dead_code))]
-    /// New in vt-1.1.0: the program wants mouse events with shift held
-    /// (XTSHIFTESCAPE). Err(NO_VALUE) when the program never said.
-    pub fn mouse_shift_capture(&self) -> Result<bool> {
-        self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_MOUSE_SHIFT_CAPTURE)
-    }
 
     pub fn grid_ref(&self, p: Point) -> Result<GridRef<'_>> {
         use ffi::GhosttyPointTag as T;
@@ -504,8 +493,7 @@ mod tests {
     }
 
     /// One terminal's life through the binding: callbacks fire in vt_write
-    /// with data copied out, the 1.1.0 data follows the program's requests,
-    /// replacing the handler frees the old one, and dropping the terminal
+    /// with data copied out, replacing the handler frees the old one, and dropping the terminal
     /// frees the last.
     #[test]
     fn terminal_life() {
@@ -518,14 +506,6 @@ mod tests {
         t.vt_write(b"\x1b]7501;state=blocked:kind=permission\x1b\\\x1b]133;A\x07");
         assert_eq!(log.borrow().status, vec![(vec![], Some(StatusState::Blocked), StatusKind::Permission)]);
         assert_eq!(log.borrow().prompts, 1);
-        assert!(!t.modify_other_keys_2().unwrap());
-        t.vt_write(b"\x1b[>4;2m");
-        assert!(t.modify_other_keys_2().unwrap());
-        t.vt_write(b"\x1b[>4m");
-        assert!(!t.modify_other_keys_2().unwrap());
-        assert!(t.mouse_shift_capture().is_err()); // the program never said
-        t.vt_write(b"\x1b[>1s");
-        assert!(t.mouse_shift_capture().unwrap());
         let text = format(&t, Format::Plain, true, false, false, None).unwrap();
         assert_eq!(text, b"hi");
         let log2 = Rc::new(RefCell::new(Log::default()));
