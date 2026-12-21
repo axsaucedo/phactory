@@ -303,6 +303,7 @@ Reading it:
 
 - **Both stay fast while the project is small.** The spikes are equal.
 - **At large size, a Go change stays in the seconds** (tuios, 933k lines: 15 s). **Rust's quick checking stays in the seconds too** (`cargo check` 5 s on workmux), **but a release build can take minutes** because workmux asks for full link-time optimisation. Agents can use `cargo check`, debug builds or a release profile with `lto = false`, so this is a setting, not a law. (**opinion**: but the setting has to be chosen and held; Go has no such setting to forget.)
+- The tuios `session` package alone (64,894 lines of tests) took about 4 minutes to run (**measured**, 3:58 on a busy machine, `go test ./internal/session/`) (a warning about volume of tests, not about Go).
 
 ### Bug classes in the trackers (reported)
 
