@@ -11,7 +11,8 @@ use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::{Reply, Req, frame};
 use crate::stream::{self, Sub};
 use crate::copy::{Copy, Outcome};
-use crate::vt::{self, Mode, Mods, StatusKind, StatusState, Terminal};
+use crate::draw::{self, Cursor, Grid};
+use crate::vt::{self, Key, Mode, Mods, StatusKind, StatusState, Terminal};
 use crate::{pty, screen};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -38,6 +39,10 @@ pub enum Msg {
     /// sent on the stream instead (None comes back on the channel).
     Req(Box<Req>, Option<(u64, UnixStream)>, SyncSender<Option<Reply>>),
     PtyOut(PaneId, Vec<u8>),
+    /// Bytes typed in an attached client's terminal, and a request sent on
+    /// its connection (its size).
+    ClientIn(u64, Vec<u8>),
+    ClientReq(Box<Req>),
     Exited(i32),
     SubGone(u64),
     Shutdown,
@@ -46,8 +51,9 @@ pub enum Msg {
 /// What a terminal's callbacks saw during one vt_write.
 #[derive(Default)]
 struct Seen {
-    status: Vec<(String, String)>,
-    prompt: bool,
+    /// Status reports and shell prompt marks (None), in the order they came:
+    /// a prompt then an agent's first report must end as the report.
+    status: Vec<Option<(String, String, String)>>,
 }
 
 fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
@@ -84,11 +90,12 @@ impl vt::Effects for Fx {
     }
     fn program_status(&mut self, r: vt::ProgramStatus) {
         if let Some((st, k)) = status_names(&r) {
-            self.seen.borrow_mut().status.push((st.into(), k.into()));
+            let msg = String::from_utf8_lossy(r.message).into_owned();
+            self.seen.borrow_mut().status.push(Some((st.into(), k.into(), msg)));
         }
     }
     fn prompt_start(&mut self) {
-        self.seen.borrow_mut().prompt = true;
+        self.seen.borrow_mut().status.push(None);
     }
 }
 
@@ -166,6 +173,13 @@ pub struct Pane {
     wait_seq: u64,
     pub exit: String,
     copy: Option<Copy>,
+    msg: String,
+    /// The pane's cells as last read, until its terminal changes.
+    cache: Option<Grid>,
+    /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
+    shape: u8,
+    /// A shell prompt mark came after the last status report.
+    prompted: bool,
 }
 
 impl Drop for Pane {
@@ -178,7 +192,27 @@ impl Drop for Pane {
 pub struct Tab {
     pub root: Node,
     pub active: PaneId,
+    /// Set by the owner; empty means the tab is named after its program.
+    #[serde(default)]
+    pub name: String,
 }
+
+/// An attached client: the daemon draws the whole screen for it and it only
+/// writes what it gets. With `pane` set it is "attach to one pane": that
+/// pane's own output passed straight through, no chrome.
+struct Client {
+    sub: Sub,
+    ascii: bool,
+    pane: Option<PaneId>,
+    prev: Grid,
+    cursor: Option<Cursor>,
+}
+
+type Wait = (PaneId, Vec<String>, Option<Instant>, SyncSender<Option<Reply>>);
+
+/// Over this many bytes not yet read by a client, frames wait: the client
+/// gets one fresh frame when it catches up instead of every one in between.
+const CLIENT_BEHIND: usize = 256 << 10;
 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
@@ -205,6 +239,8 @@ struct SavedPane {
 
 pub struct Config {
     pub state_path: String,
+    pub log_path: String,
+    pub sock_path: String,
     pub dir: String,
     pub default_argv: Vec<String>,
     pub scrollback_bytes: usize,
@@ -232,11 +268,28 @@ pub struct Core {
     save_err: String,
     shutting: Option<Instant>,
     buffer: String,
+    ui: Vec<Client>,
+    /// Whether the client's own terminal window has focus (focus events).
+    term_focus: bool,
+    /// Something may look different: draw for the clients.
+    dirty: bool,
+    /// The client whose typing is being handled, for C-a d.
+    from: Option<u64>,
+    /// Resize keys repeat without the prefix until this time, as tmux's -r.
+    repeat: Option<Instant>,
+    /// Columns each tab spans on row 0, for clicks.
+    tab_spans: Vec<(i32, i32)>,
+    /// `ph wait` requests: pane, the states that end the wait, the deadline,
+    /// where to reply.
+    waits: Vec<Wait>,
+    /// The append-only log of commands and state changes (ADR-001, ADR-002).
+    log: Option<std::fs::File>,
 }
 
 impl Core {
     pub fn new(cfg: Config, tx: Sender<Msg>) -> Self {
-        Core {
+        let log = (!cfg.log_path.is_empty()).then(|| std::fs::OpenOptions::new().create(true).append(true).open(&cfg.log_path).ok()).flatten();
+        let mut c = Core {
             cfg,
             tx,
             panes: BTreeMap::new(),
@@ -257,18 +310,63 @@ impl Core {
             save_err: String::new(),
             shutting: None,
             buffer: String::new(),
-        }
+            ui: Vec::new(),
+            term_focus: true,
+            dirty: false,
+            from: None,
+            repeat: None,
+            tab_spans: Vec::new(),
+            waits: Vec::new(),
+            log: None,
+        };
+        c.log = log;
+        c
+    }
+
+    /// One line in the log: what happened, when. Never pane output or
+    /// typed text: callers log the length of what was typed, not the bytes.
+    fn log(&mut self, mut v: serde_json::Value) {
+        let Some(f) = self.log.as_mut() else { return };
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        v["t"] = serde_json::json!(ms as u64);
+        use std::io::Write;
+        let _ = writeln!(f, "{v}");
+    }
+
+    /// The layout after a change, as pane names per tab and the focus.
+    fn layout_log(&self) -> serde_json::Value {
+        let tabs: Vec<Vec<&str>> = self
+            .tabs
+            .iter()
+            .map(|t| {
+                let mut ids = Vec::new();
+                t.root.leaves(&mut ids);
+                ids.iter().filter_map(|i| self.panes.get(i)).map(|p| p.name.as_str()).collect()
+            })
+            .collect();
+        let focus = self.focus().and_then(|i| self.panes.get(&i)).map(|p| p.name.clone()).unwrap_or_default();
+        serde_json::json!({"tabs": tabs, "focus": focus})
     }
 
     // ---- the loop ----
 
     pub fn run(mut self, rx: Receiver<Msg>, sock_path: &str) {
         loop {
-            let first = match rx.recv_timeout(Duration::from_millis(20)) {
-                Ok(m) => Some(m),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
-                Err(_) => return,
+            // Sleep until a message comes, or until something is due: a
+            // SIGKILL after a grace period, a lone ESC or an unfinished
+            // paste to flush, the end of a shutdown. With nothing due the
+            // core blocks, so an idle daemon uses no CPU at all.
+            let first = match self.next_due() {
+                None => rx.recv().ok(),
+                Some(t) => match rx.recv_timeout(t) {
+                    Ok(m) => Some(m),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                    Err(_) => return,
+                },
             };
+            if first.is_none() && self.next_due().is_none() {
+                return; // every sender is gone
+            }
             let mut batch: Vec<Msg> = first.into_iter().collect();
             let until = Instant::now() + Duration::from_millis(2);
             while batch.len() < 256 && Instant::now() < until {
@@ -295,6 +393,7 @@ impl Core {
             }
             self.flush_output(&mut out);
             self.tick();
+            self.render();
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
@@ -309,9 +408,27 @@ impl Core {
     }
 
     fn handle(&mut self, m: Msg) {
+        self.dirty = true;
         match m {
+            Msg::ClientIn(id, b) => {
+                self.from = Some(id);
+                let evs = self.dec.feed(&b);
+                self.input_events(evs);
+                self.from = None;
+                self.save();
+            }
+            Msg::ClientReq(r) => {
+                self.log(serde_json::json!({"op": r.op, "cols": r.cols, "rows": r.rows}));
+                let _ = self.request(*r, None);
+                self.save();
+            }
+            Msg::Req(r, _, reply) if r.op == "wait" => self.wait(&r, reply),
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
+                let mut entry = (!matches!(op.as_str(), "state" | "redraw")).then(|| {
+                    serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
+                        "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
+                });
                 let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.request(*r, conn)));
                 let rep = match res {
                     Ok(rep) => rep,
@@ -323,15 +440,24 @@ impl Core {
                 if !matches!(op.as_str(), "state" | "redraw" | "read" | "get-buffer") {
                     self.save();
                 }
+                if let Some(e) = entry.as_mut() {
+                    e["ok"] = serde_json::json!(rep.as_ref().is_none_or(|r| r.ok));
+                    e["layout"] = self.layout_log();
+                    let e = e.take();
+                    self.log(e);
+                }
                 let _ = reply.send(rep);
             }
             Msg::Exited(pid) => self.exited(pid),
-            Msg::SubGone(id) => self.subs.retain(|s| {
-                if s.id == id {
-                    s.close();
-                }
-                s.id != id
-            }),
+            Msg::SubGone(id) => {
+                self.subs.retain(|s| {
+                    if s.id == id {
+                        s.close();
+                    }
+                    s.id != id
+                });
+                self.client_gone(id);
+            }
             Msg::Shutdown => {
                 if self.shutting.is_none() {
                     self.shutting = Some(Instant::now());
@@ -345,8 +471,56 @@ impl Core {
         }
     }
 
+    fn next_due(&self) -> Option<Duration> {
+        let now = Instant::now();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.2)).min();
+        let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
+        if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
+            due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
+        }
+        due.map(|d| d.saturating_duration_since(now).max(Duration::from_millis(1)))
+    }
+
+    /// `ph wait`: reply now if the pane is already in one of the states,
+    /// else when it reports one, closes, or the timeout passes.
+    fn wait(&mut self, r: &Req, reply: SyncSender<Option<Reply>>) {
+        let Some(id) = self.pane_by_name(&r.pane) else {
+            let _ = reply.send(Some(Reply::err(format!("no such pane {}", r.pane))));
+            return;
+        };
+        let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        if want.is_empty() {
+            let _ = reply.send(Some(Reply::err("say which state to wait for: --state done")));
+            return;
+        }
+        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+        self.waits.push((id, want, deadline, reply));
+        self.end_waits();
+    }
+
+    fn end_waits(&mut self) {
+        let now = Instant::now();
+        let panes = &self.panes;
+        self.waits.retain(|(id, want, deadline, reply)| {
+            let rep = match panes.get(id) {
+                None => Some(Reply::err("the pane closed")),
+                Some(p) if want.contains(&p.state) => Some(Reply::text(p.state.clone())),
+                Some(_) if deadline.is_some_and(|d| now >= d) => Some(Reply::err("timed out")),
+                Some(_) => None,
+            };
+            match rep {
+                Some(r) => {
+                    let _ = reply.send(Some(r));
+                    false
+                }
+                None => true,
+            }
+        });
+    }
+
     fn tick(&mut self) {
         let now = Instant::now();
+        self.end_waits();
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {
                 pty::kill_group(d.0, libc::SIGKILL);
@@ -365,6 +539,11 @@ impl Core {
             let Some(p) = self.panes.get_mut(&id) else { continue };
             p.credit.give(chunks);
             p.term.vt_write(&b);
+            p.cache = None;
+            self.dirty = true;
+            if let Some(n) = cursor_shape(&b) {
+                p.shape = n;
+            }
             let seen = std::mem::take(&mut *p.seen.borrow_mut());
             let of = frame(b'O', &b);
             let mut dropped = Vec::new();
@@ -373,12 +552,24 @@ impl Core {
                     dropped.push(s.id);
                 }
             }
-            self.drop_subs(dropped);
-            for (st, k) in seen.status {
-                self.set_status(id, &st, &k);
+            for c in self.ui.iter().filter(|c| c.pane == Some(id)) {
+                if !c.sub.push(&of) {
+                    dropped.push(c.sub.id);
+                }
             }
-            if seen.prompt && self.panes.get(&id).is_some_and(|p| p.state != "none") {
-                self.set_status(id, "none", "");
+            self.drop_subs(dropped);
+            for ev in seen.status {
+                match ev {
+                    Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                    None => {
+                        if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                            self.set_status(id, "none", "", "");
+                        }
+                        if let Some(p) = self.panes.get_mut(&id) {
+                            p.prompted = true;
+                        }
+                    }
+                }
             }
         }
     }
@@ -386,6 +577,9 @@ impl Core {
     fn drop_subs(&mut self, ids: Vec<u64>) {
         if ids.is_empty() {
             return;
+        }
+        for id in &ids {
+            self.client_gone(*id);
         }
         self.subs.retain(|s| {
             if ids.contains(&s.id) {
@@ -455,7 +649,7 @@ impl Core {
                 if r.cols > 1000 || r.rows > 1000 {
                     Reply::err("window larger than 1000x1000")
                 } else {
-                    if r.cols > 2 && r.rows > 3 {
+                    if r.cols > 2 && r.rows > 4 {
                         self.ui_cols = r.cols as u16;
                         self.ui_rows = r.rows as u16;
                         self.relayout();
@@ -549,6 +743,30 @@ impl Core {
                 self.subs.push(sub);
                 return None;
             }
+            "ui" => {
+                let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
+                let pane = if r.pane.is_empty() { None } else { target };
+                let Some(sub) = stream::start(sid, None, sock, self.cfg.client_buffer, usize::MAX) else {
+                    return Some(Reply::err("cannot start stream"));
+                };
+                let ok = serde_json::to_vec(&Reply::ok()).unwrap_or_default();
+                sub.push(&frame(b'J', &ok));
+                if let Some(id) = pane {
+                    sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
+                } else if r.cols > 2 && r.rows > 4 && r.cols <= 1000 && r.rows <= 1000 {
+                    self.ui_cols = r.cols as u16;
+                    self.ui_rows = r.rows as u16;
+                    self.relayout();
+                }
+                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None });
+                self.clients += 1;
+                if pane.is_none() && self.tabs.is_empty() {
+                    let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
+                }
+                self.term_focus = true;
+                self.mark_seen();
+                return None;
+            }
             "move-pane" => match need(target) {
                 Ok(id) => {
                     let dir = if r.dir == "v" { Dir::V } else { Dir::H };
@@ -571,6 +789,12 @@ impl Core {
                 Err(e) => e,
             },
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
+            "kill-server" => {
+                // Stop on purpose: forget the layout so the next start is empty.
+                let _ = std::fs::remove_file(&self.cfg.state_path);
+                self.handle(Msg::Shutdown);
+                Reply::ok()
+            }
             other => Reply::err(format!("unknown op {other}")),
         };
         Some(rep)
@@ -602,7 +826,7 @@ impl Core {
             Some(at) => {
                 let Some(ti) = self.tab_of(at) else { return Err("pane not in a tab".into()) };
                 if let Some(r) = self.rects(ti).get(&at) {
-                    let small = if dir == Dir::H { r.w < 3 } else { r.h < 4 };
+                    let small = if dir == Dir::H { r.w < 4 } else { r.h < 4 };
                     if small {
                         return Err("pane too small to split".into());
                     }
@@ -612,7 +836,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new() });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -643,7 +867,9 @@ impl Core {
         let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
         let _ = term.set_scrollback_max_lines(None);
         let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
-        let env = [("PH_PANE", name.clone())];
+        // Every pane knows its own name and the socket, and says it can do
+        // 256 colours and true colour however the daemon was started.
+        let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into())];
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
         let start = pty::start_time(pid).unwrap_or(0);
@@ -737,6 +963,10 @@ impl Core {
                 wait_seq: 0,
                 exit: String::new(),
                 copy: None,
+                msg: String::new(),
+                cache: None,
+                shape: 0,
+                prompted: false,
             },
         );
         Ok(())
@@ -780,13 +1010,15 @@ impl Core {
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
         let status = status.unwrap_or_else(|| "?".into());
+        let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
+        self.log(e);
         if status == "0" {
             self.close_pane(id);
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
             p.pid = 0;
-            self.set_status(id, "error", "");
+            self.set_status(id, "error", "", "");
         }
         self.save();
     }
@@ -809,7 +1041,7 @@ impl Core {
         if let Some(t) = target_pane.filter(|t| *t != id)
             && let Some(ti) = self.tab_of(t)
             && let Some(r) = self.rects(ti).get(&t)
-            && (if dir == Dir::H { r.w < 3 } else { r.h < 4 })
+            && (if dir == Dir::H { r.w < 4 } else { r.h < 4 })
         {
             return Err("target pane too small to split".into());
         }
@@ -837,7 +1069,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new() });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -863,13 +1095,25 @@ impl Core {
 
     // ---- attention ----
 
+    /// The owner is looking at this pane: a client is attached, its window
+    /// has focus, and the pane is the focused one of the tab in front.
     fn visible(&self, id: PaneId) -> bool {
-        self.clients > 0 && self.focus() == Some(id)
+        self.clients > 0 && self.term_focus && self.focus() == Some(id)
     }
 
-    fn set_status(&mut self, id: PaneId, state: &str, kind: &str) {
+    fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
+        p.prompted = false;
+        if p.state != state || p.kind != kind {
+            let e = serde_json::json!({"pane": p.name, "state": state, "kind": kind});
+            self.log(e);
+        }
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if p.state == state && p.kind == kind && p.msg == msg {
+            return;
+        }
+        p.msg = msg.into();
         if p.state == state && p.kind == kind {
             return;
         }
@@ -909,10 +1153,29 @@ impl Core {
     }
 
     fn focus_pane(&mut self, id: PaneId) {
+        let old = self.focus();
         if let Some(ti) = self.tab_of(id) {
             self.cur = ti;
             self.tabs[ti].active = id;
             self.mark_seen();
+        }
+        self.focus_moved(old);
+    }
+
+    /// Programs that asked for focus events hear when the owner's keys
+    /// leave them and come to them, as in tmux.
+    fn focus_moved(&self, old: Option<PaneId>) {
+        let new = self.focus();
+        if old == new {
+            return;
+        }
+        for (id, b) in [(old, b"\x1b[O"), (new, b"\x1b[I")] {
+            if let Some(p) = id.and_then(|i| self.panes.get(&i))
+                && p.exit.is_empty()
+                && p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false)
+            {
+                p.input.send(b.to_vec());
+            }
         }
     }
 
@@ -921,12 +1184,14 @@ impl Core {
         if n == 0 {
             return;
         }
+        let old = self.focus();
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
             self.cur = ((self.cur as i64 + b.signum()).rem_euclid(n)) as usize;
         }
         self.mark_seen();
+        self.focus_moved(old);
     }
 
     fn next_needy(&self) -> Option<PaneId> {
@@ -964,6 +1229,7 @@ impl Core {
                 if let Some(p) = self.panes.get_mut(&id)
                     && (p.cols, p.rows) != (w, h)
                 {
+                    p.cache = None;
                     p.cols = w;
                     p.rows = h;
                     let _ = p.term.resize(w, h, 8, 16);
@@ -976,20 +1242,53 @@ impl Core {
     // ---- input from the client's terminal ----
 
     fn input_events(&mut self, evs: Vec<Ev>) {
+        // "Attach to one pane" sends everything to that pane; only C-a d
+        // and C-a C-a are bound there.
+        let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
-            let f = self.focus();
             if self.prefix {
                 self.prefix = false;
-                self.binding(&e);
+                if only.is_some() {
+                    match &e {
+                        Ev::Key(k) if k.is('d', Mods::empty()) => self.detach_from(),
+                        Ev::Key(k) if k.is('a', Mods::CTRL) => self.type_key(only, k),
+                        _ => self.unhandled += 1,
+                    }
+                } else {
+                    self.binding(&e);
+                }
                 continue;
             }
-            if let Ev::Key(k) = &e
-                && k.is('a', Mods::CTRL)
-            {
-                self.prefix = true;
+            if let Ev::Key(k) = &e {
+                if k.is('a', Mods::CTRL) {
+                    self.prefix = true;
+                    self.repeat = None;
+                    continue;
+                }
+                if only.is_none() && (self.repeated(k) || self.root_binding(k)) {
+                    continue;
+                }
+            }
+            self.repeat = None;
+            if let Ev::Mouse(m) = e {
+                if only.is_none() {
+                    self.mouse(m);
+                }
                 continue;
             }
-            let Some(p) = f.and_then(|id| self.panes.get_mut(&id)) else {
+            if let Ev::Focus(on) = e {
+                self.term_focus = on;
+                if on {
+                    self.mark_seen();
+                }
+                if let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get(&id))
+                    && p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false)
+                {
+                    p.input.send(if on { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
+                }
+                continue;
+            }
+            let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
             };
@@ -1010,15 +1309,110 @@ impl Core {
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
+            // ADR-003: typing from the owner's own client may go anywhere.
             match e {
                 Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                     p.input.send(paste(&text, bracketed));
                 }
-                Ev::Other => self.unhandled += 1,
+                _ => self.unhandled += 1,
             }
         }
+    }
+
+    /// A key as the program in `pane` (or the focused one) expects it.
+    fn type_key(&mut self, pane: Option<PaneId>, k: &KeyEv) {
+        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get(&id)).filter(|p| p.exit.is_empty()) {
+            p.input.send(input::encode_for(&p.term, k));
+        }
+    }
+
+    fn detach_from(&mut self) {
+        if let Some(id) = self.from {
+            self.client_gone(id);
+        }
+    }
+
+    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
+    /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
+    fn log_key(&mut self, prefix: &str, k: &KeyEv) {
+        let key = if k.text.is_empty() && k.cp != '\0' { k.cp.to_string() } else if k.text.is_empty() { format!("{:?}", k.key) } else { k.text.clone() };
+        let e = serde_json::json!({"op": "key", "prefix": prefix, "key": key, "mods": format!("{:?}", k.mods), "from": format!("client {}", self.from.unwrap_or(0))});
+        self.log(e);
+    }
+
+    fn root_binding(&mut self, k: &KeyEv) -> bool {
+        let bound = self.root_binding_do(k);
+        if bound {
+            self.log_key("", k);
+        }
+        bound
+    }
+
+    fn root_binding_do(&mut self, k: &KeyEv) -> bool {
+        let dir = match k.cp {
+            'h' => Some(b'L'),
+            'j' => Some(b'D'),
+            'k' => Some(b'U'),
+            'l' => Some(b'R'),
+            _ => None,
+        };
+        if k.mods == Mods::CTRL
+            && let Some(d) = dir
+        {
+            if let Some(id) = self.neighbour(d) {
+                self.focus_pane(id);
+            }
+            return true;
+        }
+        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) {
+            self.switch_tab(k.cp as i64 - '0' as i64, 0);
+            return true;
+        }
+        if k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+            self.switch_tab(0, if k.key == Key::PageUp { -1 } else { 1 });
+            return true;
+        }
+        false
+    }
+
+    /// After C-a and a resize key, more resize keys within a moment resize
+    /// again without the prefix, as tmux's `bind -r`.
+    fn repeated(&mut self, k: &KeyEv) -> bool {
+        if self.repeat.is_some_and(|t| Instant::now() < t) && resize_dir(k).is_some() {
+            self.binding(&Ev::Key(k.clone()));
+            return true;
+        }
+        false
+    }
+
+    /// The pane next to the focused one in direction L, R, U or D: the one
+    /// whose box touches that side and overlaps it most.
+    fn neighbour(&self, d: u8) -> Option<PaneId> {
+        let t = self.tabs.get(self.cur)?;
+        let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
+        let f = *boxes.get(&t.active)?;
+        let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
+        boxes
+            .iter()
+            .filter(|(id, _)| **id != t.active)
+            .filter_map(|(id, b)| {
+                let (touch, ov) = match d {
+                    b'L' => (b.x + b.w == f.x, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'R' => (f.x + f.w == b.x, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'U' => (b.y + b.h == f.y, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                    _ => (f.y + f.h == b.y, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                };
+                (touch && ov > 0).then_some((*id, ov))
+            })
+            .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
+            .map(|(id, _)| id)
+    }
+
+    /// The folder the focused pane's program is in now (not where it started).
+    fn here(&self) -> String {
+        self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).1).unwrap_or_default()
     }
 
     fn binding(&mut self, e: &Ev) {
@@ -1026,20 +1420,39 @@ impl Core {
             self.unhandled += 1;
             return;
         };
+        self.log_key("C-a", k);
         let f = self.focus();
         let none = Mods::empty();
         let k: &KeyEv = k;
-        if k.is('s', none) || k.is('i', none) || k.is('c', none) {
+        if let Some(d) = resize_dir(k) {
+            if let Some(id) = f
+                && let Some(ti) = self.tab_of(id)
+            {
+                let (want, sign) = match d {
+                    b'L' => (Dir::H, -1),
+                    b'R' => (Dir::H, 1),
+                    b'U' => (Dir::V, -1),
+                    _ => (Dir::V, 1),
+                };
+                let rects = self.rects(ti);
+                self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &rects);
+                self.relayout();
+            }
+            self.repeat = Some(Instant::now() + REPEAT_TIME);
+        } else if k.is('s', none) || k.is('i', none) || k.is('c', none) {
             let (at, dir) = match k.cp {
                 's' => (f, Dir::H),
                 'i' => (f, Dir::V),
                 _ => (None, Dir::H),
             };
-            if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), "").is_err() {
+            let here = self.here();
+            if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here).is_err() {
                 self.unhandled += 1;
             }
         } else if k.is('x', none) && f.is_some() {
             self.close_pane(f.unwrap_or_default());
+        } else if k.is('d', none) {
+            self.detach_from();
         } else if k.is('[', none) && f.is_some() {
             if let Some(p) = f.and_then(|id| self.panes.get_mut(&id)) {
                 p.copy = Some(Copy::enter(&p.term));
@@ -1056,13 +1469,8 @@ impl Core {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
-        } else if k.is('a', Mods::CTRL) && f.is_some() {
-            let mut ids = Vec::new();
-            self.tabs[self.cur].root.leaves(&mut ids);
-            if let Some(i) = ids.iter().position(|x| Some(*x) == f) {
-                let next = ids[(i + 1) % ids.len()];
-                self.focus_pane(next);
-            }
+        } else if k.is('a', Mods::CTRL) {
+            self.type_key(None, k); // C-a C-a: a literal C-a for the program
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
         } else {
@@ -1070,11 +1478,192 @@ impl Core {
         }
     }
 
+    /// A click focuses the pane (or picks the tab) under the pointer; the
+    /// wheel goes to the pane under the pointer, not the focused one. A pane
+    /// gets mouse events only if its program asked for them.
+    fn mouse(&mut self, m: input::MouseEv) {
+        let (wheel, motion) = (m.b & 64 != 0, m.b & 32 != 0);
+        let click = m.press && !wheel && !motion;
+        if m.y == 0 {
+            if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
+                self.switch_tab(i as i64 + 1, 0);
+            }
+            return;
+        }
+        let Some(t) = self.tabs.get(self.cur) else { return };
+        let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
+        let Some((&id, &bx)) = boxes.iter().find(|(_, b)| m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) else { return };
+        if click && Some(id) != self.focus() {
+            self.focus_pane(id);
+        }
+        let r = layout::inner(bx);
+        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) else { return };
+        let t = &p.term;
+        if t.mouse_tracking().unwrap_or(false) {
+            let any = t.mode(Mode::MOUSE_ANY).unwrap_or(false);
+            if motion && !(any || t.mode(Mode::MOUSE_BUTTON).unwrap_or(false)) {
+                return;
+            }
+            let (x, y) = ((m.x - r.x).clamp(0, r.w - 1), (m.y - r.y).clamp(0, r.h - 1));
+            p.input.send(mouse_bytes(t.mode(Mode::MOUSE_SGR).unwrap_or(false), m.b, x, y, m.press));
+        } else if wheel && t.alt_screen().unwrap_or(false) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
+            let key = if m.b & 1 == 0 { Key::ArrowUp } else { Key::ArrowDown };
+            let k = input::KeyEv { key, mods: Mods::empty(), text: String::new(), cp: '\0' };
+            for _ in 0..3 {
+                p.input.send(input::encode_for(t, &k));
+            }
+        }
+    }
+
+    // ---- drawing ----
+
+    /// The program in front in a pane and the folder it is in now.
+    fn fg_info(&self, p: &Pane) -> (String, String) {
+        let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
+        let mut name = if pid > 0 { pty::name(pid) } else { String::new() };
+        if name.is_empty() {
+            name = p.argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
+        }
+        let cwd = (pid > 0).then(|| pty::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
+        (name, cwd)
+    }
+
+    /// The state the owner sees for a pane (ADR-003). Done becomes idle
+    /// once seen. With no report, a shell at its prompt is "none" and
+    /// anything else is "unknown", never idle.
+    fn shown(&self, p: &Pane) -> &'static str {
+        match p.state.as_str() {
+            "blocked" => "blocked",
+            "error" => "error",
+            "working" => "working",
+            "idle" => "idle",
+            "done" if p.unseen => "done",
+            "done" => "idle",
+            _ => {
+                let fg = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()) } else { None };
+                let shell = fg.is_some_and(|pid| matches!(pty::name(pid).as_str(), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu"));
+                if shell || (p.prompted && fg == Some(p.pid)) { "none" } else { "unknown" }
+            }
+        }
+    }
+
+    fn client_gone(&mut self, id: u64) {
+        if let Some(i) = self.ui.iter().position(|c| c.sub.id == id) {
+            self.log(serde_json::json!({"op": "detach", "client": id}));
+            self.ui.remove(i).sub.close();
+            self.clients = (self.clients - 1).max(0);
+        }
+    }
+
+    /// Draw for every attached client what changed since its last frame.
+    /// A client still busy with earlier frames is skipped and gets one
+    /// fresh frame when it catches up.
+    fn render(&mut self) {
+        if !self.dirty || self.ui.is_empty() {
+            return;
+        }
+        if self.tabs.is_empty() {
+            // The last pane closed: like tmux, the clients leave.
+            let ids: Vec<u64> = self.ui.iter().filter(|c| c.pane.is_none()).map(|c| c.sub.id).collect();
+            for id in ids {
+                self.client_gone(id);
+            }
+        }
+        self.dirty = false;
+        let ready: Vec<usize> = (0..self.ui.len()).filter(|&i| self.ui[i].pane.is_none()).collect();
+        if ready.iter().any(|&i| self.ui[i].sub.queued() > CLIENT_BEHIND) {
+            self.dirty = true;
+        }
+        let ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        if ready.is_empty() {
+            return;
+        }
+        if let Some(t) = self.tabs.get(self.cur) {
+            let mut ids = Vec::new();
+            t.root.leaves(&mut ids);
+            for id in ids {
+                if let Some(p) = self.panes.get_mut(&id)
+                    && p.cache.is_none()
+                {
+                    p.cache = Some(draw::read_pane(&p.term));
+                }
+            }
+        }
+        let mut frames: [Option<(Grid, Cursor)>; 2] = [None, None];
+        let mut dropped = Vec::new();
+        for i in ready {
+            let ascii = self.ui[i].ascii;
+            if frames[ascii as usize].is_none() {
+                frames[ascii as usize] = Some(self.compose(ascii));
+            }
+            let Some((g, c)) = &frames[ascii as usize] else { continue };
+            let cl = &mut self.ui[i];
+            let bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
+            if bytes.is_empty() {
+                continue;
+            }
+            if !cl.sub.push(&frame(b'O', &bytes)) {
+                dropped.push(cl.sub.id);
+            }
+            cl.prev = g.clone();
+            cl.cursor = Some(Cursor { ..*c });
+        }
+        self.drop_subs(dropped);
+    }
+
+    fn compose(&mut self, ascii: bool) -> (Grid, Cursor) {
+        let (cols, rows) = (self.ui_cols, self.ui_rows);
+        let mut g = draw::grid(cols, rows);
+        let mut tabs = Vec::new();
+        let mut counts = [("blocked", 0), ("error", 0), ("done", 0)];
+        for (ti, t) in self.tabs.iter().enumerate() {
+            let mut ids = Vec::new();
+            t.root.leaves(&mut ids);
+            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| self.shown(p)).collect();
+            for m in &marks {
+                if let Some(c) = counts.iter_mut().find(|c| c.0 == *m) {
+                    c.1 += 1;
+                }
+            }
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| self.fg_info(p).0).unwrap_or_default() } else { t.name.clone() };
+            tabs.push(draw::TabView { name, marks, active: ti == self.cur });
+        }
+        self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
+        let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
+        if let Some(t) = self.tabs.get(self.cur) {
+            for (id, bx) in layout::tab_boxes(&t.root, cols, rows) {
+                let Some(p) = self.panes.get(&id) else { continue };
+                let r = layout::inner(bx);
+                if let Some(c) = &p.cache {
+                    draw::blit(&mut g, c, r);
+                }
+                let focused = id == t.active;
+                let (prog, cwd) = self.fg_info(p);
+                let home = std::env::var("HOME").unwrap_or_default();
+                let folder = if cwd == home { "~".to_string() } else { cwd.rsplit('/').next().unwrap_or("").to_string() };
+                let state = self.shown(p);
+                let msg = if state == "blocked" && !p.kind.is_empty() {
+                    if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
+                } else {
+                    p.msg.clone()
+                };
+                draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg }, ascii);
+                if focused {
+                    let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
+                    let vis = p.exit.is_empty() && p.copy.is_none() && p.term.cursor_visible().unwrap_or(true);
+                    cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };
+                }
+            }
+        }
+        draw::status_line(&mut g, &counts, self.prefix, ascii);
+        (g, cursor)
+    }
+
     // ---- snapshot ----
 
     fn snapshot(&self, check_redraw: bool) -> serde_json::Value {
         use serde_json::json;
-        let rank = |m: &str| match m {
+        let rank_old = |m: &str| match m {
             "working" => 1,
             "done" => 2,
             "error" => 3,
@@ -1088,6 +1677,7 @@ impl Core {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
             let mut mark = "";
+            let mut roll = "none";
             let mut panes = Vec::new();
             for id in ids {
                 let Some(p) = self.panes.get(&id) else { continue };
@@ -1104,9 +1694,14 @@ impl Core {
                 } else {
                     ""
                 };
-                if rank(m) > rank(mark) {
+                if rank_old(m) > rank_old(mark) {
                     mark = m;
                 }
+                let shown = self.shown(p);
+                if draw::rank(shown) > draw::rank(roll) {
+                    roll = shown;
+                }
+                let (prog, cwd) = self.fg_info(p);
                 let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
                 let mut v = json!({
                     "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h,
@@ -1115,17 +1710,20 @@ impl Core {
                     "text": screen::screen_text(&p.term),
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                     "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                    "shown": shown, "prog": prog, "cwd": cwd, "msg": p.msg,
                 });
                 if check_redraw {
                     v["redraw"] = json!(screen::redraw_check(&p.term));
                 }
                 panes.push(v);
             }
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "panes": panes}));
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| self.fg_info(p).0).unwrap_or_default() } else { t.name.clone() };
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes}));
         }
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "focus": focus, "clients": self.clients,
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
+            "looking": self.clients > 0 && self.term_focus,
         });
         if !self.save_err.is_empty() {
             s["save_error"] = json!(self.save_err);
@@ -1210,7 +1808,7 @@ impl Core {
             }
         };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
-        if s.cols > 2 && s.rows > 3 && s.cols <= 1000 && s.rows <= 1000 {
+        if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;
         }
@@ -1224,7 +1822,7 @@ impl Core {
                 continue;
             }
             let active = if ids.contains(&t.active) { t.active } else { ids[0] };
-            self.tabs.push(Tab { root: t.root, active });
+            self.tabs.push(Tab { root: t.root, active, name: t.name });
         }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
         for ti in 0..self.tabs.len() {
@@ -1257,6 +1855,54 @@ fn size(r: Rect) -> (u16, u16) {
 /// An agent started with --session-id X comes back with --resume X.
 fn resume_argv(argv: &[String]) -> Vec<String> {
     argv.iter().map(|a| if a == "--session-id" { "--resume".to_string() } else { a.clone() }).collect()
+}
+
+/// Cells a resize key moves a divider, and how long it repeats.
+const RESIZE_STEP: i32 = 5;
+const REPEAT_TIME: Duration = Duration::from_millis(600);
+
+/// A resize key after the prefix: arrows or h/j/k/l, as L R U D.
+fn resize_dir(k: &KeyEv) -> Option<u8> {
+    if !k.mods.is_empty() {
+        return None;
+    }
+    match (k.key, k.cp) {
+        (Key::ArrowLeft, _) | (_, 'h') => Some(b'L'),
+        (Key::ArrowRight, _) | (_, 'l') => Some(b'R'),
+        (Key::ArrowUp, _) | (_, 'k') => Some(b'U'),
+        (Key::ArrowDown, _) | (_, 'j') => Some(b'D'),
+        _ => None,
+    }
+}
+
+/// A mouse event for a program: SGR if it asked for it, else the old X10
+/// form (which cannot carry a cell past 223).
+fn mouse_bytes(sgr: bool, b: u32, x: i32, y: i32, press: bool) -> Vec<u8> {
+    if sgr {
+        return format!("\x1b[<{};{};{}{}", b, x + 1, y + 1, if press { 'M' } else { 'm' }).into_bytes();
+    }
+    let b = if press { b } else { (b & !3) | 3 };
+    let c = |v: i32| (32 + v + 1).clamp(33, 255) as u8;
+    vec![0x1b, b'[', b'M', (32 + b).min(255) as u8, c(x), c(y)]
+}
+
+/// The last cursor shape (DECSCUSR, `CSI n SP q`) a program asked for in
+/// this output. The emulator keeps no shape we can read, so we watch for it.
+fn cursor_shape(b: &[u8]) -> Option<u8> {
+    let mut found = None;
+    let mut i = 0;
+    while let Some(at) = b[i..].windows(2).position(|w| w == b"\x1b[") {
+        let start = i + at + 2;
+        let mut j = start;
+        while j < b.len() && b[j].is_ascii_digit() && j - start < 2 {
+            j += 1;
+        }
+        if b.get(j) == Some(&b' ') && b.get(j + 1) == Some(&b'q') {
+            found = Some(std::str::from_utf8(&b[start..j]).ok().and_then(|n| n.parse().ok()).unwrap_or(0));
+        }
+        i = start;
+    }
+    found
 }
 
 fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {

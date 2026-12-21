@@ -9,6 +9,6 @@ split B v C
 focus B
 expect focus=B
 kill B
-expect focus=C C.size=59x38 tab.1.panes=A,C
+expect focus=C C.size=58x36 tab.1.panes=A,C
 keys C-a x
-expect focus=A A.size=120x39 tab.1.panes=A
+expect focus=A A.size=118x36 tab.1.panes=A

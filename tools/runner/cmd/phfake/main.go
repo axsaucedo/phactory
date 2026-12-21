@@ -3,12 +3,13 @@
 // executable that runs as a real process on a real pty. Pure Go, no cgo.
 //
 //	phfake sh       a line shell: echoes typing, prompt with the OSC 133;A mark.
-//	                Lines: echo X, flood N, edit, agent --session-id S,
+//	                Lines: echo X, flood N, edit, agent --session-id S, cd DIR, env NAME,
 //	                exit N (exit with code N), selfkill N (kill itself with signal N).
 //	phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
 //	                fail, quit, die. --session-id S / --resume S.
 //	phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //	phfake keylog   like keys, prints everything received so far as all=...
+//	phfake mouse    asks for SGR mouse reports and focus events, prints input.
 //	phfake query    sends DA1 on start and prints the replies.
 //	phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
 //	phfake soak N   an agent that cycles states by itself with output bursts (seed N).
@@ -87,6 +88,8 @@ func (f *fakeProg) Start(argv []string) string {
 		return out + osc7501("idle", "") + "> "
 	case "keys", "keylog":
 		return out + "\x1b[>1u\x1b[?2004hkeys ready\r\n"
+	case "mouse":
+		return out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n"
 	case "query":
 		return out + "query\r\n\x1b[c"
 	case "hupless":
@@ -101,7 +104,7 @@ func (f *fakeProg) Input(b []byte) (string, bool) {
 	case "keylog":
 		f.all = append(f.all, b...)
 		return "all=" + strings.Trim(strconv.Quote(string(f.all)), "\"") + "\r\n", false
-	case "keys", "query":
+	case "keys", "query", "mouse":
 		return "got " + strings.Trim(strconv.Quote(string(b)), "\"") + "\r\n", false
 	case "hupless", "soak", "hostile":
 		return "", false
@@ -158,6 +161,16 @@ func (f *fakeProg) run(line string) (string, bool) {
 			return b.String() + "END\r\n" + f.prompt(), false
 		case w[0] == "edit":
 			return "\x1b[?1049h\x1b[2J\x1b[1;1H~ edit buffer\x1b[5;10Hline five\x1b[3;4H", false
+		case w[0] == "cd" && len(w) == 2:
+			if err := os.Chdir(w[1]); err != nil {
+				return err.Error() + "\r\n" + f.prompt(), false
+			}
+		case w[0] == "env" && len(w) == 2:
+			v, ok := os.LookupEnv(w[1])
+			if !ok {
+				v = "(unset)"
+			}
+			return w[1] + "=" + v + "\r\n" + f.prompt(), false
 		case w[0] == "echo":
 			return strings.Join(w[1:], " ") + "\r\n" + f.prompt(), false
 		default:
@@ -169,7 +182,8 @@ func (f *fakeProg) run(line string) (string, bool) {
 	case "work":
 		return osc7501("working", "") + "working...\r\n", false
 	case "ask":
-		return osc7501("blocked", "permission") + "Allow edit? [y/n] ", false
+		// The agent's own message rides along base64-encoded, as Claude Code sends it.
+		return strings.Replace(osc7501("blocked", "permission"), "\x1b\\", ":msg=ZWRpdCBtYWluLmdv\x1b\\", 1) + "Allow edit? [y/n] ", false
 	case "y":
 		return osc7501("working", "") + "approved\r\n", false
 	case "finish":

@@ -19,6 +19,7 @@ package main
 //   stream N A delay-ms|stall  a client on pane A's output (feature 4); keys N.*
 //   expect@20 ...            expect with 20 s of patience instead of 2 s
 //   responsive MS            for 1 s, every state call must answer within MS
+//   readlog                  read the daemon's log into keys log and log.lines
 // "fake X ..." in a pane's argv is replaced by the phfake executable.
 
 import (
@@ -150,7 +151,8 @@ func lastLines(s string, n int) string {
 // Flatten turns a snapshot into KEY=VALUE pairs, keyed by pane name.
 func Flatten(s Snap) map[string]string {
 	m := map[string]string{"tabs": strconv.Itoa(len(s.Tabs)), "focus": s.Focus, "clients": strconv.Itoa(s.Clients),
-		"subs": strconv.Itoa(s.Subs), "unhandled": strconv.Itoa(s.Unhandled), "drops": strconv.Itoa(s.Drops), "active": ""}
+		"subs": strconv.Itoa(s.Subs), "unhandled": strconv.Itoa(s.Unhandled), "drops": strconv.Itoa(s.Drops), "active": "",
+		"cols": strconv.Itoa(s.Cols), "rows": strconv.Itoa(s.Rows), "looking": strconv.FormatBool(s.Looking)}
 	for i, t := range s.Tabs {
 		var names []string
 		for _, p := range t.Panes {
@@ -169,12 +171,17 @@ func Flatten(s Snap) map[string]string {
 			m[k+"exit"] = p.Exit
 			m[k+"mode"] = p.Mode
 			m[k+"pid"] = strconv.Itoa(p.Pid)
+			m[k+"shown"] = p.Shown
+			m[k+"cwd"] = p.Cwd
+			m[k+"msg"] = p.Msg
 			if p.Redraw != "" {
 				m[k+"redraw"] = p.Redraw
 			}
 		}
 		n := strconv.Itoa(i + 1)
 		m["tab."+n+".mark"] = t.Mark
+		m["tab."+n+".shown"] = t.Shown
+		m["tab."+n+".name"] = t.Name
 		m["tab."+n+".panes"] = strings.Join(names, ",")
 		if t.Active {
 			m["active"] = n
@@ -206,17 +213,14 @@ func Invariants(s Snap) []string {
 			if pr := strings.TrimPrefix(p.Title, "size="); p.Exit == "" && pr != p.Title && pr != fmt.Sprintf("%dx%d", p.W, p.H) {
 				bad = append(bad, fmt.Sprintf("pane %s has a %dx%d box but its program was told %s", p.Name, p.W, p.H, pr))
 			}
-			if s.Clients > 0 && p.Name == s.Focus && p.Unseen {
+			if s.Looking && p.Name == s.Focus && p.Unseen {
 				bad = append(bad, fmt.Sprintf("pane %s is in front of the owner but still marked unseen %s", p.Name, p.State))
 			}
-			h := p.H
-			if len(t.Panes) > 1 {
-				h++
-			}
-			for y := p.Y; y < p.Y+h; y++ {
-				for x := p.X; x < p.X+p.W; x++ {
-					if y < 0 || x < 0 || y >= s.Rows || x >= s.Cols {
-						bad = append(bad, fmt.Sprintf("tab %d: pane %s goes outside the window at %d,%d", ti+1, p.Name, x, y))
+			// The pane's box is its terminal plus a border on all four sides.
+			for y := p.Y - 1; y < p.Y+p.H+1; y++ {
+				for x := p.X - 1; x < p.X+p.W+1; x++ {
+					if y < 1 || x < 0 || y >= s.Rows-1 || x >= s.Cols {
+						bad = append(bad, fmt.Sprintf("tab %d: pane %s goes outside the area between the tab bar and the status line at %d,%d", ti+1, p.Name, x, y))
 						y, x = 1<<30, 1<<30
 						break
 					}
@@ -229,10 +233,10 @@ func Invariants(s Snap) []string {
 				}
 			}
 		}
-		for y := 1; y < s.Rows && len(bad) == 0; y++ {
+		for y := 1; y < s.Rows-1 && len(bad) == 0 && len(t.Panes) > 0; y++ {
 			for x := 0; x < s.Cols; x++ {
-				if !grid[y][x] && !(x > 0 && x < s.Cols-1 && grid[y][x-1] && grid[y][x+1]) {
-					bad = append(bad, fmt.Sprintf("tab %d: cell %d,%d belongs to no pane and is not a divider", ti+1, x, y))
+				if !grid[y][x] {
+					bad = append(bad, fmt.Sprintf("tab %d: cell %d,%d belongs to no pane's box", ti+1, x, y))
 					break
 				}
 			}
@@ -257,6 +261,9 @@ func outerKey(spec string) []byte {
 	for len(spec) > 2 && spec[1] == '-' {
 		mods += map[byte]int{'S': 1, 'M': 2, 'C': 4}[spec[0]]
 		spec = spec[2:]
+	}
+	if t, ok := map[string]int{"PageUp": 5, "PageDown": 6}[spec]; ok {
+		return []byte(fmt.Sprintf("\x1b[%d;%d~", t, mods))
 	}
 	named := map[string]int{"Enter": 13, "Tab": 9, "Escape": 27, "Backspace": 127, "Space": 32}
 	cp, ok := named[spec]
@@ -299,6 +306,7 @@ func Run(wf *Workflow, d *Daemon) (res Result) {
 		if s, err := d.Snap(); err == nil {
 			m = d.flat(s)
 		}
+		d.termKeys(st.text, m)
 		f := &Failure{Workflow: wf.Name, Step: st, Msg: msg, State: relevant(m, st), Trail: trail[max(0, len(trail)-6):]}
 		res.Err, res.Line, res.Step, res.Msg, res.State = f, st.line, st.text, msg, f.State
 	}
@@ -308,7 +316,12 @@ func Run(wf *Workflow, d *Daemon) (res Result) {
 			fail(st, err)
 		}
 		if res.Err == nil {
-			if bad := settle(d, Invariants); len(bad) > 0 {
+			if bad := settle(d, func(s Snap) []string {
+				if bad := Invariants(s); len(bad) > 0 {
+					return bad
+				}
+				return d.drawnInvariants(s)
+			}); len(bad) > 0 {
 				fail(st, "invariant broken after this step: "+strings.Join(bad, "; "))
 			}
 		}
@@ -357,6 +370,9 @@ func settleFor(d *Daemon, patience time.Duration, check func(Snap) []string) []s
 func relevant(m map[string]string, st step) map[string]string {
 	out := map[string]string{}
 	for k, v := range m {
+		if strings.Contains(k, ".sgr.") && !strings.Contains(st.text, k) {
+			continue
+		}
 		if !strings.Contains(k, ".") || strings.HasPrefix(k, "tab.") || k == "buffer" {
 			out[k] = v
 			continue
@@ -496,6 +512,10 @@ func doStep(d *Daemon, st step) string {
 		lines, gaps, first, last := floodLines(t)
 		_ = lines
 		d.extra[k+".gaps"], d.extra[k+".first"], d.extra[k+".last"] = strconv.Itoa(gaps), strconv.Itoa(first), strconv.Itoa(last)
+	case "readlog": // new: the daemon's log of commands and state changes
+		b, _ := os.ReadFile(d.log)
+		d.extra["log"] = string(b)
+		d.extra["log.lines"] = strconv.Itoa(strings.Count(string(b), "\n"))
 	case "buffer":
 		rep := d.Do(Req{Op: "get-buffer"})
 		if !rep.OK {
@@ -525,6 +545,8 @@ func doStep(d *Daemon, st step) string {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
+	case "term", "samescreen", "termkeys", "termraw", "termpaste", "termsize", "termkill", "termclose", "phrun", "phbg":
+		return d.termStep(w)
 	case "sleep": // only for fault timing in the battery, never for state
 		time.Sleep(time.Duration(num(1)) * time.Millisecond)
 	case "expect":
@@ -543,6 +565,7 @@ func doStep(d *Daemon, st step) string {
 		}
 		bad := settleFor(d, patience, func(s Snap) []string {
 			m := d.flat(s)
+			d.termKeys(st.text, m)
 			if strings.Contains(st.text, "daemon.") {
 				m["daemon.rss_mb"] = fmt.Sprintf("%.0f", rssMB(d.Pid()))
 			}

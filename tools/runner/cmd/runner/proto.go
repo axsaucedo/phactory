@@ -59,11 +59,16 @@ type SPane struct {
 	Pid    int      `json:"pid,omitempty"`  // feature 1
 	Exit   string   `json:"exit,omitempty"` // feature 1
 	Mode   string   `json:"mode,omitempty"` // feature 5
+	Shown  string   `json:"shown,omitempty"` // the state as drawn
+	Cwd    string   `json:"cwd,omitempty"`
+	Msg    string   `json:"msg,omitempty"`
 }
 
 type STab struct {
 	Active bool    `json:"active"`
 	Mark   string  `json:"mark"`
+	Shown  string  `json:"shown"`
+	Name   string  `json:"name"`
 	Panes  []SPane `json:"panes"`
 }
 
@@ -71,6 +76,7 @@ type Snap struct {
 	Cols      int    `json:"cols"`
 	Rows      int    `json:"rows"`
 	Focus     string `json:"focus"`
+	Looking   bool   `json:"looking"` // a client is attached and its window has focus
 	Clients   int    `json:"clients"`
 	Subs      int    `json:"subs"`
 	Drops     int    `json:"drops"` // feature 4

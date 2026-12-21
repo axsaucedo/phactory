@@ -1,0 +1,18 @@
+# "Done and not seen" clears when the owner looks at the pane, and not
+# while his terminal window is unfocused: the client's focus events say
+# whether he can see it at all.
+ref: own
+term T 120 40
+expect clients=1 tabs=1 looking=true
+split p1 h R fake agent
+focus p1
+say R work
+expect R.state=working
+termraw T "\x1b[O"
+expect looking=false
+say R finish
+expect R.state=done R.unseen=true R.shown=done tab.1.shown=done T.row.0~="·●"
+termkeys T C-l
+expect focus=R R.unseen=true R.shown=done T.row.0~="·●"
+termraw T "\x1b[I"
+expect looking=true R.unseen=false R.shown=idle T.row.0~="·○"

@@ -9,7 +9,19 @@ use std::time::{Duration, Instant};
 pub enum Ev {
     Key(KeyEv),
     Paste(Vec<u8>),
-    Other, // mouse, focus: decoded and dropped for now
+    Mouse(MouseEv),
+    Focus(bool), // the outer terminal's window gained or lost focus
+    Other,
+}
+
+/// An SGR mouse report from the outer terminal: the button code as sent
+/// (64 and up is the wheel, +32 is motion), 0-based cell, press or release.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MouseEv {
+    pub b: u32,
+    pub x: i32,
+    pub y: i32,
+    pub press: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -192,6 +204,11 @@ impl Decoder {
         self.buf.drain(..at);
     }
 
+    /// Bytes are waiting for a sequence to complete (or time out).
+    pub fn pending(&self) -> bool {
+        !self.buf.is_empty() || self.in_paste
+    }
+
     /// Called on a timer: an incomplete sequence that has waited long enough
     /// is taken as typed (a lone ESC is Escape; an unfinished paste is pasted).
     pub fn flush_stale(&mut self, now: Instant) -> Vec<Ev> {
@@ -301,11 +318,18 @@ impl Decoder {
             self.in_paste = true;
             return None;
         }
-        if params.starts_with('<') && (fin == b'M' || fin == b'm') {
-            return Some(vec![Ev::Other]);
+        if let Some(p) = params.strip_prefix('<').filter(|_| fin == b'M' || fin == b'm') {
+            let n: Vec<i32> = p.split(';').map(|v| v.parse().unwrap_or(0)).collect();
+            if n.len() != 3 {
+                return Some(vec![Ev::Other]);
+            }
+            return Some(vec![Ev::Mouse(MouseEv { b: n[0].max(0) as u32, x: n[1] - 1, y: n[2] - 1, press: fin == b'M' })]);
         }
         if params.is_empty() && (fin == b'I' || fin == b'O') {
-            return Some(vec![Ev::Other]);
+            return Some(vec![Ev::Focus(fin == b'I')]);
+        }
+        if fin == b'R' && params.split(';').next().and_then(|v| v.parse::<u32>().ok()).is_some_and(|r| r > 1) {
+            return None; // a cursor position report, not F3 (which is always row 1)
         }
         if params.starts_with('?') || params.starts_with('>') || params.starts_with('=') {
             return None; // a reply to one of the client's queries: never typing

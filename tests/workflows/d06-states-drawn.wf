@@ -1,0 +1,26 @@
+# Each of the six states of ADR-003 drawn with its mark and face on the
+# pane, and rolled up on its tab in the order blocked, error, done,
+# working, unknown, idle. A shell at its prompt is "none", and a program
+# that never reported is unknown, never idle.
+ref: own
+term T 160 50
+expect clients=1 tabs=1
+split p1 h W fake agent
+expect W.shown=idle p1.shown=none tab.1.shown=idle T.screen~="(-ᴗ-) ○ idle"
+say W work
+expect W.shown=working tab.1.shown=working T.row.0~=" 1 phfake ·◐" T.screen~="(•ᴗ•) ◐ working"
+newtab B fake agent
+split B h U fake keys
+say B ask
+expect B.shown=blocked B.msg="edit main.go" U.shown=unknown tab.2.shown=blocked T.row.0~=" 2 phfake ▲?"
+expect T.screen~="(°□°) ▲ blocked · phfake · permission: edit main.go" T.screen~="(•_•)?" T.row.49~="▲ 1 blocked"
+expect T.sgr.17.0~="38;2;251;183;41"
+newtab E fake agent
+split E h D fake agent
+focus E
+say E fail
+say D finish
+expect E.shown=error D.shown=done D.unseen=true tab.3.shown=error T.row.0~=" 3 phfake ✕●"
+expect T.screen~="(×_×) ✕ error" T.screen~="(^ᴗ^) ● done" T.row.49~="✕ 1 error" T.row.49~="● 1 done"
+focus D
+expect D.shown=idle D.unseen=false T.row.0~=" 3 phfake ✕○" T.row.49!~="done"

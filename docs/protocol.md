@@ -14,6 +14,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 
 
 
+
 ## 1. Starting and stopping
 
 The runner starts the daemon with a command it is given, for example:
@@ -60,7 +61,9 @@ A Unix stream socket. Every message in both directions is a frame:
 | `O` | daemon to stream client | Raw pane output bytes. |
 | `E` | daemon to stream client | JSON status event `{"pane":"A","state":"blocked","kind":"permission"}`. |
 | `R` | daemon to stream client | Feature 4: bytes that redraw one pane on a blank terminal. |
+| `I` | client to daemon | Bytes typed in an attached client's terminal (on a `ui` connection). |
 
+**One request per connection.** The client connects, sends one `J` frame, reads one `J` reply, and the daemon closes the connection. The exceptions are `subscribe` and `ui`, after whose reply the connection becomes a stream (section 7). On a `ui` connection the client keeps sending: `I` frames of typed bytes and `J` frames of `ui-size` when its window changes, with no replies.
 
 
 ## 3. Requests and replies
@@ -75,6 +78,7 @@ Request fields (all optional except `op`):
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |
 | `cols`, `rows` | int | `ui-size` |
 | `history` | bool | `read` (feature 3) |
+| `ascii` | bool | `ui`: draw the chrome with ASCII only |
 
 
 
@@ -83,6 +87,7 @@ Request fields (all optional except `op`):
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
+| `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 
 A request naming a pane that does not exist gets `{"ok":false,"err":"no such pane X"}`. A request that needs a pane when there is none gets an error, never a crash.
 
@@ -91,10 +96,14 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 `state` returns this JSON in `text`. Pane order within a tab is the split tree's leaves left to right, top to bottom. Tab order is the order the owner sees.
 
 ```json
+{"cols":120,"rows":40,"focus":"A","clients":1,"looking":true,"subs":0,"drops":0,"unhandled":0,
 ```
 
 | Key | Meaning |
 |---|---|
+| `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
+| `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
+| `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
@@ -116,7 +125,12 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 | Key | Action |
 |---|---|
+| `s` / `i` | split right / below, default program, in the folder the focused pane's program is in now |
+| `c` | new tab, default program, in that folder |
+| `d` | detach the client that typed it; everything keeps running |
+| arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `1`..`9` | tab by number |
+
 
 
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
@@ -127,7 +141,9 @@ A pasted block goes to a program with bracketed paste on as one bracketed block;
 
 
 
+
 ## 7. Streams
+
 
 
 ## 8. Layout

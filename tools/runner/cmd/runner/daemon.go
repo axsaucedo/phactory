@@ -31,6 +31,11 @@ type Daemon struct {
 	pids                              map[string]int
 	extra                             map[string]string
 	streams                           map[string]*stream
+	terms                             map[string]*term
+	owns                              map[string]own
+	cmdMu                             sync.Mutex
+	cmdOut                            map[string]string
+	bg                                []*exec.Cmd
 }
 
 // expand fills {sock} {state} {log} {dir} {restore} in the daemon command.
@@ -47,7 +52,8 @@ func NewDaemon(tmpl, dir, fake string) (*Daemon, error) {
 	d := &Daemon{tmpl: tmpl, dir: dir, fake: fake, timeout: 5 * time.Second,
 		sock:  fmt.Sprintf("%s/.%s-%d-%d.sock", os.Getenv("HOME"), sockPrefix(), os.Getpid(), sockN),
 		state: filepath.Join(dir, "state.json"), log: filepath.Join(dir, "ph.log"),
-		pids: map[string]int{}, extra: map[string]string{}, streams: map[string]*stream{}}
+		pids: map[string]int{}, extra: map[string]string{}, streams: map[string]*stream{},
+		terms: map[string]*term{}, owns: map[string]own{}, cmdOut: map[string]string{}}
 	return d, d.Start(false)
 }
 
@@ -57,7 +63,10 @@ func (d *Daemon) Start(restore bool) error {
 		"PH_DEFAULT_CMD="+d.fake+" sh",
 		"PH_SCROLLBACK_BYTES=4194304",
 		"PH_CLIENT_BUFFER=8388608",
-		"PH_FAKE="+d.fake)
+		"PH_FAKE="+d.fake,
+		// What a daemon started from inside the owner's tmux would inherit;
+		// no pane may see it.
+		"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1")
 	cmd.Dir = d.dir
 	ef, _ := os.OpenFile(filepath.Join(d.dir, "daemon.stderr"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	cmd.Stdout, cmd.Stderr = ef, ef
@@ -158,6 +167,7 @@ func (d *Daemon) Client(kind string) error {
 }
 
 func (d *Daemon) Close() {
+	d.closeTerms()
 	for _, c := range d.conns {
 		c.Close()
 	}

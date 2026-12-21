@@ -37,6 +37,7 @@ pub struct ProgramStatus<'a> {
     pub id: &'a [u8],
     pub state: Option<StatusState>, // None: a state this code doesn't know
     pub kind: StatusKind,
+    pub message: &'a [u8],
 }
 
 /// What a terminal tells its owner while it processes output. Called only
@@ -92,7 +93,8 @@ unsafe extern "C" fn on_program_status(_t: ffi::GhosttyTerminal, ud: *mut std::f
         _ => StatusKind::None,
     };
     let id = unsafe { bytes(r.id.ptr, r.id.len) };
-    with_fx(ud, |fx| fx.program_status(ProgramStatus { id, state, kind }));
+    let message = unsafe { bytes(r.message.ptr, r.message.len) };
+    with_fx(ud, |fx| fx.program_status(ProgramStatus { id, state, kind, message }));
 }
 
 unsafe extern "C" fn on_semantic_prompt(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, e: *const ffi::GhosttyTerminalSemanticPrompt) {
@@ -134,6 +136,11 @@ pub enum Point { Active(Coordinate), Screen(Coordinate) }
 pub struct Mode(u16);
 impl Mode {
     pub const BRACKETED_PASTE: Mode = Mode(2004);
+    pub const FOCUS_EVENTS: Mode = Mode(1004);
+    pub const MOUSE_SGR: Mode = Mode(1006);
+    pub const ALT_SCROLL: Mode = Mode(1007);
+    pub const MOUSE_BUTTON: Mode = Mode(1002);
+    pub const MOUSE_ANY: Mode = Mode(1003);
 }
 
 impl Terminal {
@@ -203,6 +210,11 @@ impl Terminal {
     pub fn rows(&self) -> Result<u16> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_ROWS) }
     pub fn cursor_x(&self) -> Result<u16> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_CURSOR_X) }
     pub fn cursor_y(&self) -> Result<u16> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_CURSOR_Y) }
+    pub fn cursor_visible(&self) -> Result<bool> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE) }
+    pub fn mouse_tracking(&self) -> Result<bool> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING) }
+    pub fn kitty_flags(&self) -> Result<u8> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS) }
+    /// True on the alternate screen (C's enum: 0 primary, 1 alternate).
+    pub fn alt_screen(&self) -> Result<bool> { self.get::<u32>(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN).map(|v| v == 1) }
     pub fn total_rows(&self) -> Result<usize> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_TOTAL_ROWS) }
     pub fn scrollback_rows(&self) -> Result<usize> { self.get(ffi::GhosttyTerminalData::GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS) }
 
