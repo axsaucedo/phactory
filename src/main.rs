@@ -32,6 +32,7 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               wait until the pane's agent reports one of the states
                               (working blocked done idle error none), or until TEXT
                               is on the pane's screen; exit 1 on timeout
+  ph close <pane>             close a pane and end its program
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
   ph kill-server              stop the daemon and every pane, forget the layout
@@ -102,6 +103,7 @@ fn main() {
             let from = std::env::var("PH_PANE").unwrap_or_default();
             done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
         }
+        "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
             print!("{}", include_str!("../skills/ph/SKILL.md"));

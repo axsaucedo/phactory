@@ -451,7 +451,10 @@ impl Core {
                 let _ = self.request(*r, None);
                 self.save();
             }
-            Msg::Req(r, _, reply) if r.op == "wait" => self.wait(&r, reply),
+            Msg::Req(r, _, reply) if r.op == "wait" => {
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": r.pane, "state": r.state, "len": r.text.len()}));
+                self.wait(&r, reply)
+            }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
                 let mut entry = (!matches!(op.as_str(), "state" | "redraw")).then(|| {
