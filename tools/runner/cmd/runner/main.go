@@ -1,11 +1,13 @@
-// runner: the referee's language-neutral test runner for the language experiment.
+// runner: runs ph's workflows and battery. It talks to the daemon only through
+// its socket and looks at it from outside (ps, lsof), as it did for both
+// daemons of the language experiment.
 //
 //	runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME] [--repeat N] [--json FILE]
 //	runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--json FILE]
 //
 // CMD starts a daemon in the foreground. It may use {sock} {state} {log} {dir}
 // and {restore} ("restore" when the runner restarts it after a crash, else empty).
-// See ../../../protocol.md for what the daemon must speak.
+// See docs/protocol.md for what the daemon must speak.
 package main
 
 import (

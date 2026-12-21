@@ -364,5 +364,5 @@ func sockPrefix() string {
 	if p := os.Getenv("PH_SOCK_PREFIX"); p != "" {
 		return p
 	}
-	return "r5-ref"
+	return "ph-test"
 }

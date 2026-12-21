@@ -1,4 +1,4 @@
-// ph: the phactory daemon for the language experiment (Rust contestant).
+// ph: the phactory daemon.
 //
 //   ph daemon SOCK STATE [LOG] [restore]   run in the foreground until SIGTERM
 //   ph do SOCK '<json request>'            send one request, print the reply

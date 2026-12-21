@@ -1,6 +1,6 @@
-// phfake: the fake programs that run in panes during the language experiment.
-// One small standalone executable, so a Go daemon and a Rust daemon start the
-// same real processes on real ptys. Pure Go, no cgo.
+// phfake: the fake programs that stand in for agents, editors and probes in
+// ph's panes during the workflows and the battery. One small standalone
+// executable that runs as a real process on a real pty. Pure Go, no cgo.
 //
 //	phfake sh       a line shell: echoes typing, prompt with the OSC 133;A mark.
 //	                Lines: echo X, flood N, edit, agent --session-id S,

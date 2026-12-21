@@ -12,9 +12,9 @@ RUNNER := target/tools/runner
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
-# Test sockets go to ~/.ph-test-*.sock (macOS caps socket paths at 104 bytes,
-# so they cannot live in the worktree); everything else under tmp/runner.
-export PH_SOCK_PREFIX := ph-test
+# The runner puts test sockets at ~/.ph-test-*.sock (macOS caps socket paths
+# at 104 bytes, so they cannot live in the worktree; PH_SOCK_PREFIX changes
+# the name) and everything else under tmp/runner.
 export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 
 .PHONY: help setup build tools test battery battery-quick run clean
