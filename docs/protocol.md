@@ -95,6 +95,7 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 
 | Key | Meaning |
 |---|---|
+| `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |

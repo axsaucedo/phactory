@@ -9,6 +9,6 @@ split A h B fake agent --session-id S2
 newtab C
 move B 2 v
 movetab 2 1
-expect tab.1.panes=C,B tab.2.panes=A focus=B active=1 B.size=120x18
+expect tab.1.panes=C,B tab.2.panes=A focus=B active=1 B.size=118x17
 crash
 expect tab.1.panes=C,B tab.2.panes=A active=1 focus=B B.text~="resumed S2" A.text~="resumed S1"

@@ -1,7 +1,8 @@
 // Layout: each tab is a binary tree of splits whose leaves are pane ids.
-// Row 0 of the window is the tab bar. A pane alone in its tab fills the rest;
-// in a split tab every pane gives its bottom row to a border line, and panes
-// side by side are separated by a one-column divider (protocol.md section 8).
+// Row 0 of the window is the tab bar and the last row the status line. The
+// rows between are cut into one box per pane, and every box has a border on
+// all four sides, so a pane's terminal is its box less one cell each side
+// (protocol.md section 8).
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -84,26 +85,23 @@ impl Node {
         a.remove(id).or_else(|| b.remove(id))
     }
 
-    fn rects(&self, r: Rect, split: bool, out: &mut BTreeMap<PaneId, Rect>) {
+    /// Boxes, border included, of every leaf inside `r`.
+    fn boxes(&self, r: Rect, out: &mut BTreeMap<PaneId, Rect>) {
         match self {
             Node::Leaf(p) => {
-                let mut r = r;
-                if split {
-                    r.h -= 1; // border line
-                }
                 out.insert(*p, r);
             }
             Node::Split { dir: Dir::H, ratio, a, b } => {
-                let aw = (((r.w - 1) as f64) * ratio).round() as i32;
-                let aw = aw.min(r.w - 2).max(1);
-                a.rects(Rect { w: aw, ..r }, split, out);
-                b.rects(Rect { x: r.x + aw + 1, w: r.w - aw - 1, ..r }, split, out);
+                let aw = ((r.w as f64) * ratio).round() as i32;
+                let aw = aw.min(r.w - MIN_BOX).max(MIN_BOX.min(r.w / 2));
+                a.boxes(Rect { w: aw, ..r }, out);
+                b.boxes(Rect { x: r.x + aw, w: r.w - aw, ..r }, out);
             }
             Node::Split { dir: Dir::V, ratio, a, b } => {
                 let ah = ((r.h as f64) * ratio).round() as i32;
-                let ah = ah.min(r.h - 2).max(2);
-                a.rects(Rect { h: ah, ..r }, split, out);
-                b.rects(Rect { y: r.y + ah, h: r.h - ah, ..r }, split, out);
+                let ah = ah.min(r.h - MIN_BOX).max(MIN_BOX.min(r.h / 2));
+                a.boxes(Rect { h: ah, ..r }, out);
+                b.boxes(Rect { y: r.y + ah, h: r.h - ah, ..r }, out);
             }
         }
     }
@@ -130,10 +128,10 @@ impl Node {
         let (mut lo, mut hi) = (i32::MAX, i32::MIN);
         for r in ids.iter().filter_map(|p| rects.get(p)) {
             if want == Dir::H {
-                lo = lo.min(r.x);
-                hi = hi.max(r.x + r.w);
+                lo = lo.min(r.x - 1);
+                hi = hi.max(r.x + r.w + 1);
             } else {
-                lo = lo.min(r.y);
+                lo = lo.min(r.y - 1);
                 hi = hi.max(r.y + r.h + 1);
             }
         }
@@ -143,10 +141,27 @@ impl Node {
     }
 }
 
-/// Rectangles of every pane in a tab whose area is `cols` x `rows` (row 0 is the tab bar).
-pub fn tab_rects(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
+/// The smallest box: a border around one cell.
+const MIN_BOX: i32 = 3;
+
+/// Where the panes go in a window of `cols` x `rows`: below the tab bar,
+/// above the status line.
+pub fn area(cols: u16, rows: u16) -> Rect {
+    Rect { x: 0, y: 1, w: cols as i32, h: rows as i32 - 2 }
+}
+
+/// Boxes, border included, of every pane in a tab.
+pub fn tab_boxes(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
     let mut out = BTreeMap::new();
-    let split = matches!(root, Node::Split { .. });
-    root.rects(Rect { x: 0, y: 1, w: cols as i32, h: rows as i32 - 1 }, split, &mut out);
+    root.boxes(area(cols, rows), &mut out);
     out
+}
+
+/// The terminal of every pane in a tab: its box less the border.
+pub fn tab_rects(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
+    tab_boxes(root, cols, rows).into_iter().map(|(p, b)| (p, inner(b))).collect()
+}
+
+pub fn inner(b: Rect) -> Rect {
+    Rect { x: b.x + 1, y: b.y + 1, w: b.w - 2, h: b.h - 2 }
 }

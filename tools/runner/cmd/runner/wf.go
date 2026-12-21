@@ -209,14 +209,11 @@ func Invariants(s Snap) []string {
 			if s.Clients > 0 && p.Name == s.Focus && p.Unseen {
 				bad = append(bad, fmt.Sprintf("pane %s is in front of the owner but still marked unseen %s", p.Name, p.State))
 			}
-			h := p.H
-			if len(t.Panes) > 1 {
-				h++
-			}
-			for y := p.Y; y < p.Y+h; y++ {
-				for x := p.X; x < p.X+p.W; x++ {
-					if y < 0 || x < 0 || y >= s.Rows || x >= s.Cols {
-						bad = append(bad, fmt.Sprintf("tab %d: pane %s goes outside the window at %d,%d", ti+1, p.Name, x, y))
+			// The pane's box is its terminal plus a border on all four sides.
+			for y := p.Y - 1; y < p.Y+p.H+1; y++ {
+				for x := p.X - 1; x < p.X+p.W+1; x++ {
+					if y < 1 || x < 0 || y >= s.Rows-1 || x >= s.Cols {
+						bad = append(bad, fmt.Sprintf("tab %d: pane %s goes outside the area between the tab bar and the status line at %d,%d", ti+1, p.Name, x, y))
 						y, x = 1<<30, 1<<30
 						break
 					}
@@ -229,10 +226,10 @@ func Invariants(s Snap) []string {
 				}
 			}
 		}
-		for y := 1; y < s.Rows && len(bad) == 0; y++ {
+		for y := 1; y < s.Rows-1 && len(bad) == 0 && len(t.Panes) > 0; y++ {
 			for x := 0; x < s.Cols; x++ {
-				if !grid[y][x] && !(x > 0 && x < s.Cols-1 && grid[y][x-1] && grid[y][x+1]) {
-					bad = append(bad, fmt.Sprintf("tab %d: cell %d,%d belongs to no pane and is not a divider", ti+1, x, y))
+				if !grid[y][x] {
+					bad = append(bad, fmt.Sprintf("tab %d: cell %d,%d belongs to no pane's box", ti+1, x, y))
 					break
 				}
 			}

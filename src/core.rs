@@ -455,7 +455,7 @@ impl Core {
                 if r.cols > 1000 || r.rows > 1000 {
                     Reply::err("window larger than 1000x1000")
                 } else {
-                    if r.cols > 2 && r.rows > 3 {
+                    if r.cols > 2 && r.rows > 4 {
                         self.ui_cols = r.cols as u16;
                         self.ui_rows = r.rows as u16;
                         self.relayout();
@@ -602,7 +602,7 @@ impl Core {
             Some(at) => {
                 let Some(ti) = self.tab_of(at) else { return Err("pane not in a tab".into()) };
                 if let Some(r) = self.rects(ti).get(&at) {
-                    let small = if dir == Dir::H { r.w < 3 } else { r.h < 4 };
+                    let small = if dir == Dir::H { r.w < 4 } else { r.h < 4 };
                     if small {
                         return Err("pane too small to split".into());
                     }
@@ -809,7 +809,7 @@ impl Core {
         if let Some(t) = target_pane.filter(|t| *t != id)
             && let Some(ti) = self.tab_of(t)
             && let Some(r) = self.rects(ti).get(&t)
-            && (if dir == Dir::H { r.w < 3 } else { r.h < 4 })
+            && (if dir == Dir::H { r.w < 4 } else { r.h < 4 })
         {
             return Err("target pane too small to split".into());
         }
@@ -1210,7 +1210,7 @@ impl Core {
             }
         };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
-        if s.cols > 2 && s.rows > 3 && s.cols <= 1000 && s.rows <= 1000 {
+        if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;
         }
