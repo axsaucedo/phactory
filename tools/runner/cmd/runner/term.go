@@ -19,10 +19,12 @@ package main
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
 // (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code,
-// N.bells (BEL bytes the client wrote) and N.title (the last window title).
+// N.bells (BEL bytes the client wrote), N.title (the last window title) and
+// N.clip (the last clipboard write, OSC 52, decoded).
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -251,6 +253,15 @@ func (t *term) keys(name string, m map[string]string) {
 		}
 	}
 	t.mu.Unlock()
+	// The last clipboard write (OSC 52) the client sent its terminal, decoded.
+	m[name+".clip"] = ""
+	if i := bytes.LastIndex(t.out, []byte("\x1b]52;c;")); i >= 0 {
+		rest := t.out[i+7:]
+		if j := bytes.Index(rest, []byte("\x1b\\")); j >= 0 {
+			d, _ := base64.StdEncoding.DecodeString(string(rest[:j]))
+			m[name+".clip"] = string(d)
+		}
+	}
 	m[name+".alive"] = strconv.FormatBool(t.alive())
 }
 

@@ -141,6 +141,28 @@ impl Node {
     }
 }
 
+impl Node {
+    /// Move the divider of direction `dir` that starts its second box at
+    /// `at` and crosses `cross` (a row for side-by-side boxes, a column for
+    /// stacked ones) so the second box starts at `to`, as the mouse drags it.
+    /// Returns where it ended up, after the limits on box sizes.
+    pub fn drag(&mut self, r: Rect, dir: Dir, at: i32, cross: i32, to: i32) -> Option<i32> {
+        let Node::Split { dir: d, ratio, a, b } = self else { return None };
+        let (start, len, c0, c1) = if *d == Dir::H { (r.x, r.w, r.y, r.y + r.h) } else { (r.y, r.h, r.x, r.x + r.w) };
+        let cut = |ratio: f64| {
+            let n = ((len as f64) * ratio).round() as i32;
+            n.min(len - MIN_BOX).max(MIN_BOX.min(len / 2))
+        };
+        let n = cut(*ratio);
+        if *d == dir && start + n == at && (c0..c1).contains(&cross) {
+            *ratio = (((to - start) as f64) / len as f64).clamp(0.1, 0.9);
+            return Some(start + cut(*ratio));
+        }
+        let (ra, rb) = if *d == Dir::H { (Rect { w: n, ..r }, Rect { x: r.x + n, w: r.w - n, ..r }) } else { (Rect { h: n, ..r }, Rect { y: r.y + n, h: r.h - n, ..r }) };
+        a.drag(ra, dir, at, cross, to).or_else(|| b.drag(rb, dir, at, cross, to))
+    }
+}
+
 /// The smallest box: a border around one cell.
 const MIN_BOX: i32 = 3;
 

@@ -1,0 +1,27 @@
+# The wheel over a shell pane, whose program did not ask for the mouse,
+# scrolls that pane's history five rows a notch, as tmux's does. While it is
+# scrolled back the border says how far and that it is not live, new output
+# does not move the view, and a typed key goes to the program and brings the
+# view back to live. Wheeling back down to the bottom is live again too.
+ref: tmux
+term T 120 24
+expect clients=1 tabs=1
+say p1 flood 100
+expect p1.text~="END" p1.scroll=
+termraw T "\x1b[<64;10;10M"
+expect p1.scroll="5/83" T.screen~="5/83 lines back · not live" T.row.2~="line 000077" T.cursor_visible=false
+termraw T "\x1b[<64;10;10M\x1b[<64;10;10M"
+expect p1.scroll="15/83" T.row.2~="line 000067" T.row.19~="line 000084"
+expect T.row.23~="type back to live"
+say p1 echo arrived later
+expect p1.text~="arrived later" p1.scroll="17/85" T.row.2~="line 000067" T.screen!~="arrived later"
+termraw T "\x1b[<65;10;10M"
+expect p1.scroll="12/85" T.row.2~="line 000072"
+termkeys T x
+expect p1.scroll= T.screen~="arrived later" T.screen!~="not live" p1.text~="$ x" T.cursor_visible=true
+termraw T "\x1b[<64;10;10M"
+expect p1.scroll="5/85"
+termraw T "\x1b[<65;10;10M"
+expect p1.scroll= T.screen!~="not live"
+termraw T "\x1b[<65;10;10M"
+expect p1.scroll=

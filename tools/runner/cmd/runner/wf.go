@@ -176,6 +176,7 @@ func Flatten(s Snap) map[string]string {
 			m[k+"tab"] = strconv.Itoa(i + 1)
 			m[k+"exit"] = p.Exit
 			m[k+"mode"] = p.Mode
+			m[k+"scroll"] = p.Scroll
 			m[k+"pid"] = strconv.Itoa(p.Pid)
 			m[k+"shown"] = p.Shown
 			m[k+"cwd"] = p.Cwd
@@ -189,6 +190,7 @@ func Flatten(s Snap) map[string]string {
 		m["tab."+n+".mark"] = t.Mark
 		m["tab."+n+".shown"] = t.Shown
 		m["tab."+n+".name"] = t.Name
+		m["tab."+n+".zoom"] = t.Zoom
 		m["tab."+n+".panes"] = strings.Join(names, ",")
 		if t.Active {
 			m["active"] = n
@@ -222,6 +224,11 @@ func Invariants(s Snap) []string {
 			}
 			if s.Looking && p.Name == s.Focus && p.Unseen {
 				bad = append(bad, fmt.Sprintf("pane %s is in front of the owner but still marked unseen %s", p.Name, p.State))
+			}
+			// In a zoomed tab only the zoomed pane is drawn; the others keep
+			// their sizes hidden.
+			if t.Zoom != "" && p.Name != t.Zoom {
+				continue
 			}
 			// The pane's box is its terminal plus a border on all four sides.
 			for y := p.Y - 1; y < p.Y+p.H+1; y++ {
@@ -567,6 +574,8 @@ func doStep(d *Daemon, st step) string {
 		}
 	case "term", "samescreen", "termkeys", "termraw", "termpaste", "termsize", "termkill", "termclose", "phrun", "phbg":
 		return d.termStep(w)
+	case "tmuxcopy":
+		return d.tmuxCopy(arg(1), num(2), num(3), arg(4), w[min(5, len(w)):])
 	case "sleep": // only for fault timing in the battery, never for state
 		time.Sleep(time.Duration(num(1)) * time.Millisecond)
 	case "expect":
@@ -591,6 +600,9 @@ func doStep(d *Daemon, st step) string {
 			}
 			var bad []string
 			for _, x := range want {
+				if v, ok := m[strings.TrimPrefix(x[2], "$")]; ok && strings.HasPrefix(x[2], "$") {
+					x[2] = v // another key's value: what tmux copied
+				}
 				got, ok := m[x[0]]
 				gn, _ := strconv.ParseFloat(got, 64)
 				wn, _ := strconv.ParseFloat(x[2], 64)
