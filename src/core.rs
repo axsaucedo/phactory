@@ -292,6 +292,10 @@ pub struct Tab {
     /// Set by the owner; empty means the tab is named after its focused pane's folder.
     #[serde(default)]
     pub name: String,
+    /// The pane filling the tab (`C-a z`). Saved with the layout, so a
+    /// zoomed tab comes back zoomed.
+    #[serde(default)]
+    pub zoom: Option<PaneId>,
 }
 
 /// An attached client: the daemon draws the whole screen for it and it only
@@ -1025,7 +1029,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new() });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new(), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1264,7 +1268,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new() });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new(), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1357,6 +1361,7 @@ impl Core {
             self.tabs[ti].active = id;
             self.mark_seen();
         }
+        self.relayout();
         self.focus_moved(old);
     }
 
@@ -1416,11 +1421,34 @@ impl Core {
         self.tabs.iter().position(|t| t.root.contains(id))
     }
 
+    /// Every pane's terminal in a tab. A zoomed pane has the whole area;
+    /// the others keep their sizes while hidden, as in tmux.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        layout::tab_rects(&self.tabs[ti].root, self.ui_cols, self.ui_rows)
+        let t = &self.tabs[ti];
+        let mut r = layout::tab_rects(&t.root, self.ui_cols, self.ui_rows);
+        if let Some(z) = t.zoom {
+            r.insert(z, layout::inner(layout::area(self.ui_cols, self.ui_rows)));
+        }
+        r
+    }
+
+    /// The boxes drawn in a tab: only the zoomed pane's when it is zoomed.
+    fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
+        let t = &self.tabs[ti];
+        match t.zoom {
+            Some(z) => BTreeMap::from([(z, layout::area(self.ui_cols, self.ui_rows))]),
+            None => layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows),
+        }
     }
 
     fn relayout(&mut self) {
+        // Zoom ends when the focus moves off the zoomed pane (a movement
+        // key, a split, a close) or it is alone, as tmux unzooms.
+        for t in &mut self.tabs {
+            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_))) {
+                t.zoom = None;
+            }
+        }
         for ti in 0..self.tabs.len() {
             for (id, r) in self.rects(ti) {
                 let (w, h) = size(r);
@@ -1705,6 +1733,12 @@ impl Core {
                     p.show(Some(top));
                 }
             }
+        } else if k.is('z', none) && f.is_some() {
+            // C-a z: the focused pane fills the tab, and again back.
+            if let Some(t) = self.tabs.get_mut(self.cur) {
+                t.zoom = if t.zoom.is_some() { None } else { Some(t.active) };
+            }
+            self.relayout();
         } else if k.text == "!" && f.is_some() {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
                 self.unhandled += 1;
@@ -1752,8 +1786,10 @@ impl Core {
             }
             return;
         }
-        let Some(t) = self.tabs.get(self.cur) else { return };
-        let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
+        if self.tabs.get(self.cur).is_none() {
+            return;
+        }
+        let boxes = self.boxes(self.cur);
         let Some((&id, &bx)) = boxes.iter().find(|(_, b)| m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) else { return };
         // A press on a border between two panes grabs the divider, as tmux
         // does with the mouse on, whatever the program asked for.
@@ -1852,7 +1888,7 @@ impl Core {
                 }
             }
             Drag::Select { pane, x, y, on } => {
-                let Some(r) = self.tabs.get(self.cur).and_then(|t| layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows).get(&pane).copied()).map(layout::inner) else { return };
+                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner) else { return };
                 let Some(p) = self.panes.get_mut(&pane) else { return };
                 if !on {
                     // The first move enters copy mode where the view is, as
@@ -2081,7 +2117,7 @@ impl Core {
                 }
             }
             let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
-            tabs.push(draw::TabView { name, marks, active: ti == self.cur });
+            tabs.push(draw::TabView { name, marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
@@ -2089,7 +2125,7 @@ impl Core {
         let mut hints: &[(&str, &str)] = &draw::HINTS;
         let mut prompt: Option<(String, String)> = None;
         if let Some(t) = self.tabs.get(self.cur) {
-            for (id, bx) in layout::tab_boxes(&t.root, cols, rows) {
+            for (id, bx) in self.boxes(self.cur) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
                 if let Some(c) = &p.cache {
@@ -2213,7 +2249,8 @@ impl Core {
                 panes.push(v);
             }
             let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes}));
+            let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes, "zoom": zoom}));
         }
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "focus": focus, "clients": self.clients,
@@ -2319,7 +2356,7 @@ impl Core {
                 continue;
             }
             let active = if ids.contains(&t.active) { t.active } else { ids[0] };
-            self.tabs.push(Tab { root: t.root, active, name: t.name });
+            self.tabs.push(Tab { root: t.root, active, name: t.name, zoom: t.zoom });
         }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
         for ti in 0..self.tabs.len() {

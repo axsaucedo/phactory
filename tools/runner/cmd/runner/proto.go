@@ -71,6 +71,7 @@ type STab struct {
 	Mark   string  `json:"mark"`
 	Shown  string  `json:"shown"`
 	Name   string  `json:"name"`
+	Zoom   string  `json:"zoom,omitempty"` // the pane filling the tab
 	Panes  []SPane `json:"panes"`
 }
 

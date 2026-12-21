@@ -190,6 +190,7 @@ func Flatten(s Snap) map[string]string {
 		m["tab."+n+".mark"] = t.Mark
 		m["tab."+n+".shown"] = t.Shown
 		m["tab."+n+".name"] = t.Name
+		m["tab."+n+".zoom"] = t.Zoom
 		m["tab."+n+".panes"] = strings.Join(names, ",")
 		if t.Active {
 			m["active"] = n
@@ -223,6 +224,11 @@ func Invariants(s Snap) []string {
 			}
 			if s.Looking && p.Name == s.Focus && p.Unseen {
 				bad = append(bad, fmt.Sprintf("pane %s is in front of the owner but still marked unseen %s", p.Name, p.State))
+			}
+			// In a zoomed tab only the zoomed pane is drawn; the others keep
+			// their sizes hidden.
+			if t.Zoom != "" && p.Name != t.Zoom {
+				continue
 			}
 			// The pane's box is its terminal plus a border on all four sides.
 			for y := p.Y - 1; y < p.Y+p.H+1; y++ {

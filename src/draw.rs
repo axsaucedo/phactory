@@ -200,6 +200,8 @@ pub struct TabView {
     pub name: String,
     pub marks: Vec<&'static str>, // shown state of each pane
     pub active: bool,
+    /// A pane fills the tab (`C-a z`): a Z after the name, as tmux.
+    pub zoom: bool,
 }
 
 pub struct PaneView {
@@ -233,6 +235,9 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], ascii: bool) -> Vec<(i32, i32)> {
         x = put(g, x, 0, " ", base, w);
         let nm: String = t.name.chars().take(20).collect();
         x = put(g, x, 0, &nm, name, w);
+        if t.zoom {
+            x = put(g, x, 0, " Z", Style { fg_color: rgb(MODE), ..base }, w);
+        }
         if t.marks.iter().any(|m| *m != "none") {
             x = put(g, x, 0, " ", base, w);
         }
