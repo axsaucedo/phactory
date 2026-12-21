@@ -77,7 +77,8 @@ fn restore() {
     let _ = out.flush();
     if let Some(t) = SAVED.get() {
         // SAFETY: tcsetattr with the termios read from this terminal at start.
-        unsafe { libc::tcsetattr(0, libc::TCSAFLUSH, t) };
+        // TCSANOW: draining output could wait for ever on a closed terminal.
+        unsafe { libc::tcsetattr(0, libc::TCSANOW, t) };
     }
 }
 
@@ -213,7 +214,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
     restore();
     match why {
         Ok(msg) => {
-            println!("{msg}");
+            let _ = writeln!(std::io::stdout(), "{msg}"); // the terminal may be gone
             0
         }
         Err(e) => {
