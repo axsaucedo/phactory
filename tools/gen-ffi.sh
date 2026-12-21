@@ -6,7 +6,7 @@
 # (cargo install bindgen-cli) and Xcode's libclang; the daemon's own build
 # needs neither, because the output is checked in.
 set -e
-: "${GHOSTTY_DIR:=$(git rev-parse --show-toplevel)/tmp/ghostty/install-1.1.0}"
+: "${GHOSTTY_DIR:=$(git rev-parse --show-toplevel)/deps/ghostty-vt}"
 : "${BINDGEN:=bindgen}"
 cd "$(dirname "$0")/.."
 FNS='ghostty_(terminal_(new|free|resize|set|get|vt_write|grid_ref)|grid_ref_(cell|graphemes|style)|cell_get|formatter_(terminal_new|set|format_alloc|free)|free|key_event_(new|free|set_(action|key|mods|consumed_mods|utf8|unshifted_codepoint))|key_encoder_(new|free|set|set_from_terminal|encode)|paste_encode)'

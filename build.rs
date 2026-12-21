@@ -1,8 +1,16 @@
-// Link the prebuilt static libghostty-vt from GHOSTTY_DIR/lib (see build.sh).
+// Link the prebuilt static libghostty-vt that `make setup` puts in
+// deps/ghostty-vt (the version and checksum are pinned in the Makefile).
+// GHOSTTY_DIR overrides the folder, for trying another release by hand.
+// Nothing is downloaded here: a build never touches the network.
 fn main() {
     println!("cargo:rerun-if-env-changed=GHOSTTY_DIR");
-    let dir = std::env::var("GHOSTTY_DIR").expect("set GHOSTTY_DIR to the libghostty-vt install (see build.sh)");
-    println!("cargo:rerun-if-changed={dir}/lib/libghostty-vt.a");
+    let dir = std::env::var("GHOSTTY_DIR")
+        .unwrap_or_else(|_| format!("{}/deps/ghostty-vt", std::env::var("CARGO_MANIFEST_DIR").unwrap()));
+    let lib = format!("{dir}/lib/libghostty-vt.a");
+    if !std::path::Path::new(&lib).exists() {
+        panic!("{lib} is missing: run `make setup` first");
+    }
+    println!("cargo:rerun-if-changed={lib}");
     println!("cargo:rustc-link-search=native={dir}/lib");
     println!("cargo:rustc-link-lib=static=ghostty-vt");
 }

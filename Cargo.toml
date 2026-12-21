@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 # libghostty-vt through our own thin binding (src/vt.rs), linking the signed
-# prebuilt library from GHOSTTY_DIR (see build.sh and build.rs).
+# prebuilt library that `make setup` fetches (see the Makefile and build.rs).
 [dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
