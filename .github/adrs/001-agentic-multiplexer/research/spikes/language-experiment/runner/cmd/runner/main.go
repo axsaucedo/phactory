@@ -61,6 +61,7 @@ func main() {
 	jsonOut := fs.String("json", "", "write the JSON summary here as well")
 	soakSec := fs.Int("soak-seconds", 600, "battery: soak duration")
 	scale := fs.Float64("scale", 1, "battery: multiply iteration counts (0.1 for a quick check)")
+	fs.Int64Var(&seed, "seed", 0, "battery: added to every random seed, so runs can differ")
 	fs.Parse(os.Args[2:])
 	if *cmd == "" {
 		fmt.Fprintln(os.Stderr, "--daemon-cmd is required")
