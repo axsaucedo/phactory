@@ -19,7 +19,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
 export PH_BIN := $(CURDIR)/$(PH)
 
-.PHONY: help setup build tools test battery battery-quick run clean
+.PHONY: help setup build install tools test battery battery-quick run clean
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -41,6 +41,12 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 
 build: ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
+
+install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
+	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
+	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
+	cp $(PH) $(HOME)/.local/bin/ph
+	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
 
 tools:
 	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
