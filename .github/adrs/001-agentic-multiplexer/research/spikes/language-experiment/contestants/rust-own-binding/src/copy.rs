@@ -61,11 +61,7 @@ impl Copy {
         let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
         let ch = if plain && !k.text.is_empty() { k.text.chars().next().unwrap_or('\0') } else { '\0' };
         match (ch, k.key) {
-            ('h', _) | (_, Key::ArrowLeft) => {
-                if self.x > 0 {
-                    self.x -= 1;
-                }
-            }
+            ('h', _) | (_, Key::ArrowLeft) => self.x = self.x.saturating_sub(1),
             ('l', _) | (_, Key::ArrowRight) => {
                 let step = if wide(t, self.x, self.y) == CellWide::Wide { 2 } else { 1 };
                 if self.x + step < cols {
