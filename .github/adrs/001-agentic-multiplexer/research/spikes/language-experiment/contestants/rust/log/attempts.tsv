@@ -30,3 +30,8 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:04:01Z	test	tmux -L r5-rust-f5c: history-top, start-of-line, begin-selection, end-of-line, copy	pass	5	tmux 3.4 copies '$ flood 50' too
 2026-12-21T12:06:14Z	lint	cargo clippy -- -D warnings	pass	5	clean
 2026-12-21T12:06:14Z	workflows	runner run core+features --repeat 3	fail	5	69/75: all pass 3/3 except f4a (dispute 2) and f5c (dispute 3)
+2026-12-21T12:06:35Z	build	./build.sh build --release	pass	5	release build
+2026-12-21T12:10:12Z	battery	battery/run.sh --soak-seconds 60 --scale 0.5 (release)	fail	5	soak RSS 23.7->54.4 MB (scrollbacks filling toward 4 MiB each); termfuzz 2/4 (dispute 1); inputfuzz: typing swallowed after an unterminated paste start; churn, faults, protofuzz 10000, restart 25 all pass
+2026-12-21T12:10:12Z	build	./build.sh build --release	pass	5	paste end inferred from a 200 ms input gap
+2026-12-21T12:11:07Z	battery	battery/run.sh --only inputfuzz --scale 1 (release)	pass	5	5000 chunks, typing reaches the pane after
+2026-12-21T12:11:07Z	workflows	runner run core+features (release)	fail	5	23/25, f4a and f5c disputed

@@ -31,9 +31,11 @@ impl KeyEv {
 }
 
 const PASTE_END: &[u8] = b"\x1b[201~";
-/// A paste start whose end never comes is cut off after this long, so one
-/// lost byte from the terminal cannot swallow every later key.
-const PASTE_TIMEOUT: Duration = Duration::from_millis(500);
+/// A terminal sends a paste in one burst. A paste start whose end has not
+/// come after this long with no input is taken as abandoned: what arrived is
+/// pasted and later bytes are typing again, so one lost paste end cannot
+/// swallow every later key.
+const PASTE_GAP: Duration = Duration::from_millis(200);
 /// A lone ESC with nothing after it for this long is the Escape key.
 const ESC_TIMEOUT: Duration = Duration::from_millis(50);
 const MAX_PENDING: usize = 1 << 20;
@@ -42,7 +44,7 @@ const MAX_PENDING: usize = 1 << 20;
 pub struct Decoder {
     buf: Vec<u8>,
     in_paste: bool,
-    since: Option<Instant>,
+    last: Option<Instant>, // when the last input arrived
 }
 
 pub fn key_from_cp(cp: u32, mods: Mods) -> KeyEv {
@@ -150,13 +152,19 @@ enum One {
 
 impl Decoder {
     pub fn feed(&mut self, b: &[u8]) -> Vec<Ev> {
+        let now = Instant::now();
+        let mut out = self.flush_stale(now);
+        self.last = Some(now);
         self.buf.extend_from_slice(b);
-        let mut out = Vec::new();
         self.run(&mut out);
-        if self.buf.len() > MAX_PENDING && !self.in_paste {
-            self.buf.clear(); // garbage that never completes a sequence
+        if self.buf.len() > MAX_PENDING {
+            if self.in_paste {
+                out.push(Ev::Paste(std::mem::take(&mut self.buf)));
+                self.in_paste = false;
+            } else {
+                self.buf.clear(); // garbage that never completes a sequence
+            }
         }
-        self.since = if self.buf.is_empty() && !self.in_paste { None } else { self.since.or(Some(Instant::now())) };
         out
     }
 
@@ -185,21 +193,25 @@ impl Decoder {
     /// Called on a timer: an incomplete sequence that has waited long enough
     /// is taken as typed (a lone ESC is Escape; an unfinished paste is pasted).
     pub fn flush_stale(&mut self, now: Instant) -> Vec<Ev> {
-        let Some(since) = self.since else { return Vec::new() };
         let mut out = Vec::new();
+        let Some(last) = self.last else { return out };
+        let quiet = now.duration_since(last);
         if self.in_paste {
-            if now.duration_since(since) >= PASTE_TIMEOUT {
+            if quiet >= PASTE_GAP {
                 out.push(Ev::Paste(std::mem::take(&mut self.buf)));
                 self.in_paste = false;
             }
-        } else if now.duration_since(since) >= ESC_TIMEOUT && !self.buf.is_empty() {
-            if self.buf[0] == 0x1b {
-                out.push(Ev::Key(key_from_cp(27, Mods::empty())));
+        } else {
+            // A lone ESC (or a sequence that never completes) after a quiet
+            // time: take the first byte as typed and decode the rest.
+            while !self.buf.is_empty() && !self.in_paste && quiet >= ESC_TIMEOUT {
+                if self.buf[0] == 0x1b {
+                    out.push(Ev::Key(key_from_cp(27, Mods::empty())));
+                }
+                self.buf.drain(..1);
+                self.run(&mut out);
             }
-            self.buf.drain(..1);
-            self.run(&mut out);
         }
-        self.since = if self.buf.is_empty() && !self.in_paste { None } else { Some(now) };
         out
     }
 
@@ -285,7 +297,6 @@ impl Decoder {
     fn csi(&mut self, params: &str, fin: u8) -> Option<Vec<Ev>> {
         if params == "200" && fin == b'~' {
             self.in_paste = true;
-            self.since = Some(Instant::now());
             return None;
         }
         if params.starts_with('<') && (fin == b'M' || fin == b'm') {
