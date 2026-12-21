@@ -49,7 +49,7 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
-battery: build tools ## The full robustness battery, 10-minute soak included (about 25 minutes)
+battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
 
