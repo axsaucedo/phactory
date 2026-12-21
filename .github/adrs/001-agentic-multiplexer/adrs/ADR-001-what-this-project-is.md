@@ -26,9 +26,14 @@
 
 
 
+
+
+
+
 |---|---|
 | Machines, sources and sinks | A host field, always local for now |
 | Built-in workflows | The command line |
+
 
 
 
