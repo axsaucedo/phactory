@@ -1,0 +1,65 @@
+---
+name: ph
+description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, or read what a pane shows. Teaches the ph commands to open a pane, type into it, wait for it and read it.
+---
+
+# Using ph, the phactory multiplexer
+
+You run in a pane of phactory when `PH_PANE` is set; its value is your own pane's name (for example `p3`). Every `ph` command talks to the same daemon the owner is looking at, so what you do is on his screen.
+
+## Rules
+
+- Read and type only in your own pane and in panes you started. Keep the names `ph new` printed for you. Never type into any other pane, even if `ph ls` shows it.
+- Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
+- Never run `ph kill-server`, never close a pane you did not start, never send keys to the owner's editor.
+- Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
+
+## Commands
+
+See every pane and its state:
+
+```sh
+ph ls --json
+```
+
+Each entry has `tab`, `pane`, `program`, `folder`, `state` (`working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `none` for a plain shell), `message`, `session` and `focused`.
+
+Open a pane. It runs your shell unless you give a command, opens in a new tab and does not take the owner's focus. It prints the new pane's name:
+
+```sh
+P=$(ph new -c "$PWD")              # a shell in this folder
+A=$(ph new -c ~/proj claude)       # an agent in ~/proj
+```
+
+Type into a pane you started, and press Enter:
+
+```sh
+ph send "$P" 'make test' --enter
+```
+
+Wait for a shell command to finish. End the command with a marker split by quotes, so the line you typed does not contain it, and wait for the marker:
+
+```sh
+ph send "$P" 'make test; echo "__"done__ $?' --enter
+ph wait "$P" --text __done__ --timeout 600
+```
+
+Wait for an agent you started to finish or need someone:
+
+```sh
+ph wait "$A" --state done,blocked,error --timeout 900
+```
+
+`ph wait` prints what ended the wait and exits 1 on a timeout or if the pane closed.
+
+Read what a pane shows (add `--history` for its scrollback too):
+
+```sh
+ph read "$P"
+```
+
+## When something goes wrong
+
+- `no such pane`: the pane closed or the name is wrong; run `ph ls`.
+- `no daemon on ...`: you are not inside phactory; do not start one.
+- A pane you started is `blocked`: tell the owner which pane and what it asks, then wait. Do not answer it yourself.

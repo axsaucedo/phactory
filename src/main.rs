@@ -28,12 +28,14 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
   ph send <pane> <text> [--enter]
                               type text into a pane (--enter presses Enter after)
   ph read <pane> [--history]  the pane's visible text (--history: scrollback too)
-  ph wait <pane> --state S[,S2] [--timeout SECS] [--json]
+  ph wait <pane> --state S[,S2] [--text TEXT] [--timeout SECS] [--json]
                               wait until the pane's agent reports one of the states
-                              (working blocked done idle error none); exit 1 on timeout
+                              (working blocked done idle error none), or until TEXT
+                              is on the pane's screen; exit 1 on timeout
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
   ph kill-server              stop the daemon and every pane, forget the layout
+  ph --skill                  print the skill that teaches an agent to use ph
 
 Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
@@ -86,7 +88,7 @@ fn main() {
         "read" if a.len() > 1 => done(call(json!({"op": "read", "pane": pane(&arg(1)), "history": flag("--history")})), flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string()),
         "wait" if a.len() > 1 => {
             let secs: f64 = opt("--timeout").and_then(|t| t.parse().ok()).unwrap_or(0.0);
-            let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
+            let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "text": opt("--text").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
             done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
         }
         "move" if a.len() > 1 => {
@@ -101,6 +103,10 @@ fn main() {
             done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
         }
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
+        "--skill" | "skill" => {
+            print!("{}", include_str!("../skills/ph/SKILL.md"));
+            0
+        }
         "-h" | "--help" | "help" => {
             println!("{HELP}");
             0

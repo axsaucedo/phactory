@@ -108,6 +108,8 @@ pub struct Req {
     pub timeout_ms: i64,
     /// The pane a command came from (its PH_PANE), empty for the owner.
     pub from: String,
+    /// `wait`: text that ends the wait once it is on the pane's screen.
+    pub text: String,
     /// `ui`: what the client's own terminal said about itself on attach.
     pub facts: Option<Facts>,
 }

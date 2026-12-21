@@ -65,7 +65,7 @@ func (d *Daemon) Start(restore bool) error {
 		"PH_CLIENT_BUFFER=8388608",
 		"PH_FAKE="+d.fake,
 		"PH_BIN="+phBin(), // for fake editors that run ph move
-		"PATH="+fakeBin(d.fake)+":"+os.Getenv("PATH"),
+		"PATH="+fakeBin(d.fake)+":"+filepath.Dir(phBin())+":"+os.Getenv("PATH"),
 		// Where Claude Code keeps its session files; the fake agent writes
 		// them here the way Claude does, and the daemon reads them.
 		"CLAUDE_CONFIG_DIR="+filepath.Join(d.dir, "claude"),

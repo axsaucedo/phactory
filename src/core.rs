@@ -219,7 +219,9 @@ struct Client {
     cursor: Option<Cursor>,
 }
 
-type Wait = (PaneId, Vec<String>, Option<Instant>, SyncSender<Option<Reply>>);
+/// A `ph wait`: the pane, the states that end it, text that ends it once
+/// on the pane's screen, the deadline, where to reply.
+type Wait = (PaneId, Vec<String>, String, Option<Instant>, SyncSender<Option<Reply>>);
 
 /// Over this many bytes not yet read by a client, frames wait: the client
 /// gets one fresh frame when it catches up instead of every one in between.
@@ -495,7 +497,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.2)).chain(self.panes.values().filter_map(|p| p.learn_due)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -511,22 +513,23 @@ impl Core {
             return;
         };
         let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        if want.is_empty() {
-            let _ = reply.send(Some(Reply::err("say which state to wait for: --state done")));
+        if want.is_empty() && r.text.is_empty() {
+            let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
             return;
         }
         let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
-        self.waits.push((id, want, deadline, reply));
+        self.waits.push((id, want, r.text.clone(), deadline, reply));
         self.end_waits();
     }
 
     fn end_waits(&mut self) {
         let now = Instant::now();
         let panes = &self.panes;
-        self.waits.retain(|(id, want, deadline, reply)| {
+        self.waits.retain(|(id, want, text, deadline, reply)| {
             let rep = match panes.get(id) {
                 None => Some(Reply::err("the pane closed")),
                 Some(p) if want.contains(&p.state) => Some(Reply::text(p.state.clone())),
+                Some(p) if !text.is_empty() && screen::screen_text(&p.term).contains(text.as_str()) => Some(Reply::text(text.clone())),
                 Some(_) if deadline.is_some_and(|d| now >= d) => Some(Reply::err("timed out")),
                 Some(_) => None,
             };
@@ -646,8 +649,19 @@ impl Core {
                 if r.op == "split" && at.is_none() {
                     return Some(Reply::err("no pane to split"));
                 }
+                let (cur, actives) = (self.cur, self.tabs.iter().map(|t| t.active).collect::<Vec<_>>());
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
-                    Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
+                    Ok(id) => {
+                        // A pane opened by an agent (from a pane) does not take
+                        // the owner's focus: his typing stays where it was.
+                        if !r.from.is_empty() && !actives.is_empty() {
+                            self.cur = cur;
+                            for (t, a) in self.tabs.iter_mut().zip(actives) {
+                                t.active = a;
+                            }
+                        }
+                        Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
+                    }
                     Err(e) => Reply::err(e),
                 }
             }
