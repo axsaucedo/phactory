@@ -132,7 +132,7 @@ def count_marker(marker):
 
 
 def panes(s):
-    return [p for t in (s or {}).get("tabs", []) for p in t["panes"]]
+    return [p for t in ((s or {}).get("tabs") or []) for p in (t.get("panes") or [])]
 
 
 # ---- 1. state file damaged before a restart ----
@@ -163,8 +163,8 @@ def t_corrupt(tmpl):
         s, _ = d.snap()
         r, _ = d.do(op="newtab", name="N", argv=[FAKE, "sh"])
         s2, _ = d.snap()
-        res[kind] = {"started": started, "alive": d.alive(), "state_ok": s is not None, "tabs_after_restore": len((s or {}).get("tabs", [])),
-                     "newtab_ok": r.get("ok"), "tabs_after_newtab": len((s2 or {}).get("tabs", [])),
+        res[kind] = {"started": started, "alive": d.alive(), "state_ok": s is not None, "tabs_after_restore": len((s or {}).get("tabs") or []),
+                     "newtab_ok": r.get("ok"), "tabs_after_newtab": len((s2 or {}).get("tabs") or []),
                      "stderr": open(os.path.join(d.dir, "daemon.stderr"), errors="replace").read()[-300:]}
         d.stop()
         for k in kids:  # programs of the killed daemon that the restore did not reclaim
@@ -182,7 +182,7 @@ def t_fds(tmpl):
     d.do(op="ui-size", cols=200, rows=60)
     ok = fail = 0
     errs = set()
-    for i in range(40):
+    for i in range(100):
         r, el = d.do(op="newtab", name=f"f{i}", argv=[FAKE, "sh"])
         if r.get("ok"):
             ok += 1
@@ -427,15 +427,22 @@ def t_stall(tmpl):
     d.do(op="newtab", name="Z", argv=["/bin/sh", "-c", "sleep 600"])
     time.sleep(0.5)
     out = {}
+    for n in (1_000_000, 10_000_000):
+        r, el = d.do(op="send", pane="Z", timeout=5, data=b"z" * n)
+        r2, el2 = d.do(op="state")
+        out[f"nonreader_send_{n}"] = {"reply_ok": r.get("ok"), "reply_ms": round(el * 1000), "state_after_ms": round(el2 * 1000), "state_ok": r2.get("ok")}
     for n in (300_000, 3_000_000):
         d.do(op="focus", pane="S")
         r, el = d.do(op="input", timeout=5, data="y" * n)
         r2, el2 = d.do(op="state")
         out[f"echo_input_{n}"] = {"reply_ok": r.get("ok"), "reply_ms": round(el * 1000), "state_after_ms": round(el2 * 1000), "state_ok": r2.get("ok")}
-    for n in (1_000_000, 20_000_000):
-        r, el = d.do(op="send", pane="Z", timeout=5, data=b"z" * n)
-        r2, el2 = d.do(op="state")
-        out[f"nonreader_send_{n}"] = {"reply_ok": r.get("ok"), "reply_ms": round(el * 1000), "state_after_ms": round(el2 * 1000), "state_ok": r2.get("ok")}
+    # how long until the daemon answers again
+    t0 = time.time()
+    while time.time() - t0 < 600:
+        r, el = d.do(op="state")
+        if r.get("ok"):
+            break
+    out["seconds_until_state_answers_again"] = round(time.time() - t0, 1)
     worst = 0
     for _ in range(50):
         r, el = d.do(op="state")
@@ -448,7 +455,22 @@ def t_stall(tmpl):
     return out
 
 
-TESTS = {"stall": t_stall, "corrupt": t_corrupt, "fds": t_fds, "forks": t_forks, "sigterm": t_sigterm, "unlink": t_unlink, "soak60": t_soak60,
+# ---- how the time to handle one 'input' request grows with its size ----
+def t_inputscale(tmpl):
+    d = D(tmpl, "inputscale")
+    d.start()
+    d.do(op="newtab", name="K", argv=[FAKE, "keys"])
+    time.sleep(0.5)
+    out = {}
+    for n in (25_000, 50_000, 100_000, 200_000, 400_000):
+        r, el = d.do(op="input", timeout=120, data="y" * n)
+        out[str(n)] = round(el * 1000)
+        time.sleep(1)
+    d.stop()
+    return out
+
+
+TESTS = {"inputscale": t_inputscale, "stall": t_stall, "corrupt": t_corrupt, "fds": t_fds, "forks": t_forks, "sigterm": t_sigterm, "unlink": t_unlink, "soak60": t_soak60,
          "latency": t_latency, "idle": t_idle}
 
 if __name__ == "__main__":
