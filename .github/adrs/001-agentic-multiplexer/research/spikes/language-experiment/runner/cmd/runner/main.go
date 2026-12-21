@@ -48,6 +48,10 @@ func main() {
 		fmt.Println("usage: runner run|battery --daemon-cmd CMD ...")
 		os.Exit(2)
 	}
+	if os.Args[1] == "client-read" { // battery helper: a stream client to kill -9
+		clientRead(os.Args[2])
+		return
+	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	cmd := fs.String("daemon-cmd", "", "command that starts the daemon; {sock} {state} {log} {dir} {restore}")
 	var dirs multi
