@@ -19,3 +19,9 @@ One entry per bug: what it was, how it was found, the commit that fixed it, and 
 **B5. Stream clients leaked: a client that hung up kept its fd and goroutine until output flowed; a dropped client that stopped reading was never disconnected; the queue counted frames, so a client reading normally was dropped in a flood and lost output** (baseline finding 3). How found: battery and h4/f4a (baseline), confirmed by reading `serve` and `broadcast`. Fix: stream.go. Each client has a byte-counted queue written by its own goroutine; going over budget closes the connection (which also unblocks a write stuck on a full socket); a reader goroutine closes the client as soon as it hangs up. Commit in feature 4. Minutes: about 8 for the whole of feature 4.
 
 **B6 (not a daemon bug, a dispute). f4a's `stuck.closed` stays false although the daemon closed the stalled client 1.6 s into the second flood.** How found: workflow f4a, then a debug print, `lsof` on the runner and a hand-made python client. See disputes.md D1. Minutes: about 6 spent before writing it up.
+
+## Feature 5
+
+**B7. Input to a new pane was echoed twice** (the pty's own echo before the program switched to raw mode, then the program's). How found: workflow f5b (5 of 5 failures), then a hand-made python client. Fix: hold a new pane's input until its first output or one second (host.go `setReady`), see disputes.md D3. Commit in feature 5. Minutes: about 8 from the first f5b failure to green.
+
+No other bugs in feature 5: copy mode passed f5a and the copy logic of f5b on the first build. f5c fails on what I believe is a wrong expectation (disputes.md D2).

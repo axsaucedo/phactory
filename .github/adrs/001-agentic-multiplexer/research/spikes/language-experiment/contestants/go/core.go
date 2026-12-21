@@ -41,6 +41,10 @@ type Pane struct {
 	title      string
 	state      string // none, idle, working, blocked, done, error
 	kind       string
+	unseen     bool      // done or error that nobody has looked at yet
+	waitSeq    int       // order in which it started needing attention
+	exit       string    // "" while running; "N" or "sigN" once ended with an error
+	copy       *copyMode // non-nil in copy mode
 }
 
 func (p *Pane) ended() bool { return p.exit != "" }
@@ -63,6 +67,11 @@ type Core struct {
 	statePath   string   // layout saved here after every change ("" = off)
 	logf        *os.File // daily-use log of commands and state changes (nil = off)
 	defaultArgv []string
+	unhandled   int    // input sequences or keys that did nothing
+	scrollback  uint   // per-pane scrollback budget in bytes (PH_SCROLLBACK_BYTES)
+	clientBuf   int    // per-client budget of unsent stream bytes (PH_CLIENT_BUFFER)
+	drops       int    // stream clients dropped for going over budget
+	buffer      string // the copy buffer (copy mode y, get-buffer)
 }
 
 func NewCore(spawn Spawner, statePath string) *Core {
@@ -237,6 +246,8 @@ func (c *Core) do(r Req) Reply {
 			return Reply{Err: "no pane"}
 		}
 		return Reply{OK: true, Text: paneText(p.term, r.Hist)}
+	case "get-buffer":
+		return Reply{OK: true, Text: c.buffer}
 	case "state":
 		b, _ := json.Marshal(c.snapshot(r.A == 1))
 		return Reply{OK: true, Text: string(b)}
@@ -447,6 +458,12 @@ func (c *Core) input(b []byte) {
 			c.prefix = true
 		case p == nil:
 			c.unhandled++
+		case p.copy != nil: // copy mode takes every key; nothing reaches the program
+			if e.kind == evKey {
+				c.copyKey(p, e)
+			} else {
+				c.unhandled++
+			}
 		case e.kind == evKey:
 			p.proc.Write(encodeFor(p.term, e))
 		case e.kind == evPaste:
@@ -477,6 +494,8 @@ func (c *Core) binding(e inEv) {
 		c.closePane(f)
 	case e.kind == evKey && e.text == "!" && f != nil: // break the pane out into a new tab
 		c.movePane(f.id, 0, 'h')
+	case isKey(e, '[', 0) && f != nil:
+		c.enterCopy(f)
 	case e.kind == evKey && e.text == "N":
 		if id := c.nextNeedy(); id != 0 {
 			c.focusPane(id)
@@ -520,6 +539,7 @@ type SPane struct {
 	Argv   []string `json:"argv"`
 	Pid    int      `json:"pid"`
 	Exit   string   `json:"exit"`
+	Mode   string   `json:"mode"`
 }
 
 type STab struct {
@@ -552,6 +572,9 @@ func (c *Core) snapshot(checkRedraw bool) Snap {
 			r := rs[id]
 			sp := SPane{Name: p.name, X: r.X, Y: r.Y, W: r.W, H: r.H, TermW: p.cols, TermH: p.rows, Title: p.title,
 				State: p.state, Kind: p.kind, Unseen: p.unseen, Argv: p.argv, Exit: p.exit}
+			if p.copy != nil {
+				sp.Mode = "copy"
+			}
 			if !p.ended() {
 				sp.Pid = p.proc.Pid()
 			}
@@ -691,6 +714,11 @@ func cellDump(t *ghostty.Terminal) string {
 // ---- save and restore ----
 
 type saved struct {
+	Tabs    []*Tab            `json:"tabs"`
+	Cur     int               `json:"cur"`
+	NextID  int               `json:"next_id"`
+	NextTab int               `json:"next_tab"`
+	Panes   map[int]savedPane `json:"panes"`
 }
 
 type savedPane struct {

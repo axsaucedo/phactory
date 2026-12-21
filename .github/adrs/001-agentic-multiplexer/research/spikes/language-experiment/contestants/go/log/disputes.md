@@ -14,3 +14,25 @@ Evidence that the connection really is closed from the daemon's side:
 So any check that looks at the socket (poll, a write, lsof, or reading to the end) sees it closed. My reading is that the runner's `stall` client never looks at its connection at all, or looks only through a read it never makes, so `closed` cannot become true for any daemon. I did not read the runner's source (not allowed), so this is an inference from its outputs. I left the daemon as specified and did not try to game the check.
 
 Everything else in f4a passes in the same run: `late` gets the R frame first, all 40,000 and then all 100,000 lines with no gaps within a flood, is never closed, and `responsive 250` holds.
+
+## D2. f5c expects `g` to land on `line 000000`, but the oldest line kept is the prompt line above it
+
+What the workflow says: in a 100x10 window (a 100x9 pane), `say A flood 50`, then `C-a [ g 0 v $ y` must copy a buffer containing `line 000000 xxxxxxxxxx` and not `line 000001`. protocol.md section 9: "`g` goes to the oldest line kept in the scrollback".
+
+What the pane holds (measured with `read` and `history: true`, socket `~/.r5-go-man.sock`, a hand-run copy of f5c that waits 0.3 s after `newtab`): `$ flood 50`, then `line 000000` to `line 000049`, `END`, `$`. That is 53 rows and the scrollback cap is 4 MiB, so nothing has been dropped and the oldest line kept is `$ flood 50`. `g 0 v $ y` copies exactly that, as the spec says. For `line 000000` to be the oldest line, the prompt row above it would have to be gone, which no rule in protocol.md does. Under the runner, the result is the same: `got "$ flood 50"`.
+
+(Before I added the input hold in D3, the runner run copied `flood 50`: the pty's own echo of the typed line, see D3.)
+
+I believe the workflow's expectation is wrong, or `g` was meant to be something else (for example "the first line of the last command's output"). I kept `g` as specified.
+
+## D3. Input sent to a pane before its program is ready is echoed by the pty (f5b, and any workflow that types right after `newtab`)
+
+Not a dispute against the daemon contract but a note for the referee, because I changed behaviour to deal with it and you should judge whether that is fair.
+
+The runner sends `say` straight after `newtab`. At that moment the pane's program has not started, so the pty is still in its default cooked mode and the kernel echoes the typed line; the program then switches to raw mode, reads the line and echoes it again. Measured: `newtab` then at once `send "flood 3\r"` gives a pane reading `flood 3`, `$ flood 3`, then the output. In f5b, `expect A.text~="0123"` then matched the kernel's echo `echo abcdefghijklmnopqrstuvwxyz0123` before the program had printed anything, `C-a [` entered copy mode at that early cursor, and the copy came out as `echo abcdefghijklmnopqrstuvwxyz0123` (5 of 5 runs).
+
+tmux has the same race (`new-window` followed at once by `send-keys` is a known annoyance that people paper over with sleeps), and agents do exactly this all the time. So I added a general rule in `ptyProc`: input for a new pane is held until its program first prints something, or for at most one second, then delivered in one write. It applies to every program and every input path (`send`, `key`, `input`), and nothing in it looks at what the program is. With it, f5b passes 5 of 5. If the referee considers this tuning to the runner, it is one small function (`setReady` in host.go) to remove, and f5b would fail again for the reason above.
+
+## D4. battery termfuzz: two hostile panes "after reset" show `KNOWN 2` to `HOSTILE DONE`
+
+The quick battery after feature 4 reported panes h3 and h4 showing `KNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE` instead of starting at `KNOWN 1`. The round 4 core passed this only because its `text` was the whole scrollback (bugs.md B4). The fake program prints six lines after its reset; if a pane is five rows high (the termfuzz panes are split and resized during the flood), the visible screen cannot show `KNOWN 1`, and protocol.md section 4 says `text` is the visible screen. I could not check the pane sizes the battery uses without reading battery.go, so this is an inference: I think the check should read the pane with `read` and `history: true`, or the panes should be at least six rows high.

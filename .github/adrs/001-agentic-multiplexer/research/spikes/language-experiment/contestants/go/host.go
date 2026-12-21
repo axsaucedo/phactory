@@ -53,20 +53,48 @@ func openPty() (*os.File, *os.File, error) {
 // ptyProc is one pane's program. Its own mutex guards the master fd, so a
 // resize or write can never touch an fd that a close has released (the
 // round 4 core raced here, baseline finding 10).
+//
+// Input that arrives before the program has printed anything is held until
+// its first output, or for at most a second. A program that has not started
+// yet has not switched its terminal to raw mode, so the pty itself would
+// echo the text and the program would then echo it again: the well-known
+// race of tmux new-window followed at once by send-keys, which agents hit
+// all the time.
 type ptyProc struct {
 	mu     sync.Mutex
 	m      *os.File
 	pid    int
 	closed bool
+	ready  bool          // the program has printed something, or a second has passed
+	held   []byte        // input waiting for ready
 	done   chan struct{} // closed once the program is reaped
 }
 
 func (p *ptyProc) Write(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.closed {
-		p.m.Write(b)
+	if p.closed {
+		return
 	}
+	if !p.ready {
+		p.held = append(p.held, b...)
+		return
+	}
+	p.m.Write(b)
+}
+
+// setReady releases held input.
+func (p *ptyProc) setReady() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ready {
+		return
+	}
+	p.ready = true
+	if !p.closed && len(p.held) > 0 {
+		p.m.Write(p.held)
+	}
+	p.held = nil
 }
 
 func (p *ptyProc) Resize(cols, rows int) {
@@ -122,6 +150,7 @@ func ptySpawner(c *Core, id int, name string, argv []string, cwd string, cols, r
 	}
 	s.Close()
 	p := &ptyProc{m: m, pid: cmd.Process.Pid, done: make(chan struct{})}
+	time.AfterFunc(time.Second, p.setReady)
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
@@ -130,6 +159,7 @@ func ptySpawner(c *Core, id int, name string, argv []string, cwd string, cols, r
 			n, err := m.Read(b)
 			if n > 0 {
 				c.Feed(id, b[:n])
+				p.setReady()
 			}
 			if err != nil {
 				return

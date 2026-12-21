@@ -25,3 +25,13 @@ time	kind	command	outcome	feature	note
 2026-12-21T11:50:56Z	lint	./build.sh vet ./...	pass	4	go vet
 2026-12-21T11:50:56Z	build	./build.sh build -race -o bin/ph-race .	pass	4	race build
 2026-12-21T11:50:59Z	sanitizer	./race.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup,f2a-move-pane,f2b-reorder-tabs,f2c-move-then-crash,f3a-history-read,f3b-history-cap,f4a-stream-backpressure,f4b-stream-per-pane	fail	4	race daemon, core+f1-f4
+2026-12-21T11:52:17Z	battery	./battery.sh --scale 0.1 --soak-seconds 30	fail	4	quick battery after feature 4 (scale 0.1, soak 30 s)
+2026-12-21T11:56:32Z	build	./build.sh build -o bin/ph .	pass	5	copy mode
+2026-12-21T11:56:35Z	workflows	./wf.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup,f2a-move-pane,f2b-reorder-tabs,f2c-move-then-crash,f3a-history-read,f3b-history-cap,f4a-stream-backpressure,f4b-stream-per-pane,f5a-copy-line,f5b-copy-wrap-wide,f5c-copy-history	fail	5	core + f1-f5
+2026-12-21T11:57:40Z	workflows	./wf.sh features --only f5a-copy-line,f5b-copy-wrap-wide,f5c-copy-history --repeat 5	fail	5	f5 x5 to see if the f5b/f5c failures are a race
+2026-12-21T11:59:13Z	build	./build.sh build -o bin/ph .	pass	5	hold input until a new program's first output
+2026-12-21T11:59:15Z	workflows	./wf.sh all --only w01-permission-roundtrip,w02-split-sizes,w03-shift-enter-split,w04-paste,w05-close-focus,w06-reattach,w07-crash-restore,w08-agent-dies,w09-next-needy-oldest,w10-slow-client,w11-query-replies,w12-tabs-keys,f1a-exit-codes,f1b-killed-by-signal,f1c-close-ignores-hangup,f2a-move-pane,f2b-reorder-tabs,f2c-move-then-crash,f3a-history-read,f3b-history-cap,f4a-stream-backpressure,f4b-stream-per-pane,f5a-copy-line,f5b-copy-wrap-wide,f5c-copy-history	fail	5	core + f1-f5 with held first input
+2026-12-21T12:00:02Z	build	./build.sh build -o bin/ph .	pass	5	gofmt
+2026-12-21T12:00:04Z	lint	./build.sh vet ./...	pass	5	go vet
+2026-12-21T12:00:04Z	build	./build.sh build -race -o bin/ph-race .	pass	5	race build
+2026-12-21T12:00:07Z	sanitizer	./race.sh all	fail	5	race daemon, all workflows
