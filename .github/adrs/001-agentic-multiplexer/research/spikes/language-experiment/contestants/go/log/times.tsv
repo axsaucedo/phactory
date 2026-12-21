@@ -5,4 +5,4 @@ feature	start	end	note
 4	2026-12-21T11:43:53Z	2026-12-21T11:55:54Z	all visible checks green except f4a stuck.closed (disputed, D1)
 5	2026-12-21T11:55:54Z	2026-12-21T12:01:16Z	f5a, f5b green; f5c fails on a disputed expectation (D2)
 R	2026-12-21T12:01:16Z	2026-12-21T12:07:17Z	quick battery: all parts pass but termfuzz (disputed, D4)
-drill	2026-12-21T12:07:17Z		
+drill	2026-12-21T12:08:51Z	2026-12-21T12:11:03Z	scored move 1.0.2 -> 1.1.0 only (the unscored before-state took 12:07:17 to 12:08:51); 0 code changes, 0 compile errors
