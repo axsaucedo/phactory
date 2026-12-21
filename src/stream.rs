@@ -77,6 +77,11 @@ impl Sub {
         true
     }
 
+    /// Bytes queued and not yet written to the client.
+    pub fn queued(&self) -> usize {
+        self.q.0.lock().unwrap_or_else(|e| e.into_inner()).bytes
+    }
+
     pub fn close(&self) {
         let (m, cv) = &*self.q;
         let mut g = m.lock().unwrap_or_else(|e| e.into_inner());

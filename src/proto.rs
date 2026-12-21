@@ -49,7 +49,9 @@ fn read_full(s: &mut UnixStream, mut b: &mut [u8], deadline: Instant) -> Result<
         if left.is_zero() {
             return Err(ReadErr::Gone);
         }
-        s.set_read_timeout(Some(left.max(Duration::from_millis(1)))).map_err(|_| ReadErr::Gone)?;
+        // A deadline days away means none (an attached client may be quiet for days).
+        let t = if left > Duration::from_secs(86400) { None } else { Some(left.max(Duration::from_millis(1))) };
+        s.set_read_timeout(t).map_err(|_| ReadErr::Gone)?;
         match s.read(b) {
             Ok(0) => return Err(ReadErr::Gone),
             Ok(n) => b = &mut b[n..],
@@ -101,6 +103,11 @@ pub struct Req {
     pub tab: i64,
     pub to: i64,
     pub dir: String,
+    pub ascii: bool,
+    pub state: String,
+    pub timeout_ms: i64,
+    /// The pane a command came from (its PH_PANE), empty for the owner.
+    pub from: String,
 }
 
 #[derive(Debug, Default, Serialize)]

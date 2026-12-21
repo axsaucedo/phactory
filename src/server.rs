@@ -19,6 +19,7 @@ const MAX_CONNS: usize = 512;
 pub struct Args {
     pub sock: String,
     pub state: String,
+    pub log: String,
     pub restore: bool,
 }
 
@@ -72,14 +73,14 @@ pub fn run(a: Args) -> i32 {
     let default_argv: Vec<String> = std::env::var("PH_DEFAULT_CMD")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| std::env::var("SHELL").ok())
-        .unwrap_or_else(|| "/bin/sh".into())
-        .split_whitespace()
-        .map(String::from)
-        .collect();
+        .map(|c| c.split_whitespace().map(String::from).collect())
+        // A new pane runs the owner's shell as a login, interactive shell.
+        .unwrap_or_else(|| vec![std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into()), "-l".into(), "-i".into()]);
     let num = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(d);
     let cfg = Config {
         state_path: a.state.clone(),
+        log_path: a.log.clone(),
+        sock_path: a.sock.clone(),
         dir,
         default_argv,
         scrollback_bytes: num("PH_SCROLLBACK_BYTES", 10 << 20),
@@ -137,7 +138,8 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         Ok(r) => r,
         Err(e) => return reply(&mut s, Reply::err(format!("bad request: {e}"))),
     };
-    let is_sub = req.op == "subscribe";
+    let is_ui = req.op == "ui";
+    let is_sub = req.op == "subscribe" || is_ui;
     let conn = if is_sub {
         let id = next_sub.fetch_add(1, Ordering::SeqCst);
         match s.try_clone() {
@@ -155,14 +157,32 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     match rrx.recv() {
         Ok(Some(r)) => reply(&mut s, r),
         Ok(None) => {
-            // Now a stream: the writer thread sends; here we only notice the
-            // client going away (anything it sends is ignored).
+            // Now a stream: the writer thread sends. Here we read what an
+            // attached client sends (I frames of typed bytes, J frames such
+            // as its size) and notice it going away. A subscriber's bytes
+            // are ignored.
             let _ = s.set_read_timeout(None);
-            let mut buf = [0u8; 4096];
-            while matches!(s.read(&mut buf), Ok(n) if n > 0) {}
-            if let Some(id) = sid {
-                let _ = tx.send(Msg::SubGone(id));
+            let id = sid.unwrap_or_default();
+            if is_ui {
+                let forever = Instant::now() + Duration::from_secs(10 * 365 * 86400);
+                while let Ok((kind, payload)) = proto::read_frame(&mut s, forever) {
+                    let m = match kind {
+                        b'I' => Msg::ClientIn(id, payload),
+                        b'J' => match serde_json::from_slice::<Req>(&payload) {
+                            Ok(r) => Msg::ClientReq(Box::new(r)),
+                            Err(_) => continue,
+                        },
+                        _ => continue,
+                    };
+                    if tx.send(m).is_err() {
+                        break;
+                    }
+                }
+            } else {
+                let mut buf = [0u8; 4096];
+                while matches!(s.read(&mut buf), Ok(n) if n > 0) {}
             }
+            let _ = tx.send(Msg::SubGone(id));
         }
         Err(_) => {}
     }

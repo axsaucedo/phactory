@@ -125,3 +125,35 @@ pub fn start_time(pid: i32) -> Option<u64> {
     }
     Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
+
+/// The process group in front on a pane's pty (the program the owner is
+/// talking to: a shell, or what the shell started), or None.
+pub fn foreground(master: RawFd) -> Option<i32> {
+    // SAFETY: tcgetpgrp on a pty master we own.
+    let pg = unsafe { libc::tcgetpgrp(master) };
+    (pg > 0).then_some(pg)
+}
+
+/// A process's short name ("zsh", "claude", "nvim").
+pub fn name(pid: i32) -> String {
+    let mut buf = [0u8; 256];
+    // SAFETY: proc_name writes at most the given size into buf.
+    let n = unsafe { libc::proc_name(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+    String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
+}
+
+/// The folder a process is in now.
+pub fn cwd(pid: i32) -> Option<String> {
+    // SAFETY: proc_vnodepathinfo is plain data; proc_pidinfo fills at most `size` bytes.
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as i32;
+    // SAFETY: valid pointer and size for PROC_PIDVNODEPATHINFO.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&mut info as *mut libc::proc_vnodepathinfo).cast(), size) };
+    if n != size {
+        return None;
+    }
+    let p = &info.pvi_cdir.vip_path;
+    // SAFETY: the kernel writes a NUL-terminated path into this fixed array.
+    let s = unsafe { std::ffi::CStr::from_ptr(p.as_ptr().cast()) };
+    Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty())
+}
