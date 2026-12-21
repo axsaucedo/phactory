@@ -281,7 +281,9 @@ func Run(wf *Workflow, t Target) (res Result) {
 		if res.Err != nil {
 			break
 		}
-		if bad := settle(t, func(s Snap) []string { return Invariants(s) }); len(bad) > 0 {
+		if _, ref := t.(interface{ NoInvariants() }); ref {
+			// a reference implementation is not held to our invariants
+		} else if bad := settle(t, func(s Snap) []string { return Invariants(s) }); len(bad) > 0 {
 			fail(st, "invariant broken after this step: "+strings.Join(bad, "; "))
 			break
 		}
@@ -388,6 +390,12 @@ func doStep(t Target, st step, fail func(step, string)) string {
 		return do(Req{Op: "input", Data: []byte("\x1b[200~" + arg(1) + "\x1b[201~")})
 	case "say":
 		return do(Req{Op: "send", Pane: arg(1), Data: []byte(strings.Join(w[2:], " ") + "\r")})
+	case "status": // make the fake agent in pane A report a state, as a real one did
+		cue := map[string]string{"working": "work", "blocked": "ask", "done": "finish", "error": "fail", "none": "quit"}[arg(2)]
+		if cue == "" {
+			return ""
+		}
+		return do(Req{Op: "send", Pane: arg(1), Data: []byte(cue + "\r")})
 	case "type":
 		return do(Req{Op: "send", Pane: arg(1), Data: []byte(arg(2))})
 	case "crash":
