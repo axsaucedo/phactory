@@ -59,6 +59,21 @@ pub fn ensure_daemon() -> Result<(), String> {
     Err(format!("the daemon did not answer on {sock}; see {d}/daemon.log"))
 }
 
+/// Ask the daemon which protocol it speaks before asking it anything else,
+/// so a daemon from an older build (which cannot check) never runs a
+/// request it would misread. Those answer "unknown op" with no version.
+pub fn check_version() -> Result<(), String> {
+    let r = crate::raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
+    if r.is_empty() {
+        return Err(format!("no daemon on {}", sock()));
+    }
+    let v: serde_json::Value = serde_json::from_str(&r).unwrap_or_default();
+    match v["v"].as_u64().unwrap_or(1) as u32 {
+        p if p == proto::PROTO => Ok(()),
+        p => Err(proto::mismatch(p)),
+    }
+}
+
 // ---- the terminal ----
 
 static SAVED: OnceLock<libc::termios> = OnceLock::new();
@@ -200,6 +215,10 @@ fn find_reply(b: &[u8], f: u8) -> Option<(usize, usize)> {
 /// Attach to the daemon: the whole screen, or with `pane` that one pane
 /// passed straight through. Returns the exit code.
 pub fn attach(pane: Option<&str>) -> i32 {
+    if let Err(e) = check_version() {
+        eprintln!("ph: {e}");
+        return 1;
+    }
     let sock = sock();
     let mut s = match UnixStream::connect(&sock) {
         Ok(s) => s,
@@ -251,7 +270,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "cwd": cwd, "facts": facts});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
@@ -334,6 +353,10 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {
                             return Err(v["err"].as_str().unwrap_or("the daemon refused").to_string());
+                        }
+                        let theirs = v["v"].as_u64().unwrap_or(1) as u32;
+                        if theirs != proto::PROTO {
+                            return Err(proto::mismatch(theirs));
                         }
                     }
                     _ => {}

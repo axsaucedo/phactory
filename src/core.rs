@@ -8,7 +8,7 @@
 // stream output through a per-client queue with a byte budget.
 use crate::input::{self, Decoder, Ev, KeyEv};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
-use crate::proto::{Facts, Reply, Req, frame};
+use crate::proto::{self, Facts, Reply, Req, frame};
 use crate::stream::{self, Sub};
 use crate::copy::{Copy, Outcome};
 use crate::draw::{self, Cursor, Grid};
@@ -778,7 +778,7 @@ impl Core {
                 let Some(sub) = stream::start(sid, pane, sock, budget, max_frames) else {
                     return Some(Reply::err("cannot start stream"));
                 };
-                let ok = serde_json::to_vec(&Reply::ok()).unwrap_or_default();
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
                 sub.push(&frame(b'J', &ok));
                 if let Some(id) = pane {
                     sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
@@ -792,7 +792,7 @@ impl Core {
                 let Some(sub) = stream::start(sid, None, sock, self.cfg.client_buffer, usize::MAX) else {
                     return Some(Reply::err("cannot start stream"));
                 };
-                let ok = serde_json::to_vec(&Reply::ok()).unwrap_or_default();
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
                 sub.push(&frame(b'J', &ok));
                 if let Some(id) = pane {
                     sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
@@ -850,6 +850,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "version" => Reply::ok(),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.

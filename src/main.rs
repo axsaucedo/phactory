@@ -137,11 +137,15 @@ fn pane(s: &str) -> String {
 /// asked, when the caller runs inside one.
 fn call(mut req: Value) -> Result<Value, String> {
     req["from"] = json!(std::env::var("PH_PANE").unwrap_or_default());
+    req["v"] = json!(proto::PROTO);
+    if req["op"] != "kill-server" {
+        client::check_version()?;
+    }
     let reply = raw(&client::sock(), &req.to_string());
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", client::sock()) } else { reply })
 }
 
-fn raw(sock: &str, req: &str) -> String {
+pub fn raw(sock: &str, req: &str) -> String {
     let Ok(mut s) = std::os::unix::net::UnixStream::connect(sock) else { return String::new() };
     let _ = s.write_all(&proto::frame(b'J', req.as_bytes()));
     let mut out = Vec::new();

@@ -123,7 +123,8 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
 
 fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
-    let reply = |s: &mut UnixStream, r: Reply| {
+    let reply = |s: &mut UnixStream, mut r: Reply| {
+        r.v = proto::PROTO;
         let _ = proto::write_json(s, &r);
     };
     let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + REQUEST_DEADLINE) {
@@ -138,6 +139,9 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         Ok(r) => r,
         Err(e) => return reply(&mut s, Reply::err(format!("bad request: {e}"))),
     };
+    if req.v != 0 && req.v != proto::PROTO && req.op != "kill-server" {
+        return reply(&mut s, Reply::err(proto::mismatch(proto::PROTO)));
+    }
     let is_ui = req.op == "ui";
     let is_sub = req.op == "subscribe" || is_ui;
     let conn = if is_sub {

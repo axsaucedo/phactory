@@ -98,6 +98,7 @@ Request fields (all optional except `op`):
 
 
 
+
 | op | What it does | Reply |
 |---|---|---|
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
