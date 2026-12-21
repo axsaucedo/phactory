@@ -42,3 +42,5 @@ time	kind	command	outcome	feature	note
 2026-12-21T12:03:35Z	build	./build.sh build -race -o bin/ph-race .	pass	R	race build
 2026-12-21T12:03:38Z	sanitizer	./race.sh all	fail	R	race daemon, all workflows
 2026-12-21T12:04:41Z	battery	./battery.sh --scale 0.1 --soak-seconds 30	fail	R	quick battery after robustness fixes (scale 0.1, soak 30 s)
+2026-12-21T12:07:52Z	build	./build.sh build -o bin/ph .	pass	drill	before (unscored): pin go-libghostty 5bbe1d0 + vt-1.0.2
+2026-12-21T12:08:06Z	workflows	./wf.sh all	fail	drill	before (unscored): all workflows on vt-1.0.2
