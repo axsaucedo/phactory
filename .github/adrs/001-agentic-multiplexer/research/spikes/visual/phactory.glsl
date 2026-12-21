@@ -39,7 +39,14 @@ vec3 keyToTexture(vec3 srgb255) {
     return srgb255;
 #endif
 }
-bool isKey(vec3 c, vec3 k) { vec3 d = abs(c * 255.0 - keyToTexture(k)); return max(d.x, max(d.y, d.z)) < 1.6; }
+bool near(vec3 c, vec3 k) { vec3 d = abs(c * 255.0 - k); return max(d.x, max(d.y, d.z)) < 1.6; }
+bool isKey(vec3 c, vec3 k) { return near(c, keyToTexture(k)); }
+// The same keys already converted (Display P3), so the 16-tap halo loop does no pow() calls.
+#if KEY_SPACE == 1
+const vec3 T_ACTIVE = vec3(90.7, 180.4, 246.9), T_BLOCKED = vec3(240.7, 185.8, 75.3), T_DONE = vec3(97.9, 198.1, 128.3), T_POPUP = vec3(188.6, 143.3, 244.3);
+#else
+const vec3 T_ACTIVE = K_ACTIVE, T_BLOCKED = K_BLOCKED, T_DONE = K_DONE, T_POPUP = K_POPUP;
+#endif
 
 vec3 cycle(float phase) {
     vec3 a = vec3(0.17, 0.72, 1.0), b = vec3(1.0, 0.37, 0.53), c = vec3(0.69, 0.53, 1.0);
@@ -67,10 +74,10 @@ float pulse() {
 
 // What a keyed pixel should become, and how much halo it throws (0 = not chrome).
 vec4 chrome(vec3 raw, vec2 p) {
-    if (isKey(raw, K_ACTIVE))  return vec4(activeColor(p), 1.0);
-    if (isKey(raw, K_BLOCKED)) return vec4(K_BLOCKED / 255.0 * pulse(), 1.3 * pulse());
-    if (isKey(raw, K_DONE))    return vec4(K_DONE / 255.0, 0.5);
-    if (isKey(raw, K_POPUP))   return vec4(K_POPUP / 255.0, 0.7);
+    if (near(raw, T_ACTIVE))  return vec4(activeColor(p), 1.0);
+    if (near(raw, T_BLOCKED)) return vec4(K_BLOCKED / 255.0 * pulse(), 1.3 * pulse());
+    if (near(raw, T_DONE))    return vec4(K_DONE / 255.0, 0.5);
+    if (near(raw, T_POPUP))   return vec4(K_POPUP / 255.0, 0.7);
     return vec4(0.0);
 }
 
@@ -135,7 +142,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool belowTabs = p.y > g.org.y + 2.0 * g.cell.y;
     if (ck.w > 0.0) {
         col = ck.rgb;
-        if (moving && isKey(raw, K_ACTIVE) && belowTabs) col = GREY;  // the travelling frame replaces it
+        if (moving && near(raw, T_ACTIVE) && belowTabs) col = GREY;  // the travelling frame replaces it
     }
 #if GLOW
     else {
@@ -146,7 +153,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             vec2 q = p + vec2(cos(a), sin(a)) * rr;
             vec3 sraw = texture(iChannel0, q / res).rgb;
             vec4 s = chrome(sraw, q);
-            if (s.w > 0.0 && !(moving && isKey(sraw, K_ACTIVE) && belowTabs))
+            if (s.w > 0.0 && !(moving && near(sraw, T_ACTIVE) && belowTabs))
                 halo += s.rgb * s.w * ((i % 2 == 0) ? 0.11 : 0.05);
         }
         col += halo;
