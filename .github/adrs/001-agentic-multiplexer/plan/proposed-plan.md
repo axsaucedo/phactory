@@ -38,3 +38,11 @@ Opus and Sonnet workers, one step per brief, each in its own worktree, committin
 ## What the owner does
 
 - Runs it, and marks each feature accepted or not in `TODO.md`.
+
+## Phase 1, first step: scrollback, copy mode and zoom
+
+Added 2026-12-21, after phase 0 was built. The owner asked us to keep going across phases and raise questions as they come. Phase 0's builder ranked "a plain shell pane has no scrollback" as the most likely reason to give up in the first ten minutes, so phase 1 starts there, before the rest of its list.
+
+**What it delivers.** The wheel scrolls any pane's history. Copy mode with his vi keys copies to the system clipboard, and a mouse drag selects inside one pane only. `C-a z` zooms a pane to the whole tab and back. Fifteen minutes of real use in a Ghostty window of our own, with the small rough edges fixed and the rest ranked.
+
+**How it is verified.** Workflows, as before: scroll a shell pane's history with the wheel and with keys and see the right lines drawn; enter copy mode, search, select across a wrapped line and a wide character, copy, and read the same text from the clipboard request the outer terminal receives; drag with the mouse in one pane of a split and get only that pane's text; zoom, type, unzoom, and the layout is as before. tmux is the reference for what copy mode's keys select.
