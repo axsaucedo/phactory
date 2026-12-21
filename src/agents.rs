@@ -38,6 +38,15 @@ fn claude_id(pid: i32) -> Option<String> {
 /// folder that was started after the agent process: right unless two Codex
 /// sessions start in one folder at the same moment.
 fn codex_id(pid: i32) -> Option<String> {
+    // A resumed Codex appends to its old rollout, made before it started,
+    // so its id comes from its own command line: `codex ... resume <id>`.
+    let args = pty::args(pid);
+    let words: Vec<&str> = args.split_whitespace().collect();
+    if let Some(i) = words.iter().position(|w| *w == "resume")
+        && let Some(id) = words.get(i + 1).filter(|w| w.len() == 36)
+    {
+        return Some(id.to_string());
+    }
     let home = std::env::var("CODEX_HOME").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.codex", std::env::var("HOME").unwrap_or_default()));
     let cwd = pty::cwd(pid)?;
     let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(pty::start_time(pid)?);

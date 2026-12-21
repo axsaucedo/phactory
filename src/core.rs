@@ -189,6 +189,11 @@ pub struct Pane {
     here: String,
     /// The agent session last seen running in the pane, saved for restore.
     agent: Option<Session>,
+    /// Restored with a resume command typed that has not yet been seen to
+    /// start an agent: keep the session until one runs, so a resume that
+    /// failed (the agent's binary briefly missing during an update) is
+    /// tried again at the next restore instead of being forgotten.
+    resuming: bool,
     /// When to look again at the pane's processes (after output settles).
     learn_due: Option<Instant>,
 }
@@ -1025,6 +1030,7 @@ impl Core {
                 shape: 0,
                 here: String::new(),
                 agent: None,
+                resuming: false,
                 learn_due: None,
             },
         );
@@ -1655,7 +1661,10 @@ impl Core {
         p.learn_due = None;
         if let Some((here, agent)) = found {
             p.here = here;
-            p.agent = agent;
+            if agent.is_some() || !p.resuming {
+                p.resuming = false;
+                p.agent = agent;
+            }
             self.save();
         }
     }
@@ -1988,6 +1997,7 @@ impl Core {
                 }
                 if let Some(t) = typed {
                     p.agent = sp.agent.clone();
+                    p.resuming = true;
                     p.input.send(format!("{t}\r").into_bytes());
                 }
             }

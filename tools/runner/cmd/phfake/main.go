@@ -121,7 +121,9 @@ func (f *fakeProg) Start(argv []string) string {
 	switch f.kind {
 	case "agent":
 		f.agent = true
-		writeSession(f.session)
+		if !(f.resumed && filepath.Base(os.Args[0]) == "codex") { // a resumed Codex appends to its old rollout
+			writeSession(f.session)
+		}
 		if strings.Contains(strings.Join(argv, " "), "--resume") || f.resumed {
 			out += "resumed " + f.session + "\r\n"
 		} else {
