@@ -11,6 +11,8 @@ pub(super) struct Popup {
     /// What its top edge says in place of its program and folder.
     pub(super) title: String,
     pub(super) shape: Shape,
+    /// One of ph's own, and the key after C-a that opens and closes it.
+    pub(super) key: Option<char>,
 }
 
 /// Where it floats, in percent: its size, of the window's panes area, and
@@ -22,6 +24,8 @@ pub(super) struct Shape {
 }
 
 const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
+/// A list with what is known of the selected line beside it.
+const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -72,8 +76,24 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
-        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape });
+        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, key: None });
         Ok(id)
+    }
+
+    /// `C-a f`: a command of ph's own in a popup, or away with it. It is told
+    /// the pane in front, since what is picked in it opens next to that.
+    pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str) {
+        let had = self.popup.as_ref().and_then(|p| p.key);
+        self.close_popup();
+        if had == Some(key) {
+            return;
+        }
+        let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
+        let front = self.front().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
+        match self.open_popup(vec![ph, command.into(), "--pane".into(), front], "", title, LIST) {
+            Ok(_) => self.popup.iter_mut().for_each(|p| p.key = Some(key)),
+            Err(e) => self.say(&format!("C-a {key}"), e),
+        }
     }
 
     pub(super) fn close_popup(&mut self) {

@@ -227,7 +227,6 @@ impl Core {
             && let Some(d) = dir
             && self.popup.is_none() // nothing is beside it: its program gets them
             && let Some(f) = self.focus()
-            && self.finder.is_none_or(|p| p.0 != f) // fzf has a use for them
         {
             // Vim or Neovim anywhere in the focused pane's foreground job
             // gets the key itself, as with vim-tmux-navigator; it moves
@@ -279,7 +278,7 @@ impl Core {
         let k: &KeyEv = k;
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "f", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         let f = self.focus();
@@ -342,7 +341,7 @@ impl Core {
                 self.unhandled += 1;
             }
         } else if k.is('f', none) {
-            self.toggle_finder();
+            self.toggle_popup('f', "finder", "find");
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {
