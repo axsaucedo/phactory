@@ -217,7 +217,7 @@ pub fn keep_folder(dir: &str, key: &str, own: bool, name: &str, to: &str) -> Res
         let file = file.trim_start_matches('.');
         let file = if file.is_empty() { "kept" } else { file };
         let base = if to.is_empty() {
-            let kept = format!("{}/kept", root(dir).trim_end_matches("/tmp"));
+            let kept = format!("{}/kept", root(dir).strip_suffix("/tmp").unwrap_or(dir));
             fs::DirBuilder::new().recursive(true).mode(0o700).create(&kept).map_err(|e| format!("cannot make {kept}: {e}"))?;
             format!("{kept}/{file}")
         } else if Path::new(to).is_dir() {
