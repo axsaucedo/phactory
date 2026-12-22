@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, GLOW, LINE, Look, MARKS, MOTION, MOVE, PAD, TABS, ease};
+use crate::look::{COLOURS, COPY, EMBLEM, GLOW, LINE, Look, MARKS, MOTION, MOVE, PAD, SPAN, TABS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -90,6 +90,9 @@ pub struct Scene {
     pub prefix: bool,
     /// A divider follows the pointer: nothing may lag behind it.
     pub dragging: bool,
+    /// The columns of the logo, and whether there is room for the emblem.
+    pub logo: i32,
+    pub emblem: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
     pub panes: Vec<PaneAt>,
@@ -542,8 +545,8 @@ impl Fx {
             w[[11, 12, 13, 23][i]] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
-        w[16] = self.tabs_ev.stamp(now) << 8;
+        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
+        w[16] = self.tabs_ev.stamp(now) << 8 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         // The light round what is in front sinks as the colours come to rest.
         let level = if l.choice(COLOURS) == "active" && !still { self.pace } else { 1.0 };
@@ -572,7 +575,7 @@ impl Fx {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
         w[SEG_AT] = self.segs.2.stamp(now) << 8;
-        w[PREFIX] = self.prefix.stamp(now) << 8;
+        w[PREFIX] = self.prefix.stamp(now) << 8 | SPAN;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
         (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, half(self.note.1));
         let (p, at) = (&self.pick.0, self.pick.2.stamp(now));

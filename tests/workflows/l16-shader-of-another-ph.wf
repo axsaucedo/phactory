@@ -6,7 +6,7 @@
 ref: own
 term O 100 30 +oldshader
 term T 100 30
-expect clients=2 tabs=1 O.fx=off O.fx.set=0 O.sgr.1.0~="48;2;"
+expect clients=2 tabs=1 O.fx=off O.fx.set=0 O.sgr.11.0~="48;2;"
 samescreen O T
 expect O.row.29~="shader this window has that of another ph; ph look says what to do"
 phrun L look

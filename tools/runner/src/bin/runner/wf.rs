@@ -58,9 +58,6 @@ impl Step {
 
 pub struct Workflow {
     pub name: String,
-    /// The columns and rows in workflows are those without padding, so that is
-    /// how a daemon starts here, unless a line says `pad: default`.
-    own_pad: bool,
     steps: Vec<Step>,
 }
 
@@ -69,7 +66,7 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
     for (i, l) in src.split('\n').enumerate() {
         let l = l.trim();
         // ref: names what the expected behaviour is checked against, for the reader.
-        if l.is_empty() || l.starts_with('#') || l.starts_with("ref:") || l == "pad: default" {
+        if l.is_empty() || l.starts_with('#') || l.starts_with("ref:") {
             continue;
         }
         let w = fields(l).map_err(|e| format!("{name}:{}: {e}", i + 1))?;
@@ -82,7 +79,7 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
         }
         steps.push(Step { line: i + 1, text: l.into(), w });
     }
-    Ok(Workflow { name: name.into(), own_pad: src.lines().any(|l| l == "pad: default"), steps })
+    Ok(Workflow { name: name.into(), steps })
 }
 
 /// Words split at spaces; a "quoted part" ends its word and may hold spaces.
@@ -348,10 +345,6 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     let start = Instant::now();
     let mut res = Outcome { name: wf.name.clone(), ok: true, ..Default::default() };
     let mut trail: Vec<String> = Vec::new();
-    if !wf.own_pad && let Err(e) = send(d, Req { text: "pad=0", ..op("look") }) {
-        (res.ok, res.msg) = (false, e);
-        return res;
-    }
     for st in &wf.steps {
         res.steps += 1;
         let done = do_step(d, st).and_then(|()| {

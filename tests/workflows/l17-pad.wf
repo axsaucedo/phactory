@@ -1,14 +1,15 @@
-# pad: blank cells inside a pane, its program told the real size. At 1, the
-# default, a row under each title and a column inside a pane's left and right
+# pad: blank cells inside a pane, its program told the real size. None at 0,
+# the default. At 1 a row under each title and a column inside a pane's left and right
 # line. At 2 a row above each bottom line as well. The boxes are the same at
 # every level: the first starts in row 1, right under the tab bar, and the last
 # ends right above the status line. It changes live, the mouse lands on the
 # right cells, it is kept, and a small pane keeps its cells.
-pad: default
 ref: own
 term G 120 40 +shader
 term T 120 40
-expect clients=2 tabs=1 G.fx.style~="pad=1 " p1.box=0,1,120,38 p1.size=116x35
+expect clients=2 tabs=1 G.fx.style~="pad=0 " p1.box=0,1,120,38 p1.size=118x36 T.row.1~="╭─" T.row.2~="│$" T.row.38~="╰──"
+phrun L look pad=1
+expect L.code=0 L.out~="pad      1 " p1.box=0,1,120,38 p1.size=116x35 G.fx.style~="pad=1 "
 expect T.row.1~="╭─ phfake" T.row.2~="│  " T.row.37~="│  " T.row.38~="╰──"
 expect T.row.3~="│ $" G.fx.pane.1=0,1,120,38
 phrun L look pad=0
@@ -47,7 +48,7 @@ termraw T "\x1b[<0;3;4M\x1b[<32;13;4M\x1b[<0;13;4m"
 expect T.clip~="line 0000" T.clip!~="│" T.clip!~="\n"
 termraw T "\x1b[<0;2;2M\x1b[<0;2;2m"
 expect active=2
-termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
+termraw T "\x1b[<0;12;1M\x1b[<0;12;1m"
 expect active=1
 termkeys T C-a z
 expect C.box=0,1,120,38 C.prog=116x35

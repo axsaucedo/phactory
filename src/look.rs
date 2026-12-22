@@ -28,17 +28,19 @@ pub const PAD: usize = 5;
 pub const TABS: usize = 6;
 pub const LINE: usize = 7;
 pub const MARKS: usize = 8;
-pub const SETTINGS: [Setting; 9] = [
+pub const EMBLEM: usize = 9;
+pub const SETTINGS: [Setting; 10] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: while you are active, always, or never", &["off", "always", "active"], 2, None),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
-    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 1, None),
+    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("tabs", "how a tab is drawn", &["wave", "wave-soft", "wave-solid"], 1, Some('t')),
     set("line", "the line round a pane", &["full", "corners", "top", "tab", "hidden"], 0, Some('b')),
     set("marks", "how a working agent shows", &["light", "dots", "ring", "badge", "tab"], 0, Some('m')),
+    set("emblem", "what moves at the far right of the tab bar", &["off", "phi", "conveyor", "assemble", "phantom", "gears", "factory"], 6, Some('e')),
 ];
 
 /// How long anything takes to get from where it was to where it goes, in ms,
@@ -48,12 +50,19 @@ pub const COPY: u32 = 300;
 
 pub type Rgb = (u8, u8, u8);
 
+/// How far apart the colours are: one whole turn of them along a pane's line,
+/// in the width of a cell, and four in a tab or a name, which are short. 56 is
+/// the 900 pixels of the owner's own glow shader at his font size: he likes to
+/// see blue, red and purple several times over a line.
+pub const SPAN: u32 = 56;
+pub const SPAN_SHORT: u32 = SPAN / 4;
+
 /// The four colours each theme turns through and back, in the order of its
 /// choices. The first leads: what is selected, the caps, the line round the
 /// pane in front in cells. They keep off amber, green and red, which mean
 /// blocked, done and error.
 const THEMES: [[Rgb; 4]; 3] = [
-    [(178, 84, 255), (255, 64, 208), (150, 80, 255), (48, 200, 255)], // neon purple, magenta, violet, cyan; electric blue on the way back
+    [(178, 84, 255), (40, 140, 255), (255, 48, 140), (214, 60, 220)], // neon purple, blue, hot pink, and magenta on the way back
     [(43, 183, 253), (255, 92, 143), (168, 128, 255), (105, 155, 254)], // the owner's blue, pink and purple
     [(200, 225, 255), (120, 180, 255), (190, 180, 255), (150, 205, 255)],
 ];

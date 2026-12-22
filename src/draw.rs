@@ -14,7 +14,6 @@ use crate::fx;
 use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use std::rc::Rc;
-use std::time::Duration;
 use crate::screen::sgr;
 use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
 
@@ -428,7 +427,7 @@ impl Brush {
     fn colour(&self, g: &mut Grid, a: i32, b: i32, y: i32) {
         for x in a..b {
             if let Some(c) = cell(g, x, y) {
-                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / 22.0)));
+                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / look::SPAN_SHORT as f32)));
                 c.st.bold = true;
             }
         }
@@ -447,15 +446,40 @@ pub struct TabCols {
     pub name: (i32, i32),
 }
 
-/// Row 0: each tab's number and name and one mark per agent pane. The name of
+/// The logo in the widths it comes in: whole, the letter alone, nothing. The
+/// "ph" of phactory is the Greek letter phi.
+fn logos(ascii: bool) -> [&'static str; 3] {
+    if ascii { [" phactory  ", " ph  ", ""] } else { [" φactory  ", " φ  ", ""] }
+}
+
+/// The columns of a tab, the blank after it included, as `tab_bar` draws it.
+fn tab_width(i: usize, t: &TabView) -> i32 {
+    let marks = t.marks.iter().filter(|m| **m != "none").count() as i32;
+    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks + (marks > 0) as i32
+}
+
+fn tab_name(t: &TabView) -> String {
+    t.name.chars().take(20).collect()
+}
+
+/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane. The name of
 /// the tab in front is bold in the turning colours, and its state stays on
 /// the marks; any other tab that needs the owner has its name in that colour.
-/// Every tab style takes the same columns.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
+/// Every tab style takes the same columns. Returns the tabs, the columns of the
+/// logo, and whether the emblem has room at the right end, where only the
+/// shader draws it.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> (Vec<TabCols>, i32, bool) {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let mut x = 0;
+    let need: i32 = tabs.iter().enumerate().map(|(i, t)| tab_width(i, t)).sum();
+    let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
+    let lead = b.look.theme()[0];
+    let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
+    let logo = x;
+    if let Some(c) = cell(g, 1, 0).filter(|_| logo > 0) {
+        c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
+    }
     for (i, t) in tabs.iter().enumerate() {
         let roll = t.marks.iter().copied().max_by_key(|s| rank(s)).unwrap_or("none");
         let news = matches!(roll, "blocked" | "error" | "done");
@@ -463,8 +487,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
         let from = x;
         x = put(g, x, 0, " ", base, w);
         let n0 = x;
-        let name: String = t.name.chars().take(20).collect();
-        x = put(g, x, 0, &format!("{} {name}", i + 1), if news && !t.active { b.state(roll) } else { base }, w);
+        x = put(g, x, 0, &format!("{} {}", i + 1, tab_name(t)), if news && !t.active { b.state(roll) } else { base }, w);
         let name = (n0, x);
         if t.active {
             b.colour(g, n0, x, 0);
@@ -494,8 +517,11 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
     for (span, state) in lit {
         tab_cells(g, span, Some(state), b);
     }
-    out
+    (out, logo, logo + need + EMBLEM <= w)
 }
+
+/// The columns of the emblem at the right end of the tab bar, as in the shader.
+const EMBLEM: i32 = 8;
 
 /// A tab in cells alone: a folder tab that stands out of the line which
 /// `tab_wave` drew under all of them. The one in front is filled with the
@@ -680,40 +706,6 @@ fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
     }
 }
 
-/// The agent that has waited longest for the owner.
-pub struct Waiting {
-    pub state: &'static str,
-    pub tab: String,
-    pub who: String,
-    /// What it asks, in its own words.
-    pub msg: String,
-    pub since: Duration,
-}
-
-/// How long, in the largest unit that fits: `now`, `4m`, `2h`, `3d`.
-fn ago(t: Duration) -> String {
-    match t.as_secs() / 60 {
-        0 => "now".into(),
-        m @ 1..60 => format!("{m}m"),
-        m @ 60..1440 => format!("{}h", m / 60),
-        m => format!("{}d", m / 1440),
-    }
-}
-
-/// `▲ api · claude · may I edit main.go? · 4m` in at most `room` columns. The
-/// words of the agent give way first, then the names; who and how long stay.
-fn waiting_text(w: &Waiting, room: i32, ascii: bool) -> String {
-    let sep = if ascii { " - " } else { " · " };
-    let (head, tail) = (format!(" {} ", mark(w.state, ascii)), format!("{sep}{} ", ago(w.since)));
-    let room = room - columns(&head) - columns(&tail);
-    let who = format!("{}{sep}{}", w.tab, w.who);
-    let left = room - columns(&who) - columns(sep);
-    if left >= 8 && !w.msg.is_empty() {
-        return format!("{head}{who}{sep}{}{tail}", cut(&w.msg, left, ascii));
-    }
-    if room < 4 { String::new() } else { format!("{head}{}{tail}", cut(&who, room, ascii)) }
-}
-
 /// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
 /// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix. A
 /// segment keeps its `slot` while it is there, so the shader can move it: keys
@@ -726,18 +718,15 @@ pub struct Seg {
     pub kind: u32,
 }
 
-/// Slots after those for keys: the agent that waits, the prefix; then the
-/// three states.
-const WAITING: usize = fx::MAX_SEGS - 5;
+/// The slot after those for keys: the prefix. Then the three states.
 const PREFIX: usize = fx::MAX_SEGS - 4;
 
-/// The last row in segments. The left and most of it is for the agent that has
-/// waited longest, on a capsule in its state's colour; when nobody waits it is
-/// quiet. While the owner is asked something or told something, that takes its
-/// place, on caps. On the right the prefix while it is pressed, and how many
-/// agents need him. Returns where the segments are and the cursor's column in
+/// The last row in segments, mostly empty. On the right the prefix while it is
+/// pressed, and how many agents need the owner, by state. The left is only for
+/// what he is asked or told for a moment, on caps: naming who waits there, with
+/// its words, said a lot and told him nothing (his words, 2026-12-22). Returns where the segments are and the cursor's column in
 /// the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, waiting: Option<&Waiting>, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let lead = b.look.theme()[0];
@@ -767,18 +756,12 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
         (x, key) = (end + 2, 1);
     }
     for (k, d) in says {
-        if key == WAITING || x + columns(k) + columns(d) + 3 > right {
+        if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
             break;
         }
         x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);
         x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
         key += 1;
-    }
-    if let Some(a) = waiting.filter(|_| x == 0) {
-        let text = waiting_text(a, right - 1, b.ascii);
-        if !text.is_empty() {
-            seg(g, 0, &text, b.state(a.state), WAITING, fx::state_no(a.state), tint(a.state));
-        }
     }
     (segs, cursor)
 }

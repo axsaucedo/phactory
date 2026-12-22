@@ -301,21 +301,6 @@ impl Core {
         }
     }
 
-    /// The agent that has waited longest for the owner, as `C-a N` finds it.
-    /// Not the pane he is looking at: he sees what that one asks.
-    fn longest_waiting(&self) -> Option<draw::Waiting> {
-        let p = self.panes.values().filter(|p| p.waits() && !self.visible(p.id)).min_by_key(|p| p.waiting)?;
-        let fg = p.fg.clone().unwrap_or_default();
-        let plain = p.name == format!("p{}", p.id);
-        Some(draw::Waiting {
-            state: Self::shown(p, &fg),
-            tab: self.tabs[self.tab_of(p.id)?].name.clone(),
-            who: if plain { fg.prog } else { p.name.clone() },
-            msg: if p.msg.is_empty() { p.kind.clone() } else { p.msg.clone() },
-            since: p.waiting.elapsed(),
-        })
-    }
-
     fn compose(&mut self, ascii: bool, shader: bool) -> (Grid, Cursor) {
         let brush = Brush { ascii, shader, look: self.fx.look, spin: if shader { 0 } else { self.spun.0 } };
         let (cols, rows) = (self.ui_cols, self.ui_rows);
@@ -336,10 +321,10 @@ impl Core {
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
-        let bar = draw::tab_bar(&mut top, &tabs, &brush);
+        let (bar, logo, emblem) = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, tab: self.cur, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo, emblem, tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar) {
             let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
@@ -444,18 +429,16 @@ impl Core {
             typing = [(d.as_str(), line.as_str())];
             says = &typing;
         }
-        let waiting = self.longest_waiting();
-        self.minute = waiting.as_ref().map(|w| Instant::now() + Duration::from_secs(60 - w.since.as_secs() % 60));
         let ask;
         if let Some((id, name)) = &self.rename {
             let now = self.tab_of(*id).map(|ti| self.tabs[ti].name.as_str()).unwrap_or_default();
             ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(now), typed: name.is_some() };
             says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
-            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.prefix, None, says, Some(&ask), &brush);
+            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            scene.segs = draw::status_line(&mut bottom, &counts, self.prefix, waiting.as_ref(), says, None, &brush).0;
+            scene.segs = draw::status_line(&mut bottom, &counts, self.prefix, says, None, &brush).0;
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));

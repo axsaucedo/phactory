@@ -107,9 +107,25 @@ def scene(d, c):
 
 XTERM = [0] * 16 + [(lambda v: v[0] << 16 | v[1] << 8 | v[2])([0 if x == 0 else 55 + 40 * x for x in ((i - 16) // 36, (i - 16) // 6 % 6, (i - 16) % 6)]) for i in range(16, 232)] + [(8 + 10 * i) * 0x10101 for i in range(24)]
 
+def drifts(c, sh, pal):
+    """What waits for the owner is never one still colour: how far the tab, the pane line and the mark of a
+    blocked agent go over a turn of the colours, of 255, in one cell where each is brightest."""
+    def at(turn, x0, y0, x1, y1):
+        p = list(pal); p[34] = turn << 8 | p[34] & 255; o = np.asarray(sh.run(c.image(), p)).astype(int)[y0:y1, x0:x1].reshape(-1, 3)
+        return o[o.max(axis=1) > 200]
+    tab = next(i for i in range(16) if (pal[40 + i * 4 + 2] >> 4 & 15) == 3 and i != pal[26] & 255); tx, tw = pal[40 + tab * 4] >> 12, pal[40 + tab * 4] & 0xfff
+    pane = next(o for o in range(104, 224, 6) if (pal[o + 4] >> 4 & 15) == 3); (x, y), (w, h) = (pal[pane] >> 12, pal[pane] & 0xfff), (pal[pane + 1] >> 14, pal[pane + 1] >> 4 & 0x3ff)
+    places = {"the line of its tab": ((tx + 3) * CW, CH - 4, (tx + 4) * CW, CH), "the name of its tab": ((tx + 3) * CW, 10, (tx + 4) * CW, 27), "its pane's line": ((x + 5) * CW, (y + h - 1) * CH, (x + 6) * CW, (y + h) * CH), "the mark in its title": ((x + 9) * CW, y * CH, (x + 10) * CW, (y + 1) * CH)}
+    return {k: float(np.ptp([np.median(at(t, *v), axis=0) for t in range(0, 32768, 4096)], axis=0).max()) for k, v in places.items()}
+
 def check(d, c, sh):
     """All of it for every tab style, since each paints behind the tabs' names in its own way, and for every padding."""
     bad = []
+    d.look("colours=always"); c.run(7)                               # past the breaths of a blocked one
+    for what, far in drifts(c, sh, c.pal).items():
+        print(("ok    " if far > 80 else "FAIL  ") + f"blocked: {what} drifts ({far:.0f})")
+        if far <= 80: bad.append(what)
+    d.look("colours=active")
     for look in [f"tabs={t} pad=1" for t in TABS] + ["tabs=wave-soft pad=0", "tabs=wave-soft pad=2"]:
         d.look(look); c.run(0.5); print(look)
         bad += check_one(c, sh)
@@ -134,7 +150,7 @@ def check_one(c, sh):
     expect("the inside of every pane stays as it is", covered(pal) == 0, f"{covered(pal)} pixels")
     def lit(p):
         """Pixels where a pane has text (its box less border and padding, as layout::inner) that are not as they were."""
-        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 16
+        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 16 & 15
         for o in range(16 + 88, 16 + 88 + 6 * (p[20] >> 16), 6):
             (x, y), (w, h) = (p[o] >> 12, p[o] & 0xfff), (p[o + 1] >> 14, p[o + 1] >> 4 & 0x3ff)
             side, top, low = 1 + (pad > 0 and w >= 20), 1 + (pad > 0 and h >= 8), 1 + (pad > 1 and h >= 8)
@@ -193,6 +209,7 @@ def main():
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "1")
         sheet("line", "line", "full corners top tab hidden".split(), (0, 0, full[2], 19 * CH), "full")
         sheet("marks", "marks", "light dots ring badge tab".split(), (0, 0, full[2], 19 * CH), "light")
+        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "factory")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
         # Blocked, done and error side by side, at three moments of their turn.

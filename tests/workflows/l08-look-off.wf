@@ -12,7 +12,7 @@ expect W.shown=idle
 phrun L look shader=off
 expect L.code=0 L.out~="now: cells draw it: the shader is off" G.fx=off G.fx.set=0
 samescreen G T
-expect G.sgr.1.0~="48;2;" T.fx.set=0
+expect G.sgr.11.0~="48;2;" T.fx.set=0
 newtab B fake agent
 expect G.fx.set=0 G.row.0~=" 2 l08"
 samescreen G T

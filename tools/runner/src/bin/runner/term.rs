@@ -185,7 +185,10 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".theme".into(), format!("{:06x} {:06x} {:06x} {:06x}", w[11], w[12], w[13], w[23]));
     key(".name".into(), pair(w[14]));
     key(".tabname".into(), pair(w[21]));
-    key(".style".into(), format!("pad={} tabs={} marks={} line={} glow={}", w[15] >> 16, w[15] >> 12 & 15, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
+    key(".style".into(), format!("pad={} tabs={} marks={} line={} glow={}", w[15] >> 16 & 15, w[15] >> 12 & 15, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
+    key(".emblem".into(), (w[15] >> 20).to_string());
+    key(".logo".into(), (w[16] & 0xff).to_string());
+    key(".turn".into(), (w[229] & 0xff).to_string());
     key(".switch".into(), when(w[17]));
     key(".phase".into(), (w[18] >> 8).to_string());
     key(".level".into(), (w[18] & 0xff).to_string());
@@ -493,8 +496,10 @@ impl Daemon {
             let mut m = Keys::new();
             t.keys(name, &mut m);
             let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().collect())).collect();
-            if !screen.first().is_some_and(|r| r.starts_with(&[' ', '1', ' '])) {
-                let row0 = m.get(&format!("{name}.row.0")).cloned().unwrap_or_default();
+            let row0 = m.get(&format!("{name}.row.0")).cloned().unwrap_or_default();
+            // The logo as far as it has room, a slope or a blank, and the first tab.
+            let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);
+            if !tabs.trim_start_matches([' ', '◢']).starts_with("1 ") {
                 bad.push(format!("client {name}: row 0 is not the tab bar: {}", quote(row0.as_bytes())));
                 continue;
             }
