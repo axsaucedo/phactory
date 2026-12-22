@@ -425,7 +425,10 @@ impl Terminal {
         let mut r = ffi::GhosttyGridRef { node: ptr::null_mut(), x: 0, y: 0 };
         // SAFETY: raw is live; r is written on success.
         ok(unsafe { ffi::ghostty_terminal_grid_ref(self.raw, pt, &mut r) })?;
-        Ok(GridRef { r, _t: PhantomData })
+        let mut cell: ffi::GhosttyCell = 0;
+        // SAFETY: r was just filled and the terminal has not changed since.
+        ok(unsafe { ffi::ghostty_grid_ref_cell(&r, &mut cell) })?;
+        Ok(GridRef { r, cell, _t: PhantomData })
     }
 }
 
@@ -444,6 +447,8 @@ fn point(p: Point) -> ffi::GhosttyPoint {
 /// A cell position, valid until the terminal next changes (the lifetime).
 pub struct GridRef<'t> {
     r: ffi::GhosttyGridRef,
+    /// The cell itself, read once: drawing asks four things of every cell.
+    cell: ffi::GhosttyCell,
     _t: PhantomData<&'t Terminal>,
 }
 
@@ -481,14 +486,10 @@ fn color(c: &ffi::GhosttyStyleColor) -> StyleColor {
 
 impl GridRef<'_> {
     fn cell_get<T: Default>(&self, data: ffi::GhosttyCellData::Type) -> Result<T> {
-        let mut cell: ffi::GhosttyCell = 0;
         let mut v = T::default();
-        // SAFETY: r is valid for the terminal borrow; T matches the header's
-        // output type for data.
-        unsafe {
-            ok(ffi::ghostty_grid_ref_cell(&self.r, &mut cell))?;
-            ok(ffi::ghostty_cell_get(cell, data, &mut v as *mut T as *mut _))?;
-        }
+        // SAFETY: the cell is a plain value; T matches the header's output
+        // type for data.
+        ok(unsafe { ffi::ghostty_cell_get(self.cell, data, &mut v as *mut T as *mut _) })?;
         Ok(v)
     }
 
