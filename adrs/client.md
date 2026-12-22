@@ -70,5 +70,13 @@ Why: OSC 52 puts the text on the clipboard of the machine the owner sits at, ove
 
 Why: the owner wants a selection to copy and nothing else, as in a plain terminal, not tmux's copy mode; and a selection must never run across a pane border into a neighbour. A mark that ends by itself needs no key and cannot be left behind, which is simpler than one that lasts until the next key.
 
+## A popup is an ordinary pane that floats
+
+`Core::popup` holds the one pane that is in no tab. `Core::focus` returns it first, and that alone gives it the keys, copy mode, the wheel and the cursor; `Core::front` is the pane in front under it, for whatever is about tabs. Nothing under it is resized or told: no size and no focus event. Its place is a share of the window (`popup::Shape`), 80 by 80 percent in the middle unless said otherwise. `Core::compose` makes it with the same code as any pane and lays it over the finished frame (`draw::Over`), so output under it can never show through. In cells what is under it is dimmed to 45%; the rows are kept dimmed as long as they do not change, so typing in a popup over a full window costs little. The shader is told its box and since when it is open or closed (`fx::PopupAt`) and draws "lift": the panes go out of focus and sink into the background, the popup rises and settles on the one curve. `docs/look.md` has the numbers.
+
+
+
+
+
 
 

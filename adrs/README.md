@@ -8,13 +8,13 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 |---|---|
 | `engine.md` | The daemon: the core thread, panes and their programs, the binding to Ghostty's emulator library, the socket protocol, layout, saving and restore, the log. |
 | `client.md` | What the owner sees and types: the thin client, composing frames, the chrome, input and keys, scrollback, copy mode, the mouse, zoom. |
-| `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the `ph` commands and the skill for agents. |
+| `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the index of past ones and the finder, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
 | `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the one unit test. |
 
 ## These files and the design record
 
-The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (notifications, the finder, temporary sessions); those enter these files when they are built.
+The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (notifications, temporary sessions); those enter these files when they are built.
 
 [`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
 
@@ -25,10 +25,11 @@ The design record in `.github/adrs/001-agentic-multiplexer/` is how the decision
 | `ph daemon SOCK STATE [LOG] [restore]` | One per user. Owns every pane's program, pty and screen. For real use it is started by `ph` with `~/.ph/ph.sock`, `~/.ph/layout.json`, `~/.ph/log.jsonl` and `restore`, in its own session with no terminal, and writes stderr to `~/.ph/daemon.log`. |
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
 | `ph ls`, `ph new`, `ph send`, ... | One request each on its own connection, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
+| `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. |
 | `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
 
-Everything the daemon keeps is in `~/.ph/` (mode 0700): the socket, the layout, the log, the daemon's stderr and the owner's optional `resume.conf`. `PH_DIR` and `PH_SOCK` move it. `docs/protocol.md` lists every path and every request.
+Everything the daemon keeps is in `~/.ph/` (mode 0700): the socket, the layout, the log, the daemon's stderr, the index of sessions and the owner's optional `resume.conf`. `PH_DIR` and `PH_SOCK` move it. `docs/protocol.md` lists every path and every request.
 
 ## Modules: who uses whom
 
@@ -39,13 +40,15 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> client & install & proto & screen & server
+  main --> client & find & install & screen & server
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
   core --> agents & copy & draw & fx & input & layout & look & proc & proto & pty & screen & stream & vt
   draw --> fx & layout & look & pty & screen & vt
+  find --> agents & client & index & look & proc
   fx --> draw & layout & look
+  index --> agents & client
   input --> vt
   install --> client & fx
   layout
@@ -66,6 +69,8 @@ flowchart TD
 - `core`: every pane, tab and client, on one thread, and everything that changes them.
 - `agents`: which agent session runs in a process, and the command that resumes it.
 - `copy`: copy mode's cursor, selection, search and vi keys.
+- `find`: `ph find`, `ph show`, `ph open`, and the finder and project picker, which are fzf over them.
+- `index`: the index of past agent sessions, made from the agents' own files.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `install`: `ph look install` and `uninstall`: the shader's files and the line in the owner's Ghostty config.
 - `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.

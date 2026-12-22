@@ -4,6 +4,7 @@
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
 use crate::proto::{self, frame};
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -95,6 +96,36 @@ pub fn check_version() -> Result<(), String> {
         p if p == proto::PROTO => Ok(()),
         p => Err(proto::mismatch(p)),
     }
+}
+
+/// One request, one reply, on its own connection. `from` says which pane
+/// asked, when the caller runs inside one: such a request never takes the
+/// owner's focus. Empty, the owner asks.
+pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
+    req["from"] = json!(from);
+    req["v"] = json!(proto::PROTO);
+    if req["op"] != "kill-server" {
+        check_version()?;
+    }
+    let reply = raw(&sock(), &req.to_string());
+    serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", sock()) } else { reply })
+}
+
+/// The pane this process runs in, if it is one.
+pub fn my_pane() -> String {
+    std::env::var("PH_PANE").unwrap_or_default()
+}
+
+/// Every pane as the daemon knows it (`panes` in docs/protocol.md), or none if
+/// no daemon answers.
+pub fn panes() -> Vec<Value> {
+    let v: Value = serde_json::from_str(&raw(&sock(), r#"{"op":"panes"}"#)).unwrap_or_default();
+    serde_json::from_str(v["text"].as_str().unwrap_or("[]")).unwrap_or_default()
+}
+
+/// The owner's rules for resuming agents, next to the layout.
+pub fn resume_conf() -> String {
+    format!("{}/resume.conf", dir())
 }
 
 // ---- the terminal ----

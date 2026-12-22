@@ -39,6 +39,7 @@ What several tools learned about one subject, and what phactory does today.
 
 - [agent status](concepts/agent-status.md): OSC 7501 and 7577, and why nobody should read the screen.
 - [input](concepts/input.md): sequences in pieces, pastes that pause, stray replies, the clipboard.
+- [past sessions](concepts/past-sessions.md): where agents keep them, what is in a transcript, and what resuming needs.
 - [drawing](concepts/drawing.md): a limit on frames, and synchronised output.
 - [a daemon on macOS](concepts/daemon-on-macos.md): permissions, environment, signals, limits, one daemon per socket.
 

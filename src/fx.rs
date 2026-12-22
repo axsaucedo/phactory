@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -47,6 +47,7 @@ const SEG_AT: usize = 228;
 const PREFIX: usize = 229;
 const NOTE: usize = 230;
 const PICK: usize = 232;
+const POPUP: usize = 236;
 const SEAL: usize = 239;
 /// More than this get no effects: cells draw them (draw.rs).
 pub const MAX_TABS: usize = 16;
@@ -80,6 +81,13 @@ pub struct PaneAt {
     pub zoomed: bool,
 }
 
+/// The popup, while it is open.
+#[derive(Clone, Copy, Default)]
+pub struct PopupAt {
+    pub bx: Rect,
+    pub title: draw::Title,
+}
+
 /// What the frame just composed shows.
 #[derive(Default)]
 pub struct Scene {
@@ -99,6 +107,7 @@ pub struct Scene {
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
     pub picked: Option<draw::Picked>,
+    pub popup: Option<PopupAt>,
     /// The cursor's cell while it shows: with Ghostty's own cursor uniform it
     /// gives the shader the exact place of cell 0,0.
     pub cursor: Option<(i32, i32)>,
@@ -166,6 +175,8 @@ pub struct Fx {
     /// and the cells the note had before.
     note: (PaneId, i32, Ev),
     pick: (draw::Picked, Pick, Ev),
+    /// The popup as it is or last was, whether it is open, since when.
+    popup: (PopupAt, bool, Ev),
     ticked: u32,
     /// Something moves until then; `settled` once the shader was told it is over.
     until: u32,
@@ -233,6 +244,7 @@ impl Fx {
             prefix: Ev::default(),
             note: Default::default(),
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
+            popup: Default::default(),
             ticked: 0,
             until: 0,
             settled: true,
@@ -331,6 +343,11 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
+        if s.popup.is_some() != self.popup.1 {
+            self.popup.1 = s.popup.is_some();
+            self.popup.2 = if still { Ev::default() } else { self.start(MOVE) };
+        }
+        self.popup.0 = s.popup.unwrap_or(self.popup.0);
         self.last = s;
     }
 
@@ -502,7 +519,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.popup.2]) {
                 e.t = 0;
             }
         }
@@ -588,6 +605,14 @@ impl Fx {
         if mode > 0 {
             (w[PICK], w[PICK + 1], w[PICK + 2]) = (pair(p.from), pair(p.to), pair(p.cols));
             w[PICK + 3] = at << 8 | mode | (p.back as u32) << 4;
+        }
+        let (p, open, at) = (&self.popup.0, self.popup.1, self.popup.2.stamp(now));
+        if open || at > 0 {
+            (w[POPUP], w[POPUP + 1]) = (two(p.bx.x, p.bx.y), size(p.bx, half(p.title.note)));
+            w[POPUP + 2] = at << 8 | (open as u32) << 7 | p.title.label.clamp(0, 127) as u32;
+        }
+        if open {
+            w[14] = pair(p.title.name);
         }
         // The last entry depends on the first ones: a shader that has only
         // some of a change sees that they do not fit and draws nothing.

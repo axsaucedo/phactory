@@ -14,6 +14,8 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 
+| Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
+
 
 `ph` and its commands find the daemon at `PH_SOCK`, else `~/.ph/ph.sock`, and keep state in `PH_DIR`, else `~/.ph`. When nothing answers, `ph` or `ph attach` with no pane starts `ph daemon ~/.ph/ph.sock ~/.ph/layout.json ~/.ph/log.jsonl restore` in its own session with no terminal, stdout and stderr to `~/.ph/daemon.log`, so closing the terminal leaves it running.
 
@@ -44,6 +46,7 @@ Environment the runner sets for the daemon:
 |---|---|
 | `PH_DEFAULT_CMD` | The program for a pane opened without argv (by `newtab`/`split` with empty argv, or by `C-a c`, `C-a s`, `C-a i`). Split on spaces. Falls back to `$SHELL`. The runner sets it to `<phfake> sh`. |
 | `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304. |
+| `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
@@ -109,6 +112,7 @@ Request fields (all optional except `op`):
 
 | op | What it does | Reply |
 |---|---|---|
+| `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
@@ -136,6 +140,8 @@ The window:
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
+| `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
+| `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
 | `subs` | Open stream connections. |
@@ -191,6 +197,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 
 
+
 **Input in pieces.** A paste or an escape sequence that has started is held until it completes, and none of it is typed into the pane. After 5 s without any input its end is taken as lost: a paste is pasted as far as it came, a sequence is dropped. A paste over 1 MiB is passed on as it comes, in several blocks. A lone ESC is the Escape key after 50 ms on a `ui` connection without `kitty` and in the `input` request; with `kitty` it is held like any other sequence.
 
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
@@ -209,6 +216,8 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 **The mouse.** A left press on a border between two panes grabs the divider and a drag moves it, whatever the programs asked for, as tmux does with the mouse on. In a pane whose program did not ask for the mouse, a left drag selects inside that pane only: the pointer past the pane's sides stays at its edge, and past its top or bottom the view scrolls a row a move. Releasing copies the selection (buffer and clipboard). This is not a mode: `mode` stays empty and no key goes to the selection. While the button is down, output does not move the view. At the release a pane that was live is live again; one that was scrolled back, before or by the drag, stays where it is. Selected text has its letters in the turning colours on a dim wash of the theme's leading colour. The clipboard is written at the release; after it, for 300 ms, a light runs through what was copied from where the drag ended and takes the wash along (with `motion=off` the wash only stays that long). What copy mode copies does the same where the live screen shows it. A double click selects and copies a word, a triple click a row, in the same way. In copy mode the mouse copies too, and the mode goes on. A pane whose program asked for the mouse gets presses, drags and releases as before. Holding Shift makes Ghostty (and most terminals) keep the mouse for its own selection, which runs across pane borders.
 
+**The mouse and a popup.** Inside the popup everything is as in any pane, but there is no divider to grab. A press outside closes it and does nothing else, except on a tab, where it goes to that tab. The wheel and the pointer outside do nothing.
+
 **Scrolled back.** A pane whose view is not live shows `N/M back · esc returns` on the right of its top border (`COPY · q leaves` in copy mode) and hides the program's cursor. The view is held on the rows it shows: new output, a trimmed scrollback and a resize do not move it. It is not a mode. Scrolling down to the bottom is live again. Outside copy mode Escape goes back to live and does not reach the program; any other key, `q` too, or a paste goes to the program and brings the view back to live. A switch to or from the alternate screen ends it. `C-a PageUp` enters copy mode a page up, as tmux's default; plain `PageUp` goes to the program. Focus in and out events from the outer terminal set `looking` and are passed to the focused pane if it asked for them. With `pane` set, the client gets that pane's redraw and raw output, as a `subscribe` with `pane`, and its typing goes to that pane; only `C-a d` and `C-a C-a` are bound; when that pane closes, the daemon closes the connection and the client ends.
 
 `subscribe` replies ok and then sends frames until the client or the daemon closes. With `pane` set it streams that one pane, with a redraw first and a byte budget (section 9, feature 4); that is the stream a client should use. When the pane closes, the daemon sends what is still queued and closes the connection. Without `pane` it is the old all-panes stream: every pane's output as `O` frames that do not say which pane they belong to, and every status change as `E`, through a queue of 16 frames (`a` can raise it); a client over that queue is dropped.
@@ -217,6 +226,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 The look setting `pad` adds blank cells inside the boxes, which are the same at every level. At 0, the default, there are none. From 1 a pane's terminal starts one row lower if its box has at least 8 rows, and has one column less on each side if its box has at least 20 columns. At 2 it also ends one row earlier (at least 8 rows). The snapshot says where the boxes are: `area` is the first row of the boxes and the row after their last, and every pane has its `box`. The numbers in this section and in the examples are those of `pad=0`.
+
 
 
 
@@ -244,12 +254,15 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 0 | `0x5048` and the version. Anything else: the shader shows the plain picture |
 | 1 | the daemon's clock in ms, 24 bits |
 | 3 | columns, rows of the layout |
+| 4 | how many panes, how many tabs, which pane has the focus (8 bits each, 255 for none, as while a popup has it) |
 | 5, 6, 7 | the box the line in front comes from (a box, below), since when |
 | 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
+| 14 | the name in the title of the focused pane, or of the open popup, `from,to` |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
 | 22 | columns, rows of this client's own window |
 | 218 to 227 | where each of those comes from, the same way |
+| 238 | since when it opens or closes; bit 7 it is open; and in the low 7 bits the cells of its title from the third one on |
 | 239 | entries 0, 2, 3, 4, 15 and 22 combined with exclusive or. If it does not fit, some of a change is missing, and the shader shows the plain picture |
 
 A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.

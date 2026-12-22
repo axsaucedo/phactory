@@ -3,15 +3,18 @@
 // which is a method in the file it belongs to.
 use super::pane::{Fg, Pane};
 use super::render::Client;
+use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::draw;
 use crate::fx::Win;
 use crate::input::{self, Decoder};
-use crate::layout::{Dir, PaneId};
+use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
 use crate::proto::{self, Reply, Req, frame};
+use crate::pty;
 use crate::screen;
 use crate::stream;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
@@ -88,6 +91,9 @@ impl Core {
                 None => return Some(Reply::err(format!("no such pane {}", r.pane))),
             }
         };
+        // What is about the layout and names no pane means the one in front:
+        // a popup is in no tab.
+        let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "move-focus") { self.front() } else { target };
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
         let rep = match r.op.as_str() {
             "newtab" | "split" => {
@@ -112,6 +118,10 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
+            "popup" => match self.request_popup(&r) {
+                Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
+                Err(e) => Reply::err(e),
+            },
             "kill" => match need(target) {
                 Ok(id) => {
                     self.close_pane(id);
@@ -210,6 +220,21 @@ impl Core {
                 Err(e) => e,
             },
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            // What the finder asks at every letter, so only what is known
+            // already or quickly looked up, and no screens.
+            "panes" => {
+                let of = |p: &Pane| {
+                    let fg = self.fg_info(p);
+                    let shell = pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv);
+                    let a = p.agent.as_ref();
+                    serde_json::json!({
+                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.front() == Some(p.id), "state": Self::shown(p, &fg),
+                        "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
+                    })
+                };
+                let own = self.popup.as_ref().filter(|p| p.key.is_some()).map(|p| p.id);
+                Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
+            }
             "subscribe" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };
@@ -355,8 +380,26 @@ impl Core {
             "blocked" => 4,
             _ => 0,
         };
+        let of = |p: &Pane, r: Rect, b: Rect, fg: &Fg, shown: &str| {
+            let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
+            let mut v = json!({
+                "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h],
+                "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
+                "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
+                "text": screen::screen_text(&p.term),
+                "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
+                "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
+                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
+                "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
+            });
+            if check_redraw {
+                v["redraw"] = json!(screen::redraw_check(&p.term));
+            }
+            v
+        };
         let mut tabs = Vec::new();
-        let mut focus = String::new();
+        let focus = self.focus().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
         for (ti, t) in self.tabs.iter().enumerate() {
             let (rs, bs) = (self.rects(ti), self.tab_boxes(ti));
             let mut ids = Vec::new();
@@ -368,9 +411,6 @@ impl Core {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = rs.get(&id).copied().unwrap_or_default();
                 let b = if t.zoom == Some(id) { self.area() } else { bs.get(&id).copied().unwrap_or_default() };
-                if ti == self.cur && id == t.active {
-                    focus = p.name.clone();
-                }
                 let m = if p.state == "blocked" {
                     "blocked"
                 } else if p.unseen {
@@ -388,22 +428,7 @@ impl Core {
                 if draw::rank(shown) > draw::rank(roll) {
                     roll = shown;
                 }
-                let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
-                let mut v = json!({
-                    "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h],
-                    "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
-                    "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
-                    "text": screen::screen_text(&p.term),
-                    "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
-                    "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
-                    "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                    "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
-                    "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
-                });
-                if check_redraw {
-                    v["redraw"] = json!(screen::redraw_check(&p.term));
-                }
-                panes.push(v);
+                panes.push(of(p, r, b, &fg, shown));
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
@@ -414,6 +439,10 @@ impl Core {
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
             "looking": self.clients > 0 && self.term_focus,
         });
+        if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
+            let fg = self.fg_info(p);
+            s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
+        }
         if !self.save_err.is_empty() {
             s["save_error"] = json!(self.save_err);
         }

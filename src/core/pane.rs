@@ -341,7 +341,7 @@ impl Core {
         let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
-        let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into())];
+        let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
         let start = proc::start_time(pid).unwrap_or(0);
@@ -474,7 +474,7 @@ impl Core {
     /// A known agent in the pane's foreground job, recognised by its
     /// process name: its pid and which agent it is.
     fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
-        self.fg_job(p).into_iter().find_map(|(pid, n)| agent_kind(&n).map(|k| (pid, k)))
+        self.fg_job(p).into_iter().find_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k)))
     }
 
     /// Tell a pane's terminal the owner's colours and cell size, so it
@@ -515,11 +515,15 @@ impl Core {
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
+            let new = agent.is_some() && agent != p.agent;
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;
             }
             self.save();
+            if new {
+                self.index();
+            }
         }
     }
 }
@@ -543,16 +547,6 @@ fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
         StatusKind::None => "",
     };
     Some((s, k))
-}
-
-/// Which agent a process is, by its name: Claude Code's binary is
-/// `claude` (`claude.exe` in some releases), Codex's is `codex`.
-fn agent_kind(name: &str) -> Option<&'static str> {
-    match name.strip_suffix(".exe").unwrap_or(name) {
-        "claude" => Some("claude"),
-        "codex" => Some("codex"),
-        _ => None,
-    }
 }
 
 /// `rrggbb` as a colour.
