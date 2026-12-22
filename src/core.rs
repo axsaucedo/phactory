@@ -18,6 +18,8 @@ mod requests;
 mod saved;
 
 use crate::input::{Decoder, Ev};
+use crate::fx::Fx;
+use crate::look::Look;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
@@ -47,7 +49,7 @@ pub enum Msg {
     /// Bytes typed in an attached client's terminal, and a request sent on
     /// its connection (its size).
     ClientIn(u64, Vec<u8>),
-    ClientReq(Box<Req>),
+    ClientReq(u64, Box<Req>),
     Exited(i32),
     SubGone(u64),
     Shutdown,
@@ -120,8 +122,8 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, Instant)>,
-    /// Said on the status line until then.
-    notice: Option<(&'static str, Instant)>,
+    /// Said on the status line until then: the key it answers, and what.
+    notice: Option<(String, String, Instant)>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
@@ -140,6 +142,11 @@ pub struct Core {
     /// The owner's terminal's colours and cell size, from the last client
     /// that attached; programs asking for them get these.
     facts: Facts,
+    /// The settings of the look, and what Ghostty's shader is told.
+    fx: Fx,
+    /// An agent works, by the last frame; and the turn of its mark in cells.
+    working: bool,
+    spun: (usize, Instant),
 }
 
 impl Core {
@@ -179,6 +186,9 @@ impl Core {
             jumped: None,
             notice: None,
             facts: Facts::default(),
+            fx: Fx::new(Look::default()),
+            working: false,
+            spun: (0, Instant::now()),
             bell: false,
             clip: None,
             drag: None,
@@ -293,7 +303,16 @@ impl Core {
                 self.client_input(id, |d| d.feed(&b));
                 self.save();
             }
-            Msg::ClientReq(r) => {
+            Msg::ClientReq(id, r) => {
+                // Its own window, which is not the layout's size when there
+                // are two. The terminal may have moved its rows: draw all.
+                if let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id).filter(|_| r.op == "ui-size") {
+                    (c.win.cols, c.win.rows) = (r.cols.clamp(1, 1000) as u16, r.rows.clamp(1, 1000) as u16);
+                    if r.cell_w > 0 && r.cell_h > 0 {
+                        c.win.cell = (r.cell_w, r.cell_h);
+                    }
+                    c.prev.clear();
+                }
                 self.log(serde_json::json!({"op": r.op, "cols": r.cols, "rows": r.rows}));
                 let _ = self.request(*r, None);
                 self.save();
@@ -352,7 +371,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.shader_due()).chain(self.spin_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -375,8 +394,12 @@ impl Core {
         if self.leave.is_some_and(|l| now >= l.1) {
             self.end_flash();
         }
-        if self.notice.is_some_and(|n| now >= n.1) {
+        if self.notice.as_ref().is_some_and(|n| now >= n.2) {
             self.notice = None;
+            self.dirty = true;
+        }
+        if self.spin_due().is_some_and(|t| now >= t) {
+            self.spun = (self.spun.0 + 1, now);
             self.dirty = true;
         }
         for p in self.panes.values_mut().filter(|p| p.seen.borrow().held.is_some_and(|t| now >= t)) {
@@ -403,6 +426,10 @@ impl Core {
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let evs = decode(&mut c.dec);
+        // Leaving the window is not doing something in it.
+        if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
+            self.fx.act();
+        }
         self.from = Some(id);
         self.input_events(evs);
         self.from = None;
@@ -811,8 +838,13 @@ impl Core {
         } else {
             let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.notice = Some((say, Instant::now() + NOTICE));
+            self.say("C-a N", say.into());
         }
+    }
+
+    /// Say something on the status line for a moment.
+    fn say(&mut self, key: &str, text: String) {
+        self.notice = Some((key.into(), text, Instant::now() + NOTICE));
     }
 
     // ---- layout ----

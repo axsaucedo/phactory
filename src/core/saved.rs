@@ -5,6 +5,7 @@ use super::render::folder_name;
 use super::{Core, Tab, size};
 use crate::agents::Session;
 use crate::layout::PaneId;
+use crate::look::Look;
 use crate::proto::Facts;
 use crate::proc;
 use crate::pty;
@@ -23,6 +24,8 @@ struct Saved {
     panes: BTreeMap<PaneId, SavedPane>,
     #[serde(default)]
     facts: Facts,
+    #[serde(default)]
+    look: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -51,6 +54,7 @@ impl Core {
             cols: self.ui_cols,
             rows: self.ui_rows,
             facts: self.facts.clone(),
+            look: self.fx.look.saved(),
             panes: self
                 .panes
                 .values()
@@ -128,6 +132,7 @@ impl Core {
         };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
+        self.fx.look = Look::restored(&s.look);
         if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;

@@ -4,8 +4,10 @@
 use super::render::Client;
 use super::{Core, Msg};
 use crate::draw;
+use crate::fx::Win;
 use crate::input::{self, Decoder};
 use crate::layout::{Dir, PaneId};
+use crate::look;
 use crate::proto::{self, Reply, Req, frame};
 use crate::screen;
 use crate::stream;
@@ -235,7 +237,12 @@ impl Core {
                     }
                 }
                 let dec = Decoder::new(r.kitty);
-                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
+                if r.shader && !self.ui.iter().any(|c| c.shader) {
+                    self.new_scene();
+                }
+                let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
+                let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
+                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, win, sent: Vec::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -286,6 +293,24 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            // `ph look`: change some settings (`text`: glow=high tabs=wave),
+            // or with none only say what they are.
+            "look" => {
+                let mut look = self.fx.look;
+                match look.change(&r.text) {
+                    Ok(()) => {
+                        self.set_look(look);
+                        let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
+                            _ if self.ui.is_empty() => "no window is attached",
+                            (true, true) => "Ghostty's shader draws it",
+                            (true, false) => "cells draw it: the shader is off",
+                            _ => "cells draw it: the shader is not loaded in this terminal (ph look install)",
+                        };
+                        Reply::text(format!("{}\nnow: {by}", look.list()))
+                    }
+                    Err(e) => Reply::err(e),
+                }
+            }
             "version" => Reply::ok(),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {

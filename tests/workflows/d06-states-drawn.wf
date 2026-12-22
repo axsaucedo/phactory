@@ -15,7 +15,11 @@ split B h U fake keys
 say B ask
 expect B.shown=blocked B.msg="edit main.go" U.shown=none tab.2.shown=blocked T.row.0~=" ▲"
 expect T.screen~="(°□°) ▲ blocked · phfake · permission: edit main.go" T.screen!~="(•_•)?" T.row.49~="▲ 1 blocked"
-expect T.sgr.31.0~="38;2;251;183;41"
+# The tab in front has its name in the turning colours, so its mark carries
+# the state; any other tab has the state's colour on its name too.
+phrun R rename-tab 1 one
+phrun R rename-tab 2 agents
+expect T.row.0~=" 1 one " T.row.0~="  2 agents ▲" T.sgr.20.0~="38;2;251;183;41" T.sgr.13.0!~="38;2;251;183;41"
 split U v Q fake:claude keys
 expect Q.shown=unknown Q.text~="keys ready" tab.2.shown=blocked T.screen~="(•_•)? ? unknown · claude"
 newtab E fake agent
@@ -23,6 +27,7 @@ split E h D fake agent
 focus E
 say E fail
 say D finish
+expect T.sgr.13.0~="38;2;251;183;41" T.sgr.20.0~="38;2;251;183;41"
 expect E.shown=error D.shown=done D.unseen=true tab.3.shown=error T.row.0~=" ✕●"
 expect T.screen~="(×_×) ✕ error" T.screen~="(^ᴗ^) ● done" T.row.49~="✕ 1 error" T.row.49~="● 1 done"
 focus D

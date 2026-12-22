@@ -1,0 +1,535 @@
+// The channel to the Ghostty shader. The daemon tells the shader where
+// everything is, what state it is in and when it last changed, as numbers in
+// the palette entries 16 to 255 of the client's terminal (OSC 4), which
+// Ghostty hands to a shader as `iPalette`. docs/protocol.md section 10 is the
+// contract, and shader/phactory.glsl reads it. Not here: what is drawn in
+// cells (draw.rs), and which client gets the numbers (core/render.rs).
+use crate::draw;
+use crate::layout::{PaneId, Rect};
+use crate::look::{COLOURS, GLOW, LINE, Look, MARKS, MOTION, TABS};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+/// The shader's version of these numbers. A shader and a client that disagree
+/// draw nothing and send nothing. Raise it with every change of the layout.
+pub const VERSION: u32 = 1;
+/// How long things move, in ms. The shader has the same four.
+const GEO: u32 = 220; // panes, and tabs making room
+const RING: u32 = 260; // the line round the pane in front, and the light of the tab in front
+const SWITCH: u32 = 180; // another tab's panes coming in
+/// While something moves the clock is sent this often, in ms.
+const TICK: u32 = 8;
+/// Slow turning: colours, and a working agent's mark. 30 a second is enough.
+const SLOW: u32 = 33;
+/// The same with `colours=off`, which is there to save the battery.
+const SLOWEST: u32 = 125;
+/// `colours=active`: how long after the owner's last act they still turn, how
+/// long they take to come to rest, and to get going again.
+const SETTLE_AFTER: u32 = 5000;
+const REST: f64 = 1500.0;
+const WAKE: f64 = 300.0;
+/// One turn of the colours.
+const TURN: f64 = 9000.0;
+
+const BASE: usize = 16;
+const SLOTS: usize = 240;
+const TAB: usize = 24;
+const PANE: usize = 88;
+const SEG: usize = 232;
+const SEAL: usize = 239;
+/// More than this get no effects: cells draw them (draw.rs).
+pub const MAX_TABS: usize = 16;
+pub const MAX_PANES: usize = 24;
+pub const MAX_SEGS: usize = SEAL - SEG;
+
+/// Hands the palette back to the terminal's own colours.
+pub const RESET: &[u8] = b"\x1b]104\x1b\\";
+
+/// A client's own window: its size in cells, and a cell in pixels.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Win {
+    pub cols: u16,
+    pub rows: u16,
+    pub cell: (u32, u32),
+}
+
+pub struct TabAt {
+    pub id: PaneId, // the first pane of a tab stands for the tab
+    pub at: draw::TabCols,
+    pub state: &'static str,
+    /// The marks at its right end, one per agent pane.
+    pub marks: Vec<&'static str>,
+}
+
+pub struct PaneAt {
+    pub id: PaneId,
+    pub bx: Rect,
+    pub state: &'static str,
+    pub title: draw::Title,
+    pub zoomed: bool,
+}
+
+/// What the frame just composed shows.
+#[derive(Default)]
+pub struct Scene {
+    pub cols: u16,
+    pub rows: u16,
+    /// The owner's terminal window has the focus.
+    pub focus: bool,
+    pub prefix: bool,
+    /// A divider follows the pointer: nothing may lag behind it.
+    pub dragging: bool,
+    pub tab: usize,
+    pub tabs: Vec<TabAt>,
+    pub panes: Vec<PaneAt>,
+    pub active: PaneId,
+    pub segs: Vec<draw::Seg>,
+    /// The cursor's cell while it shows: with Ghostty's own cursor uniform it
+    /// gives the shader the exact place of cell 0,0.
+    pub cursor: Option<(i32, i32)>,
+}
+
+/// When something started, on our clock; 0 is over.
+#[derive(Clone, Copy, Default)]
+struct Ev {
+    t: u32,
+    dur: u32,
+}
+
+struct PaneFx {
+    new: Rect,
+    old: Rect,
+    geo: Ev,
+    state: u32,
+    st: Ev,
+    title: draw::Title,
+    /// Drawn over the others while it moves: it is or was zoomed.
+    top: bool,
+    /// It closed: its light goes out while the others close over it.
+    ghost: bool,
+}
+
+#[derive(Clone, Copy)]
+struct TabFx {
+    new: (i32, i32),
+    old: (i32, i32),
+    state: u32,
+    st: Ev,
+}
+
+pub struct Fx {
+    pub look: Look,
+    /// When the owner last did something, and how fast the colours turn now, 0 to 1.
+    acted: u32,
+    pace: f64,
+    phase: f64,
+    t0: Instant,
+    last: Scene,
+    panes: BTreeMap<PaneId, PaneFx>,
+    tabs: BTreeMap<PaneId, TabFx>,
+    tabs_ev: Ev,
+    gone: (i32, i32),
+    ring: (Rect, Ev),
+    tab: ((i32, i32), (i32, i32), Ev), // now, before, since
+    switch: (u32, Ev),
+    ticked: u32,
+    /// Something moves until then; `settled` once the shader was told it is over.
+    until: u32,
+    settled: bool,
+}
+
+const STATES: [&str; 7] = ["none", "idle", "working", "blocked", "done", "error", "unknown"];
+
+pub fn state_no(s: &str) -> u32 {
+    STATES.iter().position(|x| *x == s).unwrap_or(0) as u32
+}
+
+/// How long a state's arrival is shown.
+fn state_ms(s: u32) -> u32 {
+    match s {
+        3 => 6000, // blocked breathes for 6 s, then rests bright
+        4 => 1600,
+        5 => 1000,
+        _ => 300,
+    }
+}
+
+/// The curve of `ease` in the shader, so an interrupted move goes on from
+/// where it is.
+fn ease(u: f64) -> f64 {
+    1.0 - (1.0 - u.clamp(0.0, 1.0)).powi(4)
+}
+
+fn between(a: i32, b: i32, u: f64) -> i32 {
+    (a as f64 + (b - a) as f64 * u).round() as i32
+}
+
+fn span(a: (i32, i32), b: (i32, i32), u: f64) -> (i32, i32) {
+    (between(a.0, b.0, u), between(a.1, b.1, u))
+}
+
+fn rect(a: Rect, b: Rect, u: f64) -> Rect {
+    let (x, y) = (between(a.x, b.x, u), between(a.y, b.y, u));
+    Rect { x, y, w: between(a.x + a.w, b.x + b.w, u) - x, h: between(a.y + a.h, b.y + b.h, u) - y }
+}
+
+impl Ev {
+    /// How far it is, eased; 1 when it is over.
+    fn at(&self, now: u32) -> f64 {
+        if self.t == 0 { 1.0 } else { ease((now - self.t) as f64 / self.dur as f64) }
+    }
+
+    /// Its time for the shader, in steps of 4 ms; 0 when it is over.
+    fn stamp(&self, now: u32) -> u32 {
+        if self.t > 0 && now < self.t + self.dur { ((self.t >> 2) & 0xffff).max(1) } else { 0 }
+    }
+}
+
+impl Fx {
+    pub fn new(look: Look) -> Fx {
+        Fx {
+            look,
+            acted: 1000,
+            pace: 0.0,
+            phase: 0.0,
+            t0: Instant::now(),
+            last: Scene::default(),
+            panes: BTreeMap::new(),
+            tabs: BTreeMap::new(),
+            tabs_ev: Ev::default(),
+            gone: (0, 0),
+            ring: Default::default(),
+            tab: Default::default(),
+            switch: Default::default(),
+            ticked: 0,
+            until: 0,
+            settled: true,
+        }
+    }
+
+    pub fn settled(&self) -> bool {
+        self.settled
+    }
+
+    /// From 1000, since 0 means "over".
+    fn now(&self) -> u32 {
+        self.t0.elapsed().as_millis() as u32 + 1000
+    }
+
+    /// The owner did something: typed, clicked, moved. A program that prints
+    /// does not count, or the colours would never rest beside a working agent.
+    pub fn act(&mut self) {
+        self.acted = self.now();
+        if self.pace == 0.0 {
+            self.ticked = self.acted; // the time asleep must not count as turning
+        }
+    }
+
+    fn turning(&self) -> bool {
+        self.look.on(MOTION)
+            && match self.look.choice(COLOURS) {
+                "always" => true,
+                "active" => self.now() < self.acted + SETTLE_AFTER,
+                _ => false,
+            }
+    }
+
+    /// When the next tick is due, if anything moves.
+    pub fn due(&self) -> Option<Instant> {
+        let at = |ms: u32| self.t0 + Duration::from_millis(ms.saturating_sub(1000) as u64);
+        let now = self.now();
+        if now < self.until {
+            return Some(at((self.ticked + TICK).max(now)));
+        }
+        if !self.settled {
+            return Some(at(now));
+        }
+        // Nobody watches a slow light in a window without the focus.
+        if !self.look.on(MOTION) || !self.last.focus {
+            return None;
+        }
+        let working = self.last.tabs.iter().any(|t| t.marks.contains(&"working"));
+        let every = if self.look.on(COLOURS) { SLOW } else { SLOWEST };
+        (working || self.turning() || self.pace > 0.0).then(|| at(self.ticked + every))
+    }
+
+    fn start(&mut self, dur: u32) -> Ev {
+        let t = self.now();
+        self.until = self.until.max(t + dur);
+        self.settled = false;
+        Ev { t, dur }
+    }
+
+    /// Compare what is shown now with before and start what moves.
+    pub fn update(&mut self, mut s: Scene) {
+        s.cursor = s.cursor.or(self.last.cursor);
+        let now = self.now();
+        let still = !self.look.on(MOTION);
+        let first = self.last.cols == 0;
+        let resized = (s.cols, s.rows) != (self.last.cols, self.last.rows);
+        let id_of = |s: &Scene| s.tabs.get(s.tab).map(|t| t.id);
+        let same_tab = id_of(&self.last) == id_of(&s);
+        // Nothing slides on a window resize, under the pointer or on a tab
+        // switch, nor with more panes than the shader is told of.
+        let jump = first || resized || !same_tab || still || s.dragging || s.panes.len() > MAX_PANES;
+        if jump {
+            let shown = |id: &PaneId| same_tab && s.panes.iter().any(|q| q.id == *id);
+            self.panes.retain(|id, p| shown(id) && !p.ghost);
+            for p in self.panes.values_mut() {
+                (p.geo, p.top) = (Ev::default(), false);
+            }
+        }
+        self.update_panes(&s, jump, now, still);
+        if s.active != self.last.active || !same_tab {
+            self.act();
+            let from = if jump { None } else { self.last.panes.iter().find(|p| p.id == self.last.active).map(|p| p.bx) };
+            self.ring = match from {
+                // Mid-flight it goes on from where it is, near enough.
+                Some(r) => (rect(self.ring.0, r, self.ring.1.at(now)), self.start(RING)),
+                None => (self.ring.0, Ev::default()),
+            };
+        }
+        if !same_tab && !first && !resized && !still {
+            self.switch = (if s.tab > self.last.tab { 2 } else { 1 }, self.start(SWITCH));
+        }
+        self.update_tabs(&s, first || resized || still, now, still);
+        if s.prefix != self.last.prefix && !still {
+            self.start(RING);
+        }
+        self.last = s;
+    }
+
+    fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
+        let geo = Ev { t: now, dur: GEO };
+        let mut moved = false;
+        // Panes that went: a ghost, drawn under the others while they close over it.
+        let zoomed = s.panes.iter().any(|p| p.zoomed);
+        let gone: Vec<PaneId> = self.panes.iter().filter(|(id, p)| !p.ghost && !s.panes.iter().any(|q| q.id == **id)).map(|(id, _)| *id).collect();
+        for id in gone {
+            if zoomed {
+                self.panes.remove(&id);
+            } else if let Some(p) = self.panes.get_mut(&id) {
+                (p.old, p.ghost, p.geo, p.top) = (p.new, true, geo, false);
+                moved = true;
+            }
+        }
+        let was_zoomed = |id: PaneId| self.last.panes.iter().any(|l| l.id == id && l.zoomed);
+        // He came back to the window: what waits for him says so again.
+        let back = s.focus && !self.last.focus;
+        for q in &s.panes {
+            let sn = state_no(q.state);
+            if let Some(p) = self.panes.get_mut(&q.id).filter(|p| !p.ghost) {
+                if p.new != q.bx {
+                    let cur = rect(p.old, p.new, p.geo.at(now));
+                    p.top = !jump && (q.zoomed || p.top || (was_zoomed(q.id) && cur.w * cur.h > q.bx.w * q.bx.h));
+                    (p.old, p.new, p.geo) = if jump { (q.bx, q.bx, Ev::default()) } else { (cur, q.bx, geo) };
+                    moved |= !jump;
+                }
+                if !still && (p.state != sn || (back && sn == 3)) {
+                    p.st = Ev { t: now, dur: state_ms(sn) };
+                    self.until = self.until.max(now + p.st.dur);
+                    self.settled = false;
+                }
+                (p.state, p.title) = (sn, q.title);
+                continue;
+            }
+            // A new pane grows out of the edge it shares with the pane it
+            // split. Back from a zoom the others were there all along: they
+            // are only uncovered.
+            let still = jump || self.last.panes.iter().any(|l| l.zoomed);
+            let (old, geo) = if still { (q.bx, Ev::default()) } else { (self.edge(q.bx), geo) };
+            moved |= !still;
+            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
+        }
+        if moved {
+            self.start(GEO);
+        }
+    }
+
+    /// Tabs make room for a new one and close over one that went.
+    fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
+        let at = self.tabs_ev.at(now);
+        let cur = |t: &TabFx| span(t.old, t.new, at);
+        let mut moved = false;
+        if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
+            (self.gone, moved) = (cur(t), true);
+        } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + GEO {
+            self.gone = (0, 0);
+        }
+        let mut next = BTreeMap::new();
+        for q in s.tabs.iter().take(MAX_TABS) {
+            let sn = state_no(q.state);
+            let to = (q.at.from, q.at.to - q.at.from);
+            let t = match self.tabs.get(&q.id) {
+                None => {
+                    moved |= !jump;
+                    TabFx { new: to, old: if jump { to } else { (to.0, 0) }, state: sn, st: Ev::default() }
+                }
+                Some(t) => {
+                    moved |= t.new != to;
+                    let mut n = TabFx { new: to, old: cur(t), ..*t };
+                    if n.state != sn {
+                        // A tab shows its most urgent pane. When that calms
+                        // down, what is left is not news.
+                        let news = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
+                        n.st = if news { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
+                        n.state = sn;
+                        self.until = self.until.max(now + n.st.dur);
+                        self.settled = false;
+                    }
+                    n
+                }
+            };
+            next.insert(q.id, t);
+        }
+        if moved && !jump {
+            self.tabs_ev = self.start(GEO);
+        } else {
+            // Nothing new moved: keep the places tabs are still coming from.
+            for (id, t) in &mut next {
+                t.old = if jump { t.new } else { self.tabs.get(id).map_or(t.new, |o| o.old) };
+            }
+        }
+        self.tabs = next;
+        if let Some(t) = s.tabs.get(s.tab) {
+            let to = (t.at.from, t.at.to - t.at.from);
+            if to != self.tab.0 {
+                let from = span(self.tab.1, self.tab.0, self.tab.2.at(now));
+                self.tab = (to, from, if jump { Ev::default() } else { self.start(RING) });
+            }
+        }
+    }
+
+    /// The thin strip a new pane opens from: the far side of the pane it was cut out of.
+    fn edge(&self, b: Rect) -> Rect {
+        for p in self.panes.values().filter(|p| !p.ghost) {
+            let o = if p.geo.t > 0 { p.old } else { p.new };
+            if o.x <= b.x && o.y <= b.y && o.x + o.w >= b.x + b.w && o.y + o.h >= b.y + b.h {
+                return if b.y == o.y { Rect { x: b.x + b.w, w: 0, ..b } } else { Rect { y: b.y + b.h, h: 0, ..b } };
+            }
+        }
+        Rect { x: b.x + b.w / 2, y: b.y + b.h / 2, w: 0, h: 0 }
+    }
+
+    /// Move the clock and the colours on, and end what is over.
+    pub fn advance(&mut self) -> u32 {
+        let now = self.now();
+        if now >= self.until {
+            self.settled = true;
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1]) {
+                e.t = 0;
+            }
+        }
+        let dt = now.saturating_sub(self.ticked).min(250) as f64;
+        self.ticked = now;
+        self.pace = if self.turning() { (self.pace + dt / WAKE).min(1.0) } else { (self.pace - dt / REST).max(0.0) };
+        self.phase += dt / TURN * self.pace * self.pace * (3.0 - 2.0 * self.pace);
+        self.panes.retain(|_, p| !p.ghost || p.geo.stamp(now) > 0);
+        now
+    }
+
+    /// The numbers for the shader now, in a window like `win`.
+    fn words(&mut self, win: Win) -> [u32; SLOTS] {
+        let now = self.advance();
+        let (s, l) = (&self.last, &self.look);
+        let two = |a: i32, b: i32| ((a.clamp(0, 0xfff) as u32) << 12) | b.clamp(0, 0xfff) as u32;
+        let pair = |p: (i32, i32)| two(p.0, p.1);
+        let size = |r: Rect| two(r.w, r.h.min(0x3ff));
+        // Over the others first, then the one in front, so it is told of
+        // whatever the number of panes; ghosts last, under everything.
+        let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();
+        order.sort_by_key(|(id, p)| (p.ghost, !p.top, self.panes.len() > MAX_PANES && **id != s.active));
+        order.truncate(MAX_PANES);
+        let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);
+        let front = active.map_or(255, |i| i as u32);
+        let moving = order.iter().any(|(_, p)| p.geo.stamp(now) > 0);
+        let still = !l.on(MOTION);
+
+        let mut w = [0u32; SLOTS];
+        w[0] = 0x504800 | VERSION;
+        w[1] = now & 0xff_ffff;
+        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3;
+        w[3] = two(s.cols as i32, s.rows as i32);
+        w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
+        (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0), self.ring.1.stamp(now) << 8);
+        let lit = if s.tab < MAX_TABS { s.tab as u32 } else { 255 };
+        (w[8], w[9], w[10]) = (pair(self.tab.0), pair(self.tab.1), self.tab.2.stamp(now) << 8 | lit);
+        for (i, c) in l.theme().iter().enumerate() {
+            w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
+        }
+        w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
+        w[15] = (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
+        w[16] = self.tabs_ev.stamp(now) << 8;
+        w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
+        // The light round what is in front sinks as the colours come to rest.
+        let level = if l.choice(COLOURS) == "active" && !still { self.pace } else { 1.0 };
+        w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
+        w[19] = s.cursor.map_or(0xff_ffff, pair);
+        w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
+        w[21] = s.tabs.get(s.tab).map_or(0, |t| pair(t.at.name));
+        w[22] = two(win.cols as i32, win.rows as i32);
+        for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
+            let Some(t) = self.tabs.get(&q.id) else { continue };
+            let o = TAB + i * 4;
+            (w[o], w[o + 1]) = (pair(t.new), pair(t.old));
+            w[o + 2] = t.st.stamp(now) << 8 | t.state << 4;
+            w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | state_no(m) << (3 * j)); // from the right end
+        }
+        for (i, (_, p)) in order.iter().enumerate() {
+            let o = PANE + i * 6;
+            w[o] = two(p.new.x, p.new.y);
+            w[o + 1] = size(p.new) | (p.ghost as u32) << 11;
+            w[o + 2] = two(p.old.x, p.old.y);
+            w[o + 3] = size(p.old);
+            w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | ((p.title.note + 1) / 2).clamp(0, 15) as u32;
+            w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
+        }
+        for (i, g) in s.segs.iter().enumerate().take(MAX_SEGS) {
+            w[SEG + i] = (g.from as u32 & 0x3ff) << 14 | (g.width as u32 & 0x7f) << 7 | g.kind & 0x7f;
+        }
+        // The last entry depends on the first ones: a shader that has only
+        // some of a change sees that they do not fit and draws nothing.
+        w[SEAL] = seal(&w);
+        w
+    }
+
+    /// The bytes that bring one client's palette from `sent` to now: only the
+    /// entries that changed, and nothing when nothing moves.
+    pub fn bytes(&mut self, sent: &mut Vec<u32>, win: Win) -> Vec<u8> {
+        let mut out = Vec::new();
+        let w = self.words(win);
+        let full = sent.len() != SLOTS;
+        // The clock and the colours alone are no news once all is at rest.
+        let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
+        if same && self.due().is_none() && (w[18] == sent[18]) {
+            return out;
+        }
+        // Ghostty drops an OSC longer than 2 KiB whole, so at most 100 entries in one.
+        let changed: Vec<usize> = (0..SLOTS).filter(|&i| full || w[i] != sent[i]).collect();
+        for part in changed.chunks(100) {
+            out.extend_from_slice(b"\x1b]4");
+            for &i in part {
+                out.extend_from_slice(format!(";{};#{:06x}", BASE + i, w[i]).as_bytes());
+            }
+            out.extend_from_slice(b"\x1b\\");
+        }
+        *sent = w.to_vec();
+        out
+    }
+}
+
+fn seal(w: &[u32; SLOTS]) -> u32 {
+    w[0] ^ w[2] ^ w[3] ^ w[4] ^ w[15] ^ w[22]
+}
+
+/// xterm's colours 16 to 255. A cell that uses one goes out as true colour to
+/// a client that gets the numbers, because its palette entries carry them.
+pub fn xterm(i: u8) -> (u8, u8, u8) {
+    if i >= 232 {
+        let v = 8 + (i - 232) * 10;
+        return (v, v, v);
+    }
+    let i = i.saturating_sub(16);
+    let c = |v: u8| if v == 0 { 0 } else { 55 + v * 40 };
+    (c(i / 36), c(i / 6 % 6), c(i % 6))
+}

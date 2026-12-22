@@ -5,8 +5,10 @@ mod client;
 mod copy;
 mod core;
 mod draw;
+mod fx;
 mod input;
 mod layout;
+mod look;
 mod proc;
 mod proto;
 mod pty;
@@ -39,6 +41,9 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               its edge; see the README for Neovim)
   ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
                               first pane's folder)
+  ph look [glow=high tabs=wave ...]
+                              how ph looks: what is set and what there is to choose
+                              from, or change some of it at once, kept for next time
   ph kill-server              stop the daemon and every pane, forget the layout
   ph --skill                  print the skill that teaches an agent to use ph
 
@@ -127,6 +132,7 @@ fn main() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
+        "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {

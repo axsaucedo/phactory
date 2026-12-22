@@ -56,6 +56,14 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you were in before |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
+For the trial of the looks, until you have picked one of each:
+
+| Keys | What they do |
+|---|---|
+| `C-a t`, `C-a T` | the next tab style, the one before (11 of them) |
+| `C-a b`, `C-a B` | the same for the line round a pane (5) |
+| `C-a m`, `C-a M` | the same for how a working agent shows (5) |
+
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
 ## Commands
@@ -71,6 +79,8 @@ ph wait p3 --state done,blocked --timeout 600
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
+ph look                           # how ph looks: what is set, and what there is to choose from
+ph look glow=high tabs=wave       # change some of it at once; it is kept
 ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome

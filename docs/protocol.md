@@ -47,7 +47,6 @@ Environment the runner sets for the daemon:
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
 
-**Restore.** With `restore`, read `{state}` and rebuild every tab, split, pane name, the tab order, the active tab and pane and the client window size (so programs come back at the size they had even before a client reattaches), then start each pane again:
 
 - Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
 
@@ -95,9 +94,11 @@ Request fields (all optional except `op`):
 | `cwd` | string | working folder for a new pane; empty means the folder of the pane it splits |
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |
 | `cols`, `rows` | int | `ui-size` |
+| `cell_w`, `cell_h` | int | `ui-size` on a `ui` connection: a cell in pixels, 0 if not known |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
+| `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
@@ -192,4 +193,24 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 **Feature 3: scrollback.** Each pane keeps scrollback within `PH_SCROLLBACK_BYTES` of emulator memory (default 48 MiB when unset); the oldest lines go first. `read` with `pane` and `history: true` returns in `text` the whole scrollback plus the visible screen as plain text (same trimming as the snapshot `text`), oldest first. With `history` false it returns the visible screen. Measured for orientation: libghostty-vt with a 4 MiB cap keeps 3,650 rows of a 120-column pane.
 
+
+
+## 10. The numbers for the shader
+
+A client whose terminal is Ghostty with our shader gets, besides the cells, numbers that say where everything is and when it changed. They go into the palette entries 16 to 255 of that terminal (`OSC 4`), which Ghostty hands to a shader as `iPalette`. No cell carries any of it.
+
+
+
+
+
+| Entry less 16 | What |
+|---|---|
+| 0 | `0x5048` and the version. Anything else: the shader shows the plain picture |
+| 1 | the daemon's clock in ms, 24 bits |
+| 3 | columns, rows of the layout |
+| 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
+| 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
+| 19 | the cell the cursor is in, `0xffffff` while it is hidden |
+| 22 | columns, rows of this client's own window |
+| 239 | entries 0, 2, 3, 4, 15 and 22 combined with exclusive or. If it does not fit, some of a change is missing, and the shader shows the plain picture |
 

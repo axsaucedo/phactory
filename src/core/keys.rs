@@ -6,6 +6,7 @@ use super::Core;
 use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
+use crate::look;
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -303,6 +304,13 @@ impl Core {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
+        } else if let Some((i, back)) = trial_key(k) {
+            // TRIAL: the next or the last tab style, pane line or mark.
+            let mut look = self.fx.look;
+            look.step(i, back);
+            self.set_look(look);
+            let s = &look::SETTINGS[i];
+            self.say(s.name, format!("{} ({} of {})", look.choice(i), look.get(i) + 1, s.choices.len()));
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
@@ -510,6 +518,13 @@ impl Core {
 /// Vim or Neovim, by process name.
 fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
+}
+
+/// TRIAL: C-a and the key of a trial setting, a capital to go back.
+fn trial_key(k: &KeyEv) -> Option<(usize, bool)> {
+    let c = k.text.chars().next().filter(|_| k.mods.is_empty() || k.mods == Mods::SHIFT)?;
+    let i = look::SETTINGS.iter().position(|s| s.key == Some(c.to_ascii_lowercase()))?;
+    Some((i, c.is_uppercase() || k.mods == Mods::SHIFT))
 }
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

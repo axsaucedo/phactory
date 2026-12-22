@@ -41,12 +41,14 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 flowchart TD
   main --> client & proto & screen & server
   agents --> proc
-  client --> proto
+  client --> fx & proto
   copy --> input & screen & vt
-  core --> agents & copy & draw & input & layout & proc & proto & pty & screen & stream & vt
-  draw --> layout & pty & screen & vt
+  core --> agents & copy & draw & fx & input & layout & look & proc & proto & pty & screen & stream & vt
+  draw --> fx & layout & look & pty & screen & vt
+  fx --> draw & layout & look
   input --> vt
   layout
+  look
   proc
   proto
   pty
