@@ -19,6 +19,11 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+## Blank cells between things, as one setting
+
+
+
+
 
 
 

@@ -153,9 +153,9 @@ impl Core {
                             _ => return Some(Reply::err("direction must be L, R, U or D")),
                         };
                         if let Some(ti) = self.tab_of(id) {
-                            let rects = self.rects(ti);
+                            let boxes = self.tab_boxes(ti);
                             let cells = (r.a.clamp(0, 1000) as i32) * sign;
-                            self.tabs[ti].root.resize(id, want, cells, &rects);
+                            self.tabs[ti].root.resize(id, want, cells, &boxes);
                             self.relayout();
                         }
                     }
@@ -358,7 +358,7 @@ impl Core {
         let mut tabs = Vec::new();
         let mut focus = String::new();
         for (ti, t) in self.tabs.iter().enumerate() {
-            let rs = self.rects(ti);
+            let (rs, bs) = (self.rects(ti), self.tab_boxes(ti));
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
             let mut mark = "";
@@ -367,6 +367,7 @@ impl Core {
             for id in ids {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = rs.get(&id).copied().unwrap_or_default();
+                let b = if t.zoom == Some(id) { self.area() } else { bs.get(&id).copied().unwrap_or_default() };
                 if ti == self.cur && id == t.active {
                     focus = p.name.clone();
                 }
@@ -389,7 +390,7 @@ impl Core {
                 }
                 let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
                 let mut v = json!({
-                    "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h,
+                    "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h],
                     "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
                     "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
                     "text": screen::screen_text(&p.term),
@@ -407,8 +408,9 @@ impl Core {
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
         }
+        let area = self.area();
         let mut s = json!({
-            "cols": self.ui_cols, "rows": self.ui_rows, "focus": focus, "clients": self.clients,
+            "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients,
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
             "looking": self.clients > 0 && self.term_focus,
         });

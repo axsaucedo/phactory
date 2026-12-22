@@ -3,7 +3,7 @@
 # pane alone.
 ref: tmux
 term T 80 24 @own attach
-expect@5 T.row.0~=" 1 " T.row.1~="╭─ phfake" T.row.22~="╰──" T.alive=true
+expect@5 T.row.0~=" 1 " T.row.2~="╭─ phfake" T.row.21~="╰──" T.alive=true
 phrun N @own new -c /usr
 expect N.code=0
 termkeys T M-2 h i
@@ -11,7 +11,7 @@ expect T.row.0~=" 2 usr" T.screen~="$ hi"
 termkeys T C-a d
 expect T.alive=false T.code=0 T.tty=cooked
 term U 80 24 @own attach
-expect U.row.0~=" 2 usr" U.row.1~="usr" U.screen~="$ hi" U.row.22~="╰──"
+expect U.row.0~=" 2 usr" U.row.2~="usr" U.screen~="$ hi" U.row.21~="╰──"
 termkeys U C-a d
 expect U.alive=false
 term P 80 24 @own attach p2

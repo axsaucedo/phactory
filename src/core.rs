@@ -875,23 +875,36 @@ impl Core {
         self.tabs.iter().position(|t| t.root.contains(id))
     }
 
+    fn pad(&self) -> usize {
+        self.fx.look.get(crate::look::PAD)
+    }
+
+    /// Where the panes go in the window.
+    fn area(&self) -> Rect {
+        layout::area(self.ui_cols, self.ui_rows, self.pad())
+    }
+
     /// Every pane's terminal in a tab. A zoomed pane has the whole area;
     /// the others keep their sizes while hidden, as in tmux.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         let t = &self.tabs[ti];
-        let mut r = layout::tab_rects(&t.root, self.ui_cols, self.ui_rows);
+        let mut r = layout::tab_rects(&t.root, self.ui_cols, self.ui_rows, self.pad());
         if let Some(z) = t.zoom {
-            r.insert(z, layout::inner(layout::area(self.ui_cols, self.ui_rows)));
+            r.insert(z, layout::inner(self.area(), self.pad()));
         }
         r
     }
 
+    /// The boxes of every pane in a tab, as if it was not zoomed.
+    fn tab_boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
+        layout::tab_boxes(&self.tabs[ti].root, self.ui_cols, self.ui_rows, self.pad())
+    }
+
     /// The boxes drawn in a tab: only the zoomed pane's when it is zoomed.
     fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        let t = &self.tabs[ti];
-        match t.zoom {
-            Some(z) => BTreeMap::from([(z, layout::area(self.ui_cols, self.ui_rows))]),
-            None => layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows),
+        match self.tabs[ti].zoom {
+            Some(z) => BTreeMap::from([(z, self.area())]),
+            None => self.tab_boxes(ti),
         }
     }
 
@@ -927,8 +940,7 @@ impl Core {
     /// The pane next to the focused one in direction L, R, U or D: the one
     /// whose box touches that side and overlaps it most.
     fn neighbour(&self, from: PaneId, d: u8) -> Option<PaneId> {
-        let t = self.tabs.get(self.tab_of(from)?)?;
-        let boxes = layout::tab_boxes(&t.root, self.ui_cols, self.ui_rows);
+        let boxes = self.tab_boxes(self.tab_of(from)?);
         let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
         // At the window's edge it wraps to the far side, as tmux does.

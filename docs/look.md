@@ -31,6 +31,28 @@ printf '\e]104\e\\'
 ## Colours
 
 
+## Space
+
+The size of the letters is the terminal's, so room comes from two places.
+
+Inside the cells there are, for nothing: `lineOf` in the shader says where in its border cells a pane's line runs, `base` and `ridge` in `tabBar` where the line of the tabs and the top of a folder are, `statusBar` how far a capsule reaches out of its row, and `edge` keeps a pane's light off its text. In cells, `draw::pane_box` keeps a blank between a title and the line.
+
+
+| Pixels between | before | `pad=0` | `pad=1` | `pad=2` |
+|---|---|---|---|---|
+| a tab's name and the line over it | 0 | 6 | 7 | 7 |
+| text and the left, the right line | 9 | 12 | 25 | 25 |
+| the last row of text and the bottom line | 15 | 20 | 17 | 50 |
+| the lines of two panes side by side | 14 | 7 | 14 | 14 |
+| the lines of two panes, one above the other | 30 | 25 | 29 | 29 |
+
+
+What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (the first split a little to the left, so one column is wider than the other two):
+
+| Window | | `pad=0` | `pad=1` | `pad=2` |
+|---|---|---|---|---|
+
+
 
 
 

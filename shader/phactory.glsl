@@ -13,7 +13,7 @@
 // TRIAL: tab styles, pane lines and marks are here to be compared. To prune one, delete its block and
 // its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
 
-#define VERSION 1
+#define VERSION 2
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -34,10 +34,10 @@ float NOW, DRIFT;               // the daemon's clock, ms; where the colours are
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, C4, HAZE, QUIET;
-int STYLE, WORK, BORDER;
+int STYLE, WORK, BORDER, PAD;
+float GAP;                      // blank pixels between the tab bar and the panes, and above the status line
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
 float GLOW, REACH;              // how strong the light round a line is, and how far it goes
-float SLID;                     // how far the tab at this pixel is from its letters, while tabs move
 vec4 NAME; float NAMEAGE;       // the focused pane's name in its title, in pixels, and since when it is in front
 
 // ms since a time stamped by the daemon; huge when it is over (0).
@@ -47,8 +47,16 @@ float trail(float a, float d) { float u = 1.0 - clamp((a / d - 0.16) / 0.84, 0.0
 
 // Cells to pixels: left, top, right, bottom.
 vec4 px(vec4 r) { return vec4(ORG + r.xy * CELL, ORG + (r.xy + r.zw) * CELL); }
-// The line of a box runs through the middle of its border cells.
-vec4 lineOf(vec4 e) { return e + vec4(CELL * 0.5, -CELL * 0.5); }
+// The line of a box in its border cells. Without padding it stands nearer their outer side, so that the
+// rest is margin for the text; with it there is room for the lines of neighbours to stand apart as well.
+// At the top the title sits on it, so there it goes through the middle.
+vec4 lineOf(vec4 e) { float x = PAD > 0 ? 0.5 : 0.3; return e + vec4(CELL * vec2(x, 0.5), -CELL * vec2(x, PAD > 0 ? 0.45 : 0.35)); }
+// Where a pane's text is: its box less border and padding, as layout::inner.
+vec4 textOf(vec4 e) {
+    vec2 n = (e.zw - e.xy) / CELL + 0.5;
+    float side = PAD > 0 && n.x >= 20.0 ? 2.0 : 1.0, top = PAD > 0 && n.y >= 8.0 ? 2.0 : 1.0, bottom = PAD > 1 && n.y >= 8.0 ? 2.0 : 1.0;
+    return e + vec4(CELL * vec2(side, top), -CELL * vec2(side, bottom));
+}
 bool inside(vec2 p, vec4 e) { return p.x >= e.x && p.y >= e.y && p.x < e.z && p.y < e.w; }
 float sdRound(vec2 p, vec4 e, float r) {
     vec2 c = (e.xy + e.zw) * 0.5, h = max((e.zw - e.xy) * 0.5, vec2(0.0));
@@ -249,13 +257,14 @@ float edgeCorners(vec2 q, vec4 L, float sd) {
 // TRIAL, line=top
 float edgeTop(vec2 q, vec4 L) { return length(vec2(max(max(L.x - q.x, q.x - L.z), 0.0), q.y - L.y)); }
 
-// Distance from q to the pane's line. `free` is 1 where its light may fall: never in the row of a title,
-// nor past the pane. A title is a gap in the line, not a dimmer piece of it: the line ends in two round
+// Distance from q to the pane's line. `free` is 1 where its light may fall: never on the pane's text, in
+// the row of a title, nor past the pane. A title is a gap in the line, not a dimmer piece of it: the line ends in two round
 // points, and the light falls off from those.
 float edge(vec2 q, vec4 r, vec4 L, vec2 gap, vec2 gap2, out float free) {
+    vec4 T = textOf(r);
     float sd = sdRound(q, L, CELL.x * 0.8), d = abs(sd);
     bool row = q.y < r.y + CELL.y;
-    free = sd > 0.0 ? 1.0 - smoothstep(CELL.x * 0.15, CELL.x * 0.5, sd) : 1.0;
+    free = sd > 0.0 ? 1.0 - smoothstep(CELL.x * 0.05, CELL.x * 0.25, sd) : smoothstep(0.0, CELL.x * 0.5, max(max(T.x - q.x, q.x - T.z), max(T.y - q.y, q.y - T.w)));
     if (BORDER == 1) d = edgeCorners(q, L, sd);
     if (BORDER == 2) d = edgeTop(q, L);
     if (BORDER == 3) { d = edgeTab(q, r, L, gap, d, free); gap = vec2(0.0); }
@@ -276,7 +285,7 @@ vec3 stateLine(vec3 col, int st, float sa, float w, float d, float sd, float per
         float b = breathe(sa), hit = 1.0 - ease(sa, 700.0);
         col = ink(col, c, aa(d, 1.2) * b * mine * free * w);
         col = shine(col, c, (fall(d, 5.0) * 0.30 + fall(d, 18.0) * 0.10) * b * free * calm * w);
-        return shine(col, c, exp(-abs(sd + (1.0 - hit) * 46.0) / 5.0) * hit * 0.45 * free * w);   // one ripple inward on arrival
+        return shine(col, c, exp(-abs(sd + (1.0 - hit) * 46.0) / 5.0) * hit * 0.45 * (sd < 0.0 ? 1.0 : free) * w);   // one ripple inward on arrival
     }
     if (st == 4) {                                           // done: a green light runs the edge once
         float u = clamp(sa / 1200.0, 0.0, 1.0), head = u * u * (3.0 - 2.0 * u);
@@ -294,155 +303,37 @@ vec3 stateLine(vec3 col, int st, float sa, float w, float d, float sd, float per
     return st == 2 ? workLine(col, d, per, mine, free, w, i) : col;
 }
 
-// ---- tab styles (TRIAL) -----------------------------------------------------------------------------------
-// Each draws one tab that is lit, for the tab in front (the turning colours), and in the state's colour
-// for a tab that has news. a: its box in pixels; k: how bright; sm: 1 while it flies from tab to tab, 0 at
-// rest. `lead` says it is the one in front. All take the same cells.
-vec3 tone(bool lead, int st, float u) { return lead ? cycle(DRIFT + u * 0.45) : stateHue(st, u * 0.8); }
-
-vec3 tabLine(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {      // a raised tile and a thin line under it
-    float w = a.z - a.x;
-    vec3 c = tone(lead, st, (p.x - a.x) / w);
-    if (lead) col = shine(col, vec3(1.0), aa(sdRound(p, a + vec4(3.0, 3.0, -3.0, -7.0), 6.0), 0.0) * 0.10);
-    float d = length(vec2(max(abs(p.x - (a.x + a.z) * 0.5) - w * 0.5 + 10.0, 0.0), p.y - a.w + 4.0));
-    col = ink(col, c, aa(d, 1.3) * k);
-    return shine(col, c, (fall(d, 3.0) * 0.45 + fall(d, 9.0) * (0.14 + sm * 0.4)) * k);
+// ---- the tabs: folders on one line ------------------------------------------------------------------------
+// One line runs under all tabs and rises over the one in front. Fill and line follow the same shape, so
+// they fly together. How high it stands at x over a tab's box, 0 to 1; the slopes stay off the name.
+float bump(float x, vec4 a) {
+    float l = max(a.x - 15.0, ORG.x), r = a.z + 15.0;
+    return smoothstep(l, max(a.x + 5.0, l + 13.0), x) * (1.0 - smoothstep(a.z - 5.0, r, x));
 }
-vec3 tabPill(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {      // a capsule with the line all round
-    vec4 e = a + vec4(2.0, 3.0 + sm * 4.0, -2.0, -3.0 - sm * 4.0);
-    float sd = sdRound(p, e, 40.0), d = abs(sd);
-    vec3 c = tone(lead, st, around(p, e) * 2.2);
-    col = shine(col, c, aa(sd, 0.0) * (0.08 + sm * 0.25) * k);
-    col = ink(col, c, aa(d, 1.0) * k);
-    return shine(col, c, (fall(d, 2.6) * 0.40 + fall(d, 8.0) * 0.12) * k);
+// TRIAL: what fills a folder. v: 0 at its top to 1 at the line; lead: it is the one in front, in the
+// turning colours; news: one that needs the owner, in its state's colour; otherwise a quiet one.
+vec3 fillWave(vec3 col, vec3 c, float v, float k, bool lead, bool news) {           // tabs=wave: hardly any
+    return lead ? shine(col, c, mix(0.22, 0.04, v) * k) : news ? shine(col, c, mix(0.02, 0.14, v) * k) : col;
 }
-vec3 tabSlant(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {     // leaning blocks
-    float x = p.x + (p.y - (a.y + a.w) * 0.5) * 0.42;
-    float fill = aa(max(max(a.x + 5.0 - x, x - a.z + 5.0) * 0.92, max(a.y - p.y, p.y - a.w + 1.0)), 0.0);
-    vec3 c = tone(lead, st, (p.x - a.x) / (a.z - a.x));
-    col = shine(col, c, fill * (lead ? 0.30 + sm * 0.3 : 0.16) * k);
-    return ink(col, c, fill * step(a.w - 4.0, p.y) * k);
+vec3 fillSoft(vec3 col, vec3 c, float v, float k, bool lead, bool news) {           // tabs=wave-soft: a wash of light
+    return shine(col, c, (lead ? mix(0.50, 0.20, v) : news ? mix(0.20, 0.10, v) : 0.06) * k);
 }
-// The wave is one line under all tabs: how high it stands at x over a tab's box.
-float bump(float x, vec4 a) { return smoothstep(a.x - 9.0, a.x + 13.0, x) * (1.0 - smoothstep(a.z - 13.0, a.z + 9.0, x)); }
-// h, h1: the hill of the tab in front here and a pixel on; news: that of tabs with news, in colour nc.
-vec3 tabWave(vec3 col, vec2 p, vec4 a, float h, float h1, float news, vec3 nc, float bot, float on) {
-    vec3 c = cycle(DRIFT + (p.x - a.x) / (a.z - a.x) * 0.45);
-    float w = clamp(news * 8.0, 0.0, 1.0), all = max(h, news), high = CELL.y - 7.0, slope = abs(h1 - h) * high;
-    float y = bot - 3.0 - all * high, d = abs(p.y - y) / sqrt(1.0 + slope * slope);
-    float near = exp(-max(abs(p.x - (a.x + a.z) * 0.5) - (a.z - a.x) * 0.5, 0.0) / 46.0);
-    vec3 lc = mix(mix(QUIET, c, near * on), nc, w * (1.0 - h));
-    if (p.y > y) col = shine(col, mix(c, nc, w * (1.0 - h)), max(h, w * 0.7) * mix(0.22, 0.04, (p.y - y) / CELL.y) * on);
-    col = ink(col, lc, aa(d, 1.1));
-    return shine(col, lc, (fall(d, 3.0) * 0.40 + fall(d, 9.0) * 0.12) * max(near * on, w));
+vec3 fillSolid(vec3 col, vec3 c, float v, float k, bool lead, bool news) {          // tabs=wave-solid: deep colour, white letters
+    return ink(col, c * (lead ? mix(0.62, 0.50, v) : news ? 0.30 : 0.11), k);
 }
-vec3 tabLiquid(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {    // a filled drop: it thins as it flows and wobbles as it lands
-    float u = (p.x - a.x) / (a.z - a.x), v = (p.y - a.y) / CELL.y;
-    float thin = sm * 0.30 * CELL.y * smoothstep(0.0, 0.3, u) * smoothstep(1.0, 0.7, u), wob = sin(sm * 9.42) * sm * 3.0;
-    float sd = sdRound(p, a + vec4(2.0 - wob, 2.0 + thin + wob, -2.0 + wob, -2.0 - thin - wob), 40.0);
-    vec3 c = tone(lead, st, u);
-    col = ink(col, c * mix(0.62, 0.34, smoothstep(0.0, 0.9, v)), aa(sd, 0.0) * (lead ? 1.0 : 0.75) * k);   // deep, so that its name reads on it
-    return shine(col, c, fall(max(sd, 0.0), 4.0) * step(0.0, sd) * 0.35 * k);
+vec3 fill(vec3 col, vec3 c, float v, float k, bool lead, bool news) {
+    if (STYLE == 0) return fillWave(col, c, v, k, lead, news);
+    if (STYLE == 2) return fillSolid(col, c, v, k, lead, news);
+    return fillSoft(col, c, v, k, lead, news);
 }
-vec3 tabAurora(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {    // a curtain of light that stands on a line and sways
-    // Whole turns of DRIFT, so that it rests with the colours and does not jump when they start again.
-    float x = p.x / CELL.x, t = DRIFT * TAU, v = clamp((p.y - a.y) / CELL.y, 0.0, 1.0);
-    float rays = (0.6 + 0.4 * sin(x * 2.3 + 3.0 * t + 1.6 * sin(x * 0.7 - 2.0 * t))) * (0.7 + 0.3 * sin(x * 0.9 - 4.0 * t));
-    float side = smoothstep(a.x, a.x + 16.0, p.x) * (1.0 - smoothstep(a.z - 16.0, a.z, p.x));
-    vec3 c = tone(lead, st, (p.x - a.x) / (a.z - a.x));
-    col = shine(col, c, side * rays * pow(v, 1.6) * min(GLOW, 1.4) * (lead ? 0.75 + sm * 0.4 : 0.5) * k);
-    return ink(col, c, side * aa(abs(p.y - a.w + 2.5), 1.1) * k);
-}
-vec3 tabGlass(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {     // a tile with a lit upper edge, and a glint across it as it arrives
-    float sd = sdRound(p, a + vec4(2.0, 2.0, -2.0, -2.0), 8.0), v = clamp((p.y - a.y) / CELL.y, 0.0, 1.0), in_ = aa(sd, 0.0);
-    vec3 c = tone(lead, st, (p.x - a.x) / (a.z - a.x));
-    col = shine(col, c, in_ * mix(0.34, 0.10, v) * (lead ? 1.0 : 0.7) * k);
-    col = shine(col, mix(c, vec3(1.0), 0.45), aa(abs(sd + 0.8), 0.7) * mix(0.95, 0.12, smoothstep(0.0, 0.8, v)) * k);
-    float g = (p.x - a.x) + (p.y - a.y) * 0.7 - (1.0 - sm) * (a.z - a.x + CELL.y);
-    col = shine(col, vec3(1.0), in_ * exp(-g * g / 160.0) * 0.6 * smoothstep(0.0, 0.1, sm));
-    return shine(col, c, fall(max(sd, 0.0), 3.0) * step(0.0, sd) * 0.16 * k);
-}
-vec3 restGlass(vec3 col, vec2 p, vec4 t) {
-    float sd = sdRound(p, t + vec4(2.0, 2.0, -2.0, -2.0), 8.0);
-    col = shine(col, HAZE, aa(sd, 0.0) * 0.07);
-    return shine(col, HAZE, aa(abs(sd + 0.8), 0.6) * 0.18 * (1.0 - smoothstep(0.1, 0.8, (p.y - t.y) / CELL.y)));
-}
-vec3 tabLamp(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {      // a small bar above the tab and the light it throws down
-    float w = a.z - a.x, v = clamp((p.y - a.y) / CELL.y, 0.0, 1.0), x = abs(p.x - (a.x + a.z) * 0.5), hw = w * 0.27 * (1.0 + sm * 0.8);
-    float d = length(vec2(max(x - hw, 0.0), p.y - a.y - 2.5)), cone = 1.0 - smoothstep(0.75, 1.05, x / (hw + v * w * 0.20));
-    vec3 c = tone(lead, st, (p.x - a.x) / w);
-    col = shine(col, c, cone * (1.0 - v * 0.80) * 0.45 * min(GLOW, 1.4) * k);
-    col = ink(col, mix(c, vec3(1.0), 0.25), aa(d, 1.7) * k);
-    return shine(col, c, (fall(d, 3.5) * 0.55 + fall(d, 11.0) * 0.25) * k);
-}
-vec3 tabNeon(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {      // the letters are the light: the halo has their own shape
-    if (!inside(p, a)) return col;
-    float g = 0.0;
-    for (int i = 0; i < 32; i++) {
-        float t = float(i) * 2.39996, r = sqrt(float(i) + 0.5) * 1.6;
-        vec2 q = p + vec2(cos(t), sin(t)) * r;
-        if (q.y > a.y && q.y < a.w) g += letter(src(vec2(q.x - SLID, q.y))) * exp(-r / 7.0);
-    }
-    float fl = sm > 0.02 && fract(sm * 3.0) > 0.5 ? 0.35 : 1.0;                     // it catches, like a tube
-    return shine(col, tone(lead, st, (p.x - a.x) / (a.z - a.x)), g * 0.13 * max(GLOW, 0.4) * k * fl);
-}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-vec3 tabPixels(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {    // a little screen of round pixels: they scatter and gather
-    float s = max(floor(CELL.x * 0.375), 3.0), n = floor((a.z - a.x) / s);
-    vec2 q = vec2(p.x - a.x, a.w - 2.0 - p.y), id = floor(q / s);
-    if (q.y < 0.0 || p.y < a.y + 1.0) return col;
-    float dot_ = aa(sdRound(mod(q, s), vec4(vec2(0.12), vec2(0.88)) * s, s * 0.27), 0.0);
-    float rim = smoothstep(-1.0, 2.5, min(id.x, n - 1.0 - id.x) + hash(id) * 1.5 - sm * 5.0 * hash(id + 9.0));
-    float tw = 0.65 + 0.35 * sin(TAU * (DRIFT * floor(2.0 + 4.0 * hash(id)) + hash(id + 3.0)));   // whole turns, as the aurora
-    float rise = id.y < 0.5 ? 1.0 : tw * (id.y < 1.5 ? 0.40 : 0.28 / id.y);
-    return ink(col, tone(lead, st, id.x / max(n, 1.0)), dot_ * rim * rise * k);
-}
-vec3 restPixels(vec3 col, vec2 p, vec4 t) {
-    float s = max(floor(CELL.x * 0.375), 3.0);
-    vec2 q = vec2(p.x - t.x, t.w - 2.0 - p.y);
-    return inside(p, t) && q.y >= 0.0 && q.y < s ? ink(col, QUIET * 0.8, aa(sdRound(mod(q, s), vec4(vec2(0.12), vec2(0.88)) * s, s * 0.27), 0.0)) : col;
-}
-vec3 tabIsland(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {    // a lit key in the capsule that holds all tabs; news is a light at its foot
-    vec3 c = tone(lead, st, (p.x - a.x) / (a.z - a.x));
-    if (!lead) {
-        float x = length(vec2(max(abs(p.x - (a.x + a.z) * 0.5) - (a.z - a.x) * 0.22, 0.0), p.y - a.w + 5.0));
-        return shine(ink(col, c, aa(x, 1.1) * k), c, fall(x, 4.0) * 0.45 * k);
-    }
-    float sd = sdRound(p, a + vec4(4.0, 4.0, -4.0, -4.0), 40.0);
-    col = shine(col, c, aa(sd, 0.0) * mix(0.36, 0.16, clamp((p.y - a.y) / CELL.y, 0.0, 1.0)) * k);
-    col = ink(col, c, aa(abs(sd), 0.9) * k);
-    return shine(col, c, (fall(abs(sd), 3.0) * 0.30 + fall(abs(sd), 8.0) * 0.10) * k);
-}
-vec3 islandShell(vec3 col, vec2 p, float last) {
-    float sd = sdRound(p, vec4(ORG.x + 1.0, ORG.y + 1.0, last - 1.0, ORG.y + CELL.y - 1.0), 40.0);
-    return shine(col, HAZE, aa(sd, 0.0) * 0.09 + aa(abs(sd), 0.7) * 0.16);
-}
-
-vec3 tabLit(vec3 col, vec2 p, vec4 a, float k, float sm, bool lead, int st) {
-    a.z = max(a.z, a.x + 1.0);
-    if (STYLE == 0) return tabLine(col, p, a, k, sm, lead, st);
-    if (STYLE == 1) return tabPill(col, p, a, k, sm, lead, st);
-    if (STYLE == 2) return tabSlant(col, p, a, k, sm, lead, st);
-    if (STYLE == 4) return tabLiquid(col, p, a, k, sm, lead, st);
-    if (STYLE == 5) return tabAurora(col, p, a, k, sm, lead, st);
-    if (STYLE == 6) return tabGlass(col, p, a, k, sm, lead, st);
-    if (STYLE == 7) return tabLamp(col, p, a, k, sm, lead, st);
-    if (STYLE == 8) return tabNeon(col, p, a, k, sm, lead, st);
-    if (STYLE == 9) return tabPixels(col, p, a, k, sm, lead, st);
-    if (STYLE == 10) return tabIsland(col, p, a, k, sm, lead, st);
-    return col;                                                      // 3, the wave, is drawn once for the whole bar
-}
-// What a tab without light looks like.
-vec3 tabRest(vec3 col, vec2 p, vec4 t) {
-    if (STYLE == 1) return ink(col, QUIET * 0.8, aa(abs(sdRound(p, t + vec4(2.0, 3.0, -2.0, -3.0), 40.0)), 0.7));
-    if (STYLE == 2) { float x = p.x + (p.y - (t.y + t.w) * 0.5) * 0.42; return shine(col, vec3(1.0), aa(max(max(t.x + 5.0 - x, x - t.z + 5.0) * 0.92, p.y - t.w + 1.0), 0.0) * 0.07); }
-    if (STYLE == 6) return restGlass(col, p, t);
-    if (STYLE == 9) return restPixels(col, p, t);
-    return col;
-}
+// Letters go towards white as the ground under them gets stronger.
+vec3 onFill(vec3 text, bool lead) { return mix(text, vec3(1.0), STYLE == 0 ? 0.0 : STYLE == 2 ? (lead ? 0.75 : 0.30) : lead ? 0.35 : 0.0); }
 
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float top = ORG.y, bot = ORG.y + CELL.y;
+    // With a blank row under it the line goes down into that, clear of the letters' tails, and what the
+    // window has to spare above is used for the folder's top.
+    float base = GAP > 0.0 ? bot + floor(CELL.y * 0.24) : bot - 1.5, ridge = top + 1.5 - min(ORG.y, 4.0), high = base - ridge;
     int front = W(10) & 0xff;                                        // 255: past the ones we know, cells draw it
     vec4 a = vec4(ORG.x + hi12(W(8)) * CELL.x, top, 0.0, bot), b = vec4(ORG.x + hi12(W(9)) * CELL.x, top, 0.0, bot);
     a.z = a.x + lo12(W(8)) * CELL.x; b.z = b.x + lo12(W(9)) * CELL.x;
@@ -453,9 +344,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         sm = 1.0 - l;
     }
     float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
-    vec3 col = PAPER, text = vec3(0.0), waveC = vec3(0.0);
-    float cov = 0.0, wave = 0.0, last = 0.0;
-    SLID = 0.0;
+    vec3 col = PAPER, text = vec3(0.0), newsC = vec3(0.0);
+    float cov = 0.0, newsW = 0.0, last = 0.0;
     vec4 markAt = vec4(0.0); float markAge = 1e6;
     // which tab is here, and the light of every tab that is not in front
     for (int i = 0; i < 16; i++) {
@@ -467,17 +357,17 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         last = max(last, t.z);
         float sa = age(s >> 8), k = st == 3 ? breathe(sa) : st == 5 ? blink(sa) : 0.8;
         bool news = isNews(st);
-        if (news && i != front && STYLE == 3) { float h = bump(p.x, t) * 0.17 * (st == 3 ? 0.55 + 0.45 * k : 1.0) * ease(sa, MOVE); wave += h; waveC += stateHue(st, (p.x - t.x) / (t.z - t.x) * 0.8) * h * 6.0 * k; }
         if (p.x < t.x - 24.0 || p.x > t.z + 24.0) continue;
-        if (inside(p, t)) SLID = (r.x - n.x) * CELL.x;
-        if (i != front) {
-            col = tabRest(col, p, t);
-            if (isNews(was) && was != st && sa < MOVE) col = tabLit(col, p, t, 0.8 * (1.0 - ease(sa, MOVE)), 0.0, false, was);   // the old light goes out
+        if (i != front) {       // a folder behind the one in front: a little lower, and only its line has light
+            float h = bump(p.x, t), y = base - h * (high - 3.0), in_ = aa(y - p.y, 0.0) * step(p.y, base), v = (p.y - ridge) / high, g = ease(sa, MOVE), u = (p.x - t.x) / (t.z - t.x);
+            bool old = isNews(was) && was != st && sa < MOVE;
+            if (!news || g < 1.0) col = fill(col, old ? stateHue(was, u * 0.8) : HAZE, v, in_ * (news ? 1.0 - g : 1.0), false, old);
             if (news) {
-                float g = ease(sa, MOVE), m = (t.x + t.z) * 0.5;     // the new one opens from the middle
-                col = tabLit(col, p, vec4(mix(m, t.x, g), t.y, mix(m, t.z, g), t.w), k, 0.0, false, st);
-                if (sa < 900.0) col = shine(col, stateHue(st, 0.0), aa(sdRound(p, t + vec4(3.0, 3.0, -3.0, -3.0), 40.0), 0.0) * exp(-sa / 220.0) * 0.45);   // one flash
+                col = fill(col, stateHue(st, u * 0.8), v, in_ * g * (st == 4 ? 1.0 : k), false, true);
+                if (sa < 900.0) col = shine(col, stateHue(st, 0.0), in_ * exp(-sa / 220.0) * 0.45);   // one flash
             }
+            float w = h * (news ? k * g : old ? 0.8 * (1.0 - g) : 0.0);
+            newsW += w; newsC += stateHue(news ? st : was, u * 0.8) * w;
         }
         if (!inside(p, t)) continue;
         vec2 q = vec2(p.x - t.x + ORG.x + n.x * CELL.x, p.y);         // this tab's letters, moving with it
@@ -498,7 +388,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if (faint) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
         else if (news && i != front && m == 0) text = stateHue(st, (x - n.x) / 14.0);
-        if (STYLE == 4 && !faint && (i == front || news)) text = mix(text, vec3(1.0), 0.45);   // liquid: letters on a coloured ground
+        if (!faint && m == 0 && (i == front || news)) text = onFill(text, i == front);
         if (m != 0 && (WORK == 1 || WORK == 2 || (WORK == 0 && m == 2))) {
             cov = 0.0;
             markAt = vec4(t.x + (floor(x) + 0.5 - n.x) * CELL.x, (top + bot) * 0.5, float(m), 0.0); markAge = m == st ? sa : 1e6;
@@ -510,13 +400,17 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         vec4 t = vec4(ORG.x + hi12(gw) * CELL.x, top, 0.0, bot); t.z = t.x + lo12(gw) * CELL.x * (1.0 - gu);
         col = shine(col, mix(vec3(0.6), cycle(DRIFT), 0.6), aa(sdRound(p, t + vec4(2.0, 3.0, -2.0, -3.0), 7.0), 0.0) * (1.0 - gu) * 0.5);
     }
-    if (STYLE == 10) col = islandShell(col, p, last);
-    float on = FOCUSED ? 1.0 : 0.45;
     GLOW *= LEVEL;
-    if (STYLE == 3) {
-        float f = front == 255 ? 0.0 : 1.0 - sm * 0.25;
-        col = tabWave(col, p, a, bump(p.x, a) * f, bump(p.x + 1.0, a) * f, wave, waveC / max(wave * 6.0, 0.01), bot, front == 255 ? 0.0 : on);
-    } else if (front != 255) col = tabLit(col, p, a, on, sm, true, 0);
+    float on = front == 255 ? 0.0 : FOCUSED ? 1.0 : 0.45, flat_ = front == 255 ? 0.0 : 1.0 - sm * 0.25;
+    float h = bump(p.x, a) * flat_, slope = (bump(p.x + 1.0, a) * flat_ - h) * high, y = base - h * high, d = abs(p.y - y) / sqrt(1.0 + slope * slope);
+    vec3 c = cycle(DRIFT + (p.x - a.x) / max(a.z - a.x, 1.0) * 0.45);
+    float in_ = aa(y - p.y, 0.0) * step(p.y, base) * smoothstep(0.0, 0.25, h);
+    if (in_ > 0.0) col = fill(mix(col, PAPER, in_), c, clamp((p.y - y) / high, 0.0, 1.0), in_ * mix(0.6, 1.0, on), true, false);
+    // The line: quiet, brighter near the tab in front, in a state's colour under a tab with news.
+    float near = exp(-max(abs(p.x - (a.x + a.z) * 0.5) - (a.z - a.x) * 0.5, 0.0) / 46.0) * on, nw = clamp(newsW, 0.0, 1.0) * (1.0 - h);
+    vec3 lc = mix(mix(QUIET, c, near), newsC / max(newsW, 0.01), nw);
+    col = ink(col, lc, aa(d, 1.1));
+    col = shine(col, lc, (fall(d, 3.0) * 0.40 + fall(d, 9.0) * 0.12) * max(near, nw));
     col = mix(col, text, cov);
     if (markAt.z > 0.0) {
         int m = int(markAt.z);
@@ -528,7 +422,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
 // ---- the status line ------------------------------------------------------------------------------------------
 vec3 segColor(int kind, float u) { return kind == 6 ? cycle(DRIFT) : kind == 1 ? HAZE : stateHue(kind, u); }
 vec3 statusBar(vec3 raw, vec2 p, float top) {
-    float bot = top + CELL.y, u = ease(age(W(228) >> 8), MOVE), cov = clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
+    // The capsules reach out of the row, above into the blank one and below into what the window has to spare.
+    float bot = top + CELL.y, over = GAP > 0.0 ? 3.0 : -1.0, under_ = min(iResolution.y - bot, 3.0) - 1.0, u = ease(age(W(228) >> 8), MOVE), cov = p.y < top ? 0.0 : clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
     vec3 under = PAPER, letters = raw / max(cov, 0.05);
     for (int i = 0; i < NSEGS; i++) {
         int n = W(SEGS + i), o = W(SEGS_OLD + i), kn = n & 0xf, ko = o & 0xf;
@@ -540,11 +435,11 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         int kind = kn == 0 ? ko : kn;
         float x = ORG.x + at.x * CELL.x, w = at.y * CELL.x, k = kn == 0 ? 1.0 - u : ko == 0 ? u : 1.0;
         if (p.x < x - 14.0 || p.x > x + w + 14.0) continue;
-        vec4 e = kind == 1 ? vec4(x + CELL.x * 0.35, top + 4.0, x + w - CELL.x * 0.35, bot - 4.0) : vec4(x + 3.0, top + 4.0, x + w - 3.0, bot - 4.0);
+        vec4 e = vec4(x + 1.0, top - over, x + w - 1.0, bot + under_);
         float sd = sdRound(p, e, kind == 1 ? 7.0 : 40.0);
         if (kind == 1) {        // a key cap: lit from above, a lip below
-            under = shine(under, HAZE, aa(sd, 0.0) * mix(0.24, 0.13, (p.y - top) / CELL.y) * k);
-            under = ink(under, vec3(0.03, 0.02, 0.05), aa(abs(sd), 0.7) * smoothstep(bot - 9.0, bot - 5.0, p.y) * 0.9 * k);
+            under = shine(under, HAZE, aa(sd, 0.0) * mix(0.24, 0.13, clamp((p.y - top) / CELL.y, 0.0, 1.0)) * k);
+            under = ink(under, vec3(0.03, 0.02, 0.05), aa(abs(sd), 0.7) * smoothstep(e.w - 5.0, e.w - 1.0, p.y) * 0.9 * k);
         } else {
             float along = (p.x - x) / (CELL.x * 14.0);
             vec3 c = mix(segColor(ko == 0 ? kind : ko, along), segColor(kind, along), u);
@@ -580,7 +475,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    STYLE = (styles >> 12) & 0xf; WORK = (styles >> 8) & 0xf; BORDER = (styles >> 4) & 0xf;
+    PAD = (styles >> 16) & 0xf; STYLE = (styles >> 12) & 0xf; WORK = (styles >> 8) & 0xf; BORDER = (styles >> 4) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13]; C4 = iPalette[BASE + 23];
@@ -596,7 +491,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     PAPER = iBackgroundColor;
 
     vec3 col = rawA.rgb;
-    float bodyTop = ORG.y + CELL.y, bodyBottom = ORG.y + CELL.y * (GRID.y - 1.0);
+    GAP = PAD > 0 && GRID.y >= 20.0 ? CELL.y : 0.0;                   // as layout::area
+    float bodyTop = ORG.y + CELL.y + GAP, foot = ORG.y + CELL.y * (GRID.y - 1.0), bodyBottom = foot - GAP;
     bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < bodyBottom && wide;
     NAME = vec4(0.0); NAMEAGE = 1e6;
     if (actI < nPanes && FOCUSED && lo12(W(14)) > hi12(W(14))) {
@@ -705,10 +601,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             col = shine(col, rc, (fall(d, 4.0) * 0.38 + fall(d, 13.0) * 0.13 * up) * free * LEVEL);
             if (inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
-    } else if (wide && p.y >= ORG.y && p.y < bodyTop) col = tabBar(col, p, nTabs);
-    else if (wide && p.y >= bodyBottom && p.y < bodyBottom + CELL.y) {
-        col = statusBar(col, p, bodyBottom);
-        if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-(p.y - bodyBottom) / 4.0) * 0.5 * prefix);   // a light under the prefix
+    } else if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
+    else if (wide && p.y >= bodyBottom && p.y < foot + CELL.y + 3.0) {
+        col = statusBar(col, p, foot);
+        if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
     }
     fragColor = vec4(col, rawA.a);
 }

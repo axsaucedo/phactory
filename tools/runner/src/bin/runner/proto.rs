@@ -44,6 +44,8 @@ pub struct Req<'a> {
     pub to: i64, // move-tab
     #[serde(skip_serializing_if = "str::is_empty")]
     pub dir: &'a str, // move-pane
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub text: &'a str, // look
 }
 
 /// A request with only its op set: `Req { pane: "A", ..op("kill") }`.
@@ -67,6 +69,8 @@ pub struct SPane {
     pub y: i64,
     pub w: i64,
     pub h: i64,
+    #[serde(rename = "box")]
+    pub bx: (i64, i64, i64, i64), // x, y, w, h with its border and padding
     pub term_w: i64,
     pub term_h: i64,
     pub title: String,
@@ -102,6 +106,7 @@ pub struct STab {
 pub struct Snap {
     pub cols: i64,
     pub rows: i64,
+    pub area: (i64, i64), // the first row of the panes, and the one after their last
     pub focus: String,
     pub looking: bool, // a client is attached and its window has focus
     pub clients: i64,
