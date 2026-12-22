@@ -53,6 +53,8 @@ None of these has been followed up in phactory unless it says so.
 6. **Background subagents marked as ended** when the parent's turn ended. [#20346](https://github.com/manaflow-ai/cmux/pull/20346) `[issue]`
 8. **70 GB of memory.** One user traced it to hooks that waited 120 seconds each, started without a limit. [#2871](https://github.com/manaflow-ai/cmux/issues/2871) `[issue]`
 9. **Claude Code forced into bypassing permissions** by a flag the wrapper added. Never change the flags an agent was started with. [#3547](https://github.com/manaflow-ai/cmux/issues/3547) `[issue]`
+10. **A sidebar that costs CPU.** Each status, branch or folder change worked out every row again: one user measured 65 to 101% with it open and 4 to 12% with it hidden. Still open. [#2487](https://github.com/manaflow-ai/cmux/issues/2487) `[issue]`
+11. **A message that stays after it was dealt with.** A row must lose its words when the state that caused them ends. [#26639](https://github.com/manaflow-ai/cmux/issues/26639) `[issue]`
 
 ## To revisit
 

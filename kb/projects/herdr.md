@@ -57,6 +57,8 @@ None of these has been followed up in phactory unless it says so.
 8. **"Too many open files" at about 85 terminals.** macOS gives a process 256 by default, and we do not raise it. [herdr-core #110](https://github.com/herdrdev/herdr-core/issues/110) `[issue]`
 9. **All terminals frozen while the daemon saves to disk.** We save on the core thread. It is fast on a healthy disk and untested on a slow or full one. [herdr-core changelog, 0.1.17 and 0.1.22](https://github.com/herdrdev/herdr-core/blob/master/CHANGELOG.md) `[issue]`
 10. **A dead client that asked for 80x24** made the server reflow every pane for 11 minutes. [herdr #3519](https://github.com/herdrdev/herdr/issues/3519) `[issue]`
+11. **The folded sidebar strip.** Marks cut off, numbers that repeat, and a request for a key that hides it completely. We draw no strip. [herdr #1072](https://github.com/herdrdev/herdr/issues/1072), [#1344](https://github.com/herdrdev/herdr/issues/1344), [#3458](https://github.com/herdrdev/herdr/issues/3458), [#4117](https://github.com/herdrdev/herdr/issues/4117) `[issue]`
+12. **`◐` drawn too wide.** JetBrains Mono has no such character, so Ghostty borrows it from another font, and some fonts draw it wider than a cell. We use the same mark for working. [herdr #3458](https://github.com/herdrdev/herdr/issues/3458) `[issue]`
 
 ## To revisit
 

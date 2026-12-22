@@ -45,3 +45,6 @@ Appended as they happen, newest last.
 - 2026-12-22, looks-shader spike: an animation tick must not count as a frame for the 8 ms wait. When it did, echo with 22 panes went from 0.7 to 9.8 ms.
 - 2026-12-22, looks-shader spike: Ghostty 1.4 activates itself for every new window, and with `open -g` it makes no window. A visual test in stock Ghostty always takes the focus, so only the owner should start one.
 - 2026-12-22, looks-shader spike: adopting this would change `adrs/client.md` ("the client's palette is never touched") and `docs/protocol.md`.
+- 2026-12-22. Sidebar study. The daemon already gets the words that the owner misses: Claude Code sends its question and what it is doing as the 7501 message, and its session title as the window title. Codex sends a state and no words, so any view of what agents are doing has empty rows for Codex. Showing the last rows of the pane's own screen covers both.
+- 2026-12-22. Sidebar study. The daemon keeps the order in which agents started waiting (`wait_seq`), not the time, so "waiting for 9 minutes" needs one more field.
+- 2026-12-22. Sidebar study. With 3 or more blocked panes `C-a N` goes back and forth between the 2 oldest, because `next_needy` only leaves out the pane in front (read in the code, not run).
