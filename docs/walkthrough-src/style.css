@@ -72,6 +72,7 @@ pre.code .k { color: var(--k); } pre.code .sg { color: var(--s); } pre.code .cm 
 pre.code .nu { color: var(--n); } pre.code .t { color: var(--t); }
 .cnote { padding: 6px 14px; background: var(--box); border-left: 4px solid var(--accent); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .cnote p { margin: 0; max-width: 100ch; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cnote code { white-space: nowrap; }
 .cnote .at { color: var(--accent); font-weight: 600; font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .diff pre.code span.add { background: var(--add); display: inline-block; min-width: 100%; }
 .diff pre.code span.del { background: var(--del); display: inline-block; min-width: 100%; }
