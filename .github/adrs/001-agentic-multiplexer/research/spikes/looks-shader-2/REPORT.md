@@ -169,15 +169,19 @@ The machine was busy, and today's ph is both the fastest and nearly the slowest 
 
 ## Round 1's open points
 
+- **The black window.** Not explained, but no longer possible in the way we found. If the numbers for the panes were missing, round 1's shader painted the whole middle black while the title went on working. We made that happen on purpose (`./measure.py guard`). Now the shader shows the plain picture when a pane's numbers are missing or the numbers do not fit the window. We do not know that this was the cause. None of our 11 Ghostty launches this time was black.
 - **Off switch.** One knob stops the numbers, hands the colours back and draws the cells-only look. Tried live, both ways.
 - **Large window.** Measured above.
+- **Dragging the size.** Tested with 40 small steps in each direction, on our own window through the accessibility interface, not with a hand on the mouse. The pictures we took on the way and after are right in both directions (seen). At first, shrinking showed plain cells for a moment; that is fixed.
 - **Two clients of different sizes.** Each client now gets the numbers for its own window, and the shader stays in line with the cells. But ph itself is wrong here, with or without a shader: it keeps one size for everybody, so the smaller drawing leaves old cells beside it, and the larger one wraps and scrolls. That needs its own fix.
 
 ## Still open
 
 - **Your eyes on the working mark** for a real hour.
+- **A real drag** with a hand on the mouse.
 - **More than 16 tabs or 24 panes in a tab** get no effects. Round 1 allowed 20 and 30. We needed the room to let tabs slide.
 - **A true full screen**, and a Mac on battery.
+- **`ph colours`** is a proposal. The styles you do not pick should be deleted before this is built for real: the shader is 630 lines now, and a good part of them are alternatives.
 - **Decisions to change if you adopt it:** `adrs/client.md` and `docs/protocol.md` still say the palette is never touched.
 
 ## Files, and how to run it
