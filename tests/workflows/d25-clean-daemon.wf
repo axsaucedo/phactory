@@ -5,7 +5,7 @@
 # get the limit they would have had.
 ref: own
 newtab S /bin/sh
-write own.sh "export PH_SOCK=$HOME/.ph-test-clean-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh PH_PANE=other AGENT_TOKEN=leaked LC_TIME=C\nulimit -Sn 60\n(trap '' HUP; sleep 25; $PH_BIN kill-server; rm -f $PH_SOCK*) > cleanup.txt 2>&1 &\nenv -u LANG $PH_BIN new -n first /bin/sh -c 'exec cat' 2> none.txt; $PH_BIN\necho left"
+write own.sh "export PH_SOCK=$HOME/.ph-test-clean-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh PH_PANE=other AGENT_TOKEN=leaked LC_TIME=C\nulimit -Sn 60\nset -m; (trap '' HUP; sleep 25; $PH_BIN kill-server; rm -f $PH_SOCK*) > cleanup.txt 2>&1 &\nset +m\nenv -u LANG $PH_BIN new -n first /bin/sh -c 'exec cat' 2> none.txt; $PH_BIN\necho left"
 term T 100 30
 expect clients=1
 say S sh own.sh
