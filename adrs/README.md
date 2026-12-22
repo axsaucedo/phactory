@@ -1,0 +1,58 @@
+# Architecture
+
+These files are the architecture of phactory as it is now, one per area, and the single source of truth for it. Read this page first, then the file for the area you are changing. A change that alters a decision edits that decision in place in the same commit or pull request, and names the file and heading it changed; git history is the log. Where a file and the code disagree, the code wins and the file is fixed in the same change.
+
+phactory, the phantom factory, is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who runs many coding agents at once. The command is `ph`. It is macOS only, built for Ghostty and kept working in iTerm2.
+
+| File | Covers |
+|---|---|
+| `engine.md` | The daemon: the core thread, panes and their programs, the binding to Ghostty's emulator library, the socket protocol, layout, saving and restore, the log. |
+| `client.md` | What the owner sees and types: the thin client, composing frames, the chrome, input and keys, scrollback, copy mode, the mouse, zoom. |
+| `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the `ph` commands and the skill for agents. |
+| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the hidden workflows, the one unit test. |
+
+## These files and the design record
+
+The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (notifications, the finder, temporary sessions); those enter these files when they are built.
+
+## What runs
+
+| Process | What it is |
+|---|---|
+| `ph daemon SOCK STATE [LOG] [restore]` | One per user. Owns every pane's program, pty and screen. For real use it is started by `ph` with `~/.ph/ph.sock`, `~/.ph/layout.json`, `~/.ph/log.jsonl` and `restore`, in its own session with no terminal, and writes stderr to `~/.ph/daemon.log`. |
+| `ph` (no arguments) | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
+| `ph ls`, `ph new`, `ph send`, ... | One request each on its own connection, for the owner and for agents. |
+| Pane programs | Each on its own pty as a session leader, started by the daemon. |
+| `target/tools/runner`, `target/tools/phfake` | Only in tests: the Go runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
+
+Everything the daemon keeps is in `~/.ph/` (mode 0700): the socket, the layout, the log, the daemon's stderr and the owner's optional `resume.conf`. `PH_DIR` and `PH_SOCK` move it. `docs/protocol.md` lists every path and every request.
+
+## How to run it
+
+```sh
+make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
+make build          # target/release/ph
+make install        # copy ph to ~/.local/bin
+make test           # every workflow in tests/workflows, plus the binding's one test
+make lint           # clippy with warnings as errors
+make battery-quick  # a shortened robustness battery, a couple of minutes
+make battery        # the full battery with the 10-minute soak, before a merge
+make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
+make ffi            # regenerate src/vt/ffi.rs after moving to a new library release
+make clean          # remove build output and test leftovers
+```
+
+`make` lists the targets. `make start` and `make serve` are aliases of `make run`, `make tests` of `make test`.
+
+## Repo map
+
+| Path | What is there |
+|---|---|
+| `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` the core thread, `vt.rs` and `vt/ffi.rs` the binding. |
+| `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
+| `tests/workflows/` | The tests: plain-text `.wf` workflows. |
+| `tools/runner/` | Go module with the workflow runner and battery (`cmd/runner`) and the fake programs (`cmd/phfake`). |
+| `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
+| `skills/ph/` | The skill that teaches agents the `ph` commands. |
+| `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
+| `.github/adrs/001-agentic-multiplexer/` | The design record. |
