@@ -44,9 +44,19 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
         cmd.env(k, v);
     }
     cmd.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave));
-    // SAFETY: the closure only calls async-signal-safe functions (setsid, ioctl).
+    // SAFETY: the closure only calls async-signal-safe functions (sigprocmask, signal, setsid, ioctl).
     unsafe {
         cmd.pre_exec(|| {
+            // The daemon blocks its stop signals for its signal thread, and
+            // may itself have been started with some ignored (by nohup, or a
+            // script's `&`). A program inherits both, and then Ctrl-C or a
+            // hangup never reaches it, so it starts with neither.
+            let mut none: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut none);
+            libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
+            for sig in 1..32 {
+                libc::signal(sig, libc::SIG_DFL); // KILL and STOP refuse, harmlessly
+            }
             // New session, and the pty (now fd 0) as its controlling terminal.
             if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
                 return Err(io::Error::last_os_error());

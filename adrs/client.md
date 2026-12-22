@@ -14,6 +14,7 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 ## "Attach to one pane" exists alongside the full screen
 
+`ph attach <pane>` is a `ui` connection with a pane: that pane's redraw bytes, then its raw output, passed straight through with no chrome. Only `C-a d` and `C-a C-a` are bound there. The client ends when its pane closes (`Core::close_pane`), as a whole-screen client does when the last pane closes.
 
 Why: it is the hook for the terminal's own tabs or a native window later, without changing the daemon.
 

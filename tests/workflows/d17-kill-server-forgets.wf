@@ -12,5 +12,5 @@ phrun L @own ls
 expect L.code=1
 term U 80 24 @own
 expect@5 U.alive=true U.row.0~=" 1 "
-phrun L2 @own ls
-expect L2.code=0 L2.out~="p1" L2.out!~="p2" L2.out!~="/usr"
+phrun L2 @own ls --json
+expect L2.code=0 L2.out~="\"pane\":\"p1\"" L2.out!~="\"pane\":\"p2\"" L2.out!~="/usr"

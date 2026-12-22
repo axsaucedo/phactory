@@ -1,0 +1,29 @@
+# A program that prints a lot in view of a client is not held up by drawing
+# frames nobody can see: the client gets a frame every few milliseconds, and
+# the last one shows the end. What is copied while a client is behind still
+# reaches its clipboard once it has caught up.
+ref: own
+size 240 60
+newtab A
+term T 240 60
+expect T.row.0~=" 1 " A.size=238x56
+# With a frame per batch of output this took over 6 s; now about half a second.
+say A flood 300000
+expect@3 A.text~="END"
+expect T.screen~="│END"
+# Typing is drawn as it comes, also right after the flood.
+termkeys T h e l l o
+expect T.screen~="$ hello" A.text~="$ hello"
+termkeys T Enter
+# Stopped (signal 17), the client falls behind; then something is copied.
+termkill T 17
+say A flood 300000
+expect@5 A.text~="END"
+say A echo copied while behind
+expect A.text~="copied while behind\n$"
+keys C-a [ k V y
+expect A.mode=
+buffer
+expect buffer="copied while behind"
+termkill T 19
+expect@5 T.clip="copied while behind" T.screen~="│copied while behind"
