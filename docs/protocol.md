@@ -100,6 +100,7 @@ Request fields (all optional except `op`):
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
 | `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
+| `other_shader` | bool | `ui`: it is Ghostty, but runs the shader of another `ph` (section 10) |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
@@ -247,3 +248,4 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 
 A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
 
+A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab, where nothing slides either. The version goes up with every change of this table, and the shader checks it. A changed shader is also told apart by `PH_SHADER`, above.

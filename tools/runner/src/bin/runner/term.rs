@@ -9,8 +9,9 @@
 //                                  KIND is the terminal it runs in: +shader is Ghostty with
 //                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
 //                                  started from the first, +killed is the first after a kill -9 of
-//                                  a client that had put its numbers in the palette; without one it
-//                                  says nothing of itself
+//                                  a client that had put its numbers in the palette, +oldshader is
+//                                  Ghostty with the shader of another ph; without one it says
+//                                  nothing of itself
 //   termkeys N keys...             what the outer terminal sends for keys (as keys)
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
@@ -225,7 +226,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
-        "+shader" | "+killed" | "+ghostty" => "ghostty 1.4.0",
+        "+shader" | "+killed" | "+oldshader" | "+ghostty" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",
         _ => "",
     };
@@ -407,6 +408,23 @@ impl Daemon {
         cmd
     }
 
+    /// PH_SHADER in a window that runs the shader of this ph: what the file
+    /// that `ph look install` writes says, read from it as Ghostty does. HOME
+    /// and --no-config keep it away from the owner's own files.
+    fn shader_id(&self) -> Result<String, String> {
+        let dir = format!("{}/look-install", self.dir);
+        let conf = format!("{dir}/ghostty.conf");
+        if !std::path::Path::new(&conf).exists() {
+            let args = ["look", "install", "--no-config"].map(String::from);
+            let o = self.ph_command("", &args).env("PH_DIR", &dir).env("HOME", &dir).output().map_err(|e| e.to_string())?;
+            if !o.status.success() {
+                return Err(format!("ph look install: {}", lossy(&o.stderr)));
+            }
+        }
+        let text = std::fs::read_to_string(&conf).map_err(|e| format!("{conf}: {e}"))?;
+        text.lines().find_map(|l| l.strip_prefix("env = PH_SHADER=")).map(String::from).ok_or_else(|| format!("no PH_SHADER in {conf}"))
+    }
+
     fn start_term(&self, name: &str, cols: i64, rows: i64, args: &[String]) -> Result<(), String> {
         let (kind, args) = match args.first() {
             Some(k) if k.starts_with('+') => (k.clone(), &args[1..]),
@@ -414,9 +432,11 @@ impl Daemon {
         };
         let (target, args) = target(args);
         let mut cmd = self.ph_command(target, args);
-        if matches!(kind.as_str(), "+shader" | "+killed" | "+tmux") {
-            cmd.env("PH_SHADER", "1"); // as the file of `ph look install` does
-        }
+        match kind.as_str() {
+            "+shader" | "+killed" | "+tmux" => cmd.env("PH_SHADER", self.shader_id()?),
+            "+oldshader" => cmd.env("PH_SHADER", "1"),
+            _ => &mut cmd,
+        };
         let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);

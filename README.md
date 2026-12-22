@@ -76,9 +76,9 @@ ph look install
 
 It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
 
-Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph do the same three things again: `ph look install`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
 
-`ph look uninstall` takes the line and the files away again. `ph look install --no-config` leaves your config alone and only says which line to add.
+`ph look uninstall` takes the line and every file it wrote away again. `ph look install --no-config` leaves your config alone and only says which line to add.
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
 

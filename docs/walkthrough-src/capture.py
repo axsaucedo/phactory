@@ -51,6 +51,14 @@ def ph(*args, cwd=None):
     return r.stdout + r.stderr, r.returncode
 
 
+def shader_id():
+    """What `ph look install` tells a window about its shader, from a folder of our own."""
+    d = os.path.join(WALK, "look")
+    subprocess.run([PH, "look", "install", "--no-config"], env={**env(), "PH_DIR": d}, capture_output=True, check=True)
+    with open(os.path.join(d, "ghostty.conf")) as f:
+        return re.search(r"PH_SHADER=(\w+)", f.read()).group(1)
+
+
 class Client:
     """The real `ph` client in a pty, answering its probe as Ghostty does."""
 
@@ -60,7 +68,7 @@ class Client:
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(cwd)
-            os.execve(PH, [PH, *args], {**env(), "PH_SHADER": "1"} if shader else env())
+            os.execve(PH, [PH, *args], {**env(), "PH_SHADER": shader_id()} if shader else env())
         self.pid, self.fd = pid, fd
         fcntl_size(fd, COLS, ROWS)
         self.alive = True
@@ -326,7 +334,7 @@ def run(clients):
     first = dict((int(n), v) for n, v in re.findall(rb";(\d+);#([0-9a-f]{6})", g.since(0)[:4000]))
     pair = lambda v: f"{int(v, 16) >> 12},{int(v, 16) & 0xfff}"
     v = lambda n: first[n].decode()
-    put("numbers", "PH_SHADER=1 ph, in a terminal that calls itself Ghostty: from its first frame",
+    put("numbers", "PH_SHADER=<its id> ph, in a terminal that calls itself Ghostty: from its first frame",
         f"16 #{v(16)}   {bytes.fromhex(v(16))[:2].decode()}, version {int(v(16)[4:], 16)}\n"
         f"17 #{v(17)}   the clock: {int(v(17), 16)} ms\n"
         f"18 #{v(18)}   a cell is {int(v(18)[:2], 16)} by {int(v(18)[2:4], 16)} pixels; flags\n"

@@ -10,9 +10,19 @@ use crate::look::{COLOURS, COPY, GLOW, LINE, Look, MARKS, MOTION, MOVE, TABS, ea
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-/// The shader's version of these numbers. A shader and a client that disagree
-/// draw nothing and send nothing. Raise it with every change of the layout.
+/// The shader this ph ships, which `ph look install` writes out.
+pub const SHADER: &str = include_str!("../shader/phactory.glsl");
+/// The version of the layout of these numbers, checked by the shader itself.
+/// Raise it, there too, with every change of the layout.
 pub const VERSION: u32 = 1;
+
+/// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
+/// contents, so that no change can forget to change it: a new style is unknown
+/// to an older shader although no number moved.
+pub fn shader_id() -> String {
+    let crc = SHADER.bytes().fold(!0u32, |c, b| (0..8).fold(c ^ b as u32, |c, _| if c & 1 == 1 { c >> 1 ^ 0xedb8_8320 } else { c >> 1 }));
+    format!("{:08x}", !crc)
+}
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.

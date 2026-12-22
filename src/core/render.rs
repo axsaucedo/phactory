@@ -46,6 +46,8 @@ pub(super) struct Client {
     pub(super) title: String,
     /// Its terminal is Ghostty with our shader, outside tmux.
     pub(super) shader: bool,
+    /// It has the shader of another ph, so it is drawn in cells.
+    pub(super) other_shader: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
