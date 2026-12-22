@@ -30,6 +30,49 @@ The design record in `.github/adrs/001-agentic-multiplexer/` is how the decision
 
 Everything the daemon keeps is in `~/.ph/` (mode 0700): the socket, the layout, the log, the daemon's stderr and the owner's optional `resume.conf`. `PH_DIR` and `PH_SOCK` move it. `docs/protocol.md` lists every path and every request.
 
+## Modules: who uses whom
+
+An arrow means "names something in". From the top: `main` starts either side, `server` hands requests to `core`, `core` holds everything and uses the pieces, and `vt` is the one door to Ghostty's library. The client and the daemon share only `proto`. The files in `src/core/` are one node, because they are one struct: they call each other through `self`, which is not an arrow between modules (`engine.md` says what is in each).
+
+The block is written by `make modgraph` from the paths in `src/`, and `make lint` fails when it is not what the code says. A new or missing arrow is a change to the architecture: regenerate it and say why in the commit.
+
+<!-- modgraph: written by `make modgraph`, do not edit by hand -->
+```mermaid
+flowchart TD
+  main --> client & proto & screen & server & vt
+  agents --> proc
+  client --> proto
+  copy --> input & screen & vt
+  core --> agents & copy & draw & input & layout & proc & proto & pty & screen & stream & vt
+  draw --> layout & pty & screen & vt
+  input --> vt
+  layout
+  proc
+  proto
+  pty
+  screen --> vt
+  server --> core & proto
+  stream --> layout
+  vt
+```
+<!-- /modgraph -->
+
+- `main`: the `ph` commands and their output.
+- `client`: the pipe between the owner's terminal and the daemon, and starting the daemon.
+- `server`: the socket, its connections and their limits, and the stop signals.
+- `core`: every pane, tab and client, on one thread, and everything that changes them.
+- `agents`: which agent session runs in a process, and the command that resumes it.
+- `copy`: copy mode's cursor, selection, search and vi keys.
+- `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
+- `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.
+- `layout`: a tab's tree of splits and the arithmetic of its boxes.
+- `stream`: the queue to one attached client, with its byte budget.
+- `screen`: a terminal as text, as redraw bytes, or as a dump to compare.
+- `proto`: the frames, requests and replies on the socket, and the protocol version.
+- `pty`: a pane's program on its own pty: start, resize, signal, reap.
+- `proc`: what a process is: name, folder, command line, start time, group.
+- `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
+
 ## How to run it
 
 ```sh
@@ -37,7 +80,8 @@ make setup          # fetch the pinned libghostty-vt into deps/ (checksum verifi
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin
 make test           # every workflow in tests/workflows, plus the binding's one test
-make lint           # clippy with warnings as errors
+make lint           # clippy with warnings as errors, and the module graph above against src/
+make modgraph       # write that graph again after a change to who uses whom
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
 make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
@@ -56,6 +100,7 @@ make clean          # remove build output and test leftovers
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | Go module with the workflow runner and battery (`tools/runner/cmd/runner`) and the fake programs (`tools/runner/cmd/phfake`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
+| `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
 | `.github/adrs/001-agentic-multiplexer/` | The design record. |
