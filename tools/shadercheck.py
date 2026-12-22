@@ -5,7 +5,7 @@ and the shader runs on them off screen (OpenGL).
   tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
                                        numbers are missing or do not fit; exit 1 if not
   tools/shadercheck.py draw DIR [SETTINGS...]
-                                       pictures of every trial style, or of one look ("tabs=wave marks=ring")
+                                       pictures of every trial style, or of one look ("emblem=orbit glow=high")
 
 Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
 Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
@@ -74,7 +74,6 @@ class Client:
                 if c.data.strip(): d.text((x * CW, y * CH + 25), c.data, font=font_[bool(c.bold)], fill=col(c.fg, "#bbbbbb"), anchor="ls")
                 if c.underscore: d.rectangle((x * CW, y * CH + 29, x * CW + CW - 1, y * CH + 30), fill=col(c.fg, "#bbbbbb"))
         return im
-TABS = re.search(r'set\("tabs", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", ")
 font_ = {b: font(b) for b in (False, True)}
 
 class Shader:
@@ -164,7 +163,7 @@ def neon(d, c, sh):
     return out
 
 def check(d, c, sh):
-    """All of it for every tab style, since each paints behind the tabs' names in its own way, and for every padding."""
+    """All of it, at every padding."""
     bad = []
     d.look("colours=always"); c.run(7)                               # past the breaths of a blocked one
     for what, far in drifts(c, sh, c.pal).items():
@@ -178,7 +177,7 @@ def check(d, c, sh):
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")
-    for look in [f"tabs={t} pad=1" for t in TABS] + ["tabs=wave-soft pad=0", "tabs=wave-soft pad=2"]:
+    for look in ("pad=0", "pad=1", "pad=2"):
         d.look(look); c.run(0.5); print(look)
         bad += check_one(c, sh)
     return bad
@@ -216,7 +215,7 @@ def check_one(c, sh):
         return min(o[:, a * CW:b * CW][(k := ink[:, a * CW:b * CW]) > 0.9 * k.max()].mean() - o[:, a * CW:b * CW][k < 8].mean() for a, b in words)
     expect("the bar is drawn", len(words) == 5 and (np.abs(np.asarray(sh.run(im, pal)).astype(int)[:CH] - raw[:CH]).max(axis=2) > 8).sum() > 500, words)
     expect("the names of the tabs can be read", names(pal) > 60, names(pal))
-    for what, i, v in (("no boxes of tabs", range(40, 104), 0), ("wrong boxes of tabs", range(40, 104), 0xffffff), ("wrong tab in front", (24, 25), 0xffffff), ("a tab in front that is not there", (26,), 99), ("a style there is not", (31,), pal[31] | 0xf000)):
+    for what, i, v in (("no boxes of tabs", range(40, 104), 0), ("wrong boxes of tabs", range(40, 104), 0xffffff), ("wrong tab in front", (24, 25), 0xffffff), ("a tab in front that is not there", (26,), 99)):
         p = list(pal)
         for j in i: p[j] = v
         p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]
@@ -257,9 +256,8 @@ def main():
         c.run(0.3)
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
-        sheet("tabs", "tabs", TABS, (0, 0, full[2], 4 * CH), "wave-soft")
-        sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "1")
-        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "factory")
+        sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
+        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "signal")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
         # Blocked, done and error side by side, at three moments of their turn.

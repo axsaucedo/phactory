@@ -23,6 +23,9 @@ pub const K_DONE: (u8, u8, u8) = (41, 201, 121);
 pub const K_POPUP: (u8, u8, u8) = (197, 141, 251);
 const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
 const GREY: (u8, u8, u8) = (88, 88, 92);
+/// A tab that is not in front.
+const NUMBER: Rgb = (112, 112, 120);
+const NAME: Rgb = (176, 176, 186);
 const DIM: (u8, u8, u8) = (150, 150, 150);
 const BRIGHT: (u8, u8, u8) = (230, 230, 230);
 /// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
@@ -469,7 +472,7 @@ impl Brush {
     fn colour(&self, g: &mut Grid, a: i32, b: i32, y: i32) {
         for x in a..b {
             if let Some(c) = cell(g, x, y) {
-                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / look::SPAN_SHORT as f32)));
+                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / look::SPAN as f32)));
                 c.st.bold = true;
             }
         }
@@ -542,7 +545,10 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         let from = x;
         x = put(g, x, 0, " ", base, w);
         let n0 = x;
-        x = put(g, x, 0, &format!("{} {}", i + 1, tab_name(t)), if news && !t.active { b.state(roll) } else { base }, w);
+        // The number is there to be found, the name to be read.
+        let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
+        x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
+        x = put(g, x, 0, &tab_name(t), of(NAME), w);
         let name = (n0, x);
         if t.active {
             b.colour(g, n0, x, 0);
@@ -576,46 +582,27 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
 }
 
 /// The columns of the emblem at the right end of the tab bar, as in the shader.
-const EMBLEM: i32 = 8;
+const EMBLEM: i32 = 7;
 
-/// A tab in cells alone: a folder tab that stands out of the line which
-/// `tab_wave` drew under all of them. The one in front is filled with the
-/// turning colours and has a slope on each side; one with news stays on the
-/// line, in its state's colour. TRIAL: `wave` fills only the one in front and
-/// has no slopes, `wave-solid` fills more.
+/// A tab in cells alone, on the line which `tab_wave` drew under all of them.
+/// The one in front stands out of it, filled with the turning colours; one with
+/// news stays on it, in its state's colour.
 pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &Brush) {
     let front = news.is_none();
-    let fill = match (b.look.choice(look::TABS), front) {
-        ("wave", true) => 0.36,
-        ("wave", false) => 0.0,
-        ("wave-solid", true) => 0.58,
-        ("wave-solid", false) => 0.32,
-        (_, true) => 0.42,
-        (_, false) => 0.18,
-    };
     let at = |x: i32| {
         let u = (x - from) as f32 / (to - from).max(1) as f32;
         let c = news.map_or_else(|| b.at(u * 0.6), |st| state_hue(st, u));
-        (c, rgb(mix((0, 0, 0), c, fill)))
+        (c, rgb(mix((0, 0, 0), c, 0.36)))
     };
     for x in from..to {
         let Some(cell) = cell(g, x, 0) else { return };
-        cell.st.underline = !front;
-        if fill > 0.0 {
+        let tile = front && b.look.choice(look::TABS) != "bare";
+        cell.st.underline = !tile;
+        if tile {
             cell.st.bg_color = at(x).1;
         }
         if !front && cell.blank() {
             cell.st.fg_color = rgb(mix((0, 0, 0), at(x).0, 0.85));
-        }
-        if front && fill > 0.5 && let StyleColor::Rgb(r, g, b) = cell.st.fg_color && cell.st.bold {
-            cell.st.fg_color = rgb(mix((r, g, b), (255, 255, 255), 0.7)); // its own colour does not read on a strong fill
-        }
-    }
-    if front && b.look.on(look::TABS) && !b.ascii && !b.shader {
-        for (x, ch) in [(from - 1, '◢'), (to, '◣')] {
-            if let Some(c) = cell(g, x, 0).filter(|c| c.blank()) {
-                *c = Cell { ch, st: Style { fg_color: at(x).1, ..Default::default() }, ..Default::default() };
-            }
         }
     }
 }

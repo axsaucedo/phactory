@@ -1,24 +1,27 @@
-# TRIAL: C-a t and e go through the tab fills and the emblems, a capital goes
-# back, and the status line names the one chosen for 2 s. The keys of what has
-# been picked, the pane line and the marks, do nothing any more. The keys never reach the program, and the choice is kept.
+# TRIAL: C-a t, o and e go through the tab bars, the logos and the emblems, a
+# capital goes back, and the status line names the one chosen for 2 s. The keys
+# of what has been picked, the pane line and the marks, do nothing any more. No
+# key reaches the program, and the choice is kept.
 ref: own
 term G 100 30 +shader
-expect clients=1 tabs=1 G.fx.style="pad=0 tabs=1 glow=2"
+expect clients=1 tabs=1 G.fx.style="pad=0 tabs=0 logo=0 glow=2" G.fx.emblem=1
 termkeys G C-a t
-expect G.fx.style="pad=0 tabs=2 glow=2" G.row.29~=" tabs wave-solid (3 of 3)"
+expect G.fx.style="pad=0 tabs=1 logo=0 glow=2" G.row.29~=" tabs card (2 of 3)"
 termkeys G C-a t
-expect G.fx.style="pad=0 tabs=0 glow=2" G.row.29~=" tabs wave (1 of 3)"
+expect G.fx.style="pad=0 tabs=2 logo=0 glow=2" G.row.29~=" tabs bare (3 of 3)"
 termkeys G C-a t
-expect G.fx.style="pad=0 tabs=1 glow=2" G.row.29~=" tabs wave-soft (2 of 3)"
+expect G.fx.style="pad=0 tabs=0 logo=0 glow=2" G.row.29~=" tabs wave (1 of 3)"
 termkeys G C-a T C-a S-t C-a T C-a S-t C-a T
-expect G.fx.style="pad=0 tabs=2 glow=2" G.row.29~="tabs wave-solid (3 of 3)"
+expect G.fx.style="pad=0 tabs=1 logo=0 glow=2" G.row.29~=" tabs card (2 of 3)"
 expect@4 G.row.29=
+termkeys G C-a o
+expect G.fx.style="pad=0 tabs=1 logo=1 glow=2" G.row.29~=" logo badge (2 of 3)"
 termkeys G C-a E
-expect G.fx.emblem=5 G.row.29~=" emblem gears (6 of 7)" unhandled=0
+expect G.fx.emblem=0 G.row.29~=" emblem off (1 of 3)" unhandled=0
 expect@4 G.row.29=
 termkeys G C-a b C-a m
-expect G.fx.style="pad=0 tabs=2 glow=2" G.row.29= unhandled=2
+expect G.fx.style="pad=0 tabs=1 logo=1 glow=2" G.row.29= unhandled=2
 expect p1.text!~="t"
 restart
 term H 100 30 +shader
-expect H.fx.style="pad=0 tabs=2 glow=2"
+expect H.fx.style="pad=0 tabs=1 logo=1 glow=2" H.fx.emblem=0

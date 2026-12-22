@@ -39,11 +39,11 @@ A pane running an agent shows a face and a mark for what the agent says it is do
 | blocked: it asks you something | `▲`, and the tab's name in amber | `(°□°) ▲ blocked` and what it asks | amber, breathing for 6 s and then steady |
 | done, and you have not looked yet | `●`, and the tab's name in green | `(^ᴗ^) ● done` | green; the light runs round it once |
 | error | `✕`, and the tab's name in red | `(×_×) ✕ error` | red, after two hard blinks |
-| idle | `○`, grey | `(-ᴗ-) ○ idle` | thin and grey |
-| unknown: an agent that has not said | `?`, violet | `(•_•)? ? unknown` | thin and grey |
-| no agent | nothing | only the program and the folder | thin and grey |
+| idle | `○`, grey | `(-ᴗ-) ○ idle` | the plain line, dimmed |
+| unknown: an agent that has not said | `?`, violet | `(•_•)? ? unknown` | the plain line, dimmed |
+| no agent | nothing | only the program and the folder | the plain line, dimmed |
 
-Without the shader the line of a pane has the same colours and stands still, and only the half circle of a working agent turns. The pane in front always has its line in the turning colours: there the title and the tab say the state.
+Without the shader the line of a pane has the same colours and stands still, and only the half circle of a working agent turns. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
 
 ## Keys
 
@@ -72,8 +72,9 @@ For the trial of the looks, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next fill for the folder tabs, the one before: `wave` (hardly any), `wave-soft` (a wash of colour), `wave-solid` (deep colour, white names) |
-| `C-a e`, `C-a E` | the same for the emblem, the small moving thing at the right end of the tab bar in Ghostty: `off`, `phi` (a ring whose light turns, and breathes while agents work), `conveyor` (a spark on a belt for each working agent), `assemble` (the letter takes itself apart and closes again), `phantom` (a ghost that drifts and blinks), `gears` (faster with more agents at work), `factory` (a puff of smoke for each working agent, a lit window for each blocked one). A blocked agent is amber in all of them |
+| `C-a t`, `C-a T` | the next tab bar, the one before: `wave` (one line under all tabs that rises over the one in front), `card` (a line round every tab, as round a pane), `bare` (only the names, and a short line above the one in front) |
+| `C-a o`, `C-a O` | the same for the logo: `word` (the name drawn as a word mark), `badge` (the φ on a small tile, the rest beside it), `type` (in your terminal's font) |
+| `C-a e`, `C-a E` | the same for the emblem at the right end of the tab bar in Ghostty, which says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -117,7 +118,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
-| `tabs`, `emblem` | on trial, see the keys above |
+| `tabs`, `logo`, `emblem` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
@@ -135,7 +136,7 @@ ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
 ph look                           # how ph looks: what is set, and what there is to choose from
-ph look glow=high tabs=wave       # change some of it at once; it is kept
+ph look glow=high tabs=card       # change some of it at once; it is kept
 ph look install                   # the shader for Ghostty, set up (see The look)
 ph look uninstall                 # and taken away again
 ph close p3

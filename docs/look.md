@@ -41,6 +41,17 @@ How it finds them. The edge of a letter is a mix of the letter and what is behin
 ## Colours
 
 
+
+
+## The tab bar
+
+What is drawn there is shapes, not characters, as on a web page: whole pixels for lines, exact curves with soft edges, one centre line. The daemon's letters stay under them for every other terminal.
+
+- The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
+- A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
+
+What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.
+
 ## The line round a pane, and a working agent
 
 
@@ -76,6 +87,7 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 | 200x60 | 1 pane | 198x56 | 196x55 | 196x54 |
 | | 3 by 2 | 78x27, 58x27 | 76x26, 56x26 | 76x25, 56x25 |
 
+How it looks, drawn off screen by `tools/shadercheck.py draw`: `screenshots/pad-0.png`, `pad-1.png`, `pad-2.png`.
 
 
 

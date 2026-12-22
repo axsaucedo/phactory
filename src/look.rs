@@ -26,8 +26,9 @@ pub const THEME: usize = 3;
 pub const MOTION: usize = 4;
 pub const PAD: usize = 5;
 pub const TABS: usize = 6;
-pub const EMBLEM: usize = 7;
-pub const SETTINGS: [Setting; 8] = [
+pub const LOGO: usize = 7;
+pub const EMBLEM: usize = 8;
+pub const SETTINGS: [Setting; 9] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
@@ -35,8 +36,9 @@ pub const SETTINGS: [Setting; 8] = [
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("tabs", "how a tab is drawn", &["wave", "wave-soft", "wave-solid"], 1, Some('t')),
-    set("emblem", "what moves at the far right of the tab bar", &["off", "phi", "conveyor", "assemble", "phantom", "gears", "factory"], 6, Some('e')),
+    set("tabs", "how the tab in front is told from the others", &["wave", "card", "bare"], 0, Some('t')),
+    set("logo", "how the name at the left of the tab bar is drawn", &["word", "badge", "type"], 0, Some('o')),
+    set("emblem", "how busy the agents are, at the far right of the tab bar", &["off", "signal", "orbit"], 1, Some('e')),
 ];
 
 /// How long anything takes to get from where it was to where it goes, in ms,
@@ -46,21 +48,19 @@ pub const COPY: u32 = 300;
 
 pub type Rgb = (u8, u8, u8);
 
-/// How far apart the colours are: one whole turn of them along a pane's line,
-/// in the width of a cell, and four in a tab or a name, which are short. 56 is
-/// the 900 pixels of the owner's own glow shader at his font size: he likes to
-/// see blue, red and purple several times over a line.
+/// How far apart the colours are: one whole turn of them along any line, in the
+/// width of a cell. At 56 blue, pink and purple
+/// come several times over a line.
 pub const SPAN: u32 = 56;
-pub const SPAN_SHORT: u32 = SPAN / 4;
 
-/// The four colours each theme turns through and back, in the order of its
-/// choices. The first leads: what is selected, the caps, the line round the
-/// pane in front in cells. They keep off amber, green and red, which mean
-/// blocked, done and error.
-const THEMES: [[Rgb; 4]; 3] = [
-    [(178, 84, 255), (40, 140, 255), (255, 48, 140), (214, 60, 220)], // neon purple, blue, hot pink, and magenta on the way back
-    [(43, 183, 253), (255, 92, 143), (168, 128, 255), (105, 155, 254)], // the owner's blue, pink and purple
-    [(200, 225, 255), (120, 180, 255), (190, 180, 255), (150, 205, 255)],
+/// The three colours each theme turns through and back, in the order of its
+/// choices. The first leads: what is selected, the caps, the logo, the line
+/// round the pane in front in cells. They keep off amber, green and red, which
+/// mean blocked, done and error.
+const THEMES: [[Rgb; 3]; 3] = [
+    [(168, 112, 255), (0, 176, 255), (255, 94, 135)], // purple, blue, hot pink: the stops of his glow shader, the purple a little deeper
+    [(43, 183, 253), (255, 92, 143), (168, 128, 255)], // the owner's blue, pink and purple
+    [(200, 225, 255), (120, 180, 255), (190, 180, 255)],
 ];
 
 /// The settings, each as its place in its list of choices.
@@ -86,7 +86,7 @@ impl Look {
         self.0[i] > 0
     }
 
-    pub fn theme(&self) -> [Rgb; 4] {
+    pub fn theme(&self) -> [Rgb; 3] {
         THEMES[self.0[THEME]]
     }
 
@@ -141,10 +141,10 @@ impl Look {
 }
 
 /// The turning colours at `k` turns, as `cycle` in the shader.
-pub fn cycle(c: [Rgb; 4], k: f32) -> Rgb {
-    let k = k.rem_euclid(1.0) * 4.0;
-    let (i, u) = (k as usize % 4, k.fract());
-    mix(c[i], c[(i + 1) % 4], u * u * (3.0 - 2.0 * u))
+pub fn cycle(c: [Rgb; 3], k: f32) -> Rgb {
+    let k = k.rem_euclid(1.0) * 3.0;
+    let (i, u) = (k as usize % 3, k.fract());
+    mix(c[i], c[(i + 1) % 3], u * u * (3.0 - 2.0 * u))
 }
 
 pub fn mix(a: Rgb, b: Rgb, u: f32) -> Rgb {

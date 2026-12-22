@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, EMBLEM, GLOW, Look, MOTION, MOVE, PAD, SPAN, TABS, ease};
+use crate::look::{COLOURS, COPY, EMBLEM, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, TABS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -25,6 +25,11 @@ pub fn shader_id() -> String {
 }
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
+/// The working lights travel a long way, and at 30 a second one sees the steps.
+/// On battery they make do with that.
+const SMOOTH: u32 = 16;
+/// How long one more agent at work or waiting takes to show in the emblem.
+const COUNT: u32 = 350;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
@@ -172,6 +177,8 @@ pub struct Fx {
     /// and the cells the note had before.
     note: (PaneId, i32, Ev),
     pick: (draw::Picked, Pick, Ev),
+    /// How many agents work and how many are blocked: before, now, since when.
+    counts: ([f64; 2], [f64; 2], Ev),
     ticked: u32,
     /// Something moves until then; `settled` once the shader was told it is over.
     until: u32,
@@ -240,6 +247,7 @@ impl Fx {
             prefix: Ev::default(),
             note: Default::default(),
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
+            counts: Default::default(),
             ticked: 0,
             until: 0,
             settled: true,
@@ -289,7 +297,11 @@ impl Fx {
             return None;
         }
         let working = self.last.tabs.iter().any(|t| t.marks.contains(&"working"));
-        let every = if self.look.on(COLOURS) { SLOW } else { SLOWEST };
+        let every = match working {
+            true if self.mains && self.look.on(COLOURS) => SMOOTH,
+            _ if self.look.on(COLOURS) => SLOW,
+            _ => SLOWEST,
+        };
         (working || self.turning() || self.pace > 0.0).then(|| at(self.ticked + every))
     }
 
@@ -339,7 +351,19 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
+        let count = |st| s.tabs.iter().flat_map(|t| &t.marks).filter(|m| **m == st).count().min(15) as f64;
+        let counts = [count("working"), count("blocked")];
+        if counts != self.counts.1 {
+            let from = self.counted(now);
+            self.counts = if first || still { (counts, counts, Ev::default()) } else { (from, counts, self.start(COUNT)) };
+        }
         self.last = s;
+    }
+
+    /// The two counts on their way from what they were, so that the emblem never jumps.
+    fn counted(&self, now: u32) -> [f64; 2] {
+        let u = self.counts.2.at(now);
+        [0, 1].map(|i| self.counts.0[i] + (self.counts.1[i] - self.counts.0[i]) * u)
     }
 
     /// The status line: a segment whose place changed goes there, a new one
@@ -510,7 +534,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.counts.2]) {
                 e.t = 0;
             }
         }
@@ -550,10 +574,10 @@ impl Fx {
         let lit = if s.tab < MAX_TABS { s.tab as u32 } else { 255 };
         (w[8], w[9], w[10]) = (pair(self.tab.0), pair(self.tab.1), self.tab.2.stamp(now) << 8 | lit);
         for (i, c) in l.theme().iter().enumerate() {
-            w[[11, 12, 13, 23][i]] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
+            w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | l.get(GLOW) as u32;
+        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         // The light round what is in front sinks as the colours come to rest.
@@ -585,7 +609,10 @@ impl Fx {
         w[SEG_AT] = self.segs.2.stamp(now) << 8;
         w[PREFIX] = self.prefix.stamp(now) << 8 | SPAN;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
-        (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, half(self.note.1));
+        (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {
+            let [busy, asks] = self.counted(now).map(|n| (n * 64.0).round() as u32);
+            busy << 14 | asks << 4 | half(self.note.1)
+        });
         let (p, at) = (&self.pick.0, self.pick.2.stamp(now));
         let mode = match self.pick.1 {
             Pick::Selecting => 1,
