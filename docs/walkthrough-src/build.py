@@ -16,6 +16,15 @@ Directives inside chunks/*.html:
   {{screen NAME}}                                a captured screen, drawn in its colours
   {{here part,part}}                             the small "you are here" diagram
   [[term]] or [[term|shown text]]                a link into the glossary
+Under a code or diff directive, each line "@N | line starts with | note" puts
+the note inside the excerpt, above line N, where a comment would be. It covers
+the lines down to the next note, and line N is checked like the first line of
+the range. In a diff, N counts the lines shown, from 1.
+Hover cards: a [[term]] opens its glossary entry (with its diagram from
+minis.html). A function or type of ours, in <code> or at its first use in an
+excerpt, opens a card with its signature and doc comment, read from src/.
+idents.txt describes the ones whose source has no doc comment. A name with
+neither, or with more than one meaning, gets no card.
 A chunk starts with lines "<!-- title: ... -->", "<!-- intent: ... -->",
 "<!-- here: ... -->" (and the file name gives its number and anchor).
 """
@@ -25,6 +34,9 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(SRC))
 OUT = os.path.join(ROOT, "docs", "walkthrough.html")
 errors = []
+warnings = []  # printed, never fatal: places where code and words drift apart
+MAX_BARE = 25  # lines of code in a row without a note
+MAX_SENTENCES = 5
 
 
 def fail(msg):
@@ -65,7 +77,122 @@ def lang_of(path):
     return {".rs": "rs", ".go": "go", ".h": "c", ".sh": "sh", ".wf": "wf", ".toml": "toml", ".md": "md", ".conf": "sh"}.get(ext, "txt")
 
 
-def colour(line, lang):
+# ---- hover cards for our own functions and types ----
+
+DEF = re.compile(r'^(\s*)(?:pub(?:\([^)]*\))? )?(?:unsafe )?(?:extern "C" )?(fn|struct|enum|trait|const|static|type) (\w+)')
+IDENTS = {}
+with open(os.path.join(SRC, "idents.txt"), encoding="utf-8") as f:
+    for line in f:
+        if line.strip() and not line.startswith("#"):
+            name, text = line.split(": ", 1)
+            IDENTS[name.strip()] = text.strip()
+defs = {}  # name, Type::name or module::name -> [definition]
+STD = set("push get take send find next clear close start run split remove first contains set size name args new key len at end row text index drag kind".split())
+OTHER = set("args bytes cols cwd done enter focus format get here key len mark mode name pane pending prev raw redraw rows scroll send set spawn style take title top track wait x y".split())  # in prose, mostly not the function
+WORDS = {  # words in code that open a glossary entry
+    "Arc": "Arc", "Mutex": "Mutex", "Condvar": "Condvar", "Rc": "Rc and RefCell", "RefCell": "Rc and RefCell", "Box": "Box", "mpsc": "mpsc channel",
+    "sync_channel": "mpsc channel", "PhantomData": "PhantomData", "catch_unwind": "catch_unwind", "unsafe": "unsafe", "setsid": "session leader",
+    "pre_exec": "fork and exec", "poll": "poll", "AtomicUsize": "atomic", "Ordering": "atomic", "Serialize": "serde", "Deserialize": "serde", "dyn": "trait",
+    "SIGWINCH": "SIGWINCH", "SIGHUP": "SIGHUP", "SIGKILL": "SIGKILL", "FD_CLOEXEC": "CLOEXEC", "TIOCSCTTY": "controlling terminal", "openpty": "pty",
+}
+
+
+def scan_defs():
+    for path in sorted(glob.glob(os.path.join(ROOT, "src", "*.rs"))):
+        rel, mod = os.path.relpath(path, ROOT), os.path.basename(path)[:-3]
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        owner = None
+        for i, line in enumerate(lines):
+            if line.startswith("#[cfg(test)]"):
+                break
+            if m := re.match(r"impl(?:<[^>]*>)? (?:[\w:]+ for )?(\w+)", line):
+                owner = m.group(1)
+            elif line.startswith("}"):
+                owner = None
+            m = DEF.match(line)
+            if not m or len(m.group(1)) > (4 if owner else 0):
+                continue
+            j = i - 1
+            while j >= 0 and lines[j].strip().startswith("#["):
+                j -= 1
+            doc = []
+            while j >= 0 and lines[j].strip().startswith("///"):
+                doc.insert(0, lines[j].strip()[3:].strip())
+                j -= 1
+            d = dict(name=m.group(3), kind=m.group(2), owner=owner, mod=mod, path=rel, line=i + 1, doc=" ".join(doc), sig=line.strip().rstrip("{").strip())
+            d["full"] = f"{owner}::{d['name']}" if owner else d["name"]
+            d["id"] = f"i-{mod}-{d['full'].replace('::', '-')}"
+            for key in {d["name"], d["full"], f"{mod}::{d['name']}"}:
+                defs.setdefault(key, []).append(d)
+
+
+scan_defs()
+used_cards = {}
+
+
+def card_for(key, path=None):
+    """The one definition a name can mean here, or None when it is unclear."""
+    ds = defs.get(key, [])
+    if len(ds) > 1 and path:
+        ds = [d for d in ds if d["path"] == path] or ds
+    return ds[0] if len(ds) == 1 and (ds[0]["doc"] or ds[0]["full"] in IDENTS) else None
+
+
+def code_card(line, m, path):
+    """The card for word m in a line of an excerpt: ours, or a glossary term."""
+    w, before, after = m.group(0), line[:m.start()], line[m.end():]
+    if re.search(r"(fn|struct|enum|trait|type|const|static|mod|let|mut) $", before):
+        return None
+    if w in WORDS:
+        return gid(WORDS[w])
+    q = re.search(r"(\w+)::$", before)
+    if w[:1].isupper():
+        d = card_for(w, path) if w not in ("Result", "Key") else None
+        return d and d["kind"] != "fn" and d["id"]
+    if not after.startswith("("):
+        return None
+    if q:
+        d = card_for(f"{q.group(1)}::{w}", path)
+    else:
+        d = card_for(w, path)
+        method = before.endswith(".")
+        if d and (bool(d["owner"]) != method or (method and w in STD) or (not method and d["path"] != path)):
+            d = None
+    return d and d["id"]
+
+
+def prose_cards(text):
+    """Give <code>names</code> in prose their card."""
+    def one(m):
+        d = card_for(m.group(1))
+        if not d or m.group(1) in OTHER:
+            return m.group(0)
+        used_cards[d["id"]] = d
+        return f'<code class="id" tabindex="0" data-card="{d["id"]}">{m.group(1)}</code>'
+    return re.sub(r"<code>([A-Za-z_][\w:]*)</code>", one, text)
+
+
+def ident_cards():
+    out = []
+    for key, d in sorted(used_cards.items()):
+        shown = [f'<a href="#{x}">chapter {n}</a>' for n, x, a, b in refs.get(d["path"], []) if a <= d["line"] <= b]
+        doc = IDENTS.get(d["full"]) or re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(d["doc"]))
+        out.append(
+            f'<template id="{key}"><h6>{esc(d["full"])}</h6><p class="where">{d["kind"]} in {esc(d["path"])}, line {d["line"]}</p>'
+            f'<pre class="code">{colour(d["sig"], "rs")}</pre>' + f"<p>{doc}</p>"
+            + (f'<p class="where">Shown in {", ".join(dict.fromkeys(shown))}</p>' if shown else "") + "</template>")
+    return "".join(out)
+
+
+def ident_check():
+    known = {d["full"] for ds in defs.values() for d in ds}
+    for name in IDENTS:
+        if name not in known:
+            fail(f"idents.txt: {name} is not defined in src/")
+
+
+def colour(line, lang, path=None, seen=None):
     if lang not in TOKEN:
         return esc(line)
     kws = set(KW.get(lang, "").split())
@@ -85,7 +212,14 @@ def colour(line, lang):
                 cls = None
         else:
             cls = {"c": "cm", "s": "sg", "ch": "sg", "n": "nu"}[k]
-        out.append(f'<span class="{cls}">{esc(t)}</span>' if cls else esc(t))
+        card = code_card(line, m, path) if seen is not None and k == "w" and lang == "rs" else None
+        if card and card not in seen:  # only its first use in an excerpt, to keep the code calm
+            seen.add(card)
+            if card.startswith("i-"):
+                used_cards[card] = next(d for ds in defs.values() for d in ds if d["id"] == card)
+            out.append(f'<span class="{cls + " " if cls else ""}id" tabindex="0" data-card="{card}">{esc(t)}</span>')
+        else:
+            out.append(f'<span class="{cls}">{esc(t)}</span>' if cls else esc(t))
         at = m.end()
     out.append(esc(line[at:]))
     return "".join(out)
@@ -107,7 +241,40 @@ def read_lines(path):
         return f.read().split("\n")
 
 
-def code_block(path, a, b, expect, note=""):
+def noted(rows, texts, first, notes, what, numbered):
+    """The excerpt's lines (rows: html, texts: source) with notes between them."""
+    last = first + len(rows) - 1
+    cuts = []
+    for line in notes.strip().split("\n") if notes.strip() else []:
+        try:
+            n, expect, text = line[1:].split(" | ", 2)
+            n = int(n)
+        except ValueError:
+            fail(f"{what}: a note is not '@N | line starts with | note': {line[:60]!r}")
+            continue
+        if not first <= n <= last or (cuts and n <= cuts[-1][0]):
+            fail(f"{what}: note @{n} is outside the excerpt or out of order")
+            continue
+        if not texts[n - first].strip().startswith(expect.strip()):
+            fail(f"{what}: note @{n} should sit on {expect.strip()!r} but the line is {texts[n - first].strip()[:80]!r}")
+        cuts.append((n, text))
+    out = []
+    for i, (n, text) in enumerate([(first, None)] + cuts):
+        end = cuts[i][0] - 1 if i < len(cuts) else last
+        if end - n + 1 > MAX_BARE:
+            warnings.append(f"{what}: {end - n + 1} lines without a note, from {n}")
+        if text is not None:
+            while end > n and not texts[end - first].strip():
+                end -= 1
+            label = f'<span class="at">{n}-{end}</span> ' if end > n else f'<span class="at">{n}</span> '
+            out.append(f'<div class="cnote"><p>{label if numbered else ""}{text}</p></div>')
+        stop = cuts[i][0] if i < len(cuts) else last + 1
+        if stop > n:
+            out.append('<pre class="code">' + "\n".join(rows[n - first:stop - first]) + "</pre>")
+    return "".join(out)
+
+
+def code_block(path, a, b, expect, notes=""):
     lines = read_lines(path)
     if lines is None:
         return ""
@@ -120,19 +287,15 @@ def code_block(path, a, b, expect, note=""):
     anchor = f"x{counter[0]}"
     refs.setdefault(path, []).append((current["num"], anchor, a, b))
     lang = lang_of(path)
-    rows = []
+    rows, seen = [], set()
     for i in range(a, b + 1):
-        rows.append(f'<span class="ln">{i}</span>{colour(lines[i - 1], lang) or " "}')
+        rows.append(f'<span class="ln">{i}</span>{colour(lines[i - 1], lang, path, seen) or " "}')
     head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">lines {a}-{b}</span></div>'
-    body = "\n".join(rows)
-    long = (b - a) > 45
-    pre = f'<pre class="code">{body}</pre>'
-    if long:
-        pre = f'<details class="long" open><summary>{b - a + 1} lines; collapse</summary>{pre}</details>'
+    pre = noted(rows, lines[a - 1:b], a, notes, f"chapter {current['num']}, {path} {a}-{b}", True)
     return f'<figure class="excerpt" id="{anchor}">{head}{pre}</figure>'
 
 
-def diff_block(commit, path):
+def diff_block(commit, path, notes=""):
     try:
         d = subprocess.run(["git", "-C", ROOT, "show", "--format=", commit, "--", path], capture_output=True, text=True, check=True).stdout
     except subprocess.CalledProcessError as e:
@@ -143,16 +306,18 @@ def diff_block(commit, path):
     counter[0] += 1
     anchor = f"x{counter[0]}"
     refs.setdefault(path, []).append((current["num"], anchor, 0, 0))
-    out = []
+    out, texts = [], []
     lang = lang_of(path)
-    for l in d.split("\n"):
+    for l in d.rstrip("\n").split("\n"):
         if l.startswith(("diff --git", "index ", "--- ", "+++ ", "new file")):
             continue
         cls = "add" if l.startswith("+") else "del" if l.startswith("-") else "hunk" if l.startswith("@@") else ""
         body = esc(l) if cls == "hunk" else (esc(l[:1]) + colour(l[1:], lang))
         out.append(f'<span class="{cls}">{body or " "}</span>')
+        texts.append(l)
     head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">in commit {esc(commit)}</span></div>'
-    return f'<figure class="excerpt diff" id="{anchor}">{head}<pre class="code">' + "\n".join(out) + "</pre></figure>"
+    pre = noted(out, texts, 1, notes, f"chapter {current['num']}, diff of {path}", False)
+    return f'<figure class="excerpt diff" id="{anchor}">{head}{pre}</figure>'
 
 
 # ---- captures ----
@@ -334,13 +499,12 @@ def gloss_link(m):
     if term not in GLOSS:
         fail(f"chunk {current['num']}: [[{term}]] is not in glossary.txt")
         return esc(shown)
-    plain = re.sub(r"<[^>]+>", "", GLOSS[term])
-    return f'<a class="g" href="#{gid(term)}" title="{esc(plain)}">{shown}</a>'
+    return f'<a class="g" href="#{gid(term)}">{shown}</a>'
 
 
 # ---- chunks ----
 
-DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here)\s+([^}]*)\}\}")
+DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here)\s+([^}]*)\}\}((?:\n@.*)*)")
 
 
 def expand(body):
@@ -349,10 +513,10 @@ def expand(body):
         if kind == "code":
             spec, _, expect = arg.partition("|")
             path, a, b = spec.split()
-            return code_block(path, int(a), int(b), expect)
+            return code_block(path, int(a), int(b), expect, m.group(3))
         if kind == "diff":
             commit, path = arg.split()
-            return diff_block(commit, path)
+            return diff_block(commit, path, m.group(3))
         if kind == "cap":
             return cap_block(arg)
         if kind == "screen":
@@ -360,7 +524,22 @@ def expand(body):
         return here(arg)
     # Glossary links first, so captured text such as [["p1"]] is left alone.
     body = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", gloss_link, body)
+    # Notes and prose get cards; the check text of a note is source, not prose.
+    body = re.sub(r"^(@\d+ \| .*? \| )(.*)$|^((?!@\d).*)$", lambda m: m.group(1) + prose_cards(m.group(2)) if m.group(1) else prose_cards(m.group(0)), body, flags=re.M)
     return DIRECTIVE.sub(one, body)
+
+
+def check_words(body):
+    """Warn about code nobody introduced and about paragraphs that cram."""
+    where = f"chapter {current['num']}"
+    for m in DIRECTIVE.finditer(body):
+        if m.group(1) in ("code", "diff") and not body[:m.start()].rstrip().endswith("</p>"):
+            warnings.append(f"{where}: no paragraph right before {m.group(2)[:50]}")
+    for text in re.findall(r'<p(?: class="rust")?>(.*?)</p>', body, re.S) + re.findall(r"^@\d+ \| .*? \| (.*)$", body, re.M):
+        plain = re.sub(r"<[^>]+>", "", text)
+        n = len(re.findall(r"[.?!][\")]?(?=\s|$)", plain))
+        if n > MAX_SENTENCES:
+            warnings.append(f"{where}: {n} sentences in one paragraph: {plain[:50]!r}")
 
 
 chunks = []
@@ -372,6 +551,7 @@ for path in sorted(glob.glob(os.path.join(SRC, "chunks", "*.html"))):
     meta = dict(re.findall(r"<!--\s*(title|intent|here):\s*(.*?)\s*-->", text))
     current.update(num=num, title=meta.get("title", base))
     body = re.sub(r"<!--\s*(title|intent|here):.*?-->\n?", "", text)
+    check_words(body)
     body = expand(body)
     intent = expand(meta.get("intent", ""))
     chunks.append(dict(num=num, id=f"c{num}", title=meta.get("title", base), intent=intent, here=here(meta.get("here", "")), body=body))
@@ -405,8 +585,13 @@ files_html = (
     + file_rows(src_files, True) + '<tr class="sep"><td colspan="4">outside src/</td></tr>' + file_rows(other, False) + "</tbody></table>"
 )
 
+with open(os.path.join(SRC, "minis.html"), encoding="utf-8") as f:
+    MINIS = dict(re.findall(r"<!-- (.+?) -->\n(<svg.*)", f.read()))
+for t in MINIS:
+    if t not in GLOSS:
+        fail(f"minis.html: {t} is not in glossary.txt")
 gloss_html = "<dl class=\"gloss\">" + "".join(
-    f'<dt id="{gid(t)}">{esc(t)}</dt><dd>{expand(d)}</dd>' for t, d in sorted(GLOSS.items(), key=lambda x: x[0].lower())) + "</dl>"
+    f'<dt id="{gid(t)}">{esc(t)}</dt><dd>{expand(d)}{MINIS.get(t, "")}</dd>' for t, d in sorted(GLOSS.items(), key=lambda x: x[0].lower())) + "</dl>"
 
 unused = [k for k in CAPS if k != "_meta" and k not in used_caps]
 
@@ -418,6 +603,9 @@ with open(os.path.join(SRC, "style.css"), encoding="utf-8") as f:
     css = f.read()
 with open(os.path.join(SRC, "app.js"), encoding="utf-8") as f:
     js = f.read()
+
+cards_html = ident_cards()
+ident_check()
 
 nav = "".join(f'<li><a href="#{c["id"]}"><span class="n">{c["num"]}</span>{esc(c["title"])}</a></li>' for c in chunks)
 nav += '<li class="extra"><a href="#glossary">Glossary</a></li><li class="extra"><a href="#files">Files index</a></li>'
@@ -453,10 +641,12 @@ page = f"""<!DOCTYPE html>
 <h3>How to read this page</h3>
 <ul>
 <li><b>Code blocks</b> have a file path and line numbers on top. They are read from the source when the page is built, at commit <code>{esc(commit)}</code>, and the build fails if one has moved.</li>
+<li><b>Notes inside a code block</b> (plain text with a blue edge) are ours, not in the file. Each one is about the lines right under it; the numbers say which.</li>
+<li><b>Dashed boxes marked "Rust"</b> explain a part of the language or its standard library, once, where the code first needs it. Later uses link to the glossary.</li>
 <li><b>Blocks marked "captured"</b> are real output of <code>ph</code>. The command or keys that produced it are on top, and the line underneath says what you are looking at. The run's home folder is shown as <code>/Users/you</code>.</li>
 <li><b>Captured screens</b> (dark) are what the client drew in its window: the script fed every byte the client printed into an emulator and wrote down the cells. The colours are the ones ph sent. The thin outline marks the cursor.</li>
 <li><b>The small map</b> at the top right of most chapters shows the parts of the program. The lit boxes are the ones that chapter is about. <code>vt</code> is the terminal emulator.</li>
-<li><b>Dotted underlines</b> are glossary terms: hover or click.</li>
+<li><b>Dotted underlines</b> open a card with more detail: a term from the glossary, or one of our functions or types with its signature and its own comment. Hover, click, or press Tab to reach one; Escape closes it. You can skip them all and still follow the text.</li>
 <li><b>Words about the project.</b> The "owner" is the person this tool was built for. An "agent" is a coding assistant in a terminal (Claude Code, Codex); <code>phfake</code> is a small stand-in program that pretends to be one. An "ADR" (architecture decision record) is a short file saying what was decided and why, in <code>.github/adrs/</code>. "Phase 0" and "phase 1" are the first 2 build stages, and each has a log of things learned.</li>
 </ul>
 <p>To rebuild the page: <code>python3 docs/walkthrough-src/capture.py &amp;&amp; python3 docs/walkthrough-src/build.py</code>.</p>
@@ -464,9 +654,12 @@ page = f"""<!DOCTYPE html>
 <ol class="map">{mapl}</ol>
 </section>
 {body}
-<section class="chunk" id="glossary"><header class="chunk-head"><div><h2>Glossary</h2><p class="intent">The terminal and Rust terms this page uses. Underlined terms anywhere on the page link here, and show the definition when you hover.</p></div></header>{gloss_html}</section>
+<section class="chunk" id="glossary"><header class="chunk-head"><div><h2>Glossary</h2><p class="intent">The terminal and Rust terms this page uses. Underlined terms anywhere on the page show their entry in a card.</p></div></header>{gloss_html}</section>
 <section class="chunk" id="files"><header class="chunk-head"><div><h2>Files index</h2><p class="intent">Every file in <code>src/</code> with every place this page shows it; the build fails if one is missing, so this table is the proof that nothing was skipped. The test tools and docs follow.</p></div></header>{files_html}</section>
 </main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="mini-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs></svg>
+{cards_html}
+<div id="card" role="dialog" aria-label="more detail" tabindex="-1" hidden></div>
 <script>{js}</script>
 </body>
 </html>
@@ -488,5 +681,7 @@ if errors:
 with open(OUT, "w", encoding="utf-8") as f:
     f.write(page)
 print(f"wrote {os.path.relpath(OUT, ROOT)}: {len(chunks)} chunks, {counter[0]} excerpts, {len(used_caps)} captures used, {len(page) // 1024} KiB")
+for w in warnings:
+    print("  note: " + w)
 if unused:
     print("captures not used:", ", ".join(unused))
