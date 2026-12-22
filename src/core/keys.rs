@@ -14,9 +14,6 @@ const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
 const CLICK_TIME: Duration = Duration::from_millis(400);
-/// Rows one notch of the wheel scrolls a pane's history, as in tmux.
-const WHEEL_ROWS: i64 = 5;
-
 /// What a held left button is doing.
 #[derive(Clone, Copy)]
 pub(super) enum Drag {
@@ -378,10 +375,17 @@ impl Core {
             return;
         }
         let Some(p) = self.panes.get_mut(&id) else { return };
+        // A swipe that is not quite straight mixes sideways reports (66, 67)
+        // in. Only a program that asked for the mouse has a use for them.
+        let asked = p.term.mouse_tracking().unwrap_or(false);
+        if wheel && !asked && m.b & 2 != 0 {
+            return;
+        }
         // The wheel over a program that did not ask for the mouse scrolls
-        // the pane's history, as tmux's does, five rows a notch.
-        if wheel && !p.term.mouse_tracking().unwrap_or(false) && !p.term.alt_screen().unwrap_or(false) {
-            let d = if m.b & 1 == 0 { -WHEEL_ROWS } else { WHEEL_ROWS };
+        // the pane's history, a row a report: Ghostty has already turned the
+        // fingers' movement (or a notch) into rows, one report for each.
+        if wheel && !asked && !p.term.alt_screen().unwrap_or(false) {
+            let d = if m.b & 1 == 0 { -1 } else { 1 };
             let top = p.top() as i64 + d;
             p.show(Some(top));
             let top = p.top();
@@ -402,9 +406,7 @@ impl Core {
         } else if wheel && t.alt_screen().unwrap_or(false) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
             let key = if m.b & 1 == 0 { Key::ArrowUp } else { Key::ArrowDown };
             let k = input::KeyEv { key, mods: Mods::empty(), text: String::new(), cp: '\0' };
-            for _ in 0..3 {
-                p.input.send(input::encode_for(t, &k));
-            }
+            p.input.send(input::encode_for(t, &k));
         }
     }
 

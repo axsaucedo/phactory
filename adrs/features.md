@@ -27,6 +27,7 @@
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Scroll a full-screen program that has no mouse support. | wheel, one arrow key a row | `h03` |
 
 
 | What you can do, and why | How | Proof |

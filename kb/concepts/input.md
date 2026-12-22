@@ -19,6 +19,17 @@ A paste arrives between two markers so that a newline inside it does not press E
 
 **In phactory** a paste ends after 200 ms without input (`PASTE_GAP`). We sent a paste with a 350 ms pause in the middle. The second half came through as typed keys, outside the markers. In an agent, the first newline in that half would submit an unfinished prompt. `[run]`
 
+## The wheel and the trackpad
+
+- **Ghostty has already turned the movement into rows.** On a trackpad it adds up the pixels and sends one report for every row (`scrollCallback` in `src/Surface.zig`, 1.4.0). A wheel notch is multiplied by 3 by default, so it sends about three. `mouse-scroll-multiplier` changes both. `[src]`
+- **Scrolling several rows a report multiplies the speed again.** tmux scrolls 5, Zellij 3, herdr 3 (a setting). On a trackpad the text then moves in jumps, and a finger that wobbles back by one row moves it back by 3 or 5. `[src]`
+- **A swipe is not straight.** Sideways movement comes as buttons 66 and 67. Reading only the lowest bit of the button takes them for up and down, and the view jumps back in the middle of a swipe. `[run]`
+- Momentum comes as more of the same reports, and nothing in them marks it. `[src]`
+
+**In phactory** one report is one row, or one arrow key for a full-screen program without mouse support, and sideways reports go only to programs that asked for the mouse. A swipe of 21 rows used to move the view 105. `[run]`
+
+To send a real swipe to a Ghostty window by script: posting system scroll events to its process did nothing, but Ghostty's own scripting commands `send mouse position` and `send mouse scroll` (with `precision` and `momentum`) go through the same path as a trackpad. With several Ghostty instances, address the Apple event by process id. AppleScript and JXA pick an instance themselves, even when given a process id. `[run]`
+
 ## Replies that nobody waits for
 
 A program asks for a colour and exits. The answer reaches the next prompt as text. Zellij, herdr, tmux and cmux all had this. `[issue]` The rules:
