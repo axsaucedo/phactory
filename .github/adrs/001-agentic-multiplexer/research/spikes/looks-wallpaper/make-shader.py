@@ -28,7 +28,7 @@ def build(path, **knobs):
         knob = {"eye": "eyes", "disc": "discs"}.get(key, key)
         out.append(f"const bool DO_{name} = {'true' if int(k[knob]) and key in r else 'false'};")
     out += [f"const bool {n.upper()} = {'true' if int(k[n]) else 'false'};" for n in ("factory", "turn", "guard", "blink")]
-    return (HERE / "wallpaper.glsl").read_text().replace("@CONSTANTS@", "\n".join(out))
+    return (HERE / "wallpaper-1.glsl").read_text().replace("@CONSTANTS@", "\n".join(out))
 
 if __name__ == "__main__":
     knobs = dict(a.split("=") for a in sys.argv[1:] if "=" in a); files = [a for a in sys.argv[1:] if "=" not in a]
