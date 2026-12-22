@@ -28,7 +28,7 @@ focus E
 say E fail
 say D finish
 expect T.sgr.23.0~="38;2;251;183;41" T.sgr.30.0~="38;2;251;183;41"
-expect E.shown=error D.shown=done D.unseen=true tab.3.shown=error T.row.0~=" ✕●"
+expect E.shown=error D.shown=done D.unseen=true tab.3.shown=error T.row.0~=" ✕ ●"
 expect T.screen~="(×_×) ✕ error" T.screen~="(^ᴗ^) ● done" T.row.49~="✕ 1 error" T.row.49~="● 1 done"
 focus D
-expect D.shown=idle D.unseen=false T.row.0~=" ✕○" T.row.49!~="done"
+expect D.shown=idle D.unseen=false T.row.0~=" ✕ ○" T.row.49!~="done"

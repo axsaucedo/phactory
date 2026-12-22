@@ -145,7 +145,7 @@ impl Core {
                 fitted = draw::fit(g, own.0, own.1);
                 &fitted
             };
-            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader);
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, self.fx.look.theme()[0]);
             let cells = !bytes.is_empty();
             let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
             if !numbers.is_empty() {
@@ -310,6 +310,9 @@ impl Core {
             }
             self.new_scene();
         }
+        if was.theme() != look.theme() {
+            self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
+        }
         if was.get(look::PAD) != look.get(look::PAD) {
             self.relayout();
         }
@@ -335,11 +338,11 @@ impl Core {
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
-        let (bar, logo, emblem) = draw::tab_bar(&mut top, &tabs, &brush);
-        self.tab_spans = bar.iter().map(|t| (t.from, t.to)).collect();
+        let bar = draw::tab_bar(&mut top, &tabs, &brush);
+        self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo, emblem, tab: self.cur, ..Default::default() };
-        for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar) {
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, emblem: bar.emblem, tab: self.cur, ..Default::default() };
+        for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
@@ -408,7 +411,7 @@ impl Core {
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
                 views.push(draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
-                ids.push((id, bx, state, t.zoom == Some(id)));
+                ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
                     scene.active = id;
                 }
@@ -427,8 +430,8 @@ impl Core {
         }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
-        for ((id, bx, state, zoomed), title) in ids.into_iter().zip(&panes.titles) {
-            scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed });
+        for ((id, bx, state, zoomed, neon), title) in ids.into_iter().zip(&panes.titles) {
+            scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed, neon });
         }
         let mut bottom = draw::grid(cols, 1);
         let said;

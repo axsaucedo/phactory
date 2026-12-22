@@ -1,7 +1,8 @@
-// `ph look install` and `ph look uninstall`: the shader for Ghostty and the
-// line in the owner's Ghostty config that loads it. The config is his, so only
-// that line and the comment above it are ever added or taken out, and every
-// change is said. Not here: what the shader is told (fx.rs).
+// `ph look install` and `ph look uninstall`: the shader for Ghostty, the
+// colours for a zsh prompt, and the lines in the owner's Ghostty config and
+// .zshrc that load them. Those files are his, so only that line and the comment
+// above it are ever added or taken out, .zshrc is touched only when asked to
+// (--zshrc), and every change is said. Not here: what the shader is told (fx.rs).
 use crate::client;
 use crate::fx;
 use std::fs;
@@ -88,16 +89,17 @@ fn shaders(dir: &str) -> Vec<String> {
 /// the shader's name: Ghostty means to load its shaders again on a reload only
 /// when their names changed. 1.4 loads them always, because it compares where
 /// the names are in memory, and we should not depend on that.
-pub fn install(edit: bool) -> Result<String, String> {
+pub fn install(edit: bool, zshrc: bool) -> Result<String, String> {
     let dir = client::dir();
     let id = fx::shader_id();
-    let (shader, conf) = (format!("{dir}/phactory-{id}.glsl"), format!("{dir}/ghostty.conf"));
+    let (shader, conf, prompt) = (format!("{dir}/phactory-{id}.glsl"), format!("{dir}/ghostty.conf"), format!("{dir}/prompt.zsh"));
     let text = format!("# Written by `ph look install`, and written over by the next one.\ncustom-shader = {shader}\nenv = PH_SHADER={id}\n");
     fs::create_dir_all(&dir)
         .and_then(|_| fs::write(&shader, fx::SHADER))
         .and_then(|_| fs::write(&conf, text))
+        .and_then(|_| fs::write(&prompt, include_str!("../shell/prompt.zsh")))
         .map_err(|e| format!("cannot write to {dir}: {e}"))?;
-    let mut said = format!("wrote {}\nwrote {}\n", short(&shader), short(&conf));
+    let mut said = format!("wrote {}\nwrote {}\nwrote {}\n", short(&shader), short(&conf), short(&prompt));
     for old in shaders(&dir).iter().filter(|f| **f != shader) {
         fs::remove_file(old).map_err(|e| format!("{said}cannot delete {}: {e}", short(old)))?;
         said += &format!("deleted {}\n", short(old));
@@ -109,6 +111,12 @@ pub fn install(edit: bool) -> Result<String, String> {
         said += &add(&conf, &line).map_err(by_hand)?;
     } else {
         said += &format!("Your Ghostty config is not changed. Add this line to it, once, at the end:\n\n  {line}\n");
+    }
+    let line = source_line(&prompt);
+    if zshrc {
+        said += &format!("\n{}", add_prompt(&prompt, &line)?);
+    } else if !fs::read_to_string(rc()).is_ok_and(|t| t.lines().any(|l| sources(l, &prompt))) {
+        said += &format!("\nFor a powerlevel10k prompt in the same colours, add this line to the end of your\n.zshrc, or run ph look install --zshrc:\n\n  {line}\n");
     }
     said += "\nNow reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nWindows that are open already do not know that they have the shader. After an\nupgrade of ph, run this again and reload.";
     Ok(said)
@@ -122,31 +130,65 @@ fn add(conf: &str, line: &str) -> Result<String, String> {
         }
     }
     let file = files.last().unwrap_or(&first);
-    let mut text = if files.is_empty() { String::new() } else { read(file)? };
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    write(file, &format!("{text}{COMMENT}\n{line}\n"))?;
+    append(file, if files.is_empty() { String::new() } else { read(file)? }, line)?;
     let why = if files.len() > 1 { "\nGhostty reads more than one config file; this is the last it reads.\n" } else { "" };
     Ok(format!("added to the end of {}:\n\n  {COMMENT}\n  {line}\n{why}", told(file)))
 }
 
-/// Take out what `install` put in, wherever Ghostty reads it, and nothing else.
+/// Our comment and `line` at the end of a file of his that holds `text`.
+fn append(file: &str, mut text: String, line: &str) -> Result<(), String> {
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    write(file, &format!("{text}{COMMENT}\n{line}\n"))
+}
+
+/// The file zsh reads for every shell he types in.
+fn rc() -> String {
+    format!("{}/.zshrc", std::env::var("ZDOTDIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(home))
+}
+
+/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
+/// behind in every other terminal, and his prompt shows those.
+fn source_line(prompt: &str) -> String {
+    format!("[[ -z $PH_PANE ]] || source {}", short(prompt))
+}
+
+/// Whether a line of a .zshrc sources our file, however it is written.
+fn sources(line: &str, prompt: &str) -> bool {
+    !line.trim_start().starts_with('#') && line.split(|c: char| c.is_whitespace() || "\"';".contains(c)).any(|w| w == prompt || w == short(prompt) || w.strip_prefix("$HOME").is_some_and(|r| Some(r) == prompt.strip_prefix(&home())))
+}
+
+fn add_prompt(prompt: &str, line: &str) -> Result<String, String> {
+    let file = rc();
+    let text = if fs::symlink_metadata(&file).is_ok() { read(&file)? } else { String::new() };
+    if text.lines().any(|l| sources(l, prompt)) {
+        return Ok(format!("already there, not changed: {}\n", told(&file)));
+    }
+    append(&file, text, line)?;
+    Ok(format!("added to the end of {}:\n\n  {COMMENT}\n  {line}\n", told(&file)))
+}
+
+/// Take out what `install` put in, wherever Ghostty or zsh reads it, and nothing else.
 pub fn uninstall() -> Result<String, String> {
     let dir = client::dir();
-    let conf = format!("{dir}/ghostty.conf");
+    let (conf, prompt) = (format!("{dir}/ghostty.conf"), format!("{dir}/prompt.zsh"));
     let mut said = String::new();
-    for f in configs().1 {
+    for f in configs().1.into_iter().chain(Some(rc()).filter(|f| fs::metadata(f).is_ok())) {
         let text = read(&f)?;
-        let ours = |l: &str| l.trim() == COMMENT || loads(l, &conf);
+        // In a .zshrc only the line as we write it: another may do more than load our file.
+        let ours = |l: &str| l.trim() == COMMENT || loads(l, &conf) || l.trim() == source_line(&prompt);
         if text.lines().any(ours) {
             write(&f, &text.split_inclusive('\n').filter(|l| !ours(l)).collect::<String>())?;
             said += &format!("took out of {}:\n\n", told(&f));
             text.lines().filter(|l| ours(l)).for_each(|l| said += &format!("  {l}\n"));
             said.push('\n');
         }
+        if text.lines().any(|l| sources(l, &prompt) && !ours(l)) {
+            said += &format!("{} still loads {}, in a line of your own: take that out too\n\n", told(&f), short(&prompt));
+        }
     }
-    for f in shaders(&dir).into_iter().chain([conf]) {
+    for f in shaders(&dir).into_iter().chain([conf, prompt]) {
         match fs::remove_file(&f) {
             Ok(()) => said += &format!("deleted {}\n", short(&f)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

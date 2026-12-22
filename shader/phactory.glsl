@@ -3,8 +3,8 @@
 // The daemon writes numbers into the palette entries 16 to 255: the box of every pane now and before,
 // its state, the tabs, the status line, the selection, and when each of them changed. Ghostty hands the
 // live palette to shaders as iPalette. The entries are listed in docs/protocol.md section 10; src/fx.rs
-// writes them. Nothing here looks for colours in the picture, so a theme, other shaders and what
-// programs print cannot confuse it. Without the numbers, in any other window or when they do not fit
+// writes them. Nothing here looks for colours in the picture but the neon that a program asked for, so a
+// theme, other shaders and what programs print cannot confuse it. Without the numbers, in any other window or when they do not fit
 // this one, the picture passes through untouched. Dark backgrounds only.
 //
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
@@ -13,7 +13,7 @@
 // TRIAL: tab styles and emblems are here to be compared. To prune one, delete its block and
 // its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
 
-#define VERSION 3
+#define VERSION 4
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -156,14 +156,43 @@ vec3 selection(vec3 raw, vec2 s) {
     return shine(col, mix(C1, vec3(1.0), 0.45), light * light * (aa(sd, 0.0) * 0.85 + fall(max(sd, 0.0), 6.0) * step(0.0, sd) * 0.6));
 }
 
+// ---- neon -----------------------------------------------------------------------------------------------
+// What a program draws in draw::NEON. The daemon keeps every other colour of a program off this hue, so a
+// pixel of it, however dark, is neon or the edge of a neon letter. Two hues, since Ghostty on macOS hands us
+// the picture in Display P3 or as it was. A pixel that something else tinted stays the purple it is.
+const vec3 NEON = vec3(184.0, 44.0, 255.0) / 255.0, NEON_P3 = vec3(170.0, 56.0, 246.0) / 255.0;
+// How bright it is, 1 for all of it, and whether it is neon: how far off the hue, for its brightness.
+vec2 neonBy(vec3 v, vec3 k) {
+    k -= PAPER;
+    float t = dot(v, k) / dot(k, k);
+    return vec2(t, (1.0 - smoothstep(0.016, 0.032, length(v - t * k) / max(t, 0.35))) * smoothstep(0.14, 0.22, t));
+}
+vec2 neonOf(vec3 c) { vec2 a = neonBy(c - PAPER, NEON), b = neonBy(c - PAPER, NEON_P3); return a.y > b.y ? a : b; }
+// In the pane in front it turns and has a light round it; elsewhere it is dimmer and still.
+vec3 neon(vec3 c, vec2 s, bool act) {
+    vec2 n = neonOf(c);
+    float x = (s.x + s.y) / SPAN * 2.0;
+    vec3 hue = mix(cycle(act ? x + DRIFT : x), vec3(1.0), 0.15);
+    if (n.y > 0.0) c = mix(c, PAPER + (hue - PAPER) * min(n.x, 1.0) * (act ? 1.0 : 0.50), n.y);
+    if (!act || GLOW <= 0.0 || n.x * n.y > 0.8) return c;
+    float halo = 0.0;
+    for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5236, r = (i & 1) == 0 ? 2.5 : 6.0;
+        vec2 m = neonOf(src(s + vec2(cos(a), sin(a)) * r * REACH));
+        halo += smoothstep(0.45, 0.9, m.x) * m.y * ((i & 1) == 0 ? 0.10 : 0.05);   // letters shine, their ground does not
+    }
+    halo *= 1.0 - smoothstep(0.40, 0.65, halo);       // neon all round: a dark letter on a neon ground, which must stay dark
+    return shine(c, hue, halo * GLOW * mix(0.7, 1.0, LEVEL));
+}
+
 // A pixel of a pane: the picture, the name in front in the turning colours, and the selection.
-vec3 pane(vec2 s) {
+vec3 pane(vec2 s, bool glows, bool act) {
     vec3 c = src(s);
     if (inside(s, NAME)) {
         float on = smoothstep(0.0, 60.0, ease(NAMEAGE, MOVE) * (NAME.z - NAME.x + 60.0) - (s.x - NAME.x));   // it lights up from the left
         return mix(behind(c), mix(vec3(0.72), turning(s.x - NAME.x), on), letter(c));
     }
-    return selection(c, s);
+    return selection(glows ? neon(c, s, act) : c, s);
 }
 
 // ---- a working agent -----------------------------------------------------------------------------------------
@@ -412,6 +441,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
             text = turning(q.x - ORG.x - hi12(W(21)) * CELL.x);
         }
         float from = n.x + n.y - 2.0 - floor(x);                      // cells from the last mark
+        if ((W(16) & 0x80) != 0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;   // a blank between them
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
         if (faint) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
@@ -419,7 +449,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if (!faint && m == 0 && (i == front || news)) text = onFill(text, i == front);
         if (m == 2) { cov = 0.0; ring = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, (top + bot) * 0.5); }
     }
-    float logo = ORG.x + float(W(16) & 0xff) * CELL.x, badgeAt = ORG.x + (GRID.x - EMBLEMS) * CELL.x;
+    float logo = ORG.x + float(W(16) & 0x7f) * CELL.x, badgeAt = ORG.x + (GRID.x - EMBLEMS) * CELL.x;
     bool sign_ = EMBLEM > 0 && p.x >= badgeAt;
     if (nTabs == 16 && p.x >= last && !sign_) return raw;             // the tabs past the 16th
     if (p.x < logo) { cov = letter(raw); text = p.x < ORG.x + 2.0 * CELL.x ? mix(C1, vec3(1.0), 0.22) : deep(); }
@@ -573,7 +603,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             bool top = c.y < 0.5, rim = top || c.y > n.y - 1.5 || c.x < 0.5 || c.x > n.x - 1.5;
             bool lab = top && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + label) || at.x >= n.x - 2.0 - note);
             if (!shown || (rim && !lab)) col = PAPER;                 // the cell-drawn line gives way to ours
-            else col = pane(s);
+            else col = pane(s, (W(o + 1) & 2) != 0 && inside(s, textOf(fin)), hit == actI && FOCUSED);
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
                 float sa = age(sv >> 8);
                 if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(mix(behind(col), vec3(1.0), letter(col)), col, ease(sa, MOVE));   // a new state flares up

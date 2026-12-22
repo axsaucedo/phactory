@@ -187,7 +187,8 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".tabname".into(), pair(w[21]));
     key(".style".into(), format!("pad={} tabs={} glow={}", w[15] >> 16 & 15, w[15] >> 12 & 15, w[15] & 15));
     key(".emblem".into(), (w[15] >> 20).to_string());
-    key(".logo".into(), (w[16] & 0xff).to_string());
+    key(".logo".into(), (w[16] & 0x7f).to_string());
+    key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".turn".into(), (w[229] & 0xff).to_string());
     key(".switch".into(), when(w[17]));
     key(".phase".into(), (w[18] >> 8).to_string());
@@ -200,6 +201,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);
         key(k.clone(), bx(w[o], w[o + 1]));
+        key(format!("{k}.neon"), (w[o + 1] >> 1 & 1).to_string());
         key(format!("{k}.from"), bx(w[o + 2], w[o + 3]));
         key(format!("{k}.box"), if w[o + 1] & 1 != 0 { "gone".into() } else { when(w[o + 4]) });
         key(format!("{k}.state"), state(w[o + 4]));

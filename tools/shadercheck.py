@@ -138,6 +138,31 @@ def works(d, c, sh):
     d.do("focus", pane="a"); c.run(0.5)
     return n
 
+def neon(d, c, sh):
+    """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
+    front, dimmer and still behind, also when Ghostty hands over the picture in Display P3; a purple beside it,
+    and all else, as it was."""
+    lines = "clear; printf '\\033[38;2;184;44;255mHHHHHHHHHHHHHHHHHHHH\\033[0m\\n\\n\\n\\033[38;2;180;45;250mHHHHHHHHHH\\033[38;2;147;51;234mHHHHHHHHHH\\033[0m\\n'; sleep 1000"
+    d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
+    d.do("focus", pane="f"); d.look("colours=always"); c.run(1.2); im, pal = c.image(), list(c.pal); raw = np.asarray(im).astype(int)
+    def p3(a):
+        a = a / 255; lin = np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92) @ np.array([[.8225, .1774, 0], [.0332, .9669, 0], [.0171, .0724, .9108]]).T
+        return (np.where(lin > 0.0031308, 1.055 * np.clip(lin, 0, 1) ** (1 / 2.4) - 0.055, lin * 12.92) * 255).round().astype("uint8")
+    def draw(im, turn): p = list(pal); p[34] = turn << 8 | 255; return np.asarray(sh.run(im, p)).astype(int)
+    out = {}
+    for space, src in (("", im), (" in P3", Image.fromarray(p3(raw)))):
+        base = np.asarray(src).astype(int); a, b = draw(src, 0), draw(src, 20000); half = COLS // 2 * CW
+        full = raw.max(axis=2) > 250
+        def far(x, y, x0, row, only=full): m = only[row * CH:(row + 1) * CH, x0 + CW:x0 + 21 * CW]; return float(np.abs(x - y)[row * CH:(row + 1) * CH, x0 + CW:x0 + 21 * CW].max(axis=2)[m].mean())
+        dark = raw.max(axis=2) < 3
+        out[f"neon{space} is recoloured in front"] = far(a, base, 0, 2) > 40; out[f"neon{space} turns in front"] = far(a, b, 0, 2) > 40
+        out[f"neon{space} has a light in front"] = far(a, base, 0, 2, dark) > 8; out[f"neon{space} has none behind"] = far(a, base, half, 2, dark) < 1
+        out[f"neon{space} is still behind"] = far(a, b, half, 2) == 0; out[f"neon{space} is dimmer behind"] = a[2 * CH:3 * CH, half + CW:half + 21 * CW].max() < 160
+        out[f"other purples{space} are as they were"] = float(np.abs(a - base)[4 * CH:7 * CH, CW:half - CW].max()) <= 1
+    for p in "fg": d.do("kill", pane=p)
+    d.do("focus", pane="a"); c.run(0.4)
+    return out
+
 def check(d, c, sh):
     """All of it for every tab style, since each paints behind the tabs' names in its own way, and for every padding."""
     bad = []
@@ -149,6 +174,9 @@ def check(d, c, sh):
         least = 60 if "tab" in what else 2000
         print(("ok    " if n > least else "FAIL  ") + f"an agent works: {what} shows it ({n} pixels)")
         if n <= least: bad.append(what)
+    for what, ok in neon(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
     d.look("colours=active")
     for look in [f"tabs={t} pad=1" for t in TABS] + ["tabs=wave-soft pad=0", "tabs=wave-soft pad=2"]:
         d.look(look); c.run(0.5); print(look)

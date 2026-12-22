@@ -85,11 +85,25 @@ In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In 
 ph look install
 ```
 
-It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
+It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. Your `.zshrc` is only changed if you ask for it (see below). The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
 
 Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph do the same three things again: `ph look install`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
 
 `ph look uninstall` takes the line and every file it wrote away again. `ph look install --no-config` leaves your config alone and only says which line to add.
+
+**Your prompt in the same colours.** `ph look install` also writes `~/.ph/prompt.zsh`, colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others. Load it at the end of your `.zshrc`, by hand or with `ph look install --zshrc`:
+
+```sh
+[[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh
+```
+
+Outside a ph pane it does nothing. A clean git branch is neon, one with changes amber, with only new files pink, and an error stays red. In iTerm2, tmux or a Ghostty without the shader the neon is a flat purple. New shells have it; `exec zsh` in an old one.
+
+**Neon for any program.** Text or a ground in exactly `rgb(184, 44, 255)`, or for a dark ground `rgb(55, 13, 77)`, gets the same colours and light in a pane:
+
+```sh
+printf '\e[38;2;184;44;255mhello\e[0m\n'
+```
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
 

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -78,6 +78,8 @@ pub struct PaneAt {
     pub state: &'static str,
     pub title: draw::Title,
     pub zoomed: bool,
+    /// Something in it is drawn in neon (draw.rs).
+    pub neon: bool,
 }
 
 /// What the frame just composed shows.
@@ -90,8 +92,9 @@ pub struct Scene {
     pub prefix: bool,
     /// A divider follows the pointer: nothing may lag behind it.
     pub dragging: bool,
-    /// The columns of the logo, and whether there is room for the emblem.
+    /// Of the tab bar, as `draw::Bar`.
     pub logo: i32,
+    pub apart: bool,
     pub emblem: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
@@ -121,6 +124,7 @@ struct PaneFx {
     title: draw::Title,
     /// Drawn over the others while it moves: it is or was zoomed.
     top: bool,
+    neon: bool,
     /// It closed: its light goes out while the others close over it.
     ghost: bool,
 }
@@ -417,7 +421,7 @@ impl Fx {
                     self.until = self.until.max(now + p.st.dur);
                     self.settled = false;
                 }
-                (p.state, p.title) = (sn, q.title);
+                (p.state, p.title, p.neon) = (sn, q.title, q.neon);
                 continue;
             }
             // A new pane grows out of the edge it shares with the pane it
@@ -426,7 +430,7 @@ impl Fx {
             let still = jump || self.last.panes.iter().any(|l| l.zoomed);
             let (old, geo) = if still { (q.bx, Ev::default()) } else { (self.edge(q.bx), geo) };
             moved |= !still;
-            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
+            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
         }
         if moved {
             self.start(MOVE);
@@ -550,7 +554,7 @@ impl Fx {
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
         w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | l.get(GLOW) as u32;
-        w[16] = self.tabs_ev.stamp(now) << 8 | s.logo as u32;
+        w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         // The light round what is in front sinks as the colours come to rest.
         let level = if matches!(l.choice(COLOURS), "active" | "auto") && !still { self.pace } else { 1.0 };
@@ -569,7 +573,7 @@ impl Fx {
         for (i, (_, p)) in order.iter().enumerate() {
             let o = PANE + i * 6;
             w[o] = two(p.new.x, p.new.y);
-            w[o + 1] = size(p.new, p.ghost as u32);
+            w[o + 1] = size(p.new, p.ghost as u32 | (p.neon as u32) << 1);
             w[o + 2] = two(p.old.x, p.old.y);
             w[o + 3] = size(p.old, p.was);
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);

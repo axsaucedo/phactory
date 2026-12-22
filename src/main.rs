@@ -46,11 +46,12 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
   ph look [glow=high pad=2 ...]
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
-  ph look install [--no-config]
-                              the shader for Ghostty: write it to ~/.ph and add the
-                              line that loads it to your Ghostty config (--no-config:
-                              only say which line)
-  ph look uninstall           take that line and those files away again
+  ph look install [--no-config | --zshrc]
+                              the shader for Ghostty and colours for a zsh prompt:
+                              write them to ~/.ph and add the line that loads the
+                              shader to your Ghostty config (--no-config: only say
+                              which line; --zshrc: your .zshrc gets its line too)
+  ph look uninstall           take those lines and files away again
   ph kill-server              stop the daemon and every pane, forget the layout
   ph --skill                  print the skill that teaches an agent to use ph
 
@@ -143,10 +144,11 @@ fn main() {
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
         "look" if matches!(arg(1).as_str(), "install" | "uninstall") => match (arg(1).as_str(), arg(2).as_str(), a.len()) {
-            ("install", "", _) => say(install::install(true)),
-            ("install", "--no-config", 3) => say(install::install(false)),
+            ("install", "", _) => say(install::install(true, false)),
+            ("install", "--no-config", 3) => say(install::install(false, false)),
+            ("install", "--zshrc", 3) => say(install::install(true, true)),
             ("uninstall", "", _) => say(install::uninstall()),
-            _ => fail("ph look install [--no-config], or ph look uninstall"),
+            _ => fail("ph look install [--no-config | --zshrc], or ph look uninstall"),
         },
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),

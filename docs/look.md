@@ -28,6 +28,13 @@ The numbers for the shader sit in the window's colours 16 to 255. ph gives them 
 printf '\e]104\e\\'
 ```
 
+## Neon in a pane
+
+
+How it finds them. The edge of a letter is a mix of the letter and what is behind it, so on black it is the same hue, only darker. The shader measures how far a pixel is from the line between black and the neon colour, for its brightness. Ghostty on macOS hands over the picture in Display P3, or as it was with other settings, so it looks for both forms of the hue. The daemon sees every colour a program uses and moves those off that come within 10 of 255 (`near_neon`; none of xterm's 256 is that close, nor the usual purples of themes), so no text is taken for neon by mistake. It asks for the hue and not for a place, so it goes along with panes that move, and it costs nothing in a pane without neon.
+
+
+
 ## Rest and power
 
 

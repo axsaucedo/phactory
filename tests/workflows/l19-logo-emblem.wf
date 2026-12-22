@@ -35,6 +35,14 @@ termsize G 31 30
 expect cols=31 G.fx.logo=4 G.fx.emblem=0 G.fx.tab.1=4,8 G.row.0~=" φ   1 shop   2 bakery ○"
 termsize G 25 30
 expect cols=25 G.fx.logo=0 G.fx.tab.1=0,8 G.row.0~="1 shop   2 bakery ○"
+# The marks of several agents stand apart as long as the whole logo has room.
+termsize G 60 30
+termsize T 60 30
+split B h C fake agent
+expect G.row.0~=" φactory   1 shop   2 bakery ○ ○" G.fx.apart=1 G.fx.tab.2=19,14
+termsize G 32 30
+termsize T 32 30
+expect cols=32 G.row.0~=" φ   1 shop   2 bakery ○○" G.fx.apart=0 G.fx.logo=4
 termsize G 60 30
 phrun L look emblem=gears
 crash

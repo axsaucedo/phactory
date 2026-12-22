@@ -70,9 +70,38 @@ fn fg(c: (u8, u8, u8)) -> Style {
     Style { fg_color: rgb(c), ..Default::default() }
 }
 
-/// A program colour within 2 steps of a key moves 3 steps away from it.
+/// The two colours that mean neon: what a program draws in exactly these, the
+/// shader gives the theme's turning colours and a light. The deep one is the
+/// first at 0.3, for a ground under it. Elsewhere they are the theme's purple.
+pub const NEON: Rgb = (184, 44, 255);
+pub const NEON_DEEP: Rgb = (55, 13, 77);
+
+fn is_neon(c: StyleColor) -> bool {
+    matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
+}
+
+/// The shader finds neon in the picture by its hue, whatever its brightness,
+/// since the edge of a letter is a darker shade of it. macOS may hand it the
+/// picture converted to Display P3 or not, so it looks for the hue of both.
+/// These are that hue, its P3 form, and the colour that P3 turns into it.
+const NEON_HUES: [[f32; 3]; 3] = [[0.579, 0.139, 0.803], [0.559, 0.184, 0.809], [0.616, 0.056, 0.786]];
+
+/// A program's own colour that the shader could take for neon.
+fn near_neon(r: u8, g: u8, b: u8) -> bool {
+    let c = [r as f32, g as f32, b as f32];
+    b > 30 && r > 20 && g < r && NEON_HUES.iter().any(|h| {
+        let along: f32 = (0..3).map(|i| c[i] * h[i]).sum();
+        (0..3).map(|i| (c[i] - along * h[i]).powi(2)).sum::<f32>().sqrt() < 10.0 * (along / 317.0).max(0.35)
+    })
+}
+
+/// A program colour within 2 steps of a key moves 3 steps away from it, and
+/// one that is nearly neon gets more green, which no neon has.
 fn sanitise(c: StyleColor) -> StyleColor {
     let StyleColor::Rgb(r, g, b) = c else { return c };
+    if near_neon(r, g, b) && !is_neon(c) {
+        return StyleColor::Rgb(r, g + 10 + b / 8, b);
+    }
     let near = |k: &(u8, u8, u8)| r.abs_diff(k.0) <= 2 && g.abs_diff(k.1) <= 2 && b.abs_diff(k.2) <= 2;
     if !KEYS.iter().any(near) {
         return c;
@@ -88,6 +117,14 @@ pub struct Drawn {
     pub cursor: (u16, u16, bool),
     changes: Changes,
     size: (u16, u16),
+    /// The rows with neon in them.
+    neon: Vec<bool>,
+}
+
+impl Drawn {
+    pub fn neon(&self) -> bool {
+        self.neon.contains(&true)
+    }
 }
 
 /// Bring what we know of a pane's viewport (the live screen, unless the owner
@@ -96,11 +133,12 @@ pub struct Drawn {
 pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
-        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size });
+        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
     }
     let Some(d) = d else { return };
     let _ = d.changes.read(t, |y, from| {
         let mut row: Vec<Cell> = Vec::with_capacity(from.len());
+        let mut neon = false;
         for x in 0..from.len() {
             if from.repeats(x) {
                 row.push(row[x - 1].clone());
@@ -109,12 +147,16 @@ pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
             let mut c = Cell { st: from.style(x), ..Default::default() };
             c.st.fg_color = sanitise(c.st.fg_color);
             c.st.bg_color = sanitise(c.st.bg_color);
+            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
             let wide = from.wide(x);
             if matches!(wide, CellWide::Narrow | CellWide::Wide) {
                 c.wide = wide == CellWide::Wide;
                 (c.ch, c.more) = from.text(x);
             }
             row.push(c);
+        }
+        if let Some(n) = d.neon.get_mut(y) {
+            *n = neon;
         }
         if let Some(to) = d.cells.get_mut(y).filter(|to| ***to != row) {
             *to = Rc::new(row);
@@ -446,16 +488,28 @@ pub struct TabCols {
     pub name: (i32, i32),
 }
 
+/// Where the tab bar has what: the tabs, how many columns the logo has, whether
+/// there is a blank between the marks of a tab, and whether the emblem has room
+/// at the right end, where only the shader draws it.
+pub struct Bar {
+    pub tabs: Vec<TabCols>,
+    pub logo: i32,
+    pub apart: bool,
+    pub emblem: bool,
+}
+
 /// The logo in the widths it comes in: whole, the letter alone, nothing. The
 /// "ph" of phactory is the Greek letter phi.
 fn logos(ascii: bool) -> [&'static str; 3] {
     if ascii { [" phactory  ", " ph  ", ""] } else { [" φactory  ", " φ  ", ""] }
 }
 
-/// The columns of a tab, the blank after it included, as `tab_bar` draws it.
-fn tab_width(i: usize, t: &TabView) -> i32 {
+/// The columns of a tab, the blank after it included, as `tab_bar` draws it,
+/// with a blank between its marks or without.
+fn tab_width(i: usize, t: &TabView, apart: bool) -> i32 {
     let marks = t.marks.iter().filter(|m| **m != "none").count() as i32;
-    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks + (marks > 0) as i32
+    let marks = if apart { 2 * marks } else { marks + (marks > 0) as i32 };
+    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
 }
 
 fn tab_name(t: &TabView) -> String {
@@ -465,14 +519,15 @@ fn tab_name(t: &TabView) -> String {
 /// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane. The name of
 /// the tab in front is bold in the turning colours, and its state stays on
 /// the marks; any other tab that needs the owner has its name in that colour.
-/// Every tab style takes the same columns. Returns the tabs, the columns of the
-/// logo, and whether the emblem has room at the right end, where only the
-/// shader draws it.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> (Vec<TabCols>, i32, bool) {
+/// Marks of several agents stand apart if that leaves room for the logo.
+/// Every tab style takes the same columns.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let need: i32 = tabs.iter().enumerate().map(|(i, t)| tab_width(i, t)).sum();
+    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart)).sum::<i32>();
+    let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
+    let need = need(apart);
     let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
     let lead = b.look.theme()[0];
     let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
@@ -498,8 +553,8 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> (Vec<TabCols>, i32,
         if t.marks.iter().any(|m| *m != "none") {
             x = put(g, x, 0, " ", base, w);
         }
-        for m in t.marks.iter().filter(|m| **m != "none") {
-            x = put(g, x, 0, b.mark(m), b.state(m), w);
+        for (i, m) in t.marks.iter().filter(|m| **m != "none").enumerate() {
+            x = put(g, x + (apart && i > 0) as i32, 0, b.mark(m), b.state(m), w);
         }
         x = put(g, x, 0, " ", base, w);
         if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
@@ -517,7 +572,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> (Vec<TabCols>, i32,
     for (span, state) in lit {
         tab_cells(g, span, Some(state), b);
     }
-    (out, logo, logo + need + EMBLEM <= w)
+    Bar { tabs: out, logo, apart, emblem: logo + need + EMBLEM <= w }
 }
 
 /// The columns of the emblem at the right end of the tab bar, as in the shader.
@@ -790,9 +845,10 @@ pub struct Cursor {
 /// that differs is drawn again whole, inside synchronised output so a frame
 /// never tears. Empty when nothing changed. With `numbers` the client's
 /// palette entries from 16 on are the shader's, so a program's use of one goes
-/// out as the true colour it stands for.
-pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool) -> Vec<u8> {
+/// out as the true colour it stands for. Without, neon is the theme's `lead`.
+pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
+        c if !numbers && is_neon(c) => rgb(if c == rgb(NEON) { lead } else { mix((0, 0, 0), lead, 0.3) }),
         StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
         c => c,
     };
