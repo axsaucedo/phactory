@@ -36,6 +36,10 @@ impl Core {
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
+            if only.is_none() && self.rename.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                self.rename_key(&e);
+                continue;
+            }
             if self.prefix {
                 self.prefix = false;
                 if only.is_some() {
@@ -131,6 +135,20 @@ impl Core {
                 _ => self.unhandled += 1,
             }
         }
+    }
+
+    /// Typing a tab's new name takes every key, as a search does.
+    fn rename_key(&mut self, e: &Ev) {
+        let Some((id, mut name)) = self.rename.take() else { return };
+        let Some(ti) = self.tab_of(id) else { return }; // closed meanwhile
+        match e {
+            Ev::Key(k) if k.key == Key::Enter => return self.rename_tab(ti, &name),
+            Ev::Key(k) if k.key == Key::Escape => return,
+            Ev::Key(k) => input::edit_line(&mut name, k),
+            Ev::Paste(b) => name.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
+            _ => {}
+        }
+        self.rename = Some((id, name));
     }
 
     /// A key as the program in `pane` (or the focused one) expects it.
@@ -268,6 +286,8 @@ impl Core {
                     p.show(Some(top));
                 }
             }
+        } else if k.is(',', none) && f.is_some() {
+            self.rename = f.zip(self.tabs.get(self.cur).map(|t| t.name.clone()));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane fills the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {

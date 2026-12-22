@@ -59,6 +59,12 @@ Read what a pane shows (add `--history` for its scrollback too):
 ph read "$P"
 ```
 
+Give the tab of a pane you started a name the owner will recognise (its number is `tab` in `ph ls --json`; never rename his tabs):
+
+```sh
+ph rename-tab 4 "api tests"
+```
+
 Close a pane you started once you have what you need, unless the owner should see it:
 
 ```sh

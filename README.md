@@ -29,7 +29,7 @@ Until you do, a new ph pane opens your tmux inside it.
 
 ## First run
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, the bottom row the status line, and every pane has its own box, the focused one in blue. A tab is named after its focused pane's folder.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, the bottom row the status line, and every pane has its own box, the focused one in blue. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
 A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane and takes the colour of its most urgent one.
 
@@ -45,6 +45,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
+| `C-a ,` | rename the tab: Enter accepts, Escape cancels, an empty name (`C-u`) takes its first pane's folder |
 | `C-a N` | the pane waiting longest for you |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
@@ -68,6 +69,7 @@ ph send p3 "run the tests" --enter
 ph wait p3 --state done,blocked --timeout 600
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
+ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
 ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome

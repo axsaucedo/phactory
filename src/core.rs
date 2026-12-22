@@ -25,7 +25,7 @@ use crate::vt::Mode;
 use crate::pty;
 use keys::Drag;
 use pane::{LEARN_AFTER, Pane, cursor_shape};
-use render::{CLIENT_BEHIND, Client, FRAME};
+use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -55,7 +55,8 @@ pub enum Msg {
 pub struct Tab {
     pub root: Node,
     pub active: PaneId,
-    /// Set by the owner; empty means the tab is named after its focused pane's folder.
+    /// The folder it was opened in, or what the owner or an agent called it.
+    /// Empty only in a layout from before tabs had names.
     #[serde(default)]
     pub name: String,
     /// The pane filling the tab (`C-a z`). Saved with the layout, so a
@@ -88,6 +89,8 @@ pub struct Core {
     unhandled: u64,
     dec: Decoder,
     prefix: bool,
+    /// `C-a ,`: the name being typed for the tab this pane is in.
+    rename: Option<(PaneId, String)>,
     seq: u64,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
@@ -149,6 +152,7 @@ impl Core {
             unhandled: 0,
             dec: Decoder::default(),
             prefix: false,
+            rename: None,
             seq: 0,
             next_id: 1,
             dying: Vec::new(),
@@ -486,7 +490,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new(), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -621,7 +625,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new(), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.pane_folder(id), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -643,6 +647,19 @@ impl Core {
             self.cur = self.tab_of(f).unwrap_or(0);
         }
         Ok(())
+    }
+
+    /// Name tab `ti`. Control characters go, since the name is drawn and put
+    /// in the window title; an empty name takes its first pane's folder.
+    fn rename_tab(&mut self, ti: usize, name: &str) {
+        let name: String = name.chars().filter(|c| !c.is_control()).collect();
+        let name = if name.trim().is_empty() { self.pane_folder(self.tabs[ti].root.first()) } else { name.trim().to_string() };
+        self.tabs[ti].name = name;
+    }
+
+    /// The name of the folder a pane's program is in now.
+    fn pane_folder(&self, id: PaneId) -> String {
+        self.panes.get(&id).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default()
     }
 
     // ---- attention ----

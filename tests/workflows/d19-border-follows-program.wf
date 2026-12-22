@@ -20,4 +20,4 @@ term U 120 40
 expect U.row.1~=" tail · "
 keys C-c
 say S cd /usr
-expect U.row.1~=" bash · usr" U.row.0~=" 1 usr"
+expect U.row.1~=" bash · usr" U.row.0~=" 1 d19-border"

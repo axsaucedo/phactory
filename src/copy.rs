@@ -6,7 +6,7 @@
 // that trims the oldest rows does not move the cursor or the selection.
 // The copied text comes from the library's own formatter over a selection,
 // which joins soft-wrapped rows and writes a wide character once.
-use crate::input::KeyEv;
+use crate::input::{KeyEv, edit_line};
 use crate::vt::{CellWide, Coordinate, Key, Mods, Point, Terminal};
 use std::collections::HashMap;
 
@@ -404,12 +404,7 @@ impl Copy {
                 return;
             }
             Key::Escape => return,
-            Key::Backspace => {
-                q.pop();
-            }
-            _ if k.mods == Mods::CTRL && k.cp == 'u' => q.clear(),
-            _ if !k.text.is_empty() && (k.mods.is_empty() || k.mods == Mods::SHIFT) => q.push_str(&k.text),
-            _ => {}
+            _ => edit_line(&mut q, k),
         }
         self.prompt = Some((dir, q));
     }

@@ -7,5 +7,5 @@ newtab B /bin/sh
 expect T.title~="ph · " T.bells=0
 say B printf '\a'
 expect T.bells=1
-say B cd /usr
-expect T.title="ph · usr"
+phrun R rename-tab 2 bells
+expect T.title="ph · bells"

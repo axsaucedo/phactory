@@ -5,6 +5,7 @@ size 120 40
 newtab A
 say A cd /usr
 expect A.cwd=/usr
+phrun N1 rename-tab 1 usr
 phrun L1 ls
 expect L1.code=0 L1.out="session: 1 tab, 1 pane (not attached)\n 1 usr                   none\n   * A      phfake       none     /usr"
 split A h W fake agent
@@ -13,6 +14,7 @@ newtab B
 say B cd /usr/bin
 say W ask
 expect B.cwd=/usr/bin W.state=blocked
+phrun N2 rename-tab 2 bin
 attach
 focus A
 # The tab takes the most urgent state of its panes, and what a blocked agent

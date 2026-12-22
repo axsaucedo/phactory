@@ -1,7 +1,7 @@
 // The socket's requests: one arm per op, `ph wait`, and the state snapshot.
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
-use super::render::{Client, folder_name};
+use super::render::Client;
 use super::{Core, Msg};
 use crate::draw;
 use crate::input;
@@ -271,6 +271,15 @@ impl Core {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
             },
+            "rename-tab" => {
+                let n = self.tabs.len();
+                if r.tab < 1 || r.tab > n as i64 {
+                    Reply::err(format!("tabs are numbered 1 to {n}"))
+                } else {
+                    self.rename_tab(r.tab as usize - 1, &r.name);
+                    Reply::ok()
+                }
+            }
             "read" => match need(target) {
                 Ok(id) => {
                     let t = &self.panes[&id].term;
@@ -351,9 +360,8 @@ impl Core {
                 }
                 panes.push(v);
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default() } else { t.name.clone() };
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes, "zoom": zoom}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
         }
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "focus": focus, "clients": self.clients,

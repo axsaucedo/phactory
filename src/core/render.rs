@@ -160,8 +160,7 @@ impl Core {
                     c.1 += 1;
                 }
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&p.fg.as_ref().unwrap_or(&unknown).cwd)).unwrap_or_default() } else { t.name.clone() };
-            tabs.push(draw::TabView { name, marks, active: ti == self.cur, zoom: t.zoom.is_some() });
+            tabs.push(draw::TabView { name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
@@ -193,7 +192,7 @@ impl Core {
                         }
                     }
                     if focused && let Some((d, q)) = &c.prompt {
-                        prompt = Some((d.to_string(), format!("{q}_")));
+                        prompt = Some((d.to_string(), q.clone()));
                     }
                 }
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
@@ -227,10 +226,14 @@ impl Core {
                 }
             }
         }
-        // Typing a search: the status line is its prompt.
-        let typing;
+        if let Some((_, name)) = &self.rename {
+            prompt = Some(("rename tab".into(), name.clone()));
+        }
+        // Typing a search or a name: the status line is its prompt.
+        let (line, typing);
         if let Some((d, q)) = &prompt {
-            typing = [(d.as_str(), q.as_str())];
+            line = format!("{q}_");
+            typing = [(d.as_str(), line.as_str())];
             hints = &typing;
         }
         draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
@@ -238,7 +241,8 @@ impl Core {
     }
 }
 
-/// A tab's name: the last part of its focused pane's folder, `~` for home.
+/// The last part of a folder's path, `~` for home: what a new tab is called,
+/// and the folder on a pane's border.
 pub(super) fn folder_name(cwd: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     if cwd == home { "~".to_string() } else { cwd.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_string() }

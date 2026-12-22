@@ -380,6 +380,18 @@ pub fn encode_for(t: &Terminal, e: &KeyEv) -> Vec<u8> {
     vt::encode_key(t, e.key, e.mods, consumed, &e.text, e.cp)
 }
 
+/// One key in a line being typed on the status line: C-u empties it.
+pub fn edit_line(q: &mut String, k: &KeyEv) {
+    match k.key {
+        Key::Backspace => {
+            q.pop();
+        }
+        _ if k.mods == Mods::CTRL && k.cp == 'u' => q.clear(),
+        _ if k.mods.is_empty() || k.mods == Mods::SHIFT => q.push_str(&k.text),
+        _ => {}
+    }
+}
+
 /// A named key ("C-c", "S-Enter", "M-x", "Up", "a") as a key event.
 pub fn named_key(spec: &str) -> Option<KeyEv> {
     let mut mods = Mods::empty();

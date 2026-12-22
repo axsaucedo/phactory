@@ -37,6 +37,8 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
   ph close <pane>             close a pane and end its program
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
+  ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
+                              first pane's folder)
   ph kill-server              stop the daemon and every pane, forget the layout
   ph --skill                  print the skill that teaches an agent to use ph
 
@@ -105,6 +107,10 @@ fn main() {
             let from = std::env::var("PH_PANE").unwrap_or_default();
             done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
         }
+        "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
+            Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
+            Err(_) => fail("ph rename-tab <tab number> [name]"),
+        },
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
