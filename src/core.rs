@@ -208,6 +208,9 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     resuming: bool,
+    /// What runs in front, for drawing: looked up when a frame needs it
+    /// and kept until the pane prints again (`learn` corrects it later).
+    fg: Option<Fg>,
     /// When to look again at the pane's processes (after output settles).
     learn_due: Option<Instant>,
 }
@@ -312,6 +315,15 @@ struct Client {
     cursor: Option<Cursor>,
     /// The window title last sent.
     title: String,
+}
+
+/// The program in front in a pane, the folder it is in, and the known agent
+/// in its job (its pid and which one).
+#[derive(Clone, PartialEq, Default)]
+struct Fg {
+    prog: String,
+    cwd: String,
+    agent: Option<(i32, &'static str)>,
 }
 
 /// What a held left button is doing.
@@ -569,7 +581,9 @@ impl Core {
     }
 
     fn handle(&mut self, m: Msg) {
-        self.dirty = true;
+        // A request that only reads changes nothing on screen: an agent that
+        // asks for the state all day must not make the daemon draw.
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait"));
         match m {
             Msg::ClientIn(id, b) => {
                 self.from = Some(id);
@@ -732,6 +746,7 @@ impl Core {
         p.term.vt_write(b);
         p.keep_view();
         p.cache = None;
+        p.fg = None;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         self.dirty = true;
         if let Some(n) = cursor_shape(b) {
@@ -1198,6 +1213,7 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                fg: None,
                 learn_due: None,
             },
         );
@@ -1252,6 +1268,7 @@ impl Core {
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
+            p.fg = None;
             p.pid = 0;
             self.set_status(id, "error", "", "");
         }
@@ -1711,7 +1728,7 @@ impl Core {
 
     /// The folder the focused pane's program is in now (not where it started).
     fn here(&self) -> String {
-        self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).1).unwrap_or_default()
+        self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
     }
 
     fn binding(&mut self, e: &Ev) {
@@ -1978,18 +1995,19 @@ impl Core {
     /// The program in front in a pane (an agent's name if one is anywhere
     /// in the foreground job, else the job leader's, without `.exe`) and the
     /// folder it is in now.
-    fn fg_info(&self, p: &Pane) -> (String, String) {
+    fn fg_info(&self, p: &Pane) -> Fg {
         let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
         let mut name = if pid > 0 { pty::name(pid) } else { String::new() };
         if name.is_empty() {
             name = p.argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
         }
-        if let Some((_, a)) = self.fg_agent(p) {
+        let agent = self.fg_agent(p);
+        if let Some((_, a)) = agent {
             name = a.into();
         }
-        let name = name.strip_suffix(".exe").unwrap_or(&name).to_string();
+        let prog = name.strip_suffix(".exe").unwrap_or(&name).to_string();
         let cwd = (pid > 0).then(|| pty::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
-        (name, cwd)
+        Fg { prog, cwd, agent }
     }
 
     /// Every process of the pane's foreground job, with its name.
@@ -2029,10 +2047,18 @@ impl Core {
         p.learn_due = None; // first, so trouble below is not tried again at once
         let Some(p) = self.panes.get(&id) else { return };
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
-        let found = if p.exit.is_empty() { Some((self.fg_info(p).1, self.fg_agent(p).and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy())))) } else { None };
+        let found = p.exit.is_empty().then(|| {
+            let fg = self.fg_info(p);
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy()));
+            (fg, agent)
+        });
         let Some(p) = self.panes.get_mut(&id) else { return };
-        if let Some((here, agent)) = found {
-            p.here = here;
+        if let Some((fg, agent)) = found {
+            p.here = fg.cwd.clone();
+            // What is drawn was looked up as the output came, which is often
+            // before the program it started was in front.
+            self.dirty |= p.fg.as_ref() != Some(&fg);
+            p.fg = Some(fg);
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;
@@ -2044,7 +2070,7 @@ impl Core {
     /// The state the owner sees for a pane (ADR-003). Done becomes idle
     /// once seen. With no report, a known agent is "unknown" (never idle)
     /// and anything else, a shell or an editor, is "none": no mark at all.
-    fn shown(&self, p: &Pane) -> &'static str {
+    fn shown(p: &Pane, fg: &Fg) -> &'static str {
         match p.state.as_str() {
             "blocked" => "blocked",
             "error" => "error",
@@ -2052,7 +2078,7 @@ impl Core {
             "idle" => "idle",
             "done" if p.unseen => "done",
             "done" => "idle",
-            _ if self.fg_agent(p).is_some() => "unknown",
+            _ if fg.agent.is_some() => "unknown",
             _ => "none",
         }
     }
@@ -2105,6 +2131,14 @@ impl Core {
             use base64::Engine;
             format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
         });
+        // Asking the system about 22 panes' processes costs more than drawing
+        // them, so only panes that printed since the last look are asked.
+        let stale: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| p.fg.is_none()).map(|p| (p.id, self.fg_info(p))).collect();
+        for (id, fg) in stale {
+            if let Some(p) = self.panes.get_mut(&id) {
+                p.fg = Some(fg);
+            }
+        }
         if let Some(t) = self.tabs.get(self.cur) {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
@@ -2158,17 +2192,18 @@ impl Core {
         let (cols, rows) = (self.ui_cols, self.ui_rows);
         let mut g = draw::grid(cols, rows);
         let mut tabs = Vec::new();
+        let unknown = Fg::default(); // never drawn: render() looked every pane up
         let mut counts = [("blocked", 0), ("error", 0), ("done", 0)];
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
-            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| self.shown(p)).collect();
+            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).collect();
             for m in &marks {
                 if let Some(c) = counts.iter_mut().find(|c| c.0 == *m) {
                     c.1 += 1;
                 }
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&p.fg.as_ref().unwrap_or(&unknown).cwd)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(draw::TabView { name, marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
@@ -2204,9 +2239,9 @@ impl Core {
                         prompt = Some((d.to_string(), format!("{q}_")));
                     }
                 }
-                let (prog, cwd) = self.fg_info(p);
-                let folder = folder_name(&cwd);
-                let state = self.shown(p);
+                let fg = p.fg.as_ref().unwrap_or(&unknown);
+                let (prog, folder) = (fg.prog.clone(), folder_name(&fg.cwd));
+                let state = Self::shown(p, fg);
                 let msg = if state == "blocked" && !p.kind.is_empty() {
                     if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
                 } else {
@@ -2283,11 +2318,11 @@ impl Core {
                 if rank_old(m) > rank_old(mark) {
                     mark = m;
                 }
-                let shown = self.shown(p);
+                let fg = self.fg_info(p);
+                let shown = Self::shown(p, &fg);
                 if draw::rank(shown) > draw::rank(roll) {
                     roll = shown;
                 }
-                let (prog, cwd) = self.fg_info(p);
                 let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
                 let mut v = json!({
                     "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h,
@@ -2297,7 +2332,7 @@ impl Core {
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                     "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                     "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                    "shown": shown, "prog": prog, "cwd": cwd, "msg": p.msg,
+                    "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                     "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 });
                 if check_redraw {
@@ -2305,7 +2340,7 @@ impl Core {
                 }
                 panes.push(v);
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default() } else { t.name.clone() };
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes, "zoom": zoom}));
         }
