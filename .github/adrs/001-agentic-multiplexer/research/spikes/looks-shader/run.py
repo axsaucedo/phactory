@@ -14,6 +14,7 @@
 
          --light  a light theme       --live  keep the slow lights running while agents work
          --stamp  Ghostty's own animation loop runs the clock instead of the daemon
+         --poke   the daemon stamps the clock and asks for each frame by touching one blank cell
 """
 import os, pathlib, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "tools"))
@@ -65,6 +66,7 @@ def main():
     kw = {}
     if opt("--light"): kw["extra"] = "background = #f7f5ef\nforeground = #33333a\ncursor-color = #33333a"
     if opt("--stamp"): kw.update(mode="stamp", loop="always")
+    if opt("--poke"): kw["mode"] = "poke"
     if opt("--yours"): kw["loop"] = "always"
     s = Stage("show", idle=30 if opt("--live") else 0, **kw)
     try:
@@ -72,8 +74,10 @@ def main():
         if name == "play":
             print("close the window (or C-a d) to end"); s.proc.wait(); return
         todo = list(SCENES) if name == "all" else names
+        tag = "".join(o.replace("--", "-") for o in ("--yours", "--light", "--stamp", "--poke", "--live") if opt(o))
         for n in todo:
             if opt("--record"): rec, d = s.record(90, n); W(0.8)
+            s.do("input", data="\x1b[I"); W(0.1)
             SCENES[n](s, *ids); W(0.3)
             if opt("--record"): s.record_end(rec, d, HERE / "media" / f"{n}{tag}.mp4"); print(n + tag)
     finally: s.close()

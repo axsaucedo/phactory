@@ -85,6 +85,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool stamped = (flags & 1) != 0;
     FOCUSED = (flags & 2) != 0;
     LIVE = (flags & 16) != 0;
+    bool prefix = (flags & 4) != 0, moving = (flags & 8) != 0;
     NOW = float(W(1)) + (stamped ? (iTime - iTimeCursorChange) * 1000.0 : 0.0);
     vec2 grid = vec2(hi12(W(3)), lo12(W(3)));
     // Where cell 0,0 starts: the window's spare pixels, exact from the cursor when it is a full cell.
@@ -126,9 +127,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         int hit = -1;
         bool ghost = false;
         vec4 now = vec4(0.0), fin = vec4(0.0);
+        ivec2 qc = ivec2(floor((q - ORG) / CELL));
         for (int i = 0; i < 30; i++) {
             if (i >= nPanes) break;
-            float a = age(W(o + 4) >> 8);
+            int o = PANES + i * 6, at = W(o);
+            if (!moving && (qc.x < (at >> 12) || qc.y < (at & 0xfff))) continue;   // most panes stop here
+            int wh = W(o + 1);
+            vec4 n = px(rectOf(at, wh)), r = n;
+            float a = moving ? age(W(o + 4) >> 8) : 1e6;
             if (a < GEO) r = floor(mix(px(rectOf(W(o + 2), W(o + 3))), n, ease(a, GEO)) + 0.5);
             if (inside(q, r)) { hit = i; now = r; fin = n; ghost = (wh & 0x800) != 0; break; }
         }
@@ -178,8 +184,21 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
 
         // ---- lines ---------------------------------------------------------------------------
-        for (int i = 0; i < 30; i++) {
-            if (i >= nPanes) break;
+        // Well inside a pane that stands still only its own light can reach, and deeper than 60
+        // pixels none does. Most of the screen stops here, whatever the number of panes.
+        vec2 into = hit >= 0 ? min(q - now.xy, now.zw - q) : vec2(0.0);
+        float deep = min(into.x, into.y);
+        int from_ = 0, to_ = nPanes;
+        if (!moving && deep > 12.0) { from_ = hit; to_ = deep > 60.0 + CELL.y ? hit : hit + 1; }
+        for (int i = from_; i < 30; i++) {
+            if (i >= to_) break;
+            int o = PANES + i * 6, at = W(o);
+            if (!moving && (qc.x + 1 < (at >> 12) || qc.y + 1 < (at & 0xfff))) continue;
+            int nw = W(o + 1);
+            if (!moving && (qc.x > (at >> 12) + (nw >> 12) || qc.y > (at & 0xfff) + (nw & 0x3ff))) continue;
+            int g = W(o + 4), sv = W(o + 5);
+            vec4 r = px(rectOf(at, nw));
+            float a = moving ? age(g >> 8) : 1e6;
             if (a < GEO) r = mix(px(rectOf(W(o + 2), W(o + 3))), r, ease(a, GEO));
             if (!inside(q, r + vec4(-10.0, -10.0, 10.0, 10.0))) continue;
             vec4 L = lineOf(r);
@@ -193,6 +212,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             float open = (c.y < 0.5 && c.x >= 2.0 && c.x < 2.0 + float(sv & 0xff)) && c.x < floor((r.z - r.x) / CELL.x) - 2.0 ? 0.0 : 1.0;
             float hid = hit >= 0 && hit != i ? 0.0 : 1.0;             // under another pane
             open *= hid;
+            float quiet = mix(0.15, 1.0, open);                      // light steps back where a label is
             if (isGhost) {                                           // a closing pane: its light goes out
                 float u = 1.0 - ease(a, GEO);
                 vec3 gc = mix(vec3(0.5, 0.5, 0.62), cycle(drift), 0.5);
@@ -205,25 +225,31 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (st == 3) {                                           // blocked: amber, breathing, leaning in
                 float b = breathe(sa), hitA = 1.0 - ease(sa, 700.0);
                 col = ink(col, AMBER, (1.0 - smoothstep(0.7, 1.7, d)) * b * open * (act ? 0.0 : 1.0));
+                col = shine(col, AMBER, (exp(-d / 5.0) * 0.30 * quiet + exp(-d / 18.0) * 0.12) * b * hid);
                 float rip = abs(sdRound(q, L, CELL.x) + hitA * 0.0 + (1.0 - hitA) * 46.0);  // one ripple inward on arrival
                 col = shine(col, AMBER, exp(-rip / 5.0) * hitA * 0.45 * hid);
             } else if (st == 4) {                                    // done: a green light runs the edge once
                 float u = clamp(sa / 1000.0, 0.0, 1.0), head = u * u * (3.0 - 2.0 * u);
                 float lit = sa < 1400.0 ? smoothstep(0.0, 0.02, head - per) * (1.0 - smoothstep(1000.0, 1400.0, sa) * 0.65) : 0.35;
                 col = ink(col, GREEN, (1.0 - smoothstep(0.6, 1.6, d)) * lit * open * (act ? 0.0 : 1.0));
+                col = shine(col, GREEN, exp(-d / 5.0) * 0.35 * lit * quiet * hid);
+                if (sa < 1100.0) { float h = abs(fract(per - head + 0.5) - 0.5); col = shine(col, GREEN, exp(-h * 60.0) * exp(-d / 8.0) * 1.2 * quiet * (1.0 - u * u * u) * hid); }
             } else if (st == 5) {                                    // error: red, two hard blinks
                 float k = sa < 600.0 ? 0.5 + 0.5 * cos(sa / 600.0 * 12.566) : 1.0;
                 col = ink(col, RED, (1.0 - smoothstep(0.7, 1.7, d)) * k * open * (act ? 0.0 : 1.0));
+                col = shine(col, RED, exp(-d / 6.0) * 0.32 * k * quiet * hid);
             } else if (st == 2) {                                    // working: a small light travels the edge
                 bool run = LIVE || sa < 900.0;
                 if (run) {
                     float h = fract(NOW / 5200.0 - per), t = exp(-h * 14.0);
                     float k = LIVE ? 1.0 : 1.0 - smoothstep(600.0, 900.0, sa);
+                    col = shine(col, BLUE, t * exp(-d / 3.5) * 0.85 * k * quiet * hid);
                 }
             }
         }
 
         // ---- the ring round the pane in front, smearing from the last one ----------------------
+        if (actI < 30 && FOCUSED && (hit == actI || moving || deep < 30.0 || age(W(7) >> 8) < RING)) {
             int o = PANES + actI * 6;
             vec4 to = px(rectOf(W(o), W(o + 1)));
             float a = age(W(o + 4) >> 8);
@@ -247,6 +273,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             float open = ra >= RING * 0.7 && c.y == 0.0 && c.x >= 2.0 && c.x < 2.0 + float(lab) && c.x < floor((to.z - to.x) / CELL.x) - 2.0 ? 0.0 : 1.0;
             float up = prefix ? 1.6 : 1.0;                            // C-a pressed: the ring wakes up
             col = ink(col, rc, (1.0 - smoothstep(0.7 * up, 1.7 * up, d)) * open * fade);
+            col = shine(col, rc, (exp(-d / 4.0) * 0.38 * mix(0.15, 1.0, open) + exp(-d / 13.0) * 0.13 * up) * fade);
             if (sd < 0.0) col = shine(col, cycle(drift + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
     } else if (blurred) {

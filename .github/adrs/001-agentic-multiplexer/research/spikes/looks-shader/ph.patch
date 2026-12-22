@@ -36,7 +36,7 @@ index 63f9ca1..773f9b3 100644
                  } else {
                      return Ok(format!("ph: stopped by signal {sig}"));
 diff --git a/src/core.rs b/src/core.rs
-index 9aef865..d3b3dd3 100644
+index 9aef865..a4a7612 100644
 --- a/src/core.rs
 +++ b/src/core.rs
 @@ -11,6 +11,7 @@ use crate::layout::{self, Dir, Node, PaneId, Rect};
@@ -147,10 +147,11 @@ index 9aef865..d3b3dd3 100644
              return;
          }
          if self.tabs.is_empty() {
-@@ -2166,6 +2211,21 @@ impl Core {
+@@ -2166,6 +2211,22 @@ impl Core {
              let title = format!("ph · {}", self.tab_title);
              let cl = &mut self.ui[i];
              let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
++            let cells = !bytes.is_empty();
 +            if let Some(f) = self.fx.as_mut() {
 +                let moved = cl.cursor.as_ref().is_none_or(|p| (p.x, p.y, p.visible, p.shape) != (c.x, c.y, c.visible, c.shape));
 +                let b = f.bytes(&mut cl.fx, moved);
@@ -169,7 +170,19 @@ index 9aef865..d3b3dd3 100644
              // The window title names the tab in front; ST, not BEL, ends it.
              if cl.title != title {
                  bytes.extend_from_slice(format!("\x1b]2;{title}\x1b\\").as_bytes());
-@@ -2213,6 +2273,14 @@ impl Core {
+@@ -2186,7 +2247,10 @@ impl Core {
+             // Only a frame with something in it starts the wait: a key makes
+             // an empty one before its echo comes, which must not hold the
+             // echo back.
+-            self.drawn = Some(Instant::now());
++            // SPIKE: numbers for the shader alone do not count either.
++            if cells {
++                self.drawn = Some(Instant::now());
++            }
+             cl.prev = g.clone();
+             cl.cursor = Some(Cursor { ..*c });
+         }
+@@ -2213,6 +2277,14 @@ impl Core {
          }
          self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
          self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
@@ -184,7 +197,7 @@ index 9aef865..d3b3dd3 100644
          let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
          let mut hints: &[(&str, &str)] = &draw::HINTS;
          let mut prompt: Option<(String, String)> = None;
-@@ -2261,7 +2329,11 @@ impl Core {
+@@ -2261,7 +2333,11 @@ impl Core {
                  if focused {
                      hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.hold.is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
                  }
@@ -197,7 +210,7 @@ index 9aef865..d3b3dd3 100644
                  if focused && cells {
                      let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
                      // Scrolled back, the program's cursor is somewhere below the view.
-@@ -2282,6 +2354,36 @@ impl Core {
+@@ -2282,6 +2358,36 @@ impl Core {
              hints = &typing;
          }
          draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
@@ -330,10 +343,10 @@ index 000a983..ebdfd14 100644
  
 diff --git a/src/fx.rs b/src/fx.rs
 new file mode 100644
-index 0000000..ebefdee
+index 0000000..255b55a
 --- /dev/null
 +++ b/src/fx.rs
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,407 @@
 +// SPIKE (looks-shader): the channel to the Ghostty shader. The daemon tells
 +// the shader where everything is, what state it is in and when it changed,
 +// as numbers in palette entries 16 to 255 (OSC 4), which Ghostty hands to
@@ -392,6 +405,9 @@ index 0000000..ebefdee
 +pub enum Mode {
 +    /// The daemon sends the clock every tick: works with Ghostty's animation loop off.
 +    Tick,
++    /// As Stamp, and the daemon asks for each frame by rewriting one blank cell, so
++    /// Ghostty's loop can be off and its cells are not all rebuilt for a palette change.
++    Poke,
 +    /// The daemon stamps once (OSC 12) and the shader's own clock runs on: needs the loop.
 +    Stamp,
 +}
@@ -443,6 +459,7 @@ index 0000000..ebefdee
 +        let mode = match std::env::var("PH_FX").ok()?.as_str() {
 +            "tick" => Mode::Tick,
 +            "stamp" => Mode::Stamp,
++            "poke" => Mode::Poke,
 +            _ => return None,
 +        };
 +        let n = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
@@ -479,7 +496,7 @@ index 0000000..ebefdee
 +        let now = self.now();
 +        if now < self.until {
 +            let step = match self.mode {
-+                Mode::Tick => self.tick.as_millis() as u32,
++                Mode::Tick | Mode::Poke => self.tick.as_millis() as u32,
 +                Mode::Stamp => self.until - now, // only the settling frame
 +            };
 +            return Some(at((self.ticked + step).max(now)));
@@ -641,7 +658,7 @@ index 0000000..ebefdee
 +        let xy = |r: Rect| ((r.x.max(0) as u32 & 0xfff) << 12) | (r.y.max(0) as u32 & 0xfff);
 +        let wh = |r: Rect| ((r.w.max(0) as u32 & 0xfff) << 12) | (r.h.max(0) as u32 & 0x3ff);
 +        let moving = self.panes.values().any(|p| live(&p.geo) > 0);
-+        let flags = (self.mode == Mode::Stamp) as u32 | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((self.idle_fps > 0 || self.mode == Mode::Stamp) as u32) << 4;
++        let flags = (self.mode != Mode::Tick) as u32 | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((self.idle_fps > 0 || self.mode == Mode::Stamp) as u32) << 4;
 +        w[0] = 0x504802;
 +        w[1] = now & 0xff_ffff;
 +        w[2] = (s.cell.0 & 0xff) << 16 | (s.cell.1 & 0xff) << 8 | flags;
@@ -681,11 +698,15 @@ index 0000000..ebefdee
 +        let full = sent.len() != SLOTS;
 +        let changed = |w: &[u32; SLOTS], sent: &Vec<u32>| full || (0..SLOTS).any(|i| i != 1 && i != 18 && w[i] != sent[i]);
 +        let mut out = Vec::new();
-+        if self.mode == Mode::Stamp {
++        if self.mode != Mode::Tick {
 +            // The shader adds its own clock to ours from the moment the cursor last
 +            // changed, so our clock goes out exactly when the cursor changes.
 +            let ev = changed(&w, sent);
 +            if !ev && !cursor_moved {
++                if self.mode == Mode::Poke && (!self.settled || self.idle_fps > 0) {
++                    out = format!("\x1b[?2026h\x1b7\x1b[0m\x1b[1;{}H \x1b8\x1b[?2026l", self.last.cols).into_bytes();
++                    self.bytes += out.len() as u64;
++                }
 +                return out;
 +            }
 +            w[18] = 0;
