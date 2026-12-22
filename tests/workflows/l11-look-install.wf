@@ -7,5 +7,7 @@ expect I.code=0 I.out~="/phactory.glsl" I.out~="/ghostty.conf" I.out~="  config-
 phrun I @own look install
 expect I.code=0
 newtab S /bin/sh
-say S head -3 own-own/ghostty.conf; grep -c '' own-own/phactory.glsl; ls own-own | wc -l
-expect S.text~="custom-shader = /" S.text~="/own-own/phactory.glsl" S.text~="env = PH_SHADER=1" S.text~=" 2"
+# The checks are counted by grep and printed as one short word, so the result
+# does not depend on how the long path of the test folder wraps on screen.
+say S echo "conf=$(grep -c '^custom-shader = /.*/own-own/phactory.glsl$' own-own/ghostty.conf)$(grep -c '^env = PH_SHADER=1$' own-own/ghostty.conf) shader=$(test $(grep -c '' own-own/phactory.glsl) -gt 100 && echo long) files=$(ls own-own | wc -l | tr -d ' ')"
+expect S.text~="conf=11 shader=long files=2"
