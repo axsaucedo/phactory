@@ -78,6 +78,7 @@ impl Core {
             if let Ev::Focus(on) = e {
                 self.term_focus = on;
                 if on {
+                    self.check_power();
                     self.mark_seen();
                 }
                 if let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get(&id))

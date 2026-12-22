@@ -30,7 +30,7 @@ pub const EMBLEM: usize = 7;
 pub const SETTINGS: [Setting; 8] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
-    set("colours", "when they turn: while you are active, always, or never", &["off", "always", "active"], 2, None),
+    set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
@@ -110,7 +110,7 @@ impl Look {
     }
 
     /// What `ph look` prints: every setting, its value, its choices.
-    pub fn list(&self) -> String {
+    pub fn list(&self, mains: bool) -> String {
         let mut out = String::new();
         for (i, s) in SETTINGS.iter().enumerate() {
             if s.key.is_some() && SETTINGS[i - 1].key.is_none() {
@@ -118,6 +118,9 @@ impl Look {
             }
             let key = s.key.map(|k| format!(" (C-a {k})")).unwrap_or_default();
             out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.choice(i), s.what, "", s.choices.join(" ")));
+            if i == COLOURS && self.choice(i) == "auto" {
+                out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so colours keep turning" } else { "battery, so colours rest when you are idle" }));
+            }
         }
         out
     }

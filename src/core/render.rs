@@ -21,6 +21,8 @@ pub(super) const CLIENT_BEHIND: usize = 256 << 10;
 pub(super) const FRAME: Duration = Duration::from_millis(8);
 /// In cells the mark of a working agent makes a turn in 0.8 s.
 const SPIN: Duration = Duration::from_millis(200);
+/// How often the power source is looked at.
+const POWER: Duration = Duration::from_secs(30);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
@@ -252,6 +254,18 @@ impl Core {
         if (0..self.ui.len()).any(|i| self.ui[i].draws(true) && self.shader_on(i)) { self.fx.due() } else { None }
     }
 
+    /// With `colours=auto` the power decides whether they rest. It is asked when
+    /// a window attaches, when the owner comes back to one, and this often while
+    /// he is in it: macOS can tell us of a change only through a run loop, which
+    /// the daemon does not have.
+    pub(super) fn power_due(&self) -> Option<Instant> {
+        (self.term_focus && self.fx.look.choice(look::COLOURS) == "auto" && self.ui.iter().any(|c| c.draws(true))).then(|| self.power_seen + POWER)
+    }
+
+    pub(super) fn check_power(&mut self) {
+        (self.fx.mains, self.power_seen) = (!crate::proc::on_battery(), Instant::now());
+    }
+
     /// When the working mark of the clients drawn in cells turns on.
     pub(super) fn spin_due(&self) -> Option<Instant> {
         (self.cells_move() && self.working && self.term_focus).then(|| self.spun.1 + SPIN)
@@ -280,7 +294,7 @@ impl Core {
 
     /// Start the shader's scene afresh: nothing it shows was there before.
     pub(super) fn new_scene(&mut self) {
-        self.fx = fx::Fx::new(self.fx.look);
+        self.fx = fx::Fx::new(self.fx.look, self.fx.mains);
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 

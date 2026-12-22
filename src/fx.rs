@@ -29,7 +29,7 @@ const TICK: u32 = 8;
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
 const SLOWEST: u32 = 125;
-/// `colours=active`: how long after the owner's last act they still turn, how
+/// `colours=active`, and `auto` on battery: how long after the owner's last act they still turn, how
 /// long they take to come to rest, and to get going again.
 const SETTLE_AFTER: u32 = 5000;
 const REST: f64 = 1500.0;
@@ -147,6 +147,8 @@ enum Pick {
 
 pub struct Fx {
     pub look: Look,
+    /// The machine runs on mains power, as `Core::check_power` saw it last.
+    pub mains: bool,
     /// When the owner last did something, and how fast the colours turn now, 0 to 1.
     acted: u32,
     pace: f64,
@@ -214,9 +216,10 @@ impl Ev {
 }
 
 impl Fx {
-    pub fn new(look: Look) -> Fx {
+    pub fn new(look: Look, mains: bool) -> Fx {
         Fx {
             look,
+            mains,
             acted: 1000,
             pace: 0.0,
             phase: 0.0,
@@ -261,7 +264,8 @@ impl Fx {
         self.look.on(MOTION)
             && match self.look.choice(COLOURS) {
                 "always" => true,
-                "active" => self.now() < self.acted + SETTLE_AFTER,
+                "auto" if self.mains => true,
+                "active" | "auto" => self.now() < self.acted + SETTLE_AFTER,
                 _ => false,
             }
     }
@@ -549,7 +553,7 @@ impl Fx {
         w[16] = self.tabs_ev.stamp(now) << 8 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         // The light round what is in front sinks as the colours come to rest.
-        let level = if l.choice(COLOURS) == "active" && !still { self.pace } else { 1.0 };
+        let level = if matches!(l.choice(COLOURS), "active" | "auto") && !still { self.pace } else { 1.0 };
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };

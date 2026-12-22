@@ -28,6 +28,9 @@ The numbers for the shader sit in the window's colours 16 to 255. ph gives them 
 printf '\e]104\e\\'
 ```
 
+## Rest and power
+
+
 ## Colours
 
 
