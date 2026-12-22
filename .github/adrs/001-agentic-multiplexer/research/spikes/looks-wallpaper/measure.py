@@ -71,6 +71,7 @@ def mask_():
         w = Window(d, yours=False, loop="false", light=False); time.sleep(0.5); scene(d); awake(d); d.look("colours=always"); time.sleep(1); cost(w, "no mask: you are active")
         f = w.dir / "mask.glsl"; plain = w.cfg.read_text()
         for x, y in ((64, 36), (160, 90), (320, 180), (640, 360)):
+            f.write_text(masks.build(m, x, y, (1200, 675))); w.cfg.write_text(plain.replace(f"custom-shader = {CHROME}", f"custom-shader = {f}\ncustom-shader = {CHROME}")); t = cpu(w.pid); os.kill(w.pid, signal.SIGUSR2); time.sleep(3); t = cpu(w.pid) - t
             cost(w, f"mask {x}x{y}, {f.stat().st_size // 1024} kB of text, {t:.1f} s of CPU to load: active"); w.shot(TMP / f"mask-{x}.png")
     finally:
         if w: w.close()

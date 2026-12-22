@@ -90,6 +90,7 @@ The most any spot changes from one picture to the next (33 ms), of 255. Measured
 
 A spot is 4 x 4 pixels. Where a busy machine left a longer gap, the change is scaled to 33 ms. The first iteration counts its turning records as well. In characters, strokes come and go, so single spots change more.
 
+A shader remembers nothing between two pictures. The daemon does say when a state began, but for most states only for 200 ms, which is too short for a fade. That is why the first one jumped. `fx.patch` lets the daemon keep a few levels that only ever glide, and sends them in the entries 236 to 238. Those were free when we built this. The popup, merged since, uses them now, and no entry is left. So `play.sh` builds its ph from the commit before that (4db08e5).
 
 ## Text
 
@@ -146,6 +147,7 @@ We tried three more, off screen (`other-pictures.jpg`). Neon lines on dark, draw
 
 Build round 3 as a setting that is off by default. Leave out breath, embers and the first iteration.
 
+- **In the daemon:** the levels of `fx.patch`, with a workflow for the states, and a new place for three entries in `docs/protocol.md`. All 240 are taken. We would tell the shader of 19 panes instead of 20, which frees six.
 - **In `ph look install`:** `wallpaper=<picture>` finds the bright parts, writes the shader, and sets the picture and its opacity together, as we proposed after the first iteration. The finder is Python today and would have to become Rust.
 - **Later, if you like the clip:** the picture in characters, for an empty pane or a start screen.
 

@@ -25,6 +25,7 @@ class Bench:
                 wide = " ".join(w for w in TALK.split() if "\x1b" not in w)[:160].replace("'", ""); d.do("newtab", name="full", argv=["/bin/sh", "-c", f"for i in $(seq 47); do echo '{wide}'; done; exec cat"], cwd=str(d.dir)); c.run(1.0)
             self.pal = c.pal; self.frame, self.cov = frame(c, self.pic, 0.14)
         finally: d.close()
+        self.top = Shader(CHROME.read_text()); self.made = {}
     def lit(self, knobs, **lv):
         k = tuple(sorted(knobs.items()))
         if k not in self.made: self.made[k] = quick(shader(knobs), self.top.c)
