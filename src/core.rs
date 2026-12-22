@@ -1102,6 +1102,9 @@ impl Core {
         let (sp, start) = match adopt {
             // Hot reload: the program and its pty survived the exec.
             Some((master, pid, start)) => {
+                // SAFETY: plain fcntl on an fd we own. Close it in programs we
+                // start later, or their pane would never see a hangup.
+                unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
                 pty::resize(master.as_raw_fd(), cols, rows);
                 (pty::Spawned { master, pid }, start)
             }
