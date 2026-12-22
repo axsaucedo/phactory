@@ -88,7 +88,7 @@ with open(os.path.join(SRC, "idents.txt"), encoding="utf-8") as f:
             IDENTS[name.strip()] = text.strip()
 defs = {}  # name, Type::name or module::name -> [definition]
 STD = set("push get take send find next clear close start run split remove first contains set size name args new key len at end row text index drag kind".split())
-OTHER = set("args bytes cols cwd done enter focus format get here key len mark mode name pane pending prev rows scroll send set style take title top track wait x y".split())  # in prose, mostly not the function
+OTHER = set("args bytes cols cwd done enter focus format get here key len mark mode name pane pending prev raw redraw rows scroll send set spawn style take title top track wait x y".split())  # in prose, mostly not the function
 WORDS = {  # words in code that open a glossary entry
     "Arc": "Arc", "Mutex": "Mutex", "Condvar": "Condvar", "Rc": "Rc and RefCell", "RefCell": "Rc and RefCell", "Box": "Box", "mpsc": "mpsc channel",
     "sync_channel": "mpsc channel", "PhantomData": "PhantomData", "catch_unwind": "catch_unwind", "unsafe": "unsafe", "setsid": "session leader",

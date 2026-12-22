@@ -55,7 +55,7 @@
 
   // Hover cards: a glossary entry for a.g, a <template> for data-card. One
   // card at a time; it stays while the pointer is on it, or once clicked.
-  var card = document.getElementById("card"), owner = null, pinned = false, timer = 0;
+  var card = document.getElementById("card"), owner = null, pinned = false, timer = 0, quiet = false;
   function fill(el) {
     var id = el.getAttribute("data-card") || el.getAttribute("href").slice(1), src = document.getElementById(id);
     if (!src) return false;
@@ -100,6 +100,7 @@
   });
   document.addEventListener("focusin", function (e) {
     var t = trigger(e);
+    if (quiet) return;
     if (t && !card.contains(t) && t.matches(":focus-visible")) show(t, false);
     else if (!t && !card.contains(e.target)) hide();
   });
@@ -112,7 +113,7 @@
     else hide();
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && !card.hidden) { var o = owner, inside = card.contains(document.activeElement); hide(); if (inside) o.focus(); }
+    if (e.key === "Escape" && !card.hidden) { var o = owner, inside = card.contains(document.activeElement); hide(); if (inside) { quiet = true; o.focus(); quiet = false; } }
     else if (e.key === "Enter" && trigger(e) && !card.contains(e.target)) { e.preventDefault(); show(trigger(e), true); card.focus(); }
   });
   window.addEventListener("scroll", function () { if (!card.hidden) place(); }, { passive: true });
