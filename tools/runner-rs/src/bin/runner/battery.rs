@@ -61,6 +61,7 @@ type Run = fn(&Daemon, &mut Part, &Opts);
 const ALL_PARTS: &[(&str, Run)] = &[
     ("soak", soak),
     ("churn", churn),
+    ("faults", faults),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -320,5 +321,167 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
         p.find(format!("resident memory grew from {rss0:.0} MB to {rss:.0} MB"));
     }
     p.pass = g1 && g2 && g3 && d.alive() && rss - rss0 <= 30.0 && bad == 0;
+}
+
+fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
+    p.rule = "alive and answering after every fault; killed programs reaped; stalled and half-open clients cut off; unwritable state survives; a live socket is not taken over".into();
+    let mut pass = true;
+    let pid = d.pid();
+    d.ok(ui_size(160, 50));
+    for i in 0..10 {
+        d.open(newtab(&format!("k{i}")), &["sh"]);
+    }
+    sleep_ms(500);
+    // 1. kill -9 pane programs
+    let (kids, _) = children(pid);
+    for k in &kids {
+        let _ = kill(*k, libc::SIGKILL);
+    }
+    sleep_ms(1500);
+    let (left, z) = children(pid);
+    p.number("killed_programs", kids.len());
+    p.number("after_kill_children_zombies", [left.len(), z]);
+    if z > 0 {
+        p.find(format!("kill -9 of pane programs left {z} zombies"));
+        pass = false;
+    }
+    if d.crash_note(p, "kill -9 of pane programs") {
+        return;
+    }
+    d.open(newtab("F"), &["sh"]);
+    sleep_ms(300);
+    let fd0 = fd_count(pid);
+    let flood = |n: usize| d.ok(Req { pane: "F", data: format!("flood {n}\r").into(), ..op("send") });
+    // 2. kill -9 clients mid-frame (a child process reading a stream)
+    let me = std::env::current_exe().unwrap_or_default();
+    for i in 0..5 {
+        let client = Command::new(&me).args(["client-read", &d.sock]).stdin(Stdio::null()).spawn();
+        sleep_ms(100);
+        flood(20000);
+        sleep_ms(20 + i * 30);
+        if let Ok(mut c) = client {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+    sleep_ms(2000);
+    if d.crash_note(p, "kill -9 of clients") {
+        return;
+    }
+    // 3. a client that subscribes and never reads, during a flood
+    if let Some((_, mut stalled)) = d.call(&op("subscribe")).ok().filter(|(rep, _)| rep.ok) {
+        flood(100000);
+        let mut worst = Duration::ZERO;
+        for _ in 0..40 {
+            let (took, ok) = d.timed(op("state"));
+            if !ok {
+                p.find("stalled client: a state request got no reply in 2 s".into());
+                pass = false;
+                break;
+            }
+            worst = worst.max(took);
+            sleep_ms(50);
+        }
+        p.number("stalled_client_worst_state_ms", worst.as_millis() as u64);
+        sleep_ms(3000);
+        // drain what the kernel holds; a daemon that cut us off gives EOF
+        stalled.get_mut().set_deadline(Some(Duration::from_secs(3)));
+        let closed = loop {
+            if let Err(e) = read_frame(&mut stalled) {
+                break !is_timeout(&e);
+            }
+        };
+        p.number("stalled_client_cut_off", closed);
+        if !closed {
+            p.find("a client that stopped reading was never disconnected: the daemon keeps its connection open (one fd and one writer held per such client)".into());
+            pass = false;
+        }
+    }
+    // 4. half a request, then silence
+    let mut half: Vec<Conn> = (0..50).filter_map(|_| Conn::dial(&d.sock).ok()).collect();
+    for c in &mut half {
+        let _ = c.write_all(&[b'J', 0, 0]);
+    }
+    let (took, ok) = d.timed(op("state"));
+    p.number("half_request_state_ms", took.as_millis() as u64);
+    if !ok {
+        p.find("with 50 half-sent requests open, a normal request got no reply".into());
+        pass = false;
+    }
+    sleep_ms(10_000);
+    let opened = half.len();
+    let mut cut = 0;
+    for mut c in half {
+        c.set_deadline(Some(Duration::from_millis(10)));
+        if match c.read(&mut [0]) {
+            Ok(n) => n == 0,
+            Err(e) => !is_timeout(&e),
+        } {
+            cut += 1;
+        }
+    }
+    p.number("half_requests_cut_after_10s", cut);
+    if cut < opened {
+        p.find(format!("{} of {opened} connections that sent half a request were still held open after 10 s (no read deadline)", opened - cut));
+    }
+    sleep_ms(1000);
+    let fd = fd_count(pid);
+    p.number("fds_before_after_client_faults", [fd0, fd]);
+    if fd - fd0 > 2 {
+        p.find(format!("file descriptors grew from {fd0} to {fd} over the client faults"));
+        pass = false;
+    }
+    // 5. state file unwritable
+    let chmod = |mode| std::fs::set_permissions(&d.dir, std::fs::Permissions::from_mode(mode));
+    let _ = chmod(0o500);
+    d.open(newtab("U"), &["sh"]);
+    let ok = d.ok(Req { pane: "U", ..op("kill") }) && d.alive();
+    let _ = chmod(0o700);
+    p.number("unwritable_state_survived", ok);
+    if !ok {
+        p.find("with the state folder unwritable the daemon stopped answering".into());
+        pass = false;
+    }
+    if !d.stderr(2000).to_lowercase().contains("state") {
+        p.find("with the state folder unwritable the daemon said nothing (no error on stderr or in a reply): the layout silently stops being saved".into());
+    }
+    // 6. a second daemon on the same socket while the first is alive
+    let another = |name: &str, sock: String| {
+        let dir = format!("{}/{name}", d.dir);
+        mkdir_all(&dir, 0o700);
+        Daemon::new(&d.tmpl, sock, &dir, &d.fake, Duration::from_secs(2))
+    };
+    let before = d.snap().unwrap_or_default().tabs.len();
+    let d2 = another("second", d.sock.clone());
+    let started = d2.start(false).is_ok();
+    sleep_ms(300);
+    let hijacked = d.snap().unwrap_or_default().tabs.len() != before;
+    p.number("second_daemon_took_live_socket", hijacked);
+    if hijacked {
+        p.find(format!("starting a second daemon on the live socket replaced it: the first daemon (with {before} tabs) became unreachable"));
+        pass = false;
+    }
+    if started && d2.alive() {
+        d2.proc().end();
+    }
+    // 7. a stale socket file left by a dead daemon
+    let stale = format!("{}/.{}-stale-{}.sock", std::env::var("HOME").unwrap_or_default(), sock_prefix(), std::process::id());
+    drop(UnixListener::bind(&stale)); // closing it leaves the file
+    let d3 = another("third", stale);
+    match d3.start(false) {
+        Ok(()) => d3.close(),
+        Err(e) => {
+            p.find(format!("a stale socket file stopped the daemon from starting: {e}"));
+            pass = false;
+        }
+    }
+    p.pass = pass && d.alive();
+}
+
+/// A stream client in its own process, so it can be kill -9'd.
+pub fn client_read(sock: &str) {
+    if let Ok((_, mut br)) = call(sock, &op("subscribe"), Duration::from_secs(2)) {
+        while read_frame(&mut br).is_ok() {}
+    }
 }
 

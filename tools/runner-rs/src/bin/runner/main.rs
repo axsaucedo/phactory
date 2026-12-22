@@ -58,6 +58,9 @@ fn main() {
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
     let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0 };
+    if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
+        return battery::client_read(sock); // battery helper: a stream client to kill -9
+    }
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         // --name value or --name=value, with one dash or two, as Go's flags
