@@ -53,6 +53,71 @@
   }, { rootMargin: "-50px 0px -70% 0px" });
   document.querySelectorAll("section.chunk").forEach(function (s) { io.observe(s); });
 
+  // Hover cards: a glossary entry for a.g, a <template> for data-card. One
+  // card at a time; it stays while the pointer is on it, or once clicked.
+  var card = document.getElementById("card"), owner = null, pinned = false, timer = 0;
+  function fill(el) {
+    var id = el.getAttribute("data-card") || el.getAttribute("href").slice(1), src = document.getElementById(id);
+    if (!src) return false;
+    card.textContent = "";
+    if (src.tagName === "TEMPLATE") card.appendChild(src.content.cloneNode(true));
+    else {
+      var h = document.createElement("h6");
+      h.textContent = src.textContent;
+      card.appendChild(h);
+      Array.prototype.forEach.call(src.nextElementSibling.cloneNode(true).childNodes, function (n) { card.appendChild(n.cloneNode(true)); });
+      var p = document.createElement("p"), a = document.createElement("a");
+      p.className = "where"; a.href = "#" + id; a.textContent = "in the glossary";
+      p.appendChild(a); card.appendChild(p);
+    }
+    card.scrollTop = 0;
+    return true;
+  }
+  function place() {
+    var r = owner.getClientRects()[0], gap = 6, top = 54, vh = window.innerHeight, vw = document.documentElement.clientWidth;
+    if (!r || r.bottom < top || r.top > vh) { hide(); return; }
+    var below = vh - r.bottom - gap - 8, above = r.top - gap - top;
+    card.style.maxHeight = "none";
+    var down = card.offsetHeight <= below || below >= above;
+    card.style.maxHeight = Math.max(80, down ? below : above) + "px";
+    card.style.left = Math.max(8, Math.min(r.left, vw - card.offsetWidth - 8)) + "px";
+    card.style.top = (down ? r.bottom + gap : r.top - gap - card.offsetHeight) + "px";
+  }
+  function show(el, pin) {
+    clearTimeout(timer);
+    if (owner !== el || card.hidden) { if (!fill(el)) return; owner = el; pinned = false; card.hidden = false; place(); }
+    pinned = pinned || pin;
+  }
+  function hide() { clearTimeout(timer); card.hidden = true; owner = null; pinned = false; }
+  function trigger(e) { return e.target.closest && e.target.closest("a.g, [data-card]"); }
+  document.addEventListener("mouseover", function (e) {
+    var t = trigger(e);
+    if (card.contains(e.target) || (t && t === owner)) { clearTimeout(timer); return; }
+    if (pinned) return;
+    clearTimeout(timer);
+    if (t) timer = setTimeout(function () { show(t, false); }, 180);
+    else if (!card.hidden) timer = setTimeout(hide, 300);
+  });
+  document.addEventListener("focusin", function (e) {
+    var t = trigger(e);
+    if (t && !card.contains(t) && t.matches(":focus-visible")) show(t, false);
+    else if (!t && !card.contains(e.target)) hide();
+  });
+  document.addEventListener("click", function (e) {
+    var t = trigger(e);
+    if (card.contains(e.target)) {
+      if (t) { e.preventDefault(); fill(t); place(); }
+      else if (e.target.closest("a")) setTimeout(hide, 0);
+    } else if (t) { e.preventDefault(); show(t, true); }
+    else hide();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !card.hidden) { var o = owner, inside = card.contains(document.activeElement); hide(); if (inside) o.focus(); }
+    else if (e.key === "Enter" && trigger(e) && !card.contains(e.target)) { e.preventDefault(); show(trigger(e), true); card.focus(); }
+  });
+  window.addEventListener("scroll", function () { if (!card.hidden) place(); }, { passive: true });
+  window.addEventListener("resize", hide);
+
   // Search: headings, prose, captions and glossary entries that contain the words.
   var q = document.getElementById("q"), out = document.getElementById("results");
   var items = [];
