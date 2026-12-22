@@ -172,6 +172,9 @@ pub fn flatten(s: &Snap) -> Keys {
     set("rows".into(), s.rows.to_string());
     set("looking".into(), s.looking.to_string());
     set("popup".into(), s.popup.as_ref().map_or(String::new(), |p| p.name.clone()));
+    set("side".into(), s.side.to_string());
+    set("side_at".into(), s.side_at.clone().unwrap_or_default());
+    set("list_at".into(), s.list_at.clone().unwrap_or_default());
     // The popup's pane is in tab 0, which is none.
     let of = s.tabs.iter().enumerate().flat_map(|(i, t)| t.panes.iter().map(move |p| (i + 1, p))).chain(s.popup.iter().map(|p| (0, p)));
     for (n, p) in of {
@@ -247,7 +250,7 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             }
             'cells: for y in by..by + bh {
                 for x in bx..bx + bw {
-                    if y < s.area.0 || x < 0 || y >= s.area.1 || x >= s.cols {
+                    if y < s.area.0 || x < s.side || y >= s.area.1 || x >= s.cols {
                         bad.push(format!("tab {n}: pane {name} goes outside the area between the tab bar and the status line at {x},{y}"));
                         break 'cells;
                     }
@@ -264,8 +267,8 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if !bad.is_empty() || t.panes.is_empty() {
                 break;
             }
-            if let Some(x) = grid[y as usize].iter().position(|c| !c) {
-                bad.push(format!("tab {n}: cell {x},{y} belongs to no pane's box"));
+            if let Some(x) = grid[y as usize].iter().skip(s.side as usize).position(|c| !c) {
+                bad.push(format!("tab {n}: cell {},{y} belongs to no pane's box", x as i64 + s.side));
             }
         }
         if t.active && s.popup.is_none() && !s.focus.is_empty() && !t.panes.iter().any(|p| p.name == s.focus) {

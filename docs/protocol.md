@@ -105,6 +105,7 @@ Request fields (all optional except `op`):
 | `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
 | `other_shader` | bool | `ui`: it is Ghostty, but runs the shader of another `ph` (section 10) |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
+| `size`, `at` | string | `popup`: its size, and where the room it leaves goes, in percent of the window: `80x60` |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
 
@@ -140,6 +141,7 @@ The window:
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
+| `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
@@ -189,6 +191,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `c` | new tab, default program, in that folder |
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
+| `w` | the overview in a popup, or away with it (section 7) |
 | `1`..`9` | tab by number |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
@@ -217,6 +220,9 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 **The mouse.** A left press on a border between two panes grabs the divider and a drag moves it, whatever the programs asked for, as tmux does with the mouse on. In a pane whose program did not ask for the mouse, a left drag selects inside that pane only: the pointer past the pane's sides stays at its edge, and past its top or bottom the view scrolls a row a move. Releasing copies the selection (buffer and clipboard). This is not a mode: `mode` stays empty and no key goes to the selection. While the button is down, output does not move the view. At the release a pane that was live is live again; one that was scrolled back, before or by the drag, stays where it is. Selected text has its letters in the turning colours on a dim wash of the theme's leading colour. The clipboard is written at the release; after it, for 300 ms, a light runs through what was copied from where the drag ended and takes the wash along (with `motion=off` the wash only stays that long). What copy mode copies does the same where the live screen shows it. A double click selects and copies a word, a triple click a row, in the same way. In copy mode the mouse copies too, and the mode goes on. A pane whose program asked for the mouse gets presses, drags and releases as before. Holding Shift makes Ghostty (and most terminals) keep the mouse for its own selection, which runs across pane borders.
 
 **The mouse and a popup.** Inside the popup everything is as in any pane, but there is no divider to grab. A press outside closes it and does nothing else, except on a tab, where it goes to that tab. The wheel and the pointer outside do nothing.
+
+
+
 
 **Scrolled back.** A pane whose view is not live shows `N/M back · esc returns` on the right of its top border (`COPY · q leaves` in copy mode) and hides the program's cursor. The view is held on the rows it shows: new output, a trimmed scrollback and a resize do not move it. It is not a mode. Scrolling down to the bottom is live again. Outside copy mode Escape goes back to live and does not reach the program; any other key, `q` too, or a paste goes to the program and brings the view back to live. A switch to or from the alternate screen ends it. `C-a PageUp` enters copy mode a page up, as tmux's default; plain `PageUp` goes to the program. Focus in and out events from the outer terminal set `looking` and are passed to the focused pane if it asked for them. With `pane` set, the client gets that pane's redraw and raw output, as a `subscribe` with `pane`, and its typing goes to that pane; only `C-a d` and `C-a C-a` are bound; when that pane closes, the daemon closes the connection and the client ends.
 

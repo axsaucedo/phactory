@@ -175,21 +175,21 @@ impl Node {
 const MIN_BOX: i32 = 3;
 
 /// Where the panes go in a window of `cols` x `rows`: below the tab bar,
-/// above the status line.
-pub fn area(cols: u16, rows: u16) -> Rect {
-    Rect { x: 0, y: 1, w: cols as i32, h: rows as i32 - 2 }
+/// above the status line, and right of the `side` columns of the sidebar.
+pub fn area(cols: u16, rows: u16, side: i32) -> Rect {
+    Rect { x: side, y: 1, w: cols as i32 - side, h: rows as i32 - 2 }
 }
 
-/// Boxes, border included, of every pane in a tab.
-pub fn tab_boxes(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
+/// Boxes, border included, of every pane in a tab that has `area`.
+pub fn tab_boxes(root: &Node, area: Rect) -> BTreeMap<PaneId, Rect> {
     let mut out = BTreeMap::new();
-    root.boxes(area(cols, rows), &mut out);
+    root.boxes(area, &mut out);
     out
 }
 
 /// The terminal of every pane in a tab: its box less the border and padding.
-pub fn tab_rects(root: &Node, cols: u16, rows: u16, pad: usize) -> BTreeMap<PaneId, Rect> {
-    tab_boxes(root, cols, rows).into_iter().map(|(p, b)| (p, inner(b, pad))).collect()
+pub fn tab_rects(root: &Node, area: Rect, pad: usize) -> BTreeMap<PaneId, Rect> {
+    tab_boxes(root, area).into_iter().map(|(p, b)| (p, inner(b, pad))).collect()
 }
 
 /// A box less its border and padding. A small box keeps its cells for the
