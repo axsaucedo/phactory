@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CPU and GPU time of our own Ghostty window and the drawing program over some seconds.
 usage: cost.py <mode> <scene> <seconds> [KEY=VALUE for fx ...] [-c 'ghostty key = value' ...]
-Opens a window, which takes the focus: open.sh refuses unless you run this from a terminal.
+Opens a window in the background. Leave it uncovered: a covered window is not drawn and costs nothing.
 GPU time is this process's own (accumulatedGPUTime in ioreg), so other windows do not count."""
 import json, os, re, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__)); fx = here + "/fx/target/release/fx"

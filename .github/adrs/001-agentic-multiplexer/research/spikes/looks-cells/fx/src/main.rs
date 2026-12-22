@@ -117,6 +117,8 @@ enum Act {
 
 const BLUE: [u8; 3] = [79, 163, 255];
 const SIDE_W: i32 = 26;
+/// Below cell backgrounds: a popup's cells, or a program's own colours, cover the light.
+const UNDER: i32 = i32::MIN / 2 - 10;
 
 fn state_color(s: &str) -> [u8; 3] {
     match s {
@@ -604,6 +606,9 @@ impl App {
                 }
             }
             Act::Split => {
+                if self.tabs[self.cur].panes.len() >= 12 {
+                    return;
+                }
                 self.zoom = false;
                 let k = self.panes.len();
                 self.panes.push(Pane { prog: "claude", name: "new-agent", state: "working", kind: k, scroll: Tw::at(0.0), since: t });
@@ -787,7 +792,9 @@ impl App {
         let drift = (self.drift * PERIOD as f32) as i32;
         let (cw, ch) = (self.g.cw, self.g.ch);
         let in_flight = !self.layers.is_empty();
-        let top = if in_flight { 25 } else { -10 };
+        // panes in flight, not just a popup over them
+        let moving = in_flight && (self.over || !self.carried.is_empty());
+        let top = if moving { 25 } else { UNDER };
         let glow = 0.42 + 0.58 * self.glow.v(t);
         // tab bar
         let spans = self.spans();
@@ -812,7 +819,7 @@ impl App {
         let rects = if self.over { vec![] } else { self.rects(self.cur) };
         let foc = self.focused();
         for (n, (p, rc)) in rects.iter().enumerate() {
-            if in_flight {
+            if moving {
                 break;
             }
             let k = n as u32 + 10;
@@ -823,14 +830,14 @@ impl App {
             }
             let l = self.line_px(*rc);
             match self.panes[*p].state {
-                "blocked" => ring(&mut self.g, AMBER, k, l, if *p == foc { 0.0 } else { 0.35 }, 0, -11),
+                "blocked" => ring(&mut self.g, AMBER, k, l, if *p == foc { 0.0 } else { 0.35 }, 0, UNDER - 1),
                 "working" => {
                     self.g.crop(SPIN, k, ((rc.0 + 9) * cw - 8, rc.1 * ch), (0, 0, ch, ch), -4);
                     if self.live {
                         let (w, h) = (l[2] - l[0], l[3] - l[1]);
                         let mut s = ((t - self.panes[*p].since) * 620.0) % (2.0 * (w + h));
                         let (x, y) = if s < w { (l[0] + s, l[1]) } else if { s -= w; s < h } { (l[2], l[1] + s) } else if { s -= h; s < w } { (l[2] - s, l[3]) } else { (l[0], l[3] - (s - w)) };
-                        self.g.crop(COMET, k, (x as i32 - COMET_R, y as i32 - COMET_R), (0, 0, 2 * COMET_R, 2 * COMET_R), -9);
+                        self.g.crop(COMET, k, (x as i32 - COMET_R, y as i32 - COMET_R), (0, 0, 2 * COMET_R, 2 * COMET_R), UNDER + 2);
                     }
                 }
                 _ => {}
@@ -1236,6 +1243,17 @@ fn main() {
             ws = now;
             a.resize(t, &ws, light, font_px);
             prev = vec![];
+        }
+        if a.cols < 60 || a.rows < 20 {
+            // a demo has no small layout: wait for a bigger window, or for q
+            if wait_for_key(0.2) {
+                let mut b = [0u8; 64];
+                let n = unsafe { libc::read(0, b.as_mut_ptr() as *mut _, 64) };
+                if n <= 0 || b[..n as usize].contains(&b'q') {
+                    break;
+                }
+            }
+            continue;
         }
         let mut quit = false;
         while todo.first().is_some_and(|x| x.0 <= t) {
