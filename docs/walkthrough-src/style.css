@@ -68,7 +68,7 @@ figure { margin: 12px 0 16px; }
 pre { margin: 0; overflow-x: auto; }
 pre.code { padding: 8px 10px; line-height: 1.45; tab-size: 4; }
 pre.code .ln { display: inline-block; width: 3.6em; margin-right: 10px; color: var(--c); text-align: right; user-select: none; opacity: .75; }
-pre.code .k { color: var(--k); } pre.code .st { color: var(--s); } pre.code .cm { color: var(--c); font-style: italic; }
+pre.code .k { color: var(--k); } pre.code .sg { color: var(--s); } pre.code .cm { color: var(--c); font-style: italic; }
 pre.code .nu { color: var(--n); } pre.code .t { color: var(--t); }
 .diff pre.code span.add { background: var(--add); display: inline-block; min-width: 100%; }
 .diff pre.code span.del { background: var(--del); display: inline-block; min-width: 100%; }

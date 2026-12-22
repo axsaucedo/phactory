@@ -84,7 +84,7 @@ def colour(line, lang):
             else:
                 cls = None
         else:
-            cls = {"c": "cm", "s": "st", "ch": "st", "n": "nu"}[k]
+            cls = {"c": "cm", "s": "sg", "ch": "sg", "n": "nu"}[k]
         out.append(f'<span class="{cls}">{esc(t)}</span>' if cls else esc(t))
         at = m.end()
     out.append(esc(line[at:]))
