@@ -456,15 +456,31 @@ impl GridRef<'_> {
         Ok(n)
     }
 
+    /// The background of a cell with no text that was erased while a
+    /// background was set. The library keeps it in the cell itself, and the
+    /// cell's style says nothing of it.
+    fn erased_bg(&self) -> StyleColor {
+        // GhosttyCellContentTag from screen.h, which the generated ffi.rs does not take.
+        const BG_COLOR_PALETTE: u32 = 2;
+        const BG_COLOR_RGB: u32 = 3;
+        match self.cell_get::<u32>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG) {
+            Ok(BG_COLOR_PALETTE) => self.cell_get(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_PALETTE).map_or(StyleColor::None, StyleColor::Palette),
+            // GhosttyColorRgb is three bytes, r, g and b.
+            Ok(BG_COLOR_RGB) => self.cell_get::<[u8; 3]>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_RGB).map_or(StyleColor::None, |c| StyleColor::Rgb(c[0], c[1], c[2])),
+            _ => StyleColor::None,
+        }
+    }
+
     pub fn style(&self) -> Result<Style> {
         // SAFETY: GhosttyStyle is plain data; C fills it on success.
         let mut s: ffi::GhosttyStyle = unsafe { std::mem::zeroed() };
         ok(unsafe { ffi::ghostty_grid_ref_style(&self.r, &mut s) })?;
         // Flag bits from style.h (macros with casts, which bindgen skips).
         let f = |bit: u16| s.flags & (1 << bit) != 0;
+        let bg = color(&s.bg_color);
         Ok(Style {
             fg_color: color(&s.fg_color),
-            bg_color: color(&s.bg_color),
+            bg_color: if bg == StyleColor::None { self.erased_bg() } else { bg },
             bold: f(0), italic: f(1), faint: f(2), blink: f(3), inverse: f(4), invisible: f(5), strikethrough: f(6),
             underline: (s.flags >> 8) & 0x7 != 0,
         })

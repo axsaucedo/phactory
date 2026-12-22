@@ -27,6 +27,10 @@ A program can say "I am drawing" (`CSI ? 2026 h`) and "done" (`CSI ? 2026 l`). I
 
 **In phactory** frames to the client are wrapped in it, but a pane's own hold is ignored. We ran a program that cleared its screen inside a hold and waited 0.5 s before the second half. The client showed the half-drawn frame. The library reports holds through `GHOSTTY_TERMINAL_OPT_RENDER_HOLD`, which we do not set. A frame limit alone makes this rarer and does not remove it. `[run]`
 
+## Empty cells have a colour too
+
+A program that sets a background and erases (`CSI K`, `CSI J`, scrolling) expects the empty cells in that colour. libghostty-vt keeps the colour in the cell itself (`GHOSTTY_CELL_CONTENT_BG_COLOR_PALETTE` and `_RGB` in `screen.h`), and the cell's style says nothing of it. A reader that only asks for the style draws those cells with no background. Ours did until 2026-12-22, and so did the emulator our tests read screens with, so no test could see it. `[run]`
+
 ## Work that hides in a frame
 
 - Looking up process names for every pane: tmux does it at most twice a second. `[src]`
