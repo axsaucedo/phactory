@@ -299,6 +299,7 @@ vec3 tabBar(vec2 p, int nTabs) {
                 vec4 grow = t; float g = ease(sa, 420.0), m = (t.x + t.z) * 0.5;      // it opens from the middle
                 grow.x = mix(m, t.x, g); grow.z = mix(m, t.z, g);
                 col = tabLit(col, p, grow, k, 0.0, 1e6, false, st);
+                if (sa < 900.0) col = shine(col, stateColor(st), aa(sdRound(p, t + vec4(3.0, 3.0, -3.0, -3.0), 40.0), 0.0) * exp(-sa / 220.0) * 0.45);   // one flash
             }
         }
         if (!inside(p, t)) continue;
@@ -400,6 +401,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 spare = iResolution.xy - win * CELL;
     // Numbers that do not fit this window (not all here yet, or a font just changed): show the plain
     // picture rather than hide a pane behind a wrong guess.
+    if (CELL.x < 4.0 || CELL.y < 4.0 || nPanes < 1 || nTabs < 1 || spare.x < -0.4 * iResolution.x || spare.y < -0.4 * iResolution.y || spare.x > 200.0 + CELL.x || spare.y > 200.0 + CELL.y) return;
+    spare = max(spare, vec2(0.0));   // a window just made smaller still shows the old layout, cut off, until ph draws again
     FOCUSED = (flags & 2) != 0;
     bool prefix = (flags & 4) != 0, moving = (flags & 8) != 0;
     NOW = float(W(1));
@@ -462,6 +465,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (a < GEO) r = floor(mix(px(rectOf(W(o + 2), W(o + 3))), n, ease(a, GEO)) + 0.5);
             if (inside(q, r)) { hit = i; now = r; fin = n; ghost = (wh & 0x800) != 0; break; }
         }
+        if (hit < 0) col = moving ? PAPER : rawA.rgb;                // uncovered while things move; at rest, never hide a cell
         else {
             int o = PANES + hit * 6, sb = W(o + 4), sv = W(o + 5), st = (sb >> 4) & 0xf;
             vec2 s = q - now.xy + fin.xy;                             // same pixel of the settled pane
@@ -524,19 +528,23 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             int st = (g >> 4) & 0xf;
             float sa = age(sv >> 8);
             if (!act && BORDER != 5) col = ink(col, vec3(0.23, 0.23, 0.29), aa(d, 0.95) * free * fade);   // the quiet line
+            float per = around(q, L), mine = act ? 0.0 : 1.0, calm = act ? 0.2 : 1.0;   // in front, the ring has the line; the title says the state
             if (st == 3) {                                           // blocked: amber, breathing, leaning in
                 float b = breathe(sa), hitA = 1.0 - ease(sa, 700.0);
                 col = ink(col, AMBER, aa(d, 1.2) * b * mine * free);
+                col = shine(col, AMBER, (fall(d, 5.0) * 0.30 + fall(d, 18.0) * 0.10) * b * free * calm);
                 float rip = abs(sd + (1.0 - hitA) * 46.0);           // one ripple inward on arrival
                 col = shine(col, AMBER, exp(-rip / 5.0) * hitA * 0.45 * free);
             } else if (st == 4) {                                    // done: a green light runs the edge once
                 float u = clamp(sa / 1200.0, 0.0, 1.0), head = u * u * (3.0 - 2.0 * u);
                 float lit = sa < 1600.0 ? smoothstep(0.0, 0.02, head - per) * (1.0 - smoothstep(1200.0, 1600.0, sa) * 0.45) : 0.55;
                 col = ink(col, GREEN, aa(d, 1.05) * lit * mine * free);
+                col = shine(col, GREEN, fall(d, 5.0) * 0.28 * lit * free * calm);
                 if (sa < 1300.0) { float h = abs(fract(per - head + 0.5) - 0.5); col = shine(col, GREEN, exp(-h * 60.0) * exp(-d / 8.0) * 1.2 * (1.0 - u * u * u) * free); }
             } else if (st == 5) {                                    // error: red, two hard blinks
                 float k = sa < 600.0 ? 0.5 + 0.5 * cos(sa / 600.0 * 12.566) : 1.0;
                 col = ink(col, RED, aa(d, 1.2) * k * mine * free);
+                col = shine(col, RED, fall(d, 6.0) * 0.32 * k * free * calm);
             } else if (st == 2 && WORK == 1) {                       // working, a light going round and round
                 float h = fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0);
                 col = ink(col, BLUE, aa(d, 1.1) * t * mine * free);

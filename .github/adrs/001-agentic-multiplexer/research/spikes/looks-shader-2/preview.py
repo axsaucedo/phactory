@@ -30,11 +30,12 @@ class Screen:
         return im
 
 class Shader:
+    ctx = None
     def __init__(self, path=HERE / "phactory.glsl"):
-        self.c = moderngl.create_standalone_context(require=410)
+        Shader.ctx = Shader.ctx or moderngl.create_standalone_context(require=410); self.c = Shader.ctx
         src = pathlib.Path(path).read_text()
         head = """#version 410 core
-uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
+uniform vec3 iResolution; uniform float iTime, iTimeCursorChange; uniform vec4 iCurrentCursor; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
 void mainImage(out vec4 c, in vec2 f);
 void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
 """

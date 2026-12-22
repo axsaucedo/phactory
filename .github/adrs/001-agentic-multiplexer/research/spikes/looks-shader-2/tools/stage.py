@@ -92,13 +92,16 @@ class Stage:
         self.state(a, "idle"); self.state(infra, "idle"); self.state(f, "working"); self.state(docs, "working"); self.state(notes, "idle"); time.sleep(0.3)
         self.state(d, "idle"); self.state(d, "working"); self.state(e, "blocked", "run make release?"); self.state(deploy, "blocked", "deploy to staging?"); self.state(f, "done"); self.state(docs, "done")
 
-    def shot(self, out): subprocess.run(["screencapture", "-x", "-o", "-l", self.wid, str(out)], check=True)
+    def shot(self, out):
+        for _ in range(4):      # screencapture hangs now and then when the machine is very busy
+            try: return subprocess.run(["screencapture", "-x", "-o", "-l", self.wid, str(out)], check=True, timeout=15)
+            except subprocess.TimeoutExpired: print("screencapture hung, again", flush=True)
 
     def record(self, secs, name, *times_only):
         d = self.dir / f"cap-{name}"; subprocess.run(["rm", "-rf", str(d)])
         return subprocess.Popen([str(tool("wincap")), self.wid, str(secs), str(d), *times_only], stdout=subprocess.DEVNULL), d
 
-    def record_end(self, proc, d, out, crf=24, crop=""):
+    def record_end(self, proc, d, out, crf=28, crop=""):
         """Stop a recording and make an mp4 with the real time between frames."""
         proc.send_signal(signal.SIGINT); proc.wait(20)
         ts = [float(x) for x in (d / "times.txt").read_text().split()]; fs = sorted(d.glob("*.jpg"))
