@@ -176,12 +176,12 @@ impl Core {
                 if let Some(c) = p.cache.as_ref().filter(|_| cells) {
                     draw::blit(&mut g, c, r);
                     // Scrolled back, the rows are history and all of them show.
-                    if !p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() {
+                    if !p.exit.is_empty() && p.back().is_none() {
                         draw::ended(&mut g, c, r, &p.exit);
                     }
                 }
                 let focused = id == t.active;
-                if let Some(c) = p.copy.as_ref().filter(|_| cells) {
+                for c in p.copy.iter().chain(&p.sel).filter(|_| cells) {
                     let top = p.top();
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
                         draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
@@ -207,17 +207,17 @@ impl Core {
                 let mode = match (p.copy.is_some(), p.back()) {
                     (true, Some((0, _)) | None) => "COPY".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back"),
-                    (false, Some((n, of))) => format!("{n}/{of} lines back · not live"),
+                    (false, Some((n, of))) => format!("{n}/{of} back · q returns"),
                     (false, None) => String::new(),
                 };
                 if focused {
-                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.hold.is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
+                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.back().is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
                 }
                 draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
                 if focused && cells {
                     let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
                     // Scrolled back, the program's cursor is somewhere below the view.
-                    let vis = p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() && p.term.cursor_visible().unwrap_or(true);
+                    let vis = p.exit.is_empty() && p.back().is_none() && p.term.cursor_visible().unwrap_or(true);
                     cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };
                     // In copy mode the cursor is copy mode's, a steady block.
                     if let Some(c) = &p.copy {

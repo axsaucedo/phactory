@@ -123,7 +123,7 @@ pub struct Core {
     drag: Option<Drag>,
     /// The last left click: when, where, and how many in a row.
     clicks: (Option<Instant>, i32, i32, u8),
-    /// A double or triple click leaves copy mode a moment later, as tmux.
+    /// The pane whose copied mouse selection stops being painted, and when.
     leave: Option<(PaneId, Instant)>,
     /// The name of the tab in front, for the window title.
     tab_title: String,
@@ -363,15 +363,8 @@ impl Core {
         for id in due {
             self.learn(id);
         }
-        if let Some((id, at)) = self.leave
-            && now >= at
-        {
-            self.leave = None;
-            if let Some(p) = self.panes.get_mut(&id) {
-                p.copy = None;
-                p.show(None);
-                self.dirty = true;
-            }
+        if self.leave.is_some_and(|l| now >= l.1) {
+            self.end_flash();
         }
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {

@@ -144,8 +144,11 @@ pub struct Pane {
     pub(super) wait_seq: u64,
     pub exit: String,
     pub(super) copy: Option<Copy>,
-    /// The first row shown while the view is not live (scrolled back or in
-    /// copy mode), followed by the library as output scrolls and old rows
+    /// What the mouse is selecting, or has just copied. Not a mode: no key
+    /// goes to it.
+    pub(super) sel: Option<Copy>,
+    /// The first row shown while the view is not live (scrolled back, in
+    /// copy mode or while the mouse selects), followed by the library as output scrolls and old rows
     /// are trimmed, so new output never moves what the owner is reading.
     pub(super) hold: Option<vt::Tracked>,
     /// Which screen the hold was made on: a switch drops it.
@@ -186,16 +189,16 @@ impl Pane {
     }
 
     /// Show the pane from row `top` on and hold it there; `None`, or the
-    /// bottom outside copy mode, goes back to live.
+    /// bottom with nothing to hold it for, goes back to live.
     pub(super) fn show(&mut self, top: Option<i64>) {
         self.cache = None;
         let bottom = self.bottom() as i64;
         match top.map(|y| y.clamp(0, bottom)) {
-            Some(y) if y < bottom || self.copy.is_some() => {
+            Some(y) if y < bottom || self.copy.is_some() || self.sel.is_some() => {
                 self.term.scroll(0, Some(y as u64));
                 self.hold = self.term.track(Point::Viewport(Coordinate { x: 0, y: 0 }));
                 self.held_alt = self.term.alt_screen().unwrap_or(false);
-                if let Some(c) = self.copy.as_mut() {
+                for c in self.copy.iter_mut().chain(&mut self.sel) {
                     c.viewed(y as u32);
                 }
             }
@@ -213,20 +216,22 @@ impl Pane {
             return;
         }
         if self.term.alt_screen().unwrap_or(false) != self.held_alt {
-            self.copy = None;
+            (self.copy, self.sel) = (None, None);
             self.show(None);
             return;
         }
         let y = self.top();
         self.term.scroll(0, Some(y as u64));
-        if let Some(c) = self.copy.as_mut() {
+        for c in self.copy.iter_mut().chain(&mut self.sel) {
             c.rebase(y, &self.term);
         }
     }
 
-    /// While not live: how many rows back the view is, and of how many.
+    /// While not live: how many rows back the view is, and of how many. A
+    /// view the mouse holds at the bottom while it selects counts as live.
     pub(super) fn back(&self) -> Option<(u32, u32)> {
-        self.hold.as_ref().map(|_| (self.bottom().saturating_sub(self.top()), self.bottom()))
+        let n = self.hold.as_ref().map(|_| self.bottom().saturating_sub(self.top()))?;
+        (n > 0 || self.copy.is_some()).then(|| (n, self.bottom()))
     }
 
     /// Copy mode's cursor stays on screen: the view follows it.
@@ -358,6 +363,7 @@ impl Core {
                 wait_seq: 0,
                 exit: String::new(),
                 copy: None,
+                sel: None,
                 hold: None,
                 held_alt: false,
                 msg: String::new(),

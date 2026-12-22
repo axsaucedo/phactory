@@ -12,11 +12,11 @@ say p1 flood 100
 expect p1.text~="END" p1.scroll=
 termraw T "\x1b[<66;10;10M\x1b[<67;10;10M"
 termraw T "\x1b[<64;10;10M\x1b[<64;10;10M\x1b[<67;10;10M\x1b[<64;10;10M\x1b[<66;10;10M\x1b[<67;10;10M\x1b[<64;10;10M"
-expect p1.scroll="4/83" T.screen~="4/83 lines back"
+expect p1.scroll="4/83" T.screen~="4/83 back"
 termraw T "\x1b[<65;10;10M\x1b[<66;10;10M"
 expect p1.scroll="3/83"
 termraw T "\x1b[<65;10;10M\x1b[<65;10;10M\x1b[<65;10;10M\x1b[<65;10;10M\x1b[<67;10;10M\x1b[<66;10;10M"
-expect p1.scroll= T.screen!~="lines back"
+expect p1.scroll= T.screen!~="83 back"
 newtab F /bin/sh -c "printf '\\033[?1049h\\033[?1007hfull screen '; cat"
 expect F.text~="full screen"
 termraw T "\x1b[<66;10;10M\x1b[<64;10;10M\x1b[<67;10;10M"

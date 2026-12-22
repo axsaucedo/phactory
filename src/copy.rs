@@ -157,6 +157,13 @@ impl Copy {
         c
     }
 
+    /// A mouse selection that starts at (x, y).
+    pub fn mouse(t: &Terminal, top: u32, x: u16, y: u32) -> Self {
+        let mut c = Self::enter(t, top, true);
+        c.select_from(x, y, t);
+        c
+    }
+
     pub fn y(&self) -> u32 {
         self.y
     }
@@ -181,13 +188,6 @@ impl Copy {
         self.base = top;
     }
 
-    pub fn has_selection(&self) -> bool {
-        self.anchor.is_some()
-    }
-
-    pub fn clear(&mut self) {
-        self.anchor = None;
-    }
 
     /// Keep the cursor between rows `a` and `b` (the view, after a scroll).
     pub fn clamp_rows(&mut self, a: u32, b: u32, t: &Terminal) {
@@ -214,7 +214,7 @@ impl Copy {
     }
 
     /// Start a selection at (x, y), as a mouse press does.
-    pub fn select_from(&mut self, x: u16, y: u32, t: &Terminal) {
+    fn select_from(&mut self, x: u16, y: u32, t: &Terminal) {
         self.x = x;
         self.y = y;
         self.settle(t);

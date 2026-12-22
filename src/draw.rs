@@ -318,7 +318,7 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
 /// pane is scrolled back or in copy mode, the ones that matter there.
 pub const HINTS: [(&str, &str); 7] =
     [("C-a s", "split"), ("C-a i", "split below"), ("C-a c", "new tab"), ("C-a d", "detach"), ("C-h/j/k/l", "move"), ("M-1..9", "tab"), ("C-a x", "close")];
-pub const SCROLL_HINTS: [(&str, &str); 3] = [("type", "back to live"), ("wheel down", "to the bottom"), ("C-a [", "copy mode")];
+pub const SCROLL_HINTS: [(&str, &str); 3] = [("q Esc", "back to live"), ("scroll down", "the same"), ("C-a [", "select with keys")];
 pub const COPY_HINTS: [(&str, &str); 7] =
     [("v", "select"), ("V", "line"), ("y", "copy"), ("/ ?", "search"), ("n N", "next"), ("q", "quit"), ("w b e 0 $ g G", "move")];
 
