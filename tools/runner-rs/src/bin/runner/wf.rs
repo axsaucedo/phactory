@@ -1,0 +1,592 @@
+// Workflows: plain-text scripts, run against a daemon over its socket.
+//
+//   size 120 40 | newtab A [argv] | split A h|v B [argv] | kill A | focus A
+//   tab 2 | tab +1 | attach | detach | reattach | keys C-a s ... | outer "raw"
+//   paste "text" | say A line | type A "raw" | crash | client slow|gone
+//   expect K=V K~=sub K!~=sub K<=n K>=n
+//   signal A 9               send signal 9 to pane A's program (pid from state)
+//   gone A                   pane A's last known program has no process left, zombie included
+//   history A                read pane A with history; sets A.hist, A.hist.bytes,
+//                            A.hist.lines, A.hist.first, A.hist.last, A.hist.gaps
+//   buffer                   read the copy buffer into key "buffer"
+//   move A 2 [h|v]           move pane A into tab 2 (0 = a new tab at the end)
+//   movetab 3 1              move tab 3 to position 1
+//   stream N A delay-ms|stall  a client on pane A's output; keys N.*
+//   expect@20 ...            expect with 20 s of patience instead of 2 s
+//   responsive MS            for 1 s, every state call must answer within MS
+//   readlog                  read the daemon's log into keys log and log.lines
+//   restart                  stop the daemon with SIGTERM and start it with restore
+//   write FILE "text"        write a file in the run's folder (the daemon's state folder)
+//   sleep MS                 only for fault timing, never to wait for state
+//   term, termkeys, ...      the real client in a pty: see term.rs
+//   tmuxcopy ...             what tmux copies for the same keys: see tmuxref.rs
+//
+// "fake X ..." in a pane's argv is replaced by the phfake executable, and
+// "fake:NAME X ..." by phfake under that name (claude, codex, nvim), so the
+// daemon sees a process called NAME. Those names are also first on the
+// daemon's PATH, so a shell in a pane that types `claude` gets the fake.
+use crate::daemon::{Daemon, Keys, fake_bin, flood_lines, kill, proc_state, rss_mb, sleep_ms};
+use crate::proto::{Req, Snap, op};
+use ph_tools::{atoi, lossy, quote, unquote_prefix, write_file};
+use serde::Serialize;
+use std::fmt;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Default)]
+pub struct Step {
+    pub line: usize,
+    pub text: String,
+    w: Vec<Vec<u8>>, // bytes, since "\xff" is not text
+}
+
+impl Step {
+    /// Word i as text, empty if there is none.
+    pub fn arg(&self, i: usize) -> String {
+        lossy(self.raw(i))
+    }
+    pub fn raw(&self, i: usize) -> &[u8] {
+        self.w.get(i).map_or(b"", |w| w)
+    }
+    pub fn num(&self, i: usize) -> i64 {
+        atoi(&self.arg(i))
+    }
+    /// The words from i on.
+    pub fn args(&self, i: usize) -> Vec<String> {
+        self.w.iter().skip(i).map(|w| lossy(w)).collect()
+    }
+}
+
+pub struct Workflow {
+    pub name: String,
+    steps: Vec<Step>,
+}
+
+fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
+    let mut steps = Vec::new();
+    for (i, l) in src.split('\n').enumerate() {
+        let l = l.trim();
+        // ref: names what the expected behaviour is checked against, for the reader.
+        if l.is_empty() || l.starts_with('#') || l.starts_with("ref:") {
+            continue;
+        }
+        let w = fields(l).map_err(|e| format!("{name}:{}: {e}", i + 1))?;
+        steps.push(Step { line: i + 1, text: l.into(), w });
+    }
+    Ok(Workflow { name: name.into(), steps })
+}
+
+/// Words split at spaces; a "quoted part" ends its word and may hold spaces.
+fn fields(mut l: &str) -> Result<Vec<Vec<u8>>, String> {
+    let mut out = Vec::new();
+    loop {
+        l = l.trim_start_matches(' ');
+        if l.is_empty() {
+            return Ok(out);
+        }
+        let word = l.find([' ', '"']).unwrap_or(l.len());
+        let mut w = l.as_bytes()[..word].to_vec();
+        l = &l[word..];
+        if l.starts_with('"') {
+            let (s, n) = unquote_prefix(l)?;
+            w.extend(s);
+            l = &l[n..];
+        }
+        out.push(w);
+    }
+}
+
+pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{dir}: {e}"))?
+        .flatten()
+        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".wf").map(String::from))
+        .collect();
+    names.sort();
+    names
+        .iter()
+        .map(|n| parse_workflow(n, &std::fs::read_to_string(format!("{dir}/{n}.wf")).map_err(|e| format!("{n}: {e}"))?))
+        .collect()
+}
+
+/// Where a workflow failed, what was wrong, and the evidence.
+pub struct Failure {
+    workflow: String,
+    step: Step,
+    msg: String,
+    state: Keys,
+    trail: Vec<String>,
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "workflow {:?} failed at line {}: {}\n  {}", self.workflow, self.step.line, self.step.text, self.msg)?;
+        writeln!(f, "  steps before it:")?;
+        for t in &self.trail {
+            writeln!(f, "    {t}")?;
+        }
+        writeln!(f, "  state:")?;
+        for (k, v) in &self.state {
+            if k.ends_with(".text") || k.ends_with(".hist") {
+                writeln!(f, "    {k} = \n      | {}", last_lines(v, 6).replace('\n', "\n      | "))?;
+            } else if v.len() > 200 {
+                writeln!(f, "    {k} = {}...", quote_max(v, 200))?;
+            } else {
+                writeln!(f, "    {k} = {v}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn last_lines(s: &str, n: usize) -> String {
+    let l: Vec<&str> = s.trim_end_matches('\n').split('\n').collect();
+    l[l.len().saturating_sub(n)..].join("\n")
+}
+
+/// The first n characters, quoted.
+pub fn quote_max(s: &str, n: usize) -> String {
+    quote(s.chars().take(n).collect::<String>().as_bytes())
+}
+
+/// Turn a snapshot into KEY=VALUE pairs, keyed by pane name.
+pub fn flatten(s: &Snap) -> Keys {
+    let mut m = Keys::new();
+    let mut set = |k: String, v: String| {
+        m.insert(k, v);
+    };
+    set("tabs".into(), s.tabs.len().to_string());
+    set("focus".into(), s.focus.clone());
+    set("clients".into(), s.clients.to_string());
+    set("subs".into(), s.subs.to_string());
+    set("unhandled".into(), s.unhandled.to_string());
+    set("drops".into(), s.drops.to_string());
+    set("active".into(), String::new());
+    set("cols".into(), s.cols.to_string());
+    set("rows".into(), s.rows.to_string());
+    set("looking".into(), s.looking.to_string());
+    for (i, t) in s.tabs.iter().enumerate() {
+        let n = i + 1;
+        for p in &t.panes {
+            let mut key = |k: &str, v: String| set(format!("{}.{k}", p.name), v);
+            key("size", format!("{}x{}", p.w, p.h));
+            key("pos", format!("{},{}", p.x, p.y));
+            key("term", format!("{}x{}", p.term_w, p.term_h));
+            key("prog", p.title.strip_prefix("size=").unwrap_or(&p.title).into());
+            key("state", p.state.clone());
+            key("kind", p.kind.clone());
+            key("unseen", p.unseen.to_string());
+            key("text", p.text.clone());
+            key("cursor", p.cursor.clone());
+            key("tab", n.to_string());
+            key("exit", p.exit.clone());
+            key("mode", p.mode.clone());
+            key("scroll", p.scroll.clone());
+            key("pid", p.pid.to_string());
+            key("shown", p.shown.clone());
+            key("cwd", p.cwd.clone());
+            key("msg", p.msg.clone());
+            key("session", p.session.clone());
+            if !p.redraw.is_empty() {
+                key("redraw", p.redraw.clone());
+            }
+        }
+        set(format!("tab.{n}.mark"), t.mark.clone());
+        set(format!("tab.{n}.shown"), t.shown.clone());
+        set(format!("tab.{n}.name"), t.name.clone());
+        set(format!("tab.{n}.zoom"), t.zoom.clone());
+        set(format!("tab.{n}.panes"), t.panes.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(","));
+        if t.active {
+            set("active".into(), n.to_string());
+        }
+    }
+    m
+}
+
+/// Things that must hold after any step of any workflow.
+pub fn invariants(s: &Snap) -> Vec<String> {
+    let mut bad = Vec::new();
+    for (ti, t) in s.tabs.iter().enumerate() {
+        let n = ti + 1;
+        let mut grid = vec![vec![false; s.cols.max(0) as usize]; s.rows.max(0) as usize];
+        for p in &t.panes {
+            let name = &p.name;
+            if (p.w, p.h) != (p.term_w, p.term_h) {
+                bad.push(format!("pane {name} has a {}x{} box but a {}x{} terminal", p.w, p.h, p.term_w, p.term_h));
+            }
+            if let Some(told) = p.title.strip_prefix("size=")
+                && p.exit.is_empty()
+                && told != format!("{}x{}", p.w, p.h)
+            {
+                bad.push(format!("pane {name} has a {}x{} box but its program was told {told}", p.w, p.h));
+            }
+            if s.looking && *name == s.focus && p.unseen {
+                bad.push(format!("pane {name} is in front of the owner but still marked unseen {}", p.state));
+            }
+            // In a zoomed tab only the zoomed pane is drawn; the others keep
+            // their sizes hidden.
+            if !t.zoom.is_empty() && *name != t.zoom {
+                continue;
+            }
+            // The pane's box is its terminal plus a border on all four sides.
+            'cells: for y in p.y - 1..p.y + p.h + 1 {
+                for x in p.x - 1..p.x + p.w + 1 {
+                    if y < 1 || x < 0 || y >= s.rows - 1 || x >= s.cols {
+                        bad.push(format!("tab {n}: pane {name} goes outside the area between the tab bar and the status line at {x},{y}"));
+                        break 'cells;
+                    }
+                    let cell = &mut grid[y as usize][x as usize];
+                    if *cell {
+                        bad.push(format!("tab {n}: pane {name} overlaps another at {x},{y}"));
+                        break 'cells;
+                    }
+                    *cell = true;
+                }
+            }
+        }
+        for y in 1..s.rows - 1 {
+            if !bad.is_empty() || t.panes.is_empty() {
+                break;
+            }
+            if let Some(x) = grid[y as usize].iter().position(|c| !c) {
+                bad.push(format!("tab {n}: cell {x},{y} belongs to no pane's box"));
+            }
+        }
+        if t.active && !s.focus.is_empty() && !t.panes.iter().any(|p| p.name == s.focus) {
+            bad.push(format!("focus {} is not in the active tab {n}", s.focus));
+        }
+    }
+    let active = s.tabs.iter().filter(|t| t.active).count();
+    if !s.tabs.is_empty() && active != 1 {
+        bad.push(format!("{active} active tabs"));
+    }
+    bad
+}
+
+/// The bytes the outer terminal (Ghostty, kitty flag 1) sends for a key.
+pub fn outer_key(spec: &str) -> Vec<u8> {
+    match spec {
+        "Up" => return b"\x1b[A".into(),
+        "Down" => return b"\x1b[B".into(),
+        "Right" => return b"\x1b[C".into(),
+        "Left" => return b"\x1b[D".into(),
+        _ => {}
+    }
+    let (mut spec, mut mods) = (spec, 1);
+    while spec.len() > 2 && spec.as_bytes()[1] == b'-' {
+        mods += match spec.as_bytes()[0] {
+            b'S' => 1,
+            b'M' => 2,
+            b'C' => 4,
+            _ => 0,
+        };
+        spec = &spec[2..];
+    }
+    let code = match spec {
+        "PageUp" => return format!("\x1b[5;{mods}~").into(),
+        "PageDown" => return format!("\x1b[6;{mods}~").into(),
+        "Enter" => '\r',
+        "Tab" => '\t',
+        "Escape" => '\x1b',
+        "Backspace" => '\x7f',
+        "Space" => ' ',
+        "backslash" => '\\',
+        _ => spec.chars().next().unwrap_or(' '),
+    };
+    match (mods, code) {
+        (1, '\x1b') => b"\x1b[27u".into(),
+        (1, c) => c.to_string().into(),
+        (_, c) => format!("\x1b[{};{mods}u", c as u32).into(),
+    }
+}
+
+#[derive(Default, Serialize)]
+pub struct Outcome {
+    pub name: String,
+    pub ok: bool,
+    pub steps: usize,
+    pub ms: f64,
+    #[serde(rename = "failing_line", skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    #[serde(rename = "failing_step", skip_serializing_if = "String::is_empty")]
+    pub step: String,
+    #[serde(rename = "message", skip_serializing_if = "String::is_empty")]
+    pub msg: String,
+    #[serde(skip_serializing_if = "Keys::is_empty")]
+    pub state: Keys,
+    #[serde(rename = "daemon_stderr", skip_serializing_if = "String::is_empty")]
+    pub stderr: String,
+    #[serde(rename = "daemon_died", skip_serializing_if = "std::ops::Not::not")]
+    pub crashed: bool,
+    #[serde(skip)]
+    pub failure: Option<Failure>,
+}
+
+/// Milliseconds since `t`, to the microsecond.
+pub fn ms_since(t: Instant) -> f64 {
+    t.elapsed().as_micros() as f64 / 1000.0
+}
+
+/// Run a workflow against a daemon.
+pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
+    let start = Instant::now();
+    let mut res = Outcome { name: wf.name.clone(), ok: true, ..Default::default() };
+    let mut trail: Vec<String> = Vec::new();
+    for st in &wf.steps {
+        res.steps += 1;
+        let done = do_step(d, st).and_then(|()| {
+            let check = |s: &Snap| Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
+            settle(d, check).map_err(|bad| format!("invariant broken after this step: {bad}"))
+        });
+        if let Err(msg) = done {
+            let mut m = d.snap().map_or(Keys::new(), |s| flat(d, &s));
+            d.term_keys(&st.text, &mut m);
+            (res.ok, res.line, res.step, res.msg) = (false, Some(st.line), st.text.clone(), msg.clone());
+            res.state = relevant(m, st);
+            let trail = trail.split_off(trail.len().saturating_sub(6));
+            res.failure = Some(Failure { workflow: wf.name.clone(), step: st.clone(), msg, state: res.state.clone(), trail });
+            break;
+        }
+        trail.push(format!("{}: {}", st.line, st.text));
+    }
+    if !d.alive() {
+        res.crashed = true;
+        res.stderr = d.stderr(2000);
+    }
+    res.ms = ms_since(start);
+    res
+}
+
+fn flat(d: &Daemon, s: &Snap) -> Keys {
+    let mut m = flatten(s);
+    m.extend(d.extra.lock().unwrap().clone());
+    d.stream_keys(&mut m);
+    m
+}
+
+/// Check the state until nothing is wrong, or say what still is after 2 s.
+pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
+    settle_for(d, Duration::from_secs(2), check)
+}
+
+fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
+    let deadline = Instant::now() + patience;
+    loop {
+        let s = d.snap().map_err(|e| format!("cannot read state: {e}"))?;
+        let bad = check(&s);
+        if bad.is_empty() {
+            return Ok(());
+        }
+        if Instant::now() > deadline {
+            return Err(bad.join("; "));
+        }
+        sleep_ms(2);
+    }
+}
+
+/// The keys worth showing when this step fails.
+fn relevant(m: Keys, st: &Step) -> Keys {
+    let focus = m.get("focus").cloned().unwrap_or_default();
+    let words = format!(" {} ", st.text);
+    let keep = |k: &str| {
+        if k.contains(".sgr.") && !st.text.contains(k) {
+            return false;
+        }
+        let Some((pane, _)) = k.split_once('.') else { return true };
+        pane == "tab" || words.contains(&format!(" {pane}")) || st.text.contains(&format!("{pane}.")) || pane == focus
+    };
+    m.into_iter().filter(|(k, _)| keep(k)).collect()
+}
+
+fn argv(d: &Daemon, mut w: Vec<String>) -> Vec<String> {
+    if let Some(prog) = w.first_mut() {
+        if prog == "fake" {
+            *prog = d.fake.clone();
+        } else if let Some(name) = prog.strip_prefix("fake:") {
+            *prog = format!("{}/{name}", fake_bin(&d.fake)); // phfake under another name: fake:claude
+        }
+    }
+    w
+}
+
+fn send(d: &Daemon, r: Req) -> Result<(), String> {
+    let rep = d.request(&r);
+    if rep.ok { Ok(()) } else { Err(format!("command {} failed: {}", r.op, rep.err)) }
+}
+
+/// Stop the daemon one way or the other and check that the layout comes back.
+fn same_after(d: &Daemon, stop: fn(&Daemon) -> Result<(), String>, what: &str) -> Result<(), String> {
+    let before = d.snap().unwrap_or_default();
+    stop(d).map_err(|e| format!("restart failed: {e}"))?;
+    settle(d, |s| same_layout(&before, s)).map_err(|bad| format!("after {what} and restore the layout differs: {bad}"))
+}
+
+fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
+    let word = st.arg(0);
+    let (a1, a2, a3) = (st.arg(1), st.arg(2), st.arg(3));
+    let (n1, n2) = (st.num(1), st.num(2));
+    let what = if word.starts_with("expect@") { "expect" } else { &word };
+    match what {
+        "size" => send(d, Req { cols: n1, rows: n2, ..op("ui-size") }),
+        "newtab" => send(d, Req { name: &a1, argv: argv(d, st.args(2)), ..op("newtab") }),
+        "split" => send(d, Req { pane: &a1, data: a2.into(), name: &a3, argv: argv(d, st.args(4)), ..op("split") }),
+        "kill" => send(d, Req { pane: &a1, ..op("kill") }),
+        "focus" => send(d, Req { pane: &a1, ..op("focus") }),
+        "tab" if a1.starts_with(['+', '-']) => send(d, Req { b: n1, ..op("tab") }),
+        "tab" => send(d, Req { a: n1, ..op("tab") }),
+        "attach" | "detach" => send(d, op(what)),
+        "reattach" => {
+            send(d, op("detach"))?;
+            send(d, op("attach"))?;
+            let rep = d.request(&Req { a: 1, ..op("state") });
+            let s: Snap = serde_json::from_str(&rep.text).map_err(|e| format!("cannot read state: {e} {}", rep.err))?;
+            match s.tabs.iter().flat_map(|t| &t.panes).find(|p| p.redraw != "same") {
+                Some(p) => Err(format!("after reattach pane {} does not redraw the same: {}", p.name, p.redraw)),
+                None => Ok(()),
+            }
+        }
+        "keys" => send(d, Req { data: st.args(1).iter().flat_map(|k| outer_key(k)).collect(), ..op("input") }),
+        "outer" => send(d, Req { data: st.raw(1).into(), ..op("input") }),
+        "paste" => send(d, Req { data: [b"\x1b[200~", st.raw(1), b"\x1b[201~"].concat(), ..op("input") }),
+        "say" => send(d, Req { pane: &a1, data: (st.args(2).join(" ") + "\r").into(), ..op("send") }),
+        "type" => send(d, Req { pane: &a1, data: st.raw(2).into(), ..op("send") }),
+        "restart" => same_after(d, Daemon::restart, "a clean stop"),
+        "crash" => same_after(d, Daemon::crash, "crash"),
+        "write" => write_file(&format!("{}/{a1}", d.dir), &[st.raw(2), b"\n"].concat(), 0o600).map_err(|e| e.to_string()),
+        "client" => d.client(&a1),
+        "signal" => {
+            let s = d.snap().unwrap_or_default();
+            match flat(d, &s).get(&format!("{a1}.pid")).map_or(0, |p| atoi(p)) {
+                0 => Err(format!("the state gives no pid for pane {a1}")),
+                pid => kill(pid as i32, n2 as i32),
+            }
+        }
+        "gone" => {
+            let pid = d.pids.lock().unwrap().get(&a1).copied();
+            let pid = pid.ok_or_else(|| format!("the state never gave a pid for pane {a1}"))?;
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                let ps = proc_state(pid);
+                if ps.is_empty() {
+                    return Ok(());
+                }
+                if Instant::now() > deadline {
+                    return Err(format!("process {pid} of pane {a1} still exists 3 s later (ps stat {ps:?})"));
+                }
+                sleep_ms(20);
+            }
+        }
+        "history" => {
+            let rep = d.request(&Req { pane: &a1, history: true, ..op("read") });
+            if !rep.ok {
+                return Err(format!("command read failed: {}", rep.err));
+            }
+            let f = flood_lines(&rep.text);
+            let t = rep.text;
+            let mut extra = d.extra.lock().unwrap();
+            extra.insert(format!("{a1}.hist.bytes"), t.len().to_string());
+            extra.insert(format!("{a1}.hist.lines"), (t.trim_end_matches('\n').matches('\n').count() + 1).to_string());
+            extra.insert(format!("{a1}.hist.gaps"), f.gaps.to_string());
+            extra.insert(format!("{a1}.hist.first"), f.first.to_string());
+            extra.insert(format!("{a1}.hist.last"), f.last.to_string());
+            extra.insert(format!("{a1}.hist"), t);
+            Ok(())
+        }
+        "readlog" => {
+            let log = lossy(&std::fs::read(&d.log).unwrap_or_default());
+            let mut extra = d.extra.lock().unwrap();
+            extra.insert("log.lines".into(), log.matches('\n').count().to_string());
+            extra.insert("log".into(), log);
+            Ok(())
+        }
+        "buffer" => {
+            let rep = d.request(&op("get-buffer"));
+            if !rep.ok {
+                return Err(format!("command get-buffer failed: {}", rep.err));
+            }
+            d.extra.lock().unwrap().insert("buffer".into(), rep.text);
+            Ok(())
+        }
+        "move" => send(d, Req { pane: &a1, tab: n2, dir: &a3, ..op("move-pane") }),
+        "movetab" => send(d, Req { tab: n1, to: n2, ..op("move-tab") }),
+        "stream" => d.open_stream(&a1, &a2, (a3 != "stall").then(|| Duration::from_millis(st.num(3).max(0) as u64))),
+        "responsive" => {
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_secs(1) {
+                let t0 = Instant::now();
+                let rep = d.request(&op("state"));
+                let took = ms_since(t0);
+                if !rep.ok || took > n1 as f64 {
+                    return Err(format!("a state request took {took:.0}ms (limit {n1}ms), reply ok={} {}", rep.ok, rep.err));
+                }
+                sleep_ms(20);
+            }
+            Ok(())
+        }
+        "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termclose" | "phrun" | "phbg" => d.term_step(st),
+        "tmuxcopy" => d.tmux_copy(&a1, n2, st.num(3), &st.arg(4), &st.args(5)),
+        "sleep" => {
+            sleep_ms(n1.max(0) as u64);
+            Ok(())
+        }
+        "expect" => expect(d, st),
+        _ => Err(format!("unknown step {word}")),
+    }
+}
+
+fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
+    let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
+    let patience = Duration::from_secs(if secs > 0 { secs as u64 } else { 2 });
+    // The first operator of this list found in a word, not the leftmost one.
+    let parse = |e: String| {
+        ["!~=", "~=", "<=", ">=", "="].into_iter().find_map(|op| {
+            let i = e.find(op).filter(|i| *i > 0)?;
+            Some((e[..i].to_string(), op, e[i + op.len()..].to_string()))
+        })
+    };
+    let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(parse).collect();
+    settle_for(d, patience, |s| {
+        let mut m = flat(d, s);
+        d.term_keys(&st.text, &mut m);
+        if st.text.contains("daemon.") {
+            m.insert("daemon.rss_mb".into(), format!("{:.0}", rss_mb(d.pid())));
+        }
+        let mut bad = Vec::new();
+        for (key, op, value) in &want {
+            // $KEY is another key's value: what tmux copied
+            let value = value.strip_prefix('$').and_then(|k| m.get(k)).unwrap_or(value);
+            let got = m.get(key);
+            let num = |s: &str| s.parse::<f64>().unwrap_or(0.0);
+            let ok = got.is_some_and(|got| match *op {
+                "=" => got == value,
+                "~=" => got.contains(value.as_str()),
+                "!~=" => !got.contains(value.as_str()),
+                "<=" => !got.is_empty() && num(got) <= num(value),
+                _ => !got.is_empty() && num(got) >= num(value),
+            });
+            if !ok {
+                let got = match got {
+                    _ if key.ends_with(".text") || key.ends_with(".hist") => "(screen below)",
+                    Some(got) => got,
+                    None => "(no such key)",
+                };
+                bad.push(format!("expected {key}{op}{}, got {}", quote(value.as_bytes()), quote_max(got, 200)));
+            }
+        }
+        bad
+    })
+}
+
+pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
+    let layout = |s: &Snap| {
+        let mut out = Vec::new();
+        for (i, t) in s.tabs.iter().enumerate() {
+            for p in &t.panes {
+                out.push(format!("tab {} pane {} {}x{} at {},{}", i + 1, p.name, p.w, p.h, p.x, p.y));
+            }
+        }
+        out.push(format!("focus {}", s.focus));
+        out.join(", ")
+    };
+    let (x, y) = (layout(a), layout(b));
+    if x == y { Vec::new() } else { vec![format!("before [{x}], after [{y}]")] }
+}
