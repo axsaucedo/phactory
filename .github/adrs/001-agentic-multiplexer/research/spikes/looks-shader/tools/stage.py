@@ -1,5 +1,5 @@
 """Shared by run.py and measure.py: our own daemon, our own Ghostty window, and closing both."""
-import base64, json, os, pathlib, signal, socket, struct, subprocess, time
+import base64, json, os, pathlib, signal, socket, struct, subprocess, sys, time
 HERE = pathlib.Path(__file__).resolve().parent.parent
 ROOT = pathlib.Path(subprocess.check_output(["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], text=True).strip())
 TMP = ROOT / "tmp"; TMP.mkdir(exist_ok=True)
@@ -29,8 +29,11 @@ class Stage:
         if window: self.open_window()
 
     def open_window(self, cmd=None):
-        # A new Ghostty takes the focus (with `open -g` it never makes its window), so we hand it back.
-        was = subprocess.run([str(tool("front"))], capture_output=True, text=True).stdout.strip()
+        # Stock Ghostty 1.4 brings itself to the front for every new window (TerminalController.newWindow
+        # calls NSApp.activate), and started with `open -g` it makes no window at all. So a window here
+        # always takes the focus, and only a person at a terminal may ask for one, never an agent.
+        if not sys.stdin.isatty():
+            self.close(); sys.exit("this opens a Ghostty window that takes the focus: run it yourself from a terminal")
         self.log = open(self.dir / "ghostty.log", "w")
         self.proc = subprocess.Popen([GHOSTTY, "--config-default-files=false", f"--config-file={self.cfg}", "-e", *(cmd or [str(PH), "attach"])], env=self.env, stdout=self.log, stderr=self.log, cwd=str(TMP))
         self.gh = self.proc.pid
@@ -38,7 +41,6 @@ class Stage:
             time.sleep(0.1)
             out = subprocess.run([str(tool("winid")), str(self.gh)], capture_output=True, text=True).stdout.split("\n")[0].split()
             if out: self.wid = out[0]; self.bounds = out[1:5]; break
-        if not os.environ.get("FRONT"): subprocess.run([str(tool("front")), was])
         time.sleep(1.0)
 
     def do(self, op, **k):
@@ -78,9 +80,9 @@ class Stage:
 
     def shot(self, out): subprocess.run(["screencapture", "-x", "-o", "-l", self.wid, str(out)], check=True)
 
-    def record(self, secs, name):
+    def record(self, secs, name, *times_only):
         d = self.dir / f"cap-{name}"; subprocess.run(["rm", "-rf", str(d)])
-        return subprocess.Popen([str(tool("wincap")), self.wid, str(secs), str(d)], stdout=subprocess.DEVNULL), d
+        return subprocess.Popen([str(tool("wincap")), self.wid, str(secs), str(d), *times_only], stdout=subprocess.DEVNULL), d
 
     def record_end(self, proc, d, out):
         """Stop a recording and make an mp4 with the real time between frames."""

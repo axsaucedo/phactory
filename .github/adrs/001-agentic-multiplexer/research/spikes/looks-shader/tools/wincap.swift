@@ -9,6 +9,7 @@ import CoreMedia
 let args = CommandLine.arguments
 let wid = CGWindowID(UInt32(args[1])!)
 let secs = Double(args[2])!
+let times_only = args.count > 4   // any 4th argument: up to 120 fps, timestamps only
 let out = URL(fileURLWithPath: args[3])
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -21,6 +22,7 @@ final class Sink: NSObject, SCStreamOutput {
         // skip frames ScreenCaptureKit marks as unchanged (idle/blank) so the timing log shows real updates
         if let att = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
            let raw = att.first?[.status] as? Int, SCFrameStatus(rawValue: raw) != .complete { return }
+        if times_only { times.append(String(format: "%.4f", CMSampleBufferGetPresentationTimeStamp(sb).seconds)); n += 1; return }
         let img = CIImage(cvPixelBuffer: px)
         let url = out.appendingPathComponent(String(format: "f%05d.jpg", n))
         try? ctx.writeJPEGRepresentation(of: img, to: url, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, options: [:])
@@ -38,7 +40,7 @@ Task {
     let filter = SCContentFilter(desktopIndependentWindow: win)
     let cfg = SCStreamConfiguration()
     cfg.width = Int(win.frame.width * 2); cfg.height = Int(win.frame.height * 2)
-    cfg.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+    cfg.minimumFrameInterval = CMTime(value: 1, timescale: times_only ? 120 : 60)
     cfg.showsCursor = false
     let stream = SCStream(filter: filter, configuration: cfg, delegate: nil)
     try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: DispatchQueue(label: "cap"))

@@ -36,7 +36,7 @@ index 63f9ca1..773f9b3 100644
                  } else {
                      return Ok(format!("ph: stopped by signal {sig}"));
 diff --git a/src/core.rs b/src/core.rs
-index 9aef865..a4a7612 100644
+index 9aef865..3f56c61 100644
 --- a/src/core.rs
 +++ b/src/core.rs
 @@ -11,6 +11,7 @@ use crate::layout::{self, Dir, Node, PaneId, Rect};
@@ -210,7 +210,7 @@ index 9aef865..a4a7612 100644
                  if focused && cells {
                      let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
                      // Scrolled back, the program's cursor is somewhere below the view.
-@@ -2282,6 +2358,36 @@ impl Core {
+@@ -2282,6 +2358,37 @@ impl Core {
              hints = &typing;
          }
          draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
@@ -241,6 +241,7 @@ index 9aef865..a4a7612 100644
 +            scene.popup = Some(r);
 +            cursor = Cursor { x: r.x + 16, y: r.y + 1, visible: true, shape: 2 };
 +        }
++        scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
 +        if let Some(f) = self.fx.as_mut() {
 +            f.update(scene);
 +        }
@@ -343,10 +344,10 @@ index 000a983..ebdfd14 100644
  
 diff --git a/src/fx.rs b/src/fx.rs
 new file mode 100644
-index 0000000..255b55a
+index 0000000..3a998b4
 --- /dev/null
 +++ b/src/fx.rs
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,411 @@
 +// SPIKE (looks-shader): the channel to the Ghostty shader. The daemon tells
 +// the shader where everything is, what state it is in and when it changed,
 +// as numbers in palette entries 16 to 255 (OSC 4), which Ghostty hands to
@@ -381,6 +382,8 @@ index 0000000..255b55a
 +    pub active: PaneId,
 +    pub popup: Option<Rect>,
 +    pub sidebar: Option<Rect>,
++    /// The cursor's cell while it shows: with Ghostty's cursor uniform it gives the exact place of cell 0,0.
++    pub cursor: Option<(i32, i32)>,
 +}
 +
 +#[derive(Clone, Copy, Default)]
@@ -519,7 +522,8 @@ index 0000000..255b55a
 +    }
 +
 +    /// Compare what is shown now with before and start the animations.
-+    pub fn update(&mut self, s: Scene) {
++    pub fn update(&mut self, mut s: Scene) {
++        s.cursor = s.cursor.or(self.last.cursor);
 +        let now = self.now();
 +        let first = self.last.cols == 0;
 +        let resized = (s.cols, s.rows) != (self.last.cols, self.last.rows);
@@ -673,6 +677,7 @@ index 0000000..255b55a
 +        (w[14], w[15], w[16]) = (xy(self.side.0), wh(self.side.0), live(&self.side.2) << 8 | self.side.1 as u32);
 +        w[17] = live(&self.sw.1) << 8 | self.sw.0;
 +        w[18] = ((self.phase.fract() * 65535.0) as u32) << 8;
++        w[19] = s.cursor.map_or(0xff_ffff, |c| (c.0 as u32 & 0xfff) << 12 | (c.1 as u32 & 0xfff));
 +        for (i, t) in s.tabs.iter().enumerate().take(MAX_TABS) {
 +            let e = self.tab_st.get(&s.tab_ids.get(i).copied().unwrap_or(0)).copied().unwrap_or_default();
 +            w[TABS + i * 2] = sp((t.0, t.1 - t.0));

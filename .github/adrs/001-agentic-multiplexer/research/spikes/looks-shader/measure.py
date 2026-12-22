@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""Measurements: ./measure.py echo | pace | cost | bytes | slow
 Prints one line per setup. `cost` opens our own windows; the others need none.
 CPU is our Ghostty's cputime, GPU is our Ghostty's own GPU time (IORegistry AppUsage), both as a
 import base64, json, os, pathlib, re, select, socket, statistics as st, struct, subprocess, sys, time
@@ -128,3 +129,19 @@ def slow():
         print(f"slow client: read {got / 1000:.0f} kB in 8 s, {left / 1000:.0f} kB were waiting when it caught up; the fast client got {fast.total / 1000:.0f} kB")
     finally: s.close()
 
+def pace():
+    """New pictures of our window on screen while the focus keeps moving, 120 a second at most."""
+    for name, kw in (("daemon ticks 8 ms", dict(mode="tick")), ("daemon ticks 16 ms", dict(mode="tick", tick=16)), ("daemon pokes 8 ms", dict(mode="poke")), ("Ghostty's loop", dict(mode="stamp", loop="always"))):
+        s = Stage("pace", **kw)
+        try:
+            a, b, c, *_ = s.scene(); time.sleep(1.5); s.do("input", data="\x1b[I")
+            for n in (3, 22):
+                if n > 3: fill(s, 20, c); time.sleep(1.5)
+                r, d = s.record(6, "pace", "t"); time.sleep(1); t0 = time.time()
+                while time.time() - t0 < 4: s.do("focus", pane=(a, b, c)[int(time.time() * 5) % 3]); time.sleep(0.2)
+                r.wait(); ts = [float(x) for x in (d / "times.txt").read_text().split()]
+                g = sorted((y - x) * 1000 for x, y in zip(ts, ts[1:]) if y - x < 0.15)
+                print(f"pace {name:20s} {n:2d} panes  {len(g)} new pictures, median gap {st.median(g):.1f} ms, p95 {g[int(len(g) * .95)]:.1f} ms, worst {g[-1]:.1f} ms", flush=True)
+        finally: s.close()
+
+dict(pace=pace, echo=echo, cost=cost, bytes=size, slow=slow)[sys.argv[1]]()

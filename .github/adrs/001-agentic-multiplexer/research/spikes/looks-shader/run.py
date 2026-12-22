@@ -12,9 +12,12 @@
   many      22 panes, states changing all over
   play      just the window, with your keys (C-a is the prefix); close it to end
 
+The window comes to the front: stock Ghostty cannot open one behind the others.
+
          --light  a light theme       --live  keep the slow lights running while agents work
          --stamp  Ghostty's own animation loop runs the clock instead of the daemon
          --poke   the daemon stamps the clock and asks for each frame by touching one blank cell
+         --record write media/<name>.mp4 from our window only
 """
 import os, pathlib, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "tools"))

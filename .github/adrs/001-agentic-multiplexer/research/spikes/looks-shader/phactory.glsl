@@ -93,6 +93,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     ORG = vec2(floor(spare.x * 0.5), floor(min(spare.y * 0.5, CELL.x * 0.5)));
     if (abs(iCurrentCursor.z - CELL.x) < 1.5 && abs(iCurrentCursor.w - CELL.y) < 1.5) {
         vec2 c = vec2(iCurrentCursor.x, iCurrentCursor.y - iCurrentCursor.w);
+        vec2 o = c - vec2(hi12(W(19)), lo12(W(19))) * CELL;           // the daemon says which cell it is in
+        ORG = o.x >= -0.5 && o.y >= -0.5 && o.x <= spare.x + 0.5 && o.y <= spare.y + 0.5 ? o : c - floor((c - ORG) / CELL + 0.5) * CELL;
     }
     PAPER = iBackgroundColor;
     DARK = dot(iBackgroundColor, vec3(0.3, 0.6, 0.1)) < 0.5;
