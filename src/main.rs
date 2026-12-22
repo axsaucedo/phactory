@@ -15,7 +15,7 @@ mod stream;
 mod vt;
 
 use serde_json::{Value, json};
-use std::io::{Read, Write};
+use std::io::Read;
 
 const HELP: &str = "ph: tabs and panes for agents, in your terminal.
 
@@ -54,7 +54,7 @@ fn main() {
             server::run(server::Args { sock: arg(1), state: arg(2), log: a.get(3).filter(|l| *l != "restore").cloned().unwrap_or_default(), restore })
         }
         "do" => {
-            println!("{}", raw(&arg(1), &arg(2)));
+            println!("{}", client::raw(&arg(1), &arg(2)));
             0
         }
         "screen-text" => screen_text(&arg(1), &arg(2)),
@@ -144,16 +144,8 @@ fn call(mut req: Value) -> Result<Value, String> {
     if req["op"] != "kill-server" {
         client::check_version()?;
     }
-    let reply = raw(&client::sock(), &req.to_string());
+    let reply = client::raw(&client::sock(), &req.to_string());
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", client::sock()) } else { reply })
-}
-
-pub fn raw(sock: &str, req: &str) -> String {
-    let Ok(mut s) = std::os::unix::net::UnixStream::connect(sock) else { return String::new() };
-    let _ = s.write_all(&proto::frame(b'J', req.as_bytes()));
-    let mut out = Vec::new();
-    let _ = s.read_to_end(&mut out);
-    if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
 }
 
 /// Print a reply: JSON as it is, or the text `f` makes of it. Errors go to

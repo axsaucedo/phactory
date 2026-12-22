@@ -59,11 +59,21 @@ pub fn ensure_daemon() -> Result<(), String> {
     Err(format!("the daemon did not answer on {sock}; see {d}/daemon.log"))
 }
 
+/// One request on its own connection: the reply's JSON, or empty if no
+/// daemon answers.
+pub fn raw(sock: &str, req: &str) -> String {
+    let Ok(mut s) = UnixStream::connect(sock) else { return String::new() };
+    let _ = s.write_all(&frame(b'J', req.as_bytes()));
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
+}
+
 /// Ask the daemon which protocol it speaks before asking it anything else,
 /// so a daemon from an older build (which cannot check) never runs a
 /// request it would misread. Those answer "unknown op" with no version.
 pub fn check_version() -> Result<(), String> {
-    let r = crate::raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
+    let r = raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
     if r.is_empty() {
         return Err(format!("no daemon on {}", sock()));
     }
