@@ -303,7 +303,7 @@ impl Core {
             }
             self.new_scene();
         }
-        if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
+        if [look::PAD, look::SIDEBAR, look::WIDTH, look::ZOOM].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
         }
     }
@@ -350,7 +350,7 @@ impl Core {
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
-        let over = self.popup_box();
+        let (float, over) = (self.zoom_floats(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells)) = self.side_cells(&brush) {
@@ -368,7 +368,7 @@ impl Core {
         }
         self.aged = Instant::now();
         if let Some(t) = self.tabs.get(self.cur) {
-            for (id, bx) in self.boxes(self.cur).into_iter().chain(over) {
+            for (id, bx) in self.boxes(self.cur).into_iter().filter(|b| Some(b.0) != float.map(|f| f.0)).chain(float).chain(over) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx, self.pad());
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
@@ -438,13 +438,18 @@ impl Core {
                 }
             }
         }
-        // The popup is drawn after them, and over them.
-        let mut above = over.and_then(|o| Some((o.1, ids.pop()?.0, views.pop()?, contents.pop()?)));
+        // A zoomed pane that floats and the popup are drawn after them, and
+        // over them, in this order.
+        let mut above = Vec::new();
+        for _ in float.iter().chain(&over) {
+            above.extend(ids.pop().zip(views.pop()).zip(contents.pop()));
+        }
+        above.reverse();
         if let Some(bx) = self.list_box() {
             let r = layout::inner(bx, self.pad());
             let (cells, x) = self.list_cells(r, &brush);
             cursor = Cursor { x: r.x + x, y: r.y, visible: true, shape: 6 };
-            above = Some((bx, 0, named(bx, true, 1.0), cells));
+            above.push((((0, bx, "none", false), named(bx, true, 1.0)), cells));
         }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
@@ -453,11 +458,19 @@ impl Core {
         }
         let mut g = panes.frame.clone();
         let mut last = std::mem::take(&mut self.over[kind]);
-        if let Some((bx, _, view, cells)) = above {
-            let title = last.draw(&mut g, bx, brush, view, cells);
-            scene.popup = Some(fx::PopupAt { bx, title });
-            self.over[kind] = last;
+        let n = above.len();
+        for (i, (((id, bx, state, zoomed), view), cells)) in above.into_iter().enumerate() {
+            let title = last[i].draw(&mut g, bx, self.side_width(), brush, view, cells);
+            // The shader draws one floating box. Under a popup a zoomed pane
+            // is to it a pane that covers others.
+            if i + 1 == n {
+                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed });
+            } else {
+                scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed });
+            }
         }
+        last.iter_mut().skip(n).for_each(|o| *o = Default::default());
+        self.over[kind] = last;
         let mut bottom = draw::grid(cols, 1);
         let said;
         if let Some((key, text, _)) = &self.notice {

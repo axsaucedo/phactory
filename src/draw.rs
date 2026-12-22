@@ -396,19 +396,25 @@ pub struct Over {
     panes: Option<Panes>,
     /// The rows it stood over, each as it was and dimmed.
     under: Vec<(Row, Row)>,
+    clear: usize,
 }
 
 impl Over {
     /// Draw the popup over a finished frame. What is under it is dimmed here
-    /// in cells; the shader does that itself.
-    pub fn draw(&mut self, g: &mut Grid, bx: Rect, brush: Brush, view: PaneView, cells: Grid) -> Title {
+    /// in cells; the shader does that itself. The sidebar, the first `side`
+    /// columns, stays clear beside what does not cover it, as in the shader.
+    pub fn draw(&mut self, g: &mut Grid, bx: Rect, side: i32, brush: Brush, view: PaneView, cells: Grid) -> Title {
         let size = (g.first().map_or(0, |r| r.len()) as u16, g.len() as u16);
         let end = g.len().saturating_sub(1);
         if !brush.shader {
             self.under.resize_with(g.len(), Default::default);
+            let clear = if bx.x >= side { side as usize } else { 0 };
+            if clear != self.clear {
+                (self.clear, self.under) = (clear, vec![Default::default(); g.len()]);
+            }
             for (row, had) in g.iter_mut().zip(&mut self.under).take(end).skip(1) {
                 if !Rc::ptr_eq(row, &had.0) {
-                    *had = (row.clone(), Rc::new(row.iter().map(dimmed).collect()));
+                    *had = (row.clone(), Rc::new(row.iter().enumerate().map(|(x, c)| if x < clear { c.clone() } else { dimmed(c) }).collect()));
                 }
                 *row = had.1.clone();
             }

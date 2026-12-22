@@ -86,3 +86,5 @@ Why: the owner wants a selection to copy and nothing else, as in a plain termina
 
 
 
+A popup can open over it. The shader is told of one floating box, so then the zoomed pane is a pane that covers others to it, and is the floating one again when the popup goes.
+
