@@ -263,9 +263,11 @@ impl Core {
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {
-            for c in self.ui.iter_mut().filter(|c| c.draws(true) && !c.sent.is_empty()) {
-                c.sub.push(&frame(b'O', fx::RESET));
-                c.prev.clear();
+            for c in self.ui.iter_mut().filter(|c| c.draws(true)) {
+                if !c.sent.is_empty() {
+                    c.sub.push(&frame(b'O', fx::RESET));
+                }
+                c.prev.clear(); // a program's colours from 16 on go out another way now
             }
             self.new_scene();
         }
