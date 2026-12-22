@@ -12,9 +12,9 @@ phrun R rename-tab 2 two
 split B h C fake agent
 expect G.fx.ring~="rest" G.fx.light~="rest" G.fx.moving=0
 focus p1
-expect G.fx.ring="rest 50,1,50,28" G.fx.light="rest 10,7 18,10" G.fx.front=1
+expect G.fx.ring="rest 50,1,50,28" G.fx.light="rest 10,7 18,11" G.fx.front=1
 tab 2
-expect G.fx.ring="rest 0,1,100,28" G.fx.light="rest 18,10 10,7"
+expect G.fx.ring="rest 0,1,100,28" G.fx.light="rest 18,11 10,7"
 expect G.fx.segs= G.fx.segs.box=rest
 termkeys G C-a
 expect G.fx.segs="94+5:6" G.fx.segs.from="96+0:6" G.fx.segs.box=rest
@@ -39,4 +39,4 @@ expect p1.scroll= G.fx.noted="rest 1 26" G.fx.pane.1.note=0
 phrun L look motion=off
 expect G.fx.still=1
 tab 2
-expect G.fx.front=2 G.fx.light~="rest 18,10 " G.fx.switch=rest G.fx.ring~="rest"
+expect G.fx.front=2 G.fx.light~="rest 18,11 " G.fx.switch=rest G.fx.ring~="rest"

@@ -107,6 +107,7 @@ make clean          # remove build output and test leftovers
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph look install` writes it out and sets Ghostty up to load it. |
+| `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by the same command. |
 | `docs/look.md` | How the look is made, how to prune the trial, and the popup's look for later. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
