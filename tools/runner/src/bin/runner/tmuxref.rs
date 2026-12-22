@@ -14,14 +14,19 @@ use ph_tools::lossy;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Runs tmux on the private server; Err holds what it printed.
-fn tmux(args: &[&str]) -> Result<String, String> {
+/// tmux on the private server, never the owner's.
+pub fn tmux_command(args: &[&str]) -> Command {
     let mut cmd = Command::new("tmux");
     cmd.args(["-L", &format!("ph-ref-{}", std::process::id()), "-f", "/dev/null"]).args(args).stdin(Stdio::null());
     for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("TMUX")) {
         cmd.env_remove(k);
     }
-    let o = cmd.output().map_err(|e| e.to_string())?;
+    cmd
+}
+
+/// Runs it; Err holds what it printed.
+pub fn tmux(args: &[&str]) -> Result<String, String> {
+    let o = tmux_command(args).output().map_err(|e| e.to_string())?;
     let text = lossy(&[o.stdout, o.stderr].concat());
     if o.status.success() { Ok(text) } else { Err(text) }
 }

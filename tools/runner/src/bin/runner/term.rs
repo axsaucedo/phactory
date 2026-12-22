@@ -86,19 +86,19 @@ fn open_pty() -> io::Result<(File, File)> {
     Ok((m, s))
 }
 
-/// Wait up to 20 ms for the pty to be ready.
-fn ready(f: &File, events: i16) {
+/// Wait up to `ms` for the pty to be ready.
+pub fn ready(f: &File, events: i16, ms: i32) {
     let mut p = libc::pollfd { fd: f.as_raw_fd(), events, revents: 0 };
     // SAFETY: one valid pollfd.
-    unsafe { libc::poll(&mut p, 1, 20) };
+    unsafe { libc::poll(&mut p, 1, ms) };
 }
 
 /// Write everything, waiting while the pty is full.
-fn write_all(mut f: &File, mut b: &[u8]) -> Result<(), String> {
+pub fn write_all(mut f: &File, mut b: &[u8]) -> Result<(), String> {
     while !b.is_empty() {
         match f.write(b) {
             Ok(n) => b = &b[n..],
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => ready(f, libc::POLLOUT),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => ready(f, libc::POLLOUT, 20),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             Err(e) => return Err(e.to_string()),
         }
@@ -106,7 +106,7 @@ fn write_all(mut f: &File, mut b: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn find(b: &[u8], what: &str) -> Option<usize> {
+pub fn find(b: &[u8], what: &str) -> Option<usize> {
     b.windows(what.len()).position(|w| w == what.as_bytes())
 }
 
@@ -121,7 +121,7 @@ fn last_osc<'a>(b: &'a [u8], start: &str) -> Option<&'a [u8]> {
 fn read_master(master: Weak<File>, t: Arc<Term>) {
     let mut buf = vec![0u8; 64 << 10];
     while let Some(m) = master.upgrade() {
-        ready(&m, libc::POLLIN);
+        ready(&m, libc::POLLIN, 20);
         let n = match (&*m).read(&mut buf) {
             Ok(0) => return,
             Ok(n) => n,
@@ -130,23 +130,49 @@ fn read_master(master: Weak<File>, t: Arc<Term>) {
         };
         let q = &buf[..n];
         t.seen.lock().unwrap().out.extend_from_slice(q);
-        // Answer the client's questions the way Ghostty does, with colours
-        // and a cell size of our own so a test can tell them from the
-        // emulator library's defaults.
-        for (ask, answer) in [
-            ("\x1b[?u", "\x1b[?0u"),
-            ("\x1b]10;?", "\x1b]10;rgb:c0c0/c0c0/c0c0\x1b\\"),
-            ("\x1b]11;?", "\x1b]11;rgb:1010/2020/3030\x1b\\"),
-            ("\x1b]12;?", "\x1b]12;rgb:ffff/cccc/0000\x1b\\"),
-            ("\x1b]4;1;?", "\x1b]4;1;rgb:d6d6/3232/3232\x1b\\"),
-            ("\x1b[16t", "\x1b[6;33;16t"),
-            ("\x1b[c", "\x1b[?62;22c"),
-        ] {
-            if find(q, ask).is_some() {
-                let _ = write_all(&m, answer.as_bytes());
-            }
+        answer(&m, q);
+    }
+}
+
+/// Answer the client's questions in `q` the way Ghostty does, with colours
+/// and a cell size of our own so a test can tell them from the emulator
+/// library's defaults.
+pub fn answer(m: &File, q: &[u8]) {
+    for (ask, answer) in [
+        ("\x1b[?u", "\x1b[?0u"),
+        ("\x1b]10;?", "\x1b]10;rgb:c0c0/c0c0/c0c0\x1b\\"),
+        ("\x1b]11;?", "\x1b]11;rgb:1010/2020/3030\x1b\\"),
+        ("\x1b]12;?", "\x1b]12;rgb:ffff/cccc/0000\x1b\\"),
+        ("\x1b]4;1;?", "\x1b]4;1;rgb:d6d6/3232/3232\x1b\\"),
+        ("\x1b[16t", "\x1b[6;33;16t"),
+        ("\x1b[c", "\x1b[?62;22c"),
+    ] {
+        if find(q, ask).is_some() {
+            let _ = write_all(m, answer.as_bytes());
         }
     }
+}
+
+/// Start a program with a new pty of this size as its terminal.
+pub fn spawn_in_pty(mut cmd: Command, cols: i64, rows: i64) -> Result<(File, Arc<Proc>), String> {
+    let (m, s) = open_pty().map_err(|e| format!("pty: {e}"))?;
+    set_size(&m, cols, rows);
+    let slave = || s.try_clone().map_err(|e| e.to_string());
+    cmd.stdin(slave()?).stdout(slave()?).stderr(slave()?);
+    // SAFETY: the closure only calls async-signal-safe functions.
+    unsafe {
+        cmd.pre_exec(|| {
+            // New session, and the pty (now fd 0) as its controlling terminal.
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn().map_err(|e| e.to_string())?;
+    // Our copies of the client's side of the pty close here (cmd holds
+    // three), or the terminal would never see the client leave.
+    Ok((m, Proc::watch(child)))
 }
 
 impl Term {
@@ -234,7 +260,7 @@ fn target(args: &[String]) -> (&str, &[String]) {
 
 impl Daemon {
     /// The ph binary with the test daemon's socket (or an own one), and fakes for panes.
-    fn ph_command(&self, target: &str, args: &[String]) -> Command {
+    pub fn ph_command(&self, target: &str, args: &[String]) -> Command {
         let (mut sock, mut dir) = (self.sock.clone(), self.dir.clone());
         if !target.is_empty() {
             let mut owns = self.owns.lock().unwrap();
@@ -259,30 +285,12 @@ impl Daemon {
 
     fn start_term(&self, name: &str, cols: i64, rows: i64, args: &[String]) -> Result<(), String> {
         let (target, args) = target(args);
-        let (m, s) = open_pty().map_err(|e| format!("pty: {e}"))?;
-        set_size(&m, cols, rows);
-        let mut cmd = self.ph_command(target, args);
-        let slave = || s.try_clone().map_err(|e| e.to_string());
-        cmd.stdin(slave()?).stdout(slave()?).stderr(slave()?);
-        // SAFETY: the closure only calls async-signal-safe functions.
-        unsafe {
-            cmd.pre_exec(|| {
-                // New session, and the pty (now fd 0) as its controlling terminal.
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let child = cmd.spawn().map_err(|e| e.to_string())?;
-        // Our copies of the client's side of the pty close here (cmd holds
-        // three), or the terminal would never see the client leave.
-        drop((cmd, s));
+        let (m, proc) = spawn_in_pty(self.ph_command(target, args), cols, rows)?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
-            proc: Proc::watch(child),
+            proc,
             seen: Mutex::new(Seen { out: Vec::new(), cols, rows }),
             composed: args.is_empty(),
         });

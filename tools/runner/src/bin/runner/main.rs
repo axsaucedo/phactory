@@ -1,14 +1,17 @@
-//! runner: runs ph's workflows and battery. It talks to the daemon only through
+//! runner: runs ph's workflows, battery and speed bench. It talks to the daemon only through
 //! its socket and looks at it from outside (ps, lsof). It shares no code with
 //! ph; src/lib.rs says why.
 //!
 //!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME] [--repeat N] [--json FILE]
 //!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--json FILE]
+//!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
+//!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
 //!
 //! CMD starts a daemon in the foreground. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
 //! See docs/protocol.md for what the daemon must speak.
 mod battery;
+mod bench;
 mod daemon;
 mod proto;
 mod term;
@@ -45,7 +48,7 @@ fn make_temp(prefix: &str) -> String {
 }
 
 fn usage(msg: &str) -> ! {
-    eprintln!("{msg}\nusage: runner run|battery --daemon-cmd CMD ...");
+    eprintln!("{msg}\nusage: runner run|battery|bench --daemon-cmd CMD ...");
     std::process::exit(2);
 }
 
@@ -57,6 +60,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
+    let mut baseline = String::new();
     let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
@@ -75,6 +79,7 @@ fn main() {
             "only" => only = value,
             "repeat" => repeat = number(a, &value),
             "json" => json = value,
+            "baseline" => baseline = value,
             "soak-seconds" => opts.soak_seconds = number(a, &value),
             "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
             "seed" => opts.seed = number(a, &value),
@@ -94,6 +99,13 @@ fn main() {
             let s = battery::run_battery(&cmd, &only, &opts);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
+        "bench" | "bench-update" => match bench::run_bench(&cmd, &baseline, command == "bench-update") {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("bench: {e}");
+                std::process::exit(1);
+            }
+        },
         _ => usage(&format!("unknown command {command}")),
     };
     // With --json the full summary goes to the file and the screen keeps

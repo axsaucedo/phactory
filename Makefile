@@ -11,6 +11,7 @@ PH := target/release/ph
 RUNNER := target/tools/release/runner
 # The test tools are a crate of their own that shares nothing with ph.
 TOOLS := --manifest-path tools/runner/Cargo.toml
+BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
@@ -22,7 +23,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall tools test lint battery battery-quick run clean ffi start serve tests
+.PHONY: help setup build install reinstall tools test lint battery battery-quick bench bench-update run clean ffi start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -88,6 +89,14 @@ battery: build tools ## The full robustness battery, 10-minute soak included (ab
 battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+
+bench: build tools ## Speed against tmux, compared with the stored baseline (under a minute)
+	@mkdir -p tmp
+	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
+
+bench-update: build tools ## Rewrite the speed baseline; the commit must say why
+	@mkdir -p tmp
+	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
 
 run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
 	@mkdir -p tmp/dev
