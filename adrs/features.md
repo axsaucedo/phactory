@@ -37,6 +37,10 @@
 | What you can do, and why | How | Proof |
 |---|---|---|
 
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
 ## The look
 
 | What you can do, and why | How | Proof |

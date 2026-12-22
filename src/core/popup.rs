@@ -4,6 +4,7 @@
 // keys and clicks close it (keys.rs).
 use super::{Core, size};
 use crate::layout::{self, PaneId, Rect};
+use crate::look;
 use crate::proto::Req;
 
 pub(super) struct Popup {
@@ -15,7 +16,7 @@ pub(super) struct Popup {
     pub(super) key: Option<char>,
 }
 
-/// Where it floats, in percent: its size, of the window's panes area, and
+/// Where it floats, in percent: its size, of the window between tab bar and status line, and
 /// where the room it leaves goes (0 none before it, 50 half, 100 all).
 #[derive(Clone, Copy)]
 pub(super) struct Shape {
@@ -25,7 +26,9 @@ pub(super) struct Shape {
 
 const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
 /// A list with what is known of the selected line beside it.
-const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
+pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
+/// A zoomed pane: nearly all, with the tab it is of in view round it.
+const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -42,7 +45,7 @@ impl Shape {
         Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
     }
 
-    fn rect(&self, a: Rect) -> Rect {
+    pub(super) fn rect(&self, a: Rect) -> Rect {
         let part = |all: i32, share: i32, least: i32| (all * share / 100).clamp(least.min(all), all);
         let (w, h) = (part(a.w, self.size.0, LEAST.0), part(a.h, self.size.1, LEAST.1));
         Rect { x: a.x + (a.w - w) * self.at.0 / 100, y: a.y + (a.h - h) * self.at.1 / 100, w, h }
@@ -52,7 +55,20 @@ impl Shape {
 impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
-        self.popup.as_ref().map(|p| (p.id, p.shape.rect(self.area())))
+        // The quick prompt keeps its size in cells when the window changes.
+        self.popup.as_ref().map(|p| (p.id, if p.key == Some(' ') { self.quick_shape() } else { p.shape }.rect(self.area_all())))
+    }
+
+    /// The box of a zoomed pane.
+    pub(super) fn zoom_box(&self) -> Rect {
+        if self.fx.look.on(look::ZOOM) { ZOOMED.rect(self.area()) } else { self.area() }
+    }
+
+    /// The zoomed pane of the tab in front, if it floats over its tab. It is
+    /// the same pane, so its program is told the size; the others keep theirs.
+    pub(super) fn zoom_floats(&self) -> Option<(PaneId, Rect)> {
+        let z = self.tabs.get(self.cur)?.zoom.filter(|_| self.fx.look.on(look::ZOOM))?;
+        Some((z, self.zoom_box()))
     }
 
     /// `ph popup`. One at a time: a second is refused, since whoever asks for
@@ -61,6 +77,9 @@ impl Core {
         let shape = Shape::read(r)?;
         if let Some(p) = &self.popup {
             return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
+        }
+        if self.list.is_some() {
+            return Err("the overview is open; one popup at a time".into());
         }
         self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
     }
@@ -71,7 +90,7 @@ impl Core {
         let explicit = !argv.is_empty();
         let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
         let (id, name) = self.fresh("");
-        let r = layout::inner(shape.rect(self.area()), self.pad());
+        let r = layout::inner(shape.rect(self.area_all()), self.pad());
         self.start_pane(id, name, argv.clone(), argv, cwd, size(r))?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
@@ -82,7 +101,7 @@ impl Core {
 
     /// `C-a f`: a command of ph's own in a popup, or away with it. It is told
     /// the pane in front, since what is picked in it opens next to that.
-    pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str) {
+    pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
         let had = self.popup.as_ref().and_then(|p| p.key);
         self.close_popup();
         if had == Some(key) {
@@ -90,13 +109,25 @@ impl Core {
         }
         let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
         let front = self.front().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
-        match self.open_popup(vec![ph, command.into(), "--pane".into(), front], "", title, LIST) {
+        match self.open_popup(vec![ph, command.into(), "--pane".into(), front], "", title, shape) {
             Ok(_) => self.popup.iter_mut().for_each(|p| p.key = Some(key)),
-            Err(e) => self.say(&format!("C-a {key}"), e),
+            Err(e) => self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e),
         }
     }
 
+    /// The quick prompt is a box to type in: about 84 by 18 cells whatever the
+    /// window, a little above the middle.
+    pub(super) fn quick_shape(&self) -> Shape {
+        let a = self.area_all();
+        let part = |want: i32, all: i32| (want * 100 / all.max(1)).clamp(1, 100);
+        Shape { size: (part(84, a.w).min(94), part(18, a.h).min(94)), at: (50, 40) }
+    }
+
+    /// Whatever floats goes, and the keys leave the sidebar.
     pub(super) fn close_popup(&mut self) {
+        if self.list.take().is_some() | self.side_keys.take().is_some() {
+            self.mark_seen();
+        }
         if let Some(p) = &self.popup {
             self.close_pane(p.id);
         }

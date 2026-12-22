@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -57,6 +57,10 @@ pub const MAX_SEGS: usize = SEG_OLD - SEG;
 /// Hands the palette back to the terminal's own colours.
 pub const RESET: &[u8] = b"\x1b]104\x1b\\";
 
+/// Stands for the sidebar among the panes: to the shader it is one more box,
+/// the first, which stays where it is when another tab comes in.
+pub const SIDE: PaneId = PaneId::MAX;
+
 /// A client's own window: its size in cells, and a cell in pixels.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Win {
@@ -84,8 +88,11 @@ pub struct PaneAt {
 /// The popup, while it is open.
 #[derive(Clone, Copy, Default)]
 pub struct PopupAt {
+    pub id: PaneId, // 0 for the overview
     pub bx: Rect,
     pub title: draw::Title,
+    /// It is a pane of the tab, zoomed.
+    pub zoomed: bool,
 }
 
 /// What the frame just composed shows.
@@ -343,7 +350,10 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
-        if s.popup.is_some() != self.popup.1 {
+        // Another one in its place opens anew, but for a zoomed pane that was
+        // there all along under a popup.
+        let new = s.popup.is_some_and(|p| p.id != self.popup.0.id && !p.zoomed);
+        if s.popup.is_some() != self.popup.1 || new {
             self.popup.1 = s.popup.is_some();
             self.popup.2 = if still { Ev::default() } else { self.start(MOVE) };
         }
@@ -436,8 +446,10 @@ impl Fx {
             // A new pane grows out of the edge it shares with the pane it
             // split. Back from a zoom the others were there all along: they
             // are only uncovered.
-            let still = jump || self.last.panes.iter().any(|l| l.zoomed);
-            let (old, geo) = if still { (q.bx, Ev::default()) } else { (self.edge(q.bx), geo) };
+            // One that floated comes back to its place at once: its light is
+            // what goes there.
+            let still = jump || q.zoomed || q.id == self.popup.0.id || self.last.panes.iter().any(|l| l.zoomed);
+            let (old, geo) = if still { (q.bx, Ev::default()) } else { (if q.id == SIDE { Rect { w: 0, ..q.bx } } else { self.edge(q.bx) }, geo) };
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
         }
@@ -542,7 +554,8 @@ impl Fx {
         // Over the others first, then the one in front, so it is told of
         // whatever the number of panes; ghosts last, under everything.
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();
-        order.sort_by_key(|(id, p)| (p.ghost, !p.top, self.panes.len() > MAX_PANES && **id != s.active));
+        let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
+        order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
         order.truncate(MAX_PANES);
         let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);
         let front = active.map_or(255, |i| i as u32);
@@ -579,10 +592,10 @@ impl Fx {
             w[o + 2] = t.st.stamp(now) << 8 | t.state << 4 | t.was;
             w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | state_no(m) << (3 * j)); // from the right end
         }
-        for (i, (_, p)) in order.iter().enumerate() {
+        for (i, (id, p)) in order.iter().enumerate() {
             let o = PANE + i * 6;
             w[o] = two(p.new.x, p.new.y);
-            w[o + 1] = size(p.new, p.ghost as u32);
+            w[o + 1] = size(p.new, p.ghost as u32 | ((**id == SIDE) as u32) << 1);
             w[o + 2] = two(p.old.x, p.old.y);
             w[o + 3] = size(p.old, p.was);
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);

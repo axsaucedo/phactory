@@ -2,15 +2,17 @@
 // is on it. Not here: how a box, the tab bar or a row diff is drawn (draw.rs),
 // or anything that changes a pane or the layout.
 use super::Core;
-use super::keys::Drag;
+use super::keys::{Drag, Naming};
+use super::list;
 use super::pane::{Fg, Pane};
 use crate::draw::{self, Brush, Cursor, Grid};
-use crate::fx;
+use crate::fx::{self, SIDE};
 use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::look;
 use crate::proto::frame;
 use crate::stream::Sub;
+use crate::temp;
 use std::time::{Duration, Instant};
 
 /// Over this many bytes not yet read by a client, frames wait: the client
@@ -196,6 +198,7 @@ impl Core {
     fn read_front(&mut self) {
         let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
         front.extend(self.popup_box());
+        front.extend(self.list.as_ref().and_then(|_| self.list_at()).map(|at| (at, Default::default()))); // seen beside the list
         // First what goes, so that what comes can take its place.
         for p in self.panes.values_mut().filter(|p| !front.contains_key(&p.id)) {
             if p.seen.borrow().held.is_none() {
@@ -300,7 +303,7 @@ impl Core {
             }
             self.new_scene();
         }
-        if was.get(look::PAD) != look.get(look::PAD) {
+        if [look::PAD, look::SIDEBAR, look::WIDTH, look::ZOOM].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
         }
     }
@@ -334,10 +337,12 @@ impl Core {
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
+        // What has the light: the list, the sidebar, or the pane with the keys.
+        let focus = if self.list.is_some() { None } else if self.side_keys.is_some() { Some(SIDE) } else { self.focus() };
         let mut glide = None;
         if !shader || self.cur >= fx::MAX_TABS {
             let span = self.tab_spans.get(self.cur).copied().unwrap_or_default();
-            glide = self.glide((self.focus(), span)).filter(|_| !shader);
+            glide = self.glide((focus, span)).filter(|_| !shader);
             let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
             let from = glide.map_or(span, |g| g.1);
             draw::tab_cells(&mut top, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
@@ -345,10 +350,25 @@ impl Core {
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
-        let (over, focus) = (self.popup_box(), self.focus());
+        let (float, over) = (self.zoom_floats(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        if let Some((bx, cells)) = self.side_cells(&brush) {
+            let focused = focus == Some(SIDE);
+            let lit = match glide {
+                Some((was, _, u)) if was != focus => if focused { u } else if was == Some(SIDE) { 1.0 - u } else { 0.0 },
+                _ => focused as u8 as f32,
+            };
+            views.push(named(bx, focused, lit));
+            contents.push(cells);
+            ids.push((SIDE, bx, "none", false));
+            if focused {
+                scene.active = SIDE;
+            }
+        }
+        self.aged = Instant::now();
         if let Some(t) = self.tabs.get(self.cur) {
-            for (id, bx) in self.boxes(self.cur).into_iter().chain(over) {
+            for (id, bx) in self.boxes(self.cur).into_iter().filter(|b| Some(b.0) != float.map(|f| f.0)).chain(float).chain(over) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx, self.pad());
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
@@ -380,12 +400,13 @@ impl Core {
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
                 let title = self.popup.as_ref().filter(|p| p.id == id).map_or("", |p| &p.title);
                 let (prog, folder) = if title.is_empty() { (fg.prog.clone(), folder_name(&fg.cwd)) } else { (title.into(), String::new()) };
-                let state = Self::shown(p, fg);
-                let msg = if state == "blocked" && !p.kind.is_empty() {
-                    if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
-                } else {
-                    p.msg.clone()
+                // First, so that a long message does not push it off the edge.
+                let (prog, folder) = match &p.temp {
+                    Some(t) => (format!("{prog}{}temporary", if ascii { " - " } else { " · " }), if t.own { t.name().into() } else { folder }),
+                    None => (prog, folder),
                 };
+                let state = Self::shown(p, fg);
+                let msg = list::says(p, state);
                 let mode = match (p.copy.is_some(), p.back()) {
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
@@ -393,7 +414,7 @@ impl Core {
                     (false, None) => String::new(),
                 };
                 let lit = match glide {
-                    Some((was, _, u)) if was != self.focus() => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
+                    Some((was, _, u)) if was != focus => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
                     _ => focused as u8 as f32,
                 };
                 // Scrolled back, the rows are history and all of them show.
@@ -417,8 +438,19 @@ impl Core {
                 }
             }
         }
-        // The popup is drawn after them, and over them.
-        let above = over.and_then(|o| Some((o.1, ids.pop()?, views.pop()?, contents.pop()?)));
+        // A zoomed pane that floats and the popup are drawn after them, and
+        // over them, in this order.
+        let mut above = Vec::new();
+        for _ in float.iter().chain(&over) {
+            above.extend(ids.pop().zip(views.pop()).zip(contents.pop()));
+        }
+        above.reverse();
+        if let Some(bx) = self.list_box() {
+            let r = layout::inner(bx, self.pad());
+            let (cells, x) = self.list_cells(r, &brush);
+            cursor = Cursor { x: r.x + x, y: r.y, visible: true, shape: 6 };
+            above.push((((0, bx, "none", false), named(bx, true, 1.0)), cells));
+        }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
         for ((id, bx, state, zoomed), title) in ids.into_iter().zip(&panes.titles) {
@@ -426,11 +458,19 @@ impl Core {
         }
         let mut g = panes.frame.clone();
         let mut last = std::mem::take(&mut self.over[kind]);
-        if let Some((bx, _, view, cells)) = above {
-            let title = last.draw(&mut g, bx, brush, view, cells);
-            scene.popup = Some(fx::PopupAt { bx, title });
-            self.over[kind] = last;
+        let n = above.len();
+        for (i, (((id, bx, state, zoomed), view), cells)) in above.into_iter().enumerate() {
+            let title = last[i].draw(&mut g, bx, self.side_width(), brush, view, cells);
+            // The shader draws one floating box. Under a popup a zoomed pane
+            // is to it a pane that covers others.
+            if i + 1 == n {
+                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed });
+            } else {
+                scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed });
+            }
         }
+        last.iter_mut().skip(n).for_each(|o| *o = Default::default());
+        self.over[kind] = last;
         let mut bottom = draw::grid(cols, 1);
         let said;
         if let Some((key, text, _)) = &self.notice {
@@ -445,10 +485,18 @@ impl Core {
             says = &typing;
         }
         let ask;
-        if let Some((id, name)) = &self.rename {
-            let now = self.tab_of(*id).map(|ti| self.tabs[ti].name.as_str()).unwrap_or_default();
-            ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(now), typed: name.is_some() };
-            says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
+        let now;
+        if let Some((_, n)) = &self.wipe {
+            now = format!("its folder has {}", temp::count(*n));
+            ask = draw::Ask { what: "close temporary pane", text: &now, typed: true };
+            scene.segs = draw::status_line(&mut bottom, &counts, self.prefix, &draw::WIPE_HINTS, Some(&ask), &brush).0;
+            cursor.visible = false;
+        } else if let Some((id, name, what)) = &self.rename {
+            let tab = *what == Naming::Tab;
+            now = self.name_now(*id, *what);
+            ask = draw::Ask { what: if tab { "rename tab" } else { "keep as" }, text: name.as_deref().unwrap_or(&now), typed: name.is_some() };
+            let hints = if tab { &draw::RENAME_HINTS[..] } else { &draw::KEEP_HINTS };
+            says = if name.is_some() { &hints[hints.len() - 2..] } else { hints };
             let x;
             (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };

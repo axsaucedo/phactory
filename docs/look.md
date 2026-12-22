@@ -67,6 +67,9 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 
 
 
+## The overview
+
+
 ## The popup: lift
 
 The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`, told by entries 236 to 238; the part it covers is not in the picture, because the cells of the popup are there from its first frame on.
@@ -74,5 +77,7 @@ The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`
 - With `lift` going from 0 to 1 over `MOVE`: the panes behind go out of focus (12 samples on a spiral, up to 5 pixels out, none of them from the popup) and fade half way to the background, 80% of the way right beside the popup, which is its shadow.
 - The popup grows from 86% to its full size while it rises by 1.2 rows. Its cells move by whole pixels, so letters stay sharp, and fade in over the first 60%. Its title and the gap for it in the line come in the last fifth, when the line is in its place.
 - Closing runs the same way back, but its own text is gone at once: a shader sees only the present picture.
+
+A zoomed pane that floats is drawn the same way. The sidebar is neither dimmed nor out of focus when the floating box does not touch it, which a zoomed pane never does.
 
 In cells it is there at once, over panes at 45% (`draw::dimmed`). `tools/shadercheck.py draw` puts its opening and closing on one picture, `all-popup.png`.

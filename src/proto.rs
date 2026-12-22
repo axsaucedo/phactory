@@ -127,6 +127,12 @@ pub struct Req {
     pub from: String,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
+    /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane
+    /// it was started from.
+    pub temporary: String,
+    pub parent: String,
+    /// `kill`: the files a temporary pane made may go too.
+    pub discard: bool,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.

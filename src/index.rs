@@ -5,6 +5,7 @@
 // it and showing what is found (find.rs).
 use crate::agents;
 use crate::client;
+use crate::temp::{self, Note};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::borrow::Cow;
@@ -64,6 +65,9 @@ pub struct Session {
     pub prompts: Vec<String>,
     /// How the last answer began.
     pub reply: String,
+    /// What ph noted of it, never written here (temp.rs).
+    #[serde(skip)]
+    pub note: Note,
     /// What resumes it, if ph has seen it run in a pane: only then is the
     /// command line known that a rule in resume.conf looks at.
     pub resume: String,
@@ -82,8 +86,43 @@ fn file() -> String {
     format!("{}/index/sessions.jsonl", client::dir())
 }
 
-/// The index as it is on disk; empty if there is none or it is of another ph.
+/// The index as it is on disk, with the notes; empty if there is none or it is
+/// of another ph.
 pub fn load() -> Index {
+    noted(on_disk())
+}
+
+/// The index brought up to date, with the notes.
+pub fn update(aside: bool) -> Result<Index, String> {
+    refresh(aside).map(noted)
+}
+
+/// Put on every session what ph noted of it. One in a temporary folder is
+/// temporary whatever the notes say; if the folder was kept it has moved, and
+/// if it is gone the session was discarded.
+fn noted(mut index: Index) -> Index {
+    let notes = temp::notes(&client::dir());
+    let root = format!("{}/", temp::root(&client::dir()));
+    for s in &mut index.sessions {
+        s.note = notes.get(&s.id).cloned().unwrap_or_default();
+        if let Some(key) = s.folder.strip_prefix(&root).and_then(|r| r.split('/').next()).map(String::from) {
+            s.project = format!("{root}{key}");
+            if !s.note.folder.is_empty() {
+                s.folder = s.folder.replacen(&s.project, &s.note.folder, 1);
+                s.project = project_of(&s.note.folder);
+            } else if s.note.name.is_empty() {
+                s.note.discarded |= !Path::new(&s.project).exists();
+                s.note.temporary = key;
+            }
+        }
+        if !s.note.name.is_empty() {
+            s.title = s.note.name.clone();
+        }
+    }
+    index
+}
+
+fn on_disk() -> Index {
     let text = fs::read(file()).unwrap_or_default();
     let mut lines = text.split(|b| *b == b'\n');
     let head: Head = lines.next().and_then(|l| serde_json::from_slice(l).ok()).unwrap_or_default();
@@ -97,14 +136,14 @@ pub fn load() -> Index {
 /// changed, and forget those that are gone. If another ph is at it already,
 /// wait: after it there is next to nothing left to read. `aside`: nobody waits
 /// for it, so it keeps off most of the processors.
-pub fn update(aside: bool) -> Result<Index, String> {
+fn refresh(aside: bool) -> Result<Index, String> {
     let (dir, path) = (format!("{}/index", client::dir()), file());
     let err = |e: std::io::Error| format!("cannot write the index in {dir}: {e}");
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(err)?;
     let lock = fs::OpenOptions::new().create(true).append(true).mode(0o600).open(format!("{dir}/lock")).map_err(err)?;
     // SAFETY: flock on a file we hold open; the lock ends with it.
     unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) };
-    let mut index = load();
+    let mut index = on_disk();
     let before = index.folders.clone();
     let mut known: HashMap<String, Session> = index.sessions.drain(..).map(|s| (s.path.clone(), s)).collect();
     let had = known.len();

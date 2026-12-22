@@ -13,7 +13,7 @@
 // TRIAL: tab styles, pane lines, marks and emblems are here to be compared. To prune one, delete its block and
 // its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
 
-#define VERSION 4
+#define VERSION 5
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -670,6 +670,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             slide.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 0xff) == 2 ? 1.0 : -1.0);
             fade = mix(0.15, 1.0, u);
         }
+        // The sidebar, the first box if there is one, is of no tab and stays.
+        bool side = (W(PANES + 1) & 3) == 2;
+        float sideEnd = ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x;
+        if (side && p.x < sideEnd) {
+            slide = vec2(0.0); fade = 1.0;
+            if (pop.x >= sideEnd - 0.5) lift = 0.0;                   // what floats beside it leaves it clear: a zoomed pane does for hours
+        }
         vec2 q = p - slide;
         int hit = -1;
         bool ghost = false, known = false;
@@ -678,6 +685,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         for (int i = 0; i < MAXPANES; i++) {
             if (i >= nPanes) break;
             int o = PANES + i * 6, at = W(o);
+            if (i == 0 && side && slide.x != 0.0) { known = true; continue; }
             if (!moving && (qc.x < (at >> 12) || qc.y < (at & 0xfff))) continue;   // most panes stop here
             int wh = W(o + 1);
             vec4 cells = rectOf(at, wh), n = px(cells), r = n;

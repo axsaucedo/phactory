@@ -1,6 +1,7 @@
 // One pane: its program and the threads around it, its terminal's callbacks,
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
+use super::temp::Temp;
 use super::{Core, Msg};
 use crate::agents::{self, Session};
 use crate::copy::Copy;
@@ -170,6 +171,8 @@ pub struct Pane {
     /// When it last became blocked, failed or done: since when it waits for
     /// the owner, if it does.
     pub(super) waiting: Instant,
+    /// When it came into the state it reports.
+    pub(super) since: Instant,
     pub exit: String,
     pub(super) copy: Option<Copy>,
     /// What the mouse is selecting, or has just copied. Not a mode: no key
@@ -198,6 +201,11 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// Wiped when it is closed, unless he keeps it.
+    pub(super) temp: Option<Temp>,
+    /// The session whose pane it was started from, until a session of its own
+    /// is seen in it.
+    pub(super) parent: String,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -426,6 +434,7 @@ impl Core {
                 kind: String::new(),
                 unseen: false,
                 waiting: Instant::now(),
+                since: Instant::now(),
                 exit: String::new(),
                 copy: None,
                 sel: None,
@@ -438,6 +447,8 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                temp: None,
+                parent: String::new(),
                 fg: None,
                 fg_old: false,
                 learn_due: None,
@@ -511,6 +522,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();
+            let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
@@ -519,6 +531,9 @@ impl Core {
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;
+            }
+            if let Some(pid) = pid {
+                self.note_session(id, pid);
             }
             self.save();
             if new {

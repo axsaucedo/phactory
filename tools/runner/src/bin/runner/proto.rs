@@ -88,6 +88,8 @@ pub struct SPane {
     pub cwd: String,
     pub msg: String,
     pub session: String,
+    #[serde(default)]
+    pub temporary: String,
 }
 
 #[derive(Clone, Default, Deserialize)]
@@ -98,6 +100,7 @@ pub struct STab {
     pub shown: String,
     pub name: String,
     pub zoom: String, // the pane filling the tab
+    pub floats: bool, // or floating over it
     pub panes: Vec<SPane>,
 }
 
@@ -114,6 +117,9 @@ pub struct Snap {
     pub drops: i64,
     pub unhandled: i64,
     pub tabs: Vec<STab>,
+    pub side: i64,               // the columns of the sidebar, left of the panes
+    pub side_at: Option<String>, // the pane selected in it while it has the keys
+    pub list_at: Option<String>, // the same in the overview's popup
     pub popup: Option<SPane>, // floats over the tab in front, in no tab
 }
 

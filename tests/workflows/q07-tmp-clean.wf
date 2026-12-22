@@ -1,0 +1,48 @@
+# ph tmp list shows what is temporary: open, or left behind with files in it. ph
+# tmp clean removes what was left behind and is old, never what is open, and
+# files only with --yes or an answer. One that was left can be opened again, and
+# is temporary again, or be kept.
+ref: own
+size 160 40
+attach
+newtab S /bin/sh
+write put.sh "for d in tmp/*-$1-*/; do shift; for f in \"$@\"; do mkdir -p \"$(dirname \"$d$f\")\"; echo note > \"$d$f\"; done; done; echo pu''t"
+phrun L tmp list
+expect L.out="nothing temporary is open or left behind"
+say S for i in 1 2 3 4; do $PH_BIN quick "piece $i id=tmp-$i"; done
+expect@5 p2.session=tmp-1 p3.session=tmp-2 p4.session=tmp-3 p5.session=tmp-4
+say S clear; for i in 1 2 3; do sh put.sh piece-$i x; done; echo ma''de
+expect S.text~="made"
+say p2 quit
+say p2 exit
+say p3 quit
+say p3 exit
+say p4 quit
+say p4 exit
+expect tabs=2
+phrun L tmp
+expect L.out~="left  piece-1-id-tmp-1" L.out~="1 file" L.out~="p5    piece-4-id-tmp-4" L.out~="0 files"
+phrun J tmp list --json
+expect J.out~="\"pane\":\"p5\"" J.out~="\"session\":\"tmp-1\"" J.out~="\"files\":1"
+phrun O open tmp-1
+expect@5 O.out=p6 p6.session=tmp-1 p6.temporary~="piece-1" p6.cwd~="-piece-1-id-tmp-1"
+phrun K keep tmp-2 --name second
+expect K.code=0 K.out~="kept/second"
+phrun F find second
+expect F.out~="tmp-2" F.out!~="[temporary]"
+phrun C tmp clean
+expect C.code=0 C.out="removed 0 temporary folders"
+phrun C tmp clean --older-than 0d
+expect C.code=1 C.err~="-piece-3-id-tmp-3  1 file" C.err!~="piece-1" C.err~="nothing was removed"
+say S clear; $PH_BIN tmp clean --older-than 0d
+expect S.text~="Remove them for good? [y/N]"
+type S "n\r"
+expect S.text~="nothing was removed"
+phrun C tmp clean --older-than 0d --yes
+expect C.code=0 C.out="removed 1 temporary folder"
+say S clear; ls -F tmp | grep -v prompt
+expect S.text~="-piece-1-id-tmp-1/" S.text~="-piece-2-id-tmp-2@" S.text~="-piece-4-id-tmp-4/" S.text!~="piece-3"
+phrun F find --discarded
+expect F.out~="tmp-3" F.out!~="tmp-1" F.out!~="tmp-2"
+phrun C tmp clean --older-than soon
+expect C.code=1 C.err~="is not an age"

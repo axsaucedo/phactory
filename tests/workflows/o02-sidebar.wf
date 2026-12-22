@@ -1,0 +1,84 @@
+# The sidebar has the same rows all the time, at the left. C-a W puts it there
+# and takes it away: the panes give it the columns and get them back. It is
+# kept over a restart, its width can be set, and a window under 110 columns has
+# none: there C-a W opens the popup.
+ref: own
+term T 140 40
+expect clients=1 tabs=1 side=0
+phrun R rename-tab 1 shop
+split p1 h A fake agent
+newtab B fake agent
+phrun R rename-tab 2 docs
+focus p1
+expect p1.size=68x36 A.size=68x36 A.state=idle
+termkeys T C-a W
+expect side=34 p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x36 B.size=104x36 focus=p1
+expect T.row.1~="╭─ overview ─" T.row.3~="│ 1 shop " T.row.7~="│ 2 docs "
+# It says what happens as it happens, also in another tab, and nothing is typed.
+say B ask
+expect T.row.8~="  ▲ phfake" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
+say A work
+expect A.state=working T.row.5~="phfake"
+termkeys T e c h o Space h i Enter
+expect p1.text~="hi" side_at=
+tab 2
+expect T.row.3~="│ 1 shop " T.row.8~="▲ phfake" B.pos=35,2
+tab 1
+# Splits, zoom and a divider keep to their part of the window.
+termkeys T C-a z
+expect tab.1.zoom=p1 p1.size=97x32 p1.pos=38,4
+# A pane that floats beside it leaves it as clear as it was; the others are dimmed.
+expect T.sgr.1.3~=";1;" T.sgr.36.1!~="38;2;88;88;92" T.sgr.1.1~="38;2;88;88;92"
+termkeys T C-a z
+expect p1.size=51x36
+termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
+expect p1.size=61x36 A.size=41x36
+termraw T "\x1b[<0;35;10M\x1b[<32;45;10M\x1b[<0;45;10m"
+expect p1.size=61x36 side=34
+termkeys T C-h
+expect focus=A
+termkeys T C-h
+expect focus=p1
+# The keys go to it with C-a g, and Enter or Escape leads out of it again.
+termkeys T C-a g
+expect side_at=p1 focus=p1
+termkeys T j j
+expect side_at=B p1.text!~="jj" T.row.8~="▌ ▲ phfake"
+termkeys T k
+expect side_at=A
+termkeys T Escape
+expect side_at= focus=p1
+termkeys T C-a g Down Down Enter
+expect side_at= active=2 focus=B
+termkeys T C-a g C-l
+expect side_at= focus=B
+# A click goes to the pane, or to the tab by its name; the wheel moves the list
+# and no pane.
+termraw T "\x1b[<0;10;6M\x1b[<0;10;6m"
+expect active=1 focus=A
+termraw T "\x1b[<0;6;8M\x1b[<0;6;8m"
+expect active=2 focus=B
+termraw T "\x1b[<65;6;8M\x1b[<64;6;8M"
+expect B.scroll= p1.scroll=
+# The popup over it works as without it.
+termkeys T C-a w
+expect list_at=B T.row.4~="overview"
+termkeys T Escape
+phrun L look width=48
+expect side=48 B.size=90x36
+termkeys T C-a W
+expect side=0 B.size=138x36 T.row.1!~="overview"
+termkeys T C-a g
+expect side=48 side_at=B
+termkeys T Escape
+crash
+expect side=48 B.size=90x36
+term U 140 40
+expect U.row.1~="╭─ overview ─" U.row.3~="│ 1 shop "
+termsize U 109 40
+expect side=0 B.size=107x36 U.row.1!~="overview"
+termkeys U C-a W
+expect list_at=B side=0
+termkeys U Escape
+termsize U 110 40
+expect side=48 B.size=60x36

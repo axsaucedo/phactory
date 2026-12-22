@@ -14,6 +14,7 @@ use crate::proto::{self, Reply, Req, frame};
 use crate::pty;
 use crate::screen;
 use crate::stream;
+use crate::temp;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
@@ -105,6 +106,7 @@ impl Core {
                 let (cur, actives) = (self.cur, self.tabs.iter().map(|t| t.active).collect::<Vec<_>>());
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
                     Ok(id) => {
+                        self.opened(id, &r);
                         // A pane opened by an agent (from a pane) does not take
                         // the owner's focus: his typing stays where it was.
                         if !r.from.is_empty() && !actives.is_empty() {
@@ -123,10 +125,17 @@ impl Core {
                 Err(e) => Reply::err(e),
             },
             "kill" => match need(target) {
-                Ok(id) => {
-                    self.close_pane(id);
-                    Reply::ok()
-                }
+                Ok(id) => match self.files(id) {
+                    n if n > 0 && !r.discard => Reply::err(format!("{} is temporary and its folder has {}: ph keep {0}, or ph close {0} --discard", self.panes[&id].name, temp::count(n))),
+                    _ => {
+                        self.discard(id, r.discard);
+                        Reply::ok()
+                    }
+                },
+                Err(e) => e,
+            },
+            "keep" => match need(target) {
+                Ok(id) => self.keep(id, &r.name, &r.cwd).map_or_else(Reply::err, Reply::text),
                 Err(e) => e,
             },
             "focus" => match need(target) {
@@ -230,6 +239,7 @@ impl Core {
                     serde_json::json!({
                         "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.front() == Some(p.id), "state": Self::shown(p, &fg),
                         "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
+                        "temporary": p.temp.as_ref().map(|t| &t.key), "room": self.room(p.id),
                     })
                 };
                 let own = self.popup.as_ref().filter(|p| p.key.is_some()).map(|p| p.id);
@@ -399,6 +409,7 @@ impl Core {
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
+                "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(),
             });
             if check_redraw {
                 v["redraw"] = json!(screen::redraw_check(&p.term));
@@ -417,7 +428,7 @@ impl Core {
             for id in ids {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = rs.get(&id).copied().unwrap_or_default();
-                let b = if t.zoom == Some(id) { self.area() } else { bs.get(&id).copied().unwrap_or_default() };
+                let b = if t.zoom == Some(id) { self.zoom_box() } else { bs.get(&id).copied().unwrap_or_default() };
                 let m = if p.state == "blocked" {
                     "blocked"
                 } else if p.unseen {
@@ -438,7 +449,7 @@ impl Core {
                 panes.push(of(p, r, b, &fg, shown));
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "floats": t.zoom.is_some() && self.fx.look.on(look::ZOOM)}));
         }
         let area = self.area();
         let mut s = json!({
@@ -446,6 +457,10 @@ impl Core {
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
             "looking": self.clients > 0 && self.term_focus,
         });
+        // The overview: the columns of the sidebar, and what is selected in it
+        // and in the popup while they have the keys.
+        let at = |on: bool| self.list_at().filter(|_| on).and_then(|id| self.panes.get(&id)).map(|p| p.name.clone());
+        (s["side"], s["side_at"], s["list_at"]) = (json!(area.x), json!(at(self.side_keys.is_some() && self.list.is_none())), json!(at(self.list.is_some())));
         if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));

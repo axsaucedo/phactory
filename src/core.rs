@@ -8,15 +8,17 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: pane.rs,
-// keys.rs, popup.rs, render.rs, requests.rs, saved.rs. Same struct, same thread; they
+// keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod keys;
+mod list;
 mod pane;
 mod popup;
 mod render;
 mod requests;
 mod saved;
+mod temp;
 
 use crate::draw;
 use crate::input::{Decoder, Ev};
@@ -28,7 +30,8 @@ use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
 use crate::pty;
-use keys::Drag;
+use keys::{Drag, Naming};
+use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
 use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
@@ -99,9 +102,12 @@ pub struct Core {
     /// For the raw `input` request; each client has its own.
     dec: Decoder,
     prefix: bool,
-    /// `C-a ,`: the name being typed for the tab this pane is in. None while
+    /// A name being typed, for this pane or the tab it is in. None while
     /// nothing was typed: the name it has is only shown.
-    rename: Option<(PaneId, Option<String>)>,
+    rename: Option<(PaneId, Option<String>, Naming)>,
+    /// `C-a x` on a temporary pane whose folder has this many files: he is
+    /// asked first.
+    wipe: Option<(PaneId, usize)>,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
@@ -116,7 +122,7 @@ pub struct Core {
     /// The panes as last drawn, for each kind of client.
     kept: [Option<draw::Panes>; 4],
     /// The same of what floats over them.
-    over: [draw::Over; 4],
+    over: [[draw::Over; 2]; 4],
     /// When a frame was last sent: the next one waits FRAME after it.
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
@@ -166,6 +172,12 @@ pub struct Core {
     stepped: Instant,
     /// The pane that floats over the tab in front.
     popup: Option<Popup>,
+    /// The overview while it is open as a popup, and while the sidebar has the
+    /// keys; the sidebar as last drawn; when the times in them were made.
+    list: Option<List>,
+    side_keys: Option<List>,
+    side: Side,
+    aged: Instant,
 }
 
 impl Core {
@@ -186,6 +198,7 @@ impl Core {
             dec: Decoder::default(),
             prefix: false,
             rename: None,
+            wipe: None,
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
@@ -215,6 +228,10 @@ impl Core {
             glide: None,
             stepped: Instant::now(),
             popup: None,
+            list: None,
+            side_keys: None,
+            side: Side::default(),
+            aged: Instant::now(),
             bell: false,
             clip: None,
             drag: None,
@@ -401,7 +418,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -439,6 +456,7 @@ impl Core {
             self.spun = (self.spun.0 + 1, now);
             self.dirty = true;
         }
+        self.dirty |= self.ages_due().is_some_and(|t| now >= t);
         if self.step_due().is_some_and(|t| now >= t) {
             self.stepped = now;
             self.dirty = true;
@@ -681,6 +699,7 @@ impl Core {
         self.remove_from_layout(id);
         if self.tabs.is_empty() {
             self.close_popup(); // nothing is left for it to float over
+            self.side_keys = None;
         }
     }
 
@@ -713,7 +732,7 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
-            self.close_pane(id);
+            self.close_ended(id);
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
@@ -812,7 +831,7 @@ impl Core {
     /// The owner is looking at this pane: a client is attached, its window
     /// has focus, and the pane is the focused one of the tab in front.
     fn visible(&self, id: PaneId) -> bool {
-        self.clients > 0 && self.term_focus && self.focus() == Some(id)
+        self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
     /// Where he is looking, seen from this pane.
@@ -820,7 +839,7 @@ impl Core {
         match () {
             _ if self.clients == 0 => notify::Eyes::Detached,
             _ if !self.term_focus => notify::Eyes::Away,
-            _ if self.focus() == Some(id) => notify::Eyes::Pane,
+            _ if self.visible(id) => notify::Eyes::Pane,
             _ => notify::Eyes::Inside,
         }
     }
@@ -854,6 +873,9 @@ impl Core {
         }
         // Its program failed, and no agent was ever seen in it.
         let stranger = !p.exit.is_empty() && p.state == "none" && p.agent.is_none();
+        if p.state != state {
+            p.since = Instant::now();
+        }
         p.state = state.into();
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());
@@ -972,29 +994,48 @@ impl Core {
 
     /// Where the panes go in the window.
     fn area(&self) -> Rect {
-        layout::area(self.ui_cols, self.ui_rows)
+        layout::area(self.ui_cols, self.ui_rows, self.side_width())
     }
 
-    /// Every pane's terminal in a tab. A zoomed pane has the whole area;
+    /// The same with the sidebar: where a popup floats.
+    fn area_all(&self) -> Rect {
+        layout::area(self.ui_cols, self.ui_rows, 0)
+    }
+
+    /// Every pane's terminal in a tab. A zoomed pane has a box of its own;
     /// the others keep their sizes while hidden, as in tmux.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         let t = &self.tabs[ti];
-        let mut r = layout::tab_rects(&t.root, self.ui_cols, self.ui_rows, self.pad());
+        let mut r = layout::tab_rects(&t.root, self.area(), self.pad());
         if let Some(z) = t.zoom {
-            r.insert(z, layout::inner(self.area(), self.pad()));
+            r.insert(z, layout::inner(self.zoom_box(), self.pad()));
         }
         r
     }
 
-    /// The boxes of every pane in a tab, as if it was not zoomed.
-    fn tab_boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        layout::tab_boxes(&self.tabs[ti].root, self.ui_cols, self.ui_rows)
+    /// What a pane split off this one would get: columns to the right of it,
+    /// rows below it.
+    fn room(&self, id: PaneId) -> (i32, i32) {
+        let Some(ti) = self.tab_of(id) else { return (0, 0) };
+        let new = |dir| {
+            let mut root = self.tabs[ti].root.clone();
+            root.split(id, PaneId::MAX, dir);
+            layout::tab_rects(&root, self.area(), self.pad()).get(&PaneId::MAX).copied().unwrap_or_default()
+        };
+        (new(Dir::H).w, new(Dir::V).h)
     }
 
-    /// The boxes drawn in a tab: only the zoomed pane's when it is zoomed.
+    /// The boxes of every pane in a tab, as if it was not zoomed.
+    fn tab_boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
+        layout::tab_boxes(&self.tabs[ti].root, self.area())
+    }
+
+    /// The boxes drawn in a tab: only the zoomed pane's when that fills it. One
+    /// that floats lies over the others.
     fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         match self.tabs[ti].zoom {
-            Some(z) => BTreeMap::from([(z, self.area())]),
+            Some(z) if !self.fx.look.on(crate::look::ZOOM) => BTreeMap::from([(z, self.area())]),
+            Some(z) => self.tab_boxes(ti).into_iter().chain([(z, self.zoom_box())]).collect(),
             None => self.tab_boxes(ti),
         }
     }
@@ -1036,7 +1077,7 @@ impl Core {
         let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
         // At the window's edge it wraps to the far side, as tmux does.
-        let (x1, y0, y1) = (boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
+        let (x0, x1, y0, y1) = (boxes.values().map(|b| b.x).min()?, boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
         let pick = |wrap: bool| {
             boxes
                 .iter()
@@ -1044,7 +1085,7 @@ impl Core {
                 .filter_map(|(id, b)| {
                     let (touch, ov) = match d {
                         b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'R' => (if wrap { b.x == 0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                        b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
                         b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
                         _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
                     };
