@@ -157,6 +157,8 @@ pub struct Core {
     front: (Option<PaneId>, (i32, i32)),
     glide: Option<(Option<PaneId>, (i32, i32), Instant)>,
     stepped: Instant,
+    /// The finder's pane while it is open, and the one that was in front.
+    finder: Option<(PaneId, Option<PaneId>)>,
 }
 
 impl Core {
@@ -203,6 +205,7 @@ impl Core {
             front: (None, (0, 0)),
             glide: None,
             stepped: Instant::now(),
+            finder: None,
             bell: false,
             clip: None,
             drag: None,
@@ -311,7 +314,7 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "panes" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
         match m {
             Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
@@ -334,7 +337,7 @@ impl Core {
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
-                let mut entry = (!matches!(op.as_str(), "state" | "redraw")).then(|| {
+                let mut entry = (!matches!(op.as_str(), "state" | "panes" | "redraw")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
@@ -346,7 +349,7 @@ impl Core {
                         Some(Reply::err("internal error"))
                     }
                 };
-                if !matches!(op.as_str(), "state" | "redraw" | "read" | "get-buffer") {
+                if !matches!(op.as_str(), "state" | "panes" | "redraw" | "read" | "get-buffer") {
                     self.save();
                 }
                 if let Some(e) = entry.as_mut() {
@@ -602,6 +605,51 @@ impl Core {
         }
     }
 
+    /// `C-a f`: the finder, or away with it if it is in front. Until there is a
+    /// popup it is a tab of its own, so that no program is resized for it, and
+    /// closing it leads back to where he was. This, the end of `close_pane`
+    /// and what `saved` leaves out is all that knows where the finder is.
+    fn toggle_finder(&mut self) {
+        let front = self.focus();
+        match self.finder {
+            Some((id, _)) if front == Some(id) => self.close_pane(id),
+            Some((id, _)) => self.focus_pane(id),
+            None => {
+                let back = front.and_then(|f| self.panes.get(&f));
+                let (name, here) = back.map(|p| (p.name.clone(), self.fg_info(p).cwd)).unwrap_or_default();
+                let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
+                match self.open(None, Dir::H, "", vec![ph, "finder".into(), "--pane".into(), name], &here) {
+                    Ok(id) => {
+                        self.finder = Some((id, front));
+                        if let Some(t) = self.tabs.last_mut() {
+                            t.name = "find".into();
+                        }
+                    }
+                    Err(e) => self.say("C-a f", e),
+                }
+            }
+        }
+    }
+
+    /// Bring the index of sessions up to date (index.rs), in a process of its
+    /// own: it can read many files, and must not hold up this thread or leave
+    /// its memory behind. Not on a timer: at the start, and for a new session.
+    pub fn index(&self) {
+        let (Ok(ph), Some(dir)) = (std::env::current_exe(), self.dir()) else { return };
+        let mut cmd = std::process::Command::new(ph);
+        cmd.arg("index").env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
+        cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        // Starting a process takes a millisecond or so. It is reaped with the
+        // panes' programs, by whoever sees it end first.
+        std::thread::spawn(move || cmd.spawn());
+    }
+
+    /// The folder ph keeps everything in: the one the layout file is in.
+    fn dir(&self) -> Option<String> {
+        let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
+        Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
+    }
+
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
@@ -619,7 +667,14 @@ impl Core {
         for s in self.subs.extract_if(.., |s| s.pane == Some(id)) {
             s.end();
         }
+        let front = self.focus() == Some(id);
         self.remove_from_layout(id);
+        if let Some((_, back)) = self.finder.take_if(|f| f.0 == id)
+            && let Some(ti) = back.filter(|_| front).and_then(|b| self.tab_of(b))
+        {
+            self.cur = ti;
+            self.mark_seen();
+        }
     }
 
     fn remove_from_layout(&mut self, id: PaneId) {

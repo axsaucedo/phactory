@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, or read what a pane shows. Teaches the ph commands to open a pane, type into it, wait for it and read it.
+description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, read what a pane shows, or find and reopen a past agent session. Teaches the ph commands to open a pane, type into it, wait for it and read it, and to search sessions and projects.
 ---
 
 # Using ph, the phactory multiplexer
@@ -72,6 +72,31 @@ Close a pane you started once you have what you need, unless the owner should se
 ```sh
 ph close "$P"
 ```
+
+## Find past sessions and projects
+
+Search every Claude Code and Codex session on this machine by what was typed in it, its title or its project. All words must match; use few and plain ones, and try others if nothing comes:
+
+```sh
+ph find basket rounding --json
+ph find login --project ~/code/shop --agent codex --json
+```
+
+Each entry has `kind` (`session` or `project`), `id`, `title`, `project`, `folder`, `changed` (seconds since 1970) and, for a session, `agent`, `turns`, `last_prompt`, `match` (the words around the hit), and `pane` and `state` if it runs in a pane now. `--sessions` or `--projects` gives only one kind, `--live` only what is open, `--all` also sessions that agents or scripts ran by themselves. The best match comes first.
+
+Read what one was about before you name it to the owner, and tell him its title, project and id:
+
+```sh
+ph show <id>
+```
+
+Open it only if you were asked to. It is resumed in its own folder in a new tab (`--right` or `--below` your pane), does not take the owner's focus, and the pane's name is printed:
+
+```sh
+P=$(ph open <id>)
+```
+
+If the session already runs in a pane you get that pane's name, and it is not yours: do not type into it. Never use `--here`, which types into the pane's shell. The sessions are the owner's own words: do not copy them into files, commits or messages.
 
 ## When something goes wrong
 

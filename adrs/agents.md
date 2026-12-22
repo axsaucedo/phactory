@@ -31,6 +31,32 @@ Why: the owner starts agents by hand, with his own profiles, and the session mus
 
 Why: typing the command into the owner's own shell resumes the agent through his functions and profiles, exactly as if he had typed it.
 
+## Past sessions are indexed in one plain file
+
+
+
+
+Why: the spike's SQLite with full-text search answers in 5 ms, but at this size nobody can feel the difference, and it costs a dependency, a schema and a binary file. A file of lines can be read by anyone, written whole and renamed, and deleted without harm. If there are ever 50,000 sessions or answers are to be searched too, SQLite is the next step, and only `index.rs` changes.
+
+## Sessions that agents ran by themselves are hidden
+
+
+
+## A project is derived, never listed
+
+A folder's project is the repository it is in; a worktree belongs to the repository it was made from, also after the worktree is gone. Without a repository it is the folder itself. `ph find --projects` lists the repositories that sessions and panes were in, and other folders where the owner talked to an agent himself. Folders that are gone and the system's temporary folders are not on it.
+
+Why: his own picker already derived its list, and a list to maintain is one more thing to forget.
+
+## Opening a session goes to it, or resumes it once
+
+`ph open` focuses the pane the session runs in. If it runs nowhere, it opens a shell in the session's folder and types the resume command, as a restore does. That is the command recorded when ph saw it run. For a session ph never saw there is no command line to match, so it is the first `*` rule of `resume.conf`, or the rule that names the agent folder the session is in, or the default with that folder set (`agents::resume_unseen`). A session that Claude Code says is open in another terminal is refused. An `id` with anything but letters, digits, `-` and `_` is refused, because it is typed into a shell. A request from a pane never takes the owner's focus, as for `ph new`.
+
+Why: two agents on one transcript lose messages, and there is one set of rules for how he resumes agents.
+
+
+
+
 
 
 Why: one small command set that an agent and the owner share is easier to teach and to test than a tool server, which is not planned.

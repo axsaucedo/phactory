@@ -5,7 +5,9 @@ mod client;
 mod copy;
 mod core;
 mod draw;
+mod find;
 mod fx;
+mod index;
 mod input;
 mod install;
 mod layout;
@@ -39,6 +41,18 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               none), or until TEXT is on the pane's screen; exit 1
                               on timeout
   ph close <pane>             close a pane and end its program
+  ph find [words] [--sessions | --projects] [--agent A] [--project DIR]
+          [--live] [--all] [--json]
+                              agent sessions, past and running, and projects that
+                              have all the words, one a line, its id first. Looks in
+                              titles, folders and all you typed (--all: also what
+                              agents ran by themselves)
+  ph show <id>                what a session was about, or what happened in a project
+  ph open <id> [--tab | --right | --below | --here]
+                              resume a session, or open a shell in a project; one
+                              that runs in a pane is shown there
+  ph finder                   all of that with fzf (C-a f)
+  ph project                  pick a project with fzf and print its folder
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
   ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
@@ -127,6 +141,12 @@ fn main() {
             let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "text": opt("--text").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
             done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
         }
+        "find" => find::find(&a[1..]),
+        "show" if a.len() > 1 => say(find::show(&a[1..])),
+        "open" if a.len() > 1 => say(find::open(&a[1..])),
+        "finder" => find::finder(&a[1..]),
+        "project" => find::project(),
+        "index" => say(find::index()),
         "move" if a.len() > 1 => {
             let d = match arg(1).as_str() {
                 "left" => "L",
@@ -135,8 +155,7 @@ fn main() {
                 "down" => "D",
                 _ => fail_exit("ph move left|right|up|down"),
             };
-            let from = std::env::var("PH_PANE").unwrap_or_default();
-            done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
+            done(call(json!({"op": "move-focus", "pane": client::my_pane(), "dir": d})), false, |_| String::new())
         }
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
@@ -192,16 +211,9 @@ fn pane(s: &str) -> String {
     if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
 }
 
-/// One request, one reply, on its own connection. `from` says which pane
-/// asked, when the caller runs inside one.
-fn call(mut req: Value) -> Result<Value, String> {
-    req["from"] = json!(std::env::var("PH_PANE").unwrap_or_default());
-    req["v"] = json!(proto::PROTO);
-    if req["op"] != "kill-server" {
-        client::check_version()?;
-    }
-    let reply = client::raw(&client::sock(), &req.to_string());
-    serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", client::sock()) } else { reply })
+/// One request from here, which may be a pane.
+fn call(req: Value) -> Result<Value, String> {
+    client::call_from(&client::my_pane(), req)
 }
 
 /// Print a reply: JSON as it is, or the text `f` makes of it. Errors go to
