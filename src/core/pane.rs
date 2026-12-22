@@ -375,7 +375,7 @@ impl Core {
             .name(format!("pane-{id}-out"))
             .spawn(move || {
                 use std::io::Read;
-                let mut buf = vec![0u8; 64 << 10];
+                let mut buf = [0u8; 4 << 10]; // macOS gives at most 1 KiB of a pty at once
                 let mut ready = Some(ready_tx);
                 loop {
                     let n = match rf.read(&mut buf) {

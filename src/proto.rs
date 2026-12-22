@@ -45,12 +45,11 @@ pub fn read_frame(s: &mut UnixStream, deadline: Instant) -> Result<(u8, Vec<u8>)
     if n > MAX_FRAME {
         return Err(ReadErr::Bad(format!("frame of {n} bytes is over the 16 MiB limit")));
     }
-    let mut buf = Vec::with_capacity(n.min(64 << 10));
-    let mut chunk = [0u8; 64 << 10];
+    let mut buf = Vec::new();
     while buf.len() < n {
-        let want = (n - buf.len()).min(chunk.len());
-        read_full(s, &mut chunk[..want], deadline)?;
-        buf.extend_from_slice(&chunk[..want]);
+        let at = buf.len();
+        buf.resize(n.min(at + (64 << 10)), 0);
+        read_full(s, &mut buf[at..], deadline)?;
     }
     Ok((kind, buf))
 }

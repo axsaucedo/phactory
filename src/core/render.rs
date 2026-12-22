@@ -190,11 +190,15 @@ impl Core {
     /// and are read whole when their tab comes to the front.
     fn read_front(&mut self) {
         let front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
-        for p in self.panes.values_mut() {
-            if front.contains_key(&p.id) {
-                p.read();
-            } else if p.seen.borrow().held.is_none() {
+        // First what goes, so that what comes can take its place.
+        for p in self.panes.values_mut().filter(|p| !front.contains_key(&p.id)) {
+            if p.seen.borrow().held.is_none() {
                 p.drawn = None; // held, it is the last whole frame, and there is no other
+            }
+        }
+        for id in front.keys() {
+            if let Some(p) = self.panes.get_mut(id) {
+                p.read();
             }
         }
     }

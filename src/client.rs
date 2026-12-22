@@ -346,6 +346,7 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
     let mut inb: Vec<u8> = Vec::new();
     let mut out = std::io::stdout();
     let mut first = true;
+    let mut b = [0u8; 16 << 10];
     loop {
         let mut p = [
             libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 },
@@ -382,7 +383,6 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
             }
         }
         if p[1].revents != 0 {
-            let mut b = [0u8; 64 << 10];
             let n = match s.read(&mut b) {
                 Ok(0) | Err(_) => return Ok("[detached]".into()),
                 Ok(n) => n,
