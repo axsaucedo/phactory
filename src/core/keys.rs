@@ -102,7 +102,7 @@ impl Core {
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
                             p.copy = None;
-                            self.clip = Some(text.clone());
+                            self.clip = Some(text.clone().into_bytes());
                             self.buffer = text;
                         }
                     }
@@ -501,7 +501,7 @@ impl Core {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(c) = &p.sel else { return };
         let text = c.text(&p.term);
-        self.clip = Some(text.clone());
+        self.clip = Some(text.clone().into_bytes());
         self.buffer = text;
         self.leave = Some((id, Instant::now() + FLASH));
     }

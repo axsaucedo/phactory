@@ -26,6 +26,8 @@ const READY_WAIT: Duration = Duration::from_millis(500);
 /// How long after a pane's output we look at its processes again.
 pub(super) const LEARN_AFTER: Duration = Duration::from_secs(1);
 
+/// Most a program may put on the owner's clipboard at once.
+const MAX_CLIP: usize = 1 << 20;
 /// Longest a program may hold its screen (synchronised output), as in tmux:
 /// one that never lets go must not freeze its pane.
 const HOLD_MAX: Duration = Duration::from_secs(1);
@@ -41,6 +43,8 @@ pub(super) struct Seen {
     pub(super) size: Option<(u16, u16, u32, u32)>,
     /// The program rang the bell.
     pub(super) bell: bool,
+    /// What the program put on the clipboard.
+    pub(super) clip: Option<Vec<u8>>,
     /// The program holds its screen while it draws; until when we let it.
     pub(super) held: Option<Instant>,
 }
@@ -70,6 +74,13 @@ impl vt::Effects for Fx {
     }
     fn bell(&mut self) {
         self.seen.borrow_mut().bell = true;
+    }
+    fn clipboard_write(&mut self, text: &[u8]) -> bool {
+        let fits = !text.is_empty() && text.len() <= MAX_CLIP;
+        if fits {
+            self.seen.borrow_mut().clip = Some(text.to_vec());
+        }
+        fits
     }
     fn render_hold(&mut self, held: bool) {
         self.seen.borrow_mut().held = held.then(|| Instant::now() + HOLD_MAX);

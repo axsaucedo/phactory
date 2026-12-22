@@ -127,8 +127,9 @@ pub struct Core {
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
     bell: bool,
-    /// Text copied since the last frame, for the owner's clipboard.
-    clip: Option<String>,
+    /// Text copied since the last frame, by him or by a program in a pane,
+    /// for the owner's clipboard.
+    clip: Option<Vec<u8>>,
     /// A mouse drag in progress: a selection or a divider.
     drag: Option<Drag>,
     /// The last left click: when, where, and how many in a row.
@@ -431,6 +432,10 @@ impl Core {
         let seen = std::mem::take(&mut p.seen.borrow_mut().status);
         // A bell in any pane rings the owner's terminal, as in tmux.
         self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
+        // And what it puts on the clipboard goes to the owner's.
+        if let Some(text) = p.seen.borrow_mut().clip.take() {
+            self.clip = Some(text);
+        }
         let of = frame(b'O', b);
         let mut dropped = Vec::new();
         for s in &self.subs {

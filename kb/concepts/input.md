@@ -47,6 +47,6 @@ A program asks for a colour and exits. The answer reaches the next prompt as tex
 ## The clipboard
 
 - Copying by OSC 52 works over ssh, but the terminal may ignore it and nothing tells you ([herdr #2399](https://github.com/herdrdev/herdr/issues/2399)). `[issue]`
-- **In phactory** our own copy mode uses it. A program in a pane that writes to the clipboard with OSC 52 gets nothing: we sent one and it never reached the client. The library has a callback for it (`GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE`) that we do not set. `[run]`
+- **In phactory** our own copy mode uses it. A program in a pane that writes to the clipboard with OSC 52 reaches it too, since 2026-12-22, through the library's callback `GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE`, up to 1 MiB. A program that asks what is on the clipboard gets no answer: the library ignores the question when no read callback is set. `[run]`
 
 What we decided is in [adrs/client.md](../../adrs/client.md).

@@ -47,6 +47,10 @@ pub trait Effects {
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
     fn bell(&mut self) {}
+    /// The program puts text on the clipboard. True if it is taken.
+    fn clipboard_write(&mut self, _text: &[u8]) -> bool {
+        false
+    }
     /// The program holds the screen while it draws, or lets it go again
     /// (synchronised output, mode 2026). Also called from resize.
     fn render_hold(&mut self, _held: bool) {}
@@ -76,6 +80,54 @@ unsafe extern "C" fn on_size(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void
             true
         }
         _ => false,
+    }
+}
+
+/// GhosttyClipboardContent, GhosttyClipboardWrite and its reply from
+/// terminal.h, declared by hand for the same reason. The header says the
+/// first two are frozen.
+#[repr(C)]
+struct ClipboardContent {
+    mime: ffi::GhosttyString,
+    data: ffi::GhosttyString,
+}
+
+#[repr(C)]
+struct ClipboardWrite {
+    location: i32,
+    contents: *const ClipboardContent,
+    contents_len: usize,
+    name: ffi::GhosttyString,
+    granted: bool,
+    can_remember: bool,
+    ctx: *const std::ffi::c_void,
+    reply: Option<unsafe extern "C" fn(*const ClipboardWrite, *const ClipboardReply)>,
+}
+
+#[repr(C)]
+struct ClipboardReply {
+    size: usize,
+    result: i32,
+    remember: bool,
+}
+
+/// Taken as the standard clipboard, which is the only one on macOS, wherever
+/// the program aimed it.
+unsafe extern "C" fn on_clipboard_write(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, w: *const ClipboardWrite) {
+    const SUCCESS: i32 = 0;
+    const UNSUPPORTED: i32 = 2;
+    // SAFETY: C passes a valid request, and everything it points to, for the call.
+    let Some(r) = (unsafe { w.as_ref() }) else { return };
+    let contents: &[ClipboardContent] = if r.contents.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(r.contents, r.contents_len) } };
+    let text = contents.iter().find(|c| unsafe { bytes(c.mime.ptr, c.mime.len) }.starts_with(b"text/plain"));
+    let mut taken = false;
+    if let Some(c) = text {
+        with_fx(ud, |fx| taken = fx.clipboard_write(unsafe { bytes(c.data.ptr, c.data.len) }));
+    }
+    if let Some(reply) = r.reply {
+        let a = ClipboardReply { size: std::mem::size_of::<ClipboardReply>(), result: if taken { SUCCESS } else { UNSUPPORTED }, remember: false };
+        // SAFETY: called inside the callback with its own request, as the header asks.
+        unsafe { reply(w, &a) };
     }
 }
 
@@ -253,6 +305,7 @@ impl Terminal {
         let bell: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void) = on_bell;
         let sz: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut SizeReport) -> bool = on_size;
         let hold: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, bool) = on_render_hold;
+        let clip: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *const ClipboardWrite) = on_clipboard_write;
         // The header takes userdata and callbacks as the pointer value itself.
         let r = self.set(O::GHOSTTY_TERMINAL_OPT_USERDATA, ud as *const _)
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_WRITE_PTY, pty.map_or(ptr::null(), |f| f as *const _)))
@@ -260,6 +313,7 @@ impl Terminal {
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_RENDER_HOLD, hold as *const _))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, clip as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_BELL, bell as *const _));
         let old = std::mem::replace(&mut self.fx, ud);
         if !old.is_null() {
