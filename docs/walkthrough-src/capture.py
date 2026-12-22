@@ -9,7 +9,7 @@ records the command or keys that produced it. Paths are rewritten so no
 real home folder, user name or host name ends up in the page: the run's
 HOME becomes /Users/you. Writes docs/walkthrough-src/captures.json.
 
-Needs `make build tools` first. Stops everything it started.
+Needs `make build tools` first (`make walkthrough` does not run this script). Stops everything it started.
 """
 import base64, json, os, pty, re, select, shutil, signal, socket, struct, subprocess, sys, time, threading
 
@@ -40,7 +40,7 @@ def put(name, cmd, text, **kw):
 def env():
     e = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX", "LC_", "CLAUDE", "CODEX"))}
     e.update(HOME=H, PH_SOCK=SOCK, PH_DIR=os.path.join(H, ".ph"), LANG="en_US.UTF-8", TERM="xterm-256color",
-             PH_DEFAULT_CMD="/bin/sh -i", PS1="$ ", SHELL="/bin/sh", PATH=f"{BIN}:/usr/bin:/bin:/usr/sbin:/sbin",
+             PH_DEFAULT_CMD="/bin/bash -i", SHELL="/bin/bash", PATH=f"{BIN}:/usr/bin:/bin:/usr/sbin:/sbin",
              CLAUDE_CONFIG_DIR=os.path.join(H, ".claude"), PH_SCROLLBACK_BYTES=str(4 << 20))
     e.pop("PROMPT_COMMAND", None)
     return e
@@ -133,6 +133,8 @@ def fcntl_size(fd, cols, rows):
 
 def shot(c, name, cmd, note=""):
     s = c.screen()
+    if not s["cursor_visible"]:
+        s["cursor"] = [-1, -1]
     put(name, cmd, "\n".join(s["rows"]), screen=dict(rows=[clean(r) for r in s["rows"]], styles=s["styles"], cursor=s["cursor"], cols=COLS), note=note)
 
 
@@ -171,6 +173,9 @@ def main():
     os.makedirs(BIN)
     for n in ["claude", "nvim"]:
         os.link(FAKE, os.path.join(BIN, n))
+    # The daemon passes few variables on, so the prompt is set here.
+    with open(os.path.join(H, ".bashrc"), "w") as f:
+        f.write("export BASH_SILENCE_DEPRECATION_WARNING=1\nPS1='$ '\nexport CLAUDE_CONFIG_DIR=$HOME/.claude\n")
     for i in range(1, 6):
         open(os.path.join(H, f"code/webshop/src/cart_{i}.py"), "w").close()
     clients = []
@@ -181,8 +186,9 @@ def main():
             c.close()
         ph("kill-server")
         time.sleep(0.5)
-        if os.path.exists(SOCK):
-            os.remove(SOCK)
+        for f in [SOCK, SOCK + ".lock"]:
+            if os.path.exists(f):
+                os.remove(f)
     caps["_meta"] = dict(cols=COLS, rows=ROWS, when=time.strftime("%Y-%m-%d"))
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "captures.json")
     with open(out, "w") as f:
@@ -230,7 +236,7 @@ def run(clients):
     out, _ = ph("ls")
     put("ls-blocked", "ph ls", out)
 
-    # A second tab in another project.
+    # A second tab in another project, and renaming it.
     c.keys(CA + b"c", 0.6)
     c.keys(b"cd ~/code/infra\r", 0.5)
     c.wait_for("infra")
@@ -245,6 +251,11 @@ def run(clients):
     put("ls", "ph ls", out)
     c.keys(alt("1"), 0.6)
     shot(c, "done-seen", "M-1 (back to tab 1)")
+    c.keys(alt("2"), 0.4)
+    c.keys(CA + b"," + ctrl("u") + b"cluster", 0.6)
+    shot(c, "renaming", "M-2, C-a ,  C-u, then type: cluster  (Enter not pressed yet)")
+    c.keys(b"\r", 0.4)
+    c.keys(alt("1"), 0.6)
 
     # One keystroke into a shell and the frame the client got for it.
     c.keys(ctrl("h"), 0.5)
@@ -265,18 +276,22 @@ def run(clients):
         c.keys(b"\x1b[13;2u", 0.6)
         out, _ = ph("read", name)
         put("shift-enter-" + name, f"the outer terminal sends ESC[13;2u (shift-enter) while pane {name} is focused; then ph read {name}", out)
-    shot(c, "shift-enter-screen", "after shift-enter into the kitty pane")
     ph("close", "legacy")
     ph("close", "kitty")
+    # A program that fails, and its pane that stays.
+    ph("new", "-n", "check", "-c", web, "/bin/sh", "-c", "echo checking the cart; echo cart_3.py: no such field; exit 3")
+    ph("do", SOCK, json.dumps({"op": "focus", "pane": "check"}))
+    c.wait_for("ended with status 3")
+    shot(c, "ended", "ph new -n check /bin/sh -c '...; exit 3', then that pane brought to the front")
+    ph("close", "check")
     time.sleep(0.5)
 
     # Scrolled back with the wheel.
     c.keys(alt("1"), 0.4)
     c.keys(b"seq 1 300\r", 0.8)
-    c.keys(b"\x1b[<64;20;15M", 0.4)
-    c.keys(b"\x1b[<64;20;15M", 0.5)
-    shot(c, "scrolled", "seq 1 300, then two wheel notches up over the left pane (ESC[<64;20;15M twice)")
-    c.keys(b"\x1b[<65;20;15M" * 4, 0.5)
+    c.keys(b"\x1b[<64;20;15M" * 12, 0.6)
+    shot(c, "scrolled", "seq 1 300, then 12 wheel reports up over the left pane (ESC[<64;20;15M 12 times)")
+    c.keys(b"\x1b[<65;20;15M" * 14, 0.5)
 
     # Copy mode: select and copy two numbers.
     c.keys(CA + b"[", 0.5)
