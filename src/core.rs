@@ -505,16 +505,16 @@ impl Core {
             // paste to flush, the end of a shutdown. With nothing due the
             // core blocks, so an idle daemon uses no CPU at all.
             let first = match self.next_due() {
-                None => rx.recv().ok(),
+                None => match rx.recv() {
+                    Ok(m) => Some(m),
+                    Err(_) => return, // every sender is gone
+                },
                 Some(t) => match rx.recv_timeout(t) {
                     Ok(m) => Some(m),
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
                     Err(_) => return,
                 },
             };
-            if first.is_none() && self.next_due().is_none() {
-                return; // every sender is gone
-            }
             let mut batch: Vec<Msg> = first.into_iter().collect();
             let until = Instant::now() + Duration::from_millis(2);
             while batch.len() < 256 && Instant::now() < until {
