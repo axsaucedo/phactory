@@ -88,6 +88,8 @@ pub struct SPane {
     pub cwd: String,
     pub msg: String,
     pub session: String,
+    #[serde(default)]
+    pub temporary: String,
 }
 
 #[derive(Clone, Default, Deserialize)]

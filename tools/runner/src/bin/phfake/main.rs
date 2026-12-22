@@ -5,8 +5,13 @@
 //!   phfake sh       a line shell: echoes typing, prompt with the OSC 133;A mark.
 //!                   Lines: echo X, flood N, edit, agent --session-id S, cd DIR, env NAME,
 //!                   exit N (exit with code N), selfkill N (kill itself with signal N).
+//!                   A line that starts with claude or codex is run by /bin/sh, as
+//!                   the owner's shell would, and then it is a line shell again.
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
-//!                   fail, quit, die. --session-id S / --resume S.
+//!                   fail, quit, die. --session-id S / --resume S. Started as claude
+//!                   or codex with a prompt, it shows it (quoted), keeps it in a
+//!                   transcript in its store, and works on it. id=S in
+//!                   the prompt is its session id.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -92,6 +97,7 @@ struct FakeProg {
     exit_code: i32,
     sig: i32,
     resumed: bool,
+    prompt: String,
 }
 
 /// Local time in strftime's format.
@@ -110,7 +116,7 @@ fn now(format: &std::ffi::CStr) -> String {
 /// Leave the file an agent keeps for its session, as the real one does:
 /// Claude Code's <config>/sessions/<pid>.json, or the first line of a Codex
 /// rollout file named after the session id.
-fn write_session(id: &str) {
+fn write_session(id: &str, prompt: &str) {
     let pid = std::process::id();
     let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
     let mut id = if id.is_empty() { format!("fake-{pid}") } else { id.to_string() };
@@ -121,21 +127,31 @@ fn write_session(id: &str) {
             mkdir_all(&format!("{dir}/sessions"), 0o700);
             let s = format!(r#"{{"pid":{pid},"sessionId":{},"cwd":{}}}"#, quote(id.as_bytes()), quote(cwd.as_bytes()));
             let _ = write_file(&format!("{dir}/sessions/{pid}.json"), s.as_bytes(), 0o600);
+            if !prompt.is_empty() {
+                transcript(&["claude", &id, &cwd, "cli", "0m", prompt].map(String::from), &dir);
+            }
         }
         "codex" => {
             let Some(dir) = dir_of("CODEX_HOME") else { return };
             id.push_str(&"0".repeat(36usize.saturating_sub(id.len()))); // Codex ids are 36-character UUIDs
             let day = format!("{dir}/sessions/{}", now(c"%Y/%m/%d"));
             mkdir_all(&day, 0o700);
-            let s = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":{},\"cwd\":{}}}}}\n", quote(id.as_bytes()), quote(cwd.as_bytes()));
+            let mut s = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":{},\"cwd\":{}}}}}\n", quote(id.as_bytes()), quote(cwd.as_bytes()));
+            if !prompt.is_empty() {
+                s += &(codex_prompt("2026-01-02T03:04:05.000Z", prompt) + "\n");
+            }
             let _ = write_file(&format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S")), s.as_bytes(), 0o600);
         }
         _ => {}
     }
 }
 
-/// A session as its agent keeps it: see `transcript` at the top.
-fn transcript(a: &[String]) {
+fn codex_prompt(time: &str, prompt: &str) -> String {
+    format!(r#"{{"timestamp":"{time}","type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":{}}}]}}}}"#, quote(prompt.as_bytes()))
+}
+
+/// A session as its agent keeps it in `store`: see `transcript` at the top.
+fn transcript(a: &[String], store: &str) {
     let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...") };
     let unit = match age.chars().last() {
         Some('m') => 60,
@@ -153,7 +169,6 @@ fn transcript(a: &[String]) {
     let time = lossy(&buf[..n]);
     mkdir_all(folder, 0o700);
     let cwd = std::fs::canonicalize(folder).expect("the folder").to_string_lossy().into_owned();
-    let store = std::env::var("STORE").unwrap_or(agent.clone());
     let q = |s: &str| quote(s.as_bytes());
     let (path, mut text) = if agent == "claude" {
         (format!("{store}/projects/{}/{id}.jsonl", cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-")), String::new())
@@ -165,7 +180,7 @@ fn transcript(a: &[String]) {
         text += &if agent == "claude" {
             format!(r#"{{"isSidechain":false,"message":{{"role":"user","content":{}}},"type":"user","timestamp":"{time}","cwd":{},"entrypoint":{}}}"#, q(p), q(&cwd), q(how))
         } else {
-            format!(r#"{{"timestamp":"{time}","type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":{}}}]}}}}"#, q(p))
+            codex_prompt(&time, p)
         };
         text.push('\n');
     }
@@ -193,13 +208,16 @@ impl FakeProg {
                 self.agent = true;
                 // a resumed Codex appends to its old rollout
                 if !(self.resumed && my_name() == "codex") {
-                    write_session(&self.session);
+                    write_session(&self.session, &self.prompt);
                 }
                 let hello = if argv.join(" ").contains("--resume") || self.resumed {
                     format!("resumed {}\r\n", self.session)
                 } else {
                     format!("agent {} ready\r\n", self.session)
                 };
+                if !self.prompt.is_empty() {
+                    return out + &hello + &osc7501("working", "") + &format!("prompt {}\r\n> ", quote(self.prompt.as_bytes()));
+                }
                 out + &hello + &osc7501("idle", "") + "> "
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
@@ -229,28 +247,31 @@ impl FakeProg {
             "hupless" | "soak" | "hostile" | "scribble" => return (Vec::new(), false),
             _ => {}
         }
-        let mut out = Vec::new();
+        let mut echo = Vec::new();
         for &c in b {
             match c {
                 b'\r' | b'\n' => {
-                    out.extend_from_slice(b"\r\n");
+                    echo.extend_from_slice(b"\r\n");
                     let line = lossy(&std::mem::take(&mut self.line));
+                    if !self.agent && (line.starts_with("claude") || line.starts_with("codex")) {
+                        out(std::mem::take(&mut echo)); // what comes next is another program's
+                    }
                     let (s, exit) = self.run(&line);
-                    out.extend_from_slice(s.as_bytes());
+                    echo.extend_from_slice(s.as_bytes());
                     if exit {
-                        return (out, true);
+                        return (echo, true);
                     }
                 }
-                0x7f if self.line.pop().is_some() => out.extend_from_slice(b"\x08 \x08"),
+                0x7f if self.line.pop().is_some() => echo.extend_from_slice(b"\x08 \x08"),
                 0x7f => {}
                 0x20.. => {
                     self.line.push(c);
-                    out.push(c);
+                    echo.push(c);
                 }
                 _ => {}
             }
         }
-        (out, false)
+        (echo, false)
     }
 
     fn run(&mut self, line: &str) -> (String, bool) {
@@ -271,7 +292,7 @@ impl FakeProg {
                     if w.len() > 2 {
                         self.session = w[2].to_string();
                     }
-                    write_session(&self.session);
+                    write_session(&self.session, "");
                     return (format!("agent {} ready\r\n{}> ", self.session, osc7501("idle", "")), false);
                 }
                 ["flood", n] => {
@@ -281,6 +302,12 @@ impl FakeProg {
                         b.push_str(&format!("line {i:06} {x}\r\n"));
                     }
                     b + "END\r\n"
+                }
+                ["claude" | "codex", ..] => {
+                    use std::os::unix::process::CommandExt;
+                    let me = std::env::current_exe().unwrap_or_default();
+                    let e = Command::new("/bin/sh").args(["-c", &format!("{line}\nexec '{}' sh", me.display())]).exec();
+                    format!("{e}\r\n")
                 }
                 ["edit", ..] => return ("\x1b[?1049h\x1b[2J\x1b[1;1H~ edit buffer\x1b[5;10Hline five\x1b[3;4H".into(), false),
                 ["cd", dir] => match std::env::set_current_dir(dir) {
@@ -483,7 +510,7 @@ fn main() {
         *a0 = "fake".into();
     }
     if argv.get(1).is_some_and(|a| a == "transcript") {
-        return transcript(&argv[2..]);
+        return transcript(&argv[2..], &std::env::var("STORE").unwrap_or(argv.get(2).cloned().unwrap_or_default()));
     }
     let mut f = FakeProg { kind: argv.get(1).cloned().unwrap_or("sh".into()), ..Default::default() };
     // Started under an agent's name with no mode (`claude --resume S`, as a
@@ -495,6 +522,11 @@ fn main() {
     if name == "codex" && argv.len() > 2 && argv[1] == "resume" {
         // codex resume ID
         (f.kind, f.session, f.resumed) = ("agent".into(), argv[2].clone(), true);
+    }
+    const KINDS: [&str; 12] = ["sh", "agent", "keys", "keylog", "mouse", "query", "hupless", "colours", "editor", "soak", "hostile", "scribble"];
+    if (name == "claude" || name == "codex") && f.kind != "agent" && !KINDS.contains(&f.kind.as_str()) {
+        (f.kind, f.prompt) = ("agent".into(), argv[1].clone());
+        f.session = f.prompt.split_whitespace().find_map(|w| w.strip_prefix("id=")).unwrap_or("").into();
     }
     for w in argv.windows(2).skip(1) {
         if w[0] == "--session-id" || w[0] == "--resume" {

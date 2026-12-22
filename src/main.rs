@@ -15,9 +15,11 @@ mod look;
 mod proc;
 mod proto;
 mod pty;
+mod quick;
 mod screen;
 mod server;
 mod stream;
+mod temp;
 mod vt;
 
 use serde_json::{Value, json};
@@ -44,9 +46,20 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               shows them (working blocked done idle error unknown
                               none), or until TEXT is on the pane's screen; exit 1
                               on timeout
-  ph close <pane>             close a pane and end its program
+  ph close <pane> [--discard] close a pane and end its program (--discard: with the
+                              files in the folder of a temporary one)
+  ph quick [--right | --below | --tab] [--codex] [-c DIR] [PROMPT]
+                              start a temporary session with PROMPT: Claude Code in
+                              a new folder (or DIR), in a new tab; prints the pane's
+                              name. Without PROMPT, a box to type it in (C-a Space)
+  ph keep [<pane or session>] [--name NAME] [--to DIR]
+                              a temporary session stays: it gets a name, and its
+                              folder moves to ~/.ph/kept, or to DIR
+  ph tmp list [--json]        temporary work that is open or was left behind
+  ph tmp clean [--older-than 7d] [--yes]
+                              remove what was left behind; asks before files go
   ph find [words] [--sessions | --projects] [--agent A] [--project DIR]
-          [--live] [--all] [--json]
+          [--live] [--temporary] [--discarded] [--all] [--json]
                               agent sessions, past and running, and projects that
                               have all the words, one a line, its id first. Looks in
                               titles, folders and all you typed (--all: also what
@@ -128,7 +141,7 @@ fn main() {
             }
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
-            let r = call(json!({"op": "newtab", "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>()}));
+            let r = call(json!({"op": "newtab", "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": client::my_pane()}));
             done(r, as_json, |v| v["text"].as_str().unwrap_or("").to_string())
         }
         "popup" => {
@@ -170,6 +183,10 @@ fn main() {
         "open" if a.len() > 1 => say(find::open(&a[1..])),
         "finder" => find::finder(&a[1..]),
         "project" => find::project(),
+        "quick" => match quick::quick(&a[1..]) {
+            Ok(pane) if pane.is_empty() => 0,
+            r => say(r),
+        },
         "index" => say(find::index()),
         "move" if a.len() > 1 => {
             let d = match arg(1).as_str() {
@@ -193,7 +210,13 @@ fn main() {
             _ => fail("ph look install [--no-config | --zshrc], or ph look uninstall"),
         },
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
-        "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
+        "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1)), "discard": flag("--discard")})), false, |_| String::new()),
+        "keep" => say(find::keep(&a[1..])),
+        "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
+            ("" | "list", rest) => say(find::tmp_list(rest)),
+            ("clean", rest) => say(find::tmp_clean(rest)),
+            _ => fail("ph tmp list [--json], or ph tmp clean [--older-than 7d] [--yes]"),
+        },
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
             print!("{}", include_str!("../skills/ph/SKILL.md"));
@@ -279,7 +302,7 @@ fn ls(as_json: bool) -> i32 {
                 json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
                     "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
-                    "focused": focused(t, p),
+                    "focused": focused(t, p), "temporary": p["temporary"] != "",
                 })
             })
         });
@@ -296,7 +319,7 @@ fn ls(as_json: bool) -> i32 {
         println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
-            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home));
+            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });
             // On its own line, so a long question does not hide the columns.
             let msg: Vec<String> = [text(&p["kind"]), text(&p["msg"])].into_iter().filter(|x| !x.is_empty()).collect();
             if !msg.is_empty() {

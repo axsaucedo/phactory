@@ -8,12 +8,13 @@ use crate::client;
 use crate::index::{self, Index, Session};
 use crate::look::{self, Look, Rgb};
 use crate::proc;
+use crate::temp;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-const FIND: &str = "ph find [words] [--sessions | --projects] [--agent claude|codex] [--project FOLDER] [--live] [--all] [--json]";
+const FIND: &str = "ph find [words] [--sessions | --projects] [--agent claude|codex] [--project FOLDER] [--live] [--temporary] [--discarded] [--all] [--json]";
 const OPEN: &str = "ph open <id> [--tab | --right | --below | --here]";
 
 #[derive(Default)]
@@ -26,6 +27,9 @@ struct Query {
     live: bool,
     /// Also what agents ran themselves (`claude -p`, `codex exec`, subagents).
     all: bool,
+    /// Only temporary sessions, and only those that were wiped.
+    temporary: bool,
+    discarded: bool,
     json: bool,
     /// For the finder: colours of this theme, and the index as it is.
     theme: Option<String>,
@@ -50,6 +54,8 @@ fn query(a: &[String]) -> Result<Query, String> {
             "--projects" => q.projects = true,
             "--live" => q.live = true,
             "--all" => q.all = true,
+            "--temporary" => q.temporary = true,
+            "--discarded" => q.discarded = true,
             "--json" => q.json = true,
             "--agent" => q.agent = value()?,
             "--project" => q.project = project_named(&value()?),
@@ -195,12 +201,17 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             if pane.is_none() && (q.live || s.prompts.is_empty() || !(q.all || s.held)) {
                 continue;
             }
+            let temporary = !s.note.temporary.is_empty();
+            let hidden = if q.discarded { !s.note.discarded } else { s.note.discarded && pane.is_none() };
+            if hidden || (q.temporary && !temporary) {
+                continue;
+            }
             let mut points = recent(s.changed);
             if !q.words.is_empty() {
                 let (t, p) = (s.title.to_lowercase(), s.project.to_lowercase());
                 let first = s.prompts.first().map(|p| p.to_lowercase()).unwrap_or_default();
                 let rest = s.prompts.iter().skip(1).map(|p| p.to_lowercase()).collect::<Vec<_>>().join("\n");
-                let Some(n) = score(&q.words, &[(8.0, &t), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id)]) else { continue };
+                let Some(n) = score(&q.words, &[(8.0, &t), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })]) else { continue };
                 points += n;
             }
             let shown = pane.map(|p| (p["pane"].as_str().unwrap_or(""), p["state"].as_str().unwrap_or("")));
@@ -209,6 +220,11 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 None if live.elsewhere.contains_key(&s.id) => paint.theme(2, "[open outside ph] "),
                 None => String::new(),
             };
+            let mark = match (temporary, s.note.discarded) {
+                (_, true) => mark + &paint.dim("[discarded] "),
+                (true, _) => mark + &paint.theme(2, "[temporary] "),
+                _ => mark,
+            };
             let title = title(s);
             let found = if q.words.iter().all(|w| title.to_lowercase().contains(w.as_str())) { String::new() } else { excerpt(s, &q.words) };
             let line = format!("{} {} {} {mark}{title}{}", paint.dim(&format!("{:>4}", age(s.changed))), paint.dim(&format!("{:<6}", s.agent)), paint.theme(0, &format!("{:<18}", one_line(base(&s.project), 18))), if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) });
@@ -216,6 +232,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 "kind": "session", "id": s.id, "agent": s.agent, "project": s.project, "folder": s.folder, "title": title,
                 "started": s.started, "changed": s.changed, "turns": s.prompts.len(), "last_prompt": one_line(s.prompts.last().map_or("", String::as_str), 300),
                 "match": found, "pane": shown.map(|p| p.0), "state": shown.map(|p| p.1), "open_elsewhere": live.elsewhere.contains_key(&s.id), "by_agent": !s.held,
+                "temporary": temporary, "discarded": s.note.discarded, "parent": Some(&s.note.parent).filter(|p| !p.is_empty()),
             });
             let hit = Hit { id: s.id.clone(), score: points, changed: s.changed, line, json };
             // A session can have more than one transcript, left by a move or a
@@ -234,7 +251,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             }
         }
     }
-    if (q.projects || !q.sessions) && q.agent.is_empty() {
+    if (q.projects || !q.sessions) && q.agent.is_empty() && !q.temporary && !q.discarded {
         for (p, (changed, count)) in projects(index, &live).into_iter().filter(|p| in_project(&p.0)) {
             let now = live.projects.contains(&p);
             if q.live && !now {
@@ -255,8 +272,8 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
 
 /// The folders he works in, when last, and how many sessions he had there: the
 /// repositories that sessions and panes were in, and other folders where he
-/// talked to an agent himself. Folders that are gone and what was thrown away
-/// in the system's temporary folder are not on the list.
+/// talked to an agent himself. Folders that are gone, those of temporary
+/// sessions and the system's temporary ones are not on the list.
 fn projects(index: &Index, live: &Live) -> BTreeMap<String, (i64, usize)> {
     let mut all: BTreeMap<String, (i64, usize)> = BTreeMap::new();
     for s in &index.sessions {
@@ -272,12 +289,13 @@ fn projects(index: &Index, live: &Live) -> BTreeMap<String, (i64, usize)> {
         all.entry(f.clone()).or_default().0 = index::now();
     }
     let home = std::env::var("HOME").unwrap_or_default();
-    all.retain(|p, (_, held)| p.len() > 1 && *p != home && !p.starts_with("/private/") && !p.starts_with("/tmp/") && (Path::new(p).join(".git").exists() || (*held > 0 && Path::new(p).is_dir())));
+    let root = format!("{}/", temp::root(&client::dir()));
+    all.retain(|p, (_, held)| p.len() > 1 && !p.starts_with(&root) && *p != home && !p.starts_with("/private/") && !p.starts_with("/tmp/") && (Path::new(p).join(".git").exists() || (*held > 0 && Path::new(p).is_dir())));
     all
 }
 
 /// A path as he would write it, with `~` for his home folder.
-fn short(path: &str) -> String {
+pub fn short(path: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     path.strip_prefix(&home).filter(|r| !home.is_empty() && r.starts_with('/')).map_or(path.into(), |r| format!("~{r}"))
 }
@@ -349,6 +367,18 @@ pub fn show(a: &[String]) -> Result<String, String> {
     } else if live.elsewhere.contains_key(id) {
         row("open", "in a terminal outside ph".into());
     }
+    match (s.note.discarded, s.note.temporary.is_empty()) {
+        (true, _) => row("temporary", "it was discarded".into()),
+        (_, false) => row("temporary", format!("wiped when its pane closes, unless you keep it: ph keep {id}")),
+        _ => {}
+    }
+    let named = |id: &str| session(&index, id).map_or(id.into(), |s| format!("{id}  {}", title(s)));
+    if !s.note.parent.is_empty() {
+        row("started", format!("from {}", named(&s.note.parent)));
+    }
+    for child in index.sessions.iter().filter(|c| c.note.parent == *id && !c.note.discarded) {
+        row("led to", named(&child.id));
+    }
     row("resume", resume(s));
     // The first, the last three, and the first five that have the words.
     let n = s.prompts.len();
@@ -395,11 +425,8 @@ pub fn open(a: &[String]) -> Result<String, String> {
 /// is the pane that asks, or empty for the owner, who is taken there. Returns
 /// the name of the pane it is in.
 fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result<String, String> {
-    let ask = |req: Value| match client::call_from(from, req) {
-        Ok(v) if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
-        Ok(v) => Err(v["err"].as_str().unwrap_or("failed").to_string()),
-        Err(e) => Err(e),
-    };
+    let ask = |req: Value| client::ask(from, req);
+    let mut temporary = String::new();
     let (folder, command) = if id.starts_with('/') {
         if !Path::new(id).is_dir() {
             return Err(format!("the folder is gone: {id}"));
@@ -411,6 +438,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
         if !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
             return Err(format!("not the id of a session: {id:?}"));
         }
+        temporary = s.note.temporary.clone();
         let live = live(index);
         if let Some(p) = live.panes.get(id).and_then(|p| p["pane"].as_str()) {
             // An agent that asks learns where it is; only he is taken there.
@@ -438,23 +466,189 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
         (p["pane"].as_str().unwrap_or("").to_string(), if command.is_empty() { cd } else { format!("{cd} && {command}") })
     } else {
         let split = if place == "--below" { "v" } else { "h" };
-        let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, split);
         let op = if place == "--tab" { "newtab" } else { "split" };
-        (ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": data, "cwd": folder}))?, command)
+        (ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
     };
     // Typed into his own shell, as after a restart, so his functions and
     // profiles are there.
     if !typed.is_empty() {
-        let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, format!("{typed}\r"));
-        ask(json!({"op": "send", "pane": pane, "data": data}))?;
+        ask(json!({"op": "send", "pane": pane, "data": client::b64(&format!("{typed}\r"))}))?;
     }
     Ok(pane)
+}
+
+// ---- temporary sessions ----
+
+/// `ph keep [<pane or session>] [--name NAME] [--to DIR]`.
+pub fn keep(a: &[String]) -> Result<String, String> {
+    let (mut target, mut name, mut to) = (String::new(), String::new(), String::new());
+    let mut it = a.iter();
+    while let Some(w) = it.next() {
+        let mut value = || it.next().cloned().ok_or(format!("{w} needs a value"));
+        match w.as_str() {
+            "--name" => name = value()?,
+            "--to" => {
+                // The daemon is in another folder.
+                let d = value()?;
+                to = std::path::absolute(&d).map_or(d, |d| d.to_string_lossy().into_owned());
+            }
+            o if o.starts_with("--") => return Err(format!("unknown option {o}\nph keep [<pane or session>] [--name NAME] [--to DIR]")),
+            _ => target = w.clone(),
+        }
+    }
+    let panes = client::panes();
+    let me = client::my_pane();
+    let numbered = format!("p{target}");
+    let is = |p: &&Value| match target.as_str() {
+        "" if me.is_empty() => p["focused"] == true,
+        "" => p["pane"] == me.as_str(),
+        t => p["pane"] == t || p["pane"] == numbered.as_str() || p["session"] == t,
+    };
+    let kept = |folder: &str| if folder.is_empty() { "kept".to_string() } else { format!("kept in {}", short(folder)) };
+    if let Some(p) = panes.iter().find(is).filter(|p| p["temporary"].is_string() || p["session"] != target.as_str()) {
+        let folder = client::ask(&me, json!({"op": "keep", "pane": p["pane"], "name": name, "cwd": to}))?;
+        let more = if folder.is_empty() || p["session"].is_null() {
+            ""
+        } else if p["program"] == "claude" {
+            "\nIts agent goes on through a link at the old place. It may ask once before it writes in the new one; /cd there takes it along."
+        } else {
+            "\nIts agent goes on through a link at the old place."
+        };
+        return Ok(kept(&folder) + more);
+    }
+    if target.is_empty() {
+        return Err("say which pane or session to keep; ph tmp list shows them".into());
+    }
+    // No pane has it: it was left behind.
+    let index = index::update(false)?;
+    let s = session(&index, &target)?;
+    let key = &s.note.temporary;
+    if key.is_empty() {
+        return Err(format!("{target} is not temporary"));
+    }
+    let dir = client::dir();
+    let name = temp::title(&name, key);
+    let own = Path::new(&temp::folder(&dir, key)).is_dir();
+    let folder = temp::keep_folder(&dir, key, own, &name, &to)?;
+    temp::note(&dir, |notes| {
+        for s in index.sessions.iter().filter(|s| s.note.temporary == *key) {
+            notes.entry(s.id.clone()).or_default().keep(&name, &folder);
+        }
+    })?;
+    Ok(kept(&folder))
+}
+
+/// Something temporary: its key, the pane it is open in, its session, its own
+/// folder, the files in that, and when it changed last.
+struct Left {
+    key: String,
+    pane: String,
+    session: String,
+    folder: String,
+    files: usize,
+    changed: i64,
+}
+
+/// What is open, and the folders that were left behind: by a program that ended
+/// by itself with files in its folder, or by a daemon that was stopped for good.
+fn left() -> Result<Vec<Left>, String> {
+    let (dir, index, panes) = (client::dir(), index::update(false)?, client::panes());
+    let root = temp::root(&dir);
+    let text = |p: &Value, k: &str| p[k].as_str().unwrap_or("").to_string();
+    let mut keys: Vec<String> = std::fs::read_dir(&root).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    keys.extend(panes.iter().map(|p| text(p, "temporary")).filter(|k| !k.is_empty()));
+    keys.sort();
+    keys.dedup();
+    let one = |key: String| {
+        let folder = Some(temp::folder(&dir, &key)).filter(|f| Path::new(f).is_dir()).unwrap_or_default();
+        // A shell he split off beside it is in there as well.
+        let inside = |p: &&Value| p["temporary"] == key.as_str() || (!folder.is_empty() && Path::new(&text(p, "folder")).starts_with(&folder));
+        let session = index.sessions.iter().filter(|s| s.note.temporary == key).max_by_key(|s| s.changed);
+        let (files, changed) = if folder.is_empty() { (0, 0) } else { temp::contents(&folder) };
+        Left { pane: panes.iter().find(inside).map_or(String::new(), |p| text(p, "pane")), session: session.map_or(String::new(), |s| s.id.clone()), changed: changed.max(session.map_or(0, |s| s.changed)), folder, files, key }
+    };
+    Ok(keys.into_iter().map(one).collect())
+}
+
+/// `ph tmp list`.
+pub fn tmp_list(a: &[String]) -> Result<String, String> {
+    let left = left()?;
+    if a.iter().any(|w| w == "--json") {
+        let of = |l: &Left| json!({"name": temp::name(&l.key), "key": l.key, "pane": Some(&l.pane).filter(|p| !p.is_empty()), "session": l.session, "folder": l.folder, "files": l.files, "changed": l.changed});
+        return Ok(Value::Array(left.iter().map(of).collect()).to_string());
+    }
+    if left.is_empty() {
+        return Ok("nothing temporary is open or left behind".into());
+    }
+    let line = |l: &Left| {
+        let at = if l.pane.is_empty() { "left".into() } else { l.pane.clone() };
+        let files = if l.folder.is_empty() { "in a project".into() } else { format!("{}  {}", temp::count(l.files), short(&l.folder)) };
+        format!("{at:<5} {:<34} {:>4}  {files}", temp::name(&l.key), age(l.changed))
+    };
+    Ok(left.iter().map(line).collect::<Vec<_>>().join("\n"))
+}
+
+/// `7d`, `12h` or `30m`, in seconds.
+fn span(s: &str) -> Option<i64> {
+    let unit = match s.chars().last()? {
+        'm' => 60,
+        'h' => 3600,
+        'd' => 86400,
+        _ => return None,
+    };
+    s[..s.len() - 1].parse::<i64>().ok().filter(|n| *n >= 0)?.checked_mul(unit)
+}
+
+/// `ph tmp clean`: what was left behind and is old goes. Files go only after he
+/// said yes.
+pub fn tmp_clean(a: &[String]) -> Result<String, String> {
+    let (mut older, mut yes) = ("7d".to_string(), false);
+    let mut it = a.iter();
+    while let Some(w) = it.next() {
+        match w.as_str() {
+            "--older-than" => older = it.next().cloned().unwrap_or_default(),
+            "--yes" => yes = true,
+            o => return Err(format!("unknown option {o}\nph tmp clean [--older-than 7d] [--yes]")),
+        }
+    }
+    let age = span(&older).ok_or(format!("{older:?} is not an age like 7d, 12h or 30m"))?;
+    // Without a daemon nobody can say what the next start brings back.
+    client::check_version()?;
+    let dir = client::dir();
+    let old: Vec<Left> = left()?.into_iter().filter(|l| l.pane.is_empty() && index::now() - l.changed >= age).collect();
+    let full = old.iter().filter(|l| l.files > 0);
+    if !yes && full.clone().count() > 0 {
+        eprintln!("These folders have files in them:");
+        full.for_each(|l| eprintln!("  {}  {}", short(&l.folder), temp::count(l.files)));
+        // SAFETY: isatty on fd 0.
+        if unsafe { libc::isatty(0) } == 0 {
+            return Err("nothing was removed; --yes removes them too".into());
+        }
+        eprint!("Remove them for good? [y/N] ");
+        let mut said = String::new();
+        let _ = std::io::stdin().read_line(&mut said);
+        yes = said.trim().eq_ignore_ascii_case("y");
+        if !yes {
+            return Ok("nothing was removed".into());
+        }
+    }
+    let index = index::load();
+    for l in &old {
+        temp::remove(&dir, &l.key, yes)?;
+    }
+    temp::note(&dir, |notes| {
+        for s in index.sessions.iter().filter(|s| old.iter().any(|l| l.key == s.note.temporary)) {
+            notes.entry(s.id.clone()).or_default().discarded = true;
+        }
+    })?;
+    temp::sweep(&dir, index::now() - age);
+    Ok(format!("removed {} temporary folder{}", old.len(), if old.len() == 1 { "" } else { "s" }))
 }
 
 // ---- the finder ----
 
 /// The theme that is set now, or the default one if no daemon says.
-fn theme() -> String {
+pub fn theme() -> String {
     let v = client::call_from("", json!({"op": "look"})).unwrap_or_default();
     let set = v["text"].as_str().unwrap_or("").lines().find_map(|l| l.strip_prefix("theme ")).and_then(|l| l.split_whitespace().next().map(String::from));
     set.unwrap_or_else(|| Look::default().choice(look::THEME).into())
@@ -561,22 +755,26 @@ pub fn finder(a: &[String]) -> i32 {
     }
 }
 
+/// fzf over the projects: the key that ended it and the project's folder.
+fn projects_in_fzf(index: &Index, header: &str, args: &[&str]) -> Result<Option<(String, String)>, String> {
+    let theme = theme();
+    let q = Query { projects: true, theme: Some(theme.clone()), ..Default::default() };
+    let list: String = hits(&q, index).iter().map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
+    let mut cmd = fzf(&theme, &["--prompt=projects> ", &format!("--header={header}"), &format!("--preview={} show {{1}} --for-finder {theme}", exe())])?;
+    pick({ cmd.args(args); cmd }, &list)
+}
+
+/// The same for the quick prompt, which wants the folder and nothing else.
+pub fn pick_project(header: &str) -> Result<Option<String>, String> {
+    Ok(projects_in_fzf(&index::update(false)?, header, &["--expect=ctrl-t"])?.map(|p| p.1))
+}
+
 /// `ph project`: pick a project. Enter prints its folder, for a shell function
 /// to go there; the finder's other keys open it, and ctrl-t in a new tab.
 pub fn project() -> i32 {
     let run = || -> Result<Option<String>, String> {
         let index = index::update(false)?;
-        let theme = theme();
-        let q = Query { projects: true, theme: Some(theme.clone()), ..Default::default() };
-        let list: String = hits(&q, &index).iter().map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
-        let cmd = fzf(&theme, &[
-            "--prompt=projects> ",
-            "--height=60%",
-            "--header=enter go there · ^t tab · ^s right · ^i below",
-            "--expect=ctrl-t,ctrl-s,tab",
-            &format!("--preview={} show {{1}} --for-finder {theme}", exe()),
-        ])?;
-        let Some((key, id)) = pick(cmd, &list)? else { return Ok(None) };
+        let Some((key, id)) = projects_in_fzf(&index, "enter go there · ^t tab · ^s right · ^i below", &["--height=60%", "--expect=ctrl-t,ctrl-s,tab"])? else { return Ok(None) };
         if key.is_empty() {
             return Ok(Some(id));
         }

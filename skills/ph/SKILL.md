@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, read what a pane shows, or find and reopen a past agent session. Teaches the ph commands to open a pane, type into it, wait for it and read it, and to search sessions and projects.
+description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, read what a pane shows, hand a side question to a throwaway agent, or find and reopen a past agent session. Teaches the ph commands to open a pane, type into it, wait for it and read it, and to search sessions and projects.
 ---
 
 # Using ph, the phactory multiplexer
@@ -79,6 +79,25 @@ Close a pane you started once you have what you need, unless the owner should se
 ```sh
 ph close "$P"
 ```
+
+## A throwaway agent for a side task
+
+Start an agent with a prompt when a question would take you off your task. It runs in a new tab, in a new empty folder, and is wiped when its pane is closed:
+
+```sh
+A=$(ph quick "which of these three regexes is fastest, and why? ...")
+A=$(ph quick -c "$PWD" "count the tests in this repository")     # in this folder; --codex for Codex
+ph wait "$A" --state done,blocked,error --timeout 900
+ph read "$A" --history
+```
+
+It does not know what you know: put all it needs into the prompt. When you have the answer, close it: `ph close "$A"`. If that says its folder has files, look at them first. Then either discard them, `ph close "$A" --discard`, or keep it, which gives the session a name and moves its folder to `~/.ph/kept` (or to `--to DIR`), and tell the owner where it is:
+
+```sh
+ph keep "$A" --name "regex timings"
+```
+
+Keep, close or discard only what you started yourself in this session. Everything else that is temporary (`temporary` in `ph ls --json`) is the owner's, however old or empty it looks. Never run `ph tmp clean`.
 
 ## What the owner sees
 

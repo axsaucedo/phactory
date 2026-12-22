@@ -198,6 +198,7 @@ pub fn flatten(s: &Snap) -> Keys {
         key("cwd", p.cwd.clone());
         key("msg", p.msg.clone());
         key("session", p.session.clone());
+        key("temporary", p.temporary.clone());
         if !p.redraw.is_empty() {
             key("redraw", p.redraw.clone());
         }
