@@ -8,8 +8,8 @@
 //   made them.
 // - A Terminal is neither Send nor Sync, so the compiler keeps each one, and
 //   its callbacks, on the thread that owns it.
-// - Callbacks only run inside vt_write, they never get the terminal back, and
-//   a panic in one is caught before it reaches C.
+// - Callbacks only run inside vt_write and resize, they never get the terminal
+//   back, and a panic in one is caught before it reaches C.
 // - Anything C hands us that borrows terminal memory (grid refs, the title)
 //   carries the &Terminal lifetime, so no &mut call can run while it lives.
 mod ffi;
@@ -47,6 +47,9 @@ pub trait Effects {
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
     fn bell(&mut self) {}
+    /// The program holds the screen while it draws, or lets it go again
+    /// (synchronised output, mode 2026). Also called from resize.
+    fn render_hold(&mut self, _held: bool) {}
     /// Cells and the pixel size of a cell, for size queries (`CSI 14/16/18 t`).
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         None
@@ -138,7 +141,7 @@ fn with_fx(ud: *mut std::ffi::c_void, f: impl FnOnce(&mut dyn Effects)) {
     }
     // SAFETY: ud is the Box<Box<dyn Effects>> pointer we set in set_effects,
     // freed only after the terminal is, and C calls back only during our own
-    // vt_write on this thread, while nothing else borrows the handler.
+    // vt_write or resize on this thread, while nothing else borrows the handler.
     let fx = unsafe { &mut **(ud as *mut Box<dyn Effects>) };
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(fx)));
 }
@@ -175,6 +178,10 @@ unsafe extern "C" fn on_program_status(_t: ffi::GhosttyTerminal, ud: *mut std::f
 
 unsafe extern "C" fn on_bell(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void) {
     with_fx(ud, |fx| fx.bell());
+}
+
+unsafe extern "C" fn on_render_hold(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, held: bool) {
+    with_fx(ud, |fx| fx.render_hold(held));
 }
 
 unsafe extern "C" fn on_semantic_prompt(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, e: *const ffi::GhosttyTerminalSemanticPrompt) {
@@ -245,12 +252,14 @@ impl Terminal {
         let sp: ffi::GhosttyTerminalSemanticPromptFn = Some(on_semantic_prompt);
         let bell: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void) = on_bell;
         let sz: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut SizeReport) -> bool = on_size;
+        let hold: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, bool) = on_render_hold;
         // The header takes userdata and callbacks as the pointer value itself.
         let r = self.set(O::GHOSTTY_TERMINAL_OPT_USERDATA, ud as *const _)
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_WRITE_PTY, pty.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, st.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_RENDER_HOLD, hold as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_BELL, bell as *const _));
         let old = std::mem::replace(&mut self.fx, ud);
         if !old.is_null() {

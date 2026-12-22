@@ -25,7 +25,7 @@ A program can say "I am drawing" (`CSI ? 2026 h`) and "done" (`CSI ? 2026 l`). I
 - **Draw everything that changed when it ends,** clears and scrolls included. tmux needed several fixes for this. `[issue]`
 - **Do not lose what comes right after it,** such as a clipboard write ([tmux #5653](https://github.com/tmux/tmux/issues/5653)). `[issue]`
 
-**In phactory** frames to the client are wrapped in it, but a pane's own hold is ignored. We ran a program that cleared its screen inside a hold and waited 0.5 s before the second half. The client showed the half-drawn frame. The library reports holds through `GHOSTTY_TERMINAL_OPT_RENDER_HOLD`, which we do not set. A frame limit alone makes this rarer and does not remove it. `[run]`
+**In phactory** frames to the client are wrapped in it, and a pane's own hold is kept since 2026-12-22, for at most 1 second. The library reports holds through `GHOSTTY_TERMINAL_OPT_RENDER_HOLD`. Two things to know about it. It says when a hold begins and ends but not when to look, and one read of the pty often has the end of one frame and the start of the next, so we split the output there. And any resize ends a hold, even one that only tells the terminal its cell size. `[run]`
 
 ## Empty cells have a colour too
 

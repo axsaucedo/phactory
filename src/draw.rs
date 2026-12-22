@@ -57,9 +57,16 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
+/// What a pane shows at one moment.
+pub struct Drawn {
+    pub cells: Grid,
+    /// The program's cursor, and whether it wants it seen.
+    pub cursor: (u16, u16, bool),
+}
+
 /// Every cell of what a pane shows: its viewport, which is the live screen
 /// unless the owner scrolled back.
-pub fn read_pane(t: &Terminal) -> Grid {
+pub fn read_pane(t: &Terminal) -> Drawn {
     let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     let mut out = grid(cols, rows);
     let mut buf = ['\0'; 16];
@@ -81,7 +88,7 @@ pub fn read_pane(t: &Terminal) -> Grid {
             }
         }
     }
-    out
+    Drawn { cells: out, cursor: (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true)) }
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.

@@ -109,7 +109,6 @@ impl Core {
                     if p.copy.is_none() {
                         p.show(None);
                     }
-                    p.cache = None;
                 }
                 continue;
             }
@@ -472,7 +471,6 @@ impl Core {
                 if let Some(c) = p.sel.as_mut() {
                     c.move_to(col, row, &p.term);
                 }
-                p.cache = None;
             }
         }
     }

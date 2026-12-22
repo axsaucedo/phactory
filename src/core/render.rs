@@ -174,7 +174,8 @@ impl Core {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
-                if let Some(c) = p.cache.as_ref().filter(|_| cells) {
+                if let Some(d) = p.cache.as_ref().filter(|_| cells) {
+                    let c = &d.cells;
                     draw::blit(&mut g, c, r);
                     // Scrolled back, the rows are history and all of them show.
                     if !p.exit.is_empty() && p.back().is_none() {
@@ -216,9 +217,9 @@ impl Core {
                 }
                 draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
                 if focused && cells {
-                    let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
+                    let (cx, cy, on) = p.cache.as_ref().map_or((0, 0, true), |d| (d.cursor.0 as i32, d.cursor.1 as i32, d.cursor.2));
                     // Scrolled back, the program's cursor is somewhere below the view.
-                    let vis = p.exit.is_empty() && p.back().is_none() && p.term.cursor_visible().unwrap_or(true);
+                    let vis = p.exit.is_empty() && p.back().is_none() && on;
                     cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };
                     // In copy mode the cursor is copy mode's, a steady block.
                     if let Some(c) = &p.copy {

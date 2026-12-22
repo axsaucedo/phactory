@@ -353,7 +353,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -378,6 +378,11 @@ impl Core {
         }
         if self.notice.is_some_and(|n| now >= n.1) {
             self.notice = None;
+            self.dirty = true;
+        }
+        for p in self.panes.values_mut().filter(|p| p.seen.borrow().held.is_some_and(|t| now >= t)) {
+            p.seen.borrow_mut().held = None; // it held its screen for too long
+            p.cache = None;
             self.dirty = true;
         }
         for d in self.dying.iter_mut() {
@@ -413,11 +418,10 @@ impl Core {
     }
 
     fn pane_output(&mut self, id: PaneId, b: &[u8], chunks: i32) {
+        let shown = !self.ui.is_empty() && self.tabs.get(self.cur).is_some_and(|t| t.root.contains(id));
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
-        p.term.vt_write(b);
-        p.keep_view();
-        p.cache = None;
+        p.output(b, shown);
         p.fg = None;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         self.dirty = true;

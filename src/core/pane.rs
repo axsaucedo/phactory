@@ -4,7 +4,7 @@
 use super::{Core, Msg};
 use crate::agents::{self, Session};
 use crate::copy::Copy;
-use crate::draw::Grid;
+use crate::draw::{self, Drawn};
 use crate::layout::PaneId;
 use crate::proc;
 use crate::pty;
@@ -26,6 +26,10 @@ const READY_WAIT: Duration = Duration::from_millis(500);
 /// How long after a pane's output we look at its processes again.
 pub(super) const LEARN_AFTER: Duration = Duration::from_secs(1);
 
+/// Longest a program may hold its screen (synchronised output), as in tmux:
+/// one that never lets go must not freeze its pane.
+const HOLD_MAX: Duration = Duration::from_secs(1);
+
 /// What a terminal's callbacks saw during one vt_write.
 #[derive(Default)]
 pub(super) struct Seen {
@@ -37,6 +41,8 @@ pub(super) struct Seen {
     pub(super) size: Option<(u16, u16, u32, u32)>,
     /// The program rang the bell.
     pub(super) bell: bool,
+    /// The program holds its screen while it draws; until when we let it.
+    pub(super) held: Option<Instant>,
 }
 
 /// The terminal's callbacks: replies go to the program, the rest is noted
@@ -64,6 +70,9 @@ impl vt::Effects for Fx {
     }
     fn bell(&mut self) {
         self.seen.borrow_mut().bell = true;
+    }
+    fn render_hold(&mut self, held: bool) {
+        self.seen.borrow_mut().held = held.then(|| Instant::now() + HOLD_MAX);
     }
 }
 
@@ -154,8 +163,9 @@ pub struct Pane {
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
-    /// The pane's cells as last read, until its terminal changes.
-    pub(super) cache: Option<Grid>,
+    /// The pane as last read for drawing, until its terminal changes. While
+    /// its program holds the screen this stays the last whole frame.
+    pub(super) cache: Option<Drawn>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
     /// The folder the program in front was last seen in, saved for restore.
@@ -175,6 +185,33 @@ pub struct Pane {
 }
 
 impl Pane {
+    /// Feed the program's output to the terminal. `shown`: someone sees this
+    /// pane, so the last frame it finished is kept if another has begun.
+    pub(super) fn output(&mut self, b: &[u8], shown: bool) {
+        // One read of the pty often has the end of a frame and the start of
+        // the next: that is the moment to look, or a program that draws all
+        // the time would be seen only when a hold runs out.
+        const HOLD: &[u8] = b"\x1b[?2026h";
+        let begins = b.windows(HOLD.len()).rposition(|w| w == HOLD).filter(|_| shown);
+        let (before, rest) = b.split_at(begins.unwrap_or(0));
+        self.write(before);
+        if begins.is_some() && self.cache.is_none() && self.seen.borrow().held.is_none() {
+            self.cache = Some(draw::read_pane(&self.term));
+        }
+        self.write(rest);
+    }
+
+    fn write(&mut self, b: &[u8]) {
+        if b.is_empty() {
+            return;
+        }
+        self.term.vt_write(b);
+        self.keep_view();
+        if self.seen.borrow().held.is_none() {
+            self.cache = None;
+        }
+    }
+
     /// The first row shown, in screen space (row 0 is the oldest kept).
     pub(super) fn top(&self) -> u32 {
         match &self.hold {
@@ -422,6 +459,7 @@ impl Core {
         let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
+            p.cache = None; // a resize ends a hold, so what was kept for it is old
             p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
         }
     }
