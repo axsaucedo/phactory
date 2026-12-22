@@ -93,6 +93,10 @@ How it looks, drawn off screen by `tools/shadercheck.py draw`: `screenshots/pad-
 
 
 
+## The overview
+
+`src/core/list.rs` draws it in cells: a tab's name bold, in the theme's leading colour if it is in front; the marks and the time of one that waits in its state's colour; the words of one that waits bright and all else dim; the selected pane on a wash of the leading colour (34%) with a bar at its left, the one in front on a faint one (14%). With the shader the wash is a tile with round corners and a line round it (`litRow`), which glides from row to row over `MOVE`, and the line between the list and the pane beside it is a hairline like every other. The letters and marks stay the font's there. The box of the sidebar is a pane's to the shader (`side` in `mainImage`), so it slides in from the left while the panes make room, and out under them.
+
 ## The popup: lift
 
 The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`, told by entries 236 to 238; the part it covers is not in the picture, because the cells of the popup are there from its first frame on.

@@ -22,12 +22,12 @@ pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
 pub const K_DONE: (u8, u8, u8) = (41, 201, 121);
 pub const K_POPUP: (u8, u8, u8) = (197, 141, 251);
 const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
-const GREY: (u8, u8, u8) = (88, 88, 92);
+pub const GREY: (u8, u8, u8) = (88, 88, 92);
 /// A tab that is not in front.
 const NUMBER: Rgb = (112, 112, 120);
 const NAME: Rgb = (176, 176, 186);
-const DIM: (u8, u8, u8) = (150, 150, 150);
-const BRIGHT: (u8, u8, u8) = (230, 230, 230);
+pub const DIM: (u8, u8, u8) = (150, 150, 150);
+pub const BRIGHT: (u8, u8, u8) = (230, 230, 230);
 /// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
 /// kept off the reserved keys so a shader never takes it for "blocked".
 pub const MODE: (u8, u8, u8) = (240, 200, 90);
@@ -69,7 +69,7 @@ pub fn rgb(c: (u8, u8, u8)) -> StyleColor {
     StyleColor::Rgb(c.0, c.1, c.2)
 }
 
-fn fg(c: (u8, u8, u8)) -> Style {
+pub fn fg(c: (u8, u8, u8)) -> Style {
     Style { fg_color: rgb(c), ..Default::default() }
 }
 
@@ -186,7 +186,7 @@ fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
 
 /// Copy a pane's cells into the frame at `r`: those rows that are not in
 /// `had`, which it shows already.
-fn blit(g: &mut Grid, cells: &Grid, had: &Grid, r: Rect) {
+fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect) {
     for (y, row) in cells.iter().enumerate().take(r.h.max(0) as usize) {
         if had.get(y).is_some_and(|h| Rc::ptr_eq(h, row)) {
             continue;
@@ -200,6 +200,20 @@ fn blit(g: &mut Grid, cells: &Grid, had: &Grid, r: Rect) {
                     out[fx] = Cell { st: c.st, ..Default::default() }; // a wide char cut by the edge
                 }
             }
+        }
+    }
+}
+
+/// The same, all of them.
+pub fn blit(g: &mut Grid, cells: &[Row], r: Rect) {
+    blit_new(g, cells, &[], r);
+}
+
+/// Put columns `from` to `to` of a row on `bg`.
+pub fn wash(g: &mut Grid, from: i32, to: i32, y: i32, bg: Rgb) {
+    for x in from..to {
+        if let Some(c) = cell(g, x, y) {
+            c.st.bg_color = rgb(bg);
         }
     }
 }
@@ -234,12 +248,12 @@ pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 
 }
 
 /// The columns `s` takes.
-fn columns(s: &str) -> i32 {
+pub fn columns(s: &str) -> i32 {
     s.chars().map(|c| if c.is_control() { 1 } else { char_width(c) }).sum()
 }
 
 /// `s` in at most `max` columns, cut with an ellipsis.
-fn cut(s: &str, max: i32, ascii: bool) -> String {
+pub fn cut(s: &str, max: i32, ascii: bool) -> String {
     if columns(s) <= max {
         return s.to_string();
     }
@@ -394,7 +408,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
         let over = |v: &PaneView| !(v.exit.is_empty() && v.matches.is_empty() && v.picked.is_empty());
         if views.iter().zip(&p.cells).zip(&cells).all(|((v, had), now)| same(had, now) || (!over(v) && shape(had) == shape(now))) {
             for ((v, had), now) in views.iter().zip(&p.cells).zip(&cells) {
-                blit(&mut p.frame, now, had, inner(v));
+                blit_new(&mut p.frame, now, had, inner(v));
             }
             p.cells = cells;
             return p;
@@ -405,7 +419,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
     for (v, cells) in views.iter().zip(&cells) {
         let r = inner(v);
         if r.w > 0 && r.h > 0 {
-            blit(&mut g, cells, &Vec::new(), r);
+            blit(&mut g, cells, r);
             if !v.exit.is_empty() {
                 ended(&mut g, cells, r, &v.exit);
             }
@@ -499,7 +513,7 @@ pub struct Picked {
 impl Brush {
     /// The mark for a state. In cells the half circle of a working agent
     /// turns; with the shader it stands still, since the shader moves.
-    fn mark(&self, st: &str) -> &'static str {
+    pub fn mark(&self, st: &str) -> &'static str {
         match (st, self.ascii) {
             ("working", false) => ["◐", "◓", "◑", "◒"][self.spin % 4],
             ("working", true) => ["*", "/", "-", "\\"][self.spin % 4],
@@ -509,7 +523,7 @@ impl Brush {
 
     /// The colour of a state's letters. The shader gives those that need the
     /// owner their hues, and needs them at full brightness for that.
-    fn state(&self, st: &str) -> Style {
+    pub fn state(&self, st: &str) -> Style {
         let hues = self.shader && matches!(st, "blocked" | "error" | "done");
         fg(if hues { bright(state_color(st)) } else { state_color(st) })
     }

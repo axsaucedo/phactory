@@ -25,16 +25,20 @@ pub const COLOURS: usize = 2;
 pub const THEME: usize = 3;
 pub const MOTION: usize = 4;
 pub const PAD: usize = 5;
-pub const TABS: usize = 6;
-pub const LOGO: usize = 7;
-pub const EMBLEM: usize = 8;
-pub const SETTINGS: [Setting; 9] = [
+pub const SIDEBAR: usize = 6;
+pub const WIDTH: usize = 7;
+pub const TABS: usize = 8;
+pub const LOGO: usize = 9;
+pub const EMBLEM: usize = 10;
+pub const SETTINGS: [Setting; 11] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
+    set("sidebar", "every tab and pane at the left, who waits first (C-a W)", &["off", "on"], 0, None),
+    set("width", "the columns the sidebar takes", &["26", "30", "34", "40", "48", "56"], 2, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("tabs", "how the tab in front is told from the others", &["wave", "card", "bare"], 0, Some('t')),
     set("logo", "how the name at the left of the tab bar is drawn", &["word", "badge", "type"], 0, Some('o')),

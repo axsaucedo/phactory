@@ -13,7 +13,7 @@
 // TRIAL: tab bars, logos and emblems are here to be compared. To prune one, delete its block and
 // its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
 
-#define VERSION 5
+#define VERSION 6
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -546,6 +546,23 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
     return mix(under, letters, cov * mix(0.6, 1.0, u));
 }
 
+// ---- a list: the sidebar and the overview -------------------------------------------------------------------
+// The rows it has lit stand on a soft tile, which glides to the next ones: with a line round it for what is
+// selected, without for what is only in front. text: where the list's cells are.
+vec3 litRow(vec3 c, vec2 s, vec4 text, bool inPopup) {
+    int n = W(23);
+    float wide = float((W(17) >> 2) & 63) * CELL.x;
+    if (((n & 1) != 0) != inPopup || (n & 0xfe0) == 0) return c;
+    if (inPopup && text.z - text.x > wide + CELL.x * 3.0)           // between the list and what is beside it
+        c = ink(c, field(s) * DIMMED, aa(abs(s.x - floor(text.x + wide + CELL.x * 1.5)), HAIR) * smoothstep(0.0, CELL.y, min(s.y - text.y, text.w - s.y)));
+    float y = ORG.y + float(n >> 12) / 16.0 * CELL.y, h = float((n >> 5) & 127) / 16.0 * CELL.y;
+    float sd = sdRound(s, vec4(text.x + 2.0, y + 1.0, text.x + wide - 2.0, y + h - 1.0), 7.0);
+    bool strong = (n & 2) != 0;
+    vec3 tile = ink(PAPER, C1, aa(sd, 0.0) * (strong ? 0.20 : 0.11));
+    if (strong) tile = ink(tile, C1, aa(abs(sd + 0.75), 0.5) * 0.55);
+    return sd > 1.0 ? c : min(c + (tile - PAPER) * (1.0 - letter(c)), vec3(1.0));
+}
+
 // ---- the popup: it lifts off what is under it ----------------------------------------------------------------
 // box: its cells in pixels; open: or closing; lift: 0 to 1 on the one curve. The picture holds the popup's
 // cells from its first frame on, and none of them any more when it closes.
@@ -571,7 +588,7 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     vec2 c = floor((s - box.xy) / CELL), n = floor((box.zw - box.xy) / CELL + 0.5);
     bool lab = open && c.y == 0.0 && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + float(label)) || c.x >= n.x - 2.0 - note);
     if (lab) col = mix(PAPER, plain(pane(s, false, false)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
-    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? pane(s, true, FOCUSED) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
+    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(pane(s, true, FOCUSED), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
     else if (open && inside(p, box)) col = PAPER;                               // what it covers is not in the picture
     if (lab) d = max(d, smoothstep(0.80, 1.0, lift) * (c.x < 2.0 + float(label) ? min(s.x - box.x - 2.0 * CELL.x, box.x + (2.0 + float(label)) * CELL.x - s.x) : min(s.x - box.z + (2.0 + note) * CELL.x, box.z - 2.0 * CELL.x - s.x)));
     // The same line as round a pane in front, and a soft light outside that lifts it off the rest.
@@ -644,9 +661,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         float fade = 1.0;
         if (swA < MOVE) {       // a tab switch: the new tab's panes glide in from its side
             float u = ease(swA, MOVE);
-            slide.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 0xff) == 2 ? 1.0 : -1.0);
+            slide.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 3) == 2 ? 1.0 : -1.0);
             fade = mix(0.15, 1.0, u);
         }
+        // The sidebar, the first box if there is one, is of no tab and stays.
+        bool side = (W(PANES + 1) & 3) == 2;
+        if (side && p.x < ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x) { slide = vec2(0.0); fade = 1.0; }
         vec2 q = p - slide;
         int hit = -1;
         bool ghost = false, known = false;
@@ -655,6 +675,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         for (int i = 0; i < MAXPANES; i++) {
             if (i >= nPanes) break;
             int o = PANES + i * 6, at = W(o);
+            if (i == 0 && side && slide.x != 0.0) { known = true; continue; }
             if (!moving && (qc.x < (at >> 12) || qc.y < (at & 0xfff))) continue;   // most panes stop here
             int wh = W(o + 1);
             vec4 cells = rectOf(at, wh), n = px(cells), r = n;
@@ -680,7 +701,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (!shown || (rim && !lab)) col = PAPER;                 // the cell-drawn line gives way to ours
             else if (lift > 0.0) col = neon(soft(s, fin, pop, popOpen, lift), s, false);
             else if (lab) col = plain(pane(s, false, false));
-            else col = pane(s, (W(o + 1) & 2) != 0 && inside(s, textOf(fin)), hit == actI && FOCUSED);
+            else col = pane(s, (W(o + 1) & 4) != 0 && inside(s, textOf(fin)), hit == actI && FOCUSED);
+            if (shown && !lab && hit == 0 && side) col = litRow(col, s, textOf(fin), false);
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
                 float sa = age(sv >> 8);
                 if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(mix(behind(col), vec3(1.0), letter(col)), col, ease(sa, MOVE));   // a new state flares up
