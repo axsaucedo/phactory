@@ -12,6 +12,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), Go
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
 make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH
+make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
 After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.
@@ -28,7 +29,7 @@ Until you do, a new ph pane opens your tmux inside it.
 
 ## First run
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches. The top row is the tab bar, the bottom row the status line, and every pane has its own box, the focused one in blue. A tab is named after its focused pane's folder.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, the bottom row the status line, and every pane has its own box, the focused one in blue. A tab is named after its focused pane's folder.
 
 A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane and takes the colour of its most urgent one.
 
@@ -60,17 +61,31 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, and each prints JSON with `--json`:
 
 ```sh
-ph ls --json                      # tabs and panes: program, folder, state, message, session
+ph ls                             # the session: its tabs, and the panes in each
+ph ls --json                      # a flat list for agents: tabs and panes: program, folder, state, message, session
 ph new -c ~/proj claude           # a new tab in ~/proj running claude; prints the pane name
 ph send p3 "run the tests" --enter
 ph wait p3 --state done,blocked --timeout 600
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
 ph close p3
+ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)
 ph kill-server                    # stop everything and forget the layout
 ph --skill                        # the skill that teaches an agent all this
+```
+
+There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
+
+```
+session: 2 tabs, 3 panes (attached)
+ 1 shop                  blocked
+   * p1     zsh          none     ~/code/shop
+     p2     claude       blocked  ~/code/shop
+            permission: edit main.go
+ 2 notes                 none
+     p3     nvim         none     ~/notes
 ```
 
 `ph new` runs a program, not a shell function. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
@@ -86,7 +101,7 @@ The daemon saves the layout in `~/.ph/layout.json` as it changes. When `ph` star
 - in each pane where Claude Code or Codex was running, that agent's own session, resumed by typing its resume command into the shell;
 - the colours your terminal reported, so programs that ask get yours.
 
-What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. `ph kill-server` forgets the layout on purpose.
+What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. `ph kill-server` forgets the layout on purpose. If `ph` cannot read the saved layout, it starts empty and keeps the old file beside it as `layout.json.unreadable-<time>`; `~/.ph/daemon.log` says so.
 
 The daemon notices an agent session a second after its pane's output settles. For Claude Code it reads the session id from Claude's own `~/.claude/sessions/<pid>.json`. For Codex it uses the id in `codex resume <id>` if that is how it was started, else the newest session file in the agent's folder made after it started; two Codex sessions started in one folder at the same moment can be mixed up.
 

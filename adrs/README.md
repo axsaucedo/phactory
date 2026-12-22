@@ -16,13 +16,15 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 
 The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (notifications, the finder, temporary sessions); those enter these files when they are built.
 
+[`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
+
 ## What runs
 
 | Process | What it is |
 |---|---|
 | `ph daemon SOCK STATE [LOG] [restore]` | One per user. Owns every pane's program, pty and screen. For real use it is started by `ph` with `~/.ph/ph.sock`, `~/.ph/layout.json`, `~/.ph/log.jsonl` and `restore`, in its own session with no terminal, and writes stderr to `~/.ph/daemon.log`. |
-| `ph` (no arguments) | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
-| `ph ls`, `ph new`, `ph send`, ... | One request each on its own connection, for the owner and for agents. |
+| `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
+| `ph ls`, `ph new`, `ph send`, ... | One request each on its own connection, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. |
 | `target/tools/runner`, `target/tools/phfake` | Only in tests: the Go runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
 

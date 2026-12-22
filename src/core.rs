@@ -208,6 +208,9 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     resuming: bool,
+    /// What runs in front, for drawing: looked up when a frame needs it
+    /// and kept until the pane prints again (`learn` corrects it later).
+    fg: Option<Fg>,
     /// When to look again at the pane's processes (after output settles).
     learn_due: Option<Instant>,
 }
@@ -314,6 +317,15 @@ struct Client {
     title: String,
 }
 
+/// The program in front in a pane, the folder it is in, and the known agent
+/// in its job (its pid and which one).
+#[derive(Clone, PartialEq, Default)]
+struct Fg {
+    prog: String,
+    cwd: String,
+    agent: Option<(i32, &'static str)>,
+}
+
 /// What a held left button is doing.
 #[derive(Clone, Copy)]
 enum Drag {
@@ -396,6 +408,8 @@ pub struct Core {
     term_focus: bool,
     /// Something may look different: draw for the clients.
     dirty: bool,
+    /// When a frame was last sent: the next one waits FRAME after it.
+    drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
     from: Option<u64>,
     /// Resize keys repeat without the prefix until this time, as tmux's -r.
@@ -453,6 +467,7 @@ impl Core {
             ui: Vec::new(),
             term_focus: true,
             dirty: false,
+            drawn: None,
             from: None,
             repeat: None,
             tab_spans: Vec::new(),
@@ -505,16 +520,16 @@ impl Core {
             // paste to flush, the end of a shutdown. With nothing due the
             // core blocks, so an idle daemon uses no CPU at all.
             let first = match self.next_due() {
-                None => rx.recv().ok(),
+                None => match rx.recv() {
+                    Ok(m) => Some(m),
+                    Err(_) => return, // every sender is gone
+                },
                 Some(t) => match rx.recv_timeout(t) {
                     Ok(m) => Some(m),
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
                     Err(_) => return,
                 },
             };
-            if first.is_none() && self.next_due().is_none() {
-                return; // every sender is gone
-            }
             let mut batch: Vec<Msg> = first.into_iter().collect();
             let until = Instant::now() + Duration::from_millis(2);
             while batch.len() < 256 && Instant::now() < until {
@@ -535,13 +550,13 @@ impl Core {
                     }
                     other => {
                         self.flush_output(&mut out);
-                        self.handle(other);
+                        self.guard("a message", |c| c.handle(other));
                     }
                 }
             }
             self.flush_output(&mut out);
-            self.tick();
-            self.render();
+            self.guard("a timer", Self::tick);
+            self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
@@ -555,8 +570,20 @@ impl Core {
         }
     }
 
+    /// Run one piece of the loop's work. A panic in it is a bug, but one
+    /// bug must not end every pane's program: it costs that piece of work
+    /// and is said on stderr. Requests have their own guard, to answer.
+    fn guard(&mut self, what: &str, f: impl FnOnce(&mut Self)) {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
+            eprintln!("ph: internal error handling {what}; it was dropped, the daemon goes on");
+            self.from = None;
+        }
+    }
+
     fn handle(&mut self, m: Msg) {
-        self.dirty = true;
+        // A request that only reads changes nothing on screen: an agent that
+        // asks for the state all day must not make the daemon draw.
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait"));
         match m {
             Msg::ClientIn(id, b) => {
                 self.from = Some(id);
@@ -629,6 +656,11 @@ impl Core {
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
         }
+        // A change waiting for its frame. (With a client behind, the 20 ms
+        // above is the wait.)
+        if let Some(t) = self.drawn.filter(|_| self.dirty && !behind && !self.ui.is_empty()) {
+            due = Some(due.map_or(t + FRAME, |d| d.min(t + FRAME)));
+        }
         due.map(|d| d.saturating_duration_since(now).max(Duration::from_millis(1)))
     }
 
@@ -700,41 +732,48 @@ impl Core {
         }
     }
 
+    /// Each pane's output is guarded on its own, so trouble with one never
+    /// loses another's output or its reader's credit.
     fn flush_output(&mut self, out: &mut BTreeMap<PaneId, (Vec<u8>, i32)>) {
         for (id, (b, chunks)) in std::mem::take(out) {
-            let Some(p) = self.panes.get_mut(&id) else { continue };
-            p.credit.give(chunks);
-            p.term.vt_write(&b);
-            p.keep_view();
-            p.cache = None;
-            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
-            self.dirty = true;
-            if let Some(n) = cursor_shape(&b) {
-                p.shape = n;
+            self.guard("a pane's output", |c| c.pane_output(id, &b, chunks));
+        }
+    }
+
+    fn pane_output(&mut self, id: PaneId, b: &[u8], chunks: i32) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.credit.give(chunks);
+        p.term.vt_write(b);
+        p.keep_view();
+        p.cache = None;
+        p.fg = None;
+        p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
+        self.dirty = true;
+        if let Some(n) = cursor_shape(b) {
+            p.shape = n;
+        }
+        let seen = std::mem::take(&mut p.seen.borrow_mut().status);
+        // A bell in any pane rings the owner's terminal, as in tmux.
+        self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
+        let of = frame(b'O', b);
+        let mut dropped = Vec::new();
+        for s in &self.subs {
+            if (s.pane.is_none() || s.pane == Some(id)) && !s.push(&of) {
+                dropped.push(s.id);
             }
-            let seen = std::mem::take(&mut p.seen.borrow_mut().status);
-            // A bell in any pane rings the owner's terminal, as in tmux.
-            self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
-            let of = frame(b'O', &b);
-            let mut dropped = Vec::new();
-            for s in &self.subs {
-                if (s.pane.is_none() || s.pane == Some(id)) && !s.push(&of) {
-                    dropped.push(s.id);
-                }
+        }
+        for c in self.ui.iter().filter(|c| c.pane == Some(id)) {
+            if !c.sub.push(&of) {
+                dropped.push(c.sub.id);
             }
-            for c in self.ui.iter().filter(|c| c.pane == Some(id)) {
-                if !c.sub.push(&of) {
-                    dropped.push(c.sub.id);
-                }
-            }
-            self.drop_subs(dropped);
-            for ev in seen {
-                match ev {
-                    Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
-                    None => {
-                        if self.panes.get(&id).is_some_and(|p| p.state != "none") {
-                            self.set_status(id, "none", "", "");
-                        }
+        }
+        self.drop_subs(dropped);
+        for ev in seen {
+            match ev {
+                Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                None => {
+                    if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                        self.set_status(id, "none", "", "");
                     }
                 }
             }
@@ -1174,6 +1213,7 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                fg: None,
                 learn_due: None,
             },
         );
@@ -1190,6 +1230,11 @@ impl Core {
             self.dying.push((p.pid, Instant::now() + KILL_GRACE, false));
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
+        // Clients attached to this one pane have nothing left to show.
+        let ids: Vec<u64> = self.ui.iter().filter(|c| c.pane == Some(id)).map(|c| c.sub.id).collect();
+        for c in ids {
+            self.client_gone(c);
+        }
         self.remove_from_layout(id);
     }
 
@@ -1228,6 +1273,7 @@ impl Core {
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
+            p.fg = None;
             p.pid = 0;
             self.set_status(id, "error", "", "");
         }
@@ -1687,7 +1733,7 @@ impl Core {
 
     /// The folder the focused pane's program is in now (not where it started).
     fn here(&self) -> String {
-        self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).1).unwrap_or_default()
+        self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
     }
 
     fn binding(&mut self, e: &Ev) {
@@ -1828,6 +1874,9 @@ impl Core {
             self.focus_pane(id);
         }
         let r = layout::inner(bx);
+        if r.w < 1 || r.h < 1 {
+            return; // squeezed to nothing by a small window: no cell to point at
+        }
         // A left press in a pane whose program did not ask for the mouse:
         // one starts a selection if it drags, two select a word and three a
         // row, copied at once, as tmux's.
@@ -1900,7 +1949,7 @@ impl Core {
                 }
             }
             Drag::Select { pane, x, y, on } => {
-                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner) else { return };
+                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner).filter(|r| r.w > 0 && r.h > 0) else { return };
                 let Some(p) = self.panes.get_mut(&pane) else { return };
                 if !on {
                     // The first move enters copy mode where the view is, as
@@ -1951,18 +2000,19 @@ impl Core {
     /// The program in front in a pane (an agent's name if one is anywhere
     /// in the foreground job, else the job leader's, without `.exe`) and the
     /// folder it is in now.
-    fn fg_info(&self, p: &Pane) -> (String, String) {
+    fn fg_info(&self, p: &Pane) -> Fg {
         let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
         let mut name = if pid > 0 { pty::name(pid) } else { String::new() };
         if name.is_empty() {
             name = p.argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
         }
-        if let Some((_, a)) = self.fg_agent(p) {
+        let agent = self.fg_agent(p);
+        if let Some((_, a)) = agent {
             name = a.into();
         }
-        let name = name.strip_suffix(".exe").unwrap_or(&name).to_string();
+        let prog = name.strip_suffix(".exe").unwrap_or(&name).to_string();
         let cwd = (pid > 0).then(|| pty::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
-        (name, cwd)
+        Fg { prog, cwd, agent }
     }
 
     /// Every process of the pane's foreground job, with its name.
@@ -1998,13 +2048,22 @@ impl Core {
     /// Done after output settles and on status changes, never on a timer, so
     /// an idle daemon stays idle.
     fn learn(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.learn_due = None; // first, so trouble below is not tried again at once
         let Some(p) = self.panes.get(&id) else { return };
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
-        let found = if p.exit.is_empty() { Some((self.fg_info(p).1, self.fg_agent(p).and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy())))) } else { None };
+        let found = p.exit.is_empty().then(|| {
+            let fg = self.fg_info(p);
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy()));
+            (fg, agent)
+        });
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.learn_due = None;
-        if let Some((here, agent)) = found {
-            p.here = here;
+        if let Some((fg, agent)) = found {
+            p.here = fg.cwd.clone();
+            // What is drawn was looked up as the output came, which is often
+            // before the program it started was in front.
+            self.dirty |= p.fg.as_ref() != Some(&fg);
+            p.fg = Some(fg);
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;
@@ -2016,7 +2075,7 @@ impl Core {
     /// The state the owner sees for a pane (ADR-003). Done becomes idle
     /// once seen. With no report, a known agent is "unknown" (never idle)
     /// and anything else, a shell or an editor, is "none": no mark at all.
-    fn shown(&self, p: &Pane) -> &'static str {
+    fn shown(p: &Pane, fg: &Fg) -> &'static str {
         match p.state.as_str() {
             "blocked" => "blocked",
             "error" => "error",
@@ -2024,7 +2083,7 @@ impl Core {
             "idle" => "idle",
             "done" if p.unseen => "done",
             "done" => "idle",
-            _ if self.fg_agent(p).is_some() => "unknown",
+            _ if fg.agent.is_some() => "unknown",
             _ => "none",
         }
     }
@@ -2041,16 +2100,14 @@ impl Core {
     /// A client still busy with earlier frames is skipped and gets one
     /// fresh frame when it catches up.
     fn render(&mut self) {
-        let bell = std::mem::take(&mut self.bell);
-        // Copied text goes to the clipboard of the machine the owner sits
-        // at, through his terminal (OSC 52), which also works over ssh where
-        // pbcopy would fill the far machine's. Ghostty allows these writes
-        // by default (clipboard-write = allow).
-        let clip = self.clip.take().map(|t| {
-            use base64::Engine;
-            format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
-        });
-        if !self.dirty || self.ui.is_empty() {
+        if self.ui.is_empty() {
+            (self.bell, self.clip) = (false, None); // nobody to ring or copy for
+            return;
+        }
+        // The first change after a pause is drawn at once, so typing is not
+        // held back. Under a flood a frame goes out at most every FRAME, or
+        // the program would wait for screens nobody can see.
+        if !self.dirty || self.drawn.is_some_and(|t| t.elapsed() < FRAME) {
             return;
         }
         if self.tabs.is_empty() {
@@ -2068,6 +2125,24 @@ impl Core {
         let ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
         if ready.is_empty() {
             return;
+        }
+        // Taken only now: a client that is behind gets them when it catches up.
+        let bell = std::mem::take(&mut self.bell);
+        // Copied text goes to the clipboard of the machine the owner sits
+        // at, through his terminal (OSC 52), which also works over ssh where
+        // pbcopy would fill the far machine's. Ghostty allows these writes
+        // by default (clipboard-write = allow).
+        let clip = self.clip.take().map(|t| {
+            use base64::Engine;
+            format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
+        });
+        // Asking the system about 22 panes' processes costs more than drawing
+        // them, so only panes that printed since the last look are asked.
+        let stale: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| p.fg.is_none()).map(|p| (p.id, self.fg_info(p))).collect();
+        for (id, fg) in stale {
+            if let Some(p) = self.panes.get_mut(&id) {
+                p.fg = Some(fg);
+            }
         }
         if let Some(t) = self.tabs.get(self.cur) {
             let mut ids = Vec::new();
@@ -2108,6 +2183,10 @@ impl Core {
             if !cl.sub.push(&frame(b'O', &bytes)) {
                 dropped.push(cl.sub.id);
             }
+            // Only a frame with something in it starts the wait: a key makes
+            // an empty one before its echo comes, which must not hold the
+            // echo back.
+            self.drawn = Some(Instant::now());
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
         }
@@ -2118,17 +2197,18 @@ impl Core {
         let (cols, rows) = (self.ui_cols, self.ui_rows);
         let mut g = draw::grid(cols, rows);
         let mut tabs = Vec::new();
+        let unknown = Fg::default(); // never drawn: render() looked every pane up
         let mut counts = [("blocked", 0), ("error", 0), ("done", 0)];
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
-            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| self.shown(p)).collect();
+            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).collect();
             for m in &marks {
                 if let Some(c) = counts.iter_mut().find(|c| c.0 == *m) {
                     c.1 += 1;
                 }
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&p.fg.as_ref().unwrap_or(&unknown).cwd)).unwrap_or_default() } else { t.name.clone() };
             tabs.push(draw::TabView { name, marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
@@ -2140,7 +2220,8 @@ impl Core {
             for (id, bx) in self.boxes(self.cur) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
-                if let Some(c) = &p.cache {
+                let cells = r.w > 0 && r.h > 0; // a small window can leave it none
+                if let Some(c) = p.cache.as_ref().filter(|_| cells) {
                     draw::blit(&mut g, c, r);
                     // Scrolled back, the rows are history and all of them show.
                     if !p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() {
@@ -2148,7 +2229,7 @@ impl Core {
                     }
                 }
                 let focused = id == t.active;
-                if let Some(c) = &p.copy {
+                if let Some(c) = p.copy.as_ref().filter(|_| cells) {
                     let top = p.top();
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
                         draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
@@ -2163,9 +2244,9 @@ impl Core {
                         prompt = Some((d.to_string(), format!("{q}_")));
                     }
                 }
-                let (prog, cwd) = self.fg_info(p);
-                let folder = folder_name(&cwd);
-                let state = self.shown(p);
+                let fg = p.fg.as_ref().unwrap_or(&unknown);
+                let (prog, folder) = (fg.prog.clone(), folder_name(&fg.cwd));
+                let state = Self::shown(p, fg);
                 let msg = if state == "blocked" && !p.kind.is_empty() {
                     if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
                 } else {
@@ -2181,7 +2262,7 @@ impl Core {
                     hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.hold.is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
                 }
                 draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
-                if focused {
+                if focused && cells {
                     let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
                     // Scrolled back, the program's cursor is somewhere below the view.
                     let vis = p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() && p.term.cursor_visible().unwrap_or(true);
@@ -2242,11 +2323,11 @@ impl Core {
                 if rank_old(m) > rank_old(mark) {
                     mark = m;
                 }
-                let shown = self.shown(p);
+                let fg = self.fg_info(p);
+                let shown = Self::shown(p, &fg);
                 if draw::rank(shown) > draw::rank(roll) {
                     roll = shown;
                 }
-                let (prog, cwd) = self.fg_info(p);
                 let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
                 let mut v = json!({
                     "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h,
@@ -2256,7 +2337,7 @@ impl Core {
                     "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                     "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                     "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                    "shown": shown, "prog": prog, "cwd": cwd, "msg": p.msg,
+                    "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                     "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 });
                 if check_redraw {
@@ -2264,7 +2345,7 @@ impl Core {
                 }
                 panes.push(v);
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).1)).unwrap_or_default() } else { t.name.clone() };
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default() } else { t.name.clone() };
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes, "zoom": zoom}));
         }
@@ -2342,17 +2423,25 @@ impl Core {
     }
 
     pub fn restore(&mut self) {
-        let b = match std::fs::read(&self.cfg.state_path) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("ph: nothing to restore: {e}");
-                return;
-            }
-        };
-        let s: Saved = match serde_json::from_slice(&b) {
+        let path = &self.cfg.state_path;
+        let read = std::fs::read(path);
+        if let Err(e) = &read
+            && e.kind() == std::io::ErrorKind::NotFound
+        {
+            eprintln!("ph: nothing to restore: {e}");
+            return;
+        }
+        let s: Saved = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("ph: state file unreadable, starting empty: {e}");
+                // The next save would write over it, and it may be all there
+                // is of the owner's layout: keep it for him to look at.
+                let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let aside = format!("{path}.unreadable-{secs}");
+                match std::fs::rename(path, &aside) {
+                    Ok(()) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, the old file is kept as {aside}"),
+                    Err(r) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, and cannot keep the old file as {aside}: {r}"),
+                }
                 return;
             }
         };
@@ -2405,7 +2494,9 @@ impl Core {
                 // A program that came back as the default shell is a shell now.
                 p.explicit = sp.explicit && p.argv == sp.argv;
                 if gone {
-                    p.term.vt_write(format!("\x1b[33mph: {} no longer exists, so this pane opened in your home folder.\x1b[0m\r\n", sp.cwd).as_bytes());
+                    // The path goes last: it can be any length, and must not push
+                    // what happened off a narrow pane's first row.
+                    p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", sp.cwd).as_bytes());
                 }
                 if let Some(t) = typed {
                     p.agent = sp.agent.clone();
@@ -2492,6 +2583,9 @@ fn resume_argv(argv: &[String]) -> Vec<String> {
 const RESIZE_STEP: i32 = 5;
 /// How long after a pane's output we look at its processes again.
 const LEARN_AFTER: Duration = Duration::from_secs(1);
+/// The shortest time between two frames sent: 125 a second, more than a
+/// screen shows, and short enough not to be felt.
+const FRAME: Duration = Duration::from_millis(8);
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
 const CLICK_TIME: Duration = Duration::from_millis(400);

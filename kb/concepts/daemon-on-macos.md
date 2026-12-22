@@ -1,0 +1,45 @@
+# A daemon that starts programs, on macOS
+
+Last read: 2026-12-22.
+
+A terminal app starts its shells as itself. A daemon outlives the terminal that started it, and macOS, the environment and signals all treat it differently. Most of these bugs show up days later, which makes them hard to connect to their cause.
+
+## Whose permissions the panes have
+
+macOS gives permissions such as the local network to an app, not to a program. Our daemon borrows those of the terminal that started it. When that terminal quits, programs in every pane can get "No route to host" for local addresses, while the internet and Apple's own `curl` still work. `[issue]`
+
+- herdr has this open ([#808](https://github.com/herdrdev/herdr/issues/808)). herdr-core became a signed app started by launchd. tuios writes a small signed app that starts the daemon ([#1143](https://github.com/Gaurav-Gosain/tuios/pull/1143)). `[issue]`
+- `setsid` is not enough. macOS can still end the daemon together with the app that started it. The reason is at the top of `platform/macos_launchd.rs` in herdr-core. `[src]`
+- Signing must stay the same between versions, or macOS asks again. `[issue]`
+
+**In phactory** the daemon is started with `setsid` from the client, as in the tools that had this. We have not tested it here. To test: start `ph` from a terminal, quit that terminal, attach from another, and reach a device on the local network from a pane. Do not use Apple's `curl` for the check.
+
+After a logout and login an old daemon can no longer look up the user, so ssh fails in new panes ([herdr-core #210](https://github.com/herdrdev/herdr-core/issues/210)). `[issue]`
+
+## Whose environment the panes have
+
+The daemon keeps the environment of the command that started it, and so does every pane after that. If an agent runs `ph` first, all later panes carry that agent's variables. herdr-core and tuios both fixed this by starting from the login environment or filtering. `[issue]`
+
+**In phactory** panes inherit it. Only `TMUX` and `TMUX_PANE` are removed. We started a daemon with a marker variable and saw it in a pane. `[run]`
+
+## Signals and processes
+
+- **Clear the signal mask in the child.** A program inherits blocked signals, and then Ctrl-C does nothing. tmux, herdr and cmux clear it. Ours did not at `5c862f1`: see the [architecture review](../../.github/adrs/001-agentic-multiplexer/research/architecture-review.md). `[src]`
+- **Killing the shell is not killing the job.** List the descendants first ([Boo #97](https://github.com/coder/boo/issues/97)). `[issue]`
+- **A stopped program does not hear a hangup.** Wake it as well ([herdr-core #387](https://github.com/herdrdev/herdr-core/pull/387)). `[issue]`
+- **Decide about `nohup`.** herdr-core lets programs that were detached on purpose live on, as tmux does. `[issue]`
+- **macOS names a process after its binary,** not after the command typed. `[study]`
+
+## Limits
+
+- **104 bytes for a socket path.** Say so in the error. Zellij hung without a word ([#4957](https://github.com/zellij-org/zellij/pull/4957)). `[issue]`
+- **256 open files by default.** herdr-core ran out at about 85 terminals ([#110](https://github.com/herdrdev/herdr-core/issues/110)). We do not raise the limit. `[issue]`
+- **Keep the socket out of `~/Library/Application Support`,** or macOS asks about "data from other apps" ([cmux #5176](https://github.com/manaflow-ai/cmux/pull/5176)). `[issue]`
+
+## One daemon per socket
+
+A failed connection does not prove that the old daemon is dead. In tty7 a second server took that as proof, removed the first one's socket, and every session was lost. It now takes a file lock before it touches the socket. `[study]` herdr-core had a lock, but in the state folder, so a second core with another state folder ended the first one's programs ([#200](https://github.com/herdrdev/herdr-core/pull/200)). The lock has to belong to the socket. `[issue]`
+
+**In phactory** there is no lock. When a connection to the socket fails, `server::run` removes the socket and kills the programs the last daemon left, by pid and start time. If that daemon was only slow to answer, those are live panes. We read this in our source and did not make it happen.
+
+What we decided is in [adrs/engine.md](../../adrs/engine.md).

@@ -11,6 +11,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 
 - Read and type only in your own pane and in panes you started. Keep the names `ph new` printed for you. Never type into any other pane, even if `ph ls` shows it.
 - Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
+- Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 
@@ -22,7 +23,7 @@ See every pane and its state:
 ph ls --json
 ```
 
-Each entry has `tab`, `pane`, `program`, `folder`, `state` (`working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `none` for a plain shell), `message`, `session` and `focused`.
+Each entry has `tab`, `pane`, `program`, `folder`, `state` (`working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `none` for a plain shell), `message`, `session` and `focused`. Without `--json` the same is laid out for a person, by tab; do not parse that.
 
 Open a pane. It runs your shell unless you give a command, opens in a new tab and does not take the owner's focus. It prints the new pane's name:
 
@@ -66,6 +67,6 @@ ph close "$P"
 
 ## When something goes wrong
 
-- `no such pane`: the pane closed or the name is wrong; run `ph ls`.
+- `no such pane`: the pane closed or the name is wrong; run `ph ls --json`.
 - `no daemon on ...`: you are not inside phactory; do not start one.
 - A pane you started is `blocked`: tell the owner which pane and what it asks, then wait. Do not answer it yourself.

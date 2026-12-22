@@ -20,7 +20,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install tools test lint battery battery-quick run clean ffi start serve tests
+.PHONY: help setup build install reinstall tools test lint battery battery-quick run clean ffi start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -58,6 +58,13 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 	cp $(PH) $(HOME)/.local/bin/ph
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
+
+# A bridge until ph can reload itself: install, then stop the real daemon so the
+# next `ph` starts the new build. SIGTERM keeps the layout, so tabs and splits
+# come back and agents are resumed; running programs and scrollback are lost.
+# The match names the real socket, so test daemons on other sockets are left alone.
+reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
+	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 
 tools: ## Build the Go test runner and the fake programs (target/tools)
 	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
