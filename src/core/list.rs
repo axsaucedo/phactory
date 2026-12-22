@@ -207,10 +207,10 @@ impl Core {
                 } else if k.key == Key::Enter {
                     let at = self.list_at();
                     self.jump(at);
-                } else if k.mods == Mods::ALT || k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l' || k.key == Key::PageUp || k.key == Key::PageDown) {
-                    let away = k.cp != 'h' && k.cp != 'l'; // C-l only leaves the sidebar
-                    (self.list, self.side_keys) = (None, None);
-                    return !away;
+                } else if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+                    return false; // to another tab, which closes it
+                } else if !popup && k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l') {
+                    self.side_keys = None; // off the sidebar, as off a pane
                 } else if popup {
                     self.list_filter(k);
                 }
