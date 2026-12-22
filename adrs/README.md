@@ -9,6 +9,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 | `engine.md` | The daemon: the core thread, panes and their programs, the binding to Ghostty's emulator library, the socket protocol, layout, saving and restore, the log. |
 | `client.md` | What the owner sees and types: the thin client, composing frames, the chrome, input and keys, scrollback, copy mode, the mouse, zoom. |
 | `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the `ph` commands and the skill for agents. |
+| [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
 | `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the hidden workflows, the one unit test. |
 
 ## These files and the design record

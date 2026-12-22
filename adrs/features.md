@@ -1,0 +1,46 @@
+# Features
+
+
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Start working with one command, with nothing to set up first. | `ph` | `d10`, `d01`. Real: Ghostty. |
+
+## Tabs and panes
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Search the history. | `/`, `?`, `n`, `N` in copy mode | `c02`, `c03` |
+| Paste what you copied anywhere on your Mac. | automatic on copy | `c05`. Real: Ghostty and the macOS clipboard. |
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
+
+
+
+| What you or an agent can do, and why | How | Proof |
+|---|---|---|
+| Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
+
+
+
