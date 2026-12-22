@@ -593,6 +593,10 @@ impl App {
                     self.carried = self.tabs[i].panes.clone();
                     self.layer(to, [r[0] + s, r[1], r[2], r[3]], r, 0.26, 16, false, None);
                     self.until = t + 0.26;
+                    // the line rides in with its tab
+                    let l = self.line_px(self.focus_rect());
+                    self.ring = [l[0] + s, l[1], l[2] + s, l[3]].map(Tw::at);
+                    d = 0.26;
                 }
             }
             Act::Split => {
@@ -728,9 +732,15 @@ impl App {
                         }
                         None => to,
                     };
-                    // drawn at the larger of the two sizes, so a shrinking pane keeps its content
                     let mut g = self.pane_grid(p, r, !self.px);
                     let label = self.label(&mut g, p, (0, 0, r.2, r.3), p == self.focused());
+                    // blank up to the larger of the two sizes: a shrinking pane still covers what is behind it
+                    if let (true, Some(o)) = (self.px, was_at) {
+                        let none = Cell { ch: ' ', fg: self.th.fg, bg: None };
+                        g.iter_mut().for_each(|row| row.resize(r.2.max(o.1 .2) as usize, none));
+                        let w = g[0].len();
+                        g.resize(r.3.max(o.1 .3) as usize, vec![none; w]);
+                    }
                     let z = if p == self.focused() { 20 } else if was_at.is_none() && !matches!(a, Act::Split) { 13 } else { 16 };
                     self.layer(g, from, to, d, z, false, grey);
                     self.layers.last_mut().unwrap().label = label;
@@ -755,7 +765,7 @@ impl App {
         for i in 0..4 {
             let here = self.ring[i].v(t);
             let ahead = (to[i] > here) == (i >= 2);
-            let k = if !self.motion { 0.0 } else if carried || matches!(a, Act::Over) { d } else if ahead { 0.13 } else { 0.30 };
+            let k = if !self.motion { 0.0 } else if carried || matches!(a, Act::Over) || !same_tab && !self.over { d } else if ahead { 0.13 } else { 0.30 };
             self.ring[i].to(t, to[i], k);
         }
         let (a0, a1) = self.spans()[self.cur];
@@ -1183,6 +1193,9 @@ fn main() {
     }
     if many > 0 {
         first = (0..many).map(|i| { panes.push(p(["claude", "codex", "zsh"][i % 3], "worker", ["working", "idle", "idle"][i % 3], i)); 8 + i }).collect();
+    }
+    if env("FX_CALM").is_some() {
+        panes.iter_mut().for_each(|p| p.state = "idle"); // nothing for the terminal to run by itself
     }
     let tabs = vec![Tab { name: "api", panes: first }, Tab { name: "docs", panes: vec![5, 3] }, Tab { name: "theme", panes: vec![6] }, Tab { name: "notes", panes: vec![4, 7] }];
     let t0 = Instant::now();
