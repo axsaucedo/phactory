@@ -196,7 +196,7 @@ def run(clients):
     clients.append(c)
     c.wait_for("$ ")
     time.sleep(0.3)
-    shot(c, "first", "cd ~/code/webshop && ph", "ph started the daemon, which opened one tab with your shell in the folder ph was run from.")
+    shot(c, "first", "cd ~/code/webshop && ph")
 
     # A split with an agent (phfake under the name claude) on the right.
     c.keys(CA + b"s", 0.6)
