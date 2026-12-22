@@ -51,6 +51,7 @@ Inside the cells there are, for nothing: `lineOf` in the shader says where in it
 | the lines of two panes, one above the other | 30 | 25 | 29 | 29 |
 | the bottom line and the status line's capsules | 18 | 10 | 14 | 14 |
 
+Without blank cells every pixel given to the text comes from the space between two panes.
 
 What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (the first split a little to the left, so one column is wider than the other two):
 

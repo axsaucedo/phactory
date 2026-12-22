@@ -34,7 +34,7 @@ pub const SETTINGS: [Setting; 9] = [
     set("colours", "when they turn: while you are active, always, or never", &["off", "always", "active"], 2, None),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
-    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 1, None),
+    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("tabs", "how a tab is drawn", &["wave", "wave-soft", "wave-solid"], 1, Some('t')),
     set("line", "the line round a pane", &["full", "corners", "top", "tab", "hidden"], 0, Some('b')),
