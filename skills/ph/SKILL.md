@@ -23,7 +23,7 @@ See every pane and its state:
 ph ls --json
 ```
 
-Each entry has `tab`, `pane`, `program`, `folder`, `state` (`working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `none` for a plain shell), `message`, `session` and `focused`.
+Each entry has `tab`, `pane`, `program`, `folder`, `state` (`working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `none` for a plain shell), `message`, `session` and `focused`. Without `--json` the same is laid out for a person, by tab; do not parse that.
 
 Open a pane. It runs your shell unless you give a command, opens in a new tab and does not take the owner's focus. It prints the new pane's name:
 
@@ -67,6 +67,6 @@ ph close "$P"
 
 ## When something goes wrong
 
-- `no such pane`: the pane closed or the name is wrong; run `ph ls`.
+- `no such pane`: the pane closed or the name is wrong; run `ph ls --json`.
 - `no daemon on ...`: you are not inside phactory; do not start one.
 - A pane you started is `blocked`: tell the owner which pane and what it asks, then wait. Do not answer it yourself.

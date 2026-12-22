@@ -21,7 +21,8 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
 
   ph, ph attach               attach, starting the daemon if it is not running
   ph attach <pane>            one pane on its own, passed straight through
-  ph ls [--json]              tabs and panes: program, folder, state, message
+  ph ls [--json]              the session, its tabs and their panes: program, state,
+                              folder, message (--json: a flat list for agents)
   ph new [-c DIR] [-n NAME] [--json] [CMD ARGS...]
                               a new tab in DIR (default: here) running CMD
                               (default: your shell); prints the pane's name
@@ -171,7 +172,8 @@ fn done(r: Result<Value, String>, as_json: bool, f: impl Fn(&Value) -> String) -
     }
 }
 
-/// `ph ls`: one line per pane, or a JSON list an agent can read.
+/// `ph ls`: the session, its tabs and their panes for a person to read, or
+/// with --json a flat list of panes for an agent.
 fn ls(as_json: bool) -> i32 {
     let v = match call(json!({"op": "state"})) {
         Ok(v) if v["ok"] == true => v,
@@ -179,36 +181,52 @@ fn ls(as_json: bool) -> i32 {
         Err(e) => return fail(&e),
     };
     let s: Value = serde_json::from_str(v["text"].as_str().unwrap_or("{}")).unwrap_or_default();
-    let mut rows = Vec::new();
-    for (i, t) in s["tabs"].as_array().into_iter().flatten().enumerate() {
-        for p in t["panes"].as_array().into_iter().flatten() {
-            rows.push(json!({
-                "tab": i + 1, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
-                "focused": t["active"] == true && p["name"] == s["focus"],
-            }));
-        }
-    }
+    let tabs: Vec<(&Value, &Vec<Value>)> = s["tabs"].as_array().into_iter().flatten().filter_map(|t| Some((t, t["panes"].as_array()?))).collect();
+    let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     if as_json {
-        println!("{}", Value::Array(rows));
+        let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
+            panes.iter().map(move |p| {
+                json!({
+                    "tab": i + 1, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
+                    "focused": focused(t, p),
+                })
+            })
+        });
+        println!("{}", Value::Array(rows.collect()));
         return 0;
     }
+    let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let panes = tabs.iter().map(|t| t.1.len()).sum();
+    let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
+    println!("session: {}, {} ({attached})", count(tabs.len(), "tab"), count(panes, "pane"));
     let home = std::env::var("HOME").unwrap_or_default();
-    for r in rows {
-        let folder = r["folder"].as_str().unwrap_or("").replacen(&home, "~", 1);
-        let msg = [r["kind"].as_str().unwrap_or(""), r["message"].as_str().unwrap_or("")].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(": ");
-        println!(
-            "{}{} {:<5} {:<10} {:<8} {}{}",
-            if r["focused"] == true { "*" } else { " " },
-            r["tab"],
-            r["pane"].as_str().unwrap_or(""),
-            r["program"].as_str().unwrap_or(""),
-            r["state"].as_str().unwrap_or(""),
-            folder,
-            if msg.is_empty() { String::new() } else { format!("  {msg}") }
-        );
+    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+    for (i, (t, panes)) in tabs.iter().enumerate() {
+        println!("{:>2} {:<21} {}", i + 1, text(&t["name"]), text(&t["shown"]));
+        for p in panes.iter() {
+            let mark = if focused(t, p) { "*" } else { " " };
+            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home));
+            // On its own line, so a long question does not hide the columns.
+            let msg: Vec<String> = [text(&p["kind"]), text(&p["msg"])].into_iter().filter(|x| !x.is_empty()).collect();
+            if !msg.is_empty() {
+                println!("            {}", msg.join(": "));
+            }
+        }
     }
     0
+}
+
+/// A folder for `ph ls`: `~` for home, and only its end if it is long, so
+/// the line fits 80 columns.
+fn short_folder(cwd: &str, home: &str) -> String {
+    const WIDTH: usize = 46;
+    let f = match cwd.strip_prefix(home) {
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+        _ => cwd.to_string(),
+    };
+    let n = f.chars().count();
+    if n <= WIDTH { f } else { format!("...{}", f.chars().skip(n - (WIDTH - 3)).collect::<String>()) }
 }
 
 /// Hidden, for the workflows: feed stdin into a fresh libghostty-vt

@@ -60,7 +60,8 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, and each prints JSON with `--json`:
 
 ```sh
-ph ls --json                      # tabs and panes: program, folder, state, message, session
+ph ls                             # the session: its tabs, and the panes in each
+ph ls --json                      # a flat list for agents: tabs and panes: program, folder, state, message, session
 ph new -c ~/proj claude           # a new tab in ~/proj running claude; prints the pane name
 ph send p3 "run the tests" --enter
 ph wait p3 --state done,blocked --timeout 600
@@ -72,6 +73,18 @@ ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)
 ph kill-server                    # stop everything and forget the layout
 ph --skill                        # the skill that teaches an agent all this
+```
+
+There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
+
+```
+session: 2 tabs, 3 panes (attached)
+ 1 shop                  blocked
+   * p1     zsh          none     ~/code/shop
+     p2     claude       blocked  ~/code/shop
+            permission: edit main.go
+ 2 notes                 none
+     p3     nvim         none     ~/notes
 ```
 
 `ph new` runs a program, not a shell function. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
