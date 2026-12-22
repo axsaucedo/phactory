@@ -38,6 +38,11 @@
 | What you can do, and why | How | Proof |
 |---|---|---|
 
+## Speed
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
 
 | What you can do, and why | How | Proof |
 |---|---|---|

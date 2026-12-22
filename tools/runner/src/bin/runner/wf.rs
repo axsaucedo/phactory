@@ -70,6 +70,13 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
             continue;
         }
         let w = fields(l).map_err(|e| format!("{name}:{}: {e}", i + 1))?;
+        // A word that says nothing to check would pass for ever.
+        if l.starts_with("expect") {
+            let bad = w.iter().skip(1).map(|w| lossy(w)).find(|w| condition(w).is_none());
+            if let Some(bad) = bad.or((w.len() == 1).then(String::new)) {
+                return Err(format!("{name}:{}: {} is not a condition; write KEY=VALUE, or ~= !~= <= >=", i + 1, quote(bad.as_bytes())));
+            }
+        }
         steps.push(Step { line: i + 1, text: l.into(), w });
     }
     Ok(Workflow { name: name.into(), steps })
@@ -371,12 +378,15 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
     let deadline = Instant::now() + patience;
     loop {
+        // Judged by a look that began after the deadline: on a busy machine
+        // one look can take that long, and show how it was at its start.
+        let last = Instant::now() > deadline;
         let s = d.snap().map_err(|e| format!("cannot read state: {e}"))?;
         let bad = check(&s);
         if bad.is_empty() {
             return Ok(());
         }
-        if Instant::now() > deadline {
+        if last {
             return Err(bad.join("; "));
         }
         sleep_ms(2);
@@ -533,17 +543,19 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
     }
 }
 
+/// `KEY=VALUE` in its parts: the first operator of this list found in the
+/// word, not the leftmost one.
+fn condition(e: &str) -> Option<(String, &'static str, String)> {
+    ["!~=", "~=", "<=", ">=", "="].into_iter().find_map(|op| {
+        let i = e.find(op).filter(|i| *i > 0)?;
+        Some((e[..i].to_string(), op, e[i + op.len()..].to_string()))
+    })
+}
+
 fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
     let patience = Duration::from_secs(if secs > 0 { secs as u64 } else { 2 });
-    // The first operator of this list found in a word, not the leftmost one.
-    let parse = |e: String| {
-        ["!~=", "~=", "<=", ">=", "="].into_iter().find_map(|op| {
-            let i = e.find(op).filter(|i| *i > 0)?;
-            Some((e[..i].to_string(), op, e[i + op.len()..].to_string()))
-        })
-    };
-    let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(parse).collect();
+    let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);

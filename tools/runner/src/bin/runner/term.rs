@@ -3,11 +3,15 @@
 // emulator: its bytes go through the hidden `ph screen-text`, a fresh
 // libghostty-vt terminal of the pty's size, which prints every cell.
 //
-//   term N COLS ROWS [KIND] [@own] [ph args...]  start `ph [args]` in a pty; @own gives it
+//   term N COLS ROWS [KIND] [@own] [ph args...]  start `ph [args]` in a pty, and wait for the
+//                                  first frame of one that shows the whole window; @own gives it
 //                                  its own socket and folder (so `ph` starts a daemon).
 //                                  KIND is the terminal it runs in: +shader is Ghostty with
 //                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
-//                                  started from the first; without one it says nothing of itself
+//                                  started from the first, +killed is the first after a kill -9 of
+//                                  a client that had put its numbers in the palette, +oldshader is
+//                                  Ghostty with the shader of another ph; without one it says
+//                                  nothing of itself
 //   termkeys N keys...             what the outer terminal sends for keys (as keys)
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
@@ -24,7 +28,7 @@
 // N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
 // client last wrote anything) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sock_prefix};
+use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
 use crate::proto::Snap;
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
@@ -222,7 +226,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
-        "+shader" | "+ghostty" => "ghostty 1.4.0",
+        "+shader" | "+killed" | "+oldshader" | "+ghostty" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",
         _ => "",
     };
@@ -404,6 +408,23 @@ impl Daemon {
         cmd
     }
 
+    /// PH_SHADER in a window that runs the shader of this ph: what the file
+    /// that `ph look install` writes says, read from it as Ghostty does. HOME
+    /// and --no-config keep it away from the owner's own files.
+    fn shader_id(&self) -> Result<String, String> {
+        let dir = format!("{}/look-install", self.dir);
+        let conf = format!("{dir}/ghostty.conf");
+        if !std::path::Path::new(&conf).exists() {
+            let args = ["look", "install", "--no-config"].map(String::from);
+            let o = self.ph_command("", &args).env("PH_DIR", &dir).env("HOME", &dir).output().map_err(|e| e.to_string())?;
+            if !o.status.success() {
+                return Err(format!("ph look install: {}", lossy(&o.stderr)));
+            }
+        }
+        let text = std::fs::read_to_string(&conf).map_err(|e| format!("{conf}: {e}"))?;
+        text.lines().find_map(|l| l.strip_prefix("env = PH_SHADER=")).map(String::from).ok_or_else(|| format!("no PH_SHADER in {conf}"))
+    }
+
     fn start_term(&self, name: &str, cols: i64, rows: i64, args: &[String]) -> Result<(), String> {
         let (kind, args) = match args.first() {
             Some(k) if k.starts_with('+') => (k.clone(), &args[1..]),
@@ -411,20 +432,34 @@ impl Daemon {
         };
         let (target, args) = target(args);
         let mut cmd = self.ph_command(target, args);
-        if matches!(kind.as_str(), "+shader" | "+tmux") {
-            cmd.env("PH_SHADER", "1"); // as the file of `ph look install` does
-        }
+        match kind.as_str() {
+            "+shader" | "+killed" | "+tmux" => cmd.env("PH_SHADER", self.shader_id()?),
+            "+oldshader" => cmd.env("PH_SHADER", "1"),
+            _ => &mut cmd,
+        };
+        let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: Vec::new(), last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
-        std::thread::spawn(move || read_master(weak, t, kind));
+        let reader = t.clone();
+        std::thread::spawn(move || read_master(weak, reader, kind));
+        // Its first whole frame, before anything looks at its screen: a client
+        // on a busy machine can take seconds to start, and another may be
+        // attached already. One that ends instead has nothing to draw.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while t.composed && t.proc.alive() && find(&t.seen.lock().unwrap().out, "\x1b[?2026l").is_none() {
+            if Instant::now() > deadline {
+                return Err(format!("client {name} drew nothing in 15 s"));
+            }
+            sleep_ms(2);
+        }
         Ok(())
     }
 
