@@ -1,0 +1,469 @@
+#!/usr/bin/env python3
+"""Build docs/walkthrough.html from docs/walkthrough-src/.
+
+    python3 docs/walkthrough-src/build.py
+
+The page is one self-contained file: no network, works from file://. Every
+code excerpt is read from the source at build time by file and line range,
+and the build FAILS when the first line of a range no longer starts with the
+text the chunk expects, so a walkthrough that has gone stale cannot be built
+silently. Captures come from captures.json, written by capture.py.
+
+Directives inside chunks/*.html:
+  {{code PATH A B | first line starts with}}   an excerpt, lines A to B
+  {{diff COMMIT PATH}}                           one file's diff in a past commit
+  {{cap NAME}}                                   a captured text, with its command
+  {{screen NAME}}                                a captured screen, drawn in its colours
+  {{here part,part}}                             the small "you are here" diagram
+  [[term]] or [[term|shown text]]                a link into the glossary
+A chunk starts with lines "<!-- title: ... -->", "<!-- intent: ... -->",
+"<!-- here: ... -->" (and the file name gives its number and anchor).
+"""
+import glob, html, json, os, re, subprocess, sys, unicodedata
+
+SRC = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(SRC))
+OUT = os.path.join(ROOT, "docs", "walkthrough.html")
+errors = []
+
+
+def fail(msg):
+    errors.append(msg)
+
+
+def esc(s):
+    return html.escape(s, quote=True)
+
+
+# ---- syntax colouring, light on purpose ----
+
+KW = {
+    "rs": "as break const continue crate else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while dyn true false Some None Ok Err",
+    "go": "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var true false nil",
+    "c": "void const struct typedef enum union return if else for while sizeof static bool true false NULL",
+    "sh": "if then else fi for in do done case esac set export cd echo",
+    "mk": "ifeq endif export",
+    "wf": "",
+}
+TOKEN = {
+    "rs": r"(?P<c>//[^\n]*)|(?P<s>b?\"(?:\\.|[^\"\\])*\")|(?P<ch>b?'(?:\\.|[^\\'])')|(?P<n>\b\d[\d_]*(?:\.\d+)?\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*!?)",
+    "go": r"(?P<c>//[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\"|`[^`]*`)|(?P<ch>'(?:\\.|[^\\'])')|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
+    "c": r"(?P<c>//[^\n]*|/\*.*?\*/|^\s*\*[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\")|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
+    "sh": r"(?P<c>#[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\"|'[^']*')|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
+    "mk": r"(?P<c>#[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\"|'[^']*')|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
+    "wf": r"(?P<c>#[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\")|(?P<w>^\s*[a-z@0-9]+)",
+    "toml": r"(?P<c>#[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\")|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_-]*)",
+    "md": r"(?P<s>`[^`\n]*`)|(?P<w>^#+[^\n]*)",
+}
+
+
+def lang_of(path):
+    ext = os.path.splitext(path)[1]
+    name = os.path.basename(path)
+    if name == "Makefile":
+        return "mk"
+    return {".rs": "rs", ".go": "go", ".h": "c", ".sh": "sh", ".wf": "wf", ".toml": "toml", ".md": "md", ".conf": "sh"}.get(ext, "txt")
+
+
+def colour(line, lang):
+    if lang not in TOKEN:
+        return esc(line)
+    kws = set(KW.get(lang, "").split())
+    out, at = [], 0
+    for m in re.finditer(TOKEN[lang], line, re.S):
+        out.append(esc(line[at:m.start()]))
+        t = m.group(0)
+        k = m.lastgroup
+        if k == "w":
+            if lang == "wf":
+                cls = "k"
+            elif t in kws:
+                cls = "k"
+            elif t.endswith("!") or (t[:1].isupper() and lang in ("rs", "go")):
+                cls = "t"
+            else:
+                cls = None
+        else:
+            cls = {"c": "cm", "s": "sg", "ch": "sg", "n": "nu"}[k]
+        out.append(f'<span class="{cls}">{esc(t)}</span>' if cls else esc(t))
+        at = m.end()
+    out.append(esc(line[at:]))
+    return "".join(out)
+
+
+# ---- excerpts ----
+
+refs = {}  # path -> [(chunk number, anchor, a, b)]
+counter = [0]
+current = {"num": 0, "title": ""}
+
+
+def read_lines(path):
+    full = os.path.join(ROOT, path)
+    if not os.path.exists(full):
+        fail(f"{path}: missing (for deps/ files run `make setup`)")
+        return None
+    with open(full, encoding="utf-8") as f:
+        return f.read().split("\n")
+
+
+def code_block(path, a, b, expect, note=""):
+    lines = read_lines(path)
+    if lines is None:
+        return ""
+    if not (1 <= a <= b <= len(lines)):
+        fail(f"chunk {current['num']}: {path} {a}-{b} is outside the file ({len(lines)} lines)")
+        return ""
+    if not lines[a - 1].strip().startswith(expect.strip()):
+        fail(f"chunk {current['num']}: {path}:{a} should start with {expect.strip()!r} but is {lines[a - 1].strip()[:80]!r}")
+    counter[0] += 1
+    anchor = f"x{counter[0]}"
+    refs.setdefault(path, []).append((current["num"], anchor, a, b))
+    lang = lang_of(path)
+    rows = []
+    for i in range(a, b + 1):
+        rows.append(f'<span class="ln">{i}</span>{colour(lines[i - 1], lang) or " "}')
+    head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">lines {a}-{b}</span></div>'
+    body = "\n".join(rows)
+    long = (b - a) > 45
+    pre = f'<pre class="code">{body}</pre>'
+    if long:
+        pre = f'<details class="long" open><summary>{b - a + 1} lines; collapse</summary>{pre}</details>'
+    return f'<figure class="excerpt" id="{anchor}">{head}{pre}</figure>'
+
+
+def diff_block(commit, path):
+    try:
+        d = subprocess.run(["git", "-C", ROOT, "show", "--format=", commit, "--", path], capture_output=True, text=True, check=True).stdout
+    except subprocess.CalledProcessError as e:
+        fail(f"diff {commit} {path}: {e}")
+        return ""
+    if not d.strip():
+        fail(f"diff {commit} {path}: empty")
+    counter[0] += 1
+    anchor = f"x{counter[0]}"
+    refs.setdefault(path, []).append((current["num"], anchor, 0, 0))
+    out = []
+    lang = lang_of(path)
+    for l in d.split("\n"):
+        if l.startswith(("diff --git", "index ", "--- ", "+++ ", "new file")):
+            continue
+        cls = "add" if l.startswith("+") else "del" if l.startswith("-") else "hunk" if l.startswith("@@") else ""
+        body = esc(l) if cls == "hunk" else (esc(l[:1]) + colour(l[1:], lang))
+        out.append(f'<span class="{cls}">{body or " "}</span>')
+    head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">in commit {esc(commit)}</span></div>'
+    return f'<figure class="excerpt diff" id="{anchor}">{head}<pre class="code">' + "\n".join(out) + "</pre></figure>"
+
+
+# ---- captures ----
+
+with open(os.path.join(SRC, "captures.json"), encoding="utf-8") as f:
+    CAPS = json.load(f)
+used_caps = set()
+
+
+def cap_block(name):
+    c = CAPS.get(name)
+    if not c:
+        fail(f"chunk {current['num']}: no capture {name}")
+        return ""
+    used_caps.add(name)
+    text = c["text"].rstrip("\n")
+    n = text.count("\n") + 1
+    pre = f'<pre class="cap">{esc(text)}</pre>'
+    head = f'<div class="cap-head"><span class="tag">captured</span> <code>{esc(c["cmd"])}</code></div>'
+    if n > 24:
+        pre = f"<details class=\"long\"><summary>{n} lines; expand</summary>{pre}</details>"
+    return f'<figure class="capture">{head}{pre}</figure>'
+
+
+PALETTE = ["#1a1b26", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5",
+           "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#ffffff"]
+
+
+def pal(i):
+    if i < 16:
+        return PALETTE[i]
+    if i < 232:
+        i -= 16
+        lv = lambda v: 0 if v == 0 else 55 + v * 40
+        return "#%02x%02x%02x" % (lv(i // 36), lv(i // 6 % 6), lv(i % 6))
+    g = 8 + (i - 232) * 10
+    return "#%02x%02x%02x" % (g, g, g)
+
+
+def sgr_css(s):
+    p = s[2:-1].split(";") if s.startswith("\x1b[") else []
+    fg = bg = None
+    bold = inv = False
+    i = 0
+    while i < len(p):
+        v = p[i]
+        if v == "1":
+            bold = True
+        elif v == "7":
+            inv = True
+        elif v in ("38", "48") and i + 1 < len(p):
+            if p[i + 1] == "2":
+                col = "#%02x%02x%02x" % tuple(int(x) for x in p[i + 2:i + 5])
+                i += 4
+            else:
+                col = pal(int(p[i + 2]))
+                i += 2
+            if v == "38":
+                fg = col
+            else:
+                bg = col
+        i += 1
+    if inv:
+        fg, bg = bg or "#1a1b26", fg or "#d8dce6"
+    css = []
+    if fg:
+        css.append(f"color:{fg}")
+    if bg:
+        css.append(f"background:{bg}")
+    if bold:
+        css.append("font-weight:700")
+    return ";".join(css)
+
+
+def width(ch):
+    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
+def screen_block(name):
+    c = CAPS.get(name)
+    if not c or "screen" not in c:
+        fail(f"chunk {current['num']}: no screen capture {name}")
+        return ""
+    used_caps.add(name)
+    sc = c["screen"]
+    cols = sc["cols"]
+    out = []
+    cx, cy = sc["cursor"]
+    for y, row in enumerate(sc["rows"]):
+        st = sc["styles"][y] if y < len(sc["styles"]) else []
+        spans, x, cur, buf = [], 0, None, ""
+        chars = list(row) + [" "] * cols
+        k = 0
+        while x < cols:
+            ch = chars[k]
+            k += 1
+            css = sgr_css(st[x]) if x < len(st) else ""
+            if y == cy and x == cx:
+                css = (css + ";" if css else "") + "outline:1px solid #d8dce6;outline-offset:-1px"
+            if css != cur:
+                if buf:
+                    spans.append(f'<span style="{cur}">{esc(buf)}</span>' if cur else esc(buf))
+                cur, buf = css, ""
+            buf += ch
+            x += width(ch)
+        if buf:
+            spans.append(f'<span style="{cur}">{esc(buf)}</span>' if cur else esc(buf))
+        out.append("".join(spans))
+    head = f'<div class="cap-head"><span class="tag">captured screen</span> <code>{esc(c["cmd"])}</code></div>'
+    note = f'<figcaption>{esc(c["note"])}</figcaption>' if c.get("note") else ""
+    return f'<figure class="capture screen">{head}<pre class="term">' + "\n".join(out) + f"</pre>{note}</figure>"
+
+
+# ---- the small "you are here" diagram ----
+
+PARTS = [  # id, label, x, y, w, h
+    ("term", "your terminal", 4, 22, 70, 30),
+    ("client", "ph client", 88, 22, 62, 30),
+    ("sock", "socket", 160, 26, 40, 22),
+    ("server", "server", 212, 4, 56, 20),
+    ("core", "core loop", 212, 28, 56, 20),
+    ("layout", "layout", 212, 52, 56, 20),
+    ("input", "input", 274, 4, 56, 20),
+    ("draw", "draw", 274, 28, 56, 20),
+    ("copy", "copy", 274, 52, 56, 20),
+    ("agents", "agents", 336, 4, 56, 20),
+    ("vt", "Ghostty vt", 336, 28, 56, 20),
+    ("pty", "pty", 336, 52, 56, 20),
+    ("prog", "programs", 404, 22, 64, 30),
+    ("files", "~/.ph files", 212, 78, 118, 18),
+    ("tests", "runner", 404, 78, 64, 18),
+]
+
+
+def here(lit):
+    lit = set(x.strip() for x in lit.split(",") if x.strip())
+    for x in lit:
+        if x not in [p[0] for p in PARTS]:
+            fail(f"chunk {current['num']}: unknown part {x} in here")
+    g = ['<rect class="hd" x="206" y="0" width="192" height="76" rx="6"/>',
+         '<text class="hdl" x="302" y="74">daemon</text>' if False else ""]
+    for pid, label, x, y, w, h in PARTS:
+        cls = "hp on" if pid in lit else "hp"
+        g.append(f'<g class="{cls}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4"/><text x="{x + w / 2}" y="{y + h / 2 + 3.5}">{esc(label)}</text></g>')
+    g.append('<path class="hl" d="M74 37 H88 M150 37 H160 M200 37 H212 M392 37 H404"/>')
+    return f'<svg class="here" viewBox="0 0 472 100" role="img" aria-label="where this chunk sits">{"".join(g)}</svg>'
+
+
+# ---- glossary ----
+
+GLOSS = {}
+with open(os.path.join(SRC, "glossary.txt"), encoding="utf-8") as f:
+    for line in f:
+        if line.strip() and not line.startswith("#"):
+            term, d = line.split(":", 1)
+            GLOSS[term.strip()] = d.strip()
+
+
+def gid(t):
+    return "g-" + re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-")
+
+
+def gloss_link(m):
+    term, shown = m.group(1), m.group(2) or m.group(1)
+    if term not in GLOSS:
+        fail(f"chunk {current['num']}: [[{term}]] is not in glossary.txt")
+        return esc(shown)
+    plain = re.sub(r"<[^>]+>", "", GLOSS[term])
+    return f'<a class="g" href="#{gid(term)}" title="{esc(plain)}">{shown}</a>'
+
+
+# ---- chunks ----
+
+DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here)\s+([^}]*)\}\}")
+
+
+def expand(body):
+    def one(m):
+        kind, arg = m.group(1), m.group(2).strip()
+        if kind == "code":
+            spec, _, expect = arg.partition("|")
+            path, a, b = spec.split()
+            return code_block(path, int(a), int(b), expect)
+        if kind == "diff":
+            commit, path = arg.split()
+            return diff_block(commit, path)
+        if kind == "cap":
+            return cap_block(arg)
+        if kind == "screen":
+            return screen_block(arg)
+        return here(arg)
+    # Glossary links first, so captured text such as [["p1"]] is left alone.
+    body = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", gloss_link, body)
+    return DIRECTIVE.sub(one, body)
+
+
+chunks = []
+for path in sorted(glob.glob(os.path.join(SRC, "chunks", "*.html"))):
+    base = os.path.basename(path)[:-5]
+    num = int(base.split("-")[0])
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    meta = dict(re.findall(r"<!--\s*(title|intent|here):\s*(.*?)\s*-->", text))
+    current.update(num=num, title=meta.get("title", base))
+    body = re.sub(r"<!--\s*(title|intent|here):.*?-->\n?", "", text)
+    body = expand(body)
+    intent = expand(meta.get("intent", ""))
+    chunks.append(dict(num=num, id=f"c{num}", title=meta.get("title", base), intent=intent, here=here(meta.get("here", "")), body=body))
+
+# ---- the files index: every source file, with every place it is shown ----
+
+src_files = sorted(glob.glob(os.path.join(ROOT, "src", "**", "*.rs"), recursive=True))
+other = ["build.rs", "Cargo.toml", "Makefile", "tools/gen-ffi.sh", "skills/ph/SKILL.md", "docs/protocol.md"] + sorted(
+    os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "tools/runner/cmd/*/*.go")))
+titles = {c["num"]: c["title"] for c in chunks}
+
+
+def file_rows(paths, required):
+    rows = []
+    for p in paths:
+        rel = os.path.relpath(p, ROOT) if os.path.isabs(p) else p
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            n = f.read().count("\n")
+        rs = refs.get(rel, [])
+        if required and not rs and not os.environ.get("WALK_DRAFT"):
+            fail(f"files index: {rel} is never shown in any chunk")
+        links = " ".join(f'<a href="#{a}">{num}: {f"{x}-{y}" if x else "diff"}</a>' for num, a, x, y in rs)
+        chunk_set = sorted({num for num, *_ in rs})
+        where = ", ".join(f'<a href="#c{num}">{num}. {esc(titles.get(num, ""))}</a>' for num in chunk_set)
+        rows.append(f"<tr><td><code>{esc(rel)}</code></td><td class=\"num\">{n}</td><td>{where}</td><td class=\"refs\">{links}</td></tr>")
+    return "\n".join(rows)
+
+
+files_html = (
+    '<table class="files"><thead><tr><th>file</th><th>lines</th><th>chunks</th><th>every excerpt (chunk: lines)</th></tr></thead><tbody>'
+    + file_rows(src_files, True) + '<tr class="sep"><td colspan="4">outside src/</td></tr>' + file_rows(other, False) + "</tbody></table>"
+)
+
+gloss_html = "<dl class=\"gloss\">" + "".join(
+    f'<dt id="{gid(t)}">{esc(t)}</dt><dd>{expand(d)}</dd>' for t, d in sorted(GLOSS.items(), key=lambda x: x[0].lower())) + "</dl>"
+
+unused = [k for k in CAPS if k != "_meta" and k not in used_caps]
+
+# ---- the page ----
+
+commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+subject = subprocess.run(["git", "-C", ROOT, "log", "-1", "--format=%s"], capture_output=True, text=True).stdout.strip()
+with open(os.path.join(SRC, "style.css"), encoding="utf-8") as f:
+    css = f.read()
+with open(os.path.join(SRC, "app.js"), encoding="utf-8") as f:
+    js = f.read()
+
+nav = "".join(f'<li><a href="#{c["id"]}"><span class="n">{c["num"]}</span>{esc(c["title"])}</a></li>' for c in chunks)
+nav += '<li class="extra"><a href="#glossary">Glossary</a></li><li class="extra"><a href="#files">Files index</a></li>'
+mapl = "".join(f'<li><a href="#{c["id"]}"><b>{c["num"]}. {esc(c["title"])}</b></a> {c["intent"]}</li>' for c in chunks)
+body = "".join(
+    f'<section class="chunk" id="{c["id"]}"><header class="chunk-head"><div><h2><span class="n">{c["num"]}</span>{esc(c["title"])}</h2>'
+    f'<p class="intent">{c["intent"]}</p></div>{c["here"]}</header>{c["body"]}</section>'
+    for c in chunks)
+
+page = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>phactory: a walkthrough of the code</title>
+<style>{css}</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#top">phactory walkthrough</a>
+  <span class="built">built from <code>{esc(commit)}</code> ({esc(subject)}); captures of {esc(CAPS["_meta"]["when"])}</span>
+  <input id="q" type="search" placeholder="search this page" autocomplete="off">
+  <a class="tb" href="#glossary">glossary</a>
+  <a class="tb" href="#files">files</a>
+  <button id="theme" class="tb" type="button">light / dark</button>
+  <div id="results" hidden></div>
+</header>
+<nav class="side"><ol>{nav}</ol></nav>
+<main id="top">
+<section class="intro">
+<h1>The phactory code, walked through</h1>
+<p class="lead">This page walks through the whole repository as it stands at commit <code>{esc(commit)}</code>, starting from the file structure, so that afterwards you can open any file in <code>src/</code>, know what it is for and how it connects to the rest, follow a keystroke or a byte of program output through the system, and judge where a new feature goes.</p>
+<p>Every excerpt is read from the source when the page is built, with its path and line numbers, and the build fails if an excerpt no longer starts where the page expects. Every "captured" block is real output of <code>ph</code>, produced by <code>docs/walkthrough-src/capture.py</code> on a private socket, with the command that made it; the run's home folder is shown as <code>/Users/you</code>. Rebuild with <code>python3 docs/walkthrough-src/capture.py &amp;&amp; python3 docs/walkthrough-src/build.py</code>.</p>
+<h3>The chunk map</h3>
+<ol class="map">{mapl}</ol>
+</section>
+{body}
+<section class="chunk" id="glossary"><header class="chunk-head"><div><h2>Glossary</h2><p class="intent">The terminal and Rust terms this page uses. Underlined terms anywhere on the page link here, and show the definition when you hover.</p></div></header>{gloss_html}</section>
+<section class="chunk" id="files"><header class="chunk-head"><div><h2>Files index</h2><p class="intent">Every file in <code>src/</code> with every place this page shows it; the build fails if one is missing, so this table is the proof that nothing was skipped. The test tools and docs follow.</p></div></header>{files_html}</section>
+</main>
+<script>{js}</script>
+</body>
+</html>
+"""
+
+# Nothing private may reach the page.
+host = subprocess.run(["hostname", "-s"], capture_output=True, text=True).stdout.strip()
+user = os.environ.get("USER", "")
+for bad in [b for b in [host, user, os.path.expanduser("~")] if b and len(b) > 2]:
+    if bad.lower() in page.lower():
+        i = page.lower().index(bad.lower())
+        fail(f"the page contains a private value ({bad[:3]}...) near: {page[max(0, i - 60):i + 20]!r}")
+
+if errors:
+    print("build FAILED:", file=sys.stderr)
+    for e in errors:
+        print("  " + e, file=sys.stderr)
+    sys.exit(1)
+with open(OUT, "w", encoding="utf-8") as f:
+    f.write(page)
+print(f"wrote {os.path.relpath(OUT, ROOT)}: {len(chunks)} chunks, {counter[0]} excerpts, {len(used_caps)} captures used, {len(page) // 1024} KiB")
+if unused:
+    print("captures not used:", ", ".join(unused))
