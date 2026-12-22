@@ -26,7 +26,8 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               folder, message (--json: a flat list for agents)
   ph new [-c DIR] [-n NAME] [--json] [CMD ARGS...]
                               a new tab in DIR (default: here) running CMD
-                              (default: your shell); prints the pane's name
+                              (default: your shell); prints the pane's name.
+                              Its own options come before CMD
   ph send <pane> <text> [--enter]
                               type text into a pane (--enter presses Enter after)
   ph read <pane> [--history]  the pane's visible text (--history: scrollback too)
@@ -68,18 +69,25 @@ fn main() {
         },
         "ls" => ls(flag("--json")),
         "new" => {
-            let mut i = 1;
-            while i < a.len() {
-                match a[i].as_str() {
-                    "-c" | "-n" => i += 2,
-                    "--json" => i += 1,
-                    _ => break,
+            // Our own options end at the first word that is not one of them,
+            // or at --. The rest is the program's, whatever it looks like.
+            let mut rest = a[1..].iter().peekable();
+            let (mut dir, mut name, mut as_json) = (".".to_string(), String::new(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--")) {
+                match o.as_str() {
+                    "--" => break,
+                    "--json" => as_json = true,
+                    _ => match rest.next() {
+                        Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) => name = v.clone(),
+                        None => fail_exit(&format!("{o} needs a value")),
+                    },
                 }
             }
-            let argv = a[i.min(a.len())..].to_vec();
-            let here = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-            let r = call(json!({"op": "newtab", "cwd": opt("-c").unwrap_or(here), "name": opt("-n").unwrap_or_default(), "argv": argv}));
-            done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
+            // From where it was typed: the daemon is in another folder.
+            let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
+            let r = call(json!({"op": "newtab", "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>()}));
+            done(r, as_json, |v| v["text"].as_str().unwrap_or("").to_string())
         }
         "send" if a.len() > 2 => {
             let text: Vec<&str> = a[2..].iter().filter(|x| *x != "--enter").map(String::as_str).collect();
