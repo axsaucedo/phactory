@@ -54,7 +54,8 @@ pub type Row = Rc<Vec<Cell>>;
 pub type Grid = Vec<Row>;
 
 pub fn grid(cols: u16, rows: u16) -> Grid {
-    vec![Rc::new(vec![Cell::default(); cols as usize]); rows as usize]
+    let blank = Rc::new(vec![Cell::default(); cols as usize]); // one row, until it is drawn on
+    vec![blank; rows as usize]
 }
 
 /// Row `y` of a frame, to draw on.
