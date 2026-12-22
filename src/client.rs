@@ -279,6 +279,11 @@ pub fn attach(pane: Option<&str>) -> i32 {
     // Hot reload spike: the daemon is being replaced by a new build. Typing
     // waits in this terminal meanwhile (we do not read it), so none is lost.
     while matches!(&why, Ok(m) if m == RELOAD) {
+        // The old daemon still listens until its exec closes this
+        // connection; connecting before that would reach the old one.
+        let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut b = [0u8; 4096];
+        while matches!(s.read(&mut b), Ok(n) if n > 0) {}
         let until = Instant::now() + Duration::from_secs(10);
         let mut next = None;
         while next.is_none() && Instant::now() < until {
@@ -371,7 +376,11 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                     b'O' | b'R' => {
                         let _ = out.write_all(payload);
                     }
-                    b'J' if !first && payload.starts_with(br#"{"reload""#) => return Ok(RELOAD.into()),
+                    b'J' if !first && payload.starts_with(br#"{"reload""#) => {
+                        // Every key sent before this is handled before the handover.
+                        let _ = s.write_all(&frame(b'J', br#"{"op":"reload-ack"}"#));
+                        return Ok(RELOAD.into());
+                    }
                     b'J' if first => {
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {

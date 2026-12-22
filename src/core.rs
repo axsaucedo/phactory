@@ -2581,43 +2581,50 @@ impl Core {
             Ok(s) => return format!("the new build cannot read the handover ({s})"),
             Err(e) => return format!("cannot run {exe}: {e}"),
         }
-        // Stop the readers, and feed what they had already read.
-        let stop = stop_pipe().1;
-        // SAFETY: one byte to our own pipe.
-        unsafe { libc::write(stop, b"x".as_ptr().cast(), 1) };
-        let mut out: BTreeMap<PaneId, (Vec<u8>, i32)> = BTreeMap::new();
-        while t0.elapsed() < Duration::from_secs(1) {
-            while let Ok(m) = rx.try_recv() {
-                if let Msg::PtyOut(id, b) = m {
-                    let e = out.entry(id).or_default();
-                    e.0.extend_from_slice(&b);
-                    e.1 += 1;
-                }
-            }
-            self.flush_output(&mut out);
-            if READERS.load(Ordering::SeqCst) == 0 {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        while let Ok(m) = rx.try_recv() {
-            if let Msg::PtyOut(id, b) = m {
-                out.entry(id).or_default().0.extend_from_slice(&b);
-            }
-        }
-        self.flush_output(&mut out);
-        // Typing already queued for programs reaches them first.
-        let until = Instant::now() + Duration::from_millis(200);
-        while Instant::now() < until && self.panes.values().any(|p| p.input.pending.load(Ordering::SeqCst) > 0) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        // Tell attached clients to reconnect, and let that reach them.
+        // Tell attached clients to stop reading typing and reconnect. Each
+        // acks on its connection, so every key it sent before is handled here.
         let note = frame(b'J', br#"{"reload":true}"#);
         for c in &self.ui {
             c.sub.push(&note);
         }
+        let mut acks = 0;
+        let mut out: BTreeMap<PaneId, (Vec<u8>, i32)> = BTreeMap::new();
+        let take = |core: &mut Core, acks: &mut usize, out: &mut BTreeMap<PaneId, (Vec<u8>, i32)>| {
+            while let Ok(m) = rx.try_recv() {
+                match m {
+                    Msg::PtyOut(id, b) => {
+                        let e = out.entry(id).or_default();
+                        e.0.extend_from_slice(&b);
+                        e.1 += 1;
+                    }
+                    Msg::ClientIn(..) => {
+                        core.flush_output(out);
+                        core.handle(m);
+                    }
+                    Msg::ClientReq(r) if r.op == "reload-ack" => *acks += 1,
+                    _ => {} // requests get no reply: their connections close on exec
+                }
+            }
+            core.flush_output(out);
+        };
+        let until = Instant::now() + Duration::from_millis(300);
+        while acks < self.ui.len() && Instant::now() < until {
+            take(self, &mut acks, &mut out);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // Stop the readers, and feed what they had already read.
+        let stop = stop_pipe().1;
+        // SAFETY: one byte to our own pipe.
+        unsafe { libc::write(stop, b"x".as_ptr().cast(), 1) };
+        let until = Instant::now() + Duration::from_secs(1);
+        while READERS.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+            take(self, &mut acks, &mut out);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        take(self, &mut acks, &mut out);
+        // Typing already queued for programs reaches them first.
         let until = Instant::now() + Duration::from_millis(200);
-        while Instant::now() < until && self.ui.iter().any(|c| c.sub.queued() > 0) {
+        while Instant::now() < until && self.panes.values().any(|p| p.input.pending.load(Ordering::SeqCst) > 0) {
             std::thread::sleep(Duration::from_millis(1));
         }
         let h = self.handover(true);
