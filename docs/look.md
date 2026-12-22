@@ -1,6 +1,12 @@
 # The look: how it is made, and how to change it
 
 
+## Getting it into Ghostty
+
+
+Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$XDG_CONFIG_HOME/ghostty/` (`~/.config/ghostty/` if that is not set), then the same two names in `~/Library/Application Support/com.mitchellh.ghostty/`. It skips a missing or empty one. The line goes into the last that it reads, or into a new `~/.config/ghostty/config` if there is none. Files named with `config-file` are read after all of these, in the order of their lines, so ours runs after the owner's own shaders.
+
+
 ## Three places
 
 - `src/look.rs`: the settings, the themes, and the timing and curve of everything that moves.

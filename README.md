@@ -60,7 +60,7 @@ For the trial of the looks, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave) |
+| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave, liquid, aurora, glass, lamp, neon, pixels, island) |
 | `C-a b`, `C-a B` | the same for the line round a pane (5) |
 | `C-a m`, `C-a M` | the same for how a working agent shows (5) |
 
@@ -71,16 +71,14 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In Ghostty it can do much more with a shader: thin glowing lines, colours that turn, light that flies to the pane you go to. To turn it on:
 
 ```sh
-ph look install     # writes ~/.ph/phactory.glsl and ~/.ph/ghostty.conf, and nothing else
+ph look install
 ```
 
-Add the line it prints to your Ghostty config (`~/.config/ghostty/config`), once:
+It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
 
-```
-config-file = ?~/.ph/ghostty.conf
-```
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
 
-Reload the config (cmd+shift+,), open a new window and run `ph` in it. The `?` means that a missing file is fine, so deleting `~/.ph/ghostty.conf` takes the shader away again. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
+`ph look uninstall` takes the line and the files away again. `ph look install --no-config` leaves your config alone and only says which line to add.
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
 
@@ -112,7 +110,8 @@ ph read p3                        # what the pane shows (--history for scrollbac
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high tabs=wave       # change some of it at once; it is kept
-ph look install                   # the shader for Ghostty (see The look)
+ph look install                   # the shader for Ghostty, set up (see The look)
+ph look uninstall                 # and taken away again
 ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
@@ -178,7 +177,7 @@ end
 
 ## Scrolling, copying and zoom
 
-**Scrolling.** The wheel or a swipe over a pane scrolls that pane's history, at the speed of a plain Ghostty window (`mouse-scroll-multiplier` in Ghostty's config changes it). Over a program that asked for the mouse (Claude Code, Neovim, less) the wheel goes to the program instead, as before. It is not a mode: while a pane is scrolled back its border says how far (`30/2957 back · q returns`) and new output does not move what you are reading. Scroll down to the bottom, or press `q` or Escape, and it is live again; the program does not get that `q` or Escape. Anything else you type goes to the program and brings the pane back to live too. Plain `PageUp` goes to the program, as in your tmux; `C-a PageUp` enters copy mode a page up. Each pane keeps about 50,000 rows of history at 118 columns (48 MiB; fewer rows when the pane is wider), and the history survives detaching.
+**Scrolling.** The wheel or a swipe over a pane scrolls that pane's history, at the speed of a plain Ghostty window (`mouse-scroll-multiplier` in Ghostty's config changes it). Over a program that asked for the mouse (Claude Code, Neovim, less) the wheel goes to the program instead, as before. It is not a mode: while a pane is scrolled back its border says how far (`30/2957 back · esc returns`) and new output does not move what you are reading. Scroll down to the bottom, or press Escape, and it is live again; the program does not get that Escape. Anything else you type goes to the program and brings the pane back to live too. Plain `PageUp` goes to the program, as in your tmux; `C-a PageUp` enters copy mode a page up. Each pane keeps about 50,000 rows of history at 118 columns (48 MiB; fewer rows when the pane is wider), and the history survives detaching.
 
 **Copy mode**, for selecting with the keyboard. Only `C-a [` and `C-a PageUp` enter it: the border says `COPY` and that `q` leaves, and the cursor is copy mode's own. Your tmux vi keys work: `h j k l`, `w b e`, `0 ^ $`, `g G`, `H M L`, `C-u C-d C-b C-f`, `v` (or Space) to start a selection, `V` for whole lines, `/` and `?` to search (shown on the status line, matches highlighted), `n N`, `y` or Enter to copy and leave, `q` or Escape to leave. They were checked against tmux 3.4 itself. What you copy goes to the system clipboard through Ghostty (OSC 52), with the trailing newline stripped as your tmux binding does. Ghostty allows this by default; nothing to enable. It also works over ssh.
 

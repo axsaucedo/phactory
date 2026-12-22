@@ -1,6 +1,7 @@
 // The socket's requests: one arm per op, `ph wait`, and the state snapshot.
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
+use super::pane::{Fg, Pane};
 use super::render::Client;
 use super::{Core, Msg};
 use crate::draw;
@@ -39,11 +40,21 @@ impl Core {
 
     pub(super) fn end_waits(&mut self) {
         let now = Instant::now();
-        let panes = &self.panes;
-        self.waits.retain(|(id, want, text, deadline, reply)| {
-            let rep = match panes.get(id) {
+        let mut waits = std::mem::take(&mut self.waits);
+        waits.retain(|(id, want, text, deadline, reply)| {
+            let wants = |s: &str| want.iter().any(|w| w == s);
+            // The state `ph ls` shows. What runs in the pane matters, and is
+            // looked up, only if it has not reported.
+            let shown = |p: &Pane| match p.state.as_str() {
+                "none" if wants("none") || wants("unknown") => Self::shown(p, &self.fg_info(p)),
+                _ => Self::shown(p, &Fg::default()),
+            };
+            let rep = match self.panes.get(id) {
                 None => Some(Reply::err("the pane closed")),
-                Some(p) if want.contains(&p.state) => Some(Reply::text(p.state.clone())),
+                Some(p) if wants(shown(p)) => Some(Reply::text(shown(p).into())),
+                // Done stays true once he has seen it, or whoever waits for
+                // it would miss it whenever he is watching.
+                Some(p) if p.state == "done" && wants("done") => Some(Reply::text("done".into())),
                 Some(p) if !text.is_empty() && screen::screen_text(&p.term).contains(text.as_str()) => Some(Reply::text(text.clone())),
                 Some(_) if deadline.is_some_and(|d| now >= d) => Some(Reply::err("timed out")),
                 Some(_) => None,
@@ -56,6 +67,7 @@ impl Core {
                 None => true,
             }
         });
+        self.waits = waits;
     }
 
     // ---- requests ----

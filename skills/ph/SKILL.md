@@ -51,6 +51,8 @@ Wait for an agent you started to finish or need someone:
 ph wait "$A" --state done,blocked,error --timeout 900
 ```
 
+The states are those of `ph ls`. A finished agent shows as `idle` once the owner has looked at it; waiting for `done` works either way.
+
 `ph wait` prints what ended the wait and exits 1 on a timeout or if the pane closed.
 
 Read what a pane shows (add `--history` for its scrollback too):
