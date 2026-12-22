@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 place: is the picture where the shader thinks it is, and how bright does it get.   cost: CPU and GPU of our own Ghostty.
+load: how long Ghostty takes to show a new shader of ours, and a new window developing the characters.
 mask: the same for masks of growing size, and how long Ghostty takes to start showing one."""
 import re, sys
 from stage import *
@@ -44,13 +45,35 @@ def cost_():
     finally:
         if w: w.close()
         d.close()
+def load():
+    """The window is dark blue until the shader runs, so a shot says whether it does."""
+    d = daemon(); w = None
+    try:
+        for i in range(12):
+            try: w.shot(TMP / f"born-{i}.png"); print(f"born-{i}.png {time.time() - t0:.1f} s after the window", flush=True)
+            except subprocess.CalledProcessError: print(f"no picture yet at {time.time() - t0:.1f} s", flush=True)
+            time.sleep(0.4)
+        scene(d); time.sleep(2)
+        def seen(): w.shot(f := TMP / "load.png"); return np.asarray(Image.open(f).convert("RGB")).astype(float)[1000:1600, 200:1200].mean()
+            a = seen(); c = cpu(w.pid); t = time.time(); w.change(**k)
+            while abs(seen() - a) < 0.25 and time.time() - t < 20: time.sleep(0.02)
+            print(f"{name:28s} {time.time() - t:5.2f} s, {cpu(w.pid) - c:.2f} s of CPU", flush=True); time.sleep(2)
+        w.opacity = 0.001
+        w.light = False; w.change()
+        for k in ("chars", "braille"):
+            d.do("newtab", name=k, argv=[sys.executable, "-B", str(HERE / "cells.py"), k, "30"], cwd=str(ROOT)); time.sleep(5); w.shot(TMP / f"cells-{k}.png")
+    finally:
+        if w: w.close()
+        d.close()
 def mask_():
     m = TMP / "mask.png"; d = daemon(); w = None
     try:
         w = Window(d, yours=False, loop="false", light=False); time.sleep(0.5); scene(d); awake(d); d.look("colours=always"); time.sleep(1); cost(w, "no mask: you are active")
         f = w.dir / "mask.glsl"; plain = w.cfg.read_text()
         for x, y in ((64, 36), (160, 90), (320, 180), (640, 360)):
+            f.write_text(masks.build(m, x, y, (1200, 675))); w.cfg.write_text(plain.replace(f"custom-shader = {CHROME}", f"custom-shader = {f}\ncustom-shader = {CHROME}")); t = cpu(w.pid); os.kill(w.pid, signal.SIGUSR2); time.sleep(3); t = cpu(w.pid) - t
             cost(w, f"mask {x}x{y}, {f.stat().st_size // 1024} kB of text, {t:.1f} s of CPU to load: active"); w.shot(TMP / f"mask-{x}.png")
     finally:
         if w: w.close()
         d.close()
+if __name__ == "__main__": dict(place=place, cost=cost_, load=load, mask=mask_)[sys.argv[1]]()

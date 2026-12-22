@@ -8,8 +8,12 @@ KEYS = """
 """
 def main():
     try:
+            p = next((p for p in of if state[p] in want), None)
+            if p: d.say(p, word); state[p] = new; print(f"agent {p}: {new}")
         while w.alive():
+            c = sys.stdin.read(1)
             if c == "q": break
+            elif c == "m": motion = not motion; d.look(f"motion={'on' if motion else 'off'}"); print("motion", "on" if motion else "off")
     finally:
         termios.tcsetattr(0, termios.TCSADRAIN, old)
         if w: w.close()

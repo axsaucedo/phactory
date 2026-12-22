@@ -38,7 +38,7 @@ def main():
     d = daemon()
     try:
         c = sc.Client(d); c.run(0.4); scene(d); c.run(1.5)
-        a = Shader(make.build(REGIONS, **knobs)); b = Shader((ROOT / "shader/phactory.glsl").read_text(), a.c); no = Shader(make.build(REGIONS, **{**knobs, "guard": 0}), a.c)
+        a = Shader(make.build(REGIONS, **knobs)); b = Shader(CHROME.read_text(), a.c); no = Shader(make.build(REGIONS, **{**knobs, "guard": 0}), a.c)
         def shot(name, wait=0.4):
             c.type(b"\x1b[I"); c.run(wait); f, cov = frame(c, pic, op); lit = a.run(f, c.pal); b.run(lit, c.pal).save(out / f"{name}.png")
             v = [contrast(i, cov) for i in (f, lit, no.run(f, c.pal))]
