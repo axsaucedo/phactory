@@ -17,7 +17,7 @@ mod render;
 mod requests;
 mod saved;
 
-use crate::input::Decoder;
+use crate::input::{Decoder, Ev};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
@@ -89,6 +89,7 @@ pub struct Core {
     subs: Vec<Sub>,
     drops: u64,
     unhandled: u64,
+    /// For the raw `input` request; each client has its own.
     dec: Decoder,
     prefix: bool,
     /// `C-a ,`: the name being typed for the tab this pane is in.
@@ -221,7 +222,7 @@ impl Core {
         loop {
             // Sleep until a message comes, or until something is due: a
             // SIGKILL after a grace period, a lone ESC or an unfinished
-            // paste to flush, the end of a shutdown. With nothing due the
+            // paste to end, the end of a shutdown. With nothing due the
             // core blocks, so an idle daemon uses no CPU at all.
             let first = match self.next_due() {
                 None => match rx.recv() {
@@ -290,10 +291,7 @@ impl Core {
         self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait"));
         match m {
             Msg::ClientIn(id, b) => {
-                self.from = Some(id);
-                let evs = self.dec.feed(&b);
-                self.input_events(evs);
-                self.from = None;
+                self.client_input(id, |d| d.feed(&b));
                 self.save();
             }
             Msg::ClientReq(r) => {
@@ -355,9 +353,9 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
-        if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
+        if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
         }
         // A change waiting for its frame. (With a client behind, the 20 ms
@@ -389,10 +387,21 @@ impl Core {
             }
         }
         let evs = self.dec.flush_stale(now);
-        if !evs.is_empty() {
-            self.input_events(evs);
-            self.save();
+        self.input_events(evs);
+        let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
+        for id in ids {
+            self.client_input(id, |d| d.flush_stale(now));
         }
+    }
+
+    /// What a client's terminal sent, decoded by that client's own decoder:
+    /// half a sequence from one must not meet the typing of another.
+    fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
+        let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
+        let evs = decode(&mut c.dec);
+        self.from = Some(id);
+        self.input_events(evs);
+        self.from = None;
     }
 
     /// Each pane's output is guarded on its own, so trouble with one never

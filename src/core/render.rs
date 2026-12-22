@@ -4,6 +4,7 @@
 use super::Core;
 use super::pane::{Fg, Pane};
 use crate::draw::{self, Cursor, Grid};
+use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::proto::frame;
 use crate::stream::Sub;
@@ -21,6 +22,7 @@ pub(super) const FRAME: Duration = Duration::from_millis(8);
 /// pane's own output passed straight through, no chrome.
 pub(super) struct Client {
     pub(super) sub: Sub,
+    pub(super) dec: Decoder,
     pub(super) ascii: bool,
     pub(super) pane: Option<PaneId>,
     pub(super) prev: Grid,

@@ -4,7 +4,7 @@
 use super::render::Client;
 use super::{Core, Msg};
 use crate::draw;
-use crate::input;
+use crate::input::{self, Decoder};
 use crate::layout::{Dir, PaneId};
 use crate::proto::{self, Reply, Req, frame};
 use crate::screen;
@@ -234,7 +234,8 @@ impl Core {
                         self.apply_facts(id);
                     }
                 }
-                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
+                let dec = Decoder::new(r.kitty);
+                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run

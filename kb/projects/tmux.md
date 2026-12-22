@@ -47,7 +47,7 @@ The prefix keys, the vi copy mode key for key (checked against tmux by the `c02`
 
 None of these has been followed up in phactory unless it says so.
 
-1. **A paste end that never comes.** Terminal.app loses the end marker of some pastes, and every later key became paste text. tmux now gives up after 5 seconds. Ours gives up after 200 ms of quiet, which is too short: see [input](../concepts/input.md#pastes-that-pause). [#4527](https://github.com/tmux/tmux/issues/4527) `[issue]` `[run]`
+1. **A paste end that never comes.** Terminal.app loses the end marker of some pastes, and every later key became paste text. tmux now gives up after 5 seconds. Ours does the same since 2026-12-22: see [input](../concepts/input.md#pastes-that-pause). [#4527](https://github.com/tmux/tmux/issues/4527) `[issue]` `[run]`
 2. **A half-read reply typed into the pane.** A clipboard reply that arrived in two parts ran into the ESC timer and came out as keys. [#5388](https://github.com/tmux/tmux/issues/5388) `[issue]`
 3. **The longer ESC wait never ended** on a terminal that did not answer one query, so every ESC took 500 ms. If we lengthen our wait, it needs an end too. [#5777](https://github.com/tmux/tmux/issues/5777) `[issue]`
 4. **Frames torn when a synchronised update spans two reads.** [#4983](https://github.com/tmux/tmux/issues/4983) `[issue]`

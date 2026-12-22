@@ -96,6 +96,7 @@ Request fields (all optional except `op`):
 | `cols`, `rows` | int | `ui-size` |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
+| `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 
@@ -157,6 +158,8 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 
 
+
+**Input in pieces.** A paste or an escape sequence that has started is held until it completes, and none of it is typed into the pane. After 5 s without any input its end is taken as lost: a paste is pasted as far as it came, a sequence is dropped. A paste over 1 MiB is passed on as it comes, in several blocks. A lone ESC is the Escape key after 50 ms on a `ui` connection without `kitty` and in the `input` request; with `kitty` it is held like any other sequence.
 
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
 

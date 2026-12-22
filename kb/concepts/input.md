@@ -11,13 +11,13 @@ A lone ESC is the Escape key, and it is also the start of every sequence. So eac
 - **Wait short for a lone ESC and long for a sequence that has clearly started.** herdr uses 10 ms and up to 500 ms. tmux waits 500 ms when it expects a reply. `[src]`
 - **Never type the rest of a broken sequence into the pane.** Drop it. `[issue]`
 
-**In phactory** there is one wait, `ESC_TIMEOUT`, 50 ms. After it, the ESC becomes a key and the rest is typed. We sent a mouse report in two parts, 150 ms apart, and `[<35;111;25M` was typed into the pane. This matters most over ssh or on a busy machine. `[run]`
+**In phactory** a sequence that has started is held until it completes, and dropped after 5 s without input. Until 2026-12-22 there was one wait of 50 ms and the rest was typed: a mouse report in two parts, 150 ms apart, put `[<35;111;25M` in the pane. A lone ESC is the Escape key after 50 ms, but only from a terminal without kitty keys. With them Escape is `ESC [ 27 u`, so a lone ESC is always the start of something and is held too. Each client has its own decoder, so half a sequence from one never meets the typing of another. `[run]`
 
 ## Pastes that pause
 
 A paste arrives between two markers so that a newline inside it does not press Enter. The end marker can get lost, so there must be a way out. tmux gives up after 5 seconds. `[src]`
 
-**In phactory** a paste ends after 200 ms without input (`PASTE_GAP`). We sent a paste with a 350 ms pause in the middle. The second half came through as typed keys, outside the markers. In an agent, the first newline in that half would submit an unfinished prompt. `[run]`
+**In phactory** a paste is held until its end marker, or for 5 s without input, as tmux. Until 2026-12-22 it ended after 200 ms, and the second half of a paste that paused for 350 ms came through as typed keys: in an agent the first newline in it would submit an unfinished prompt. The other way out was size: after 1 MiB the rest was typed. Such a paste now goes on in several bracketed blocks. `[run]`
 
 ## The wheel and the trackpad
 

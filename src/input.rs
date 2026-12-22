@@ -42,12 +42,13 @@ impl KeyEv {
 }
 
 const PASTE_END: &[u8] = b"\x1b[201~";
-/// A terminal sends a paste in one burst. A paste start whose end has not
-/// come after this long with no input is taken as abandoned: what arrived is
-/// pasted and later bytes are typing again, so one lost paste end cannot
-/// swallow every later key.
-const PASTE_GAP: Duration = Duration::from_millis(200);
-/// A lone ESC with nothing after it for this long is the Escape key.
+/// A paste or a sequence that has started is held until it completes, however
+/// it was cut on the way. After this long with no input at all its end is
+/// taken as lost, as in tmux: a paste is pasted as far as it came and a
+/// sequence is dropped, so one lost byte cannot swallow every later key.
+const HOLD: Duration = Duration::from_secs(5);
+/// A lone ESC with nothing after it for this long is the Escape key, from a
+/// terminal without kitty keys.
 const ESC_TIMEOUT: Duration = Duration::from_millis(50);
 const MAX_PENDING: usize = 1 << 20;
 
@@ -56,6 +57,9 @@ pub struct Decoder {
     buf: Vec<u8>,
     in_paste: bool,
     last: Option<Instant>, // when the last input arrived
+    /// The terminal has kitty keys, where Escape is `ESC [ 27 u`: a lone ESC
+    /// is then always the start of something.
+    kitty: bool,
 }
 
 pub fn key_from_cp(cp: u32, mods: Mods) -> KeyEv {
@@ -162,6 +166,10 @@ enum One {
 }
 
 impl Decoder {
+    pub fn new(kitty: bool) -> Self {
+        Decoder { kitty, ..Default::default() }
+    }
+
     pub fn feed(&mut self, b: &[u8]) -> Vec<Ev> {
         let now = Instant::now();
         let mut out = self.flush_stale(now);
@@ -170,8 +178,13 @@ impl Decoder {
         self.run(&mut out);
         if self.buf.len() > MAX_PENDING {
             if self.in_paste {
-                out.push(Ev::Paste(std::mem::take(&mut self.buf)));
-                self.in_paste = false;
+                // Pass on what came so far and stay in the paste. Not cut
+                // inside a character or in what may be half an end marker.
+                let mut cut = self.buf.len() - PASTE_END.len();
+                while cut > 1 && self.buf[cut] & 0xc0 == 0x80 {
+                    cut -= 1;
+                }
+                out.push(Ev::Paste(self.buf.drain(..cut).collect()));
             } else {
                 self.buf.clear(); // garbage that never completes a sequence
             }
@@ -204,34 +217,30 @@ impl Decoder {
         self.buf.drain(..at);
     }
 
-    /// Bytes are waiting for a sequence to complete (or time out).
-    pub fn pending(&self) -> bool {
-        !self.buf.is_empty() || self.in_paste
+    fn lone_esc(&self) -> bool {
+        !self.kitty && !self.in_paste && self.buf == [0x1b]
     }
 
-    /// Called on a timer: an incomplete sequence that has waited long enough
-    /// is taken as typed (a lone ESC is Escape; an unfinished paste is pasted).
+    /// When to stop waiting for the rest of what has started, if anything has.
+    pub fn due(&self) -> Option<Instant> {
+        let wait = if self.lone_esc() { ESC_TIMEOUT } else { HOLD };
+        self.last.filter(|_| !self.buf.is_empty() || self.in_paste).map(|l| l + wait)
+    }
+
+    /// Called on a timer: what has waited long enough ends here.
     pub fn flush_stale(&mut self, now: Instant) -> Vec<Ev> {
-        let mut out = Vec::new();
-        let Some(last) = self.last else { return out };
-        let quiet = now.duration_since(last);
-        if self.in_paste {
-            if quiet >= PASTE_GAP {
-                out.push(Ev::Paste(std::mem::take(&mut self.buf)));
-                self.in_paste = false;
-            }
-        } else {
-            // A lone ESC (or a sequence that never completes) after a quiet
-            // time: take the first byte as typed and decode the rest.
-            while !self.buf.is_empty() && !self.in_paste && quiet >= ESC_TIMEOUT {
-                if self.buf[0] == 0x1b {
-                    out.push(Ev::Key(key_from_cp(27, Mods::empty())));
-                }
-                self.buf.drain(..1);
-                self.run(&mut out);
-            }
+        if self.due().is_none_or(|d| now < d) {
+            return Vec::new();
         }
-        out
+        let esc = self.lone_esc();
+        let b = std::mem::take(&mut self.buf);
+        if std::mem::take(&mut self.in_paste) {
+            vec![Ev::Paste(b)]
+        } else if esc {
+            vec![Ev::Key(key_from_cp(27, Mods::empty()))]
+        } else {
+            Vec::new()
+        }
     }
 
     fn one(&mut self, at: usize) -> One {
