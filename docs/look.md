@@ -47,10 +47,11 @@ Inside the cells there are, for nothing: `lineOf` in the shader says where in it
 | the lines of two panes, one above the other | 30 | 25 | 29 | 29 |
 
 
-What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (the first split a little to the left, so one column is wider than the other two):
 
 | Window | | `pad=0` | `pad=1` | `pad=2` |
 |---|---|---|---|---|
+| | 3 by 2 | 46x17, 34x17 | 44x16, 32x16 | 44x15, 32x15 |
+| | 3 by 2 | 78x27, 58x27 | 76x26, 56x26 | 76x25, 56x25 |
 
 
 

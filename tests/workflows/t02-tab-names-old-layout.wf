@@ -9,6 +9,6 @@ write own-own/layout.json "{\"tabs\":[{\"root\":{\"Split\":{\"dir\":\"H\",\"rati
 term T 100 30 @own
 expect@5 T.row.0~=" 1 usr" T.title="ph · usr"
 termkeys T C-h
-expect T.row.2~="etc ─" T.row.0~=" 1 usr"
+expect T.row.1~="etc ─" T.row.0~=" 1 usr"
 say S grep -c 'name.:.usr' own-own/layout.json | sed 's/^/saved: /'
 expect S.text~="saved: 1"

@@ -7,6 +7,6 @@ say S mkdir own-own; echo made-$((1+1))
 expect S.text~="made-2"
 write own-own/layout.json "{\"tabs\":[{\"root\":{\"Leaf\":1},\"active\":1,\"name\":\"one\"}],\"cur\":0,\"next_id\":2,\"panes\":{\"1\":{\"name\":\"p1\",\"argv\":[\"/bin/sh\"],\"cwd\":\"/usr\"}},\"look\":{\"glow\":\"high\",\"tabs\":\"island\",\"marks\":\"ring\",\"theme\":\"ice\"}}"
 term T 100 30 @own
-expect@5 T.row.0~=" 1 one" T.row.0~="◣" T.row.1= T.row.2~="╭─ "
+expect@5 T.row.0~=" 1 one" T.row.0~="◣" T.row.1~="╭─ "
 phrun L @own look
 expect L.code=0 L.err= L.out~="tabs     wave-soft " L.out~="pad      1 " L.out~="glow     high " L.out~="marks    ring " L.out~="theme    ice "
