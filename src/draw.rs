@@ -14,7 +14,6 @@ use crate::fx;
 use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use std::rc::Rc;
-use std::time::Duration;
 use crate::screen::sgr;
 use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
 
@@ -680,40 +679,6 @@ fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
     }
 }
 
-/// The agent that has waited longest for the owner.
-pub struct Waiting {
-    pub state: &'static str,
-    pub tab: String,
-    pub who: String,
-    /// What it asks, in its own words.
-    pub msg: String,
-    pub since: Duration,
-}
-
-/// How long, in the largest unit that fits: `now`, `4m`, `2h`, `3d`.
-fn ago(t: Duration) -> String {
-    match t.as_secs() / 60 {
-        0 => "now".into(),
-        m @ 1..60 => format!("{m}m"),
-        m @ 60..1440 => format!("{}h", m / 60),
-        m => format!("{}d", m / 1440),
-    }
-}
-
-/// `▲ api · claude · may I edit main.go? · 4m` in at most `room` columns. The
-/// words of the agent give way first, then the names; who and how long stay.
-fn waiting_text(w: &Waiting, room: i32, ascii: bool) -> String {
-    let sep = if ascii { " - " } else { " · " };
-    let (head, tail) = (format!(" {} ", mark(w.state, ascii)), format!("{sep}{} ", ago(w.since)));
-    let room = room - columns(&head) - columns(&tail);
-    let who = format!("{}{sep}{}", w.tab, w.who);
-    let left = room - columns(&who) - columns(sep);
-    if left >= 8 && !w.msg.is_empty() {
-        return format!("{head}{who}{sep}{}{tail}", cut(&w.msg, left, ascii));
-    }
-    if room < 4 { String::new() } else { format!("{head}{}{tail}", cut(&who, room, ascii)) }
-}
-
 /// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
 /// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix. A
 /// segment keeps its `slot` while it is there, so the shader can move it: keys
@@ -726,18 +691,15 @@ pub struct Seg {
     pub kind: u32,
 }
 
-/// Slots after those for keys: the agent that waits, the prefix; then the
-/// three states.
-const WAITING: usize = fx::MAX_SEGS - 5;
+/// The slot after those for keys: the prefix. Then the three states.
 const PREFIX: usize = fx::MAX_SEGS - 4;
 
-/// The last row in segments. The left and most of it is for the agent that has
-/// waited longest, on a capsule in its state's colour; when nobody waits it is
-/// quiet. While the owner is asked something or told something, that takes its
-/// place, on caps. On the right the prefix while it is pressed, and how many
-/// agents need him. Returns where the segments are and the cursor's column in
+/// The last row in segments, mostly empty. On the right the prefix while it is
+/// pressed, and how many agents need the owner, by state. The left is only for
+/// what he is asked or told for a moment, on caps: naming who waits there, with
+/// its words, said a lot and told him nothing (his words, 2026-12-22). Returns where the segments are and the cursor's column in
 /// the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, waiting: Option<&Waiting>, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let lead = b.look.theme()[0];
@@ -767,18 +729,12 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
         (x, key) = (end + 2, 1);
     }
     for (k, d) in says {
-        if key == WAITING || x + columns(k) + columns(d) + 3 > right {
+        if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
             break;
         }
         x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);
         x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
         key += 1;
-    }
-    if let Some(a) = waiting.filter(|_| x == 0) {
-        let text = waiting_text(a, right - 1, b.ascii);
-        if !text.is_empty() {
-            seg(g, 0, &text, b.state(a.state), WAITING, fx::state_no(a.state), tint(a.state));
-        }
     }
     (segs, cursor)
 }
