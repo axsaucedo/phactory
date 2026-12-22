@@ -48,7 +48,14 @@ pub fn run(a: Args) -> i32 {
         }
         let _ = std::fs::remove_file(&a.sock);
     }
-    Core::kill_orphans(&a.state);
+    // Hot reload spike: an old build handed its panes over across exec.
+    let handover = std::env::var("PH_HANDOVER").ok();
+    // SAFETY: no other thread exists yet.
+    unsafe { std::env::remove_var("PH_HANDOVER") };
+    let handover = handover.and_then(|f| crate::core::read_handover(&f));
+    if handover.is_none() {
+        Core::kill_orphans(&a.state);
+    }
     let listener = match UnixListener::bind(&a.sock) {
         Ok(l) => l,
         Err(e) => {
@@ -89,8 +96,8 @@ pub fn run(a: Args) -> i32 {
         client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
     };
     let mut core = Core::new(cfg, tx.clone());
-    if a.restore {
-        core.restore();
+    if a.restore || handover.is_some() {
+        core.restore(handover);
     }
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));

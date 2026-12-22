@@ -275,7 +275,27 @@ pub fn attach(pane: Option<&str>) -> i32 {
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let why = pump(&mut s, fds[0]);
+    let mut why = pump(&mut s, fds[0]);
+    // Hot reload spike: the daemon is being replaced by a new build. Typing
+    // waits in this terminal meanwhile (we do not read it), so none is lost.
+    while matches!(&why, Ok(m) if m == RELOAD) {
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut next = None;
+        while next.is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+            next = UnixStream::connect(&sock).ok();
+        }
+        let Some(mut n) = next else {
+            why = Ok("[the daemon did not come back after a reload]".into());
+            break;
+        };
+        let (cols, rows) = size();
+        let mut req = req.clone();
+        (req["cols"], req["rows"]) = (cols.into(), rows.into());
+        let _ = n.write_all(&frame(b'J', req.to_string().as_bytes()));
+        s = n;
+        why = pump(&mut s, fds[0]);
+    }
     restore();
     match why {
         Ok(msg) => {
@@ -288,6 +308,8 @@ pub fn attach(pane: Option<&str>) -> i32 {
         }
     }
 }
+
+const RELOAD: &str = "\0reload";
 
 /// Copy bytes both ways until the daemon closes (a detach) or a signal.
 fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
@@ -349,6 +371,7 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                     b'O' | b'R' => {
                         let _ = out.write_all(payload);
                     }
+                    b'J' if !first && payload.starts_with(br#"{"reload""#) => return Ok(RELOAD.into()),
                     b'J' if first => {
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {

@@ -52,6 +52,7 @@ fn main() {
             let restore = a.iter().skip(3).any(|x| x == "restore");
             server::run(server::Args { sock: arg(1), state: arg(2), log: a.get(3).filter(|l| *l != "restore").cloned().unwrap_or_default(), restore })
         }
+        "handover-check" => core::check_handover(&arg(1)),
         "do" => {
             println!("{}", raw(&arg(1), &arg(2)));
             0
