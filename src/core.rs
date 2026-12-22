@@ -2363,17 +2363,25 @@ impl Core {
     }
 
     pub fn restore(&mut self) {
-        let b = match std::fs::read(&self.cfg.state_path) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("ph: nothing to restore: {e}");
-                return;
-            }
-        };
-        let s: Saved = match serde_json::from_slice(&b) {
+        let path = &self.cfg.state_path;
+        let read = std::fs::read(path);
+        if let Err(e) = &read
+            && e.kind() == std::io::ErrorKind::NotFound
+        {
+            eprintln!("ph: nothing to restore: {e}");
+            return;
+        }
+        let s: Saved = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("ph: state file unreadable, starting empty: {e}");
+                // The next save would write over it, and it may be all there
+                // is of the owner's layout: keep it for him to look at.
+                let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let aside = format!("{path}.unreadable-{secs}");
+                match std::fs::rename(path, &aside) {
+                    Ok(()) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, the old file is kept as {aside}"),
+                    Err(r) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, and cannot keep the old file as {aside}: {r}"),
+                }
                 return;
             }
         };

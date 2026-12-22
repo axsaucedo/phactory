@@ -86,7 +86,7 @@ The daemon saves the layout in `~/.ph/layout.json` as it changes. When `ph` star
 - in each pane where Claude Code or Codex was running, that agent's own session, resumed by typing its resume command into the shell;
 - the colours your terminal reported, so programs that ask get yours.
 
-What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. `ph kill-server` forgets the layout on purpose.
+What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. `ph kill-server` forgets the layout on purpose. If `ph` cannot read the saved layout, it starts empty and keeps the old file beside it as `layout.json.unreadable-<time>`; `~/.ph/daemon.log` says so.
 
 The daemon notices an agent session a second after its pane's output settles. For Claude Code it reads the session id from Claude's own `~/.claude/sessions/<pid>.json`. For Codex it uses the id in `codex resume <id>` if that is how it was started, else the newest session file in the agent's folder made after it started; two Codex sessions started in one folder at the same moment can be mixed up.
 
