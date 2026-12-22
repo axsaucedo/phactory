@@ -93,5 +93,13 @@ How it looks, drawn off screen by `tools/shadercheck.py draw`: `screenshots/pad-
 
 
 
+## The popup: lift
 
+The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`, told by entries 236 to 238; the part it covers is not in the picture, because the cells of the popup are there from its first frame on.
 
+- With `lift` going from 0 to 1 over `MOVE`: the panes behind go out of focus (12 samples on a spiral, up to 5 pixels out, none of them from the popup) and fade half way to the background, 80% of the way right beside the popup, which is its shadow.
+- The popup grows from 86% to its full size while it rises by 1.2 rows. Its cells move by whole pixels, so letters stay sharp, and fade in over the first 60%. Its title and the gap for it in the line come in the last fifth, when the line is in its place.
+- Its line is the one of a pane in front, bright and with the same faint light (inside only for half a cell, off the text), and a wide, weak light outside lifts it off the rest (`fall(sd, 20.0) * 0.10`). Neon in the panes under it stays neon, dimmed as elsewhere.
+- Closing runs the same way back, but its own text is gone at once: a shader sees only the present picture.
+
+In cells it is there at once, over panes at 45% (`draw::dimmed`). `tools/shadercheck.py draw` puts its opening and closing on one picture, `all-popup.png`.

@@ -119,6 +119,10 @@ pub struct Req {
     pub kitty: bool,
     pub state: String,
     pub timeout_ms: i64,
+    /// `popup`: its size and place, in percent (`80x60`), and its title.
+    pub size: String,
+    pub at: String,
+    pub title: String,
     /// The pane a command came from (its PH_PANE), empty for the owner.
     pub from: String,
     /// `wait`: text that ends the wait once it is on the pane's screen.

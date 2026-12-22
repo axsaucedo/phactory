@@ -8,11 +8,12 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: pane.rs,
-// keys.rs, render.rs, requests.rs, saved.rs. Same struct, same thread; they
+// keys.rs, popup.rs, render.rs, requests.rs, saved.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod keys;
 mod pane;
+mod popup;
 mod render;
 mod requests;
 mod saved;
@@ -28,6 +29,7 @@ use crate::vt::Mode;
 use crate::pty;
 use keys::Drag;
 use pane::{LEARN_AFTER, Pane, cursor_shape};
+use popup::Popup;
 use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
 use serde::{Deserialize, Serialize};
@@ -112,6 +114,8 @@ pub struct Core {
     dirty: bool,
     /// The panes as last drawn, for each kind of client.
     kept: [Option<draw::Panes>; 4],
+    /// The same of what floats over them.
+    over: [draw::Over; 4],
     /// When a frame was last sent: the next one waits FRAME after it.
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
@@ -159,6 +163,10 @@ pub struct Core {
     stepped: Instant,
     /// When we last asked what powers the machine.
     power_seen: Instant,
+    /// The finder's pane while it is open, and the one that was in front.
+    finder: Option<(PaneId, Option<PaneId>)>,
+    /// The pane that floats over the tab in front.
+    popup: Option<Popup>,
 }
 
 impl Core {
@@ -189,6 +197,7 @@ impl Core {
             term_focus: true,
             dirty: false,
             kept: Default::default(),
+            over: Default::default(),
             drawn: None,
             from: None,
             repeat: None,
@@ -206,6 +215,8 @@ impl Core {
             front: (None, (0, 0)),
             glide: None,
             stepped: Instant::now(),
+            finder: None,
+            popup: None,
             bell: false,
             clip: None,
             drag: None,
@@ -314,7 +325,7 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "panes" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
         match m {
             Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
@@ -337,7 +348,7 @@ impl Core {
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
-                let mut entry = (!matches!(op.as_str(), "state" | "redraw")).then(|| {
+                let mut entry = (!matches!(op.as_str(), "state" | "panes" | "redraw")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
@@ -349,7 +360,7 @@ impl Core {
                         Some(Reply::err("internal error"))
                     }
                 };
-                if !matches!(op.as_str(), "state" | "redraw" | "read" | "get-buffer") {
+                if !matches!(op.as_str(), "state" | "panes" | "redraw" | "read" | "get-buffer") {
                     self.save();
                 }
                 if let Some(e) = entry.as_mut() {
@@ -477,7 +488,7 @@ impl Core {
     }
 
     fn pane_output(&mut self, id: PaneId, b: &[u8], chunks: i32) {
-        let shown = !self.ui.is_empty() && self.tabs.get(self.cur).is_some_and(|t| t.root.contains(id));
+        let shown = !self.ui.is_empty() && (self.focus() == Some(id) || self.tabs.get(self.cur).is_some_and(|t| t.root.contains(id)));
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
         p.output(b, shown);
@@ -537,7 +548,13 @@ impl Core {
         self.drops += ids.len() as u64;
     }
 
+    /// The pane that gets the keys: the popup, or the one in front.
     fn focus(&self) -> Option<PaneId> {
+        self.popup.as_ref().map(|p| p.id).or(self.front())
+    }
+
+    /// The pane in front in its tab, whatever floats over it.
+    fn front(&self) -> Option<PaneId> {
         self.tabs.get(self.cur).map(|t| t.active)
     }
 
@@ -556,14 +573,9 @@ impl Core {
         } else {
             self.cfg.dir.clone()
         };
-        let id = self.next_id;
-        self.next_id += 1;
-        let mut name = if name.is_empty() { format!("p{id}") } else { name.to_string() };
-        while self.panes.values().any(|p| p.name == name) {
-            name.push('_');
-        }
+        let (id, name) = self.fresh(name);
         // Put it in the layout first so it starts at its real size.
-        let (old_cur, old_active) = (self.cur, self.focus());
+        let (old_cur, old_active) = (self.cur, self.front());
         match at {
             Some(at) => {
                 let Some(ti) = self.tab_of(at) else { return Err("pane not in a tab".into()) };
@@ -608,6 +620,62 @@ impl Core {
         }
     }
 
+    /// The number and the name of a new pane.
+    fn fresh(&mut self, name: &str) -> (PaneId, String) {
+        let id = self.next_id;
+        self.next_id += 1;
+        let mut name = if name.is_empty() { format!("p{id}") } else { name.to_string() };
+        while self.panes.values().any(|p| p.name == name) {
+            name.push('_');
+        }
+        (id, name)
+    }
+
+    /// `C-a f`: the finder, or away with it if it is in front. Until there is a
+    /// popup it is a tab of its own, so that no program is resized for it, and
+    /// closing it leads back to where he was. This, the end of `close_pane`
+    /// and what `saved` leaves out is all that knows where the finder is.
+    fn toggle_finder(&mut self) {
+        let front = self.focus();
+        match self.finder {
+            Some((id, _)) if front == Some(id) => self.close_pane(id),
+            Some((id, _)) => self.focus_pane(id),
+            None => {
+                let back = front.and_then(|f| self.panes.get(&f));
+                let (name, here) = back.map(|p| (p.name.clone(), self.fg_info(p).cwd)).unwrap_or_default();
+                let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
+                match self.open(None, Dir::H, "", vec![ph, "finder".into(), "--pane".into(), name], &here) {
+                    Ok(id) => {
+                        self.finder = Some((id, front));
+                        if let Some(t) = self.tabs.last_mut() {
+                            t.name = "find".into();
+                        }
+                    }
+                    Err(e) => self.say("C-a f", e),
+                }
+            }
+        }
+    }
+
+    /// Bring the index of sessions up to date (index.rs), in a process of its
+    /// own: it can read many files, and must not hold up this thread or leave
+    /// its memory behind. Not on a timer: at the start, and for a new session.
+    pub fn index(&self) {
+        let (Ok(ph), Some(dir)) = (std::env::current_exe(), self.dir()) else { return };
+        let mut cmd = std::process::Command::new(ph);
+        cmd.arg("index").env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
+        cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        // Starting a process takes a millisecond or so. It is reaped with the
+        // panes' programs, by whoever sees it end first.
+        std::thread::spawn(move || cmd.spawn());
+    }
+
+    /// The folder ph keeps everything in: the one the layout file is in.
+    fn dir(&self) -> Option<String> {
+        let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
+        Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
+    }
+
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
@@ -625,7 +693,21 @@ impl Core {
         for s in self.subs.extract_if(.., |s| s.pane == Some(id)) {
             s.end();
         }
+        if self.popup.take_if(|p| p.id == id).is_some() {
+            self.mark_seen(); // he looks at what was under it again
+            return;
+        }
+        let front = self.front() == Some(id);
         self.remove_from_layout(id);
+        if self.tabs.is_empty() {
+            self.close_popup(); // nothing is left for it to float over
+        }
+        if let Some((_, back)) = self.finder.take_if(|f| f.0 == id)
+            && let Some(ti) = back.filter(|_| front).and_then(|b| self.tab_of(b))
+        {
+            self.cur = ti;
+            self.mark_seen();
+        }
     }
 
     fn remove_from_layout(&mut self, id: PaneId) {
@@ -809,7 +891,7 @@ impl Core {
     }
 
     fn focus_pane(&mut self, id: PaneId) {
-        let old = self.focus();
+        let old = self.front();
         if old != Some(id) {
             self.last = old;
         }
@@ -823,9 +905,9 @@ impl Core {
     }
 
     /// Programs that asked for focus events hear when the owner's keys
-    /// leave them and come to them, as in tmux.
+    /// leave them and come to them, as in tmux. A popup is no such move.
     fn focus_moved(&self, old: Option<PaneId>) {
-        let new = self.focus();
+        let new = self.front();
         if old == new {
             return;
         }
@@ -844,7 +926,7 @@ impl Core {
         if n == 0 {
             return;
         }
-        let old = self.focus();
+        let old = self.front();
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
@@ -859,7 +941,7 @@ impl Core {
     /// the round is when the pane jumped to last began to wait, not which
     /// panes still wait, since looking at a finished one takes it off.
     fn next_needy(&mut self) {
-        let f = self.focus();
+        let f = self.front();
         let waits = |p: &&Pane| p.waits();
         let after = self.jumped.filter(|j| Some(j.0) == f).map(|j| j.1);
         let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (after.is_some_and(|a| p.waiting <= a), p.waiting)).map(|p| (p.id, p.waiting));
@@ -925,8 +1007,9 @@ impl Core {
                 t.zoom = None;
             }
         }
-        for ti in 0..self.tabs.len() {
-            for (id, r) in self.rects(ti) {
+        let over = self.popup_box().map(|(id, b)| (id, layout::inner(b, self.pad())));
+        for rects in (0..self.tabs.len()).map(|ti| self.rects(ti)).chain([over.into_iter().collect()]).collect::<Vec<_>>() {
+            for (id, r) in rects {
                 let (w, h) = size(r);
                 if let Some(p) = self.panes.get_mut(&id)
                     && (p.cols, p.rows) != (w, h)

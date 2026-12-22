@@ -13,7 +13,7 @@
 // TRIAL: tab bars, logos and emblems are here to be compared. To prune one, delete its block and
 // its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
 
-#define VERSION 4
+#define VERSION 5
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -22,6 +22,7 @@
 #define SEGS_OLD 218
 #define NSEGS 10
 #define PICK 232
+#define POPUP 236
 const float MOVE = 200.0, COPY = 300.0;     // ms, as in src/look.rs
 const float TAU = 6.28318;
 
@@ -545,6 +546,39 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
     return mix(under, letters, cov * mix(0.6, 1.0, u));
 }
 
+// ---- the popup: it lifts off what is under it ----------------------------------------------------------------
+// box: its cells in pixels; open: or closing; lift: 0 to 1 on the one curve. The picture holds the popup's
+// cells from its first frame on, and none of them any more when it closes.
+// What is under it goes out of focus: 12 samples on a spiral, none of them from the popup nor out of the
+// part of the pane that this pixel is in (its title, or its text).
+vec3 soft(vec2 s, vec4 e, vec4 box, bool open, float lift) {
+    vec4 lim = s.y < e.y + CELL.y ? vec4(e.xy, e.z, e.y + CELL.y) : e + vec4(CELL, -CELL);
+    vec3 sum = vec3(0.0); float n = 0.0;
+    for (int k = 0; k < 12; k++) {
+        float a = float(k) * 2.39996, r = sqrt((float(k) + 0.5) / 12.0) * 5.0 * lift;
+        vec2 q = clamp(s + r * vec2(cos(a), sin(a)), lim.xy + 0.5, lim.zw - 0.5);
+        if (open && inside(q, box)) continue;
+        sum += src(q); n += 1.0;
+    }
+    return n > 0.0 ? sum / n : PAPER;
+}
+vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float note) {
+    vec4 full = floor(box + vec4(CELL * 0.5, -CELL * 0.5) + 0.5);
+    vec2 mid = (full.xy + full.zw) * 0.5, rise = vec2(0.0, floor((1.0 - lift) * CELL.y * 1.2 + 0.5)), s = p - rise;   // whole pixels, so letters stay sharp
+    vec4 e = vec4(mix(mid, full.xy, 0.86 + 0.14 * lift), mix(mid, full.zw, 0.86 + 0.14 * lift)) + rise.xyxy;
+    float sd = sdRound(p, e, CELL.x * 0.8), d = abs(sd);
+    col = mix(col, PAPER, (0.50 + 0.30 * exp(-max(sdRound(p - vec2(0.0, CELL.y * 0.6), e, CELL.x), 0.0) / (CELL.y * 0.9))) * lift);   // dimmed, and its shadow
+    vec2 c = floor((s - box.xy) / CELL), n = floor((box.zw - box.xy) / CELL + 0.5);
+    bool lab = open && c.y == 0.0 && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + float(label)) || c.x >= n.x - 2.0 - note);
+    if (lab) col = mix(PAPER, plain(pane(s, false, false)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
+    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? pane(s, true, FOCUSED) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
+    else if (open && inside(p, box)) col = PAPER;                               // what it covers is not in the picture
+    if (lab) d = max(d, smoothstep(0.80, 1.0, lift) * (c.x < 2.0 + float(label) ? min(s.x - box.x - 2.0 * CELL.x, box.x + (2.0 + float(label)) * CELL.x - s.x) : min(s.x - box.z + (2.0 + note) * CELL.x, box.z - 2.0 * CELL.x - s.x)));
+    // The same line as round a pane in front, and a soft light outside that lifts it off the rest.
+    vec3 pc = field(p);
+    return stroke(col, pc, aa(d, HAIR) * lift, (halo(d) * (sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0) + fall(max(sd, 0.0), 20.0) * step(0.0, sd) * 0.10) * lift);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec4 rawA = texture(iChannel0, fragCoord / iResolution.xy);
     fragColor = rawA;
@@ -595,6 +629,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         NAMEAGE = age(W(7) >> 8);
     }
 
+    int popAt = W(POPUP), popBox = W(POPUP + 1), popSince = W(POPUP + 2);
+    vec4 pop = rectOf(popAt, popBox);
+    bool popOpen = (popSince & 128) != 0;
+    float lift = pop.z < 3.0 || pop.w < 3.0 || pop.x + pop.z > GRID.x || pop.y < 1.0 || pop.y + pop.w > GRID.y - 1.0 ? 0.0 : ease(age(popSince >> 8), MOVE);
+    if (lift > 0.0 && !popOpen) lift = 1.0 - lift;
+    pop = px(pop);
+
     // ---- which pane is here, and which pixel of it ---------------------------------------------
     if (body) {
         int sw = W(17);
@@ -637,6 +678,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             bool top = c.y < 0.5, rim = top || c.y > n.y - 1.5 || c.x < 0.5 || c.x > n.x - 1.5;
             bool lab = top && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + label) || at.x >= n.x - 2.0 - note);
             if (!shown || (rim && !lab)) col = PAPER;                 // the cell-drawn line gives way to ours
+            else if (lift > 0.0) col = neon(soft(s, fin, pop, popOpen, lift), s, false);
             else if (lab) col = plain(pane(s, false, false));
             else col = pane(s, (W(o + 1) & 2) != 0 && inside(s, textOf(fin)), hit == actI && FOCUSED);
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
@@ -700,6 +742,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             col = stroke(col, rc, aa(d, HAIR * up) * free, halo(d) * up * free * LEVEL);
             if (((W(o + 4) >> 4) & 0xf) == 2) col = workLine(col, d, around(q, L), true, free, 1.0, actI);
             if (inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
+        }
+        if (lift > 0.0) {
+            NAME = vec4(0.0);
+            if (popOpen && FOCUSED) { NAME = vec4(ORG.x + hi12(W(14)) * CELL.x, pop.y, ORG.x + lo12(W(14)) * CELL.x, pop.y + CELL.y); NAMEAGE = 1e6; }
+            col = popup(col, p, pop, popOpen, lift, popSince & 127, float(popBox & 0xf) * 2.0);
         }
     } else if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
     else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {

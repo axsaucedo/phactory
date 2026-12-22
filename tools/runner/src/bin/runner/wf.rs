@@ -171,33 +171,36 @@ pub fn flatten(s: &Snap) -> Keys {
     set("cols".into(), s.cols.to_string());
     set("rows".into(), s.rows.to_string());
     set("looking".into(), s.looking.to_string());
+    set("popup".into(), s.popup.as_ref().map_or(String::new(), |p| p.name.clone()));
+    // The popup's pane is in tab 0, which is none.
+    let of = s.tabs.iter().enumerate().flat_map(|(i, t)| t.panes.iter().map(move |p| (i + 1, p))).chain(s.popup.iter().map(|p| (0, p)));
+    for (n, p) in of {
+        let mut key = |k: &str, v: String| set(format!("{}.{k}", p.name), v);
+        key("size", format!("{}x{}", p.w, p.h));
+        key("box", format!("{},{},{},{}", p.bx.0, p.bx.1, p.bx.2, p.bx.3));
+        key("pos", format!("{},{}", p.x, p.y));
+        key("term", format!("{}x{}", p.term_w, p.term_h));
+        key("prog", p.title.strip_prefix("size=").unwrap_or(&p.title).into());
+        key("state", p.state.clone());
+        key("kind", p.kind.clone());
+        key("unseen", p.unseen.to_string());
+        key("text", p.text.clone());
+        key("cursor", p.cursor.clone());
+        key("tab", n.to_string());
+        key("exit", p.exit.clone());
+        key("mode", p.mode.clone());
+        key("scroll", p.scroll.clone());
+        key("pid", p.pid.to_string());
+        key("shown", p.shown.clone());
+        key("cwd", p.cwd.clone());
+        key("msg", p.msg.clone());
+        key("session", p.session.clone());
+        if !p.redraw.is_empty() {
+            key("redraw", p.redraw.clone());
+        }
+    }
     for (i, t) in s.tabs.iter().enumerate() {
         let n = i + 1;
-        for p in &t.panes {
-            let mut key = |k: &str, v: String| set(format!("{}.{k}", p.name), v);
-            key("size", format!("{}x{}", p.w, p.h));
-            key("box", format!("{},{},{},{}", p.bx.0, p.bx.1, p.bx.2, p.bx.3));
-            key("pos", format!("{},{}", p.x, p.y));
-            key("term", format!("{}x{}", p.term_w, p.term_h));
-            key("prog", p.title.strip_prefix("size=").unwrap_or(&p.title).into());
-            key("state", p.state.clone());
-            key("kind", p.kind.clone());
-            key("unseen", p.unseen.to_string());
-            key("text", p.text.clone());
-            key("cursor", p.cursor.clone());
-            key("tab", n.to_string());
-            key("exit", p.exit.clone());
-            key("mode", p.mode.clone());
-            key("scroll", p.scroll.clone());
-            key("pid", p.pid.to_string());
-            key("shown", p.shown.clone());
-            key("cwd", p.cwd.clone());
-            key("msg", p.msg.clone());
-            key("session", p.session.clone());
-            if !p.redraw.is_empty() {
-                key("redraw", p.redraw.clone());
-            }
-        }
         set(format!("tab.{n}.mark"), t.mark.clone());
         set(format!("tab.{n}.shown"), t.shown.clone());
         set(format!("tab.{n}.name"), t.name.clone());
@@ -265,8 +268,20 @@ pub fn invariants(s: &Snap) -> Vec<String> {
                 bad.push(format!("tab {n}: cell {x},{y} belongs to no pane's box"));
             }
         }
-        if t.active && !s.focus.is_empty() && !t.panes.iter().any(|p| p.name == s.focus) {
+        if t.active && s.popup.is_none() && !s.focus.is_empty() && !t.panes.iter().any(|p| p.name == s.focus) {
             bad.push(format!("focus {} is not in the active tab {n}", s.focus));
+        }
+    }
+    if let Some(p) = &s.popup {
+        let (name, (bx, by, bw, bh)) = (&p.name, p.bx);
+        if (p.w, p.h) != (p.term_w, p.term_h) || p.exit.is_empty() && p.title.strip_prefix("size=").is_some_and(|t| t != format!("{}x{}", p.w, p.h)) {
+            bad.push(format!("the popup {name} is {}x{} but its terminal is {}x{} and its title {}", p.w, p.h, p.term_w, p.term_h, p.title));
+        }
+        if bx < 0 || by < s.area.0 || bx + bw > s.cols || by + bh > s.area.1 || p.x <= bx || p.y <= by || p.x + p.w >= bx + bw || p.y + p.h >= by + bh {
+            bad.push(format!("the popup {name} at {bx},{by} {bw}x{bh} is not between the tab bar and the status line, or its terminal not inside it"));
+        }
+        if s.focus != *name {
+            bad.push(format!("the popup {name} is open but the focus is {}", s.focus));
         }
     }
     let active = s.tabs.iter().filter(|t| t.active).count();
@@ -603,7 +618,10 @@ pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
                 out.push(format!("tab {} pane {} {}x{} at {},{}", i + 1, p.name, p.w, p.h, p.x, p.y));
             }
         }
-        out.push(format!("focus {}", s.focus));
+        // A popup does not come back, and the focus with it.
+        if a.popup.is_none() {
+            out.push(format!("focus {}", s.focus));
+        }
         out.join(", ")
     };
     let (x, y) = (layout(a), layout(b));

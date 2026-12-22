@@ -155,6 +155,10 @@ impl Daemon {
             // them here the way Claude does, and the daemon reads them.
             .env("CLAUDE_CONFIG_DIR", format!("{}/claude", self.dir))
             .env("CODEX_HOME", format!("{}/codex", self.dir))
+            // Where ph looks for sessions to index, instead of the owner's own,
+            // and where the ph commands in a pane keep the index.
+            .env("PH_STORES", &self.dir)
+            .env("PH_DIR", &self.dir)
             // What a daemon started from inside a tmux would inherit;
             // no pane may see it.
             .env("TMUX", "/tmp/tmux-501/default,1,0")
@@ -220,7 +224,7 @@ impl Daemon {
         }
         let s: Snap = serde_json::from_str(&rep.text).map_err(|e| e.to_string())?;
         let mut pids = self.pids.lock().unwrap();
-        for p in s.tabs.iter().flat_map(|t| &t.panes).filter(|p| p.pid != 0) {
+        for p in s.tabs.iter().flat_map(|t| &t.panes).chain(&s.popup).filter(|p| p.pid != 0) {
             pids.insert(p.name.clone(), p.pid);
         }
         Ok(s)

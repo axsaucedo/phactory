@@ -5,7 +5,9 @@ mod client;
 mod copy;
 mod core;
 mod draw;
+mod find;
 mod fx;
+mod index;
 mod input;
 mod install;
 mod layout;
@@ -30,6 +32,10 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               a new tab in DIR (default: here) running CMD
                               (default: your shell); prints the pane's name.
                               Its own options come before CMD
+  ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [--json] [CMD ARGS...]
+                              a pane that floats over the tab in front and takes
+                              the keys until CMD ends (default: your shell) or
+                              Escape closes it. Size and place in percent
   ph send <pane> <text> [--enter]
                               type text into a pane (--enter presses Enter after)
   ph read <pane> [--history]  the pane's visible text (--history: scrollback too)
@@ -39,6 +45,18 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               none), or until TEXT is on the pane's screen; exit 1
                               on timeout
   ph close <pane>             close a pane and end its program
+  ph find [words] [--sessions | --projects] [--agent A] [--project DIR]
+          [--live] [--all] [--json]
+                              agent sessions, past and running, and projects that
+                              have all the words, one a line, its id first. Looks in
+                              titles, folders and all you typed (--all: also what
+                              agents ran by themselves)
+  ph show <id>                what a session was about, or what happened in a project
+  ph open <id> [--tab | --right | --below | --here]
+                              resume a session, or open a shell in a project; one
+                              that runs in a pane is shown there
+  ph finder                   all of that with fzf (C-a f)
+  ph project                  pick a project with fzf and print its folder
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
   ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
@@ -113,6 +131,25 @@ fn main() {
             let r = call(json!({"op": "newtab", "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>()}));
             done(r, as_json, |v| v["text"].as_str().unwrap_or("").to_string())
         }
+        "popup" => {
+            let mut rest = a[1..].iter().peekable();
+            let mut r = json!({"op": "popup", "cwd": ""});
+            let (mut dir, mut as_json) = (".".to_string(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "--size" | "--at" | "--title" | "--json" | "--")) {
+                match o.as_str() {
+                    "--" => break,
+                    "--json" => as_json = true,
+                    _ => match rest.next() {
+                        Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) => r[&o[2..]] = json!(v),
+                        None => fail_exit(&format!("{o} needs a value")),
+                    },
+                }
+            }
+            r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
+            r["argv"] = json!(rest.collect::<Vec<_>>());
+            done(call(r), as_json, |v| v["text"].as_str().unwrap_or("").to_string())
+        }
         "send" if a.len() > 2 => {
             let text: Vec<&str> = a[2..].iter().filter(|x| *x != "--enter").map(String::as_str).collect();
             let b64 = |s: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s);
@@ -128,6 +165,12 @@ fn main() {
             let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "text": opt("--text").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
             done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
         }
+        "find" => find::find(&a[1..]),
+        "show" if a.len() > 1 => say(find::show(&a[1..])),
+        "open" if a.len() > 1 => say(find::open(&a[1..])),
+        "finder" => find::finder(&a[1..]),
+        "project" => find::project(),
+        "index" => say(find::index()),
         "move" if a.len() > 1 => {
             let d = match arg(1).as_str() {
                 "left" => "L",
@@ -136,8 +179,7 @@ fn main() {
                 "down" => "D",
                 _ => fail_exit("ph move left|right|up|down"),
             };
-            let from = std::env::var("PH_PANE").unwrap_or_default();
-            done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
+            done(call(json!({"op": "move-focus", "pane": client::my_pane(), "dir": d})), false, |_| String::new())
         }
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
@@ -194,16 +236,9 @@ fn pane(s: &str) -> String {
     if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
 }
 
-/// One request, one reply, on its own connection. `from` says which pane
-/// asked, when the caller runs inside one.
-fn call(mut req: Value) -> Result<Value, String> {
-    req["from"] = json!(std::env::var("PH_PANE").unwrap_or_default());
-    req["v"] = json!(proto::PROTO);
-    if req["op"] != "kill-server" {
-        client::check_version()?;
-    }
-    let reply = client::raw(&client::sock(), &req.to_string());
-    serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", client::sock()) } else { reply })
+/// One request from here, which may be a pane.
+fn call(req: Value) -> Result<Value, String> {
+    client::call_from(&client::my_pane(), req)
 }
 
 /// Print a reply: JSON as it is, or the text `f` makes of it. Errors go to
@@ -231,13 +266,18 @@ fn ls(as_json: bool) -> i32 {
         Err(e) => return fail(&e),
     };
     let s: Value = serde_json::from_str(v["text"].as_str().unwrap_or("{}")).unwrap_or_default();
-    let tabs: Vec<(&Value, &Vec<Value>)> = s["tabs"].as_array().into_iter().flatten().filter_map(|t| Some((t, t["panes"].as_array()?))).collect();
+    // The popup is in no tab: it comes last, as tab 0.
+    let popup = Some(json!({"active": true, "name": "popup", "shown": s["popup"]["shown"], "panes": [s["popup"]]})).filter(|_| s["popup"].is_object());
+    let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&popup).collect();
+    let tabs: Vec<(&Value, &Vec<Value>)> = all.iter().filter_map(|t| Some((*t, t["panes"].as_array()?))).collect();
+    let count_tabs = tabs.len() - popup.is_some() as usize;
+    let number = |i: usize| if i < count_tabs { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     if as_json {
         let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
             panes.iter().map(move |p| {
                 json!({
-                    "tab": i + 1, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
+                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
                     "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
                     "focused": focused(t, p),
                 })
@@ -249,11 +289,11 @@ fn ls(as_json: bool) -> i32 {
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
-    println!("session: {}, {} ({attached})", count(tabs.len(), "tab"), count(panes, "pane"));
+    println!("session: {}, {} ({attached})", count(count_tabs, "tab"), count(panes, "pane"));
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {
-        println!("{:>2} {:<21} {}", i + 1, text(&t["name"]), text(&t["shown"]));
+        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home));

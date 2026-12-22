@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, or read what a pane shows. Teaches the ph commands to open a pane, type into it, wait for it and read it.
+description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, read what a pane shows, or find and reopen a past agent session. Teaches the ph commands to open a pane, type into it, wait for it and read it, and to search sessions and projects.
 ---
 
 # Using ph, the phactory multiplexer
@@ -13,6 +13,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 - Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
 - Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
+- Never open a popup (`ph popup`) unless the owner asked you to show him something in one: it lies over his work and takes his typing the moment it opens. For your own work use `ph new`.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 
 ## Commands
@@ -30,6 +31,12 @@ Open a pane. It runs your shell unless you give a command, opens in a new tab an
 ```sh
 P=$(ph new -c "$PWD")              # a shell in this folder
 A=$(ph new -c ~/proj claude)       # an agent in ~/proj
+```
+
+Only when he asked for it, show him something in a popup, a pane that floats over his tab. It closes when the command ends or he presses Escape. There is one at a time: if you get `a popup is open`, do not try again until he has closed it:
+
+```sh
+ph popup --title "the plan" less PLAN.md
 ```
 
 Type into a pane you started, and press Enter:
@@ -86,7 +93,32 @@ Ask `ph ls --json` for a state; never read it off the screen. If you are shown a
 | `idle` | `○` | grey |
 | `unknown` | `?` | violet mark |
 
-The pane in front has its line, and its tab the name, in turning purple, blue and pink, whatever its state. The bottom row counts how many are blocked, failed or done.
+The pane in front has a bright line in purple, blue and pink, whatever its state, and its tab has the same line over it; other panes have it dimmed. The bottom row counts how many are blocked, failed or done.
+
+## Find past sessions and projects
+
+Search every Claude Code and Codex session on this machine by what was typed in it, its title or its project. All words must match; use few and plain ones, and try others if nothing comes:
+
+```sh
+ph find basket rounding --json
+ph find login --project ~/code/shop --agent codex --json
+```
+
+Each entry has `kind` (`session` or `project`), `id`, `title`, `project`, `folder`, `changed` (seconds since 1970) and, for a session, `agent`, `turns`, `last_prompt`, `match` (the words around the hit), and `pane` and `state` if it runs in a pane now. `--sessions` or `--projects` gives only one kind, `--live` only what is open, `--all` also sessions that agents or scripts ran by themselves. The best match comes first.
+
+Read what one was about before you name it to the owner, and tell him its title, project and id:
+
+```sh
+ph show <id>
+```
+
+Open it only if you were asked to. It is resumed in its own folder in a new tab (`--right` or `--below` your pane), does not take the owner's focus, and the pane's name is printed:
+
+```sh
+P=$(ph open <id>)
+```
+
+If the session already runs in a pane you get that pane's name, and it is not yours: do not type into it. Never use `--here`, which types into the pane's shell. The sessions are the owner's own words: do not copy them into files, commits or messages.
 
 ## When something goes wrong
 

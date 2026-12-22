@@ -26,6 +26,10 @@ struct Saved {
     facts: Facts,
     #[serde(default)]
     look: BTreeMap<String, String>,
+    /// The pid and start time of what runs in the popup. It does not come
+    /// back, but must not outlive a daemon that died.
+    #[serde(default)]
+    popup: Option<(i32, u64)>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -47,9 +51,25 @@ impl Core {
     // ---- save and restore ----
 
     fn saved(&self) -> Saved {
+        // The finder is not something to come back to.
+        let (mut tabs, mut cur) = (self.tabs.clone(), self.cur);
+        let finder = self.finder.map(|f| f.0);
+        if let Some((id, back)) = self.finder
+            && let Some(ti) = self.tab_of(id)
+        {
+            if let Some(took) = tabs[ti].root.remove(id) {
+                tabs[ti].active = if tabs[ti].active == id { took } else { tabs[ti].active }; // he split it
+            } else {
+                tabs.remove(ti);
+                cur = if cur == ti { back.and_then(|b| self.tab_of(b)).unwrap_or(0) } else { cur };
+                cur -= (cur > ti) as usize;
+            }
+        }
+        let popup = self.popup.as_ref().map(|p| p.id);
         Saved {
-            tabs: self.tabs.clone(),
-            cur: self.cur,
+            popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
+            tabs,
+            cur,
             next_id: self.next_id,
             cols: self.ui_cols,
             rows: self.ui_rows,
@@ -58,6 +78,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
+                .filter(|p| finder != Some(p.id) && popup != Some(p.id))
                 .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
                 .collect(),
         }
@@ -98,11 +119,11 @@ impl Core {
     pub fn kill_orphans(state_path: &str) {
         let Ok(b) = std::fs::read(state_path) else { return };
         let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
-        for p in s.panes.values() {
-            if p.pid > 0 && p.start != 0 && proc::start_time(p.pid) == Some(p.start) {
-                pty::kill_group(p.pid, libc::SIGKILL);
+        for (pid, start) in s.panes.values().map(|p| (p.pid, p.start)).chain(s.popup) {
+            if pid > 0 && start != 0 && proc::start_time(pid) == Some(start) {
+                pty::kill_group(pid, libc::SIGKILL);
                 // SAFETY: kill(2) of one pid, in case it left its group.
-                unsafe { libc::kill(p.pid, libc::SIGKILL) };
+                unsafe { libc::kill(pid, libc::SIGKILL) };
             }
         }
     }
@@ -204,7 +225,7 @@ impl Core {
 }
 
 /// A shell, by its program's name: it comes back as itself after a restart.
-fn is_shell(argv: &[String]) -> bool {
+pub(super) fn is_shell(argv: &[String]) -> bool {
     let n = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
     matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
 }

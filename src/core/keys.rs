@@ -81,13 +81,17 @@ impl Core {
                     self.check_power();
                     self.mark_seen();
                 }
-                if let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get(&id))
-                    && p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false)
-                {
-                    p.input.send(if on { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
+                // The pane under a popup too: it is in front when that closes.
+                let under = self.front().filter(|f| only.is_none() && self.focus() != Some(*f));
+                for p in only.or(self.focus()).into_iter().chain(under).filter_map(|id| self.panes.get(&id)) {
+                    if p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false) {
+                        p.input.send(if on { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
+                    }
                 }
                 continue;
             }
+            let over = only.is_none() && self.popup.is_some();
+            let escape = over && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
             let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
@@ -130,6 +134,10 @@ impl Core {
                 if back {
                     continue;
                 }
+            }
+            if escape {
+                self.close_popup();
+                continue;
             }
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
@@ -218,7 +226,9 @@ impl Core {
         };
         if k.mods == Mods::CTRL
             && let Some(d) = dir
+            && self.popup.is_none() // nothing is beside it: its program gets them
             && let Some(f) = self.focus()
+            && self.finder.is_none_or(|p| p.0 != f) // fzf has a use for them
         {
             // Vim or Neovim anywhere in the focused pane's foreground job
             // gets the key itself, as with vim-tmux-navigator; it moves
@@ -233,10 +243,12 @@ impl Core {
             return true;
         }
         if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) {
+            self.close_popup();
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
             return true;
         }
         if k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+            self.close_popup();
             self.switch_tab(0, if k.key == Key::PageUp { -1 } else { 1 });
             return true;
         }
@@ -264,9 +276,14 @@ impl Core {
             return;
         };
         self.log_key("C-a", k);
-        let f = self.focus();
         let none = Mods::empty();
         let k: &KeyEv = k;
+        // Keys that go somewhere else than the popup, which is most of them,
+        // close it and act as if it had not been there.
+        if ["s", "i", "c", ",", "z", "!", "f", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+            self.close_popup();
+        }
+        let f = self.focus();
         if let Some(d) = resize_dir(k) {
             if let Some(id) = f
                 && let Some(ti) = self.tab_of(id)
@@ -325,6 +342,8 @@ impl Core {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
                 self.unhandled += 1;
             }
+        } else if k.is('f', none) {
+            self.toggle_finder();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {
@@ -370,6 +389,15 @@ impl Core {
                 return;
             }
         }
+        // A click outside the popup closes it, and one on a tab goes there
+        // too. Nothing else that is done outside of it does anything.
+        let over = self.popup_box();
+        if over.is_some_and(|(_, b)| !b.has(m.x, m.y)) {
+            if !click {
+                return;
+            }
+            self.close_popup();
+        }
         let area = self.area();
         if m.y < area.y {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
@@ -377,14 +405,13 @@ impl Core {
             }
             return;
         }
-        if self.tabs.get(self.cur).is_none() {
+        if self.tabs.get(self.cur).is_none() || (over.is_some() && self.popup.is_none()) {
             return;
         }
-        let boxes = self.boxes(self.cur);
-        let Some((&id, &bx)) = boxes.iter().find(|(_, b)| m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) else { return };
+        let Some((id, bx)) = over.or_else(|| self.boxes(self.cur).into_iter().find(|(_, b)| b.has(m.x, m.y))) else { return };
         // A press on a border between two panes grabs the divider, as tmux
         // does with the mouse on, whatever the program asked for.
-        if click && left {
+        if click && left && over.is_none() {
             let edge = if m.x == bx.x && bx.x > 0 {
                 Some((Dir::H, m.x, m.y))
             } else if m.x == bx.x + bx.w - 1 && m.x + 1 < area.w {
@@ -482,7 +509,8 @@ impl Core {
                 }
             }
             Drag::Select { pane, x, y, on, mut live } => {
-                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(|b| layout::inner(b, self.pad())).filter(|r| r.w > 0 && r.h > 0) else { return };
+                let over = self.popup_box().filter(|o| o.0 == pane).map(|o| o.1);
+                let Some(r) = over.or_else(|| self.tabs.get(self.cur).and_then(|_| self.boxes(self.cur).get(&pane).copied())).map(|b| layout::inner(b, self.pad())).filter(|r| r.w > 0 && r.h > 0) else { return };
                 let Some(p) = self.panes.get_mut(&pane) else { return };
                 if !on {
                     // The first move starts the selection at the press. The

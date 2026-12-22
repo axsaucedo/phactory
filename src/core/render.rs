@@ -88,7 +88,7 @@ impl Core {
         if self.ui.is_empty() {
             (self.bell, self.clip) = (false, None); // nobody to ring or copy for
             self.panes.values_mut().for_each(|p| p.drawn = None);
-            self.kept = Default::default();
+            (self.kept, self.over) = Default::default();
             return;
         }
         // The first change after a pause is drawn at once, so typing is not
@@ -182,6 +182,9 @@ impl Core {
         for (kept, _) in self.kept.iter_mut().zip(&frames).filter(|(_, f)| f.is_none()) {
             *kept = None; // no client of this kind is left, or none was ready
         }
+        for (over, _) in self.over.iter_mut().zip(&frames).filter(|(_, f)| f.is_none()) {
+            *over = Default::default();
+        }
         self.drop_subs(dropped);
         // Asking the system about a pane's processes takes longer than the
         // rest of an echo, and hardly ever says anything new. So the frame
@@ -193,7 +196,8 @@ impl Core {
     /// nothing for drawing, which is most of what 22 quiet panes would hold,
     /// and are read whole when their tab comes to the front.
     fn read_front(&mut self) {
-        let front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
+        let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
+        front.extend(self.popup_box());
         // First what goes, so that what comes can take its place.
         for p in self.panes.values_mut().filter(|p| !front.contains_key(&p.id)) {
             if p.seen.borrow().held.is_none() {
@@ -358,14 +362,15 @@ impl Core {
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
+        let (over, focus) = (self.popup_box(), self.focus());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         if let Some(t) = self.tabs.get(self.cur) {
-            for (id, bx) in self.boxes(self.cur) {
+            for (id, bx) in self.boxes(self.cur).into_iter().chain(over) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx, self.pad());
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
                 let (mut matches, mut picked) = (Vec::new(), Vec::new());
-                let focused = id == t.active;
+                let focused = Some(id) == focus;
                 for c in p.copy.iter().chain(&p.sel).filter(|_| cells) {
                     let top = p.top();
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
@@ -390,7 +395,8 @@ impl Core {
                     }
                 }
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
-                let (prog, folder) = (fg.prog.clone(), folder_name(&fg.cwd));
+                let title = self.popup.as_ref().filter(|p| p.id == id).map_or("", |p| &p.title);
+                let (prog, folder) = if title.is_empty() { (fg.prog.clone(), folder_name(&fg.cwd)) } else { (title.into(), String::new()) };
                 let state = Self::shown(p, fg);
                 let msg = if state == "blocked" && !p.kind.is_empty() {
                     if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
@@ -428,10 +434,19 @@ impl Core {
                 }
             }
         }
+        // The popup is drawn after them, and over them.
+        let above = over.and_then(|o| Some((o.1, ids.pop()?, views.pop()?, contents.pop()?)));
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
         for ((id, bx, state, zoomed, neon), title) in ids.into_iter().zip(&panes.titles) {
             scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed, neon });
+        }
+        let mut g = panes.frame.clone();
+        let mut last = std::mem::take(&mut self.over[kind]);
+        if let Some((bx, _, view, cells)) = above {
+            let title = last.draw(&mut g, bx, brush, view, cells);
+            scene.popup = Some(fx::PopupAt { bx, title });
+            self.over[kind] = last;
         }
         let mut bottom = draw::grid(cols, 1);
         let said;
@@ -461,7 +476,6 @@ impl Core {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             self.fx.update(scene);
         }
-        let mut g = panes.frame.clone();
         self.kept[kind] = Some(panes);
         if let [first, .., last] = &mut g[..] {
             (*first, *last) = (top.remove(0), bottom.remove(0));

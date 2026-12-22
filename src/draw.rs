@@ -421,6 +421,57 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
     Panes { size, brush, views, cells, titles, frame: g }
 }
 
+/// What the popup of the last frame was drawn from, to make the next from.
+#[derive(Default)]
+pub struct Over {
+    panes: Option<Panes>,
+    /// The rows it stood over, each as it was and dimmed.
+    under: Vec<(Row, Row)>,
+}
+
+impl Over {
+    /// Draw the popup over a finished frame. What is under it is dimmed here
+    /// in cells; the shader does that itself.
+    pub fn draw(&mut self, g: &mut Grid, bx: Rect, brush: Brush, view: PaneView, cells: Grid) -> Title {
+        let size = (g.first().map_or(0, |r| r.len()) as u16, g.len() as u16);
+        let end = g.len().saturating_sub(1);
+        if !brush.shader {
+            self.under.resize_with(g.len(), Default::default);
+            for (row, had) in g.iter_mut().zip(&mut self.under).take(end).skip(1) {
+                if !Rc::ptr_eq(row, &had.0) {
+                    *had = (row.clone(), Rc::new(row.iter().map(dimmed).collect()));
+                }
+                *row = had.1.clone();
+            }
+        }
+        let p = panes(self.panes.take(), size, brush, vec![view], vec![cells]);
+        for y in bx.y..bx.y + bx.h {
+            let (Some(row), Some(from)) = (row_mut(g, y), p.frame.get(y as usize)) else { continue };
+            let (a, b) = (bx.x as usize, ((bx.x + bx.w) as usize).min(row.len()));
+            if a > 0 && row[a - 1].wide {
+                row[a - 1] = Cell { st: row[a - 1].st, ..Default::default() }; // its other half is covered
+            }
+            row[a..b].clone_from_slice(&from[a..b]);
+        }
+        let title = p.titles.first().copied().unwrap_or_default();
+        self.panes = Some(p);
+        title
+    }
+}
+
+/// A cell under the popup: half as bright. Colours that only the terminal
+/// knows are left to it (faint).
+fn dimmed(c: &Cell) -> Cell {
+    let half = |c: StyleColor| match c {
+        StyleColor::Rgb(r, g, b) => rgb(mix((0, 0, 0), (r, g, b), 0.45)),
+        StyleColor::Palette(i) if i >= 16 => rgb(mix((0, 0, 0), fx::xterm(i), 0.45)),
+        c => c,
+    };
+    let (fg_color, bg_color) = (half(c.st.fg_color), half(c.st.bg_color));
+    let faint = c.st.faint || !matches!(fg_color, StyleColor::Rgb(..));
+    Cell { st: Style { fg_color, bg_color, faint, ..c.st }, ..c.clone() }
+}
+
 /// How the chrome is drawn for one kind of client.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Brush {
