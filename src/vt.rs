@@ -455,10 +455,10 @@ pub struct GridRef<'t> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CellWide { Narrow, Wide, SpacerTail, SpacerHead }
 
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum StyleColor { #[default] None, Palette(u8), Rgb(u8, u8, u8) }
 
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Style {
     pub fg_color: StyleColor,
     pub bg_color: StyleColor,
