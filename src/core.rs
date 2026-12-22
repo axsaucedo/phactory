@@ -881,7 +881,7 @@ impl Core {
 
     /// Where the panes go in the window.
     fn area(&self) -> Rect {
-        layout::area(self.ui_cols, self.ui_rows, self.pad())
+        layout::area(self.ui_cols, self.ui_rows)
     }
 
     /// Every pane's terminal in a tab. A zoomed pane has the whole area;
@@ -897,7 +897,7 @@ impl Core {
 
     /// The boxes of every pane in a tab, as if it was not zoomed.
     fn tab_boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        layout::tab_boxes(&self.tabs[ti].root, self.ui_cols, self.ui_rows, self.pad())
+        layout::tab_boxes(&self.tabs[ti].root, self.ui_cols, self.ui_rows)
     }
 
     /// The boxes drawn in a tab: only the zoomed pane's when it is zoomed.

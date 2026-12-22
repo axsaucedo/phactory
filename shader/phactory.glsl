@@ -35,7 +35,6 @@ vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, C4, HAZE, QUIET;
 int STYLE, WORK, BORDER, PAD;
-float GAP;                      // blank pixels above the status line
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
 float GLOW, REACH;              // how strong the light round a line is, and how far it goes
@@ -427,8 +426,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
 // ---- the status line ------------------------------------------------------------------------------------------
 vec3 segColor(int kind, float u) { return kind == 6 ? cycle(DRIFT) : kind == 1 ? HAZE : stateHue(kind, u); }
 vec3 statusBar(vec3 raw, vec2 p, float top) {
-    // The capsules reach out of the row, above into the blank one and below into what the window has to spare.
-    float bot = top + CELL.y, over = GAP > 0.0 ? 3.0 : -1.0, under_ = min(iResolution.y - bot, 3.0) - 1.0, u = ease(age(W(228) >> 8), MOVE), cov = p.y < top ? 0.0 : clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
+    // The capsules reach out of the row below, into what the window has to spare.
+    float bot = top + CELL.y, under_ = min(iResolution.y - bot, 3.0) - 1.0, u = ease(age(W(228) >> 8), MOVE), cov = p.y < top ? 0.0 : clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
     vec3 under = PAPER, letters = raw / max(cov, 0.05);
     for (int i = 0; i < NSEGS; i++) {
         int n = W(SEGS + i), o = W(SEGS_OLD + i), kn = n & 0xf, ko = o & 0xf;
@@ -440,7 +439,7 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         int kind = kn == 0 ? ko : kn;
         float x = ORG.x + at.x * CELL.x, w = at.y * CELL.x, k = kn == 0 ? 1.0 - u : ko == 0 ? u : 1.0;
         if (p.x < x - 14.0 || p.x > x + w + 14.0) continue;
-        vec4 e = vec4(x + 1.0, top - over, x + w - 1.0, bot + under_);
+        vec4 e = vec4(x + 1.0, top + 1.0, x + w - 1.0, bot + under_);
         float sd = sdRound(p, e, kind == 1 ? 7.0 : 40.0);
         if (kind == 1) {        // a key cap: lit from above, a lip below
             under = shine(under, HAZE, aa(sd, 0.0) * mix(0.24, 0.13, clamp((p.y - top) / CELL.y, 0.0, 1.0)) * k);
@@ -496,10 +495,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     PAPER = iBackgroundColor;
 
     vec3 col = rawA.rgb;
-    GAP = PAD > 0 && GRID.y >= 20.0 ? CELL.y : 0.0;                   // as layout::area
     SHELF = PAD > 0 ? floor(CELL.y * 0.12) : 0.0;
-    float bodyTop = ORG.y + CELL.y + SHELF, foot = ORG.y + CELL.y * (GRID.y - 1.0), bodyBottom = foot - GAP;
-    bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < bodyBottom && wide;
+    float bodyTop = ORG.y + CELL.y + SHELF, foot = ORG.y + CELL.y * (GRID.y - 1.0);
+    bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < foot && wide;
     NAME = vec4(0.0); NAMEAGE = 1e6;
     if (actI < nPanes && FOCUSED && lo12(W(14)) > hi12(W(14))) {
         float y = ORG.y + lo12(W(PANES + actI * 6)) * CELL.y;
@@ -610,7 +608,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
     } else if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
-    else if (wide && p.y >= bodyBottom && p.y < foot + CELL.y + 3.0) {
+    else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
         col = statusBar(col, p, foot);
         if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
     }
