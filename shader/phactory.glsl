@@ -672,7 +672,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
         // The sidebar, the first box if there is one, is of no tab and stays.
         bool side = (W(PANES + 1) & 3) == 2;
-        if (side && p.x < ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x) { slide = vec2(0.0); fade = 1.0; }
+        float sideEnd = ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x;
+        if (side && p.x < sideEnd) {
+            slide = vec2(0.0); fade = 1.0;
+            if (pop.x >= sideEnd - 0.5) lift = 0.0;                   // what floats beside it leaves it clear: a zoomed pane does for hours
+        }
         vec2 q = p - slide;
         int hit = -1;
         bool ghost = false, known = false;

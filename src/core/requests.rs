@@ -410,7 +410,7 @@ impl Core {
             for id in ids {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = rs.get(&id).copied().unwrap_or_default();
-                let b = if t.zoom == Some(id) { self.area() } else { bs.get(&id).copied().unwrap_or_default() };
+                let b = if t.zoom == Some(id) { self.zoom_box() } else { bs.get(&id).copied().unwrap_or_default() };
                 let m = if p.state == "blocked" {
                     "blocked"
                 } else if p.unseen {
@@ -431,7 +431,7 @@ impl Core {
                 panes.push(of(p, r, b, &fg, shown));
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "floats": t.zoom.is_some() && self.fx.look.on(look::ZOOM)}));
         }
         let area = self.area();
         let mut s = json!({

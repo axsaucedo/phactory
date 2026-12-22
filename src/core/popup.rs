@@ -4,6 +4,7 @@
 // keys and clicks close it (keys.rs).
 use super::{Core, size};
 use crate::layout::{self, PaneId, Rect};
+use crate::look;
 use crate::proto::Req;
 
 pub(super) struct Popup {
@@ -26,6 +27,8 @@ pub(super) struct Shape {
 const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
 /// A list with what is known of the selected line beside it.
 pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
+/// A zoomed pane: nearly all, with the tab it is of in view round it.
+const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -53,6 +56,18 @@ impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
         self.popup.as_ref().map(|p| (p.id, p.shape.rect(self.area_all())))
+    }
+
+    /// The box of a zoomed pane.
+    pub(super) fn zoom_box(&self) -> Rect {
+        if self.fx.look.on(look::ZOOM) { ZOOMED.rect(self.area()) } else { self.area() }
+    }
+
+    /// The zoomed pane of the tab in front, if it floats over its tab. It is
+    /// the same pane, so its program is told the size; the others keep theirs.
+    pub(super) fn zoom_floats(&self) -> Option<(PaneId, Rect)> {
+        let z = self.tabs.get(self.cur)?.zoom.filter(|_| self.fx.look.on(look::ZOOM))?;
+        Some((z, self.zoom_box()))
     }
 
     /// `ph popup`. One at a time: a second is refused, since whoever asks for

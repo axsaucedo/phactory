@@ -88,8 +88,11 @@ pub struct PaneAt {
 /// The popup, while it is open.
 #[derive(Clone, Copy, Default)]
 pub struct PopupAt {
+    pub id: PaneId, // 0 for the overview
     pub bx: Rect,
     pub title: draw::Title,
+    /// It is a pane of the tab, zoomed.
+    pub zoomed: bool,
 }
 
 /// What the frame just composed shows.
@@ -347,7 +350,10 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
-        if s.popup.is_some() != self.popup.1 {
+        // Another one in its place opens anew, but for a zoomed pane that was
+        // there all along under a popup.
+        let new = s.popup.is_some_and(|p| p.id != self.popup.0.id && !p.zoomed);
+        if s.popup.is_some() != self.popup.1 || new {
             self.popup.1 = s.popup.is_some();
             self.popup.2 = if still { Ev::default() } else { self.start(MOVE) };
         }
@@ -440,7 +446,9 @@ impl Fx {
             // A new pane grows out of the edge it shares with the pane it
             // split. Back from a zoom the others were there all along: they
             // are only uncovered.
-            let still = jump || self.last.panes.iter().any(|l| l.zoomed);
+            // One that floated comes back to its place at once: its light is
+            // what goes there.
+            let still = jump || q.zoomed || q.id == self.popup.0.id || self.last.panes.iter().any(|l| l.zoomed);
             let (old, geo) = if still { (q.bx, Ev::default()) } else { (if q.id == SIDE { Rect { w: 0, ..q.bx } } else { self.edge(q.bx) }, geo) };
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
@@ -546,7 +554,8 @@ impl Fx {
         // Over the others first, then the one in front, so it is told of
         // whatever the number of panes; ghosts last, under everything.
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();
-        order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !p.top, self.panes.len() > MAX_PANES && **id != s.active));
+        let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
+        order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
         order.truncate(MAX_PANES);
         let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);
         let front = active.map_or(255, |i| i as u32);

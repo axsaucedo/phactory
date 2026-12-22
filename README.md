@@ -55,7 +55,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
-| `C-a z` | zoom the pane to the whole tab, and back |
+| `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too. `ph look zoom=fill` fills the whole tab instead, as tmux does (on trial: tell which you like) |
 | `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
@@ -145,6 +145,7 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a W`) |
+| `zoom` | `float` (the default) or `fill`, for `C-a z`. On trial |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
 | `tabs`, `line`, `marks`, `emblem` | on trial, see the keys above |
 
