@@ -136,6 +136,7 @@ svg.dia .grp { fill: none; stroke: var(--boxline); stroke-dasharray: 5 3; stroke
 svg.dia .a { stroke: var(--boxline); stroke-width: 1.4; fill: none; marker-end: url(#ah); }
 svg.dia .a2 { stroke: var(--accent); stroke-width: 1.6; fill: none; marker-end: url(#ah2); }
 svg.dia .ad { stroke: var(--boxline); stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; marker-end: url(#ah); }
+svg.dia .soft { opacity: .55; }
 svg.dia marker path { fill: var(--boxline); }
 svg.dia marker#ah2 path { fill: var(--accent); }
 .stepper { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--panel); margin: 16px 0; }

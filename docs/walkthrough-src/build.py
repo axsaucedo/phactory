@@ -17,6 +17,9 @@ Directives inside chunks/*.html:
   {{cap NAME}}                                   a captured text, with its command
   {{screen NAME}}                                a captured screen, drawn in its colours
   {{here part,part}}                             the small "you are here" diagram
+  {{lines PATH}} or {{files GLOB}}               a count, so no number goes stale
+  {{modgraph}} and {{uses MODULE}}               who uses whom, from the graph in
+                                                 adrs/README.md (make modgraph)
   [[term]] or [[term|shown text]]                a link into the glossary
 NAME is a function or type (Core::open where the type is needed), or an impl
 line without its brace. Without a NAME the texts are looked up in the whole
@@ -91,6 +94,7 @@ with open(os.path.join(SRC, "idents.txt"), encoding="utf-8") as f:
             IDENTS[name.strip()] = text.strip()
 defs = {}  # name, Type::name or module::name -> [definition]
 STD = set("push get take send find next clear close start run split remove first contains set size name args new key len at end row text index drag kind".split())
+SHARED = {"open", "wait", "mode", "resize"}  # ours on self or a terminal, the standard library's elsewhere
 OTHER = set("args bytes cols cwd done enter focus format get here key len mark mode name pane pending prev raw redraw rows scroll send set spawn style take title top track wait x y".split())  # in prose, mostly not the function
 WORDS = {  # words in code that open a glossary entry
     "Arc": "Arc", "Mutex": "Mutex", "Condvar": "Condvar", "Rc": "Rc and RefCell", "RefCell": "Rc and RefCell", "Box": "Box", "mpsc": "mpsc channel",
@@ -183,7 +187,7 @@ def code_card(line, m, path):
     else:
         d = card_for(w, path)
         method = before.endswith(".")
-        if d and (bool(d["owner"]) != method or (method and w in STD) or (not method and d["path"] != path)):
+        if d and (bool(d["owner"]) != method or (method and w in STD) or (method and w in SHARED and not re.search(r"\b(self|term|t)\.$", before)) or (not method and d["path"] != path)):
             d = None
     return d and d["id"]
 
@@ -270,7 +274,8 @@ def read_lines(path):
 def find(texts, a, b, expect, what):
     """The one line in texts[a:b] that starts with the expected text."""
     expect = expect.strip()
-    hits = [i for i in range(a, b) if texts[i].strip().startswith(expect)]
+    same = [i for i in range(a, b) if texts[i].strip() == expect]
+    hits = same or [i for i in range(a, b) if texts[i].strip().startswith(expect)]
     if not hits:
         fail(f"{what}: no line starts with {expect!r}")
     elif len({texts[i].strip() for i in hits}) > 1:
@@ -533,6 +538,46 @@ def here(lit):
     return f'<svg class="here" viewBox="0 0 472 100" role="img" aria-label="where this chunk sits">{"".join(g)}</svg>'
 
 
+# ---- the module graph, as adrs/README.md has it ----
+
+with open(os.path.join(ROOT, "adrs", "README.md"), encoding="utf-8") as f:
+    graph_text = f.read().partition("flowchart TD\n")[2].partition("```")[0]
+USES = {a: b.split(" & ") if b else [] for a, _, b in (l.strip().partition(" --> ") for l in graph_text.strip().split("\n"))}
+BOXES = {  # where each module is drawn, and its job in 3 words
+    "main": (500, 36, "commands"), "client": (420, 118, "in your terminal"), "server": (700, 118, "socket"),
+    "proto": (80, 210, "frames, requests"), "core": (500, 210, "all state, 1 thread"),
+    "agents": (80, 305, "session ids"), "stream": (212, 305, "client queues"), "draw": (344, 305, "grid, diff"),
+    "copy": (476, 305, "copy mode"), "input": (740, 305, "bytes and keys"),
+    "proc": (80, 400, "look at processes"), "layout": (230, 400, "split tree"), "pty": (608, 400, "start programs"), "screen": (900, 400, "terminal as text"),
+    "vt": (500, 480, "Ghostty binding"),
+}
+
+
+def modgraph():
+    if set(USES) != set(BOXES):
+        fail(f"the module graph and BOXES in build.py differ: {', '.join(sorted(set(USES) ^ set(BOXES)))}")
+        return ""
+    size = lambda m: (105, 24) if m == "core" else (58, 21)
+
+    def edge(p, q, m):
+        """Where the line from p to the middle of box m, at q, meets the box."""
+        dx, dy = p[0] - q[0], p[1] - q[1]
+        w, h = size(m)
+        t = min(w / abs(dx) if dx else 9, h / abs(dy) if dy else 9)
+        return f"{q[0] + dx * t:.0f} {q[1] + dy * t:.0f}"
+    out = []
+    for a in sorted(USES, key=lambda m: m != "core"):
+        for b in USES[a]:
+            p, q = BOXES[a][:2], BOXES[b][:2]
+            out.append(f'<path class="{"a soft" if a == "core" else "a"}" d="M{edge(q, p, a)} L{edge(p, q, b)}"/>')
+    for m, (x, y, job) in BOXES.items():
+        w, h = size(m)
+        out.append(f'<rect class="{"bon" if m == "core" else "b"}" x="{x - w}" y="{y - h}" width="{2 * w}" height="{2 * h}" rx="6"/>'
+                   f'<text x="{x}" y="{y - 2}" text-anchor="middle">{m}</text><text class="sm" x="{x}" y="{y + 13}" text-anchor="middle">{job}</text>')
+    return ('<svg class="dia" viewBox="0 0 1000 510" role="img" aria-label="which module uses which"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>'
+            + "".join(out) + "</svg>")
+
+
 # ---- glossary ----
 
 GLOSS = {}
@@ -558,6 +603,16 @@ def gloss_link(m):
 # ---- chunks ----
 
 DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here) +(.*?)\}\}(?!\})((?:\n@.*)*)")
+
+
+def counts(body):
+    def one(m):
+        if m.group(1) == "files":
+            return str(len(glob.glob(os.path.join(ROOT, m.group(2)), recursive=True)))
+        return f"{len(read_lines(m.group(2)) or [1]) - 1:,}"
+    body = re.sub(r"\{\{(lines|files) ([^}]+)\}\}", one, body)
+    body = re.sub(r"\{\{uses (\w+)\}\}", lambda m: ", ".join(USES[m.group(1)]) or "nothing", body)
+    return body.replace("{{modgraph}}", modgraph())
 
 
 def expand(body):
@@ -604,6 +659,7 @@ for path in sorted(glob.glob(os.path.join(SRC, "chunks", "*.html"))):
     meta = dict(re.findall(r"<!--\s*(title|intent|here):\s*(.*?)\s*-->", text))
     current.update(num=num, title=meta.get("title", base))
     body = re.sub(r"<!--\s*(title|intent|here):.*?-->\n?", "", text)
+    body = counts(body)
     check_words(body)
     body = expand(body)
     intent = expand(meta.get("intent", ""))
@@ -693,16 +749,16 @@ page = f"""<!DOCTYPE html>
 <p class="lead">This page explains the code of <code>ph</code>, a terminal multiplexer: a program that runs several programs in 1 terminal window and keeps them alive when you close it. It assumes you program. It does not assume you have looked inside a tool like this. Read chapters 1 to 3 in order; the rest can be read as needed.</p>
 <h3>How to read this page</h3>
 <ul>
-<li><b>Code blocks</b> have a file path and line numbers on top. They are read from the source when the page is built, at commit <code>{esc(commit)}</code>, and the build fails if one has moved.</li>
+<li><b>Code blocks</b> have a file path and line numbers on top. They are read from the source when the page is built, at commit <code>{esc(commit)}</code>. The page finds them by name and text, so the numbers are always those of that commit. If a function shown here is renamed, the build fails and says so.</li>
 <li><b>Notes inside a code block</b> (plain text with a blue edge) are ours, not in the file. Each one is about the lines right under it; the numbers say which.</li>
 <li><b>Dashed boxes marked "Rust"</b> explain a part of the language or its standard library, once, where the code first needs it. Later uses link to the glossary.</li>
 <li><b>Blocks marked "captured"</b> are real output of <code>ph</code>. The command or keys that produced it are on top, and the line underneath says what you are looking at. The run's home folder is shown as <code>/Users/you</code>.</li>
 <li><b>Captured screens</b> (dark) are what the client drew in its window: the script fed every byte the client printed into an emulator and wrote down the cells. The colours are the ones ph sent. The thin outline marks the cursor.</li>
 <li><b>The small map</b> at the top right of most chapters shows the parts of the program. The lit boxes are the ones that chapter is about. <code>vt</code> is the terminal emulator.</li>
-<li><b>Dotted underlines</b> open a card with more detail: a term from the glossary, or one of our functions or types with its signature and its own comment. Hover, click, or press Tab to reach one; Escape closes it. You can skip them all and still follow the text.</li>
+<li><b>Rainbow-coloured words</b>, and names in code with a rainbow line under them, open a card with more detail: a term from the glossary, or one of our functions or types with its signature and its own comment. Hover, click, or press Tab to reach one; Escape closes it. You can skip them all and still follow the text.</li>
 <li><b>Words about the project.</b> The "owner" is the person this tool was built for. An "agent" is a coding assistant in a terminal (Claude Code, Codex); <code>phfake</code> is a small stand-in program that pretends to be one. An "ADR" (architecture decision record) is a short file saying what was decided and why, in <code>.github/adrs/</code>. "Phase 0" and "phase 1" are the first 2 build stages, and each has a log of things learned.</li>
 </ul>
-<p>To rebuild the page: <code>python3 docs/walkthrough-src/capture.py &amp;&amp; python3 docs/walkthrough-src/build.py</code>.</p>
+<p>To rebuild the page: <code>make walkthrough</code>. To capture the screens again first: <code>make build tools</code>, then <code>python3 docs/walkthrough-src/capture.py</code>.</p>
 <h3>The chapters</h3>
 <ol class="map">{mapl}</ol>
 </section>
