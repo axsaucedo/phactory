@@ -45,3 +45,6 @@ Appended as they happen, newest last.
 - 2026-12-22, looks-shader spike: an animation tick must not count as a frame for the 8 ms wait. When it did, echo with 22 panes went from 0.7 to 9.8 ms.
 - 2026-12-22, looks-shader spike: Ghostty 1.4 activates itself for every new window, and with `open -g` it makes no window. A visual test in stock Ghostty always takes the focus, so only the owner should start one.
 - 2026-12-22, looks-shader spike: adopting this would change `adrs/client.md` ("the client's palette is never touched") and `docs/protocol.md`.
+- 2026-12-22 (looks-cells spike): stock Ghostty 1.4 can glow and move whole panes with no shader, through the kitty graphics protocol. Pictures at rest cost nothing; the terminal's own picture loops cost about 15% CPU however slow they are, so the daemon must do the moving. This revises `research/spikes/visual.md`, which said independent moving layers need our own build. See `research/spikes/looks-cells/REPORT.md`.
+- 2026-12-22 (looks-cells spike): a frame larger than a client's queue budget is refused; anything big (the 9 MB of sprite sheets) must go out in pieces, and the result of `Sub::push` must be looked at.
+- 2026-12-22 (looks-cells spike): `open -g -n -a Ghostty <folder> --args --config-file=...` opens a Ghostty window without taking the focus. Starting the binary, or `open -g` without a folder, does not.
