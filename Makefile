@@ -19,7 +19,13 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
 export PH_BIN := $(CURDIR)/$(PH)
 
-.PHONY: help setup build install tools test battery battery-quick run clean
+.DEFAULT_GOAL := help
+.PHONY: help setup build install tools test lint battery battery-quick run clean ffi start serve tests
+
+# Aliases, so the usual names work too. `install` is not one: here it puts
+# the built ph on your PATH.
+start serve: run
+tests: test
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -39,7 +45,12 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 	fi
 	cargo fetch --locked
 
-build: ## Build the ph binary (target/release/ph)
+# A fresh clone has no libghostty-vt yet, and build.rs cannot link without
+# it, so anything that compiles fetches it first (once).
+$(GHOSTTY_DIR)/VERSION:
+	$(MAKE) setup
+
+build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
 install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
@@ -48,7 +59,7 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 	cp $(PH) $(HOME)/.local/bin/ph
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
 
-tools:
+tools: ## Build the Go test runner and the fake programs (target/tools)
 	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
 	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
 
@@ -56,6 +67,9 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 	@mkdir -p tmp
 	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
+
+lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors, the check before every commit
+	cargo clippy --all-targets --locked -- -D warnings
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
@@ -70,6 +84,9 @@ run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops i
 	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
 	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
 	$(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
+
+ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
+	tools/gen-ffi.sh
 
 clean: ## Remove build output and test leftovers (keeps deps/)
 	cargo clean
