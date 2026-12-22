@@ -74,29 +74,43 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     float tide = still ? 0.2 : float(m0 >> 10) / 16384.0, energy = still ? 0.3 : float(m0 & 0x3ff) / 1023.0;
     float power = (gl == 1 ? 0.65 : gl == 2 ? 1.0 : 1.5) * LIFT;
     vec2 to = (p / iResolution.xy - vec2(byteOf(m1, 1), byteOf(m1, 0))) * vec2(iResolution.x / iResolution.y, 1.0);
-    float high = smoothstep(0.12, 0.0, byteOf(m1, 0)), reach = mix(0.42, 1.0, high);          // under a tab it is wide and faint
-    float amber = byteOf(m1, 2) * exp(-dot(to, to) / (reach * reach)) * mix(1.0, 0.75, high), green = byteOf(m2, 2) * 0.8;
+    float high = smoothstep(0.12, 0.0, byteOf(m1, 0)), reach = mix(0.42, 0.72, high);         // a tab is at the edge, so its light has to reach further
+    // It spreads from the pane that waits, with a short way from the picture's colour to amber: half way between cyan and amber is grey.
+    float amber = smoothstep(0.0, 0.45, byteOf(m1, 2) * 1.45 - length(to) / reach) * smoothstep(0.0, 0.5, byteOf(m1, 2)), green = byteOf(m2, 2);
 
     vec3 pic = raw / OPACITY, base = raw, light; vec4 h = halo(u);
     float b = brightOf(pic, h.a), slow = weather(u, tide), lvl = 0.5, far = slow;
     if (TREAT == 1) lvl = slow;                                                                    // breath: one slow weather over all
     else if (TREAT == 2) lvl = wave(along(u) * 2.0 - tide * 7.0);                                  // embers: every part in its own time
     else if (TREAT == 3) { float x = fract(along(u) - tide * 6.0); lvl = 0.25 + 0.35 * slow + 0.75 * exp(-pow((x - 0.5) * 5.0, 2.0)); }   // current: light runs along the lines
+    // Neon needs its glow close by as well: the bright pixels within 6 of the picture's own.
+    vec3 near = vec3(0.0); float sum = 0.0;
+    for (int i = 0; i < 14; i++) {
+        float a = float(i) * 2.39996, s = sqrt((float(i) + 0.5) / 14.0), k = exp(-2.2 * s * s); vec3 c = src(p + vec2(cos(a), sin(a)) * s * 6.0 * zoom);
+        sum += k; if (bare(c) > 0.5) { c /= OPACITY; near += c * brightOf(c, h.a) * k; }
+    }
+    near /= sum;
     float more = mix(0.55, 1.0, energy);
-    light = pic * b * (0.07 + 0.17 * lvl) * more + h.rgb * (0.030 + 0.045 * far) * more;
+    light = (pic * b * (0.05 + 0.16 * lvl) + near * (0.02 + 0.10 * lvl) + h.rgb * (0.03 + 0.06 * slow)) * more;
 
-    // ---- what the factory says: the same light in another colour
-    float l = dot(light, vec3(0.35, 0.45, 0.20)) * 1.5, r = dot(raw, vec3(0.35, 0.45, 0.20)) * 1.4;
-    light = mix(light, l * vec3(1.0, 0.62, 0.16) * 1.5, amber * 0.85); base = mix(base, r * vec3(1.0, 0.62, 0.16), amber * 0.6);
-    light = mix(light, l * vec3(0.25, 1.0, 0.55) * 1.4, green * 0.7);
+    // ---- what the factory says: the same light in another colour, as strong as before
+    vec3 AMBER = vec3(1.0, 0.50, 0.08), GREEN = vec3(0.10, 0.95, 0.48);
+    light = mix(light, inkOf(light) * AMBER * 1.15, amber * 0.9); base = mix(base, inkOf(raw) * AMBER * 0.9, amber * 0.75);
+    light += inkOf(light) * GREEN * 0.55 * green;        // added, not mixed: mixed, everything warm went grey
     light *= power * room;
 
-    // ---- letters first: the light gives way round them
-    float letters = 0.0;
-    if (GUARD) for (int i = 0; i < 32; i++) {
-        float a = float(i) * 2.39996, s = sqrt((float(i) + 0.5) / 32.0);
-        letters += (1.0 - bare(src(p + vec2(cos(a), sin(a)) * cell.y * 1.1 * s))) * (1.15 - s);
+    // ---- letters first: the light gives way round them. Asked cell by cell, at five places of each where strokes
+    // are, and drawn as one soft shape: asked pixel by pixel the light came out in blotches.
+    if (GUARD) {
+        vec2 g = (p - org) / cell, c0 = floor(g); float letters = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
+            vec2 c = c0 + vec2(x, y), d = abs(g - c - 0.5); d = max(1.0 - d / vec2(2.5, 1.5), 0.0);
+            float w = d.x * d.x * (3.0 - 2.0 * d.x) * d.y * d.y * (3.0 - 2.0 * d.y); if (w < 0.01) continue;
+            vec2 o = org + c * cell; float on = 0.0;
+            for (int j = 0; j < 5; j++) on = max(on, 1.0 - bare(src(o + cell * (j == 0 ? vec2(0.5, 0.52) : j == 1 ? vec2(0.22, 0.55) : j == 2 ? vec2(0.78, 0.55) : j == 3 ? vec2(0.5, 0.36) : vec2(0.5, 0.74)))));
+            letters += w * on;
+        }
+        light *= 1.0 - 0.94 * smoothstep(0.0, 0.9, letters);
     }
-    light /= 1.0 + letters * letters * 5.0;
     fragColor.rgb = clamp(mix(raw, base, room) + light + (hash(p) - 0.5) / 255.0, 0.0, 1.0);
 }
