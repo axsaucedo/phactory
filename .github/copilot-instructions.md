@@ -21,6 +21,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make bench`: speed against tmux, failing on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
+- `make walkthrough`: rebuild `docs/walkthrough.html`, the guided tour of the code, from `docs/walkthrough-src/`.
 - `make ffi`: regenerate `src/vt/ffi.rs` after moving to a new libghostty-vt release; read the diff.
 - `make clean`: remove build output and test leftovers.
 
@@ -30,6 +31,7 @@ Run everything through `make`; `make` alone lists the targets.
 - A change that alters a decision updates its file in `adrs/` in the same pull request, and the description names the file and decision.
 - If `adrs/` disagrees with the code, the code wins: fix the file in the same change.
 - A change that adds, removes or changes a feature updates `adrs/features.md` in the same change. A change to the module graph regenerates it with `make modgraph`, and the commit says why.
+- `docs/walkthrough.html` quotes the code by name and text. A change that breaks `make walkthrough` (a quoted function renamed, a noted line gone) fixes the anchor in `docs/walkthrough-src/chunks/` in the same change.
 - `.github/adrs/001-agentic-multiplexer/` is the design record of how decisions were reached. Do not rewrite it to match the code.
 
 ## Agent instruction files
