@@ -564,6 +564,9 @@ impl Core {
         for c in ids {
             self.client_gone(c);
         }
+        for s in self.subs.extract_if(.., |s| s.pane == Some(id)) {
+            s.end();
+        }
         self.remove_from_layout(id);
     }
 
