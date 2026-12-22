@@ -15,7 +15,7 @@
 Run everything through `make`; `make` alone lists the targets.
 
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
-- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`.
+- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
 - `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.

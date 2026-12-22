@@ -12,6 +12,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), Go
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
 make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH
+make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
 After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.
