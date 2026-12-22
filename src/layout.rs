@@ -184,6 +184,8 @@ pub fn tab_rects(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
     tab_boxes(root, cols, rows).into_iter().map(|(p, b)| (p, inner(b))).collect()
 }
 
+/// A box less its border. A window too small for its panes can leave a box
+/// with no room inside; that is no cells, never a negative size.
 pub fn inner(b: Rect) -> Rect {
-    Rect { x: b.x + 1, y: b.y + 1, w: b.w - 2, h: b.h - 2 }
+    Rect { x: b.x + 1, y: b.y + 1, w: (b.w - 2).max(0), h: (b.h - 2).max(0) }
 }

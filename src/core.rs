@@ -535,13 +535,13 @@ impl Core {
                     }
                     other => {
                         self.flush_output(&mut out);
-                        self.handle(other);
+                        self.guard("a message", |c| c.handle(other));
                     }
                 }
             }
             self.flush_output(&mut out);
-            self.tick();
-            self.render();
+            self.guard("a timer", Self::tick);
+            self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
@@ -552,6 +552,16 @@ impl Core {
                 eprintln!("ph: stopped");
                 std::process::exit(0);
             }
+        }
+    }
+
+    /// Run one piece of the loop's work. A panic in it is a bug, but one
+    /// bug must not end every pane's program: it costs that piece of work
+    /// and is said on stderr. Requests have their own guard, to answer.
+    fn guard(&mut self, what: &str, f: impl FnOnce(&mut Self)) {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
+            eprintln!("ph: internal error handling {what}; it was dropped, the daemon goes on");
+            self.from = None;
         }
     }
 
@@ -700,41 +710,47 @@ impl Core {
         }
     }
 
+    /// Each pane's output is guarded on its own, so trouble with one never
+    /// loses another's output or its reader's credit.
     fn flush_output(&mut self, out: &mut BTreeMap<PaneId, (Vec<u8>, i32)>) {
         for (id, (b, chunks)) in std::mem::take(out) {
-            let Some(p) = self.panes.get_mut(&id) else { continue };
-            p.credit.give(chunks);
-            p.term.vt_write(&b);
-            p.keep_view();
-            p.cache = None;
-            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
-            self.dirty = true;
-            if let Some(n) = cursor_shape(&b) {
-                p.shape = n;
+            self.guard("a pane's output", |c| c.pane_output(id, &b, chunks));
+        }
+    }
+
+    fn pane_output(&mut self, id: PaneId, b: &[u8], chunks: i32) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.credit.give(chunks);
+        p.term.vt_write(b);
+        p.keep_view();
+        p.cache = None;
+        p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
+        self.dirty = true;
+        if let Some(n) = cursor_shape(b) {
+            p.shape = n;
+        }
+        let seen = std::mem::take(&mut p.seen.borrow_mut().status);
+        // A bell in any pane rings the owner's terminal, as in tmux.
+        self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
+        let of = frame(b'O', b);
+        let mut dropped = Vec::new();
+        for s in &self.subs {
+            if (s.pane.is_none() || s.pane == Some(id)) && !s.push(&of) {
+                dropped.push(s.id);
             }
-            let seen = std::mem::take(&mut p.seen.borrow_mut().status);
-            // A bell in any pane rings the owner's terminal, as in tmux.
-            self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
-            let of = frame(b'O', &b);
-            let mut dropped = Vec::new();
-            for s in &self.subs {
-                if (s.pane.is_none() || s.pane == Some(id)) && !s.push(&of) {
-                    dropped.push(s.id);
-                }
+        }
+        for c in self.ui.iter().filter(|c| c.pane == Some(id)) {
+            if !c.sub.push(&of) {
+                dropped.push(c.sub.id);
             }
-            for c in self.ui.iter().filter(|c| c.pane == Some(id)) {
-                if !c.sub.push(&of) {
-                    dropped.push(c.sub.id);
-                }
-            }
-            self.drop_subs(dropped);
-            for ev in seen {
-                match ev {
-                    Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
-                    None => {
-                        if self.panes.get(&id).is_some_and(|p| p.state != "none") {
-                            self.set_status(id, "none", "", "");
-                        }
+        }
+        self.drop_subs(dropped);
+        for ev in seen {
+            match ev {
+                Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                None => {
+                    if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                        self.set_status(id, "none", "", "");
                     }
                 }
             }
@@ -1828,6 +1844,9 @@ impl Core {
             self.focus_pane(id);
         }
         let r = layout::inner(bx);
+        if r.w < 1 || r.h < 1 {
+            return; // squeezed to nothing by a small window: no cell to point at
+        }
         // A left press in a pane whose program did not ask for the mouse:
         // one starts a selection if it drags, two select a word and three a
         // row, copied at once, as tmux's.
@@ -1900,7 +1919,7 @@ impl Core {
                 }
             }
             Drag::Select { pane, x, y, on } => {
-                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner) else { return };
+                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner).filter(|r| r.w > 0 && r.h > 0) else { return };
                 let Some(p) = self.panes.get_mut(&pane) else { return };
                 if !on {
                     // The first move enters copy mode where the view is, as
@@ -1998,11 +2017,12 @@ impl Core {
     /// Done after output settles and on status changes, never on a timer, so
     /// an idle daemon stays idle.
     fn learn(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.learn_due = None; // first, so trouble below is not tried again at once
         let Some(p) = self.panes.get(&id) else { return };
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
         let found = if p.exit.is_empty() { Some((self.fg_info(p).1, self.fg_agent(p).and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy())))) } else { None };
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.learn_due = None;
         if let Some((here, agent)) = found {
             p.here = here;
             if agent.is_some() || !p.resuming {
@@ -2140,7 +2160,8 @@ impl Core {
             for (id, bx) in self.boxes(self.cur) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
-                if let Some(c) = &p.cache {
+                let cells = r.w > 0 && r.h > 0; // a small window can leave it none
+                if let Some(c) = p.cache.as_ref().filter(|_| cells) {
                     draw::blit(&mut g, c, r);
                     // Scrolled back, the rows are history and all of them show.
                     if !p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() {
@@ -2148,7 +2169,7 @@ impl Core {
                     }
                 }
                 let focused = id == t.active;
-                if let Some(c) = &p.copy {
+                if let Some(c) = p.copy.as_ref().filter(|_| cells) {
                     let top = p.top();
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
                         draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
@@ -2181,7 +2202,7 @@ impl Core {
                     hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.hold.is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
                 }
                 draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
-                if focused {
+                if focused && cells {
                     let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
                     // Scrolled back, the program's cursor is somewhere below the view.
                     let vis = p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() && p.term.cursor_visible().unwrap_or(true);
