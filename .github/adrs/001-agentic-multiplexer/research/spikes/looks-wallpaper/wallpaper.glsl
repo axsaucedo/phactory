@@ -106,7 +106,9 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     float tide = still ? 0.2 : float(m0 >> 10) / 16384.0, energy = still ? 0.3 : float(m0 & 0x3ff) / 1023.0;
     float power = (gl == 1 ? 0.65 : gl == 2 ? 1.0 : 1.5) * LIFT;
     vec2 to = (p / iResolution.xy - vec2(byteOf(m1, 1), byteOf(m1, 0))) * vec2(iResolution.x / iResolution.y, 1.0);
+    float high = smoothstep(0.12, 0.0, byteOf(m1, 0)), reach = mix(0.34, 0.60, high);         // a tab is at the edge, so its light has to reach further
     // It spreads from the pane that waits, with a short way from the picture's colour to amber: half way between cyan and amber is grey.
+    float amber = smoothstep(0.0, 1.0, byteOf(m1, 2) * 2.0 - length(to) / reach) * smoothstep(0.0, 0.5, byteOf(m1, 2)), green = byteOf(m2, 2);
 
     vec3 pic = raw / OPACITY, base = raw, light; vec4 h = halo(u);
     float b = brightOf(pic, h.a), slow = weather(u, tide), lvl = 0.5, far = slow;
@@ -138,6 +140,7 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     // ---- what the factory says: the same light in another colour, as strong as before
     vec3 AMBER = vec3(1.0, 0.50, 0.08), GREEN = vec3(0.10, 0.95, 0.48);
     light = mix(light, inkOf(light) * AMBER * 1.35, amber * 0.9); base = mix(base, inkOf(base) * AMBER * 0.9, amber * 0.75);
+    float dim = 1.0 - 1.2 * amber * (1.0 - amber); light *= dim; base *= dim;      // the grey half way between two colours is better dark
     light += inkOf(light) * GREEN * 0.55 * green;        // added, not mixed: mixed, everything warm went grey
     light *= power * room;
 

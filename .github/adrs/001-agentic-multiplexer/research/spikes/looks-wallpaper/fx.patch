@@ -111,7 +111,7 @@
 +        }
 +        let at = at.unwrap_or([m.at[0].x, m.at[1].x]);
 +        m.energy.go(energy, step, ms);
-+        m.amber.go(waiting, step, ms);
++        m.amber.go(waiting, step, ms * 1.5);
 +        m.green.go(lifted as u32 as f64, step, ms);
 +        for i in 0..2 {
 +            m.at[i].go(at[i], step, ms);

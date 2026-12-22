@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 def main():
     kind = sys.argv[1] if len(sys.argv) > 1 else "chars"; secs = float(sys.argv[2]) if len(sys.argv) > 2 else 1e9
-    im, lit, near, halo, cut = bright.find(PICTURE, 0.18, 0.025, 0.014); path, _ = bright.along(lit); h, w = lit.shape
+    im, lit, near, halo, cut = bright.find(PICTURE, 0.18, 0.025, 0.014); path, _ = bright.along(lit, 320); h, w = lit.shape
     cols, rows = os.get_terminal_size(); rows -= 1; s = max(cols * 16 / w, rows * 33 / h); a, b = cols * 16 / s, rows * 33 / s; box = ((w - a) / 2, (h - b) / 2, (w + a) / 2, (h + b) / 2)
     def fit(x, W, H, how=Image.BOX): return np.asarray(Image.fromarray(x.astype("f4")).resize((W, H), how, box=tuple(np.array(box) * np.array([x.shape[1] / w, x.shape[0] / h] * 2))))
     rgb = np.dstack([fit(im[..., i], cols, rows) for i in range(3)]); on = fit(lit, cols, rows); way = fit(path, cols, rows, Image.NEAREST) / 256

@@ -11,6 +11,7 @@ Knobs of the finding:  share=0.18    how much of the picture counts as bright. F
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 HERE = pathlib.Path(__file__).resolve().parent
+HALO = 72                       # points across
 WAVE = 0.55                     # one round of the light along a line, in widths of the picture
 RAMP = " .:-~=+*xo%#@"          # by how much ink they have; then the four that follow an edge
 EDGES = "-/|\\"
@@ -32,6 +33,10 @@ def find(path, share, detail, bloom):
     halo = blur(lit, w * bloom) + 0.8 * blur(lit, w * bloom * 3.2)
     return im, bright, near, halo, cut
 
+def along(bright, across, W=480):
+    """0..255 along every bright part: from its end that is nearest to the middle of all the light, outward.
+    Worked out finely, or lines that nearly touch become one; then `across` points of it are kept, each the brightest of its place."""
+    H = round(W * bright.shape[0] / bright.shape[1]); m = small(bright, W, H)[..., 0]; on = m > 0.3
     ys, xs = np.mgrid[:H, :W]; mid = np.array([(m * ys).sum(), (m * xs).sum()]) / m.sum()
     dist = np.full((H, W), np.inf); part = np.zeros((H, W), int)
     def walk(starts, inside):
@@ -53,8 +58,15 @@ def find(path, share, detail, bloom):
         # It starts as far into the round as its start is from the middle: all parts together are one slow wave.
         for p, v in walk([(root, float(np.hypot(*(np.array(root) - mid))))], on).items(): dist[p] = v
     # Places just outside a part belong to the nearest one, so that its soft rim has a number too.
+    for _ in range(5):
         for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
             s = np.roll(dist, (dy, dx), (0, 1)); dist = np.where(np.isinf(dist), s, dist)
+    down = round(across * H / W); ey, ex = np.linspace(0, H, down + 1).astype(int), np.linspace(0, W, across + 1).astype(int); out = np.zeros((down, across)); m = np.where(np.isinf(dist), -1, m)
+    for y in range(down):
+        for x in range(across):
+            b = m[ey[y]:ey[y + 1], ex[x]:ex[x + 1]]; j = np.unravel_index(b.argmax(), b.shape)
+            if b[j] >= 0: out[y, x] = dist[ey[y] + j[0], ex[x] + j[1]]
+    return (out / (W * WAVE) * 256).astype(int) % 256, parts
 
 def glyphs():
     f = pathlib.Path("~/Library/Fonts/MesloLGS NF Bold.ttf").expanduser(); f = str(f) if f.exists() else "/System/Library/Fonts/Menlo.ttc"; font = ImageFont.truetype(f, 12 * 4); out = []
@@ -67,8 +79,15 @@ def pack(v, bits):
     return (v << (np.arange(n, dtype=np.uint64) * np.uint64(bits))).sum(1)
 def const(name, v): return f"#define {name}_(i) {name}[i]\nconst uint {name}[{len(v)}] = uint[{len(v)}]({','.join(f'{int(x)}u' for x in v)});"
 
+_found, _glyph = {}, [""]
 def build(picture, **knobs):
     if key not in _found:
+        im, bright, near, halo, cut = find(picture, *key[1:4]); h, w = bright.shape; hh = round(HALO * h / w); peak = float(np.quantile(halo.max(2), 0.998))
+        p, parts = along(bright, key[4]); f = np.dstack([np.clip(small(halo, HALO, hh) / peak, 0, 1), small(near, HALO, hh)]); g = glyphs(); ink = g[:len(RAMP)].mean((1, 2))
+        _found[key] = parts, bright.mean(), "\n".join([f"const vec2 SIZE = vec2({w}.0, {h}.0); const float CUT = {cut:.4f};", f"const ivec2 HN = ivec2({HALO}, {hh}), PN = ivec2({p.shape[1]}, {p.shape[0]}); const int NRAMP = {len(RAMP)};",
+            const("HALO", pack(f * 255 + 0.5, 8)), const("ALONG", pack(p, 8)), ])
+        _glyph[0] = const("GLYPH", pack(g // 17, 4))
+    const_ = _found[key][2] + "\n" + (_glyph[0] if int(k["treat"]) == 4 else const("GLYPH", [0])) + f"\nconst float OPACITY = {k['opacity']:.3f}, LIFT = {k['lift']:.2f};\nconst int TREAT = {int(k['treat'])}; const bool GUARD = {'true' if k['guard'] else 'false'};"
     eyes = [l.split()[1:5] for l in (HERE / "regions-dj.txt").read_text().splitlines() if l.startswith("eye ")]     # the one thing no script can find; off unless asked for
     const_ += f"\nconst bool EYES = {'true' if k['eyes'] else 'false'}; const vec4 EYE[2] = vec4[2]({', '.join('vec4(' + ', '.join(x + '.0' for x in e) + ')' for e in eyes)});"
 
