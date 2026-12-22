@@ -105,6 +105,17 @@ fn main() {
             done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
         }
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
+        // Hot reload spike: the daemon re-executes into the ph binary on disk.
+        // It returns once the new build answers: the old one answers nothing
+        // after its reply.
+        "reload" => {
+            let r = done(call(json!({"op": "reload"})), false, |_| String::new());
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while r == 0 && client::check_version().is_err() && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            r
+        }
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
             print!("{}", include_str!("../skills/ph/SKILL.md"));

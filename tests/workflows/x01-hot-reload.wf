@@ -1,0 +1,18 @@
+# Hot reload spike: the daemon re-executes into the ph binary on disk. Every
+# program keeps running with its screen and its whole history, the attached
+# client stays attached, and typing works after.
+ref: own
+term T 100 30
+expect clients=1 tabs=1
+newtab A
+say A flood 300
+expect A.text~="END"
+phrun R reload
+expect R.code=0
+history A
+expect A.hist.first=0 A.hist.last=299 A.hist.gaps=0 clients=1 tabs=2
+say A echo after
+expect A.text~="after"
+phrun R2 reload
+history A
+expect A.hist~="$ echo after\nafter" A.hist.first=0 clients=1
