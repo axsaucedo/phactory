@@ -67,6 +67,9 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 
 
 
+## The overview
+
+
 ## The popup: lift
 
 The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`, told by entries 236 to 238; the part it covers is not in the picture, because the cells of the popup are there from its first frame on.

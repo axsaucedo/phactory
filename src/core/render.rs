@@ -3,9 +3,10 @@
 // or anything that changes a pane or the layout.
 use super::Core;
 use super::keys::{Drag, Naming};
+use super::list;
 use super::pane::{Fg, Pane};
 use crate::draw::{self, Brush, Cursor, Grid};
-use crate::fx;
+use crate::fx::{self, SIDE};
 use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::look;
@@ -197,6 +198,7 @@ impl Core {
     fn read_front(&mut self) {
         let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
         front.extend(self.popup_box());
+        front.extend(self.list.as_ref().and_then(|_| self.list_at()).map(|at| (at, Default::default()))); // seen beside the list
         // First what goes, so that what comes can take its place.
         for p in self.panes.values_mut().filter(|p| !front.contains_key(&p.id)) {
             if p.seen.borrow().held.is_none() {
@@ -301,7 +303,7 @@ impl Core {
             }
             self.new_scene();
         }
-        if was.get(look::PAD) != look.get(look::PAD) {
+        if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
         }
     }
@@ -335,10 +337,12 @@ impl Core {
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
+        // What has the light: the list, the sidebar, or the pane with the keys.
+        let focus = if self.list.is_some() { None } else if self.side_keys.is_some() { Some(SIDE) } else { self.focus() };
         let mut glide = None;
         if !shader || self.cur >= fx::MAX_TABS {
             let span = self.tab_spans.get(self.cur).copied().unwrap_or_default();
-            glide = self.glide((self.focus(), span)).filter(|_| !shader);
+            glide = self.glide((focus, span)).filter(|_| !shader);
             let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
             let from = glide.map_or(span, |g| g.1);
             draw::tab_cells(&mut top, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
@@ -346,8 +350,23 @@ impl Core {
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
-        let (over, focus) = (self.popup_box(), self.focus());
+        let over = self.popup_box();
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        if let Some((bx, cells)) = self.side_cells(&brush) {
+            let focused = focus == Some(SIDE);
+            let lit = match glide {
+                Some((was, _, u)) if was != focus => if focused { u } else if was == Some(SIDE) { 1.0 - u } else { 0.0 },
+                _ => focused as u8 as f32,
+            };
+            views.push(named(bx, focused, lit));
+            contents.push(cells);
+            ids.push((SIDE, bx, "none", false));
+            if focused {
+                scene.active = SIDE;
+            }
+        }
+        self.aged = Instant::now();
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in self.boxes(self.cur).into_iter().chain(over) {
                 let Some(p) = self.panes.get(&id) else { continue };
@@ -387,11 +406,7 @@ impl Core {
                     None => (prog, folder),
                 };
                 let state = Self::shown(p, fg);
-                let msg = if state == "blocked" && !p.kind.is_empty() {
-                    if p.msg.is_empty() { p.kind.clone() } else { format!("{}: {}", p.kind, p.msg) }
-                } else {
-                    p.msg.clone()
-                };
+                let msg = list::says(p, state);
                 let mode = match (p.copy.is_some(), p.back()) {
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
@@ -399,7 +414,7 @@ impl Core {
                     (false, None) => String::new(),
                 };
                 let lit = match glide {
-                    Some((was, _, u)) if was != self.focus() => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
+                    Some((was, _, u)) if was != focus => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
                     _ => focused as u8 as f32,
                 };
                 // Scrolled back, the rows are history and all of them show.
@@ -424,7 +439,13 @@ impl Core {
             }
         }
         // The popup is drawn after them, and over them.
-        let above = over.and_then(|o| Some((o.1, ids.pop()?, views.pop()?, contents.pop()?)));
+        let mut above = over.and_then(|o| Some((o.1, ids.pop()?.0, views.pop()?, contents.pop()?)));
+        if let Some(bx) = self.list_box() {
+            let r = layout::inner(bx, self.pad());
+            let (cells, x) = self.list_cells(r, &brush);
+            cursor = Cursor { x: r.x + x, y: r.y, visible: true, shape: 6 };
+            above = Some((bx, 0, named(bx, true, 1.0), cells));
+        }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
         for ((id, bx, state, zoomed), title) in ids.into_iter().zip(&panes.titles) {

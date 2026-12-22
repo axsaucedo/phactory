@@ -47,6 +47,9 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
+| `C-a w` | the overview: every tab and pane, who waits first (below) |
+| `C-a W` | the same list all the time, in a sidebar, and away with it |
+| `C-a g` | go to the sidebar; Enter goes to the selected pane, Escape back |
 | `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent (below). Again, or Escape, closes it |
 | `C-a K` | keep the temporary pane you are in: give it a name on the bottom row |
@@ -69,6 +72,14 @@ For the trial of the looks, until you have picked one of each:
 | `C-a e`, `C-a E` | the same for the emblem, the small moving thing at the right end of the tab bar in Ghostty: `off`, `phi` (a ring whose light turns, and breathes while agents work), `conveyor` (a spark on a belt for each working agent), `assemble` (the letter takes itself apart and closes again), `phantom` (a ghost that drifts and blinks), `gears` (faster with more agents at work), `factory` (a puff of smoke for each working agent, a lit window for each blocked one). A blocked agent is amber in all of them |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
+
+## Who is waiting
+
+`C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
+
+`C-a W` keeps the same list in view, in a sidebar at the left. The panes make room for it and get it back when you press `C-a W` again. `ph look width=40` makes it wider. `C-a g` moves the keys to it: `j` and `k` or the arrows move, Enter goes to the pane, Escape leads back. In a window under 110 columns there is no room for it, and `C-a W` opens the popup instead.
+
+Both are there so that you can find out which one you like better.
 
 ## Popups
 
@@ -159,6 +170,8 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
+| `sidebar` | `off`, `on`: the overview always in view (`C-a W`) |
+| `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
 | `tabs`, `line`, `marks`, `emblem` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.

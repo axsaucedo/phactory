@@ -15,7 +15,7 @@ pub(super) struct Popup {
     pub(super) key: Option<char>,
 }
 
-/// Where it floats, in percent: its size, of the window's panes area, and
+/// Where it floats, in percent: its size, of the window between tab bar and status line, and
 /// where the room it leaves goes (0 none before it, 50 half, 100 all).
 #[derive(Clone, Copy)]
 pub(super) struct Shape {
@@ -42,7 +42,7 @@ impl Shape {
         Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
     }
 
-    fn rect(&self, a: Rect) -> Rect {
+    pub(super) fn rect(&self, a: Rect) -> Rect {
         let part = |all: i32, share: i32, least: i32| (all * share / 100).clamp(least.min(all), all);
         let (w, h) = (part(a.w, self.size.0, LEAST.0), part(a.h, self.size.1, LEAST.1));
         Rect { x: a.x + (a.w - w) * self.at.0 / 100, y: a.y + (a.h - h) * self.at.1 / 100, w, h }
@@ -53,7 +53,7 @@ impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
         // The quick prompt keeps its size in cells when the window changes.
-        self.popup.as_ref().map(|p| (p.id, if p.key == Some(' ') { self.quick_shape() } else { p.shape }.rect(self.area())))
+        self.popup.as_ref().map(|p| (p.id, if p.key == Some(' ') { self.quick_shape() } else { p.shape }.rect(self.area_all())))
     }
 
     /// `ph popup`. One at a time: a second is refused, since whoever asks for
@@ -62,6 +62,9 @@ impl Core {
         let shape = Shape::read(r)?;
         if let Some(p) = &self.popup {
             return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
+        }
+        if self.list.is_some() {
+            return Err("the overview is open; one popup at a time".into());
         }
         self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
     }
@@ -72,7 +75,7 @@ impl Core {
         let explicit = !argv.is_empty();
         let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
         let (id, name) = self.fresh("");
-        let r = layout::inner(shape.rect(self.area()), self.pad());
+        let r = layout::inner(shape.rect(self.area_all()), self.pad());
         self.start_pane(id, name, argv.clone(), argv, cwd, size(r))?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
@@ -100,12 +103,16 @@ impl Core {
     /// The quick prompt is a box to type in: about 84 by 18 cells whatever the
     /// window, a little above the middle.
     pub(super) fn quick_shape(&self) -> Shape {
-        let a = self.area();
+        let a = self.area_all();
         let part = |want: i32, all: i32| (want * 100 / all.max(1)).clamp(1, 100);
         Shape { size: (part(84, a.w).min(94), part(18, a.h).min(94)), at: (50, 40) }
     }
 
+    /// Whatever floats goes, and the keys leave the sidebar.
     pub(super) fn close_popup(&mut self) {
+        if self.list.take().is_some() | self.side_keys.take().is_some() {
+            self.mark_seen();
+        }
         if let Some(p) = &self.popup {
             self.close_pane(p.id);
         }

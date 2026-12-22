@@ -80,11 +80,18 @@ impl Core {
                     self.repeat = None;
                     continue;
                 }
+                if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
+                    continue;
+                }
                 if only.is_none() && (self.repeated(k) || self.root_binding(k)) {
                     continue;
                 }
             }
             self.repeat = None;
+            if matches!(e, Ev::Paste(_)) && only.is_none() && self.keyed().is_some() {
+                self.list_key(&e);
+                continue;
+            }
             if let Ev::Mouse(m) = e {
                 if only.is_none() {
                     self.mouse(m);
@@ -334,6 +341,11 @@ impl Core {
         if ["s", "i", "c", ",", "z", "!", "N", "K", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
+        // The overview has no use for the others that are about a pane.
+        if self.keyed().is_some() && !["w", "W", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+            self.close_popup();
+            return;
+        }
         let f = self.focus();
         if let Some(d) = resize_dir(k) {
             if let Some(id) = f
@@ -407,6 +419,12 @@ impl Core {
             self.toggle_popup('f', "finder", "find", LIST);
         } else if k.is(' ', none) {
             self.toggle_popup(' ', "quick", "quick prompt", self.quick_shape());
+        } else if k.is('w', none) {
+            self.toggle_list();
+        } else if k.text == "W" {
+            self.toggle_side();
+        } else if k.is('g', none) {
+            self.focus_side();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {
@@ -454,6 +472,19 @@ impl Core {
         }
         // A click outside the popup closes it, and one on a tab goes there
         // too. Nothing else that is done outside of it does anything.
+        if self.list_mouse(&m, click, wheel) {
+            return;
+        }
+        let listed = self.list.is_some();
+        if click {
+            self.side_keys = None; // to a pane or a tab
+        }
+        if listed {
+            if !click {
+                return;
+            }
+            self.close_popup();
+        }
         let over = self.popup_box();
         if over.is_some_and(|(_, b)| !b.has(m.x, m.y)) {
             if !click {
@@ -468,16 +499,16 @@ impl Core {
             }
             return;
         }
-        if self.tabs.get(self.cur).is_none() || (over.is_some() && self.popup.is_none()) {
+        if self.tabs.get(self.cur).is_none() || (over.is_some() && self.popup.is_none()) || listed {
             return;
         }
         let Some((id, bx)) = over.or_else(|| self.boxes(self.cur).into_iter().find(|(_, b)| b.has(m.x, m.y))) else { return };
         // A press on a border between two panes grabs the divider, as tmux
         // does with the mouse on, whatever the program asked for.
         if click && left && over.is_none() {
-            let edge = if m.x == bx.x && bx.x > 0 {
+            let edge = if m.x == bx.x && bx.x > area.x {
                 Some((Dir::H, m.x, m.y))
-            } else if m.x == bx.x + bx.w - 1 && m.x + 1 < area.w {
+            } else if m.x == bx.x + bx.w - 1 && m.x + 1 < area.x + area.w {
                 Some((Dir::H, m.x + 1, m.y))
             } else if m.y == bx.y && bx.y > area.y {
                 Some((Dir::V, m.y, m.x))

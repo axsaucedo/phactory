@@ -46,3 +46,14 @@ phrun Q find --temporary --agent codex
 expect Q.out~="tmp-2" Q.out~="shop"
 phrun R quick
 expect R.code=1 R.err~="no prompt"
+# The overview and the sidebar say it too, and typing the word leaves only those.
+termkeys U C-a w
+termkeys U t e m p o r a r y
+expect U.screen~="claude · temporary" U.screen~="codex · temporary · shop"
+# The quick prompt takes its place.
+termkeys U C-a Space
+expect@5 U.screen~="quick prompt" U.screen!~="claude · temporary"
+termkeys U C-a Space
+expect popup=
+phrun W look sidebar=on
+expect U.screen~="claude · temporary" U.screen~="codex · temporary · shop"
