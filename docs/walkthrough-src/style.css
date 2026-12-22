@@ -92,9 +92,15 @@ pre.term { background: #1a1b26; color: #d8dce6; padding: 8px; line-height: 1.22;
 .warn { border-left: 3px solid var(--warn); }
 .seen { font-size: 12px; color: var(--dim); font-style: italic; }
 .mode { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; border-radius: 4px; padding: 1px 6px; margin-right: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); }
-a.g, .id { color: inherit; text-decoration: underline dotted var(--c); text-underline-offset: 3px; cursor: help; }
+/* Anything with a hover card: bold, in a soft rainbow. Inside code blocks the
+   token keeps its syntax colour and gets the rainbow as an underline. */
+a.g, .id { --rb: linear-gradient(90deg, color-mix(in srgb, #e5484d 62%, var(--fg)), color-mix(in srgb, #e38b2c 62%, var(--fg)), color-mix(in srgb, #3f9e4d 62%, var(--fg)), color-mix(in srgb, #1c9aa8 62%, var(--fg)), color-mix(in srgb, #3b7be0 62%, var(--fg)), color-mix(in srgb, #9a5be0 62%, var(--fg)));
+  font-weight: 650; text-decoration: none; cursor: help; background-image: var(--rb); background-repeat: no-repeat;
+  background-size: 100% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+pre .id { background-size: 100% 1.5px; background-position: 0 100%; -webkit-background-clip: border-box; background-clip: border-box; color: inherit; -webkit-text-fill-color: currentColor; padding-bottom: 1px; }
 pre.code .t.id { color: var(--t); } pre.code .k.id { color: var(--k); }
-a.g:hover, .id:hover { text-decoration-style: solid; }
+a.g:hover, .id:hover, a.g:focus, .id:focus { filter: saturate(1.6) brightness(1.08); outline: none; }
+pre .id:hover, pre .id:focus { background-size: 100% 2.5px; }
 #card { position: fixed; z-index: 30; width: 480px; max-width: calc(100vw - 16px); overflow: auto; padding: 10px 14px; background: var(--box); color: var(--fg);
   border: 1px solid var(--boxline); border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.28); font-size: 14px; line-height: 1.5; }
 #card:focus { outline: 2px solid var(--accent); }
