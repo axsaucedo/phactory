@@ -92,14 +92,16 @@ pub fn cwd(pid: i32) -> Option<String> {
 /// PH_POWER_FILE names a file that says `mains` or `battery` instead, for the
 /// tests; there no file is battery.
 pub fn on_battery() -> bool {
-    #[link(name = "IOKit", kind = "framework")]
-    unsafe extern "C" {
-        fn IOPSGetTimeRemainingEstimate() -> f64;
-    }
     if let Some(f) = std::env::var_os("PH_POWER_FILE") {
         return std::fs::read_to_string(f).map_or(true, |t| t.trim() != "mains");
     }
-    // SAFETY: takes nothing and returns a number: seconds, -1 while the
-    // battery's time is not known yet, -2 for a source without an end.
-    unsafe { IOPSGetTimeRemainingEstimate() != -2.0 }
+    // Loaded here and not linked: linked, it costs every ph command a
+    // millisecond at its start, and only the daemon ever asks.
+    // SAFETY: the function takes nothing and returns a number: seconds, -1
+    // while the battery's time is not known yet, -2 for a source without an end.
+    unsafe {
+        let kit = libc::dlopen(c"/System/Library/Frameworks/IOKit.framework/IOKit".as_ptr(), libc::RTLD_LAZY);
+        let ask = if kit.is_null() { kit } else { libc::dlsym(kit, c"IOPSGetTimeRemainingEstimate".as_ptr()) };
+        !ask.is_null() && std::mem::transmute::<*mut libc::c_void, extern "C" fn() -> f64>(ask)() != -2.0
+    }
 }

@@ -136,3 +136,4 @@ Appended as they happen, newest last.
 - 2026-12-22. Overview. As one more box among the panes the sidebar got its line, its light and its motion from the shader without new code. Only two things had to know of it: where it opens from, and that it stays when another tab slides in.
 - 2026-12-22. Two runners at once in one worktree break each other: `d19` kills every client of the same `ph` binary, and what fails then is some other workflow with an I/O error.
 - 2026-12-22. Temporary work. Codex starts a server of its own in the background (`codex app-server`), which outlives the window. After a try with a `CODEX_HOME` of our own, look for one with that path and stop it.
+- 2026-12-22. Design pass. A framework linked into `ph` is loaded by every `ph` command: IOKit, for one question the daemon asks twice a minute, cost each start a millisecond. The bench showed it only as a slower attach on a busy machine. Loading it with `dlopen` when it is asked for costs nothing.
