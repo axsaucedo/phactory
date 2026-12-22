@@ -148,6 +148,8 @@ ph open <id> --right              # resume it (or --tab, --below, --here)
 ph project                        # pick a project, print its folder
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high tabs=wave       # change some of it at once; it is kept
+ph notify                         # banners: what is set (see Banners)
+ph notify log                     # what was sent or would have been, and why the rest was not
 ph look install                   # the shader for Ghostty, set up (see The look)
 ph look uninstall                 # and taken away again
 ph close p3
@@ -173,6 +175,46 @@ session: 2 tabs, 3 panes (attached)
 `ph new`'s own options come before the program; everything after it is the program's (`ph new -n build /bin/sh -c 'make; exec sh'`), and `--` ends them too. It runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
 The skill lives in `skills/ph/` as a normal skill folder; install it the way your agent harness installs skills, or point the agent at `ph --skill`.
+
+## Banners when an agent needs you
+
+ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work, while you are not looking at ph. It starts by only writing down what it would send, so that you can see a week of it first:
+
+```sh
+ph notify log            # the last 7 days: what would have been sent, and why the rest was not
+ph notify work=300       # only the ends of long work; ph notify lists what else there is
+```
+
+```
+2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
+  10:14  shop · claude: asks for permission: edit main.go
+  11:52  api · codex: finished after 14 min
+  not sent: 31 done, worked too short; 6 blocked, you are in ph, which shows it
+
+finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=300: 1, work=600: 1
+```
+
+To have them for real, once, in the repository:
+
+```sh
+make helper              # build φactory.app, the small app that shows them
+make helper-sign         # sign it with your Apple Development identity (it says which; macOS may ask for your password)
+ph notify install        # copy it to ~/.ph/ and have macOS ask you
+ph notify test           # one banner; click it from another app
+ph notify mode=on
+```
+
+At `install` macOS asks at the top right of the screen whether φactory may send notifications. Point at the question and click Allow, which only shows while you point (it may be under Options). Closing it counts as a no; then allow it in System Settings, Notifications, φactory. There you can also have the banners stay until you close them.
+
+| Setting | What it does |
+|---|---|
+| `mode` | `log`: only write down. `on`: send. `off`: neither |
+| `sound` | `none`, `blocked`, `all` |
+| `inside` | `on`: a banner also while you are in ph on another tab or pane. `off`: the tab and the count show it |
+| `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
+| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), banners a day (25) |
+
+A click brings Ghostty forward with the pane in front. A banner goes away by itself when you look at the pane or the agent goes on. When many agents want you within a minute, the first 3 have a banner each and the rest share one.
 
 ## What comes back after a crash or a reboot
 
@@ -233,7 +275,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 |---|---|
 | Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
 | The finder in a popup, an agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
-| Notifications when an agent needs you | 3 |
+| Reaching you when you are away from the desk | 3 |
 | Quick temporary sessions | 4 |
 | The full command set, grants between panes, the event stream | 5 |
 
@@ -241,6 +283,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
+make helper         # φactory.app, which shows the banners
 make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak

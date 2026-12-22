@@ -13,6 +13,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 - Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
 - Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
+- Never change how the owner is notified: no `ph notify` with a setting, `install` or `test`. Reading is fine: `ph notify --json`, and `ph notify log --json` for what was sent to him and why the rest was not.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 
 ## Commands
