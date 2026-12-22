@@ -6,13 +6,13 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, GLOW, LINE, Look, MARKS, MOTION, MOVE, TABS, ease};
+use crate::look::{COLOURS, COPY, GLOW, LINE, Look, MARKS, MOTION, MOVE, PAD, TABS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// The shader's version of these numbers. A shader and a client that disagree
 /// draw nothing and send nothing. Raise it with every change of the layout.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.
@@ -532,7 +532,7 @@ impl Fx {
             w[[11, 12, 13, 23][i]] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         // The light round what is in front sinks as the colours come to rest.

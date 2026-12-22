@@ -132,6 +132,7 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
+| `box` | The pane's box, `[x, y, w, h]`: its terminal with the border and the padding (section 8). |
 | `term_w`,`term_h` | The size the pane's terminal emulator has. Must equal `w`,`h`. |
 | `title` | The pane's window title (OSC 0/2). The fake programs set it to `size=WxH` of what they were told. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
@@ -186,6 +187,8 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 `subscribe` replies ok and then sends frames until the client or the daemon closes. With `pane` set it streams that one pane, with a redraw first and a byte budget (section 9, feature 4); that is the stream a client should use. When the pane closes, the daemon sends what is still queued and closes the connection. Without `pane` it is the old all-panes stream: every pane's output as `O` frames that do not say which pane they belong to, and every status change as `E`, through a queue of 16 frames (`a` can raise it); a client over that queue is dropped.
 
 ## 8. Layout
+
+
 
 
 

@@ -19,7 +19,7 @@ expect T.screen~="(°□°) ▲ blocked · phfake · permission: edit main.go" T
 # the state; any other tab has the state's colour on its name too.
 phrun R rename-tab 1 one
 phrun R rename-tab 2 agents
-expect T.row.0~=" 1 one " T.row.0~="  2 agents ▲" T.sgr.20.0~="38;2;251;183;41" T.sgr.13.0!~="38;2;251;183;41"
+expect T.row.0~=" 1 one " T.row.0~="◢ 2 agents ▲ ◣" T.sgr.20.0~="38;2;251;183;41" T.sgr.13.0!~="38;2;251;183;41"
 split U v Q fake:claude keys
 expect Q.shown=unknown Q.text~="keys ready" tab.2.shown=blocked T.screen~="(•_•)? ? unknown · claude"
 newtab E fake agent

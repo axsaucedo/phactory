@@ -24,17 +24,19 @@ pub const GLOW: usize = 1;
 pub const COLOURS: usize = 2;
 pub const THEME: usize = 3;
 pub const MOTION: usize = 4;
-pub const TABS: usize = 5;
-pub const LINE: usize = 6;
-pub const MARKS: usize = 7;
-pub const SETTINGS: [Setting; 8] = [
+pub const PAD: usize = 5;
+pub const TABS: usize = 6;
+pub const LINE: usize = 7;
+pub const MARKS: usize = 8;
+pub const SETTINGS: [Setting; 9] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: while you are active, always, or never", &["off", "always", "active"], 2, None),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
+    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 1, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("tabs", "how a tab is drawn", &["line", "pill", "slant", "wave", "liquid", "aurora", "glass", "lamp", "neon", "pixels", "island"], 3, Some('t')),
+    set("tabs", "how a tab is drawn", &["wave", "wave-soft", "wave-solid"], 1, Some('t')),
     set("line", "the line round a pane", &["full", "corners", "top", "tab", "hidden"], 0, Some('b')),
     set("marks", "how a working agent shows", &["light", "dots", "ring", "badge", "tab"], 0, Some('m')),
 ];
@@ -83,7 +85,7 @@ impl Look {
         THEMES[self.0[THEME]]
     }
 
-    /// `glow=high tabs=wave`: all of it, or nothing and what is wrong.
+    /// `glow=high pad=2`: all of it, or nothing and what is wrong.
     pub fn change(&mut self, words: &str) -> Result<(), String> {
         let mut new = *self;
         for w in words.split_whitespace() {
@@ -110,7 +112,7 @@ impl Look {
                 out.push_str("\nfor the trial, until one of each is picked:\n");
             }
             let key = s.key.map(|k| format!(" (C-a {k})")).unwrap_or_default();
-            out.push_str(&format!("{:<8} {:<7} {}{key}\n{:17}{}\n", s.name, self.choice(i), s.what, "", s.choices.join(" ")));
+            out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.choice(i), s.what, "", s.choices.join(" ")));
         }
         out
     }

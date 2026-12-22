@@ -2,7 +2,10 @@
 // Row 0 of the window is the tab bar and the last row the status line. The
 // rows between are cut into one box per pane, and every box has a border on
 // all four sides, so a pane's terminal is its box less one cell each side
-// (protocol.md section 8).
+// (protocol.md section 8). `pad` (ph look) puts blank cells between them: from
+// 1 a row under the tab bar, one above the status line, one under a pane's
+// title and a column inside its left and right line; at 2 a row above its
+// bottom line too.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -108,15 +111,15 @@ impl Node {
 
     /// Move the nearest divider above leaf `id` that splits in direction `want`
     /// by `cells` (positive: right or down). The step is relative to the span
-    /// of that split, taken from the current rectangles.
-    pub fn resize(&mut self, id: PaneId, want: Dir, cells: i32, rects: &BTreeMap<PaneId, Rect>) -> bool {
+    /// of that split, taken from the current boxes.
+    pub fn resize(&mut self, id: PaneId, want: Dir, cells: i32, boxes: &BTreeMap<PaneId, Rect>) -> bool {
         let Node::Split { dir, ratio, a, b } = self else { return false };
         let in_a = a.contains(id);
         if !in_a && !b.contains(id) {
             return false;
         }
         let child = if in_a { a.as_mut() } else { b.as_mut() };
-        if child.resize(id, want, cells, rects) {
+        if child.resize(id, want, cells, boxes) {
             return true; // a deeper split took it
         }
         if *dir != want {
@@ -126,13 +129,13 @@ impl Node {
         a.leaves(&mut ids);
         b.leaves(&mut ids);
         let (mut lo, mut hi) = (i32::MAX, i32::MIN);
-        for r in ids.iter().filter_map(|p| rects.get(p)) {
+        for r in ids.iter().filter_map(|p| boxes.get(p)) {
             if want == Dir::H {
-                lo = lo.min(r.x - 1);
-                hi = hi.max(r.x + r.w + 1);
+                lo = lo.min(r.x);
+                hi = hi.max(r.x + r.w);
             } else {
-                lo = lo.min(r.y - 1);
-                hi = hi.max(r.y + r.h + 1);
+                lo = lo.min(r.y);
+                hi = hi.max(r.y + r.h);
             }
         }
         let span = (hi - lo).max(1) as f64;
@@ -167,25 +170,30 @@ impl Node {
 const MIN_BOX: i32 = 3;
 
 /// Where the panes go in a window of `cols` x `rows`: below the tab bar,
-/// above the status line.
-pub fn area(cols: u16, rows: u16) -> Rect {
-    Rect { x: 0, y: 1, w: cols as i32, h: rows as i32 - 2 }
+/// above the status line. A window too low to spare the rows has none blank.
+pub fn area(cols: u16, rows: u16, pad: usize) -> Rect {
+    let gap = (pad > 0 && rows >= 20) as i32;
+    Rect { x: 0, y: 1 + gap, w: cols as i32, h: rows as i32 - 2 - 2 * gap }
 }
 
 /// Boxes, border included, of every pane in a tab.
-pub fn tab_boxes(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
+pub fn tab_boxes(root: &Node, cols: u16, rows: u16, pad: usize) -> BTreeMap<PaneId, Rect> {
     let mut out = BTreeMap::new();
-    root.boxes(area(cols, rows), &mut out);
+    root.boxes(area(cols, rows, pad), &mut out);
     out
 }
 
-/// The terminal of every pane in a tab: its box less the border.
-pub fn tab_rects(root: &Node, cols: u16, rows: u16) -> BTreeMap<PaneId, Rect> {
-    tab_boxes(root, cols, rows).into_iter().map(|(p, b)| (p, inner(b))).collect()
+/// The terminal of every pane in a tab: its box less the border and padding.
+pub fn tab_rects(root: &Node, cols: u16, rows: u16, pad: usize) -> BTreeMap<PaneId, Rect> {
+    tab_boxes(root, cols, rows, pad).into_iter().map(|(p, b)| (p, inner(b, pad))).collect()
 }
 
-/// A box less its border. A window too small for its panes can leave a box
-/// with no room inside; that is no cells, never a negative size.
-pub fn inner(b: Rect) -> Rect {
-    Rect { x: b.x + 1, y: b.y + 1, w: (b.w - 2).max(0), h: (b.h - 2).max(0) }
+/// A box less its border and padding. A small box keeps its cells for the
+/// program; the shader has the same two limits (`textOf`). A window too small
+/// for its panes can leave a box with no room inside; that is no cells, never
+/// a negative size.
+pub fn inner(b: Rect, pad: usize) -> Rect {
+    let blank = |least: usize, room: bool| 1 + (pad >= least && room) as i32;
+    let (side, top, bottom) = (blank(1, b.w >= 20), blank(1, b.h >= 8), blank(2, b.h >= 8));
+    Rect { x: b.x + side, y: b.y + top, w: (b.w - 2 * side).max(0), h: (b.h - top - bottom).max(0) }
 }

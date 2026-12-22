@@ -58,6 +58,9 @@ impl Step {
 
 pub struct Workflow {
     pub name: String,
+    /// The columns and rows in workflows are those without padding, so that is
+    /// how a daemon starts here, unless a line says `pad: default`.
+    own_pad: bool,
     steps: Vec<Step>,
 }
 
@@ -66,13 +69,13 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
     for (i, l) in src.split('\n').enumerate() {
         let l = l.trim();
         // ref: names what the expected behaviour is checked against, for the reader.
-        if l.is_empty() || l.starts_with('#') || l.starts_with("ref:") {
+        if l.is_empty() || l.starts_with('#') || l.starts_with("ref:") || l == "pad: default" {
             continue;
         }
         let w = fields(l).map_err(|e| format!("{name}:{}: {e}", i + 1))?;
         steps.push(Step { line: i + 1, text: l.into(), w });
     }
-    Ok(Workflow { name: name.into(), steps })
+    Ok(Workflow { name: name.into(), own_pad: src.lines().any(|l| l == "pad: default"), steps })
 }
 
 /// Words split at spaces; a "quoted part" ends its word and may hold spaces.
@@ -169,6 +172,7 @@ pub fn flatten(s: &Snap) -> Keys {
         for p in &t.panes {
             let mut key = |k: &str, v: String| set(format!("{}.{k}", p.name), v);
             key("size", format!("{}x{}", p.w, p.h));
+            key("box", format!("{},{},{},{}", p.bx.0, p.bx.1, p.bx.2, p.bx.3));
             key("pos", format!("{},{}", p.x, p.y));
             key("term", format!("{}x{}", p.term_w, p.term_h));
             key("prog", p.title.strip_prefix("size=").unwrap_or(&p.title).into());
@@ -227,10 +231,16 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if !t.zoom.is_empty() && *name != t.zoom {
                 continue;
             }
-            // The pane's box is its terminal plus a border on all four sides.
-            'cells: for y in p.y - 1..p.y + p.h + 1 {
-                for x in p.x - 1..p.x + p.w + 1 {
-                    if y < 1 || x < 0 || y >= s.rows - 1 || x >= s.cols {
+            // The terminal is inside its box: at least a border on all four
+            // sides, and as wide a margin on the left as on the right.
+            let (bx, by, bw, bh) = p.bx;
+            let (left, right, top, bottom) = (p.x - bx, bx + bw - p.x - p.w, p.y - by, by + bh - p.y - p.h);
+            if p.w > 0 && p.h > 0 && (left != right || !(1..=2).contains(&left) || !(1..=2).contains(&top) || !(1..=2).contains(&bottom)) {
+                bad.push(format!("pane {name} at {},{} {}x{} does not sit inside its box {bx},{by} {bw}x{bh}", p.x, p.y, p.w, p.h));
+            }
+            'cells: for y in by..by + bh {
+                for x in bx..bx + bw {
+                    if y < s.area.0 || x < 0 || y >= s.area.1 || x >= s.cols {
                         bad.push(format!("tab {n}: pane {name} goes outside the area between the tab bar and the status line at {x},{y}"));
                         break 'cells;
                     }
@@ -243,7 +253,7 @@ pub fn invariants(s: &Snap) -> Vec<String> {
                 }
             }
         }
-        for y in 1..s.rows - 1 {
+        for y in s.area.0..s.area.1 {
             if !bad.is_empty() || t.panes.is_empty() {
                 break;
             }
@@ -331,6 +341,10 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     let start = Instant::now();
     let mut res = Outcome { name: wf.name.clone(), ok: true, ..Default::default() };
     let mut trail: Vec<String> = Vec::new();
+    if !wf.own_pad && let Err(e) = send(d, Req { text: "pad=0", ..op("look") }) {
+        (res.ok, res.msg) = (false, e);
+        return res;
+    }
     for st in &wf.steps {
         res.steps += 1;
         let done = do_step(d, st).and_then(|()| {

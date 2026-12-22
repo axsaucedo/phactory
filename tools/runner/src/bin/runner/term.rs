@@ -181,7 +181,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".theme".into(), format!("{:06x} {:06x} {:06x} {:06x}", w[11], w[12], w[13], w[23]));
     key(".name".into(), pair(w[14]));
     key(".tabname".into(), pair(w[21]));
-    key(".style".into(), format!("tabs={} marks={} line={} glow={}", w[15] >> 12, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
+    key(".style".into(), format!("pad={} tabs={} marks={} line={} glow={}", w[15] >> 16, w[15] >> 12 & 15, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
     key(".switch".into(), when(w[17]));
     key(".phase".into(), (w[18] >> 8).to_string());
     key(".level".into(), (w[18] & 0xff).to_string());
@@ -412,7 +412,7 @@ impl Daemon {
         let (target, args) = target(args);
         let mut cmd = self.ph_command(target, args);
         if matches!(kind.as_str(), "+shader" | "+tmux") {
-            cmd.env("PH_SHADER", "1"); // as the file of `ph look install` does
+            cmd.env("PH_SHADER", "2"); // as the file of `ph look install` does
         }
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);

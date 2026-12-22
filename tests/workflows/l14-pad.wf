@@ -1,0 +1,66 @@
+# pad: blank cells between things, the program in a pane told its real size.
+# At 1, the default, a row under the tab bar, one above the status line, one
+# under each title and a column inside a pane's left and right line. At 2 a
+# row above each bottom line as well. It changes live, the mouse lands on the
+# right cells, it is kept, and a small window or pane keeps its cells.
+pad: default
+ref: own
+term G 120 40 +shader
+term T 120 40
+expect clients=2 tabs=1 G.fx.style~="pad=1 " p1.box=0,2,120,36 p1.size=116x33
+expect T.row.1= T.row.2~="╭─ phfake" T.row.3~="│  " T.row.37~="╰──" T.row.38=
+expect T.row.4~="│ $" G.fx.pane.1=0,2,120,36
+phrun L look pad=0
+expect L.code=0 L.out~="pad      0 " p1.box=0,1,120,38 p1.size=118x36 T.row.1~="╭─" T.row.2~="│$" T.row.38~="╰──"
+phrun L look pad=2
+expect p1.box=0,2,120,36 p1.size=116x32 p1.prog=116x32 T.row.4~="│ $" T.row.37~="╰──" G.fx.style~="pad=2 "
+# 3 by 2: every program is told the size it has at each level.
+split p1 h B
+split B h C
+split p1 v D
+split B v E
+split C v F
+expect p1.box=0,2,60,18 p1.size=56x14 B.box=60,2,30,18 B.size=26x14 F.box=90,20,30,18 F.size=26x14 F.prog=26x14
+phrun L look pad=1
+expect p1.size=56x15 B.size=26x15 F.size=26x15 F.prog=26x15
+phrun L look pad=0
+expect p1.box=0,1,60,19 p1.size=58x17 B.size=28x17 F.box=90,20,30,19 F.size=28x17 F.prog=28x17
+phrun L look pad=1
+# A click in the blank row belongs to the tab above it, one on the padding of
+# a pane to that pane, and a divider is still where the lines are.
+focus p1
+termraw T "\x1b[<0;92;10M\x1b[<0;92;10m"
+expect focus=C C.mode=
+termraw T "\x1b[<0;60;10M\x1b[<32;50;10M\x1b[<0;50;10m"
+expect p1.box=0,2,50,18 B.box=50,2,35,18 p1.prog=46x15
+# Selecting starts at the text: 3 columns and 3 rows into the box.
+say D echo first line
+expect D.text~="first line"
+newtab W
+say W flood 100
+expect W.text~="END"
+termraw T "\x1b[<64;10;10M"
+expect W.scroll~="1/" T.row.2~="back · esc returns"
+termraw T "\x1b[<0;3;5M\x1b[<32;13;5M\x1b[<0;13;5m"
+expect T.clip~="line 0000" T.clip!~="│" T.clip!~="\n"
+termraw T "\x1b[<0;2;2M\x1b[<0;2;2m"
+expect active=1
+termkeys T C-a z
+expect C.box=0,2,120,36 C.prog=116x33
+termkeys T C-a z
+# Kept with the layout.
+phrun L look pad=2
+restart
+expect C.box~=",2," C.size~="x14"
+# A window too low keeps its rows, a pane too small its cells.
+kill C
+kill D
+kill E
+kill F
+kill B
+size 100 19
+expect p1.box=0,1,100,17 p1.size=96x13
+size 19 24
+expect p1.box=0,2,19,20 p1.size=17x16
+size 100 9
+expect p1.box=0,1,100,7 p1.size=96x5

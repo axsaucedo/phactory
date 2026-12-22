@@ -23,4 +23,4 @@ term K 100 30 +shader @own
 expect@5 K.fx=on
 termkeys K e n v Space P H _ S H A D E R Enter
 expect K.screen~="PH_SHADER="
-expect K.screen!~="PH_SHADER=1"
+expect K.screen!~="PH_SHADER=2"

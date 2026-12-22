@@ -271,6 +271,9 @@ impl Core {
             }
             self.new_scene();
         }
+        if was.get(look::PAD) != look.get(look::PAD) {
+            self.relayout();
+        }
     }
 
     /// The agent that has waited longest for the owner, as `C-a N` finds it.
@@ -331,7 +334,7 @@ impl Core {
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in self.boxes(self.cur) {
                 let Some(p) = self.panes.get(&id) else { continue };
-                let r = layout::inner(bx);
+                let r = layout::inner(bx, self.pad());
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
                 if let Some(d) = p.cache.as_ref().filter(|_| cells) {
                     let c = &d.cells;
