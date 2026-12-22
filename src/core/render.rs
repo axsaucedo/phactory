@@ -376,7 +376,7 @@ impl Core {
                 let mode = match (p.copy.is_some(), p.back()) {
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
-                    (false, Some((n, of))) => format!("{n}/{of} back · q returns"),
+                    (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
                     (false, None) => String::new(),
                 };
                 let lit = match glide {
