@@ -36,7 +36,7 @@ index 63f9ca1..9c3d5b8 100644
                  } else {
                      return Ok(format!("ph: stopped by signal {sig}"));
 diff --git a/src/core.rs b/src/core.rs
-index 9ef57ff..009538b 100644
+index 9ef57ff..82bb5c5 100644
 --- a/src/core.rs
 +++ b/src/core.rs
 @@ -45,7 +45,7 @@ pub enum Msg {
@@ -67,7 +67,13 @@ index 9ef57ff..009538b 100644
              bell: false,
              clip: None,
              drag: None,
-@@ -284,7 +289,14 @@ impl Core {
+@@ -279,12 +284,20 @@ impl Core {
+         match m {
+             Msg::ClientIn(id, b) => {
+                 self.from = Some(id);
++                self.fx.act();
+                 let evs = self.dec.feed(&b);
+                 self.input_events(evs);
                  self.from = None;
                  self.save();
              }
@@ -83,7 +89,7 @@ index 9ef57ff..009538b 100644
                  self.log(serde_json::json!({"op": r.op, "cols": r.cols, "rows": r.rows}));
                  let _ = self.request(*r, None);
                  self.save();
-@@ -353,12 +365,18 @@ impl Core {
+@@ -353,12 +366,18 @@ impl Core {
          if let Some(t) = self.drawn.filter(|_| self.dirty && !behind && !self.ui.is_empty()) {
              due = Some(due.map_or(t + FRAME, |d| d.min(t + FRAME)));
          }
@@ -237,7 +243,7 @@ index 1d3c6fa..1c52619 100644
      }
  }
 diff --git a/src/core/requests.rs b/src/core/requests.rs
-index b020c0d..7020f3e 100644
+index b020c0d..5946d53 100644
 --- a/src/core/requests.rs
 +++ b/src/core/requests.rs
 @@ -128,6 +128,24 @@ impl Core {
@@ -265,7 +271,15 @@ index b020c0d..7020f3e 100644
              "resize-pane" => match need(target) {
                  Ok(id) => {
                      if r.data.len() == 1 {
-@@ -236,7 +254,7 @@ impl Core {
+@@ -150,6 +168,7 @@ impl Core {
+                 Err(e) => e,
+             },
+             "input" => {
++                self.fx.act();
+                 let evs = self.dec.feed(&r.data);
+                 self.input_events(evs);
+                 Reply::ok()
+@@ -236,7 +255,7 @@ impl Core {
                          self.apply_facts(id);
                      }
                  }
@@ -623,10 +637,10 @@ index 000a983..5a95cdc 100644
      let w = g[y].len() as i32;
 diff --git a/src/fx.rs b/src/fx.rs
 new file mode 100644
-index 0000000..7fb6ea6
+index 0000000..414c6f1
 --- /dev/null
 +++ b/src/fx.rs
-@@ -0,0 +1,530 @@
+@@ -0,0 +1,558 @@
 +// SPIKE (looks-shader-2): the channel to the Ghostty shader. The daemon tells
 +// the shader where everything is, what state it is in and when it changed, as
 +// numbers in palette entries 16 to 255 (OSC 4), which Ghostty hands to shaders
@@ -749,8 +763,12 @@ index 0000000..7fb6ea6
 +    pub glow: u32,
 +    /// Frames a second for what goes on for as long as an agent works.
 +    pub fps: u32,
-+    /// Keep the colours turning while nothing happens.
-+    pub turn: bool,
++    /// The colours turn: 0 off, 1 always, 2 while the owner is active and `wait` ms after.
++    pub turn: u32,
++    pub wait: u32,
++    /// When he last did something, and how fast the colours turn now, 0 to 1.
++    acted: u32,
++    pace: f64,
 +    t0: Instant,
 +    last: Scene,
 +    panes: BTreeMap<PaneId, PaneFx>,
@@ -800,7 +818,10 @@ index 0000000..7fb6ea6
 +            pop: 1,
 +            glow: 2,
 +            fps: 30,
-+            turn: false,
++            turn: 2,
++            wait: 5000,
++            acted: 1000,
++            pace: 0.0,
 +            t0: Instant::now(),
 +            last: Scene::default(),
 +            panes: BTreeMap::new(),
@@ -834,7 +855,8 @@ index 0000000..7fb6ea6
 +                "glow" => self.glow = n,
 +                "status" => STATUS.store(n, Relaxed),
 +                "fps" => self.fps = n,
-+                "turn" => self.turn = n != 0,
++                "turn" => self.turn = n,
++                "wait" => self.wait = n * 1000,
 +                _ => {}
 +            }
 +        }
@@ -848,6 +870,19 @@ index 0000000..7fb6ea6
 +        self.t0.elapsed().as_millis() as u32 + 1000
 +    }
 +
++    /// The owner did something: typed, clicked, moved. An agent that prints does not count, or the
++    /// colours would never rest beside a working agent.
++    pub fn act(&mut self) {
++        self.acted = self.now();
++        if self.pace == 0.0 {
++            self.ticked = self.acted; // the time asleep must not count as turning
++        }
++    }
++
++    fn wanted(&self) -> bool {
++        self.turn == 1 || (self.turn == 2 && self.now() < self.acted + self.wait)
++    }
++
 +    /// When the next tick is due, if anything moves. The cells' own spinner
 +    /// turns 8 times a second.
 +    pub fn due(&self) -> Option<Instant> {
@@ -857,7 +892,8 @@ index 0000000..7fb6ea6
 +        match look() {
 +            0 if now < self.until => Some(at((self.ticked + TICK).max(now))),
 +            0 if !self.settled => Some(at(now)),
-+            0 if self.fps > 0 && self.last.focus && (working || self.turn) => Some(at(self.ticked + 1000 / self.fps)),
++            // Off is the battery mode: the working mark turns in 8 steps a second.
++            0 if self.fps > 0 && self.last.focus && (working || self.wanted() || self.pace > 0.0) => Some(at(self.ticked + 1000 / if self.turn == 0 { 8 } else { self.fps })),
 +            1 if working => Some(at(self.ticked + 125)),
 +            _ => None,
 +        }
@@ -937,6 +973,7 @@ index 0000000..7fb6ea6
 +            self.ev(GEO);
 +        }
 +        if s.active != self.last.active || !same_tab {
++            self.act();
 +            let from = if jump { None } else { self.last.panes.iter().find(|p| p.id == self.last.active).map(|p| p.bx) };
 +            self.ring = match from {
 +                Some(r) => {
@@ -1040,7 +1077,10 @@ index 0000000..7fb6ea6
 +        }
 +        let dt = now.saturating_sub(self.ticked).min(250);
 +        self.ticked = now;
-+        self.phase += dt as f64 / 9000.0; // one turn of the colours in 9 s
++        // One turn of the colours in 9 s. They get going in 0.3 s and roll to a stop in 1.5 s, and go
++        // on from where they stopped, so there is never a jump.
++        self.pace = if self.wanted() { (self.pace + dt as f64 / 300.0).min(1.0) } else { (self.pace - dt as f64 / 1500.0).max(0.0) };
++        self.phase += dt as f64 / 9000.0 * self.pace * self.pace * (3.0 - 2.0 * self.pace);
 +        self.panes.retain(|_, p| !(p.ghost && now >= p.geo.t + p.geo.dur));
 +        let live = |e: &Ev| if e.t > 0 && now < e.t + e.dur { ((e.t >> 2) & 0xffff).max(1) } else { 0 };
 +        let s = &self.last;
@@ -1062,7 +1102,9 @@ index 0000000..7fb6ea6
 +        w[15] = STYLE.load(Relaxed) << 12 | WORK.load(Relaxed) << 8 | self.title << 4 | BAR.load(Relaxed) as u32;
 +        w[16] = live(&self.tabs_ev) << 8;
 +        w[17] = live(&self.sw.1) << 8 | self.sw.0;
-+        w[18] = ((self.phase.fract() * 65535.0) as u32) << 8;
++        // The light round what is in front sinks with the pace, as it does in the owner's own shader.
++        let level = if self.turn == 2 { self.pace } else { 1.0 };
++        w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
 +        w[19] = s.cursor.map_or(0xff_ffff, |c| two(c.0, c.1));
 +        w[20] = if live(&self.tabs_ev) > 0 { two(self.gone.0, self.gone.1) } else { 0 };
 +        w[21] = s.tabs.get(s.tab).map_or(0, |t| two(t.name.0, t.name.1));

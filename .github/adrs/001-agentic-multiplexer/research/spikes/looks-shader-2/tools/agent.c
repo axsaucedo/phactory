@@ -21,6 +21,8 @@ static const char *WORK[] = {
     BLU "● " FG "Run make test" NL DIM "  ⎿  71 passed" NL, FG "The split keeps its size now." NL, BLU "● " FG "Read tests/m04.wf" NL DIM "  ⎿  38 lines" NL};
 int main(int c, char **v) {
     const char *n = strrchr(v[0], '/'); n = n ? n + 1 : v[0];
+    // "draft" is a page someone types on: it echoes and never reports a state.
+    if (!strcmp(n, "draft")) { printf("\x1b[2J\x1b[H" FG "notes for the release" NL NL); fflush(stdout); while (getchar() != EOF) {} return 0; }
     struct termios t; if (!tcgetattr(0, &t)) { t.c_lflag &= ~ECHO; tcsetattr(0, TCSANOW, &t); }
     printf("\x1b[2J\x1b[H");
     if (!strcmp(n, "reviewer")) printf(ORG "review" FG "  api-refactor" NL NL FG "Running " GRN "make test" NL DIM "  c01 split and close      ok   0.4s" NL "  c02 copy mode            ok   1.1s" NL "  c03 wheel and drag       ok   0.6s" NL NL FG);

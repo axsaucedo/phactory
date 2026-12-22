@@ -15,7 +15,7 @@ class Stage:
         for f in ("layout.json", "log.jsonl"): (self.dir / f).unlink(missing_ok=True)
         if os.path.exists(self.sock): os.unlink(self.sock)
         self.daemon = subprocess.Popen([str(PH), "daemon", self.sock, str(self.dir / "layout.json"), str(self.dir / "log.jsonl")], env=e, stderr=open(self.dir / "daemon.err", "w"))
-        for _ in range(200):
+        for _ in range(2000):   # the machine may be busy
             if os.path.exists(self.sock): break
             time.sleep(0.01)
         self.cfg = self.dir / "ghostty.config"

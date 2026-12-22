@@ -15,6 +15,7 @@ class Screen:
         self.cols, self.rows = cols, rows
         self.s = pyte.Screen(cols, rows); self.st = pyte.ByteStream(self.s); self.pal = [0] * 256
     def feed(self, b):
+        if b"\x1b]104" in b: self.pal = [0] * 256
         for m in re.finditer(rb"\x1b\]4((?:;\d+;#[0-9a-f]{6})+)\x1b\\", b):
             for i, c in re.findall(rb";(\d+);#([0-9a-f]{6})", m[1]): self.pal[int(i)] = int(c, 16)
         self.st.feed(re.sub(rb"\x1b\].*?(\x1b\\|\x07)|\x1b\[\d* q", b"", b, flags=re.S))
