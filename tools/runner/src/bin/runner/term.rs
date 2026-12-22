@@ -3,7 +3,8 @@
 // emulator: its bytes go through the hidden `ph screen-text`, a fresh
 // libghostty-vt terminal of the pty's size, which prints every cell.
 //
-//   term N COLS ROWS [KIND] [@own] [ph args...]  start `ph [args]` in a pty; @own gives it
+//   term N COLS ROWS [KIND] [@own] [ph args...]  start `ph [args]` in a pty, and wait for the
+//                                  first frame of one that shows the whole window; @own gives it
 //                                  its own socket and folder (so `ph` starts a daemon).
 //                                  KIND is the terminal it runs in: +shader is Ghostty with
 //                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
@@ -26,7 +27,7 @@
 // N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
 // client last wrote anything) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sock_prefix};
+use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
 use crate::proto::Snap;
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
@@ -427,7 +428,18 @@ impl Daemon {
             composed: args.is_empty(),
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
-        std::thread::spawn(move || read_master(weak, t, kind));
+        let reader = t.clone();
+        std::thread::spawn(move || read_master(weak, reader, kind));
+        // Its first whole frame, before anything looks at its screen: a client
+        // on a busy machine can take seconds to start, and another may be
+        // attached already. One that ends instead has nothing to draw.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while t.composed && t.proc.alive() && find(&t.seen.lock().unwrap().out, "\x1b[?2026l").is_none() {
+            if Instant::now() > deadline {
+                return Err(format!("client {name} drew nothing in 15 s"));
+            }
+            sleep_ms(2);
+        }
         Ok(())
     }
 

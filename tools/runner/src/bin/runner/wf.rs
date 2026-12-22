@@ -371,12 +371,15 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
     let deadline = Instant::now() + patience;
     loop {
+        // Judged by a look that began after the deadline: on a busy machine
+        // one look can take that long, and show how it was at its start.
+        let last = Instant::now() > deadline;
         let s = d.snap().map_err(|e| format!("cannot read state: {e}"))?;
         let bad = check(&s);
         if bad.is_empty() {
             return Ok(());
         }
-        if Instant::now() > deadline {
+        if last {
             return Err(bad.join("; "));
         }
         sleep_ms(2);
