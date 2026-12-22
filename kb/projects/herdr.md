@@ -48,14 +48,14 @@ An id for the pane in its environment, a `--skill` command, scrollback capped in
 None of these has been followed up in phactory unless it says so.
 
 1. **Panes lose the local network on macOS** once the terminal that started the server quits. Still open in herdr. herdr-core fixed it by becoming a signed app. [herdr #808](https://github.com/herdrdev/herdr/issues/808) `[issue]`
-2. **Every pane got the environment of whatever started the daemon,** such as a Claude Code session's variables. A core now starts from the login environment. Ours has the same problem. [herdr-core changelog, 0.1.23](https://github.com/herdrdev/herdr-core/blob/main/CHANGELOG.md) `[issue]` `[run]`
+2. **Every pane got the environment of whatever started the daemon,** such as a Claude Code session's variables. A core now starts from the login environment. Ours has the same problem. [herdr-core changelog, 0.1.23](https://github.com/herdrdev/herdr-core/blob/master/CHANGELOG.md) `[issue]` `[run]`
 3. **Pieces of mouse reports typed into the pane** when a report arrives in two reads. Ours does this too. [herdr #3911](https://github.com/herdrdev/herdr/issues/3911) `[issue]` `[run]`
 4. **Programs never hear that the terminal went light or dark.** Claude Code and Neovim pick a theme at start and keep the wrong one. Ours has the same gap. [herdr #4183](https://github.com/herdrdev/herdr/issues/4183) `[issue]`
 5. **Torn frames when something else triggers a draw** in the middle of a synchronised update. Still open. Ours tears too. [herdr #2968](https://github.com/herdrdev/herdr/issues/2968) `[issue]` `[run]`
 6. **Typing delayed by the drawing clock.** One 16 ms clock for all panes puts an echo at 16 to 19 ms. Still open. [herdr #1134](https://github.com/herdrdev/herdr/issues/1134) `[issue]`
 7. **10 CPU cores with 20 mostly idle agents.** After the fix, 28 panes took about 11% of one core. [herdr #4506](https://github.com/herdrdev/herdr/issues/4506) `[issue]`
 8. **"Too many open files" at about 85 terminals.** macOS gives a process 256 by default, and we do not raise it. [herdr-core #110](https://github.com/herdrdev/herdr-core/issues/110) `[issue]`
-9. **All terminals frozen while the daemon saves to disk.** We save on the core thread. It is fast on a healthy disk and untested on a slow or full one. [herdr-core changelog, 0.1.17 and 0.1.22](https://github.com/herdrdev/herdr-core/blob/main/CHANGELOG.md) `[issue]`
+9. **All terminals frozen while the daemon saves to disk.** We save on the core thread. It is fast on a healthy disk and untested on a slow or full one. [herdr-core changelog, 0.1.17 and 0.1.22](https://github.com/herdrdev/herdr-core/blob/master/CHANGELOG.md) `[issue]`
 10. **A dead client that asked for 80x24** made the server reflow every pane for 11 minutes. [herdr #3519](https://github.com/herdrdev/herdr/issues/3519) `[issue]`
 
 ## To revisit
