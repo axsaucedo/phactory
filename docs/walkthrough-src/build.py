@@ -24,10 +24,12 @@ Directives inside chunks/*.html:
 NAME is a function or type (Core::open where the type is needed), or an impl
 line without its brace. Without a NAME the texts are looked up in the whole
 file, which is how files that are not Rust are shown. Either text may be left
-out. When the last line opens a block, the excerpt runs to the block's end.
+out. The first line must be the only one that starts so; the last is the next one
+that does. When the last line opens a block, the excerpt runs to the block's end.
 Under a code or diff directive, each line "@ line starts with | note" puts the
-note inside the excerpt, above the first such line after the previous note,
-where a comment would be. It covers the lines down to the next note.
+note inside the excerpt, above that line, where a comment would be. It covers the
+lines down to the next note. The text must fit exactly 1 line between the note
+before it and the end of the excerpt.
 Hover cards: a [[term]] opens its glossary entry (with its diagram from
 minis.html). A function or type of ours, in <code> or at its first use in an
 excerpt, opens a card with its signature and doc comment, read from src/.
@@ -271,15 +273,15 @@ def read_lines(path):
         return f.read().split("\n")
 
 
-def find(texts, a, b, expect, what):
-    """The one line in texts[a:b] that starts with the expected text."""
+def find(texts, a, b, expect, what, first=False):
+    """The one line in texts[a:b] that starts with the expected text, or the first."""
     expect = expect.strip()
     same = [i for i in range(a, b) if texts[i].strip() == expect]
     hits = same or [i for i in range(a, b) if texts[i].strip().startswith(expect)]
     if not hits:
         fail(f"{what}: no line starts with {expect!r}")
-    elif len({texts[i].strip() for i in hits}) > 1:
-        fail(f"{what}: {expect!r} fits different lines ({', '.join(repr(texts[i].strip()[:60]) for i in hits[:3])}); write more of the line")
+    elif len(hits) > 1 and not first:
+        fail(f"{what}: {expect!r} fits {len(hits)} lines ({', '.join(repr(texts[i].strip()[:60]) for i in hits[:3])}); write more of it, or pick another line")
     return hits[0] if hits else None
 
 
@@ -299,7 +301,7 @@ def locate(lines, name, texts, what):
     if first.strip():
         a = find(lines, a, b + 1, first, what)
     if a is not None and last.strip():
-        b = find(lines, a, b + 1, last, what)
+        b = find(lines, a, b + 1, last, what, first=True)
         b = b if b is None else block_end(lines, b)
     return None if a is None or b is None else (a, b)
 
