@@ -84,6 +84,7 @@ impl Core {
         if self.ui.is_empty() {
             (self.bell, self.clip) = (false, None); // nobody to ring or copy for
             self.panes.values_mut().for_each(|p| p.drawn = None);
+            self.kept = Default::default();
             return;
         }
         // The first change after a pause is drawn at once, so typing is not
@@ -125,7 +126,7 @@ impl Core {
         let mut dropped = Vec::new();
         for i in ready {
             let (ascii, shader) = (self.ui[i].ascii, self.shader_on(i));
-            let kind = ascii as usize * 2 + shader as usize;
+            let kind = kind(ascii, shader);
             if frames[kind].is_none() {
                 frames[kind] = Some(self.compose(ascii, shader));
             }
@@ -173,6 +174,9 @@ impl Core {
             }
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
+        }
+        for (kept, _) in self.kept.iter_mut().zip(&frames).filter(|(_, f)| f.is_none()) {
+            *kept = None; // no client of this kind is left, or none was ready
         }
         self.drop_subs(dropped);
         // Asking the system about a pane's processes takes longer than the
@@ -307,7 +311,7 @@ impl Core {
     fn compose(&mut self, ascii: bool, shader: bool) -> (Grid, Cursor) {
         let brush = Brush { ascii, shader, look: self.fx.look, spin: if shader { 0 } else { self.spun.0 } };
         let (cols, rows) = (self.ui_cols, self.ui_rows);
-        let mut g = draw::grid(cols, rows);
+        let mut top = draw::grid(cols, 1);
         let mut tabs = Vec::new();
         let unknown = Fg::default(); // never drawn: render() looked every pane up
         let mut counts = [("blocked", 0), ("error", 0), ("done", 0)];
@@ -324,7 +328,7 @@ impl Core {
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
-        let bar = draw::tab_bar(&mut g, &tabs, &brush);
+        let bar = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, tab: self.cur, ..Default::default() };
@@ -339,29 +343,23 @@ impl Core {
             glide = self.glide((self.focus(), span)).filter(|_| !shader);
             let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
             let from = glide.map_or(span, |g| g.1);
-            draw::tab_cells(&mut g, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
+            draw::tab_cells(&mut top, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
         }
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
+        let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in self.boxes(self.cur) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
-                if let Some(d) = p.drawn.as_ref().filter(|_| cells) {
-                    let c = &d.cells;
-                    draw::blit(&mut g, c, r);
-                    // Scrolled back, the rows are history and all of them show.
-                    if !p.exit.is_empty() && p.back().is_none() {
-                        draw::ended(&mut g, c, r, &p.exit);
-                    }
-                }
+                let (mut matches, mut picked) = (Vec::new(), Vec::new());
                 let focused = id == t.active;
                 for c in p.copy.iter().chain(&p.sel).filter(|_| cells) {
                     let top = p.top();
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
-                        draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
+                        matches.push((dy as i32, a as i32, b as i32));
                     }
                     let end = top + r.h as u32 - 1;
                     if let Some((s, e)) = c.selection(p.cols).filter(|(s, e)| s.1 <= end && e.1 >= top) {
@@ -374,7 +372,7 @@ impl Core {
                             1.0 - (left / (look::COPY as f32 / 1000.0)).min(1.0)
                         });
                         let p = draw::Picked { from: cell(a), to: cell(b), cols: (r.x, r.x + r.w - 1), back: (c.x(), c.y()) == s && s != e, copied };
-                        draw::picked(&mut g, &p, &brush);
+                        picked.push(p);
                         scene.picked = Some(p);
                     }
                     if focused && let Some((d, q)) = &c.prompt {
@@ -399,8 +397,11 @@ impl Core {
                     Some((was, _, u)) if was != self.focus() => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
                     _ => focused as u8 as f32,
                 };
-                let title = draw::pane_box(&mut g, &draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode }, &brush);
-                scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed: t.zoom == Some(id) });
+                // Scrolled back, the rows are history and all of them show.
+                let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
+                views.push(draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode, exit, matches, picked });
+                contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
+                ids.push((id, bx, state, t.zoom == Some(id)));
                 if focused {
                     scene.active = id;
                 }
@@ -417,6 +418,12 @@ impl Core {
                 }
             }
         }
+        let kind = kind(ascii, shader);
+        let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
+        for ((id, bx, state, zoomed), title) in ids.into_iter().zip(&panes.titles) {
+            scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed });
+        }
+        let mut bottom = draw::grid(cols, 1);
         let said;
         if let Some((key, text, _)) = &self.notice {
             said = [(key.as_str(), text.as_str())];
@@ -437,17 +444,27 @@ impl Core {
             ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(now), typed: name.is_some() };
             says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
-            (scene.segs, x) = draw::status_line(&mut g, &counts, self.prefix, None, says, Some(&ask), &brush);
+            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.prefix, None, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            scene.segs = draw::status_line(&mut g, &counts, self.prefix, waiting.as_ref(), says, None, &brush).0;
+            scene.segs = draw::status_line(&mut bottom, &counts, self.prefix, waiting.as_ref(), says, None, &brush).0;
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             self.fx.update(scene);
         }
+        let mut g = panes.frame.clone();
+        self.kept[kind] = Some(panes);
+        if let [first, .., last] = &mut g[..] {
+            (*first, *last) = (top.remove(0), bottom.remove(0));
+        }
         (g, cursor)
     }
+}
+
+/// The clients that see the same frame, so it is made once.
+fn kind(ascii: bool, shader: bool) -> usize {
+    ascii as usize * 2 + shader as usize
 }
 
 /// The last part of a folder's path, `~` for home: what a new tab is called,

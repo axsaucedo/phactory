@@ -11,7 +11,7 @@
 // a key are nudged off it, so program output never looks like chrome. Every
 // state is a shape as well as a colour, and there is an ASCII set.
 use crate::fx;
-use crate::layout::Rect;
+use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use std::rc::Rc;
 use std::time::Duration;
@@ -125,11 +125,11 @@ pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.
-pub const MATCH: (u8, u8, u8) = (90, 190, 210);
+const MATCH: (u8, u8, u8) = (90, 190, 210);
 
 /// Colour columns a..=b of row `dy` of the pane at `r` as a selection or a
 /// match: dark text on `bg`.
-pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
+fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
     let Some(row) = row_mut(g, r.y + dy).filter(|_| dy >= 0 && dy < r.h) else { return };
     for x in a.max(0)..=b.min(r.w - 1) {
         if let Some(c) = row.get_mut((r.x + x) as usize) {
@@ -140,9 +140,13 @@ pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
     }
 }
 
-/// Copy a pane's cells into the frame at `r`.
-pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
+/// Copy a pane's cells into the frame at `r`: those rows that are not in
+/// `had`, which it shows already.
+fn blit(g: &mut Grid, cells: &Grid, had: &Grid, r: Rect) {
     for (y, row) in cells.iter().enumerate().take(r.h.max(0) as usize) {
+        if had.get(y).is_some_and(|h| Rc::ptr_eq(h, row)) {
+            continue;
+        }
         let Some(out) = row_mut(g, r.y + y as i32) else { break };
         for (x, c) in row.iter().enumerate().take(r.w.max(0) as usize) {
             let fx = (r.x + x as i32) as usize;
@@ -209,7 +213,7 @@ fn cut(s: &str, max: i32, ascii: bool) -> String {
 
 /// How a pane's program ended and how to close the pane, on the row under
 /// its last text, or over the last row when the screen is full.
-pub fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
+fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
     let how = match exit.strip_prefix("sig").and_then(|n| n.parse().ok()) {
         Some(n) => format!("ended by a signal ({})", crate::pty::signal_name(n)),
         None => format!("ended with status {exit}"),
@@ -303,6 +307,7 @@ pub struct TabView {
     pub zoom: bool,
 }
 
+#[derive(PartialEq)]
 pub struct PaneView {
     pub bx: Rect, // the box, border included
     pub focused: bool,
@@ -315,10 +320,64 @@ pub struct PaneView {
     pub msg: String,
     /// Shown on the right of the top border when the pane is not live.
     pub mode: String,
+    /// Drawn over its cells: how its program ended, a search's matches (row,
+    /// first and last column) and what is selected.
+    pub exit: String,
+    pub matches: Vec<(i32, i32, i32)>,
+    pub picked: Vec<Picked>,
+}
+
+/// The panes of the last frame of one kind, to make the next one from. It
+/// holds all that went into it, so a frame that would differ in anything but
+/// the panes' cells is seen to and drawn anew.
+pub struct Panes {
+    size: (u16, u16),
+    brush: Brush,
+    views: Vec<PaneView>,
+    cells: Vec<Grid>,
+    pub titles: Vec<Title>,
+    pub frame: Grid,
+}
+
+/// Draw the panes of a window, each with its box, over the last frame if all
+/// that changed is what is in them. The first and last row are not theirs.
+pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<PaneView>, cells: Vec<Grid>) -> Panes {
+    let shape = |g: &Grid| (g.len(), g.first().map_or(0, |r| r.len()));
+    let same = |a: &Grid, b: &Grid| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Rc::ptr_eq(a, b));
+    if let Some(mut p) = last.filter(|p| p.size == size && p.brush == brush && p.views == views) {
+        // What lies over the cells would be lost with a row drawn again.
+        let over = |v: &PaneView| !(v.exit.is_empty() && v.matches.is_empty() && v.picked.is_empty());
+        if views.iter().zip(&p.cells).zip(&cells).all(|((v, had), now)| same(had, now) || (!over(v) && shape(had) == shape(now))) {
+            for ((v, had), now) in views.iter().zip(&p.cells).zip(&cells) {
+                blit(&mut p.frame, now, had, layout::inner(v.bx));
+            }
+            p.cells = cells;
+            return p;
+        }
+    }
+    let mut g = grid(size.0, size.1);
+    let mut titles = Vec::new();
+    for (v, cells) in views.iter().zip(&cells) {
+        let r = layout::inner(v.bx);
+        if r.w > 0 && r.h > 0 {
+            blit(&mut g, cells, &Vec::new(), r);
+            if !v.exit.is_empty() {
+                ended(&mut g, cells, r, &v.exit);
+            }
+            for (dy, a, b) in &v.matches {
+                paint(&mut g, r, *dy, *a, *b, MATCH);
+            }
+            for p in &v.picked {
+                picked(&mut g, p, &brush);
+            }
+        }
+        titles.push(pane_box(&mut g, v, &brush));
+    }
+    Panes { size, brush, views, cells, titles, frame: g }
 }
 
 /// How the chrome is drawn for one kind of client.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Brush {
     pub ascii: bool,
     /// The client's shader draws what stands behind the letters.
@@ -485,7 +544,7 @@ pub struct Title {
 }
 
 /// A box on all four sides, rounded, with the pane's label on the top edge.
-pub fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
+fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let b = p.bx;
     if b.w < 2 || b.h < 2 {
         return Title::default();
@@ -574,7 +633,7 @@ pub struct Ask<'a> {
 /// theme's. Once copied, a light runs back through it from where the drag
 /// ended and takes the wash along. The shader draws all of that itself; it
 /// needs the letters white while they are selected, and as they are after.
-pub fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
+fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
     let wide = p.cols.1 - p.cols.0 + 1;
     let at = |x: i32, y: i32| (y - p.from.1) * wide + x;
     let (first, last) = (at(p.from.0, p.from.1), at(p.to.0, p.to.1));

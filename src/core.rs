@@ -17,6 +17,7 @@ mod render;
 mod requests;
 mod saved;
 
+use crate::draw;
 use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
@@ -108,6 +109,8 @@ pub struct Core {
     term_focus: bool,
     /// Something may look different: draw for the clients.
     dirty: bool,
+    /// The panes as last drawn, for each kind of client.
+    kept: [Option<draw::Panes>; 4],
     /// When a frame was last sent: the next one waits FRAME after it.
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
@@ -184,6 +187,7 @@ impl Core {
             ui: Vec::new(),
             term_focus: true,
             dirty: false,
+            kept: Default::default(),
             drawn: None,
             from: None,
             repeat: None,
