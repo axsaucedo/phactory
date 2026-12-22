@@ -16,6 +16,8 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 
 The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (notifications, the finder, temporary sessions); those enter these files when they are built.
 
+[`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
+
 ## What runs
 
 | Process | What it is |
