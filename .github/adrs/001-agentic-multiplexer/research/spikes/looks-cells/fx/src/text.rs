@@ -12,6 +12,7 @@ extern "C" {
 }
 
 pub struct Text {
+    pub name: String,
     font: CTFont,
     pub cw: usize,
     pub ch: usize,
@@ -25,7 +26,7 @@ impl Text {
         let face = font.ascent() + font.descent() + font.leading();
         // as Ghostty: the face is centred in the cell and its baseline rounded
         let base = ((ch as f64 - face) / 2.0 + font.leading() / 2.0 + font.descent()).round();
-        Text { font, cw, ch, base, glyphs: HashMap::new() }
+        Text { name: name.into(), font, cw, ch, base, glyphs: HashMap::new() }
     }
 
     fn glyph(&mut self, c: char) -> &[u8] {
@@ -70,15 +71,20 @@ impl Text {
                 let b = p3(cbg.unwrap_or(bg));
                 let f = p3(fg);
                 let cov = if sym == ' ' { None } else { Some(self.glyph(sym)) };
+                let solid = [b[0], b[1], b[2], 255];
                 for y in 0..ch {
                     let o = ((r * ch + y) * w + c * cw) * 4;
-                    for x in 0..cw {
-                        let a = cov.map_or(0, |v| v[y * cw + x]) as u32;
-                        let p = &mut im.px[o + x * 4..o + x * 4 + 4];
-                        for k in 0..3 {
-                            p[k] = ((b[k] as u32 * (255 - a) + f[k] as u32 * a + 127) / 255) as u8;
+                    let line = &mut im.px[o..o + cw * 4];
+                    for p in line.chunks_exact_mut(4) {
+                        p.copy_from_slice(&solid);
+                    }
+                    let Some(cov) = cov else { continue };
+                    for (p, a) in line.chunks_exact_mut(4).zip(&cov[y * cw..]) {
+                        if *a > 0 {
+                            for k in 0..3 {
+                                p[k] = ((b[k] as u32 * (255 - *a as u32) + f[k] as u32 * *a as u32 + 127) / 255) as u8;
+                            }
                         }
-                        p[3] = 255;
                     }
                 }
             }

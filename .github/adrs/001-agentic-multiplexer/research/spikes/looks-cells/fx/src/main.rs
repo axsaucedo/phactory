@@ -95,6 +95,7 @@ struct Layer {
     scale: bool,
     z: i32,
     ring: Option<u32>,
+    label: (i32, i32), // its columns on the top row, kept above the line
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -196,6 +197,7 @@ struct App {
     drift: f32,
     bursts: Vec<(f32, u32, [f32; 4])>,
     layers: Vec<Layer>,
+    carried: Vec<usize>, // panes a layer shows, so their cells stay blank until it lands
     until: f32, // when the layers land
     t_layers: f32,
     g: Gfx,
@@ -246,6 +248,29 @@ fn line(kind: usize, i: i32, th: &Theme) -> Vec<(String, [u8; 3])> {
 }
 
 impl App {
+    /// A new window or font size: every placement is stale, and the sheets too if the cell
+    /// changed. `CSI 2 J` is never sent here, it would also throw away the pictures.
+    fn resize(&mut self, t: f32, ws: &libc::winsize, light: bool, font_px: f64) {
+        let (cols, rows) = (ws.ws_col as i32, ws.ws_row as i32);
+        let (cw, ch) = (ws.ws_xpixel as i32 / cols, ws.ws_ypixel as i32 / rows);
+        self.land();
+        self.out.extend_from_slice(b"\x1b_Ga=d,d=a,q=2\x1b\\");
+        if self.px && (cw, ch) != (self.g.cw, self.g.ch) {
+            self.out.extend_from_slice(b"\x1b_Ga=d,d=A,q=2\x1b\\");
+            self.out.append(&mut sheets(ch, light));
+            let k = ch as f64 / self.text.ch as f64;
+            self.text = Text::new(&self.text.name.clone(), font_px * k, cw as usize, ch as usize);
+        }
+        self.dead.extend(self.chunks.drain().map(|c| c.1));
+        (self.cols, self.rows) = (cols, rows);
+        self.g = Gfx::new(cw, ch, cols, rows);
+        self.over = false;
+        self.ring = self.line_px(self.focus_rect()).map(Tw::at);
+        let s = self.spans()[self.cur];
+        self.pill = [s.0, s.1].map(|c| Tw::at((c * cw) as f32));
+        let _ = t;
+    }
+
     fn blank(&self, w: i32, h: i32) -> Grid {
         vec![vec![Cell { ch: ' ', fg: self.th.fg, bg: None }; w.max(0) as usize]; h.max(0) as usize]
     }
@@ -483,7 +508,8 @@ impl App {
         }
         let y = self.rows - 1;
         let mut x = 1;
-        for (k, d) in [("h/l", "focus"), ("s", "split"), ("x", "close"), ("z", "zoom"), ("m", "swap"), ("b", "sidebar"), ("p", "finder"), ("o", "overview"), ("j/k", "scroll"), ("a", "agent"), ("q", "quit")] {
+        let hints = [("h/l", "focus"), ("s", "split"), ("x", "close"), ("z", "zoom"), ("m", "swap"), ("b", "sidebar"), ("p", "finder"), ("o", "overview"), ("j/k", "scroll"), ("a", "agent"), ("q", "quit")];
+        for (k, d) in hints.iter().skip(if self.over { hints.len() } else { 0 }) {
             x = put(&mut g, x, y, k, self.th.bright, None);
             x = put(&mut g, x + 1, y, d, self.th.dim, None) + 2;
         }
@@ -507,7 +533,7 @@ impl App {
             upload(&mut self.out, id, &im);
             self.snap_ms.push(t.elapsed().as_secs_f32() * 1000.0);
         }
-        self.layers.push(Layer { id, grid, from, to, d, scale, z, ring });
+        self.layers.push(Layer { id, grid, from, to, d, scale, z, ring, label: (0, 0) });
     }
 
     /// The whole tab as one picture.
@@ -528,6 +554,7 @@ impl App {
     fn land(&mut self) {
         self.dead.extend(self.layers.drain(..).map(|l| l.id));
         self.until = 0.0;
+        self.carried.clear();
     }
 
     fn act(&mut self, t: f32, a: Act) {
@@ -563,6 +590,7 @@ impl App {
                     let r = self.cell_px(self.area());
                     let s = if i > old_cur { r[2] } else { -r[2] };
                     self.layer(from, r, [r[0] - s, r[1], r[2], r[3]], 0.26, 15, false, None);
+                    self.carried = self.tabs[i].panes.clone();
                     self.layer(to, [r[0] + s, r[1], r[2], r[3]], r, 0.26, 16, false, None);
                     self.until = t + 0.26;
                 }
@@ -616,16 +644,20 @@ impl App {
                 let th = self.thumbs();
                 for i in 0..self.tabs.len().min(4) {
                     let g = self.tab_grid(i);
-                    let away = {
-                        let (mx, my) = (self.g.w as f32 / 2.0, self.g.h as f32 / 2.0);
-                        let c = th[i];
-                        [c[0] + (c[0] + c[2] / 2.0 - mx) * 0.6 + c[2] * 0.1, c[1] + (c[1] + c[3] / 2.0 - my) * 0.6 + c[3] * 0.1, c[2] * 0.8, c[3] * 0.8]
-                    };
+                    let c = th[i];
+                    let away = [c[0] + c[2] * 0.09, c[1] + c[3] * 0.09, c[2] * 0.82, c[3] * 0.82];
                     let far = if i == self.cur { full } else { away };
                     let (a, b) = if self.over { (far, th[i]) } else { (th[i], far) };
                     self.layer(g, a, b, 0.32, if i == self.cur { 20 } else { 15 }, true, Some(GREY));
                 }
+                if self.over {
+                    let r = self.line_px(self.area());
+                    self.ring = r.map(Tw::at);
+                }
                 self.t_layers = t;
+                if !self.over {
+                    self.carried = self.tabs[self.cur].panes.clone();
+                }
                 self.until = if self.over { f32::INFINITY } else { t + 0.32 };
             }
             Act::State(p, s) => {
@@ -672,6 +704,7 @@ impl App {
             if !moved.is_empty() || !gone.is_empty() {
                 self.land();
                 carried = true;
+                self.carried = moved.iter().map(|m| m.0).collect();
                 self.t_layers = t;
                 self.until = t + d;
                 let grey = Some(GREY);
@@ -687,13 +720,20 @@ impl App {
                     let was_at = old.iter().find(|o| o.0 == p);
                     let from = match was_at {
                         Some(o) => self.cell_px(o.1),
-                        None if matches!(a, Act::Split) => [to[0] + to[2], to[1], 0.0, to[3]],
+                        None if matches!(a, Act::Split) => {
+                            // the line is born with the new pane, at the edge it grows from
+                            let l = self.line_px(r);
+                            self.ring = [l[2], l[1], l[2], l[3]].map(Tw::at);
+                            [to[0] + to[2], to[1], 0.0, to[3]]
+                        }
                         None => to,
                     };
                     // drawn at the larger of the two sizes, so a shrinking pane keeps its content
-                    let g = self.pane_grid(p, r, !self.px);
+                    let mut g = self.pane_grid(p, r, !self.px);
+                    let label = self.label(&mut g, p, (0, 0, r.2, r.3), p == self.focused());
                     let z = if p == self.focused() { 20 } else if was_at.is_none() && !matches!(a, Act::Split) { 13 } else { 16 };
                     self.layer(g, from, to, d, z, false, grey);
+                    self.layers.last_mut().unwrap().label = label;
                 }
                 if self.side != old_side {
                     let w = SIDE_W as f32 * self.g.cw as f32;
@@ -801,6 +841,10 @@ impl App {
             } else {
                 self.g.crop(l.id, 0, (r[0].round() as i32, r[1].round() as i32), (0, 0, iw.min(r[2].round() as i32), ih.min(r[3].round() as i32)), l.z);
             }
+            let (a, b) = (l.label.0 * cw, (l.label.1 * cw).min(r[2] as i32 - cw));
+            if b > a {
+                self.g.crop(l.id, 1, (r[0].round() as i32 + a, r[1].round() as i32), (a, 0, b - a, ch), if l.z == 20 { 27 } else { l.z + 2 });
+            }
             if let Some(set) = l.ring {
                 let (hx, hy) = if l.scale { (0.0, 0.0) } else { (cw as f32 / 2.0, ch as f32 / 2.0) };
                 let lvl = if set == GREY { 0.0 } else { 0.7 };
@@ -879,7 +923,7 @@ impl App {
                 }
             }
         }
-        if self.over || self.popup {
+        if self.over || self.popup || self.dim.on(t) {
             return;
         }
         let r = [0, 1, 2, 3].map(|i| (self.ring[i].v(t) / if i % 2 == 0 { cw } else { ch }).floor() as i32);
@@ -912,7 +956,7 @@ impl App {
         }
         self.bursts.retain(|b| t < b.0 + 0.7);
         let in_flight = !self.layers.is_empty();
-        let skip: Vec<usize> = if in_flight && !self.popup && self.dim.b == 0.0 && !self.dim.on(t) { self.rects(self.cur).iter().map(|r| r.0).collect() } else { vec![] };
+        let skip = self.carried.clone();
         let mut g = self.compose(t, &skip, in_flight);
         if self.px {
             self.pictures(t);
@@ -1069,6 +1113,26 @@ fn cpu() -> f64 {
     s(u.ru_utime) + s(u.ru_stime)
 }
 
+/// Wait for a key or `secs`. A critical kqueue timer, because select and poll wake up to
+/// 2 ms late on macOS and 120 frames a second become 96.
+fn wait_for_key(secs: f32) -> bool {
+    use std::sync::OnceLock;
+    static KQ: OnceLock<i32> = OnceLock::new();
+    let kq = *KQ.get_or_init(|| unsafe {
+        let kq = libc::kqueue();
+        for (id, f) in [(0, libc::EVFILT_READ), (libc::SIGWINCH as usize, libc::EVFILT_SIGNAL)] {
+            let e = libc::kevent { ident: id, filter: f, flags: libc::EV_ADD, fflags: 0, data: 0, udata: std::ptr::null_mut() };
+            libc::kevent(kq, &e, 1, std::ptr::null_mut(), 0, std::ptr::null());
+        }
+        kq
+    });
+    const NOTE_CRITICAL: u32 = 0x20;
+    let e = libc::kevent { ident: 1, filter: libc::EVFILT_TIMER, flags: libc::EV_ADD | libc::EV_ONESHOT, fflags: libc::NOTE_NSECONDS | NOTE_CRITICAL, data: (secs as f64 * 1e9) as isize, udata: std::ptr::null_mut() };
+    let mut got = e;
+    let n = unsafe { libc::kevent(kq, &e, 1, &mut got, 1, std::ptr::null()) };
+    n > 0 && got.filter == libc::EVFILT_READ
+}
+
 fn size() -> libc::winsize {
     let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
     unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
@@ -1124,8 +1188,8 @@ fn main() {
     let t0 = Instant::now();
     let mut a = App {
         px: mode == "px", motion: mode != "none", live: false, cols, rows, th, panes, focus: vec![0; tabs.len()], tabs, cur: 0, zoom: false, side: false, popup: false, over: false,
-        ring: [Tw::at(0.0); 4], pill: [Tw::at(0.0); 2], glow: Tw::at(0.0), dim: Tw::at(0.0), drift: 0.0, bursts: vec![], layers: vec![], until: 0.0, t_layers: 0.0,
-        g: Gfx::new(cw, ch, cols, rows), text: Text::new("MesloLGSNF-Regular", font_px, cw as usize, ch as usize), next_id: 1000, dead: vec![], chunks: HashMap::new(), out: vec![], snap_ms: vec![],
+        ring: [Tw::at(0.0); 4], pill: [Tw::at(0.0); 2], glow: Tw::at(0.0), dim: Tw::at(0.0), drift: 0.0, bursts: vec![], layers: vec![], carried: vec![], until: 0.0, t_layers: 0.0,
+        g: Gfx::new(cw, ch, cols, rows), text: Text::new(&env("FX_FONT").unwrap_or("MesloLGS NF".into()), font_px, cw as usize, ch as usize), next_id: 1000, dead: vec![], chunks: HashMap::new(), out: vec![], snap_ms: vec![],
     };
     let (mut sheet_ms, mut sheet_bytes) = (0.0, 0);
     if a.px {
@@ -1147,8 +1211,15 @@ fn main() {
     let (mut last, mut frames, mut gaps) = (0.0f32, 0u32, Vec::<f32>::new());
     let mut was_busy = false;
     let step = 1.0 / hz;
+    let mut ws = ws;
     'run: loop {
         let t = start.elapsed().as_secs_f32();
+        let now = size();
+        if (now.ws_col, now.ws_row, now.ws_xpixel, now.ws_ypixel) != (ws.ws_col, ws.ws_row, ws.ws_xpixel, ws.ws_ypixel) && now.ws_col > 0 {
+            ws = now;
+            a.resize(t, &ws, light, font_px);
+            prev = vec![];
+        }
         let mut quit = false;
         while todo.first().is_some_and(|x| x.0 <= t) {
             match todo.remove(0).1 {
@@ -1169,14 +1240,11 @@ fn main() {
         }
         a.frame(t, &mut prev, &mut stats);
         frames += 1;
-        (last, was_busy) = (t, busy);
+        last = t;
         let now = start.elapsed().as_secs_f32();
-        let wait = if a.busy(now) { (t + step - now).max(0.0) } else { todo.first().map_or(3600.0, |x| (x.0 - now).max(0.0)) };
-        // sleep in microseconds: poll only knows whole milliseconds
-        let mut fds: libc::fd_set = unsafe { std::mem::zeroed() };
-        unsafe { libc::FD_SET(0, &mut fds) };
-        let mut tv = libc::timeval { tv_sec: wait as i64, tv_usec: (wait.fract() * 1e6) as i32 };
-        if unsafe { libc::select(1, &mut fds, std::ptr::null_mut(), std::ptr::null_mut(), &mut tv) } > 0 {
+        was_busy = a.busy(now);
+        let wait = if was_busy { (t + step - now).max(0.0) } else { todo.first().map_or(3600.0, |x| (x.0 - now).max(0.0)) };
+        if wait_for_key(wait) {
             let mut b = [0u8; 64];
             let n = unsafe { libc::read(0, b.as_mut_ptr() as *mut _, 64) };
             if n <= 0 {
