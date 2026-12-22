@@ -274,7 +274,7 @@ fn at_rest(out: &mut Results, m: &mut [Mux; 2], memory: &'static str, cpu: &'sta
 
 /// Type one character into `cat` and wait for its echo, then rub it out.
 fn echo(m: &mut [Mux; 2]) -> Result<Measured, String> {
-    let v = samples(60, m, |_, mux| {
+    let v = samples(100, m, |_, mux| {
         let t = mux.client().time("%", "%")?;
         mux.client().write("\x7f")?;
         Ok(t)
