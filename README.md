@@ -60,7 +60,7 @@ For the trial of the looks, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave, liquid, aurora, glass, lamp, neon, pixels, island) |
+| `C-a t`, `C-a T` | the next fill for the folder tabs, the one before: `wave` (hardly any), `wave-soft` (a wash of colour), `wave-solid` (deep colour, white names) |
 | `C-a b`, `C-a B` | the same for the line round a pane (5) |
 | `C-a m`, `C-a M` | the same for how a working agent shows (5) |
 
@@ -91,6 +91,7 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 | `colours` | `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
+| `pad` | how much space there is between things. `0`: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `tabs`, `line`, `marks` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.

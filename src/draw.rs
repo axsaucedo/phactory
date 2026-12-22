@@ -342,6 +342,7 @@ pub struct Panes {
 /// Draw the panes of a window, each with its box, over the last frame if all
 /// that changed is what is in them. The first and last row are not theirs.
 pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<PaneView>, cells: Vec<Grid>) -> Panes {
+    let inner = |v: &PaneView| layout::inner(v.bx, brush.look.get(look::PAD));
     let shape = |g: &Grid| (g.len(), g.first().map_or(0, |r| r.len()));
     let same = |a: &Grid, b: &Grid| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Rc::ptr_eq(a, b));
     if let Some(mut p) = last.filter(|p| p.size == size && p.brush == brush && p.views == views) {
@@ -349,7 +350,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
         let over = |v: &PaneView| !(v.exit.is_empty() && v.matches.is_empty() && v.picked.is_empty());
         if views.iter().zip(&p.cells).zip(&cells).all(|((v, had), now)| same(had, now) || (!over(v) && shape(had) == shape(now))) {
             for ((v, had), now) in views.iter().zip(&p.cells).zip(&cells) {
-                blit(&mut p.frame, now, had, layout::inner(v.bx));
+                blit(&mut p.frame, now, had, inner(v));
             }
             p.cells = cells;
             return p;
@@ -358,7 +359,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
     let mut g = grid(size.0, size.1);
     let mut titles = Vec::new();
     for (v, cells) in views.iter().zip(&cells) {
-        let r = layout::inner(v.bx);
+        let r = inner(v);
         if r.w > 0 && r.h > 0 {
             blit(&mut g, cells, &Vec::new(), r);
             if !v.exit.is_empty() {
@@ -487,7 +488,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
             break;
         }
     }
-    if !b.shader && b.look.choice(look::TABS) == "wave" {
+    if !b.shader {
         tab_wave(g, b);
     }
     for (span, state) in lit {
@@ -496,35 +497,49 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
     out
 }
 
-/// A tab in cells alone, in the turning colours for the one in front and in
-/// its state's for one with news. TRIAL: `line` underlines it, `pill` is a
-/// tile, `slant` a tile with a leaning end, and in `wave` the tab in front is
-/// raised out of the line that `tab_wave` drew under all of them. The styles
-/// that only the shader has all look like `pill` here.
+/// A tab in cells alone: a folder tab that stands out of the line which
+/// `tab_wave` drew under all of them. The one in front is filled with the
+/// turning colours and has a slope on each side; one with news stays on the
+/// line, in its state's colour. TRIAL: `wave` fills only the one in front and
+/// has no slopes, `wave-solid` fills more.
 pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &Brush) {
-    let style = b.look.choice(look::TABS);
     let front = news.is_none();
-    let tile = style != "line" && (style != "wave" || front);
+    let fill = match (b.look.choice(look::TABS), front) {
+        ("wave", true) => 0.36,
+        ("wave", false) => 0.0,
+        ("wave-solid", true) => 0.58,
+        ("wave-solid", false) => 0.32,
+        (_, true) => 0.42,
+        (_, false) => 0.18,
+    };
     let at = |x: i32| {
         let u = (x - from) as f32 / (to - from).max(1) as f32;
         let c = news.map_or_else(|| b.at(u * 0.6), |st| state_hue(st, u));
-        (c, rgb(mix((0, 0, 0), c, if front { 0.36 } else { 0.20 })))
+        (c, rgb(mix((0, 0, 0), c, fill)))
     };
     for x in from..to {
         let Some(cell) = cell(g, x, 0) else { return };
-        cell.st.underline = !tile;
-        if tile {
+        cell.st.underline = !front;
+        if fill > 0.0 {
             cell.st.bg_color = at(x).1;
-        } else if cell.blank() {
+        }
+        if !front && cell.blank() {
             cell.st.fg_color = rgb(mix((0, 0, 0), at(x).0, 0.85));
         }
+        if front && fill > 0.5 && let StyleColor::Rgb(r, g, b) = cell.st.fg_color && cell.st.bold {
+            cell.st.fg_color = rgb(mix((r, g, b), (255, 255, 255), 0.7)); // its own colour does not read on a strong fill
+        }
     }
-    if style == "slant" && !b.ascii && let Some(c) = cell(g, to, 0).filter(|c| c.blank()) {
-        *c = Cell { ch: '◤', st: Style { fg_color: at(to).1, ..Default::default() }, ..Default::default() };
+    if front && b.look.on(look::TABS) && !b.ascii && !b.shader {
+        for (x, ch) in [(from - 1, '◢'), (to, '◣')] {
+            if let Some(c) = cell(g, x, 0).filter(|c| c.blank()) {
+                *c = Cell { ch, st: Style { fg_color: at(x).1, ..Default::default() }, ..Default::default() };
+            }
+        }
     }
 }
 
-/// TRIAL, tabs=wave: one quiet line under the whole bar.
+/// One quiet line under the whole bar.
 fn tab_wave(g: &mut Grid, b: &Brush) {
     let quiet = rgb(mix(GREY, b.look.theme()[0], 0.3));
     for c in row_mut(g, 0).into_iter().flatten() {
@@ -585,7 +600,7 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     }
     let n0 = x;
     let name: Vec<&str> = [&p.prog, &p.msg, &p.folder].into_iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
-    x = put(g, x, b.y, &name.join(sep), text, end);
+    x = put(g, x, b.y, &cut(&name.join(sep), end - 1 - x, ascii), text, end); // a blank between the name and the line, however long it is
     let name = (n0, x);
     if p.focused {
         brush.colour(g, n0, x, b.y);

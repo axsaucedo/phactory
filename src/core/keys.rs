@@ -276,8 +276,8 @@ impl Core {
                     b'U' => (Dir::V, -1),
                     _ => (Dir::V, 1),
                 };
-                let rects = self.rects(ti);
-                self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &rects);
+                let boxes = self.tab_boxes(ti);
+                self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes);
                 self.relayout();
             }
             self.repeat = Some(Instant::now() + REPEAT_TIME);
@@ -369,7 +369,8 @@ impl Core {
                 return;
             }
         }
-        if m.y == 0 {
+        let area = self.area();
+        if m.y < area.y {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
                 self.switch_tab(i as i64 + 1, 0);
             }
@@ -382,15 +383,14 @@ impl Core {
         let Some((&id, &bx)) = boxes.iter().find(|(_, b)| m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) else { return };
         // A press on a border between two panes grabs the divider, as tmux
         // does with the mouse on, whatever the program asked for.
-        let (cols, rows) = (self.ui_cols as i32, self.ui_rows as i32);
         if click && left {
             let edge = if m.x == bx.x && bx.x > 0 {
                 Some((Dir::H, m.x, m.y))
-            } else if m.x == bx.x + bx.w - 1 && m.x + 1 < cols {
+            } else if m.x == bx.x + bx.w - 1 && m.x + 1 < area.w {
                 Some((Dir::H, m.x + 1, m.y))
-            } else if m.y == bx.y && bx.y > 1 {
+            } else if m.y == bx.y && bx.y > area.y {
                 Some((Dir::V, m.y, m.x))
-            } else if m.y == bx.y + bx.h - 1 && m.y + 1 < rows - 1 {
+            } else if m.y == bx.y + bx.h - 1 && m.y + 1 < area.y + area.h {
                 Some((Dir::V, m.y + 1, m.x))
             } else {
                 None
@@ -404,7 +404,7 @@ impl Core {
         if click && Some(id) != self.focus() {
             self.focus_pane(id);
         }
-        let r = layout::inner(bx);
+        let r = layout::inner(bx, self.pad());
         if r.w < 1 || r.h < 1 {
             return; // squeezed to nothing by a small window: no cell to point at
         }
@@ -472,15 +472,16 @@ impl Core {
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Border { dir, at, cross, grab } => {
+                let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };
                 let to = at + if dir == Dir::H { m.x } else { m.y } - grab;
-                if let Some(now) = t.root.drag(layout::area(self.ui_cols, self.ui_rows), dir, at, cross, to) {
+                if let Some(now) = t.root.drag(area, dir, at, cross, to) {
                     self.drag = Some(Drag::Border { dir, at: now, cross, grab: grab + now - at });
                     self.relayout();
                 }
             }
             Drag::Select { pane, x, y, on, mut live } => {
-                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner).filter(|r| r.w > 0 && r.h > 0) else { return };
+                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(|b| layout::inner(b, self.pad())).filter(|r| r.w > 0 && r.h > 0) else { return };
                 let Some(p) = self.panes.get_mut(&pane) else { return };
                 if !on {
                     // The first move starts the selection at the press. The

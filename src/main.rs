@@ -43,7 +43,7 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               its edge; see the README for Neovim)
   ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
                               first pane's folder)
-  ph look [glow=high tabs=wave ...]
+  ph look [glow=high pad=2 ...]
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
   ph look install [--no-config]
