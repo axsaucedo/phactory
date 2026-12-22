@@ -365,6 +365,10 @@ func main() {
 		}
 	}
 	rawMode()
+	// Listen for size changes before reading the size, or a change between
+	// the two is lost and the title keeps the old size for ever.
+	win := make(chan os.Signal, 4)
+	signal.Notify(win, syscall.SIGWINCH)
 	f.cols, f.rows = size()
 	if f.kind == "hupless" {
 		signal.Ignore(syscall.SIGHUP, syscall.SIGTERM)
@@ -396,8 +400,6 @@ func main() {
 	case "hostile":
 		go hostile(seed)
 	}
-	win := make(chan os.Signal, 4)
-	signal.Notify(win, syscall.SIGWINCH)
 	in := make(chan []byte)
 	go func() {
 		b := make([]byte, 4096)
