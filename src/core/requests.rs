@@ -188,9 +188,7 @@ impl Core {
                 Reply::ok()
             }
             "next-needy" => {
-                if let Some(id) = self.next_needy() {
-                    self.focus_pane(id);
-                }
+                self.next_needy();
                 Reply::ok()
             }
             "redraw" => match need(target) {

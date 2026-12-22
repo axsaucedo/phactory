@@ -1,5 +1,5 @@
 # Several panes want the owner. The next-needs-me key goes to the one that
-# has waited longest, blocked before done, and then stops.
+# has waited longest, then to the next, and stays once nobody else waits.
 ref: own
 size 120 40
 attach

@@ -34,6 +34,8 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
+/// How long the status line shows a notice instead of the key hints.
+const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
 
@@ -116,6 +118,10 @@ pub struct Core {
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
+    /// The pane `C-a N` went to last, and its `wait_seq` then.
+    jumped: Option<(PaneId, u64)>,
+    /// Said on the status line until then.
+    notice: Option<(&'static str, Instant)>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
@@ -170,6 +176,8 @@ impl Core {
             waits: Vec::new(),
             log: None,
             last: None,
+            jumped: None,
+            notice: None,
             facts: Facts::default(),
             bell: false,
             clip: None,
@@ -347,7 +355,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -369,6 +377,10 @@ impl Core {
         }
         if self.leave.is_some_and(|l| now >= l.1) {
             self.end_flash();
+        }
+        if self.notice.is_some_and(|n| now >= n.1) {
+            self.notice = None;
+            self.dirty = true;
         }
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {
@@ -767,22 +779,23 @@ impl Core {
         self.focus_moved(old);
     }
 
-    fn next_needy(&self) -> Option<PaneId> {
-        let rank = |p: &Pane| {
-            if p.state == "blocked" {
-                2
-            } else if p.unseen {
-                1
-            } else {
-                0
-            }
-        };
+    /// `C-a N`: go to the next pane that waits for the owner, as the status
+    /// line counts them, longest waiting first, and round again. The place in
+    /// the round is when the pane jumped to last began to wait, not which
+    /// panes still wait, since looking at a finished one takes it off.
+    fn next_needy(&mut self) {
         let f = self.focus();
-        self.panes
-            .values()
-            .filter(|p| rank(p) > 0 && Some(p.id) != f)
-            .max_by(|a, b| rank(a).cmp(&rank(b)).then(b.wait_seq.cmp(&a.wait_seq)))
-            .map(|p| p.id)
+        let waits = |p: &&Pane| matches!(p.state.as_str(), "blocked" | "error") || (p.state == "done" && p.unseen);
+        let after = self.jumped.filter(|j| Some(j.0) == f).map_or(0, |j| j.1);
+        let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (p.wait_seq <= after, p.wait_seq)).map(|p| (p.id, p.wait_seq));
+        if let Some((id, _)) = next {
+            self.jumped = next;
+            self.focus_pane(id);
+        } else {
+            let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
+            let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
+            self.notice = Some((say, Instant::now() + NOTICE));
+        }
     }
 
     // ---- layout ----

@@ -229,6 +229,11 @@ impl Core {
         if let Some((_, name)) = &self.rename {
             prompt = Some(("rename tab".into(), name.clone()));
         }
+        let said;
+        if let Some((text, _)) = self.notice {
+            said = [("C-a N", text)];
+            hints = &said;
+        }
         // Typing a search or a name: the status line is its prompt.
         let (line, typing);
         if let Some((d, q)) = &prompt {

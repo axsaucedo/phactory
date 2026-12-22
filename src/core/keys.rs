@@ -299,9 +299,7 @@ impl Core {
                 self.unhandled += 1;
             }
         } else if k.text == "N" {
-            if let Some(id) = self.next_needy() {
-                self.focus_pane(id);
-            }
+            self.next_needy();
         } else if k.is('n', none) {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
