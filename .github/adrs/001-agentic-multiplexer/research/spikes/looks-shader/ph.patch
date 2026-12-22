@@ -330,10 +330,10 @@ index 000a983..ebdfd14 100644
  
 diff --git a/src/fx.rs b/src/fx.rs
 new file mode 100644
-index 0000000..b448bbf
+index 0000000..ebefdee
 --- /dev/null
 +++ b/src/fx.rs
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,399 @@
 +// SPIKE (looks-shader): the channel to the Ghostty shader. The daemon tells
 +// the shader where everything is, what state it is in and when it changed,
 +// as numbers in palette entries 16 to 255 (OSC 4), which Ghostty hands to
@@ -419,8 +419,10 @@ index 0000000..b448bbf
 +    pub bytes: u64,
 +}
 +
++const STATES: [&str; 7] = ["none", "idle", "working", "blocked", "done", "error", "unknown"];
++
 +pub fn state_no(s: &str) -> u32 {
-+    ["none", "idle", "working", "blocked", "done", "error", "unknown"].iter().position(|x| *x == s).unwrap_or(0) as u32
++    STATES.iter().position(|x| *x == s).unwrap_or(0) as u32
 +}
 +
 +/// The same curve as `ease` in the shader, so an interrupted move goes on
@@ -586,7 +588,9 @@ index 0000000..b448bbf
 +            let sn = state_no(t.2);
 +            let e = self.tab_st.entry(id).or_insert((sn, sn, Ev::default()));
 +            if e.0 != sn {
-+                *e = (sn, e.0, Ev { t: now, dur: state_ms(sn) });
++                // A tab shows its most urgent pane. When that calms down, what is left is not news.
++                let news = t.2 == "none" || crate::draw::rank(t.2) > crate::draw::rank(STATES[e.0 as usize]);
++                *e = (sn, e.0, if news { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() });
 +                self.until = self.until.max(now + state_ms(sn));
 +                self.settled = false;
 +            }

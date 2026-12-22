@@ -58,6 +58,9 @@ def many(s, a, *_):
 SCENES = dict(tabs=tabs, focus=focus, split=split, zoom=zoom, states=states, popup=popup, sidebar=sidebar, many=many)
 
 def main():
+    names = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if not names or set(names) - {*SCENES, "all", "play"}: sys.exit(__doc__)
+    name = names[0]
     opt = lambda o: o in sys.argv
     kw = {}
     if opt("--light"): kw["extra"] = "background = #f7f5ef\nforeground = #33333a\ncursor-color = #33333a"
@@ -68,5 +71,10 @@ def main():
         ids = s.scene(); W(1.2)
         if name == "play":
             print("close the window (or C-a d) to end"); s.proc.wait(); return
+        todo = list(SCENES) if name == "all" else names
+        for n in todo:
+            if opt("--record"): rec, d = s.record(90, n); W(0.8)
+            SCENES[n](s, *ids); W(0.3)
+            if opt("--record"): s.record_end(rec, d, HERE / "media" / f"{n}{tag}.mp4"); print(n + tag)
     finally: s.close()
 main()
