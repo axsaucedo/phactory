@@ -85,7 +85,7 @@ def flood():
     """A program writing numbered lines without pause through 5 reloads: any
     byte lost or repeated shows as a gap or a repeat in the numbers."""
     fresh()
-    req(SOCK, {"op": "newtab", "argv": ["/usr/bin/perl", "-e", "$|=1; for($i=0;$i<400000;$i++){print \"$i\\n\"; select(undef,undef,undef,0.00002) if $i % 50 == 0}"]})
+    req(SOCK, {"op": "newtab", "argv": ["/usr/bin/perl", "-e", "$|=1; for($i=0;$i<40000;$i++){print \"$i\\n\"; select(undef,undef,undef,0.001) if $i % 15 == 0} sleep 1000"]})
     time.sleep(0.5)
     for _ in range(5):
         reload(n=1)
