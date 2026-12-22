@@ -53,3 +53,4 @@ Appended as they happen, newest last.
 - 2026-12-22, looks-shader spike: an animation tick must not count as a frame for the 8 ms wait. When it did, echo with 22 panes went from 0.7 to 9.8 ms.
 - 2026-12-22, looks-shader spike: Ghostty 1.4 activates itself for every new window, and with `open -g` it makes no window. A visual test in stock Ghostty always takes the focus, so only the owner should start one.
 - 2026-12-22, looks-shader spike: adopting this would change `adrs/client.md` ("the client's palette is never touched") and `docs/protocol.md`.
+- 2026-12-22. One bench run on the merged build printed at 1.36 times the baseline, outside the spread seen before, so the builds from before and after the `core.rs` split were run in turn, 5 times each: no difference, all 10 passed. A single run near its limit is worth a second run, not a conclusion.
