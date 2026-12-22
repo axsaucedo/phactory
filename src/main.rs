@@ -7,6 +7,7 @@ mod core;
 mod draw;
 mod fx;
 mod input;
+mod install;
 mod layout;
 mod look;
 mod proc;
@@ -45,8 +46,11 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
   ph look [glow=high tabs=wave ...]
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
-  ph look install             write the shader for Ghostty to ~/.ph, and say which line
-                              to add to your Ghostty config
+  ph look install [--no-config]
+                              the shader for Ghostty: write it to ~/.ph and add the
+                              line that loads it to your Ghostty config (--no-config:
+                              only say which line)
+  ph look uninstall           take that line and those files away again
   ph kill-server              stop the daemon and every pane, forget the layout
   ph --skill                  print the skill that teaches an agent to use ph
 
@@ -135,7 +139,12 @@ fn main() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
-        "look" if arg(1) == "install" => install_shader(),
+        "look" if matches!(arg(1).as_str(), "install" | "uninstall") => match (arg(1).as_str(), arg(2).as_str(), a.len()) {
+            ("install", "", _) => say(install::install(true)),
+            ("install", "--no-config", 3) => say(install::install(false)),
+            ("uninstall", "", _) => say(install::uninstall()),
+            _ => fail("ph look install [--no-config], or ph look uninstall"),
+        },
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
@@ -164,23 +173,15 @@ fn fail(e: &str) -> i32 {
     1
 }
 
-/// `ph look install`: the shader and the file that loads it, in our own
-/// folder. The owner's Ghostty config is his, so the one line it needs is only
-/// said. PH_SHADER comes with the shader into every window that loads it: by
-/// that a client knows (client.rs), and by its value, which version.
-fn install_shader() -> i32 {
-    let dir = client::dir();
-    let (shader, conf) = (format!("{dir}/phactory.glsl"), format!("{dir}/ghostty.conf"));
-    let text = format!("# Written by `ph look install`, and written over by the next one.\ncustom-shader = {shader}\nenv = PH_SHADER={}\n", fx::VERSION);
-    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&shader, include_str!("../shader/phactory.glsl"))).and_then(|_| std::fs::write(&conf, text)) {
-        return fail(&format!("cannot write to {dir}: {e}"));
+/// What a command that needs no daemon did, or why it could not.
+fn say(r: Result<String, String>) -> i32 {
+    match r {
+        Ok(t) => {
+            println!("{t}");
+            0
+        }
+        Err(e) => fail(&e),
     }
-    let home = std::env::var("HOME").unwrap_or_default();
-    let short = conf.strip_prefix(&home).filter(|r| !home.is_empty() && r.starts_with('/')).map_or(conf.clone(), |r| format!("~{r}"));
-    println!("wrote {shader}\nwrote {conf}\n");
-    println!("Add this line to your Ghostty config, once:\n\n  config-file = ?{short}\n");
-    println!("Then reload the config (cmd+shift+,) and run ph in a new window. Windows that\nare open already do not know that they have the shader. After an upgrade of ph,\nrun `ph look install` again and reload.");
-    0
 }
 
 /// "3" means pane p3.

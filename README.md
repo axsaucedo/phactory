@@ -71,16 +71,14 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In Ghostty it can do much more with a shader: thin glowing lines, colours that turn, light that flies to the pane you go to. To turn it on:
 
 ```sh
-ph look install     # writes ~/.ph/phactory.glsl and ~/.ph/ghostty.conf, and nothing else
+ph look install
 ```
 
-Add the line it prints to your Ghostty config (`~/.config/ghostty/config`), once:
+It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
 
-```
-config-file = ?~/.ph/ghostty.conf
-```
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
 
-Reload the config (cmd+shift+,), open a new window and run `ph` in it. The `?` means that a missing file is fine, so deleting `~/.ph/ghostty.conf` takes the shader away again. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
+`ph look uninstall` takes the line and the files away again. `ph look install --no-config` leaves your config alone and only says which line to add.
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
 
@@ -112,7 +110,8 @@ ph read p3                        # what the pane shows (--history for scrollbac
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high tabs=wave       # change some of it at once; it is kept
-ph look install                   # the shader for Ghostty (see The look)
+ph look install                   # the shader for Ghostty, set up (see The look)
+ph look uninstall                 # and taken away again
 ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
