@@ -466,5 +466,6 @@ func (d *Daemon) closeTerms() {
 	for target := range d.owns {
 		d.phCommand("cleanup", []string{target, "kill-server"}, true)
 		os.Remove(d.owns[target].sock)
+		os.Remove(d.owns[target].sock + ".lock")
 	}
 }

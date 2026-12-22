@@ -42,6 +42,6 @@ herdr-core keeps a short list of variables and then runs the login shell once, w
 
 A failed connection does not prove that the old daemon is dead. In tty7 a second server took that as proof, removed the first one's socket, and every session was lost. It now takes a file lock before it touches the socket. `[study]` herdr-core had a lock, but in the state folder, so a second core with another state folder ended the first one's programs ([#200](https://github.com/herdrdev/herdr-core/pull/200)). The lock has to belong to the socket. `[issue]`
 
-**In phactory** there is no lock. When a connection to the socket fails, `server::run` removes the socket and kills the programs the last daemon left, by pid and start time. If that daemon was only slow to answer, those are live panes. We read this in our source and did not make it happen.
+**In phactory** a daemon takes a lock (`flock`) on `<socket>.lock` before it touches the socket or the programs the last daemon left, and holds it for its life, since 2026-12-22. A daemon that is only stopped still takes connections: macOS queues them, 600 in a row in our try. The case that did harm was a live daemon whose socket file was gone: the next one ended its programs. `[run]`
 
 What we decided is in [adrs/engine.md](../../adrs/engine.md).

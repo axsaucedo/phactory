@@ -10,6 +10,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | What | Path | Why there |
 |---|---|---|
 | Socket | `~/.ph/ph.sock` | Short and fixed, so every client and agent finds it without asking. macOS caps socket paths at 104 bytes; with a home of `/Users/<name>` this stays far under it. |
+| Lock | `~/.ph/ph.sock.lock` | Held by the daemon that owns the socket. |
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 

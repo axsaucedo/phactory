@@ -6,6 +6,8 @@
 
 
 
+Why: the owner closes windows and reboots; the panes and agents must not care. A failed connection does not prove that a daemon is dead, and taking it for dead would end his live panes.
+
 ## One core thread owns all state
 
 

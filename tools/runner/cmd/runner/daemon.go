@@ -94,6 +94,7 @@ func (d *Daemon) Start(restore bool) error {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
+	cmd.Process.Kill() // too slow, not dead: nobody else would stop it
 	return fmt.Errorf("daemon did not open its socket in 5 s")
 }
 
@@ -206,6 +207,7 @@ func (d *Daemon) Close() {
 		<-d.exited
 	}
 	os.Remove(d.sock)
+	os.Remove(d.sock + ".lock") // the daemon's lock, which it leaves
 	for _, pid := range d.pids { // stop pane programs a daemon left behind
 		syscall.Kill(pid, syscall.SIGKILL)
 	}

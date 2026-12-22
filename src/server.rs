@@ -5,7 +5,8 @@ use crate::core::{Config, Core, Msg};
 use crate::proto::{self, ReadErr, Reply, Req};
 use crate::pty;
 use std::io::Read;
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -14,6 +15,8 @@ use std::time::{Duration, Instant};
 
 /// A connection that has not sent a whole request by then is closed.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
+/// How long a new daemon waits for one that is stopping.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
 /// Connections being served at once; more are closed at once.
 const MAX_CONNS: usize = 512;
 
@@ -40,6 +43,14 @@ pub fn run(a: Args) -> i32 {
     }
 
     pty::raise_file_limit();
+    // Held until this process ends, however it ends.
+    let _lock = match lock(&a.sock) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("ph: {e}");
+            return 1;
+        }
+    };
     if let Ok(meta) = std::fs::symlink_metadata(&a.sock) {
         if UnixStream::connect(&a.sock).is_ok() {
             eprintln!("ph: another daemon answers on {}; leaving it alone", a.sock);
@@ -101,6 +112,25 @@ pub fn run(a: Args) -> i32 {
     drop(tx);
     core.run(rx, &a.sock);
     0
+}
+
+/// Take the lock beside the socket. Everything after it (removing the socket,
+/// ending the programs the last daemon left) would harm a daemon that is
+/// alive, and a failed connection does not prove that it is dead. One that
+/// is just stopping gets a moment to finish.
+fn lock(sock: &str) -> Result<std::fs::File, String> {
+    let path = format!("{sock}.lock");
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    let until = Instant::now() + LOCK_WAIT;
+    // SAFETY: flock(2) on a file we own; the lock goes with the last copy of
+    // the descriptor, which no program inherits (it is close-on-exec).
+    while unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        if UnixStream::connect(sock).is_ok() || Instant::now() > until {
+            return Err(format!("another daemon holds {path}; leaving it alone"));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(f)
 }
 
 fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
