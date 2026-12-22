@@ -33,9 +33,9 @@ tab 1
 say p1 flood 60
 expect p1.text~="END"
 termraw G "\x1b[<64;10;10M"
-expect p1.scroll~="1/" G.fx.noted="rest 1 0" G.fx.pane.1.note=24
+expect p1.scroll~="1/" G.fx.noted="rest 1 0" G.fx.pane.1.note=26
 termkeys G q
-expect p1.scroll= G.fx.noted="rest 1 24" G.fx.pane.1.note=0
+expect p1.scroll= G.fx.noted="rest 1 26" G.fx.pane.1.note=0
 phrun L look motion=off
 expect G.fx.still=1
 tab 2

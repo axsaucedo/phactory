@@ -39,7 +39,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> client & fx & proto & screen & server
+  main --> client & install & proto & screen & server
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
@@ -47,6 +47,7 @@ flowchart TD
   draw --> fx & layout & look & pty & screen & vt
   fx --> draw & layout & look
   input --> vt
+  install --> client & fx
   layout
   look
   proc
@@ -66,6 +67,7 @@ flowchart TD
 - `agents`: which agent session runs in a process, and the command that resumes it.
 - `copy`: copy mode's cursor, selection, search and vi keys.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
+- `install`: `ph look install` and `uninstall`: the shader's files and the line in the owner's Ghostty config.
 - `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.
 - `layout`: a tab's tree of splits and the arithmetic of its boxes.
 - `stream`: the queue to one attached client, with its byte budget.
@@ -104,7 +106,7 @@ make clean          # remove build output and test leftovers
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
-| `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph look install` writes it out. |
+| `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph look install` writes it out and sets Ghostty up to load it. |
 | `docs/look.md` | How the look is made, how to prune the trial, and the popup's look for later. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |

@@ -116,10 +116,10 @@ impl Core {
                 }
                 continue;
             }
-            // Scrolled back: q and Escape only go back to live. Anything
-            // else typed goes to the program too, as in a terminal.
+            // Scrolled back: Escape only goes back to live. Anything else
+            // typed goes to the program too, as in a terminal.
             if p.hold.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
-                let back = only.is_none() && p.back().is_some() && matches!(&e, Ev::Key(k) if k.is('q', Mods::empty()) || (k.key == Key::Escape && k.mods.is_empty()));
+                let back = only.is_none() && p.back().is_some() && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty());
                 p.show(None);
                 if back {
                     continue;
