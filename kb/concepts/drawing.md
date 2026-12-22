@@ -37,4 +37,8 @@ A program that sets a background and erases (`CSI K`, `CSI J`, scrolling) expect
 - Titles that agents animate: cmux keeps the last one and acts every 50 ms. `[issue]`
 - Whole rows for one changed cell: 65 times too much data in tmux with a spinner ([#5755](https://github.com/tmux/tmux/issues/5755)). `[issue]`
 
+- Reading a screen cell by cell. libghostty-vt's grid references walk its history for each one, and its header says that they are too slow for a frame. Its render state (`render.h`) lists the rows that changed and gives a row's cells in one call. It is a copy of the screen, so one for each hidden pane costs memory. `[src]` `[run]`
+
+**In phactory** the echo of a key took 0.57 ms on 2026-12-22, and 0.16 of that was the way between threads and processes. The rest was a frame made for the key itself, then the process lookup, 8,000 cells read and a whole window built and compared for its echo. It takes 0.17 ms now, against 0.10 in tmux. `[run]`
+
 What we decided is in [adrs/client.md](../../adrs/client.md).
