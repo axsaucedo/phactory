@@ -144,12 +144,13 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
+make lint           # clippy with warnings as errors
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
 make run            # a daemon on ~/.ph-dev.sock; Ctrl-C stops it
 ```
 
-- `src/`: the daemon and the client. `src/draw.rs` composes the screen, `src/client.rs` is the thin client, `src/agents.rs` finds agent sessions, `src/main.rs` the commands. `src/vt.rs` and `src/vt/ffi.rs` are our own thin binding to libghostty-vt (`tools/gen-ffi.sh` regenerates `ffi.rs`).
+- `src/`: the daemon and the client. `src/draw.rs` composes the screen, `src/client.rs` is the thin client, `src/agents.rs` finds agent sessions, `src/main.rs` the commands. `src/vt.rs` and `src/vt/ffi.rs` are our own thin binding to libghostty-vt (`make ffi` regenerates `ffi.rs`).
 - `tests/workflows/`: the tests, plain-text workflows run against the real binary.
 - `tools/runner/`: the runner for the workflows and the battery, and `phfake`, the fake programs that stand in for agents and editors.
 - `skills/ph/`: the skill for agents.
