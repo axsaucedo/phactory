@@ -223,7 +223,7 @@ impl Daemon {
         }
         let s: Snap = serde_json::from_str(&rep.text).map_err(|e| e.to_string())?;
         let mut pids = self.pids.lock().unwrap();
-        for p in s.tabs.iter().flat_map(|t| &t.panes).filter(|p| p.pid != 0) {
+        for p in s.tabs.iter().flat_map(|t| &t.panes).chain(&s.popup).filter(|p| p.pid != 0) {
             pids.insert(p.name.clone(), p.pid);
         }
         Ok(s)

@@ -1,0 +1,92 @@
+// The popup: an ordinary pane that floats over the tab in front, is drawn last
+// and takes the keys while it is open. It is in no tab, so nothing under it is
+// resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
+// keys and clicks close it (keys.rs).
+use super::{Core, size};
+use crate::layout::{self, PaneId, Rect};
+use crate::proto::Req;
+
+pub(super) struct Popup {
+    pub(super) id: PaneId,
+    /// What its top edge says in place of its program and folder.
+    pub(super) title: String,
+    pub(super) shape: Shape,
+}
+
+/// Where it floats, in percent: its size, of the window's panes area, and
+/// where the room it leaves goes (0 none before it, 50 half, 100 all).
+#[derive(Clone, Copy)]
+pub(super) struct Shape {
+    pub(super) size: (i32, i32),
+    pub(super) at: (i32, i32),
+}
+
+const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
+/// The least it takes of the window, if the window has that.
+const LEAST: (i32, i32) = (20, 5);
+
+impl Shape {
+    fn read(r: &Req) -> Result<Shape, String> {
+        let pair = |s: &str, or: (i32, i32), least: i32| match s.replace('%', "").split_once(['x', ',']) {
+            _ if s.is_empty() => Ok(or),
+            Some((a, b)) => match (a.trim().parse(), b.trim().parse()) {
+                (Ok(a), Ok(b)) if (least..=100).contains(&a) && (least..=100).contains(&b) => Ok((a, b)),
+                _ => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
+            },
+            None => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
+        };
+        Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
+    }
+
+    fn rect(&self, a: Rect) -> Rect {
+        let part = |all: i32, share: i32, least: i32| (all * share / 100).clamp(least.min(all), all);
+        let (w, h) = (part(a.w, self.size.0, LEAST.0), part(a.h, self.size.1, LEAST.1));
+        Rect { x: a.x + (a.w - w) * self.at.0 / 100, y: a.y + (a.h - h) * self.at.1 / 100, w, h }
+    }
+}
+
+impl Core {
+    /// The popup and its box.
+    pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
+        self.popup.as_ref().map(|p| (p.id, p.shape.rect(self.area())))
+    }
+
+    /// `ph popup`. One at a time: a second is refused, since whoever asks for
+    /// it cannot know what the owner is doing in the first.
+    pub(super) fn request_popup(&mut self, r: &Req) -> Result<PaneId, String> {
+        let shape = Shape::read(r)?;
+        if let Some(p) = &self.popup {
+            return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
+        }
+        self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
+    }
+
+    pub(super) fn open_popup(&mut self, argv: Vec<String>, cwd: &str, title: &str, shape: Shape) -> Result<PaneId, String> {
+        let Some(front) = self.front() else { return Err("there is no tab to open a popup over".into()) };
+        let cwd = if cwd.is_empty() { self.panes.get(&front).map(|p| self.fg_info(p).cwd).unwrap_or_default() } else { cwd.into() };
+        let explicit = !argv.is_empty();
+        let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
+        let (id, name) = self.fresh("");
+        let r = layout::inner(shape.rect(self.area()), self.pad());
+        self.start_pane(id, name, argv.clone(), argv, cwd, size(r))?;
+        if let Some(p) = self.panes.get_mut(&id) {
+            p.explicit = explicit;
+        }
+        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape });
+        Ok(id)
+    }
+
+    pub(super) fn close_popup(&mut self) {
+        if let Some(p) = &self.popup {
+            self.close_pane(p.id);
+        }
+    }
+
+    /// Escape closes it, unless its program has a use for the key: one that
+    /// drew itself a screen of its own (an editor, fzf) or that asked for keys
+    /// by name (an agent). One that has ended has no use for any.
+    pub(super) fn escape_closes(&self) -> bool {
+        let Some(p) = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)) else { return false };
+        !p.exit.is_empty() || !(p.term.alt_screen().unwrap_or(false) || p.term.kitty_flags().unwrap_or(0) > 0)
+    }
+}

@@ -26,6 +26,10 @@ struct Saved {
     facts: Facts,
     #[serde(default)]
     look: BTreeMap<String, String>,
+    /// The pid and start time of what runs in the popup. It does not come
+    /// back, but must not outlive a daemon that died.
+    #[serde(default)]
+    popup: Option<(i32, u64)>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -61,7 +65,9 @@ impl Core {
                 cur -= (cur > ti) as usize;
             }
         }
+        let popup = self.popup.as_ref().map(|p| p.id);
         Saved {
+            popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
             tabs,
             cur,
             next_id: self.next_id,
@@ -72,7 +78,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
-                .filter(|p| finder != Some(p.id))
+                .filter(|p| finder != Some(p.id) && popup != Some(p.id))
                 .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
                 .collect(),
         }
@@ -113,11 +119,11 @@ impl Core {
     pub fn kill_orphans(state_path: &str) {
         let Ok(b) = std::fs::read(state_path) else { return };
         let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
-        for p in s.panes.values() {
-            if p.pid > 0 && p.start != 0 && proc::start_time(p.pid) == Some(p.start) {
-                pty::kill_group(p.pid, libc::SIGKILL);
+        for (pid, start) in s.panes.values().map(|p| (p.pid, p.start)).chain(s.popup) {
+            if pid > 0 && start != 0 && proc::start_time(pid) == Some(start) {
+                pty::kill_group(pid, libc::SIGKILL);
                 // SAFETY: kill(2) of one pid, in case it left its group.
-                unsafe { libc::kill(p.pid, libc::SIGKILL) };
+                unsafe { libc::kill(pid, libc::SIGKILL) };
             }
         }
     }

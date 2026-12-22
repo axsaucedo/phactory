@@ -114,6 +114,7 @@ pub struct Snap {
     pub drops: i64,
     pub unhandled: i64,
     pub tabs: Vec<STab>,
+    pub popup: Option<SPane>, // floats over the tab in front, in no tab
 }
 
 /// A connection with one deadline for everything done on it, where the
