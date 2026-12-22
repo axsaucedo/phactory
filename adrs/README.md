@@ -48,10 +48,10 @@ make clean          # remove build output and test leftovers
 
 | Path | What is there |
 |---|---|
-| `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` the core thread, `vt.rs` and `vt/ffi.rs` the binding. |
+| `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
-| `tools/runner/` | Go module with the workflow runner and battery (`cmd/runner`) and the fake programs (`cmd/phfake`). |
+| `tools/runner/` | Go module with the workflow runner and battery (`tools/runner/cmd/runner`) and the fake programs (`tools/runner/cmd/phfake`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
