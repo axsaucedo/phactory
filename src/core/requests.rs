@@ -1,0 +1,368 @@
+// The socket's requests: one arm per op, `ph wait`, and the state snapshot.
+// Not here: framing and connections (server.rs), and the work behind an op,
+// which is a method in the file it belongs to.
+use super::render::{Client, folder_name};
+use super::{Core, Msg};
+use crate::draw;
+use crate::input;
+use crate::layout::{Dir, PaneId};
+use crate::proto::{self, Reply, Req, frame};
+use crate::screen;
+use crate::stream;
+use std::os::unix::net::UnixStream;
+use std::sync::mpsc::SyncSender;
+use std::time::{Duration, Instant};
+
+/// A `ph wait`: the pane, the states that end it, text that ends it once
+/// on the pane's screen, the deadline, where to reply.
+pub(super) type Wait = (PaneId, Vec<String>, String, Option<Instant>, SyncSender<Option<Reply>>);
+
+impl Core {
+    /// `ph wait`: reply now if the pane is already in one of the states,
+    /// else when it reports one, closes, or the timeout passes.
+    pub(super) fn wait(&mut self, r: &Req, reply: SyncSender<Option<Reply>>) {
+        let Some(id) = self.pane_by_name(&r.pane) else {
+            let _ = reply.send(Some(Reply::err(format!("no such pane {}", r.pane))));
+            return;
+        };
+        let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        if want.is_empty() && r.text.is_empty() {
+            let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
+            return;
+        }
+        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+        self.waits.push((id, want, r.text.clone(), deadline, reply));
+        self.end_waits();
+    }
+
+    pub(super) fn end_waits(&mut self) {
+        let now = Instant::now();
+        let panes = &self.panes;
+        self.waits.retain(|(id, want, text, deadline, reply)| {
+            let rep = match panes.get(id) {
+                None => Some(Reply::err("the pane closed")),
+                Some(p) if want.contains(&p.state) => Some(Reply::text(p.state.clone())),
+                Some(p) if !text.is_empty() && screen::screen_text(&p.term).contains(text.as_str()) => Some(Reply::text(text.clone())),
+                Some(_) if deadline.is_some_and(|d| now >= d) => Some(Reply::err("timed out")),
+                Some(_) => None,
+            };
+            match rep {
+                Some(r) => {
+                    let _ = reply.send(Some(r));
+                    false
+                }
+                None => true,
+            }
+        });
+    }
+
+    // ---- requests ----
+
+    fn pane_by_name(&self, name: &str) -> Option<PaneId> {
+        if name.is_empty() {
+            return self.focus();
+        }
+        self.panes.values().find(|p| p.name == name).map(|p| p.id)
+    }
+
+    pub(super) fn request(&mut self, r: Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
+        let target = if r.pane.is_empty() {
+            self.focus()
+        } else {
+            match self.pane_by_name(&r.pane) {
+                Some(id) => Some(id),
+                None => return Some(Reply::err(format!("no such pane {}", r.pane))),
+            }
+        };
+        let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
+        let rep = match r.op.as_str() {
+            "newtab" | "split" => {
+                let dir = if r.data == b"v" { Dir::V } else { Dir::H };
+                let at = if r.op == "split" { target } else { None };
+                if r.op == "split" && at.is_none() {
+                    return Some(Reply::err("no pane to split"));
+                }
+                let (cur, actives) = (self.cur, self.tabs.iter().map(|t| t.active).collect::<Vec<_>>());
+                match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
+                    Ok(id) => {
+                        // A pane opened by an agent (from a pane) does not take
+                        // the owner's focus: his typing stays where it was.
+                        if !r.from.is_empty() && !actives.is_empty() {
+                            self.cur = cur;
+                            for (t, a) in self.tabs.iter_mut().zip(actives) {
+                                t.active = a;
+                            }
+                        }
+                        Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
+                    }
+                    Err(e) => Reply::err(e),
+                }
+            }
+            "kill" => match need(target) {
+                Ok(id) => {
+                    self.close_pane(id);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "focus" => match need(target) {
+                Ok(id) => {
+                    self.focus_pane(id);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "tab" => {
+                self.switch_tab(r.a, r.b);
+                Reply::ok()
+            }
+            "ui-size" => {
+                if r.cols > 1000 || r.rows > 1000 {
+                    Reply::err("window larger than 1000x1000")
+                } else {
+                    if r.cols > 2 && r.rows > 4 {
+                        self.ui_cols = r.cols as u16;
+                        self.ui_rows = r.rows as u16;
+                        self.relayout();
+                    }
+                    Reply::ok()
+                }
+            }
+            "resize-pane" => match need(target) {
+                Ok(id) => {
+                    if r.data.len() == 1 {
+                        let (want, sign) = match r.data[0] {
+                            b'L' => (Dir::H, -1),
+                            b'R' => (Dir::H, 1),
+                            b'U' => (Dir::V, -1),
+                            b'D' => (Dir::V, 1),
+                            _ => return Some(Reply::err("direction must be L, R, U or D")),
+                        };
+                        if let Some(ti) = self.tab_of(id) {
+                            let rects = self.rects(ti);
+                            let cells = (r.a.clamp(0, 1000) as i32) * sign;
+                            self.tabs[ti].root.resize(id, want, cells, &rects);
+                            self.relayout();
+                        }
+                    }
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "input" => {
+                let evs = self.dec.feed(&r.data);
+                self.input_events(evs);
+                Reply::ok()
+            }
+            "send" => match need(target) {
+                Ok(id) => {
+                    if let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) {
+                        p.input.send(r.data.clone());
+                    }
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "key" => match need(target) {
+                Ok(id) => {
+                    let spec = String::from_utf8_lossy(&r.data).into_owned();
+                    match input::named_key(&spec) {
+                        None => Reply::err(format!("unknown key {spec:?}")),
+                        Some(k) => {
+                            if let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) {
+                                p.input.send(input::encode_for(&p.term, &k));
+                            }
+                            Reply::ok()
+                        }
+                    }
+                }
+                Err(e) => e,
+            },
+            "attach" => {
+                self.clients += 1;
+                self.mark_seen();
+                Reply::ok()
+            }
+            "detach" => {
+                self.clients = (self.clients - 1).max(0);
+                Reply::ok()
+            }
+            "next-needy" => {
+                if let Some(id) = self.next_needy() {
+                    self.focus_pane(id);
+                }
+                Reply::ok()
+            }
+            "redraw" => match need(target) {
+                Ok(id) => Reply { ok: true, data: screen::redraw(&self.panes[&id].term), ..Default::default() },
+                Err(e) => e,
+            },
+            "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            "subscribe" => {
+                let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };
+                let pane = if r.pane.is_empty() { None } else { target };
+                let budget = self.cfg.client_buffer;
+                let max_frames = if pane.is_none() { r.a.clamp(16, 1 << 20) as usize } else { usize::MAX };
+                let Some(sub) = stream::start(sid, pane, sock, budget, max_frames) else {
+                    return Some(Reply::err("cannot start stream"));
+                };
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
+                sub.push(&frame(b'J', &ok));
+                if let Some(id) = pane {
+                    sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
+                }
+                self.subs.push(sub);
+                return None;
+            }
+            "ui" => {
+                let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
+                let pane = if r.pane.is_empty() { None } else { target };
+                let Some(sub) = stream::start(sid, None, sock, self.cfg.client_buffer, usize::MAX) else {
+                    return Some(Reply::err("cannot start stream"));
+                };
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
+                sub.push(&frame(b'J', &ok));
+                if let Some(id) = pane {
+                    sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
+                } else if r.cols > 2 && r.rows > 4 && r.cols <= 1000 && r.rows <= 1000 {
+                    self.ui_cols = r.cols as u16;
+                    self.ui_rows = r.rows as u16;
+                    self.relayout();
+                }
+                if let Some(f) = r.facts.clone().filter(|f| !f.is_empty()) {
+                    self.facts = f;
+                    let ids: Vec<PaneId> = self.panes.keys().copied().collect();
+                    for id in ids {
+                        self.apply_facts(id);
+                    }
+                }
+                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
+                self.clients += 1;
+                if pane.is_none() && self.tabs.is_empty() {
+                    let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
+                }
+                self.term_focus = true;
+                self.mark_seen();
+                return None;
+            }
+            "move-pane" => match need(target) {
+                Ok(id) => {
+                    let dir = if r.dir == "v" { Dir::V } else { Dir::H };
+                    match self.move_pane(id, r.tab, dir) {
+                        Ok(()) => Reply::ok(),
+                        Err(e) => Reply::err(e),
+                    }
+                }
+                Err(e) => e,
+            },
+            "move-focus" => match need(target) {
+                // `ph move left` from an editor at its edge: focus the pane
+                // next to the asking one, wrapping as the keys do.
+                Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
+                    Some(to) => {
+                        self.focus_pane(to);
+                        Reply::text(self.panes[&to].name.clone())
+                    }
+                    None => Reply::err("no pane that way"),
+                },
+                Err(e) => e,
+            },
+            "move-tab" => match self.move_tab(r.tab, r.to) {
+                Ok(()) => Reply::ok(),
+                Err(e) => Reply::err(e),
+            },
+            "read" => match need(target) {
+                Ok(id) => {
+                    let t = &self.panes[&id].term;
+                    Reply::text(if r.history { screen::history_text(t) } else { screen::screen_text(t) })
+                }
+                Err(e) => e,
+            },
+            "version" => Reply::ok(),
+            "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
+            "kill-server" => {
+                // Stop on purpose: forget the layout so the next start is empty.
+                let _ = std::fs::remove_file(&self.cfg.state_path);
+                self.handle(Msg::Shutdown);
+                Reply::ok()
+            }
+            other => Reply::err(format!("unknown op {other}")),
+        };
+        Some(rep)
+    }
+
+    // ---- snapshot ----
+
+    fn snapshot(&self, check_redraw: bool) -> serde_json::Value {
+        use serde_json::json;
+        let rank_old = |m: &str| match m {
+            "working" => 1,
+            "done" => 2,
+            "error" => 3,
+            "blocked" => 4,
+            _ => 0,
+        };
+        let mut tabs = Vec::new();
+        let mut focus = String::new();
+        for (ti, t) in self.tabs.iter().enumerate() {
+            let rs = self.rects(ti);
+            let mut ids = Vec::new();
+            t.root.leaves(&mut ids);
+            let mut mark = "";
+            let mut roll = "none";
+            let mut panes = Vec::new();
+            for id in ids {
+                let Some(p) = self.panes.get(&id) else { continue };
+                let r = rs.get(&id).copied().unwrap_or_default();
+                if ti == self.cur && id == t.active {
+                    focus = p.name.clone();
+                }
+                let m = if p.state == "blocked" {
+                    "blocked"
+                } else if p.unseen {
+                    p.state.as_str()
+                } else if p.state == "working" {
+                    "working"
+                } else {
+                    ""
+                };
+                if rank_old(m) > rank_old(mark) {
+                    mark = m;
+                }
+                let fg = self.fg_info(p);
+                let shown = Self::shown(p, &fg);
+                if draw::rank(shown) > draw::rank(roll) {
+                    roll = shown;
+                }
+                let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
+                let mut v = json!({
+                    "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h,
+                    "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
+                    "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
+                    "text": screen::screen_text(&p.term),
+                    "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
+                    "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                    "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
+                    "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
+                    "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
+                });
+                if check_redraw {
+                    v["redraw"] = json!(screen::redraw_check(&p.term));
+                }
+                panes.push(v);
+            }
+            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default() } else { t.name.clone() };
+            let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes, "zoom": zoom}));
+        }
+        let mut s = json!({
+            "cols": self.ui_cols, "rows": self.ui_rows, "focus": focus, "clients": self.clients,
+            "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
+            "looking": self.clients > 0 && self.term_focus,
+        });
+        if !self.save_err.is_empty() {
+            s["save_error"] = json!(self.save_err);
+        }
+        s
+    }
+}

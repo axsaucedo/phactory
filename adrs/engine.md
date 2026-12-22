@@ -9,6 +9,7 @@
 ## One core thread owns all state
 
 
+
 Why: libghostty-vt terminals are not `Send`, so the compiler keeps them on one thread, and one owner makes every state change easy to reason about.
 
 ## Nothing the core does waits on a program or a client
