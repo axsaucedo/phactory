@@ -424,7 +424,7 @@ impl Core {
         }
         for p in self.panes.values_mut().filter(|p| p.seen.borrow().held.is_some_and(|t| now >= t)) {
             p.seen.borrow_mut().held = None; // it held its screen for too long
-            p.cache = None;
+            p.stale = true;
             self.dirty = true;
         }
         for d in self.dying.iter_mut() {
@@ -907,7 +907,7 @@ impl Core {
                 if let Some(p) = self.panes.get_mut(&id)
                     && (p.cols, p.rows) != (w, h)
                 {
-                    p.cache = None;
+                    p.stale = true;
                     p.cols = w;
                     p.rows = h;
                     let (cw, ch) = (self.facts.cell_w, self.facts.cell_h);

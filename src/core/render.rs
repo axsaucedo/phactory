@@ -83,6 +83,7 @@ impl Core {
     pub(super) fn render(&mut self) {
         if self.ui.is_empty() {
             (self.bell, self.clip) = (false, None); // nobody to ring or copy for
+            self.panes.values_mut().for_each(|p| p.drawn = None);
             return;
         }
         // The first change after a pause is drawn at once, so typing is not
@@ -119,17 +120,7 @@ impl Core {
             format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
         });
         self.look_up(|p| p.fg.is_none());
-        if let Some(t) = self.tabs.get(self.cur) {
-            let mut ids = Vec::new();
-            t.root.leaves(&mut ids);
-            for id in ids {
-                if let Some(p) = self.panes.get_mut(&id)
-                    && p.cache.is_none()
-                {
-                    p.cache = Some(draw::read_pane(&p.term));
-                }
-            }
-        }
+        self.read_front();
         let mut frames: [Option<(Grid, Cursor)>; 4] = Default::default();
         let mut dropped = Vec::new();
         for i in ready {
@@ -188,6 +179,20 @@ impl Core {
         // rest of an echo, and hardly ever says anything new. So the frame
         // goes out first, and another one follows if it did.
         self.dirty |= self.look_up(|p| p.fg_old);
+    }
+
+    /// Read what changed in the panes on screen. Those of other tabs keep
+    /// nothing for drawing, which is most of what 22 quiet panes would hold,
+    /// and are read whole when their tab comes to the front.
+    fn read_front(&mut self) {
+        let front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
+        for p in self.panes.values_mut() {
+            if front.contains_key(&p.id) {
+                p.read();
+            } else if p.seen.borrow().held.is_none() {
+                p.drawn = None; // held, it is the last whole frame, and there is no other
+            }
+        }
     }
 
     /// Look up what runs in front in some panes; whether it is news. Only
@@ -344,7 +349,7 @@ impl Core {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
-                if let Some(d) = p.cache.as_ref().filter(|_| cells) {
+                if let Some(d) = p.drawn.as_ref().filter(|_| cells) {
                     let c = &d.cells;
                     draw::blit(&mut g, c, r);
                     // Scrolled back, the rows are history and all of them show.
@@ -400,7 +405,7 @@ impl Core {
                     scene.active = id;
                 }
                 if focused && cells {
-                    let (cx, cy, on) = p.cache.as_ref().map_or((0, 0, true), |d| (d.cursor.0 as i32, d.cursor.1 as i32, d.cursor.2));
+                    let (cx, cy, on) = p.drawn.as_ref().map_or((0, 0, true), |d| (d.cursor.0 as i32, d.cursor.1 as i32, d.cursor.2));
                     // Scrolled back, the program's cursor is somewhere below the view.
                     let vis = p.exit.is_empty() && p.back().is_none() && on;
                     cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };

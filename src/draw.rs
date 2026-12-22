@@ -16,7 +16,7 @@ use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use std::rc::Rc;
 use std::time::Duration;
 use crate::screen::sgr;
-use crate::vt::{char_width, CellWide, Coordinate, Point, Style, StyleColor, Terminal};
+use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
@@ -82,39 +82,46 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
-/// What a pane shows at one moment.
+/// What a pane shows, read from its terminal as far as it changed.
 pub struct Drawn {
     pub cells: Grid,
     /// The program's cursor, and whether it wants it seen.
     pub cursor: (u16, u16, bool),
+    changes: Changes,
+    size: (u16, u16),
 }
 
-/// Every cell of what a pane shows: its viewport, which is the live screen
-/// unless the owner scrolled back.
-pub fn read_pane(t: &Terminal) -> Drawn {
-    let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
-    let mut out = grid(cols, rows);
-    let mut buf = ['\0'; 16];
-    for (y, row) in out.iter_mut().enumerate() {
-        for (x, c) in Rc::make_mut(row).iter_mut().enumerate() {
-            let Ok(r) = t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: y as u32 })) else { continue };
-            let mut st = r.style().unwrap_or_default();
-            st.fg_color = sanitise(st.fg_color);
-            st.bg_color = sanitise(st.bg_color);
-            c.st = st;
-            match r.wide().unwrap_or(CellWide::Narrow) {
-                CellWide::SpacerTail | CellWide::SpacerHead => continue,
-                CellWide::Wide => c.wide = true,
-                CellWide::Narrow => {}
-            }
-            if r.has_text().unwrap_or(false) {
-                let n = r.graphemes(&mut buf).unwrap_or(0);
-                c.ch = if n > 0 { buf[0] } else { '\0' };
-                c.more = (n > 1).then(|| buf[1..n].iter().collect::<String>().into());
-            }
-        }
+/// Bring what we know of a pane's viewport (the live screen, unless the owner
+/// scrolled back) up to date. Only rows the library marked are read, and one
+/// that reads as it was stays the same row.
+pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
+    let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
+    if d.as_ref().is_none_or(|d| d.size != size) {
+        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size });
     }
-    Drawn { cells: out, cursor: (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true)) }
+    let Some(d) = d else { return };
+    let _ = d.changes.read(t, |y, from| {
+        let mut row: Vec<Cell> = Vec::with_capacity(from.len());
+        for x in 0..from.len() {
+            if from.repeats(x) {
+                row.push(row[x - 1].clone());
+                continue;
+            }
+            let mut c = Cell { st: from.style(x), ..Default::default() };
+            c.st.fg_color = sanitise(c.st.fg_color);
+            c.st.bg_color = sanitise(c.st.bg_color);
+            let wide = from.wide(x);
+            if matches!(wide, CellWide::Narrow | CellWide::Wide) {
+                c.wide = wide == CellWide::Wide;
+                (c.ch, c.more) = from.text(x);
+            }
+            row.push(c);
+        }
+        if let Some(to) = d.cells.get_mut(y).filter(|to| ***to != row) {
+            *to = Rc::new(row);
+        }
+    });
+    d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true));
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.

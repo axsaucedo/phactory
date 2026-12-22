@@ -445,9 +445,10 @@ fn point(p: Point) -> ffi::GhosttyPoint {
 // ---- cells ----
 
 /// A cell position, valid until the terminal next changes (the lifetime).
+/// Finding one takes a walk through the history, so a frame is not read this
+/// way (`Changes`).
 pub struct GridRef<'t> {
     r: ffi::GhosttyGridRef,
-    /// The cell itself, read once: drawing asks four things of every cell.
     cell: ffi::GhosttyCell,
     _t: PhantomData<&'t Terminal>,
 }
@@ -484,27 +485,62 @@ fn color(c: &ffi::GhosttyStyleColor) -> StyleColor {
     }
 }
 
-impl GridRef<'_> {
-    fn cell_get<T: Default>(&self, data: ffi::GhosttyCellData::Type) -> Result<T> {
-        let mut v = T::default();
-        // SAFETY: the cell is a plain value; T matches the header's output
-        // type for data.
-        ok(unsafe { ffi::ghostty_cell_get(self.cell, data, &mut v as *mut T as *mut _) })?;
-        Ok(v)
-    }
+/// One thing a cell says of itself.
+fn cell_get<T: Default>(cell: ffi::GhosttyCell, data: ffi::GhosttyCellData::Type) -> Result<T> {
+    let mut v = T::default();
+    // SAFETY: the cell is a plain value; T matches the header's output
+    // type for data.
+    ok(unsafe { ffi::ghostty_cell_get(cell, data, &mut v as *mut T as *mut _) })?;
+    Ok(v)
+}
 
+fn cell_wide(cell: ffi::GhosttyCell) -> Result<CellWide> {
+    use ffi::GhosttyCellWide as W;
+    Ok(match cell_get::<u32>(cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_WIDE)? {
+        W::GHOSTTY_CELL_WIDE_WIDE => CellWide::Wide,
+        W::GHOSTTY_CELL_WIDE_SPACER_TAIL => CellWide::SpacerTail,
+        W::GHOSTTY_CELL_WIDE_SPACER_HEAD => CellWide::SpacerHead,
+        _ => CellWide::Narrow,
+    })
+}
+
+// GhosttyCellContentTag from screen.h, which the generated ffi.rs does not take.
+const CONTENT_GRAPHEME: u32 = 1;
+const CONTENT_BG_PALETTE: u32 = 2;
+const CONTENT_BG_RGB: u32 = 3;
+
+/// The background of a cell with no text that was erased while a
+/// background was set. The library keeps it in the cell itself, and the
+/// cell's style says nothing of it.
+fn erased_bg(cell: ffi::GhosttyCell) -> StyleColor {
+    match cell_get::<u32>(cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG) {
+        Ok(CONTENT_BG_PALETTE) => cell_get(cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_PALETTE).map_or(StyleColor::None, StyleColor::Palette),
+        // GhosttyColorRgb is three bytes, r, g and b.
+        Ok(CONTENT_BG_RGB) => cell_get::<[u8; 3]>(cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_RGB).map_or(StyleColor::None, |c| StyleColor::Rgb(c[0], c[1], c[2])),
+        _ => StyleColor::None,
+    }
+}
+
+/// A cell's style out of the library's, with an erased cell's background.
+fn style(cell: ffi::GhosttyCell, s: &ffi::GhosttyStyle) -> Style {
+    // Flag bits from style.h (macros with casts, which bindgen skips).
+    let f = |bit: u16| s.flags & (1 << bit) != 0;
+    let bg = color(&s.bg_color);
+    Style {
+        fg_color: color(&s.fg_color),
+        bg_color: if bg == StyleColor::None { erased_bg(cell) } else { bg },
+        bold: f(0), italic: f(1), faint: f(2), blink: f(3), inverse: f(4), invisible: f(5), strikethrough: f(6),
+        underline: (s.flags >> 8) & 0x7 != 0,
+    }
+}
+
+impl GridRef<'_> {
     pub fn wide(&self) -> Result<CellWide> {
-        use ffi::GhosttyCellWide as W;
-        Ok(match self.cell_get::<u32>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_WIDE)? {
-            W::GHOSTTY_CELL_WIDE_WIDE => CellWide::Wide,
-            W::GHOSTTY_CELL_WIDE_SPACER_TAIL => CellWide::SpacerTail,
-            W::GHOSTTY_CELL_WIDE_SPACER_HEAD => CellWide::SpacerHead,
-            _ => CellWide::Narrow,
-        })
+        cell_wide(self.cell)
     }
 
     pub fn has_text(&self) -> Result<bool> {
-        self.cell_get(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_TEXT)
+        cell_get(self.cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_TEXT)
     }
 
     /// The cell's characters into `out`; how many were written.
@@ -520,34 +556,169 @@ impl GridRef<'_> {
         Ok(n)
     }
 
-    /// The background of a cell with no text that was erased while a
-    /// background was set. The library keeps it in the cell itself, and the
-    /// cell's style says nothing of it.
-    fn erased_bg(&self) -> StyleColor {
-        // GhosttyCellContentTag from screen.h, which the generated ffi.rs does not take.
-        const BG_COLOR_PALETTE: u32 = 2;
-        const BG_COLOR_RGB: u32 = 3;
-        match self.cell_get::<u32>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG) {
-            Ok(BG_COLOR_PALETTE) => self.cell_get(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_PALETTE).map_or(StyleColor::None, StyleColor::Palette),
-            // GhosttyColorRgb is three bytes, r, g and b.
-            Ok(BG_COLOR_RGB) => self.cell_get::<[u8; 3]>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_RGB).map_or(StyleColor::None, |c| StyleColor::Rgb(c[0], c[1], c[2])),
-            _ => StyleColor::None,
-        }
-    }
-
     pub fn style(&self) -> Result<Style> {
         // SAFETY: GhosttyStyle is plain data; C fills it on success.
         let mut s: ffi::GhosttyStyle = unsafe { std::mem::zeroed() };
         ok(unsafe { ffi::ghostty_grid_ref_style(&self.r, &mut s) })?;
-        // Flag bits from style.h (macros with casts, which bindgen skips).
-        let f = |bit: u16| s.flags & (1 << bit) != 0;
-        let bg = color(&s.bg_color);
-        Ok(Style {
-            fg_color: color(&s.fg_color),
-            bg_color: if bg == StyleColor::None { self.erased_bg() } else { bg },
-            bold: f(0), italic: f(1), faint: f(2), blink: f(3), inverse: f(4), invisible: f(5), strikethrough: f(6),
-            underline: (s.flags >> 8) & 0x7 != 0,
-        })
+        Ok(style(self.cell, &s))
+    }
+}
+
+// ---- what a frame has to read again ----
+
+/// The library's render state from render.h, declared by hand: the generated
+/// ffi.rs does not take it. Its three objects are opaque, and what is asked of
+/// them is numbered there.
+type Opaque = *mut std::ffi::c_void;
+
+const STATE_ROWS: i32 = 4; // GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR
+const ROW_CELLS: i32 = 3; // GHOSTTY_RENDER_STATE_ROW_DATA_CELLS
+const ROW_CELLS_RAW: i32 = 5; // GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW
+const CELL_STYLE: i32 = 2; // GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE
+const CELL_GRAPHEMES: i32 = 4; // GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF
+
+/// GhosttyCellsView from screen.h.
+#[repr(C)]
+struct CellsView {
+    ptr: *const ffi::GhosttyCell,
+    len: usize,
+}
+
+/// GhosttyCodepointBuffer from types.h.
+#[repr(C)]
+struct CodepointBuffer {
+    ptr: *mut u32,
+    cap: usize,
+    len: usize,
+}
+
+unsafe extern "C" {
+    fn ghostty_render_state_new(a: *const std::ffi::c_void, out: *mut Opaque) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_free(s: Opaque);
+    fn ghostty_render_state_update(s: Opaque, t: ffi::GhosttyTerminal) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_clean(s: Opaque) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_get(s: Opaque, data: i32, out: Opaque) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_row_iterator_new(a: *const std::ffi::c_void, out: *mut Opaque) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_row_iterator_free(i: Opaque);
+    fn ghostty_render_state_row_iterator_next_dirty(i: Opaque, y: *mut u16) -> bool;
+    fn ghostty_render_state_row_get(i: Opaque, data: i32, out: Opaque) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_row_cells_new(a: *const std::ffi::c_void, out: *mut Opaque) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_row_cells_free(c: Opaque);
+    fn ghostty_render_state_row_cells_select(c: Opaque, x: u16) -> ffi::GhosttyResult::Type;
+    fn ghostty_render_state_row_cells_get(c: Opaque, data: i32, out: Opaque) -> ffi::GhosttyResult::Type;
+}
+
+/// Which rows of a terminal's viewport changed since the last look, and what
+/// is in them. The library marks rows as it writes to them and forgets the
+/// marks when they are read, so a terminal has one reader. A new one is told
+/// of every row.
+pub struct Changes {
+    state: Opaque,
+    rows: Opaque,
+    cells: Opaque,
+}
+
+impl Drop for Changes {
+    fn drop(&mut self) {
+        // SAFETY: each came from its _new or is null, which the header
+        // allows, and is freed once.
+        unsafe {
+            ghostty_render_state_row_cells_free(self.cells);
+            ghostty_render_state_row_iterator_free(self.rows);
+            ghostty_render_state_free(self.state);
+        }
+    }
+}
+
+impl Changes {
+    pub fn new() -> Result<Changes> {
+        let mut c = Changes { state: ptr::null_mut(), rows: ptr::null_mut(), cells: ptr::null_mut() };
+        // SAFETY: null means the default allocator; each is written on
+        // success, and c frees those that were if a later one fails.
+        unsafe {
+            ok(ghostty_render_state_new(ptr::null(), &mut c.state))?;
+            ok(ghostty_render_state_row_iterator_new(ptr::null(), &mut c.rows))?;
+            ok(ghostty_render_state_row_cells_new(ptr::null(), &mut c.cells))?;
+        }
+        Ok(c)
+    }
+
+    /// Hand every row that changed to `f`, with its place in the viewport.
+    pub fn read(&mut self, t: &mut Terminal, mut f: impl FnMut(usize, RowCells)) -> Result<()> {
+        // SAFETY: all four objects are live. The state is a copy, so nothing
+        // here points into the terminal, and it changes only in the next
+        // update; each out-pointer has the type the header lists.
+        unsafe {
+            ok(ghostty_render_state_update(self.state, t.raw))?;
+            ok(ghostty_render_state_get(self.state, STATE_ROWS, &mut self.rows as *mut Opaque as Opaque))?;
+            let mut y = 0;
+            while ghostty_render_state_row_iterator_next_dirty(self.rows, &mut y) {
+                let mut v = CellsView { ptr: ptr::null(), len: 0 };
+                ok(ghostty_render_state_row_get(self.rows, ROW_CELLS_RAW, &mut v as *mut CellsView as Opaque))?;
+                ok(ghostty_render_state_row_get(self.rows, ROW_CELLS, &mut self.cells as *mut Opaque as Opaque))?;
+                let raw = if v.ptr.is_null() { &[] } else { std::slice::from_raw_parts(v.ptr, v.len) };
+                f(y as usize, RowCells { raw, cells: self.cells });
+            }
+            ok(ghostty_render_state_clean(self.state))
+        }
+    }
+}
+
+/// The cells of one row, for as long as `Changes::read` shows them.
+pub struct RowCells<'a> {
+    raw: &'a [ffi::GhosttyCell],
+    cells: Opaque,
+}
+
+impl RowCells<'_> {
+    pub fn len(&self) -> usize {
+        self.raw.len()
+    }
+
+    /// Cell `x` has the same text and style as the one before it. Most of a
+    /// row is runs of the same cell, blanks above all.
+    pub fn repeats(&self, x: usize) -> bool {
+        // A cell with combining characters keeps them elsewhere, so two that
+        // differ may look the same here.
+        x > 0 && self.raw[x] == self.raw[x - 1] && !matches!(cell_get(self.raw[x], ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG), Ok(CONTENT_GRAPHEME))
+    }
+
+    pub fn wide(&self, x: usize) -> CellWide {
+        cell_wide(self.raw[x]).unwrap_or(CellWide::Narrow)
+    }
+
+    fn get(&self, x: usize, data: i32, out: Opaque) -> ffi::GhosttyResult::Type {
+        // SAFETY: the cells are those of this row until the borrow ends, and
+        // both callers pass the type the header lists for data.
+        unsafe {
+            ghostty_render_state_row_cells_select(self.cells, x as u16);
+            ghostty_render_state_row_cells_get(self.cells, data, out)
+        }
+    }
+
+    pub fn style(&self, x: usize) -> Style {
+        // SAFETY: GhosttyStyle is plain data; C fills it on success.
+        let mut s: ffi::GhosttyStyle = unsafe { std::mem::zeroed() };
+        if cell_get(self.raw[x], ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_STYLING).unwrap_or(true) {
+            self.get(x, CELL_STYLE, &mut s as *mut _ as Opaque);
+        }
+        style(self.raw[x], &s)
+    }
+
+    /// The cell's first character, NUL if it has none, and those that
+    /// combine with it.
+    pub fn text(&self, x: usize) -> (char, Option<Box<str>>) {
+        let cell = self.raw[x];
+        let ch = |c| char::from_u32(c).unwrap_or('\u{fffd}');
+        if cell_get(cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG) != Ok(CONTENT_GRAPHEME) {
+            return (cell_get(cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CODEPOINT).map_or('\0', ch), None);
+        }
+        // More than fit are cut: no real cluster is this long.
+        let mut buf = [0u32; 16];
+        let mut b = CodepointBuffer { ptr: buf.as_mut_ptr(), cap: buf.len(), len: 0 };
+        self.get(x, CELL_GRAPHEMES, &mut b as *mut _ as Opaque);
+        let n = b.len.min(buf.len());
+        (ch(buf[0]), (n > 1).then(|| buf[1..n].iter().map(|c| ch(*c)).collect::<String>().into()))
     }
 }
 

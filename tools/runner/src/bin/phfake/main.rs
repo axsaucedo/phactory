@@ -20,6 +20,9 @@
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
 //!   phfake soak N   an agent that cycles states by itself with output bursts (seed N).
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
+//!   phfake scribble N  for each line typed, a few hundred small random changes
+//!                   to the screen a few at a time (seed N), then "scribbled" and
+//!                   the line. What it leaves is any screen, not a known one.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
 use ph_tools::{Rng, atoi, lossy, mkdir_all, quote, write_file};
@@ -178,7 +181,7 @@ impl FakeProg {
                 return (Vec::new(), false);
             }
             "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
-            "hupless" | "soak" | "hostile" => return (Vec::new(), false),
+            "hupless" | "soak" | "hostile" | "scribble" => return (Vec::new(), false),
             _ => {}
         }
         let mut out = Vec::new();
@@ -371,6 +374,38 @@ fn hostile(seed: u64) {
     out("HOSTILE DONE");
 }
 
+/// What programs do to a screen that is already drawn: write here and there,
+/// erase, insert and delete, scroll a part, change only a colour, switch
+/// screens. In small writes, so that frames are drawn in between.
+fn scribble(seed: u64) {
+    let mut r = Rng(seed);
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        for _ in 0..80 {
+            let mut b = String::new();
+            for _ in 0..=r.intn(4) {
+                b.push_str(&format!("\x1b[{};{}H", 1 + r.intn(20), 1 + r.intn(60)));
+                b.push_str(&match r.intn(12) {
+                    0 => format!("\x1b[{}K", r.intn(3)),
+                    1 => format!("\x1b[{}J", r.intn(2)),
+                    2 => format!("\x1b[{}{}", 1 + r.intn(3), ["L", "M", "P", "@", "X", "S", "T"][r.intn(7)]),
+                    3 => format!("\x1b[{};{}r\x1b[{}H{}\x1b[r", 2 + r.intn(4), 8 + r.intn(6), 2 + r.intn(12), ["\n\n", "\x1bM\x1bM"][r.intn(2)]),
+                    4 => format!("\x1b[48;5;{}m\x1b[K\x1b[0m", r.intn(256)),
+                    5 => format!("\x1b[{}m{}\x1b[0m", [1, 3, 4, 7, 9, 31, 42][r.intn(7)], "same".repeat(1 + r.intn(9))),
+                    6 => "same".repeat(1 + r.intn(9)),
+                    7 => "漢字😀e\u{301}\u{1F468}\u{200d}\u{1F469}".into(),
+                    8 => "e\u{302}\u{301}e\u{301}e\u{300}".into(),
+                    9 => format!("\x1b[?1049{}", ["h", "l"][r.intn(2)]),
+                    10 => "\r\n".repeat(r.intn(9)),
+                    _ => format!("w{}", "rap ".repeat(r.intn(40))),
+                });
+            }
+            out(b);
+            sleep_ms(r.intn(4) as u64);
+        }
+        out(format!("\x1b[1;1Hscribbled {line} "));
+    }
+}
+
 enum Event {
     Resized,
     Input(Vec<u8>),
@@ -440,6 +475,10 @@ fn main() {
         }
         "soak" => {
             std::thread::spawn(move || soak(seed));
+        }
+        "scribble" => {
+            scribble(seed);
+            return;
         }
         "hostile" => {
             std::thread::spawn(move || hostile(seed));

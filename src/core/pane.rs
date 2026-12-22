@@ -176,9 +176,11 @@ pub struct Pane {
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
-    /// The pane as last read for drawing, until its terminal changes. While
-    /// its program holds the screen this stays the last whole frame.
-    pub(super) cache: Option<Drawn>,
+    /// The pane as last read for drawing, while its tab is in front. While its
+    /// program holds the screen this stays the last whole frame.
+    pub(super) drawn: Option<Drawn>,
+    /// Its terminal changed since `drawn` was read.
+    pub(super) stale: bool,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
     /// The folder the program in front was last seen in, saved for restore.
@@ -209,10 +211,18 @@ impl Pane {
         let begins = b.windows(HOLD.len()).rposition(|w| w == HOLD).filter(|_| shown);
         let (before, rest) = b.split_at(begins.unwrap_or(0));
         self.write(before);
-        if begins.is_some() && self.cache.is_none() && self.seen.borrow().held.is_none() {
-            self.cache = Some(draw::read_pane(&self.term));
+        if begins.is_some() && self.seen.borrow().held.is_none() {
+            self.read();
         }
         self.write(rest);
+    }
+
+    /// Bring `drawn` up to date.
+    pub(super) fn read(&mut self) {
+        if self.stale || self.drawn.is_none() {
+            draw::read_pane(&mut self.drawn, &mut self.term);
+            self.stale = false;
+        }
     }
 
     fn write(&mut self, b: &[u8]) {
@@ -222,7 +232,7 @@ impl Pane {
         self.term.vt_write(b);
         self.keep_view();
         if self.seen.borrow().held.is_none() {
-            self.cache = None;
+            self.stale = true;
         }
     }
 
@@ -242,7 +252,7 @@ impl Pane {
     /// Show the pane from row `top` on and hold it there; `None`, or the
     /// bottom with nothing to hold it for, goes back to live.
     pub(super) fn show(&mut self, top: Option<i64>) {
-        self.cache = None;
+        self.stale = true;
         let bottom = self.bottom() as i64;
         match top.map(|y| y.clamp(0, bottom)) {
             Some(y) if y < bottom || self.copy.is_some() || self.sel.is_some() => {
@@ -423,7 +433,8 @@ impl Core {
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
-                cache: None,
+                drawn: None,
+                stale: true,
                 shape: 0,
                 here: String::new(),
                 agent: None,
@@ -479,7 +490,7 @@ impl Core {
         let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
-            p.cache = None; // a resize ends a hold, so what was kept for it is old
+            p.stale = true; // a resize ends a hold, so what was kept for it is old
             p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
         }
     }
