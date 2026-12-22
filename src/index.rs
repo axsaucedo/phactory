@@ -59,6 +59,8 @@ pub struct Session {
     named: bool,
     /// Somebody typed in it: not `claude -p`, `codex exec` or a subagent.
     pub held: bool,
+    /// Claude Code said so of one entry at least.
+    by_hand: bool,
     pub prompts: Vec<String>,
     /// How the last answer began.
     pub reply: String,
@@ -409,7 +411,9 @@ impl Session {
         }
         self.at(l.timestamp);
         if let Some(e) = l.entrypoint {
-            self.held = e == "cli";
+            // Once his, always his, whatever script went on with it.
+            self.by_hand |= e == "cli";
+            self.held = self.by_hand;
         }
         // Its folder is the one Claude Code keeps it under, wherever it was
         // resumed from: `/cd` moves the transcript when it moves the session.

@@ -12,6 +12,11 @@ say S sh fix.sh
 expect S.text~="made"
 phrun A find zanzibar --sessions
 expect A.code=0 A.out~="aaa-1" A.out~="Basket rounding" A.out~="… now the tests of the Zanzibar rate" A.out!~="ccc-3" A.out!~="bbb-2"
+# A script that went on with a session he had does not take it from him.
+say S clear; $PH_FAKE transcript claude aaa-1 shop sdk-cli 1d 'a word from a script'; echo add''ed
+expect S.text~="added"
+phrun A2 find zanzibar --sessions
+expect A2.out~="aaa-1"
 phrun B find Zanzibar --all
 expect B.out~="aaa-1" B.out~="ccc-3"
 phrun C find basket prices
