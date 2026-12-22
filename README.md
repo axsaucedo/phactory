@@ -50,6 +50,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
+| `C-a !` | move the pane to a tab of its own |
 | `C-a z` | zoom the pane to the whole tab, and back |
 | `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
 | `C-\` | back to the pane you were in before |
@@ -151,7 +152,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 | What | Phase |
 |---|---|
-| Moving panes and tabs with keys, the scratch popup, the next-needs-me key, keys shown on screen, the glow shader, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
+| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, keys shown on screen, the glow shader, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
 | The finder for sessions and projects | 2 |
 | Notifications when an agent needs you | 3 |
 | Quick temporary sessions | 4 |
