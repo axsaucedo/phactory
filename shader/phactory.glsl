@@ -35,7 +35,7 @@ vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, C4, HAZE, QUIET;
 int STYLE, WORK, BORDER, PAD;
-float GAP;                      // blank pixels between the tab bar and the panes, and above the status line
+float GAP;                      // blank pixels above the status line
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
 float GLOW, REACH;              // how strong the light round a line is, and how far it goes
 vec4 NAME; float NAMEAGE;       // the focused pane's name in its title, in pixels, and since when it is in front
@@ -331,9 +331,8 @@ vec3 onFill(vec3 text, bool lead) { return mix(text, vec3(1.0), STYLE == 0 ? 0.0
 
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float top = ORG.y, bot = ORG.y + CELL.y;
-    // With a blank row under it the line goes down into that, clear of the letters' tails, and what the
-    // window has to spare above is used for the folder's top.
-    float base = GAP > 0.0 ? bot + floor(CELL.y * 0.24) : bot - 1.5, ridge = top + 1.5 - min(ORG.y, 4.0), high = base - ridge;
+    // What the window has to spare above is used for the folder's top.
+    float base = bot - 1.5, ridge = top + 1.5 - min(ORG.y, 4.0), high = base - ridge;
     int front = W(10) & 0xff;                                        // 255: past the ones we know, cells draw it
     vec4 a = vec4(ORG.x + hi12(W(8)) * CELL.x, top, 0.0, bot), b = vec4(ORG.x + hi12(W(9)) * CELL.x, top, 0.0, bot);
     a.z = a.x + lo12(W(8)) * CELL.x; b.z = b.x + lo12(W(9)) * CELL.x;
@@ -492,7 +491,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     vec3 col = rawA.rgb;
     GAP = PAD > 0 && GRID.y >= 20.0 ? CELL.y : 0.0;                   // as layout::area
-    float bodyTop = ORG.y + CELL.y + GAP, foot = ORG.y + CELL.y * (GRID.y - 1.0), bodyBottom = foot - GAP;
+    float bodyTop = ORG.y + CELL.y, foot = ORG.y + CELL.y * (GRID.y - 1.0), bodyBottom = foot - GAP;
     bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < bodyBottom && wide;
     NAME = vec4(0.0); NAMEAGE = 1e6;
     if (actI < nPanes && FOCUSED && lo12(W(14)) > hi12(W(14))) {

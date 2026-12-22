@@ -91,7 +91,7 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 | `colours` | `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
-| `pad` | how much space there is between things. `0`: none. `1`: an empty row under the tab bar, above the status line and under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A window under 20 rows and a pane under 20 columns or 8 rows keep theirs |
+| `pad` | how much space there is between things. `0`: none. `1`: an empty row above the status line and under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A window under 20 rows and a pane under 20 columns or 8 rows keep theirs |
 | `tabs`, `line`, `marks` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.

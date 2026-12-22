@@ -3,9 +3,8 @@
 // rows between are cut into one box per pane, and every box has a border on
 // all four sides, so a pane's terminal is its box less one cell each side
 // (protocol.md section 8). `pad` (ph look) puts blank cells between them: from
-// 1 a row under the tab bar, one above the status line, one under a pane's
-// title and a column inside its left and right line; at 2 a row above its
-// bottom line too.
+// 1 a row above the status line, one under a pane's title and a column inside
+// its left and right line; at 2 a row above its bottom line too.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -170,10 +169,11 @@ impl Node {
 const MIN_BOX: i32 = 3;
 
 /// Where the panes go in a window of `cols` x `rows`: below the tab bar,
-/// above the status line. A window too low to spare the rows has none blank.
+/// above the status line, with a blank row before that if there is padding and
+/// the window is not too low to spare it.
 pub fn area(cols: u16, rows: u16, pad: usize) -> Rect {
     let gap = (pad > 0 && rows >= 20) as i32;
-    Rect { x: 0, y: 1 + gap, w: cols as i32, h: rows as i32 - 2 - 2 * gap }
+    Rect { x: 0, y: 1, w: cols as i32, h: rows as i32 - 2 - gap }
 }
 
 /// Boxes, border included, of every pane in a tab.
