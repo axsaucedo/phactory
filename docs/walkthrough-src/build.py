@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
 """Build docs/walkthrough.html from docs/walkthrough-src/.
 
-    python3 docs/walkthrough-src/build.py
+    make walkthrough
 
 The page is one self-contained file: no network, works from file://. Every
-code excerpt is read from the source at build time by file and line range,
-and the build FAILS when the first line of a range no longer starts with the
-text the chunk expects, so a walkthrough that has gone stale cannot be built
-silently. Captures come from captures.json, written by capture.py.
+code excerpt is read from the source at build time. It is addressed by names
+and text in the code, never by line numbers, so code may move within its file.
+The build FAILS and says which when a name, a range or a noted line is gone or
+could mean 2 lines. Captures come from captures.json, written by capture.py.
 
 Directives inside chunks/*.html:
-  {{code PATH A B | first line starts with}}   an excerpt, lines A to B
+  {{code PATH NAME}}                             a whole item with its doc comment
+  {{code PATH NAME | first ... last}}            part of it, by how the lines start
+  {{code PATH NAME .. NAME}}                     from one item to the end of another
   {{diff COMMIT PATH}}                           one file's diff in a past commit
   {{cap NAME}}                                   a captured text, with its command
   {{screen NAME}}                                a captured screen, drawn in its colours
   {{here part,part}}                             the small "you are here" diagram
   [[term]] or [[term|shown text]]                a link into the glossary
-Under a code or diff directive, each line "@N | line starts with | note" puts
-the note inside the excerpt, above line N, where a comment would be. It covers
-the lines down to the next note, and line N is checked like the first line of
-the range. In a diff, N counts the lines shown, from 1.
+NAME is a function or type (Core::open where the type is needed), or an impl
+line without its brace. Without a NAME the texts are looked up in the whole
+file, which is how files that are not Rust are shown. Either text may be left
+out. When the last line opens a block, the excerpt runs to the block's end.
+Under a code or diff directive, each line "@ line starts with | note" puts the
+note inside the excerpt, above the first such line after the previous note,
+where a comment would be. It covers the lines down to the next note.
 Hover cards: a [[term]] opens its glossary entry (with its diagram from
 minis.html). A function or type of ours, in <code> or at its first use in an
 excerpt, opens a card with its signature and doc comment, read from src/.
@@ -95,30 +100,53 @@ WORDS = {  # words in code that open a glossary entry
 }
 
 
+def block_end(lines, i):
+    """The last line of the block that line i opens, or i when it opens none."""
+    depth = lambda l: len(l) - len(l.lstrip())
+    first = depth(lines[i])
+    if lines[i].endswith(" ="):  # a constant whose value is on the next lines
+        while not lines[i].endswith(";"):
+            i += 1
+    while i + 1 < len(lines) and lines[i].rstrip().endswith(("{", "(", "[")):
+        i += 1
+        while i + 1 < len(lines) and (not lines[i].strip() or depth(lines[i]) > first):
+            i += 1
+    return i
+
+
+def items(lines):
+    """Every function, type and impl block of a Rust file."""
+    owner = None
+    for i, line in enumerate(lines):
+        if line.startswith("#[cfg(test)]"):
+            break
+        if m := re.match(r"impl(?:<[^>]*>)? (?:[\w:]+(?:<[^>]*>)? for )?(\w+)", line):
+            owner = m.group(1)
+            yield dict(name=line.rstrip(" {"), kind="impl", owner=None, start=i, line=i, doc=[])
+        elif line.startswith("}"):
+            owner = None
+        m = DEF.match(line)
+        if not m or len(m.group(1)) > (4 if owner else 0):
+            continue
+        j = i
+        while j and lines[j - 1].strip().startswith(("#[", "///")):
+            j -= 1
+        doc = [l.strip()[3:].strip() for l in lines[j:i] if l.strip().startswith("///")]
+        yield dict(name=m.group(3), kind=m.group(2), owner=owner, start=j, line=i, doc=doc)
+
+
 def scan_defs():
-    for path in sorted(glob.glob(os.path.join(ROOT, "src", "*.rs"))):
+    for path in sorted(glob.glob(os.path.join(ROOT, "src", "**", "*.rs"), recursive=True)):
         rel, mod = os.path.relpath(path, ROOT), os.path.basename(path)[:-3]
+        if rel == "src/vt/ffi.rs":
+            continue
         with open(path, encoding="utf-8") as f:
             lines = f.read().split("\n")
-        owner = None
-        for i, line in enumerate(lines):
-            if line.startswith("#[cfg(test)]"):
-                break
-            if m := re.match(r"impl(?:<[^>]*>)? (?:[\w:]+ for )?(\w+)", line):
-                owner = m.group(1)
-            elif line.startswith("}"):
-                owner = None
-            m = DEF.match(line)
-            if not m or len(m.group(1)) > (4 if owner else 0):
+        for d in items(lines):
+            if d["kind"] == "impl":
                 continue
-            j = i - 1
-            while j >= 0 and lines[j].strip().startswith("#["):
-                j -= 1
-            doc = []
-            while j >= 0 and lines[j].strip().startswith("///"):
-                doc.insert(0, lines[j].strip()[3:].strip())
-                j -= 1
-            d = dict(name=m.group(3), kind=m.group(2), owner=owner, mod=mod, path=rel, line=i + 1, doc=" ".join(doc), sig=line.strip().rstrip("{").strip())
+            owner = d["owner"]
+            d.update(mod=mod, path=rel, line=d["line"] + 1, doc=" ".join(d["doc"]), sig=lines[d["line"]].strip().rstrip("{").strip())
             d["full"] = f"{owner}::{d['name']}" if owner else d["name"]
             d["id"] = f"i-{mod}-{d['full'].replace('::', '-')}"
             for key in {d["name"], d["full"], f"{mod}::{d['name']}"}:
@@ -239,23 +267,50 @@ def read_lines(path):
         return f.read().split("\n")
 
 
+def find(texts, a, b, expect, what):
+    """The one line in texts[a:b] that starts with the expected text."""
+    expect = expect.strip()
+    hits = [i for i in range(a, b) if texts[i].strip().startswith(expect)]
+    if not hits:
+        fail(f"{what}: no line starts with {expect!r}")
+    elif len({texts[i].strip() for i in hits}) > 1:
+        fail(f"{what}: {expect!r} fits different lines ({', '.join(repr(texts[i].strip()[:60]) for i in hits[:3])}); write more of the line")
+    return hits[0] if hits else None
+
+
+def locate(lines, name, texts, what):
+    """The first and last line of an excerpt, from 0, or None."""
+    a, b = 0, len(lines) - 1
+    if name:
+        spans = []
+        for part in name.split(" .. "):
+            ds = [d for d in items(lines) if part in (d["name"], f"{d['owner']}::{d['name']}")]
+            if len(ds) != 1:
+                fail(f"{what}: {part} is defined {len(ds)} times in this file" if ds else f"{what}: there is no {part} in this file")
+                return None
+            spans.append((ds[0]["start"], block_end(lines, ds[0]["line"])))
+        a, b = spans[0][0], spans[-1][1]
+    first, _, last = (" " + texts + " ").partition(" ... ") if texts else ("", "", "")
+    if first.strip():
+        a = find(lines, a, b + 1, first, what)
+    if a is not None and last.strip():
+        b = find(lines, a, b + 1, last, what)
+        b = b if b is None else block_end(lines, b)
+    return None if a is None or b is None else (a, b)
+
+
 def noted(rows, texts, first, notes, what, numbered):
     """The excerpt's lines (rows: html, texts: source) with notes between them."""
     last = first + len(rows) - 1
     cuts = []
     for line in notes.strip().split("\n") if notes.strip() else []:
-        try:
-            n, expect, text = line[1:].split(" | ", 2)
-            n = int(n)
-        except ValueError:
-            fail(f"{what}: a note is not '@N | line starts with | note': {line[:60]!r}")
+        expect, bar, text = line[1:].partition(" | ")
+        if not bar:
+            fail(f"{what}: a note is not '@ line starts with | note': {line[:60]!r}")
             continue
-        if not first <= n <= last or (cuts and n <= cuts[-1][0]):
-            fail(f"{what}: note @{n} is outside the excerpt or out of order")
-            continue
-        if not texts[n - first].strip().startswith(expect.strip()):
-            fail(f"{what}: note @{n} should sit on {expect.strip()!r} but the line is {texts[n - first].strip()[:80]!r}")
-        cuts.append((n, text))
+        at = find(texts, cuts[-1][0] - first + 1 if cuts else 0, len(texts), expect, what + ", a note")
+        if at is not None:
+            cuts.append((first + at, text))
     out = []
     for i, (n, text) in enumerate([(first, None)] + cuts):
         end = cuts[i][0] - 1 if i < len(cuts) else last
@@ -272,15 +327,15 @@ def noted(rows, texts, first, notes, what, numbered):
     return "".join(out)
 
 
-def code_block(path, a, b, expect, notes=""):
+def code_block(path, name, texts, notes=""):
     lines = read_lines(path)
     if lines is None:
         return ""
-    if not (1 <= a <= b <= len(lines)):
-        fail(f"chunk {current['num']}: {path} {a}-{b} is outside the file ({len(lines)} lines)")
+    what = f"chapter {current['num']}, {path} {name}".rstrip()
+    span = locate(lines, name, texts, what)
+    if not span:
         return ""
-    if not lines[a - 1].strip().startswith(expect.strip()):
-        fail(f"chunk {current['num']}: {path}:{a} should start with {expect.strip()!r} but is {lines[a - 1].strip()[:80]!r}")
+    a, b = span[0] + 1, span[1] + 1
     counter[0] += 1
     anchor = f"x{counter[0]}"
     refs.setdefault(path, []).append((current["num"], anchor, a, b))
@@ -289,7 +344,7 @@ def code_block(path, a, b, expect, notes=""):
     for i in range(a, b + 1):
         rows.append(f'<span class="ln">{i}</span>{colour(lines[i - 1], lang, path, seen) or " "}')
     head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">lines {a}-{b}</span></div>'
-    pre = noted(rows, lines[a - 1:b], a, notes, f"chapter {current['num']}, {path} {a}-{b}", True)
+    pre = noted(rows, lines[a - 1:b], a, notes, what, True)
     return f'<figure class="excerpt" id="{anchor}">{head}{pre}</figure>'
 
 
@@ -502,16 +557,16 @@ def gloss_link(m):
 
 # ---- chunks ----
 
-DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here)\s+([^}]*)\}\}((?:\n@.*)*)")
+DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here) +(.*?)\}\}(?!\})((?:\n@.*)*)")
 
 
 def expand(body):
     def one(m):
         kind, arg = m.group(1), m.group(2).strip()
         if kind == "code":
-            spec, _, expect = arg.partition("|")
-            path, a, b = spec.split()
-            return code_block(path, int(a), int(b), expect, m.group(3))
+            spec, _, texts = arg.partition(" | ")
+            path, _, name = spec.partition(" ")
+            return code_block(path, name.strip(), texts, m.group(3))
         if kind == "diff":
             commit, path = arg.split()
             return diff_block(commit, path, m.group(3))
@@ -523,7 +578,7 @@ def expand(body):
     # Glossary links first, so captured text such as [["p1"]] is left alone.
     body = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", gloss_link, body)
     # Notes and prose get cards; the check text of a note is source, not prose.
-    body = re.sub(r"^(@\d+ \| .*? \| )(.*)$|^((?!@\d).*)$", lambda m: m.group(1) + prose_cards(m.group(2)) if m.group(1) else prose_cards(m.group(0)), body, flags=re.M)
+    body = re.sub(r"^(@ .*? \| )(.*)$|^((?!@ ).*)$", lambda m: m.group(1) + prose_cards(m.group(2)) if m.group(1) else prose_cards(m.group(0)), body, flags=re.M)
     return DIRECTIVE.sub(one, body)
 
 
@@ -533,7 +588,7 @@ def check_words(body):
     for m in DIRECTIVE.finditer(body):
         if m.group(1) in ("code", "diff") and not body[:m.start()].rstrip().endswith("</p>"):
             warnings.append(f"{where}: no paragraph right before {m.group(2)[:50]}")
-    for text in re.findall(r'<p(?: class="rust")?>(.*?)</p>', body, re.S) + re.findall(r"^@\d+ \| .*? \| (.*)$", body, re.M):
+    for text in re.findall(r'<p(?: class="rust")?>(.*?)</p>', body, re.S) + re.findall(r"^@ .*? \| (.*)$", body, re.M):
         plain = re.sub(r"<[^>]+>", "", text)
         n = len(re.findall(r"[.?!][\")]?(?=\s|$)", plain))
         if n > MAX_SENTENCES:
