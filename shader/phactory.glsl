@@ -92,11 +92,11 @@ vec3 turning(float x, float wide) { return mix(cycle(x / wide - DRIFT * 2.0), ve
 const vec3 BLUE = vec3(0.36, 0.66, 1.0);
 vec3 stateColor(int s) { return s == 2 ? BLUE : s == 6 ? vec3(0.70, 0.55, 1.0) : vec3(0.54); }
 // What needs the owner is alive too, but each only within its own range, so nobody has to look twice:
-// amber between orange and gold, green between emerald and mint, red between crimson and coral. They
+// amber between deep orange and gold, green between emerald and mint, red between crimson and coral. They
 // turn with the colours, twice as fast. u: where along a line or a word, in turns.
 vec3 stateHue(int s, float u) {
     float k = 0.5 + 0.5 * cos(TAU * (u - DRIFT * 2.0));
-    if (s == 3) return mix(vec3(1.0, 0.56, 0.08), vec3(1.0, 0.84, 0.28), k);
+    if (s == 3) return mix(vec3(1.0, 0.44, 0.04), vec3(1.0, 0.86, 0.28), k);
     if (s == 4) return mix(vec3(0.04, 0.80, 0.42), vec3(0.42, 1.0, 0.62), k);
     if (s == 5) return mix(vec3(1.0, 0.16, 0.28), vec3(1.0, 0.42, 0.42), k);
     return stateColor(s);
@@ -105,6 +105,9 @@ bool isNews(int s) { return s >= 3 && s <= 5; }
 
 vec3 shine(vec3 base, vec3 c, float a) { a = clamp(a, 0.0, 1.0); return base + c * a * (1.0 - base * 0.6); }
 vec3 ink(vec3 base, vec3 c, float a) { return mix(base, c, clamp(a, 0.0, 1.0)); }
+// A line in a state's colour and the light round it. The light keeps off the line: added on top it is too
+// much for red and green, which are cut off at full, and every amber came out as the same yellow.
+vec3 stroke(vec3 base, vec3 c, float line, float light) { return shine(ink(base, c, line), c, light * (1.0 - clamp(line, 0.0, 1.0))); }
 
 float breathe(float a) {        // 6 s of slow breaths, then steady
     float env = 1.0 - smoothstep(4500.0, 6000.0, a);
@@ -288,22 +291,19 @@ vec3 stateLine(vec3 col, int st, float sa, float w, float d, float sd, float per
     float mine = act ? 0.0 : 1.0, calm = act ? 0.2 : 1.0;    // in front, the ring has the line; the title says the state
     if (st == 3) {                                           // blocked: amber, breathing, leaning in
         float b = breathe(sa), hit = 1.0 - ease(sa, 700.0);
-        col = ink(col, c, aa(d, 1.2) * b * mine * free * w);
-        col = shine(col, c, (fall(d, 5.0) * 0.30 + fall(d, 18.0) * 0.10) * b * free * calm * w);
+        col = stroke(col, c, aa(d, 1.2) * b * mine * free * w, (fall(d, 5.0) * 0.30 + fall(d, 18.0) * 0.10) * b * free * calm * w);
         return shine(col, c, exp(-abs(sd + (1.0 - hit) * 46.0) / 5.0) * hit * 0.45 * (sd < 0.0 ? 1.0 : free) * w);   // one ripple inward on arrival
     }
     if (st == 4) {                                           // done: a green light runs the edge once
         float u = clamp(sa / 1200.0, 0.0, 1.0), head = u * u * (3.0 - 2.0 * u);
         float lit = sa < 1600.0 ? smoothstep(0.0, 0.02, head - per) * (1.0 - smoothstep(1200.0, 1600.0, sa) * 0.30) : 0.70;
-        col = ink(col, c, aa(d, 1.05) * lit * mine * free * w);
-        col = shine(col, c, (fall(d, 5.0) * 0.38 + fall(d, 16.0) * 0.10) * lit * free * calm * w);
+        col = stroke(col, c, aa(d, 1.05) * lit * mine * free * w, (fall(d, 5.0) * 0.38 + fall(d, 16.0) * 0.10) * lit * free * calm * w);
         if (sa < 1300.0) { float h = abs(fract(per - head + 0.5) - 0.5); col = shine(col, c, exp(-h * 60.0) * exp(-d / 8.0) * 1.2 * (1.0 - u * u * u) * free * w); }
         return col;
     }
     if (st == 5) {                                           // error: red, two hard blinks
         float k = blink(sa);
-        col = ink(col, c, aa(d, 1.2) * k * mine * free * w);
-        return shine(col, c, (fall(d, 5.0) * 0.36 + fall(d, 16.0) * 0.10) * k * free * calm * w);
+        return stroke(col, c, aa(d, 1.2) * k * mine * free * w, (fall(d, 5.0) * 0.36 + fall(d, 16.0) * 0.10) * k * free * calm * w);
     }
     return st == 2 ? workLine(col, d, per, mine, free, w, i) : col;
 }
@@ -413,8 +413,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     // The line: quiet, brighter near the tab in front, in a state's colour under a tab with news.
     float near = exp(-max(abs(p.x - (a.x + a.z) * 0.5) - (a.z - a.x) * 0.5, 0.0) / 46.0) * on, nw = clamp(newsW, 0.0, 1.0) * (1.0 - h);
     vec3 lc = mix(mix(QUIET, c, near), newsC / max(newsW, 0.01), nw);
-    col = ink(col, lc, aa(d, 1.1));
-    col = shine(col, lc, (fall(d, 3.0) * 0.40 + fall(d, 9.0) * 0.12) * max(near, nw));
+    float light = (fall(d, 3.0) * 0.40 + fall(d, 9.0) * 0.12) * max(near, nw);
+    col = mix(shine(ink(col, lc, aa(d, 1.1)), lc, light), stroke(col, lc, aa(d, 1.1), light), nw);
     col = mix(col, text, cov);
     if (markAt.z > 0.0) {
         int m = int(markAt.z);
