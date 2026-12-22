@@ -160,6 +160,18 @@ pub fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
 /// The six states of ADR-003 plus "none", a shell at its prompt.
 pub const STATES: [&str; 7] = ["blocked", "error", "done", "working", "unknown", "idle", "none"];
 
+/// A state's colour with the light of its own range in it, at `k` of the way:
+/// amber to gold, green to mint, red to coral. The shader's turn within it.
+fn state_hue(st: &str, k: f32) -> Rgb {
+    let to = match st {
+        "blocked" => (255, 214, 72),
+        "done" => (108, 255, 158),
+        "error" => (255, 128, 128),
+        _ => return state_color(st),
+    };
+    mix(state_color(st), to, k)
+}
+
 /// How urgent a state is on a tab: blocked first, never unknown as idle.
 pub fn rank(st: &str) -> usize {
     STATES.len() - STATES.iter().position(|s| *s == st).unwrap_or(STATES.len() - 1)
@@ -275,6 +287,13 @@ impl Brush {
         }
     }
 
+    /// The colour of a state's letters. The shader gives those that need the
+    /// owner their hues, and needs them at full brightness for that.
+    fn state(&self, st: &str) -> Style {
+        let hues = self.shader && matches!(st, "blocked" | "error" | "done");
+        fg(if hues { bright(state_color(st)) } else { state_color(st) })
+    }
+
     /// The turning colours at `k` turns. In cells they stand still.
     fn at(&self, k: f32) -> Rgb {
         cycle(self.look.theme(), k)
@@ -310,6 +329,7 @@ pub struct TabCols {
 pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
+    let mut lit = Vec::new();
     let mut x = 0;
     for (i, t) in tabs.iter().enumerate() {
         let roll = t.marks.iter().copied().max_by_key(|s| rank(s)).unwrap_or("none");
@@ -319,7 +339,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
         x = put(g, x, 0, " ", base, w);
         let n0 = x;
         let name: String = t.name.chars().take(20).collect();
-        x = put(g, x, 0, &format!("{} {name}", i + 1), if news && !t.active { fg(state_color(roll)) } else { base }, w);
+        x = put(g, x, 0, &format!("{} {name}", i + 1), if news && !t.active { b.state(roll) } else { base }, w);
         let name = (n0, x);
         if t.active {
             b.colour(g, n0, x, 0);
@@ -331,11 +351,11 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
             x = put(g, x, 0, " ", base, w);
         }
         for m in t.marks.iter().filter(|m| **m != "none") {
-            x = put(g, x, 0, b.mark(m), fg(state_color(m)), w);
+            x = put(g, x, 0, b.mark(m), b.state(m), w);
         }
         x = put(g, x, 0, " ", base, w);
         if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
-            tab_cells(g, (from, x), Some(state_color(roll)), b);
+            lit.push(((from, x), roll));
         }
         out.push(TabCols { from, to: x, name });
         x += 1;
@@ -343,24 +363,49 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
             break;
         }
     }
+    if !b.shader && b.look.choice(look::TABS) == "wave" {
+        tab_wave(g, b);
+    }
+    for (span, state) in lit {
+        tab_cells(g, span, Some(state), b);
+    }
     out
 }
 
-/// A tab in cells alone: a tile in its state's colour if it has news, else in
-/// the turning colours for the one in front. For the tab styles that are a
-/// line, the same as an underline.
-pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<Rgb>, b: &Brush) {
-    let tile = matches!(b.look.choice(look::TABS), "pill" | "slant" | "liquid" | "glass" | "island"); // TRIAL
+/// A tab in cells alone, in the turning colours for the one in front and in
+/// its state's for one with news. TRIAL: `line` underlines it, `pill` is a
+/// tile, `slant` a tile with a leaning end, and in `wave` the tab in front is
+/// raised out of the line that `tab_wave` drew under all of them.
+pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &Brush) {
+    let style = b.look.choice(look::TABS);
+    let front = news.is_none();
+    let tile = matches!(style, "pill" | "slant") || (style == "wave" && front);
+    let at = |x: i32| {
+        let u = (x - from) as f32 / (to - from).max(1) as f32;
+        let c = news.map_or_else(|| b.at(u * 0.6), |st| state_hue(st, u));
+        (c, rgb(mix((0, 0, 0), c, if front { 0.36 } else { 0.20 })))
+    };
     for x in from..to {
-        let c = news.unwrap_or_else(|| b.at((x - from) as f32 / (to - from) as f32 * 0.6));
         let Some(cell) = cell(g, x, 0) else { return };
+        cell.st.underline = !tile;
         if tile {
-            cell.st.bg_color = rgb(mix((0, 0, 0), c, if news.is_none() { 0.36 } else { 0.18 }));
-        } else {
-            cell.st.underline = true;
-            if cell.s.is_empty() {
-                cell.st.fg_color = rgb(mix((0, 0, 0), c, if news.is_none() { 1.0 } else { 0.7 }));
-            }
+            cell.st.bg_color = at(x).1;
+        } else if cell.s.is_empty() {
+            cell.st.fg_color = rgb(mix((0, 0, 0), at(x).0, 0.85));
+        }
+    }
+    if style == "slant" && !b.ascii && let Some(c) = cell(g, to, 0).filter(|c| c.s.is_empty()) {
+        *c = Cell { s: "◤".into(), st: Style { fg_color: at(to).1, ..Default::default() }, wide: false };
+    }
+}
+
+/// TRIAL, tabs=wave: one quiet line under the whole bar.
+fn tab_wave(g: &mut Grid, b: &Brush) {
+    let quiet = rgb(mix(GREY, b.look.theme()[0], 0.3));
+    for c in g.first_mut().into_iter().flatten() {
+        c.st.underline = true;
+        if c.s.is_empty() {
+            c.st.fg_color = quiet;
         }
     }
 }
@@ -392,12 +437,18 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         put(g, b.x, y, v, line, right);
         put(g, right - 1, y, v, line, right);
     }
+    if news && !p.focused {
+        dye(g, b, |line, u| mix(line, state_hue(p.state, 1.0), u));
+    }
     if p.lit > 0.0 {
-        ring(g, b, p.lit, brush);
+        // The line round the pane in front: the reserved active colour at the
+        // corners, and the theme's leading one between them.
+        let own = brush.look.theme()[0];
+        dye(g, b, |line, u| mix(line, mix(K_ACTIVE, own, u.sqrt()), p.lit));
     }
     // Label: " (•ᴗ•) ▲ blocked · claude · proj · message "
     let text = fg(if p.focused { BRIGHT } else { DIM });
-    let st = fg(state_color(p.state));
+    let st = brush.state(p.state);
     let end = right - 2;
     let sep = if ascii { " - " } else { " · " };
     // A pane with no agent (a shell, an editor) has no face and no mark.
@@ -423,15 +474,14 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     Title { label: x - b.x - 2, note, name }
 }
 
-/// The line round the pane in front: the reserved active colour at the four
-/// corners, and the theme's own between them.
-fn ring(g: &mut Grid, b: Rect, lit: f32, brush: &Brush) {
-    let own = brush.look.theme()[0];
+/// Colour a box's line anew: from the colour a cell has and how far it is from
+/// the corners, 0 at them to 1 half way between.
+fn dye(g: &mut Grid, b: Rect, colour: impl Fn(Rgb, f32) -> Rgb) {
     let (w, h) = ((b.w - 1).max(1) as f32, (b.h - 1).max(1) as f32);
     let mut dye = |x: i32, y: i32, u: f32| {
         if let Some(c) = cell(g, x, y) {
             let line = if let StyleColor::Rgb(r, g, b) = c.st.fg_color { (r, g, b) } else { GREY };
-            c.st.fg_color = rgb(mix(line, mix(K_ACTIVE, own, (u * std::f32::consts::PI).sin().max(0.0).sqrt()), lit));
+            c.st.fg_color = rgb(colour(line, (u * std::f32::consts::PI).sin().max(0.0)));
         }
     };
     for i in 0..b.w {
@@ -552,7 +602,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
     let mut x = right;
     for (st, text) in &needs {
         let c = state_color(st);
-        x = seg(g, x, text, fg(c), fx::state_no(st), mix((0, 0, 0), c, 0.25)) + 1;
+        x = seg(g, x, text, b.state(st), fx::state_no(st), mix((0, 0, 0), c, 0.25)) + 1;
     }
     (segs, cursor)
 }

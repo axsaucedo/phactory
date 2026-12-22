@@ -34,7 +34,7 @@ pub const SETTINGS: [Setting; 8] = [
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("tabs", "how a tab is drawn", &["line", "pill", "slant", "wave", "liquid", "aurora", "glass", "lamp", "neon", "pixels", "island"], 6, Some('t')),
+    set("tabs", "how a tab is drawn", &["line", "pill", "slant", "wave"], 3, Some('t')),
     set("line", "the line round a pane", &["full", "corners", "top", "tab", "hidden"], 0, Some('b')),
     set("marks", "how a working agent shows", &["light", "dots", "ring", "badge", "tab"], 0, Some('m')),
 ];

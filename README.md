@@ -60,11 +60,42 @@ For the trial of the looks, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next tab style, the one before (11 of them) |
+| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave) |
 | `C-a b`, `C-a B` | the same for the line round a pane (5) |
 | `C-a m`, `C-a M` | the same for how a working agent shows (5) |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
+
+## The look
+
+In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In Ghostty it can do much more with a shader: thin glowing lines, colours that turn, light that flies to the pane you go to. To turn it on:
+
+```sh
+ph look install     # writes ~/.ph/phactory.glsl and ~/.ph/ghostty.conf, and nothing else
+```
+
+Add the line it prints to your Ghostty config (`~/.config/ghostty/config`), once:
+
+```
+config-file = ?~/.ph/ghostty.conf
+```
+
+Reload the config (cmd+shift+,), open a new window and run `ph` in it. The `?` means that a missing file is fine, so deleting `~/.ph/ghostty.conf` takes the shader away again. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
+
+**With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
+
+**What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept until `ph kill-server`.
+
+| Setting | Choices |
+|---|---|
+| `shader` | `on`, `off`: back to cells while everything runs |
+| `glow` | `off`, `low`, `medium`, `high` |
+| `colours` | `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
+| `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
+| `motion` | `on`, `off`: nothing moves at all |
+| `tabs`, `line`, `marks` | on trial, see the keys above |
+
+Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed: `printf '\e]104\e\\'` puts them back.
 
 ## Commands
 
@@ -81,6 +112,7 @@ ph read p3                        # what the pane shows (--history for scrollbac
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high tabs=wave       # change some of it at once; it is kept
+ph look install                   # the shader for Ghostty (see The look)
 ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
@@ -162,7 +194,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 | What | Phase |
 |---|---|
-| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, keys shown on screen, the glow shader, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
+| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
 | The finder for sessions and projects | 2 |
 | Notifications when an agent needs you | 3 |
 | Quick temporary sessions | 4 |
@@ -176,6 +208,7 @@ make lint           # clippy with warnings as errors, and the module graph in ad
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
 make bench          # speed against tmux, compared with the stored baseline, under a minute
+make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
 make run            # a daemon on ~/.ph-dev.sock; Ctrl-C stops it
 ```
 

@@ -45,6 +45,11 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 
 
 
+## The shader is checked off screen
+
+
+Why: a shader that hides what it was not told of blacks out the whole window, and no test that reads cells can see that.
+
 
 
 
