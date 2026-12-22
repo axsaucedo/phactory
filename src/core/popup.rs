@@ -55,7 +55,8 @@ impl Shape {
 impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
-        self.popup.as_ref().map(|p| (p.id, p.shape.rect(self.area_all())))
+        // The quick prompt keeps its size in cells when the window changes.
+        self.popup.as_ref().map(|p| (p.id, if p.key == Some(' ') { self.quick_shape() } else { p.shape }.rect(self.area_all())))
     }
 
     /// The box of a zoomed pane.
@@ -100,7 +101,7 @@ impl Core {
 
     /// `C-a f`: a command of ph's own in a popup, or away with it. It is told
     /// the pane in front, since what is picked in it opens next to that.
-    pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str) {
+    pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
         let had = self.popup.as_ref().and_then(|p| p.key);
         self.close_popup();
         if had == Some(key) {
@@ -108,10 +109,18 @@ impl Core {
         }
         let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
         let front = self.front().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
-        match self.open_popup(vec![ph, command.into(), "--pane".into(), front], "", title, LIST) {
+        match self.open_popup(vec![ph, command.into(), "--pane".into(), front], "", title, shape) {
             Ok(_) => self.popup.iter_mut().for_each(|p| p.key = Some(key)),
-            Err(e) => self.say(&format!("C-a {key}"), e),
+            Err(e) => self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e),
         }
+    }
+
+    /// The quick prompt is a box to type in: about 84 by 18 cells whatever the
+    /// window, a little above the middle.
+    pub(super) fn quick_shape(&self) -> Shape {
+        let a = self.area_all();
+        let part = |want: i32, all: i32| (want * 100 / all.max(1)).clamp(1, 100);
+        Shape { size: (part(84, a.w).min(94), part(18, a.h).min(94)), at: (50, 40) }
     }
 
     /// Whatever floats goes, and the keys leave the sidebar.

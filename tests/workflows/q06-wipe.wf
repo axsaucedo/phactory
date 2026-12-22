@@ -1,0 +1,96 @@
+# Closing a temporary pane wipes it. An empty folder goes without a word; one
+# with files only after he said so on the status line, where he can also keep it
+# or leave it open. ph close needs --discard for that. A program that ends by
+# itself leaves its files. A project's files are never touched. The conversation
+# stays in the agent's own files and is hidden unless asked for.
+ref: own
+term T 160 40
+expect clients=1 tabs=1
+newtab S /bin/sh
+write put.sh "for d in tmp/*-$1-*/; do shift; for f in \"$@\"; do mkdir -p \"$(dirname \"$d$f\")\"; echo note > \"$d$f\"; done; done; echo pu''t"
+say S mkdir -p shop/.git; echo mine > shop/a.txt; echo ma''de
+expect S.text~="made"
+tab 1
+phrun A quick --right "one id=tmp-1"
+expect@5 p3.session=tmp-1 focus=p3
+termkeys T C-a x
+expect@5 tab.1.panes=p1 tabs=2 T.row.39=
+gone p3
+say S clear; ls tmp; echo th''at; cat claude/projects/*/tmp-1.jsonl | wc -l
+expect@5 S.text~="that\n       1\n" S.text!~="one"
+phrun F find --sessions
+expect F.out!~="tmp-1"
+phrun F find --discarded
+expect F.out~="[discarded] one id=tmp-1"
+# With files he is asked, and no other key answers or reaches a program.
+tab 1
+phrun A quick --right "two id=tmp-2"
+expect@5 p4.session=tmp-2 focus=p4
+say S clear; sh put.sh two x y
+expect S.text~="put\n"
+tab 1
+termkeys T C-a x
+expect T.row.39~="close temporary pane its folder has 2 files   k keep them   d discard them   Esc leave it open" tab.1.panes=p1,p4
+termkeys T q Enter
+expect T.row.39~="close temporary pane" p4.text!~="said"
+termkeys T Escape
+expect T.row.39= tab.1.panes=p1,p4
+phrun C close p4
+expect C.code=1 C.err~="p4 is temporary and its folder has 2 files" tab.1.panes=p1,p4
+termkeys T C-a x k
+expect T.row.39~="keep as two-id-tmp-2"
+termkeys T T w o Enter
+expect tab.1.panes=p1 T.row.39~="its folder is ~/.ph/kept/Two"
+say S clear; ls kept/Two; ls tmp | grep -c prompt
+expect S.text~="x       y\n0\n"
+phrun F find two
+expect F.out~="tmp-2" F.out~="Two"
+tab 1
+phrun A quick --right "three id=tmp-3"
+expect@5 p5.session=tmp-3 focus=p5
+say S clear; sh put.sh three deep/x
+expect S.text~="put\n"
+tab 1
+termkeys T C-a x d
+expect tab.1.panes=p1
+gone p5
+say S clear; while ls tmp | grep -q three; do :; done; echo go''ne
+expect@5 S.text~="gone\n"
+# An agent's own close, with and without files.
+phrun A quick "four id=tmp-4"
+expect@5 p6.session=tmp-4
+phrun C close p6
+expect C.code=0 tabs=2
+phrun A quick "five id=tmp-5"
+expect@5 p7.session=tmp-5
+say S clear; sh put.sh five x
+expect S.text~="put\n"
+phrun C close p7 --discard
+expect C.code=0 tabs=2
+# Ended by itself: the files stay, and it can still be found.
+phrun A quick "six id=tmp-6"
+expect@5 p8.session=tmp-6
+say S clear; sh put.sh six x
+expect S.text~="put\n"
+say p8 quit
+expect p8.text~="bye"
+say p8 exit
+expect tabs=2 T.row.39~="its folder has 1 file, so it stays"
+say S clear; ls tmp | grep -v prompt
+expect S.text~="-six-id-tmp-6\n"
+phrun F find --temporary
+expect F.out~="[temporary] six" F.out!~="five"
+# In a project: only the conversation is marked.
+say S clear; $PH_BIN quick -c shop "seven id=tmp-7"
+expect@5 p9.session=tmp-7
+phrun C close p9
+expect C.code=0 tabs=2
+say S clear; cat shop/a.txt
+expect S.text~="mine"
+phrun F find --discarded
+expect F.out~="tmp-7" F.out~="tmp-1"
+# Stopping the daemon wipes nothing.
+phrun A quick "eight id=tmp-8"
+expect@5 p10.session=tmp-8
+restart
+expect@5 p10.session=tmp-8 p10.cwd~="-eight-id-tmp-8" p10.temporary~="eight"

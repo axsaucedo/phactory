@@ -20,6 +20,9 @@ Neither format is documented for others to read, so skip every line that does no
 ## Resuming
 
 - `claude --resume <id>` works from any folder. `codex resume <id>` too, but it goes on in the old folder, even if that is gone, unless told `-C <folder>`. `[study]`
+- **A folder that moved:** both resume by id from the new folder and work there. Claude Code goes on writing the transcript under the old folder's name. A running one keeps the old path in its head: if that is gone its commands fail, and if it is a link, it asks before it writes, because the link leads outside its folder. `[run]`
+- **Trust:** Claude Code asks once per folder, with "No, exit" selected; a folder below a trusted one is trusted, and inside a repository the repository counts. A prompt given as an argument is kept while it asks. Codex did not ask in a folder outside a repository. `[run]`
+- **A prompt as an argument** (`claude "..."`, `codex "..."`) starts the normal window with it. A single word can be a subcommand; a blank in front prevents that. `[run]`
 - Two processes on one transcript lose messages. `[study]`
 
 ## What phactory does

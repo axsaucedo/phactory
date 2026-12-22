@@ -734,6 +734,11 @@ fn dye(g: &mut Grid, b: Rect, colour: impl Fn(Rgb, f32) -> Rgb) {
 /// While a tab is renamed. The first two only until something is typed.
 pub const RENAME_HINTS: [(&str, &str); 4] = [("Tab", "edit this name"), ("C-u", "its folder's name"), ("Enter", "accept"), ("Esc", "cancel")];
 
+/// The same for a temporary pane that is kept.
+pub const KEEP_HINTS: [(&str, &str); 3] = [("Tab", "edit this name"), ("Enter", "keep it"), ("Esc", "cancel")];
+/// Before a temporary pane is closed whose folder has files in it.
+pub const WIPE_HINTS: [(&str, &str); 3] = [("k", "keep them"), ("d", "discard them"), ("Esc", "leave it open")];
+
 /// A question the status line asks: the answer so far, or, while nothing is
 /// `typed`, dimmed, what it is without one.
 pub struct Ask<'a> {

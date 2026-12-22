@@ -39,6 +39,7 @@ struct Row {
     front: bool,
     program: String,
     folder: String,
+    temporary: bool,
     state: &'static str,
     waits: bool,
     /// What it asks or is doing, in its own words.
@@ -101,13 +102,14 @@ impl Core {
                     pane: p.id,
                     front: ti == self.cur && p.id == t.active,
                     folder: folder_name(&fg.cwd),
+                    temporary: p.temp.is_some(),
                     state,
                     waits: p.waits(),
                     says: says(p, state),
                     age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
                     program: fg.prog,
                 };
-                let all = format!("{} {} {} {} {} {}", row.tab_name, p.name, row.program, row.folder, row.state, row.says).to_lowercase();
+                let all = format!("{} {} {} {} {} {} {}", row.tab_name, p.name, row.program, row.folder, row.state, row.says, if row.temporary { "temporary" } else { "" }).to_lowercase();
                 if words.iter().all(|w| all.contains(w.as_str())) {
                     out.push(row);
                 }
@@ -420,6 +422,7 @@ fn lines(rows: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
         let mark = if r.state == "none" { " " } else { b.mark(r.state) };
         let name = plain(if r.front || r.waits || r.pane == at { draw::BRIGHT } else { draw::DIM });
         let folder = if r.folder == r.tab_name { String::new() } else { format!("{}{}", if b.ascii { " - " } else { " · " }, r.folder) };
+        let folder = if r.temporary { format!("{}temporary{folder}", if b.ascii { " - " } else { " · " }) } else { folder };
         let state = b.state(r.state);
         out.push(Line {
             tab,
