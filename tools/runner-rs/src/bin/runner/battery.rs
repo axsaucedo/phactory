@@ -63,6 +63,7 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("churn", churn),
     ("faults", faults),
     ("protofuzz", proto_fuzz),
+    ("termfuzz", term_fuzz),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -594,5 +595,56 @@ fn start_over(d: &Daemon, kind: &str, first: &mut BTreeMap<String, String>) {
     if d.start(false).is_ok() {
         d.open(newtab("P"), &["sh"]);
     }
+}
+
+/// Terminal fuzz.
+/// Rule: alive; each hostile pane ends showing exactly the known screen
+/// after its reset; memory < 500 MB.
+fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "alive; after hostile output and a reset each pane shows exactly the known screen; RSS < 500 MB".into();
+    d.ok(ui_size(160, 50));
+    d.open(newtab("h1"), &["hostile", "1"]);
+    for (before, name, seed) in [("h1", "h2", "2"), ("h2", "h3", "3"), ("h3", "h4", "4")] {
+        d.open(split(before, name, "v"), &["hostile", seed]);
+    }
+    let want = "KNOWN 1\nKNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE";
+    let mut r = Rng(3 + o.seed);
+    let start = Instant::now();
+    let mut peak = 0.0;
+    let mut done = std::collections::BTreeSet::new();
+    while start.elapsed() < Duration::from_secs(90) && done.len() < 4 {
+        d.ok(ui_size(60 + r.intn(140), 20 + r.intn(40))); // resize during the flood
+        sleep_ms(200);
+        if d.crash_note(p, "terminal fuzz") {
+            break;
+        }
+        peak = f64::max(peak, rss_mb(d.pid()));
+        let s = d.snap().unwrap_or_default();
+        done.extend(s.tabs.into_iter().flat_map(|t| t.panes).filter(|pn| pn.text.contains("HOSTILE DONE")).map(|pn| pn.name));
+    }
+    d.ok(ui_size(160, 50));
+    sleep_ms(300);
+    // A pane shorter than the six known lines shows only the last of them on
+    // its visible screen (protocol.md section 4); the rest are in its history.
+    // So the visible text must be whole trailing lines of the known screen,
+    // and the history read with 'read' must end with all of it.
+    let ends_with_lines = |s: &str, lines: &str| format!("\n{s}").ends_with(&format!("\n{lines}"));
+    let mut exact = 0;
+    for pn in d.snap().unwrap_or_default().tabs.iter().flat_map(|t| &t.panes) {
+        let hist = d.request(&Req { pane: &pn.name, history: true, ..op("read") }).text;
+        let (vis, hist) = (pn.text.trim(), hist.trim());
+        if !vis.is_empty() && ends_with_lines(want, vis) && ends_with_lines(hist, want) {
+            exact += 1;
+        } else {
+            let (shows, ends) = (quote_max(&pn.text, 120), quote_max(&last_lines(hist, 6), 120));
+            p.find(format!("pane {} ({} rows) after reset shows {shows}, history ends {ends}", pn.name, pn.term_h));
+        }
+    }
+    let (took, ok) = d.timed(op("state"));
+    p.number("panes_finished", done.len());
+    p.number("panes_exact_after_reset", exact);
+    p.number("peak_rss_mb", peak);
+    p.number("state_ms_after", took.as_millis() as u64);
+    p.pass = ok && d.alive() && exact == 4 && peak < 500.0;
 }
 
