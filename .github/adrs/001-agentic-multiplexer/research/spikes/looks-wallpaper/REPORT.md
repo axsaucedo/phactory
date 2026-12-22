@@ -52,6 +52,7 @@ All of it comes from numbers the daemon sends already. Nothing in `src/` changed
 | Quiet | Eyes breathe in the theme's colours and follow you. The records stand |
 | Agents work | One record turns for each, up to four. Waves run through the lines |
 | One waits for you | Both eyes turn amber and look at its pane. They breathe for 6 s, then stay on |
+| One is done, unseen | One green wave runs out from the dog, the eyes flash green (seen off screen only) |
 | One failed | Red eyes |
 
 **Useful or a gimmick?** Our opinion, from stills and clips, not from a day of work:
@@ -92,6 +93,7 @@ CPU is a share of one core. GPU is our own Ghostty's GPU time as a share of the 
 2. Run `make-shader.py regions.txt out.glsl opacity=0.14`.
 3. Look at it with `WP_PICTURE=... WP_REGIONS=... ./play.sh`.
 
+By hand we would guess 5 to 10 minutes for a picture like this one. We did not time a person. The list for this picture is 12 lines of coordinates.
 
 Not every picture works. It needs dark and bright parts, and bright lines on dark ground work best. A photo will mostly get brighter patches (reasoned).
 
