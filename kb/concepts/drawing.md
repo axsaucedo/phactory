@@ -1,0 +1,36 @@
+# Drawing: how often, and never half a frame
+
+Last read: 2026-12-22.
+
+## A limit on frames
+
+A program can print far faster than anyone can read. Without a limit the daemon draws all of it. Every tool that draws panes has one, and the numbers are on the [comparison page](../projects/comparison.md).
+
+What they learned about it:
+
+- **Only a frame that sent something may start the wait.** A key often makes an empty frame before its echo. If that one counts, typing gets slower. `[study]`
+- **Do not use one clock for all panes.** In herdr a busy pane delays the echo in a quiet one to 16 to 19 ms ([#1134](https://github.com/herdrdev/herdr/issues/1134)). `[issue]`
+- **Let the answer to a key through early.** Zellij and tuios treat output within 50 ms of a key as its echo. `[src]`
+- **Count the wait from the end of a frame,** or slow frames use it up ([tuios #1137](https://github.com/Gaurav-Gosain/tuios/pull/1137)). `[issue]`
+
+**In phactory** there was no limit at `5c862f1`. 200,000 lines took 0.26 s with no client and 4.66 s with one. The [architecture review](../../.github/adrs/001-agentic-multiplexer/research/architecture-review.md) tried 8 ms and got 0.28 s.
+
+## Synchronised output
+
+A program can say "I am drawing" (`CSI ? 2026 h`) and "done" (`CSI ? 2026 l`). In between, the terminal should keep showing the old frame. Claude Code uses it. The rules:
+
+- **Hold the pane, not the window.** Other panes go on. `[issue]`
+- **Anything that causes a draw must respect the hold:** a key, another pane, a zoom ([herdr #2968](https://github.com/herdrdev/herdr/issues/2968), still open). `[issue]`
+- **End the hold by a timer.** tmux allows 1 second. `[src]`
+- **Draw everything that changed when it ends,** clears and scrolls included. tmux needed several fixes for this. `[issue]`
+- **Do not lose what comes right after it,** such as a clipboard write ([tmux #5653](https://github.com/tmux/tmux/issues/5653)). `[issue]`
+
+**In phactory** frames to the client are wrapped in it, but a pane's own hold is ignored. We ran a program that cleared its screen inside a hold and waited 0.5 s before the second half. The client showed the half-drawn frame. The library reports holds through `GHOSTTY_TERMINAL_OPT_RENDER_HOLD`, which we do not set. A frame limit alone makes this rarer and does not remove it. `[run]`
+
+## Work that hides in a frame
+
+- Looking up process names for every pane: tmux does it at most twice a second. `[src]`
+- Titles that agents animate: cmux keeps the last one and acts every 50 ms. `[issue]`
+- Whole rows for one changed cell: 65 times too much data in tmux with a spinner ([#5755](https://github.com/tmux/tmux/issues/5755)). `[issue]`
+
+What we decided is in [adrs/client.md](../../adrs/client.md).
