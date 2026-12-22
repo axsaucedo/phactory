@@ -59,7 +59,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
-| `C-a f` | the finder: any past session or project (below). Again, or Escape, closes it |
+| `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
@@ -267,7 +267,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 | What | Phase |
 |---|---|
 | Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
-| The finder in a popup, an agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
+| An agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
 | Notifications when an agent needs you | 3 |
 | Quick temporary sessions | 4 |
 | The full command set, grants between panes, the event stream | 5 |

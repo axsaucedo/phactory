@@ -514,7 +514,7 @@ fn exe() -> String {
 }
 
 /// `ph finder [--pane P]`: fzf over `ph find`. P is the pane that results open
-/// next to, when the finder has a place of its own.
+/// next to, when the finder is in a popup.
 pub fn finder(a: &[String]) -> i32 {
     let run = || -> Result<(), String> {
         let at = if a.first().is_some_and(|w| w == "--pane") { a.get(1).cloned().unwrap_or_default() } else { client::my_pane() };
