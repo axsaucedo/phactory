@@ -80,7 +80,8 @@ details.long > summary { cursor: pointer; padding: 4px 10px; font-size: 12.5px; 
 .cap-head code { white-space: normal; }
 pre.cap { padding: 8px 10px; background: var(--code); }
 pre.term { background: #1a1b26; color: #d8dce6; padding: 8px; line-height: 1.22; font-size: 12px; font-family: Menlo, "SF Mono", monospace; }
-.screen figcaption { padding: 5px 10px; font-size: 13px; color: var(--dim); }
+.capture figcaption { padding: 5px 10px; font-size: 13px; color: var(--dim); border-top: 1px solid var(--line); }
+.read { font-size: 13px; color: var(--dim); margin: 4px 0 14px; }
 .note { background: var(--panel); border-radius: 6px; padding: 8px 12px; font-size: 14px; }
 .warn { border-left: 3px solid var(--warn); }
 .seen { font-size: 12px; color: var(--dim); font-style: italic; }

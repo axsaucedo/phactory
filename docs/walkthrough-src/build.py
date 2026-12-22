@@ -161,6 +161,19 @@ with open(os.path.join(SRC, "captures.json"), encoding="utf-8") as f:
     CAPS = json.load(f)
 used_caps = set()
 
+NOTES = {}
+with open(os.path.join(SRC, "notes.txt"), encoding="utf-8") as f:
+    for line in f:
+        if line.strip() and not line.startswith("#"):
+            name, d = line.split(":", 1)
+            NOTES[name.strip()] = d.strip()
+
+
+def note_of(name):
+    if name not in NOTES:
+        fail(f"chunk {current['num']}: capture {name} has no line in notes.txt")
+    return f'<figcaption>{NOTES.get(name, "")}</figcaption>'
+
 
 def cap_block(name):
     c = CAPS.get(name)
@@ -174,7 +187,7 @@ def cap_block(name):
     head = f'<div class="cap-head"><span class="tag">captured</span> <code>{esc(c["cmd"])}</code></div>'
     if n > 24:
         pre = f"<details class=\"long\"><summary>{n} lines; expand</summary>{pre}</details>"
-    return f'<figure class="capture">{head}{pre}</figure>'
+    return f'<figure class="capture">{head}{pre}{note_of(name)}</figure>'
 
 
 PALETTE = ["#1a1b26", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5",
@@ -262,8 +275,7 @@ def screen_block(name):
             spans.append(f'<span style="{cur}">{esc(buf)}</span>' if cur else esc(buf))
         out.append("".join(spans))
     head = f'<div class="cap-head"><span class="tag">captured screen</span> <code>{esc(c["cmd"])}</code></div>'
-    note = f'<figcaption>{esc(c["note"])}</figcaption>' if c.get("note") else ""
-    return f'<figure class="capture screen">{head}<pre class="term">' + "\n".join(out) + f"</pre>{note}</figure>"
+    return f'<figure class="capture screen">{head}<pre class="term">' + "\n".join(out) + f"</pre>{note_of(name)}</figure>"
 
 
 # ---- the small "you are here" diagram ----
@@ -289,6 +301,8 @@ PARTS = [  # id, label, x, y, w, h
 
 def here(lit):
     lit = set(x.strip() for x in lit.split(",") if x.strip())
+    if not lit:
+        return ""  # the opening chapters come before the parts have names
     for x in lit:
         if x not in [p[0] for p in PARTS]:
             fail(f"chunk {current['num']}: unknown part {x} in here")
@@ -387,7 +401,7 @@ def file_rows(paths, required):
 
 
 files_html = (
-    '<table class="files"><thead><tr><th>file</th><th>lines</th><th>chunks</th><th>every excerpt (chunk: lines)</th></tr></thead><tbody>'
+    '<table class="files"><thead><tr><th>file</th><th>lines</th><th>chapters</th><th>every excerpt (chapter: lines)</th></tr></thead><tbody>'
     + file_rows(src_files, True) + '<tr class="sep"><td colspan="4">outside src/</td></tr>' + file_rows(other, False) + "</tbody></table>"
 )
 
@@ -435,9 +449,18 @@ page = f"""<!DOCTYPE html>
 <main id="top">
 <section class="intro">
 <h1>The phactory code, walked through</h1>
-<p class="lead">This page walks through the whole repository as it stands at commit <code>{esc(commit)}</code>, starting from the file structure, so that afterwards you can open any file in <code>src/</code>, know what it is for and how it connects to the rest, follow a keystroke or a byte of program output through the system, and judge where a new feature goes.</p>
-<p>Every excerpt is read from the source when the page is built, with its path and line numbers, and the build fails if an excerpt no longer starts where the page expects. Every "captured" block is real output of <code>ph</code>, produced by <code>docs/walkthrough-src/capture.py</code> on a private socket, with the command that made it; the run's home folder is shown as <code>/Users/you</code>. Rebuild with <code>python3 docs/walkthrough-src/capture.py &amp;&amp; python3 docs/walkthrough-src/build.py</code>.</p>
-<h3>The chunk map</h3>
+<p class="lead">This page explains the code of <code>ph</code>, a terminal multiplexer: a program that runs several programs in 1 terminal window and keeps them alive when you close it. It assumes you program. It does not assume you have looked inside a tool like this. Read chapters 1 to 3 in order; the rest can be read as needed.</p>
+<h3>How to read this page</h3>
+<ul>
+<li><b>Code blocks</b> have a file path and line numbers on top. They are read from the source when the page is built, at commit <code>{esc(commit)}</code>, and the build fails if one has moved.</li>
+<li><b>Blocks marked "captured"</b> are real output of <code>ph</code>. The command or keys that produced it are on top, and the line underneath says what you are looking at. The run's home folder is shown as <code>/Users/you</code>.</li>
+<li><b>Captured screens</b> (dark) are what the client drew in its window: the script fed every byte the client printed into an emulator and wrote down the cells. The colours are the ones ph sent. The thin outline marks the cursor.</li>
+<li><b>The small map</b> at the top right of most chapters shows the parts of the program. The lit boxes are the ones that chapter is about. <code>vt</code> is the terminal emulator.</li>
+<li><b>Dotted underlines</b> are glossary terms: hover or click.</li>
+<li><b>Words about the project.</b> The "owner" is the person this tool was built for. An "agent" is a coding assistant in a terminal (Claude Code, Codex); <code>phfake</code> is a small stand-in program that pretends to be one. An "ADR" (architecture decision record) is a short file saying what was decided and why, in <code>.github/adrs/</code>. "Phase 0" and "phase 1" are the first 2 build stages, and each has a log of things learned.</li>
+</ul>
+<p>To rebuild the page: <code>python3 docs/walkthrough-src/capture.py &amp;&amp; python3 docs/walkthrough-src/build.py</code>.</p>
+<h3>The chapters</h3>
 <ol class="map">{mapl}</ol>
 </section>
 {body}
