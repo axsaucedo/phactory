@@ -6,6 +6,7 @@ use super::{Core, Tab, size};
 use crate::agents::Session;
 use crate::layout::PaneId;
 use crate::look::Look;
+use crate::notify;
 use crate::proto::Facts;
 use crate::proc;
 use crate::pty;
@@ -26,6 +27,8 @@ struct Saved {
     facts: Facts,
     #[serde(default)]
     look: BTreeMap<String, String>,
+    #[serde(default)]
+    notify: notify::Saved,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -69,6 +72,7 @@ impl Core {
             rows: self.ui_rows,
             facts: self.facts.clone(),
             look: self.fx.look.saved(),
+            notify: self.notify.saved(),
             panes: self
                 .panes
                 .values()
@@ -208,6 +212,7 @@ impl Core {
                 }
             }
         }
+        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())));
         // Panes that failed to start leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
         for id in gone {

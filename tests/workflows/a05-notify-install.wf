@@ -1,0 +1,11 @@
+# ph notify install copies the app into ph's folder, in place of an older one,
+# and has it ask macOS for permission. Without the app banners cannot be
+# switched on, and ph says what to do. ph notify test sends one at once,
+# whatever the mode is. In a test the app only writes down what it is told.
+ref: own
+size 140 40
+newtab S /bin/sh
+write try.sh "h=$PH_NOTIFY_HELPER; unset PH_NOTIFY_HELPER; b=φactory.app/Contents/MacOS/phactory-notify\nmkdir -p made/x.app/Contents/MacOS; cp $h made/x.app/Contents/MacOS/phactory-notify\nsaid() { grep -q \"$1\" out; }\nnone() { ! $PH_BIN notify test > out 2>&1 && said 'not installed' && $PH_BIN notify > out && said 'app: not installed'; }\nwrong() { ! $PH_BIN notify install nowhere > out 2>&1 && said 'no app at nowhere' && [ ! -e φactory.app ]; }\ninstall() { mkdir -p φactory.app; echo old > φactory.app/old; $PH_BIN notify install made/x.app > out 2>&1 && said 'installed' && cmp -s $b $h && [ ! -e φactory.app/old ] && [ \"$(tail -1 banners)\" = ask ]; }\nshown() { $PH_BIN notify > out && said 'app: installed'; }\nbanner() { $PH_BIN notify test > out 2>&1 && tail -1 banners | grep -q '^post.+test.S.'; }\nfor t in none wrong install shown banner; do $t && echo \"$t: ok\" || { echo \"$t: BAD\"; cat out; }; done; echo end"
+say S clear; sh try.sh
+expect@20 S.text~="\nend"
+expect S.text~="none: ok" S.text~="wrong: ok" S.text~="install: ok" S.text~="shown: ok" S.text~="banner: ok"

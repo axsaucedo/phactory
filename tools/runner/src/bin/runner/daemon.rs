@@ -158,6 +158,8 @@ impl Daemon {
             // and where the ph commands in a pane keep the index.
             .env("PH_STORES", &self.dir)
             .env("PH_DIR", &self.dir)
+            // Banners go to a file, never to the owner's screen.
+            .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
             // What a daemon started from inside a tmux would inherit;
             // no pane may see it.
             .env("TMUX", "/tmp/tmux-501/default,1,0")

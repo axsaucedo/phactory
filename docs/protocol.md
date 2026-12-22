@@ -258,3 +258,13 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
 
 A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab, where nothing slides either. The version goes up with every change of this table, and the shader checks it. A changed shader is also told apart by `PH_SHADER`, above.
+
+
+
+
+
+
+|---|---|
+
+
+

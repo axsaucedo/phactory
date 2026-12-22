@@ -1,0 +1,57 @@
+# With mode=on the helper is told to show a banner when an agent waits for him
+# while his terminal window is not in front, and to take it away once the agent
+# goes on or he looks at the pane. A second question takes the place of the
+# first. In ph on another tab there is none, unless he wants it.
+ref: own
+size 120 40
+newtab S /bin/sh
+newtab A fake:claude agent
+term T 120 40
+focus S
+phrun N notify mode=on wait=2 sound=blocked
+expect N.code=0
+phrun R rename-tab 2 shop
+say A work
+say A ask
+expect@5 notify.jsonl.last~="you are in ph, which shows it" banners.lines=0
+say A y
+termraw T "\x1b[O"
+expect looking=false
+say A ask
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="sound	shop · claude	asks for permission: edit main.go" notify.jsonl.last~="\"decision\":\"banner\""
+say A y
+expect banners.lines=2 banners.last="clear	A"
+# Another program that reports: two questions, one after the other.
+say S printf '\033]7501;state=blocked:kind=question:msg=V2hpY2ggZGF0YWJhc2U/\033\\'; read x; printf '\033]7501;state=blocked:kind=question:msg=QW5kIHdoaWNoIHBvcnQ/\033\\'; read x
+expect@5 banners.lines=3 banners.last~="has a question: Which database?"
+say S go
+expect@5 banners.lines=4 banners.last~="post	S	S	" banners.last~="has a question: And which port?"
+# He comes back to the window, which has S in front.
+termraw T "\x1b[I"
+expect banners.lines=5 banners.last="clear	S"
+# A banner also while he is in ph, and he looks: it goes.
+phrun N notify inside=on
+say A ask
+expect@5 banners.lines=6 banners.last~="post	A	A	"
+focus A
+expect banners.lines=7 banners.last="clear	A"
+# Blocked again while he looks away, and he looks in time.
+focus S
+say A y
+say A ask
+focus A
+expect notify.jsonl.last~="you looked at it"
+sleep 2500
+expect banners.lines=7
+# What is up goes when its pane closes, and when banners are switched off.
+termraw T "\x1b[O"
+say A y
+say A fail
+expect banners.lines=8 banners.last~="none	shop · claude	failed"
+kill A
+expect banners.lines=9 banners.last="clear	A"
+newtab B fake:codex agent
+say B fail
+expect banners.lines=10
+phrun N notify mode=log
+expect banners.lines=11 banners.last="clear	all"
