@@ -104,7 +104,7 @@ battery-quick: build tools ## A shortened battery for use while developing (abou
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
 
-bench: build tools ## Speed against tmux, compared with the stored baseline (under a minute)
+bench: build tools ## Speed against tmux: what the owner expects, and no worse than the stored baseline (about a minute)
 	@mkdir -p tmp
 	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
 

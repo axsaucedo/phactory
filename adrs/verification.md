@@ -43,7 +43,26 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 ## The speed bench compares us with tmux, in the same run
 
 
+For times the fast tenth of the samples is judged. On a busy machine the median moves by several times, for tmux as for us, while the ratio of the fast tenths stays put. What makes only some keys slow does not show in it, so the ratio of the medians may also be at most 1.75 times the baseline's; a slowdown of fewer than half of them still shows only in the table. A measure that misses is measured a second time and fails only if it misses again. With more than 8 programs waiting for each processor (`SWAMPED`) a time that misses is said but does not fail the bench: a key goes through more threads in ph than in tmux, so with every processor taken its echo is 2.5 to 3 times tmux's whatever the build. Run it again when the machine is quieter.
 
+
+Why: features make a terminal slow a little at a time, and nobody notices the day it happens. A number in milliseconds depends on the machine and on what else it is doing; the ratio to a program that did the same work a moment ago does not.
+
+## What the owner expects of our speed
+
+
+| What | At most | Why |
+|---|---|---|
+| Echo of a key, 1 pane | 2 times tmux, and 0.5 ms | Typing is what he does all day, and tmux is what he is used to. |
+| Attach, switch tab, switch focus, wheel, print 200,000 lines with and without a client | tmux | phactory replaces tmux for him, so it must not feel slower. |
+| Open a pane | 1.5 times tmux | Most of it is the program starting. |
+| Memory for each extra pane | 0.25 MB | Twenty and more panes stay open for weeks. |
+
+"No worse than with 1 pane" is judged as: from 1 pane to 22 we lose no more than tmux does. The two are measured half a minute apart, and the machine may have got busier. A time in milliseconds is allowed to grow by as much as tmux's own time grew since the baseline, for the same reason; the ratio is not.
+
+**When a change cannot meet one:** say so, with the number, and bring it to the owner before merging. Never raise a number here or in `bench.rs`, and never take a new baseline to make a change pass, without his word.
+
+Why: a ratio to the last baseline alone lets us get a little worse every month. These do not move.
 
 ## The shader is checked off screen
 

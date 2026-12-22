@@ -28,17 +28,21 @@ pub struct Args {
 }
 
 pub fn run(a: Args) -> i32 {
-    // Block the stop signals before any thread exists, so only the signal
-    // thread below sees them. A child inherits the mask, so pty::spawn clears
-    // it for pane programs.
+    // Block the stop signals and SIGCHLD before any thread exists, so only the
+    // signal thread below sees them. A child inherits the mask, so pty::spawn
+    // clears it for pane programs.
     // SAFETY: sigset_t is plain data, filled by sigemptyset/sigaddset.
     let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
     // SAFETY: valid pointer to a sigset_t we own.
     unsafe {
         libc::sigemptyset(&mut set);
-        for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGCHLD] {
             libc::sigaddset(&mut set, s);
         }
+        // Without a handler a SIGCHLD is dropped, not kept for sigwait. This
+        // one never runs.
+        extern "C" fn never(_: libc::c_int) {}
+        libc::signal(libc::SIGCHLD, never as *const () as libc::sighandler_t);
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
 
@@ -78,8 +82,12 @@ pub fn run(a: Args) -> i32 {
         let mut sig = 0;
         // SAFETY: sigwait on the set blocked above, with a valid out-pointer.
         while unsafe { libc::sigwait(&set, &mut sig) } == 0 {
-            eprintln!("ph: signal {sig}, stopping");
-            let _ = stx.send(Msg::Shutdown);
+            let _ = stx.send(if sig == libc::SIGCHLD {
+                Msg::Exited
+            } else {
+                eprintln!("ph: signal {sig}, stopping");
+                Msg::Shutdown
+            });
         }
     });
 

@@ -32,7 +32,11 @@ pub(super) enum Drag {
 impl Core {
     // ---- input from the client's terminal ----
 
-    pub(super) fn input_events(&mut self, evs: Vec<Ev>) {
+    /// Whether any of it was for us. What only went to a program changes
+    /// neither the screen nor the layout until the program answers.
+    pub(super) fn input_events(&mut self, evs: Vec<Ev>) -> bool {
+        let mut passed = 0;
+        let all = evs.len();
         // "Attach to one pane" sends everything to that pane; only C-a d
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
@@ -118,7 +122,8 @@ impl Core {
             }
             // Scrolled back: Escape only goes back to live. Anything else
             // typed goes to the program too, as in a terminal.
-            if p.hold.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+            let held = p.hold.is_some();
+            if held && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
                 let back = only.is_none() && p.back().is_some() && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty());
                 p.show(None);
                 if back {
@@ -137,7 +142,9 @@ impl Core {
                 }
                 _ => self.unhandled += 1,
             }
+            passed += !held as usize;
         }
+        passed < all
     }
 
     /// Typing a tab's new name takes every key, as a search does. The name it

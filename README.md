@@ -207,7 +207,7 @@ make test           # every workflow in tests/workflows, one line each and a tot
 make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
-make bench          # speed against tmux, compared with the stored baseline, under a minute
+make bench          # speed against tmux: what the owner expects, and no regression (a minute)
 make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
 make run            # a daemon on ~/.ph-dev.sock; Ctrl-C stops it
 ```

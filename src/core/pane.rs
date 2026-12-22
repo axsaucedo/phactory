@@ -9,7 +9,7 @@ use crate::layout::PaneId;
 use crate::proc;
 use crate::pty;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -93,6 +93,9 @@ impl vt::Effects for Fx {
 pub(super) struct InputQ {
     tx: Sender<Vec<u8>>,
     pending: Arc<AtomicUsize>,
+    pty: Rc<OwnedFd>,
+    /// The program has written something (see READY_WAIT).
+    ready: Rc<Cell<bool>>,
 }
 
 impl InputQ {
@@ -101,6 +104,9 @@ impl InputQ {
             return;
         }
         let n = b.len();
+        if n == 1 && self.pending.load(Ordering::SeqCst) == 0 && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
+            return; // a letter typed: its echo need not wait for a thread to wake up
+        }
         if self.pending.fetch_add(n, Ordering::SeqCst) + n > MAX_PENDING_INPUT {
             self.pending.fetch_sub(n, Ordering::SeqCst);
             return; // the program is not reading; drop rather than grow
@@ -151,7 +157,7 @@ pub struct Pane {
     pub cwd: String,
     pub term: Terminal,
     pub(super) seen: Rc<RefCell<Seen>>,
-    pub(super) master: OwnedFd,
+    pub(super) master: Rc<OwnedFd>,
     pub pid: i32,
     pub(super) start: u64,
     pub(super) input: InputQ,
@@ -176,9 +182,11 @@ pub struct Pane {
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
-    /// The pane as last read for drawing, until its terminal changes. While
-    /// its program holds the screen this stays the last whole frame.
-    pub(super) cache: Option<Drawn>,
+    /// The pane as last read for drawing, while its tab is in front. While its
+    /// program holds the screen this stays the last whole frame.
+    pub(super) drawn: Option<Drawn>,
+    /// Its terminal changed since `drawn` was read.
+    pub(super) stale: bool,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
     /// The folder the program in front was last seen in, saved for restore.
@@ -190,9 +198,10 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
-    /// What runs in front, for drawing: looked up when a frame needs it
-    /// and kept until the pane prints again (`learn` corrects it later).
+    /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
+    /// The pane printed since `fg` was looked up, so it may be another now.
+    pub(super) fg_old: bool,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
 }
@@ -201,6 +210,7 @@ impl Pane {
     /// Feed the program's output to the terminal. `shown`: someone sees this
     /// pane, so the last frame it finished is kept if another has begun.
     pub(super) fn output(&mut self, b: &[u8], shown: bool) {
+        self.input.ready.set(true);
         // One read of the pty often has the end of a frame and the start of
         // the next: that is the moment to look, or a program that draws all
         // the time would be seen only when a hold runs out.
@@ -208,10 +218,18 @@ impl Pane {
         let begins = b.windows(HOLD.len()).rposition(|w| w == HOLD).filter(|_| shown);
         let (before, rest) = b.split_at(begins.unwrap_or(0));
         self.write(before);
-        if begins.is_some() && self.cache.is_none() && self.seen.borrow().held.is_none() {
-            self.cache = Some(draw::read_pane(&self.term));
+        if begins.is_some() && self.seen.borrow().held.is_none() {
+            self.read();
         }
         self.write(rest);
+    }
+
+    /// Bring `drawn` up to date.
+    pub(super) fn read(&mut self) {
+        if self.stale || self.drawn.is_none() {
+            draw::read_pane(&mut self.drawn, &mut self.term);
+            self.stale = false;
+        }
     }
 
     fn write(&mut self, b: &[u8]) {
@@ -221,7 +239,7 @@ impl Pane {
         self.term.vt_write(b);
         self.keep_view();
         if self.seen.borrow().held.is_none() {
-            self.cache = None;
+            self.stale = true;
         }
     }
 
@@ -241,7 +259,7 @@ impl Pane {
     /// Show the pane from row `top` on and hold it there; `None`, or the
     /// bottom with nothing to hold it for, goes back to live.
     pub(super) fn show(&mut self, top: Option<i64>) {
-        self.cache = None;
+        self.stale = true;
         let bottom = self.bottom() as i64;
         match top.map(|y| y.clamp(0, bottom)) {
             Some(y) if y < bottom || self.copy.is_some() || self.sel.is_some() => {
@@ -340,6 +358,7 @@ impl Core {
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let pending = Arc::new(AtomicUsize::new(0));
         let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
+        let master = Rc::new(sp.master);
         let wpending = pending.clone();
         std::thread::Builder::new()
             .name(format!("pane-{id}-in"))
@@ -355,16 +374,16 @@ impl Core {
                 }
             })
             .map_err(fail)?;
-        let input = InputQ { tx: wtx, pending };
+        let input = InputQ { tx: wtx, pending, pty: master.clone(), ready: Default::default() };
         // Reader thread, with credits so a flooding program waits for the core.
         let credit = Arc::new(Credit { m: Mutex::new((PTY_CREDIT, false)), cv: Condvar::new() });
-        let mut rf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
+        let mut rf = std::fs::File::from(master.try_clone().map_err(fail)?);
         let (rtx, rcredit) = (self.tx.clone(), credit.clone());
         std::thread::Builder::new()
             .name(format!("pane-{id}-out"))
             .spawn(move || {
                 use std::io::Read;
-                let mut buf = vec![0u8; 64 << 10];
+                let mut buf = [0u8; 4 << 10]; // macOS gives at most 1 KiB of a pty at once
                 let mut ready = Some(ready_tx);
                 loop {
                     let n = match rf.read(&mut buf) {
@@ -378,15 +397,6 @@ impl Core {
                         return;
                     }
                 }
-            })
-            .map_err(fail)?;
-        // Waiter thread: tells the core when the program ends, without reaping.
-        let xtx = self.tx.clone();
-        std::thread::Builder::new()
-            .name(format!("pane-{id}-wait"))
-            .spawn(move || {
-                pty::wait_exit_nowait(pid);
-                let _ = xtx.send(Msg::Exited(pid));
             })
             .map_err(fail)?;
         let seen = Rc::new(RefCell::new(Seen::default()));
@@ -405,7 +415,7 @@ impl Core {
                 cwd,
                 term,
                 seen,
-                master: sp.master,
+                master,
                 pid,
                 start,
                 input,
@@ -422,12 +432,14 @@ impl Core {
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
-                cache: None,
+                drawn: None,
+                stale: true,
                 shape: 0,
                 here: String::new(),
                 agent: None,
                 resuming: false,
                 fg: None,
+                fg_old: false,
                 learn_due: None,
             },
         );
@@ -477,7 +489,7 @@ impl Core {
         let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
-            p.cache = None; // a resize ends a hold, so what was kept for it is old
+            p.stale = true; // a resize ends a hold, so what was kept for it is old
             p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
         }
     }
@@ -502,7 +514,7 @@ impl Core {
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
-            p.fg = Some(fg);
+            (p.fg, p.fg_old) = (Some(fg), false);
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;

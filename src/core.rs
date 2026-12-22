@@ -2,7 +2,7 @@
 //
 // libghostty-vt terminals are not Send, so the compiler makes us keep them all
 // on one thread. Everything else (socket connections, pty readers and
-// writers, process waiters, stream writers) runs on its own thread and talks
+// writers, stream writers) runs on its own thread and talks
 // to the core only through the Msg channel. Nothing the core does blocks on a
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
@@ -17,6 +17,7 @@ mod render;
 mod requests;
 mod saved;
 
+use crate::draw;
 use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
@@ -50,7 +51,8 @@ pub enum Msg {
     /// its connection (its size).
     ClientIn(u64, Vec<u8>),
     ClientReq(u64, Box<Req>),
-    Exited(i32),
+    /// One program or more ended (SIGCHLD).
+    Exited,
     SubGone(u64),
     Shutdown,
 }
@@ -108,6 +110,8 @@ pub struct Core {
     term_focus: bool,
     /// Something may look different: draw for the clients.
     dirty: bool,
+    /// The panes as last drawn, for each kind of client.
+    kept: [Option<draw::Panes>; 4],
     /// When a frame was last sent: the next one waits FRAME after it.
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
@@ -184,6 +188,7 @@ impl Core {
             ui: Vec::new(),
             term_focus: true,
             dirty: false,
+            kept: Default::default(),
             drawn: None,
             from: None,
             repeat: None,
@@ -309,12 +314,9 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait"));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
         match m {
-            Msg::ClientIn(id, b) => {
-                self.client_input(id, |d| d.feed(&b));
-                self.save();
-            }
+            Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
                 // Its own window, which is not the layout's size when there
                 // are two. The terminal may have moved its rows: draw all.
@@ -358,7 +360,13 @@ impl Core {
                 }
                 let _ = reply.send(rep);
             }
-            Msg::Exited(pid) => self.exited(pid),
+            Msg::Exited => {
+                // Nobody else reaps, so a pid is not another process's before
+                // the core has found its pane.
+                while let Some((pid, status)) = pty::reap() {
+                    self.exited(pid, status);
+                }
+            }
             Msg::SubGone(id) => {
                 self.subs.retain(|s| {
                     if s.id == id {
@@ -426,7 +434,7 @@ impl Core {
         }
         for p in self.panes.values_mut().filter(|p| p.seen.borrow().held.is_some_and(|t| now >= t)) {
             p.seen.borrow_mut().held = None; // it held its screen for too long
-            p.cache = None;
+            p.stale = true;
             self.dirty = true;
         }
         for d in self.dying.iter_mut() {
@@ -453,8 +461,12 @@ impl Core {
             self.fx.act();
         }
         self.from = Some(id);
-        self.input_events(evs);
+        let ours = self.input_events(evs);
         self.from = None;
+        if ours {
+            self.dirty = true;
+            self.save();
+        }
     }
 
     /// Each pane's output is guarded on its own, so trouble with one never
@@ -470,7 +482,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
         p.output(b, shown);
-        p.fg = None;
+        p.fg_old = true;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         self.dirty = true;
         if let Some(n) = cursor_shape(b) {
@@ -635,14 +647,12 @@ impl Core {
         self.mark_seen();
     }
 
-    fn exited(&mut self, pid: i32) {
-        let status = pty::reap(pid);
+    fn exited(&mut self, pid: i32, status: String) {
         if let Some(i) = self.dying.iter().position(|d| d.0 == pid) {
             self.dying.remove(i);
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
-        let status = status.unwrap_or_else(|| "?".into());
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
         // A shell exits with the status of its last command, so the status of
@@ -922,7 +932,7 @@ impl Core {
                 if let Some(p) = self.panes.get_mut(&id)
                     && (p.cols, p.rows) != (w, h)
                 {
-                    p.cache = None;
+                    p.stale = true;
                     p.cols = w;
                     p.rows = h;
                     let (cw, ch) = (self.facts.cell_w, self.facts.cell_h);

@@ -11,11 +11,12 @@
 // a key are nudged off it, so program output never looks like chrome. Every
 // state is a shape as well as a colour, and there is an ASCII set.
 use crate::fx;
-use crate::layout::Rect;
+use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
+use std::rc::Rc;
 use std::time::Duration;
 use crate::screen::sgr;
-use crate::vt::{char_width, CellWide, Coordinate, Point, Style, StyleColor, Terminal};
+use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
@@ -29,17 +30,37 @@ const BRIGHT: (u8, u8, u8) = (230, 230, 230);
 /// kept off the reserved keys so a shader never takes it for "blocked".
 pub const MODE: (u8, u8, u8) = (240, 200, 90);
 
-#[derive(Clone, Debug, PartialEq, Default)]
+/// A window has thousands of these, so they are small and copying one takes no
+/// memory of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Cell {
-    pub s: String, // "" is a blank
+    pub ch: char, // NUL is a blank
+    /// What combines with the character, which few have.
+    pub more: Option<Box<str>>,
     pub st: Style,
     pub wide: bool, // the next cell is its tail and is not drawn
 }
 
-pub type Grid = Vec<Vec<Cell>>;
+impl Cell {
+    fn blank(&self) -> bool {
+        self.ch == '\0'
+    }
+}
+
+/// Rows are shared, not copied, between a pane, the frame made of it and the
+/// frame a client has. A row that nobody changed is the same row, and
+/// comparing those is comparing two pointers.
+pub type Row = Rc<Vec<Cell>>;
+pub type Grid = Vec<Row>;
 
 pub fn grid(cols: u16, rows: u16) -> Grid {
-    vec![vec![Cell::default(); cols as usize]; rows as usize]
+    let blank = Rc::new(vec![Cell::default(); cols as usize]); // one row, until it is drawn on
+    vec![blank; rows as usize]
+}
+
+/// Row `y` of a frame, to draw on.
+fn row_mut(g: &mut Grid, y: i32) -> Option<&mut Vec<Cell>> {
+    g.get_mut(usize::try_from(y).ok()?).map(Rc::make_mut)
 }
 
 pub fn rgb(c: (u8, u8, u8)) -> StyleColor {
@@ -61,47 +82,55 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
-/// What a pane shows at one moment.
+/// What a pane shows, read from its terminal as far as it changed.
 pub struct Drawn {
     pub cells: Grid,
     /// The program's cursor, and whether it wants it seen.
     pub cursor: (u16, u16, bool),
+    changes: Changes,
+    size: (u16, u16),
 }
 
-/// Every cell of what a pane shows: its viewport, which is the live screen
-/// unless the owner scrolled back.
-pub fn read_pane(t: &Terminal) -> Drawn {
-    let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
-    let mut out = grid(cols, rows);
-    let mut buf = ['\0'; 16];
-    for (y, row) in out.iter_mut().enumerate() {
-        for (x, c) in row.iter_mut().enumerate() {
-            let Ok(r) = t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: y as u32 })) else { continue };
-            let mut st = r.style().unwrap_or_default();
-            st.fg_color = sanitise(st.fg_color);
-            st.bg_color = sanitise(st.bg_color);
-            c.st = st;
-            match r.wide().unwrap_or(CellWide::Narrow) {
-                CellWide::SpacerTail | CellWide::SpacerHead => continue,
-                CellWide::Wide => c.wide = true,
-                CellWide::Narrow => {}
-            }
-            if r.has_text().unwrap_or(false) {
-                let n = r.graphemes(&mut buf).unwrap_or(0);
-                c.s = buf[..n].iter().collect();
-            }
-        }
+/// Bring what we know of a pane's viewport (the live screen, unless the owner
+/// scrolled back) up to date. Only rows the library marked are read, and one
+/// that reads as it was stays the same row.
+pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
+    let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
+    if d.as_ref().is_none_or(|d| d.size != size) {
+        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size });
     }
-    Drawn { cells: out, cursor: (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true)) }
+    let Some(d) = d else { return };
+    let _ = d.changes.read(t, |y, from| {
+        let mut row: Vec<Cell> = Vec::with_capacity(from.len());
+        for x in 0..from.len() {
+            if from.repeats(x) {
+                row.push(row[x - 1].clone());
+                continue;
+            }
+            let mut c = Cell { st: from.style(x), ..Default::default() };
+            c.st.fg_color = sanitise(c.st.fg_color);
+            c.st.bg_color = sanitise(c.st.bg_color);
+            let wide = from.wide(x);
+            if matches!(wide, CellWide::Narrow | CellWide::Wide) {
+                c.wide = wide == CellWide::Wide;
+                (c.ch, c.more) = from.text(x);
+            }
+            row.push(c);
+        }
+        if let Some(to) = d.cells.get_mut(y).filter(|to| ***to != row) {
+            *to = Rc::new(row);
+        }
+    });
+    d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true));
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.
-pub const MATCH: (u8, u8, u8) = (90, 190, 210);
+const MATCH: (u8, u8, u8) = (90, 190, 210);
 
 /// Colour columns a..=b of row `dy` of the pane at `r` as a selection or a
 /// match: dark text on `bg`.
-pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
-    let Some(row) = g.get_mut((r.y + dy) as usize).filter(|_| dy >= 0 && dy < r.h) else { return };
+fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
+    let Some(row) = row_mut(g, r.y + dy).filter(|_| dy >= 0 && dy < r.h) else { return };
     for x in a.max(0)..=b.min(r.w - 1) {
         if let Some(c) = row.get_mut((r.x + x) as usize) {
             c.st.fg_color = rgb((20, 20, 24));
@@ -111,10 +140,14 @@ pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
     }
 }
 
-/// Copy a pane's cells into the frame at `r`.
-pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
+/// Copy a pane's cells into the frame at `r`: those rows that are not in
+/// `had`, which it shows already.
+fn blit(g: &mut Grid, cells: &Grid, had: &Grid, r: Rect) {
     for (y, row) in cells.iter().enumerate().take(r.h.max(0) as usize) {
-        let Some(out) = g.get_mut((r.y + y as i32) as usize) else { break };
+        if had.get(y).is_some_and(|h| Rc::ptr_eq(h, row)) {
+            continue;
+        }
+        let Some(out) = row_mut(g, r.y + y as i32) else { break };
         for (x, c) in row.iter().enumerate().take(r.w.max(0) as usize) {
             let fx = (r.x + x as i32) as usize;
             if fx < out.len() {
@@ -132,13 +165,13 @@ pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
 /// cells, a combining one joins the last, and a control character is a space.
 pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 {
     let mut x = x;
-    let Some(row) = g.get_mut(y.max(0) as usize).filter(|_| y >= 0) else { return x };
+    let Some(row) = row_mut(g, y) else { return x };
     let max_x = max_x.min(row.len() as i32);
     for ch in s.chars().map(|c| if c.is_control() { ' ' } else { c }) {
         let n = char_width(ch);
         if n == 0 {
-            if let Some(c) = usize::try_from(x - 1).ok().and_then(|i| row.get_mut(i)).filter(|c| !c.s.is_empty()) {
-                c.s.push(ch);
+            if let Some(c) = usize::try_from(x - 1).ok().and_then(|i| row.get_mut(i)).filter(|c| !c.blank()) {
+                c.more = Some(format!("{}{ch}", c.more.as_deref().unwrap_or_default()).into());
             }
             continue;
         }
@@ -146,7 +179,7 @@ pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 
             break;
         }
         if x >= 0 {
-            row[x as usize] = Cell { s: if ch == ' ' { String::new() } else { ch.to_string() }, st, wide: n == 2 };
+            row[x as usize] = Cell { ch: if ch == ' ' { '\0' } else { ch }, more: None, st, wide: n == 2 };
             if n == 2 {
                 row[x as usize + 1] = Cell { st, ..Default::default() };
             }
@@ -180,12 +213,12 @@ fn cut(s: &str, max: i32, ascii: bool) -> String {
 
 /// How a pane's program ended and how to close the pane, on the row under
 /// its last text, or over the last row when the screen is full.
-pub fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
+fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
     let how = match exit.strip_prefix("sig").and_then(|n| n.parse().ok()) {
         Some(n) => format!("ended by a signal ({})", crate::pty::signal_name(n)),
         None => format!("ended with status {exit}"),
     };
-    let text = cells.iter().rposition(|row| row.iter().any(|c| !c.s.is_empty()));
+    let text = cells.iter().rposition(|row| row.iter().any(|c| !c.blank()));
     let y = text.map_or(0, |y| y as i32 + 1).min(r.h - 1);
     let line = format!("{:<w$}", format!("{how}, C-a x closes"), w = r.w.max(0) as usize);
     put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color("error")) }, r.x + r.w);
@@ -274,6 +307,7 @@ pub struct TabView {
     pub zoom: bool,
 }
 
+#[derive(PartialEq)]
 pub struct PaneView {
     pub bx: Rect, // the box, border included
     pub focused: bool,
@@ -286,10 +320,65 @@ pub struct PaneView {
     pub msg: String,
     /// Shown on the right of the top border when the pane is not live.
     pub mode: String,
+    /// Drawn over its cells: how its program ended, a search's matches (row,
+    /// first and last column) and what is selected.
+    pub exit: String,
+    pub matches: Vec<(i32, i32, i32)>,
+    pub picked: Vec<Picked>,
+}
+
+/// The panes of the last frame of one kind, to make the next one from. It
+/// holds all that went into it, so a frame that would differ in anything but
+/// the panes' cells is seen to and drawn anew.
+pub struct Panes {
+    size: (u16, u16),
+    brush: Brush,
+    views: Vec<PaneView>,
+    cells: Vec<Grid>,
+    pub titles: Vec<Title>,
+    pub frame: Grid,
+}
+
+/// Draw the panes of a window, each with its box, over the last frame if all
+/// that changed is what is in them. The first and last row are not theirs.
+pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<PaneView>, cells: Vec<Grid>) -> Panes {
+    let inner = |v: &PaneView| layout::inner(v.bx, brush.look.get(look::PAD));
+    let shape = |g: &Grid| (g.len(), g.first().map_or(0, |r| r.len()));
+    let same = |a: &Grid, b: &Grid| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Rc::ptr_eq(a, b));
+    if let Some(mut p) = last.filter(|p| p.size == size && p.brush == brush && p.views == views) {
+        // What lies over the cells would be lost with a row drawn again.
+        let over = |v: &PaneView| !(v.exit.is_empty() && v.matches.is_empty() && v.picked.is_empty());
+        if views.iter().zip(&p.cells).zip(&cells).all(|((v, had), now)| same(had, now) || (!over(v) && shape(had) == shape(now))) {
+            for ((v, had), now) in views.iter().zip(&p.cells).zip(&cells) {
+                blit(&mut p.frame, now, had, inner(v));
+            }
+            p.cells = cells;
+            return p;
+        }
+    }
+    let mut g = grid(size.0, size.1);
+    let mut titles = Vec::new();
+    for (v, cells) in views.iter().zip(&cells) {
+        let r = inner(v);
+        if r.w > 0 && r.h > 0 {
+            blit(&mut g, cells, &Vec::new(), r);
+            if !v.exit.is_empty() {
+                ended(&mut g, cells, r, &v.exit);
+            }
+            for (dy, a, b) in &v.matches {
+                paint(&mut g, r, *dy, *a, *b, MATCH);
+            }
+            for p in &v.picked {
+                picked(&mut g, p, &brush);
+            }
+        }
+        titles.push(pane_box(&mut g, v, &brush));
+    }
+    Panes { size, brush, views, cells, titles, frame: g }
 }
 
 /// How the chrome is drawn for one kind of client.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Brush {
     pub ascii: bool,
     /// The client's shader draws what stands behind the letters.
@@ -347,7 +436,7 @@ impl Brush {
 }
 
 fn cell(g: &mut Grid, x: i32, y: i32) -> Option<&mut Cell> {
-    g.get_mut(usize::try_from(y).ok()?)?.get_mut(usize::try_from(x).ok()?)
+    row_mut(g, y)?.get_mut(usize::try_from(x).ok()?)
 }
 
 /// The columns of a tab, and those of its number and name.
@@ -434,7 +523,7 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
         if fill > 0.0 {
             cell.st.bg_color = at(x).1;
         }
-        if !front && cell.s.is_empty() {
+        if !front && cell.blank() {
             cell.st.fg_color = rgb(mix((0, 0, 0), at(x).0, 0.85));
         }
         if front && fill > 0.5 && let StyleColor::Rgb(r, g, b) = cell.st.fg_color && cell.st.bold {
@@ -442,9 +531,9 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
         }
     }
     if front && b.look.on(look::TABS) && !b.ascii && !b.shader {
-        for (x, s) in [(from - 1, "◢"), (to, "◣")] {
-            if let Some(c) = cell(g, x, 0).filter(|c| c.s.is_empty()) {
-                *c = Cell { s: s.into(), st: Style { fg_color: at(x).1, ..Default::default() }, wide: false };
+        for (x, ch) in [(from - 1, '◢'), (to, '◣')] {
+            if let Some(c) = cell(g, x, 0).filter(|c| c.blank()) {
+                *c = Cell { ch, st: Style { fg_color: at(x).1, ..Default::default() }, ..Default::default() };
             }
         }
     }
@@ -453,9 +542,9 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
 /// One quiet line under the whole bar.
 fn tab_wave(g: &mut Grid, b: &Brush) {
     let quiet = rgb(mix(GREY, b.look.theme()[0], 0.3));
-    for c in g.first_mut().into_iter().flatten() {
+    for c in row_mut(g, 0).into_iter().flatten() {
         c.st.underline = true;
-        if c.s.is_empty() {
+        if c.blank() {
             c.st.fg_color = quiet;
         }
     }
@@ -471,7 +560,7 @@ pub struct Title {
 }
 
 /// A box on all four sides, rounded, with the pane's label on the top edge.
-pub fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
+fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let b = p.bx;
     if b.w < 2 || b.h < 2 {
         return Title::default();
@@ -560,7 +649,7 @@ pub struct Ask<'a> {
 /// theme's. Once copied, a light runs back through it from where the drag
 /// ended and takes the wash along. The shader draws all of that itself; it
 /// needs the letters white while they are selected, and as they are after.
-pub fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
+fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
     let wide = p.cols.1 - p.cols.0 + 1;
     let at = |x: i32, y: i32| (y - p.from.1) * wide + x;
     let (first, last) = (at(p.from.0, p.from.1), at(p.to.0, p.to.1));
@@ -701,7 +790,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
 pub fn fit(g: &Grid, cols: u16, rows: u16) -> Grid {
     let mut out = grid(cols, rows);
     for (to, from) in out.iter_mut().zip(g) {
-        let n = to.len().min(from.len());
+        let (to, n) = (Rc::make_mut(to), (cols as usize).min(from.len()));
         to[..n].clone_from_slice(&from[..n]);
     }
     out
@@ -741,10 +830,11 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
                 cur = Some(cell.st);
             }
-            if cell.s.is_empty() {
+            if cell.blank() {
                 out.push(b' ');
             } else {
-                out.extend_from_slice(cell.s.as_bytes());
+                out.extend_from_slice(cell.ch.encode_utf8(&mut [0; 4]).as_bytes());
+                out.extend_from_slice(cell.more.as_deref().unwrap_or_default().as_bytes());
                 skip = cell.wide && x + 1 < row.len();
             }
         }
