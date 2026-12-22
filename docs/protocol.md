@@ -32,6 +32,7 @@ The runner fills in the placeholders:
 |---|---|
 | `{sock}` | Unix socket path to listen on. Always under `$HOME`, short (macOS caps socket paths at 104 bytes). |
 | `{state}` | File where the layout is saved after every change. |
+| `{log}` | Optional log file. The runner reads it only for a workflow's `readlog` step. |
 | `{dir}` | A fresh empty folder for this run, also the daemon's working directory. |
 | `{restore}` | The word `restore` when the runner restarts the daemon after killing it, else empty. |
 
@@ -121,23 +122,46 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 
 ```json
 {"cols":120,"rows":40,"focus":"A","clients":1,"looking":true,"subs":0,"drops":0,"unhandled":0,
+ "tabs":[{"active":true,"mark":"blocked","shown":"blocked","name":"shop","zoom":"","panes":[
+   {"name":"A","x":1,"y":2,"w":118,"h":36,"term_w":118,"term_h":36,"title":"size=118x36",
+    "argv":["claude"],"pid":1234,"exit":"","prog":"claude","cwd":"/Users/me/shop","session":"...",
+    "state":"blocked","kind":"permission","msg":"edit main.go","shown":"blocked","unseen":false,
+    "text":"...","cursor":"3,2","mode":"","scroll":""}]}]}
 ```
+
+The window:
 
 | Key | Meaning |
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
-| `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
+| `save_error` | Only while the layout cannot be saved: why. |
+
+Each of `tabs`:
+
+| Key | Meaning |
+|---|---|
+| `active` | Whether the tab is in front. |
+| `name` | The last part of the folder it was opened in (`~` for home), until it is renamed. |
+| `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
+| `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
+
+Each of `panes`:
+
+| Key | Meaning |
+|---|---|
+| `name` | `p<id>`, or the name it was given. |
 | `term_w`,`term_h` | The size the pane's terminal emulator has. Must equal `w`,`h`. |
 | `title` | The pane's window title (OSC 0/2). The fake programs set it to `size=WxH` of what they were told. |
+| `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
+| `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
-| `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `mode` | Feature 5: `copy` in copy mode, else empty. |
 | `scroll` | Empty while the pane shows its live screen. Scrolled back or in copy mode, `N/M`: the view starts N rows above the live screen, of M rows of history. |
 

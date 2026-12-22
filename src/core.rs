@@ -36,7 +36,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
-/// How long the status line shows a notice instead of the key hints.
+/// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
