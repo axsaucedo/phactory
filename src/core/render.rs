@@ -309,7 +309,7 @@ impl Core {
             draw::tab_cells(&mut g, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
         }
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
-        let mut hints: &[(&str, &str)] = &draw::HINTS;
+        let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in self.boxes(self.cur) {
@@ -357,14 +357,11 @@ impl Core {
                     p.msg.clone()
                 };
                 let mode = match (p.copy.is_some(), p.back()) {
-                    (true, Some((0, _)) | None) => "COPY".to_string(),
-                    (true, Some((n, of))) => format!("COPY · {n}/{of} back"),
+                    (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
+                    (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · q returns"),
                     (false, None) => String::new(),
                 };
-                if focused {
-                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.back().is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
-                }
                 let lit = match glide {
                     Some((was, _, u)) if was != self.focus() => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
                     _ => focused as u8 as f32,
@@ -390,25 +387,25 @@ impl Core {
         let said;
         if let Some((key, text, _)) = &self.notice {
             said = [(key.as_str(), text.as_str())];
-            hints = &said;
+            says = &said;
         }
         // Typing a search or a name: the status line is its prompt.
         let (line, typing);
         if let Some((d, q)) = &prompt {
             line = format!("{q}_");
             typing = [(d.as_str(), line.as_str())];
-            hints = &typing;
+            says = &typing;
         }
         let ask;
         if let Some((id, name)) = &self.rename {
             let now = self.tab_of(*id).map(|ti| self.tabs[ti].name.as_str()).unwrap_or_default();
             ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(now), typed: name.is_some() };
-            hints = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
+            says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
-            (scene.segs, x) = draw::status_line(&mut g, &counts, self.prefix, hints, Some(&ask), &brush);
+            (scene.segs, x) = draw::status_line(&mut g, &counts, self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            scene.segs = draw::status_line(&mut g, &counts, self.prefix, hints, None, &brush).0;
+            scene.segs = draw::status_line(&mut g, &counts, self.prefix, says, None, &brush).0;
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));

@@ -24,21 +24,21 @@ expect p3.cwd=/ tab.2.name=usr
 termkeys T C-a ,
 expect T.row.29~="rename tab usr   Tab edit this name   C-u its folder's name" T.cursor=12,29 T.sgr.12.29~="38;2;88;88;92"
 termkeys T Enter
-expect T.row.29~="C-a s split" tab.2.name=usr
+expect T.row.29= tab.2.name=usr
 termkeys T C-a , Backspace
 expect T.row.29~="rename tab usr   Tab" T.cursor=12,29 T.sgr.12.29~="38;2;88;88;92"
 # Typing replaces it.
 termkeys T C-a c
 expect T.row.29~="rename tab c   Enter accept" T.cursor=13,29 T.sgr.12.29~="38;2;230;230;230" tabs=2
 termkeys T Escape
-expect tab.2.name=usr T.row.29~="C-a s split"
+expect tab.2.name=usr T.row.29=
 # Tab takes it to be edited, with the cursor after it.
 termkeys T C-a , Tab
 expect T.row.29~="rename tab usr   Enter accept" T.cursor=15,29 T.sgr.12.29~="38;2;230;230;230"
 termkeys T Backspace r C-a c
 expect T.row.29~="rename tab usrc   " tabs=2
 termkeys T Escape
-expect tab.2.name=usr T.row.29~="C-a s split" p3.text!~="uild" p3.text!~="not found"
+expect tab.2.name=usr T.row.29= p3.text!~="uild" p3.text!~="not found"
 termkeys T C-a , B u i l d Space 2
 expect T.row.29~="rename tab Build 2   " tab.2.name=usr
 termpaste T "\x1b[31m b\nc"

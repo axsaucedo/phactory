@@ -13,7 +13,7 @@ termraw T "\x1b[<64;10;10M"
 expect p1.scroll="1/83" T.screen~="1/83 back · q returns" T.row.2~="line 000081" T.cursor_visible=false
 termraw T "\x1b[<64;10;10M\x1b[<64;10;10M"
 expect p1.scroll="3/83" T.row.2~="line 000079" T.row.19~="line 000096"
-expect T.row.23~="q Esc back to live"
+expect T.row.23=
 say p1 echo arrived later
 expect p1.text~="arrived later" p1.scroll="5/85" T.row.2~="line 000079" T.screen!~="arrived later"
 termraw T "\x1b[<65;10;10M"

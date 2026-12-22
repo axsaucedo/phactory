@@ -444,14 +444,6 @@ fn ring(g: &mut Grid, b: Rect, lit: f32, brush: &Brush) {
     }
 }
 
-/// The keys the status line offers: the usual ones, and while the focused
-/// pane is scrolled back or in copy mode, the ones that matter there.
-pub const HINTS: [(&str, &str); 7] =
-    [("C-a s", "split"), ("C-a i", "split below"), ("C-a c", "new tab"), ("C-a d", "detach"), ("C-h/j/k/l", "move"), ("M-1..9", "tab"), ("C-a x", "close")];
-pub const SCROLL_HINTS: [(&str, &str); 3] = [("q Esc", "back to live"), ("scroll down", "the same"), ("C-a [", "select with keys")];
-pub const COPY_HINTS: [(&str, &str); 7] =
-    [("v", "select"), ("V", "line"), ("y", "copy"), ("/ ?", "search"), ("n N", "next"), ("q", "quit"), ("w b e 0 $ g G", "move")];
-
 /// While a tab is renamed. The first two only until something is typed.
 pub const RENAME_HINTS: [(&str, &str); 4] = [("Tab", "edit this name"), ("C-u", "its folder's name"), ("Enter", "accept"), ("Esc", "cancel")];
 
@@ -513,11 +505,12 @@ pub struct Seg {
 /// Slots for keys: what the three states leave. A key past them has no cap.
 const CAPS: usize = fx::MAX_SEGS - 3;
 
-/// The last row in segments: each key on a cap with what it does after it,
-/// dropping the least important first when there is no room, and on the right
-/// how many agents need the owner. A question comes before the keys. Returns
-/// where the segments are and the cursor's column in the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, hints: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+/// The last row in segments. On the right how many agents need the owner. On
+/// the left only what is going on: the prefix, a question with the keys that
+/// answer it, or something said for a moment, each on a cap. Most of the time
+/// that is nothing, and the row is empty. Returns where the segments are and
+/// the cursor's column in the question.
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let key_bg = mix((16, 16, 20), b.look.theme()[0], 0.18);
@@ -549,7 +542,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
         cursor = if a.typed { end } else { x };
         x = end + 2;
     }
-    for (k, d) in hints.iter().take(CAPS - prefix as usize - ask.is_some() as usize) {
+    for (k, d) in says.iter().take(CAPS - prefix as usize - ask.is_some() as usize) {
         if x + len(k) + len(d) + 3 > right {
             break;
         }

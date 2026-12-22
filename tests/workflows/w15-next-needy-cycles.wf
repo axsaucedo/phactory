@@ -59,4 +59,4 @@ kill D
 focus p1
 termkeys T C-a N
 expect focus=p1 T.row.29~="no pane is waiting for you"
-expect@5 T.row.29~="C-a s split"
+expect@5 T.row.29!~="waiting"
