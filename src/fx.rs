@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, EMBLEM, GLOW, LINE, Look, MARKS, MOTION, MOVE, PAD, SPAN, TABS, ease};
+use crate::look::{COLOURS, COPY, EMBLEM, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, TABS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -25,11 +25,16 @@ pub fn shader_id() -> String {
 }
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
+/// The working lights travel a long way, and at 30 a second one sees the steps.
+/// On battery they make do with that.
+const SMOOTH: u32 = 16;
+/// How long one more agent at work or waiting takes to show in the emblem.
+const COUNT: u32 = 350;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
 const SLOWEST: u32 = 125;
-/// `colours=active`: how long after the owner's last act they still turn, how
+/// `colours=active`, and `auto` on battery: how long after the owner's last act they still turn, how
 /// long they take to come to rest, and to get going again.
 const SETTLE_AFTER: u32 = 5000;
 const REST: f64 = 1500.0;
@@ -83,6 +88,20 @@ pub struct PaneAt {
     pub state: &'static str,
     pub title: draw::Title,
     pub zoomed: bool,
+    /// Something in it is drawn in neon (draw.rs).
+    pub neon: bool,
+}
+
+/// The rows a list has lit, in the window: what is selected in it, or in front.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct RowAt {
+    pub y: i32,
+    pub h: i32,
+    pub w: i32,
+    /// In the popup's list and not in the sidebar.
+    pub popup: bool,
+    /// Selected with the keys, and not only the pane in front.
+    pub strong: bool,
 }
 
 /// The popup, while it is open.
@@ -93,6 +112,8 @@ pub struct PopupAt {
     pub title: draw::Title,
     /// It is a pane of the tab, zoomed.
     pub zoomed: bool,
+    /// Its agent is at work.
+    pub works: bool,
 }
 
 /// What the frame just composed shows.
@@ -105,8 +126,9 @@ pub struct Scene {
     pub prefix: bool,
     /// A divider follows the pointer: nothing may lag behind it.
     pub dragging: bool,
-    /// The columns of the logo, and whether there is room for the emblem.
+    /// Of the tab bar, as `draw::Bar`.
     pub logo: i32,
+    pub apart: bool,
     pub emblem: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
@@ -115,6 +137,7 @@ pub struct Scene {
     pub segs: Vec<draw::Seg>,
     pub picked: Option<draw::Picked>,
     pub popup: Option<PopupAt>,
+    pub row: Option<RowAt>,
     /// The cursor's cell while it shows: with Ghostty's own cursor uniform it
     /// gives the shader the exact place of cell 0,0.
     pub cursor: Option<(i32, i32)>,
@@ -137,6 +160,7 @@ struct PaneFx {
     title: draw::Title,
     /// Drawn over the others while it moves: it is or was zoomed.
     top: bool,
+    neon: bool,
     /// It closed: its light goes out while the others close over it.
     ghost: bool,
 }
@@ -163,6 +187,8 @@ enum Pick {
 
 pub struct Fx {
     pub look: Look,
+    /// The machine runs on mains power, as `Core::check_power` saw it last.
+    pub mains: bool,
     /// When the owner last did something, and how fast the colours turn now, 0 to 1.
     acted: u32,
     pace: f64,
@@ -182,6 +208,10 @@ pub struct Fx {
     /// and the cells the note had before.
     note: (PaneId, i32, Ev),
     pick: (draw::Picked, Pick, Ev),
+    /// How many agents work and how many are blocked: before, now, since when.
+    counts: ([f64; 2], [f64; 2], Ev),
+    /// The lit rows of a list, where their light comes from (first row, how many), since when.
+    row: (Option<RowAt>, [f64; 2], Ev),
     /// The popup as it is or last was, whether it is open, since when.
     popup: (PopupAt, bool, Ev),
     ticked: u32,
@@ -232,9 +262,10 @@ impl Ev {
 }
 
 impl Fx {
-    pub fn new(look: Look) -> Fx {
+    pub fn new(look: Look, mains: bool) -> Fx {
         Fx {
             look,
+            mains,
             acted: 1000,
             pace: 0.0,
             phase: 0.0,
@@ -251,6 +282,8 @@ impl Fx {
             prefix: Ev::default(),
             note: Default::default(),
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
+            counts: Default::default(),
+            row: Default::default(),
             popup: Default::default(),
             ticked: 0,
             until: 0,
@@ -280,7 +313,8 @@ impl Fx {
         self.look.on(MOTION)
             && match self.look.choice(COLOURS) {
                 "always" => true,
-                "active" => self.now() < self.acted + SETTLE_AFTER,
+                "auto" if self.mains => true,
+                "active" | "auto" => self.now() < self.acted + SETTLE_AFTER,
                 _ => false,
             }
     }
@@ -300,7 +334,11 @@ impl Fx {
             return None;
         }
         let working = self.last.tabs.iter().any(|t| t.marks.contains(&"working"));
-        let every = if self.look.on(COLOURS) { SLOW } else { SLOWEST };
+        let every = match working {
+            true if self.mains && self.look.on(COLOURS) => SMOOTH,
+            _ if self.look.on(COLOURS) => SLOW,
+            _ => SLOWEST,
+        };
         (working || self.turning() || self.pace > 0.0).then(|| at(self.ticked + every))
     }
 
@@ -350,6 +388,18 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
+        let count = |st| s.tabs.iter().flat_map(|t| &t.marks).filter(|m| **m == st).count().min(15) as f64;
+        let counts = [count("working"), count("blocked")];
+        if counts != self.counts.1 {
+            let from = self.counted(now);
+            self.counts = if first || still { (counts, counts, Ev::default()) } else { (from, counts, self.start(COUNT)) };
+        }
+        if s.row != self.row.0 {
+            // It glides within one list; to another it goes at once.
+            let from = self.lit_row(now);
+            let same = matches!((s.row, self.row.0), (Some(a), Some(b)) if (a.popup, a.w) == (b.popup, b.w)) && !still && !resized;
+            self.row = (s.row, from, if same { self.start(MOVE) } else { Ev::default() });
+        }
         // Another one in its place opens anew, but for a zoomed pane that was
         // there all along under a popup.
         let new = s.popup.is_some_and(|p| p.id != self.popup.0.id && !p.zoomed);
@@ -359,6 +409,18 @@ impl Fx {
         }
         self.popup.0 = s.popup.unwrap_or(self.popup.0);
         self.last = s;
+    }
+
+    /// The lit rows on their way: the first, and how many.
+    fn lit_row(&self, now: u32) -> [f64; 2] {
+        let (to, u) = (self.row.0.map_or([0.0; 2], |r| [r.y as f64, r.h as f64]), self.row.2.at(now));
+        [0, 1].map(|i| self.row.1[i] + (to[i] - self.row.1[i]) * u)
+    }
+
+    /// The two counts on their way from what they were, so that the emblem never jumps.
+    fn counted(&self, now: u32) -> [f64; 2] {
+        let u = self.counts.2.at(now);
+        [0, 1].map(|i| self.counts.0[i] + (self.counts.1[i] - self.counts.0[i]) * u)
     }
 
     /// The status line: a segment whose place changed goes there, a new one
@@ -440,7 +502,7 @@ impl Fx {
                     self.until = self.until.max(now + p.st.dur);
                     self.settled = false;
                 }
-                (p.state, p.title) = (sn, q.title);
+                (p.state, p.title, p.neon) = (sn, q.title, q.neon);
                 continue;
             }
             // A new pane grows out of the edge it shares with the pane it
@@ -451,7 +513,7 @@ impl Fx {
             let still = jump || q.zoomed || q.id == self.popup.0.id || self.last.panes.iter().any(|l| l.zoomed);
             let (old, geo) = if still { (q.bx, Ev::default()) } else { (if q.id == SIDE { Rect { w: 0, ..q.bx } } else { self.edge(q.bx) }, geo) };
             moved |= !still;
-            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
+            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
         }
         if moved {
             self.start(MOVE);
@@ -531,7 +593,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.popup.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.counts.2, &mut self.popup.2, &mut self.row.2]) {
                 e.t = 0;
             }
         }
@@ -572,14 +634,20 @@ impl Fx {
         let lit = if s.tab < MAX_TABS { s.tab as u32 } else { 255 };
         (w[8], w[9], w[10]) = (pair(self.tab.0), pair(self.tab.1), self.tab.2.stamp(now) << 8 | lit);
         for (i, c) in l.theme().iter().enumerate() {
-            w[[11, 12, 13, 23][i]] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
+            w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
-        w[16] = self.tabs_ev.stamp(now) << 8 | s.logo as u32;
+        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
+        w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
+        if let Some(r) = self.row.0 {
+            let [y, h] = self.lit_row(now).map(|v| (v * 16.0).round() as u32);
+            w[17] |= (r.w.clamp(0, 63) as u32) << 2;
+            w[23] = y.min(0xfff) << 12 | h.min(0x7f) << 5 | (r.strong as u32) << 1 | r.popup as u32;
+        }
         // The light round what is in front sinks as the colours come to rest.
-        let level = if l.choice(COLOURS) == "active" && !still { self.pace } else { 1.0 };
+        let level = if matches!(l.choice(COLOURS), "active" | "auto") && !still { self.pace } else { 1.0 };
+        w[23] |= ((self.popup.1 && self.popup.0.works) as u32) << 2;
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
@@ -595,7 +663,7 @@ impl Fx {
         for (i, (id, p)) in order.iter().enumerate() {
             let o = PANE + i * 6;
             w[o] = two(p.new.x, p.new.y);
-            w[o + 1] = size(p.new, p.ghost as u32 | ((**id == SIDE) as u32) << 1);
+            w[o + 1] = size(p.new, p.ghost as u32 | ((**id == SIDE) as u32) << 1 | (p.neon as u32) << 2);
             w[o + 2] = two(p.old.x, p.old.y);
             w[o + 3] = size(p.old, p.was);
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
@@ -607,7 +675,10 @@ impl Fx {
         w[SEG_AT] = self.segs.2.stamp(now) << 8;
         w[PREFIX] = self.prefix.stamp(now) << 8 | SPAN;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
-        (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, half(self.note.1));
+        (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {
+            let [busy, asks] = self.counted(now).map(|n| (n * 64.0).round() as u32);
+            busy << 14 | asks << 4 | half(self.note.1)
+        });
         let (p, at) = (&self.pick.0, self.pick.2.stamp(now));
         let mode = match self.pick.1 {
             Pick::Selecting => 1,

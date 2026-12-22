@@ -118,6 +118,7 @@ make clean          # remove build output and test leftovers
 | `helper/` | φactory.app, which shows the banners: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph look install` writes it out and sets Ghostty up to load it. |
+| `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by the same command. |
 | `docs/look.md` | How the look is made, how to prune the trial, and the popup's look for later. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |

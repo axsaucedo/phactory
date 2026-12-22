@@ -100,6 +100,21 @@ ph keep "$A" --name "regex timings"
 
 Keep, close or discard only what you started yourself in this session. Everything else that is temporary (`temporary` in `ph ls --json`) is the owner's, however old or empty it looks. Never run `ph tmp clean`.
 
+## What the owner sees
+
+Ask `ph ls --json` for a state; never read it off the screen. If you are shown a picture of the window, or he describes one, this is what it means. A tab has one mark per agent, and a pane's title starts with a face, the mark and the word.
+
+| State | Mark | Colour of the tab's name, the title and the pane's line |
+|---|---|---|
+| `working` | `◐` or a turning ring | blue; a light runs round the pane's line |
+| `blocked` | `▲` | amber; what it asks is in the title |
+| `done`, not looked at yet | `●` | green |
+| `error` | `✕` | red |
+| `idle` | `○` | grey |
+| `unknown` | `?` | violet mark |
+
+The pane in front has a bright line in purple, blue and pink, whatever its state, and its tab has the same line over it; other panes have it dimmed. The bottom row counts how many are blocked, failed or done.
+
 ## Find past sessions and projects
 
 Search every Claude Code and Codex session on this machine by what was typed in it, its title or its project. All words must match; use few and plain ones, and try others if nothing comes:

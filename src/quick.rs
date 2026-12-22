@@ -106,7 +106,7 @@ struct Box {
     at: String,
     here: String,
     room: (i64, i64),
-    colours: [Rgb; 4],
+    colours: [Rgb; 3],
     text: String,
     /// Where the cursor is in the text, in bytes.
     cur: usize,
@@ -336,7 +336,7 @@ impl Box {
     }
 
     fn draw(&mut self, (cols, height): (usize, usize)) {
-        let [lead, blue, pink, _] = self.colours;
+        let [lead, blue, pink] = self.colours;
         let (bright, plain, faint) = ((236, 234, 244), (168, 164, 184), (112, 108, 130));
         // Pieces of one row in their colours, cut at the edge.
         let row = |y: usize, x: usize, parts: &[(Rgb, bool, &str)]| {

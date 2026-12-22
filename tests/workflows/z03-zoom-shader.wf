@@ -13,3 +13,12 @@ termkeys G Escape
 expect popup= G.fx.popup="open rest 4,3,112,34" G.fx.panes=1
 termkeys G C-a z
 expect tab.1.zoom= G.fx.popup=none G.fx.panes=2 G.fx.active=2 G.fx.moving=0
+# The agent in it is at work: the light that says so runs round its line too.
+newtab A fake agent
+split A h N fake agent
+termkeys G C-a z
+expect tab.2.zoom=N G.fx.popup~="open rest" G.fx.popup.works=0
+say N work
+expect G.fx.popup.works=1
+say N finish
+expect G.fx.popup.works=0

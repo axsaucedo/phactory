@@ -269,16 +269,21 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 4 | how many panes, how many tabs, which pane has the focus (8 bits each, 255 for none, as while a popup has it) |
 | 5, 6, 7 | the box the line in front comes from (a box, below), since when |
 | 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
+| 11, 12, 13 | the three colours of the theme, the leading one first |
 | 14 | the name in the title of the focused pane, or of the open popup, `from,to` |
+| 17 | since when another tab comes in, and in the low 8 bits from which side (2 bits): 1 left, 2 right, and above them how many columns a list with lit rows has |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
 | 22 | columns, rows of this client's own window |
+| 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |
 | 218 to 227 | where each of those comes from, the same way |
+| 230, 231 | since when a note opens or closes, and in the low 8 bits on which pane; half the cells it had before (4 bits), and above them how many agents work and how many are blocked, in steps of 1/64 (10 bits each), on their way from what they were |
 | 236, 237 | the box of what floats, the popup or else a zoomed pane that floats (which is then not among the panes), its low 4 bits half the cells of the note on its right; both 0 when there is none |
 | 238 | since when it opens or closes; bit 7 it is open; and in the low 7 bits the cells of its title from the third one on |
 | 239 | entries 0, 2, 3, 4, 15 and 22 combined with exclusive or. If it does not fit, some of a change is missing, and the shader shows the plain picture |
 
 A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
+
 
 A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab, where nothing slides either. The version goes up with every change of this table, and the shader checks it. A changed shader is also told apart by `PH_SHADER`, above.
 

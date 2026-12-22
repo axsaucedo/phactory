@@ -7,6 +7,7 @@ use super::popup::LIST;
 use super::render::folder_name;
 use super::Core;
 use crate::draw::{self, Brush, Grid};
+use crate::fx;
 use crate::input::{self, Ev, KeyEv, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
@@ -66,6 +67,7 @@ pub(super) struct Side {
     cells: Grid,
     top: usize,
     shown: PaneId,
+    row: Option<fx::RowAt>,
 }
 
 pub(super) fn age(since: Instant) -> String {
@@ -304,7 +306,7 @@ impl Core {
 
     /// The sidebar's box and cells. They are made again only if something in
     /// them is new: every key that is echoed asks for them.
-    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid)> {
+    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>)> {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
@@ -319,23 +321,26 @@ impl Core {
             let top = if shown != self.side.shown { scroll(&all, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(all.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
-            for (y, l) in all.iter().skip(top).take(h).enumerate() {
+            let seen = &all[top.min(all.len())..(top + h).min(all.len())];
+            for (y, l) in seen.iter().enumerate() {
                 l.draw(&mut g, y as i32 + 1, 0, r.w, brush);
             }
+            let row = lit(seen, shown).map(|(y, h)| fx::RowAt { y: r.y + 1 + y, h, w: r.w, popup: false, strong: at > 0 });
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, at, r, *brush, top)), cells: g, top, shown };
+            self.side = Side { from: Some((rows, at, r, *brush, top)), cells: g, top, shown, row };
         }
-        Some((bx, self.side.cells.clone()))
+        Some((bx, self.side.cells.clone(), self.side.row))
     }
 
-    /// The popup's cells, and the column of the cursor in the filter.
-    pub(super) fn list_cells(&self, r: Rect, brush: &Brush) -> (Grid, i32) {
+    /// The popup's cells, the column of the cursor in the filter, and the rows of
+    /// what is selected.
+    pub(super) fn list_cells(&self, r: Rect, brush: &Brush) -> (Grid, i32, Option<fx::RowAt>) {
         let mut g = draw::grid(r.w.max(0) as u16, r.h.max(0) as u16);
         let (left, right) = split(Rect { x: 0, y: 0, ..r });
-        let Some(l) = &self.list else { return (g, 0) };
+        let Some(l) = &self.list else { return (g, 0, None) };
         let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
         let x = draw::put(&mut g, 1, 0, if brush.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(lead) }, left.w);
         let end = if l.filter.is_empty() {
@@ -346,14 +351,17 @@ impl Core {
         };
         let (all, at) = (lines(&self.rows(&l.filter), self.list_at().unwrap_or(0), left.w, brush), self.list_at());
         let h = (left.h - 2).max(0) as usize;
-        for (y, line) in all.iter().skip(scroll(&all, at.unwrap_or(0), h, 0)).take(h).enumerate() {
+        let top = scroll(&all, at.unwrap_or(0), h, 0);
+        let seen = &all[top.min(all.len())..(top + h).min(all.len())];
+        for (y, line) in seen.iter().enumerate() {
             line.draw(&mut g, y as i32 + 2, 0, left.w, brush);
         }
+        let row = lit(seen, at.unwrap_or(0)).map(|(y, h)| fx::RowAt { y: r.y + 2 + y, h, w: left.w, popup: true, strong: true });
         if all.is_empty() {
             draw::put(&mut g, 3, 2, "nothing matches", dim, left.w);
         }
-        let Some(p) = at.and_then(|id| self.panes.get(&id)).filter(|_| right.w > 0) else { return (g, end) };
-        for y in 0..r.h {
+        let Some(p) = at.and_then(|id| self.panes.get(&id)).filter(|_| right.w > 0) else { return (g, end, row) };
+        for y in (0..r.h).filter(|_| !brush.shader) {
             draw::put(&mut g, right.x - 2, y, if brush.ascii { "|" } else { "│" }, draw::fg(mix((0, 0, 0), lead, 0.35)), r.w);
         }
         let fg = p.fg.clone().unwrap_or_default();
@@ -381,8 +389,15 @@ impl Core {
         let used = cells.iter().rposition(|row| row.iter().any(|c| c.ch != '\0')).map_or(0, |i| i + 1);
         let last = &cells[used.saturating_sub((r.h - y).max(0) as usize)..used];
         draw::blit(&mut g, last, Rect { x: right.x, y, w: right.w, h: (r.h - y).max(0) });
-        (g, end)
+        (g, end, row)
     }
+}
+
+/// The lines of `at` among those in view: the first and how many. In cells they
+/// stand on a wash; the shader draws that, and lets it glide to the next.
+fn lit(seen: &[Line], at: PaneId) -> Option<(i32, i32)> {
+    let first = seen.iter().position(|l| l.pane == Some(at))?;
+    Some((first as i32, seen.iter().filter(|l| l.pane == Some(at)).count() as i32))
 }
 
 /// The popup's inside as the list and what is beside it, if there is room.
@@ -470,6 +485,9 @@ impl Line {
             at = draw::put(g, at, y, &draw::cut(t, end - at, b.ascii), *st, end);
         }
         draw::put(g, x + w - 1 - draw::columns(&self.right.0), y, &self.right.0, self.right.1, x + w - 1);
+        if b.shader {
+            return;
+        }
         if self.wash > 0 {
             draw::wash(g, x, x + w, y, mix((0, 0, 0), lead, if self.wash == 2 { 0.34 } else { 0.14 }));
         }

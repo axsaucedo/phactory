@@ -23,6 +23,8 @@ pub(super) const CLIENT_BEHIND: usize = 256 << 10;
 pub(super) const FRAME: Duration = Duration::from_millis(8);
 /// In cells the mark of a working agent makes a turn in 0.8 s.
 const SPIN: Duration = Duration::from_millis(200);
+/// How often the power source is looked at.
+const POWER: Duration = Duration::from_secs(30);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
@@ -145,7 +147,7 @@ impl Core {
                 fitted = draw::fit(g, own.0, own.1);
                 &fitted
             };
-            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader);
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, self.fx.look.theme()[0]);
             let cells = !bytes.is_empty();
             let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
             if !numbers.is_empty() {
@@ -259,6 +261,18 @@ impl Core {
         if (0..self.ui.len()).any(|i| self.ui[i].draws(true) && self.shader_on(i)) { self.fx.due() } else { None }
     }
 
+    /// With `colours=auto` the power decides whether they rest. It is asked when
+    /// a window attaches, when the owner comes back to one, and this often while
+    /// he is in it: macOS can tell us of a change only through a run loop, which
+    /// the daemon does not have.
+    pub(super) fn power_due(&self) -> Option<Instant> {
+        (self.term_focus && self.fx.look.choice(look::COLOURS) == "auto" && self.ui.iter().any(|c| c.draws(true))).then(|| self.power_seen + POWER)
+    }
+
+    pub(super) fn check_power(&mut self) {
+        (self.fx.mains, self.power_seen) = (!crate::proc::on_battery(), Instant::now());
+    }
+
     /// When the working mark of the clients drawn in cells turns on.
     pub(super) fn spin_due(&self) -> Option<Instant> {
         (self.cells_move() && self.working && self.term_focus).then(|| self.spun.1 + SPIN)
@@ -287,7 +301,7 @@ impl Core {
 
     /// Start the shader's scene afresh: nothing it shows was there before.
     pub(super) fn new_scene(&mut self) {
-        self.fx = fx::Fx::new(self.fx.look);
+        self.fx = fx::Fx::new(self.fx.look, self.fx.mains);
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
@@ -302,6 +316,9 @@ impl Core {
                 c.prev.clear(); // a program's colours from 16 on go out another way now
             }
             self.new_scene();
+        }
+        if was.theme() != look.theme() {
+            self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
         }
         if [look::PAD, look::SIDEBAR, look::WIDTH, look::ZOOM].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
@@ -328,11 +345,11 @@ impl Core {
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
-        let (bar, logo, emblem) = draw::tab_bar(&mut top, &tabs, &brush);
-        self.tab_spans = bar.iter().map(|t| (t.from, t.to)).collect();
+        let bar = draw::tab_bar(&mut top, &tabs, &brush);
+        self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo, emblem, tab: self.cur, ..Default::default() };
-        for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar) {
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, emblem: bar.emblem, tab: self.cur, ..Default::default() };
+        for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
@@ -353,7 +370,8 @@ impl Core {
         let (float, over) = (self.zoom_floats(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
-        if let Some((bx, cells)) = self.side_cells(&brush) {
+        if let Some((bx, cells, row)) = self.side_cells(&brush) {
+            scene.row = row;
             let focused = focus == Some(SIDE);
             let lit = match glide {
                 Some((was, _, u)) if was != focus => if focused { u } else if was == Some(SIDE) { 1.0 - u } else { 0.0 },
@@ -361,7 +379,7 @@ impl Core {
             };
             views.push(named(bx, focused, lit));
             contents.push(cells);
-            ids.push((SIDE, bx, "none", false));
+            ids.push((SIDE, bx, "none", false, false));
             if focused {
                 scene.active = SIDE;
             }
@@ -421,7 +439,7 @@ impl Core {
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
                 views.push(draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
-                ids.push((id, bx, state, t.zoom == Some(id)));
+                ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
                     scene.active = id;
                 }
@@ -447,26 +465,27 @@ impl Core {
         above.reverse();
         if let Some(bx) = self.list_box() {
             let r = layout::inner(bx, self.pad());
-            let (cells, x) = self.list_cells(r, &brush);
+            let (cells, x, row) = self.list_cells(r, &brush);
+            scene.row = row;
             cursor = Cursor { x: r.x + x, y: r.y, visible: true, shape: 6 };
-            above.push((((0, bx, "none", false), named(bx, true, 1.0)), cells));
+            above.push((((0, bx, "none", false, false), named(bx, true, 1.0)), cells));
         }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
-        for ((id, bx, state, zoomed), title) in ids.into_iter().zip(&panes.titles) {
-            scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed });
+        for ((id, bx, state, zoomed, neon), title) in ids.into_iter().zip(&panes.titles) {
+            scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed, neon });
         }
         let mut g = panes.frame.clone();
         let mut last = std::mem::take(&mut self.over[kind]);
         let n = above.len();
-        for (i, (((id, bx, state, zoomed), view), cells)) in above.into_iter().enumerate() {
+        for (i, (((id, bx, state, zoomed, neon), view), cells)) in above.into_iter().enumerate() {
             let title = last[i].draw(&mut g, bx, self.side_width(), brush, view, cells);
             // The shader draws one floating box. Under a popup a zoomed pane
             // is to it a pane that covers others.
             if i + 1 == n {
-                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed });
+                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed, works: state == "working" });
             } else {
-                scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed });
+                scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed, neon });
             }
         }
         last.iter_mut().skip(n).for_each(|o| *o = Default::default());

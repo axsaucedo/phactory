@@ -1,5 +1,5 @@
 // Looking at processes: name, folder, command line, start time, the members of
-// a group. Straight on libc and read-only; starting, signalling and reaping a
+// a group; and at what powers the machine. Straight on libc and read-only; starting, signalling and reaping a
 // pane's program is in pty.rs.
 
 /// Start time of a process in microseconds since the epoch, or None if it
@@ -86,4 +86,22 @@ pub fn cwd(pid: i32) -> Option<String> {
     // SAFETY: the kernel writes a NUL-terminated path into this fixed array.
     let s = unsafe { std::ffi::CStr::from_ptr(p.as_ptr().cast()) };
     Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty())
+}
+
+/// Whether the machine runs on its battery. One without a battery never does.
+/// PH_POWER_FILE names a file that says `mains` or `battery` instead, for the
+/// tests; there no file is battery.
+pub fn on_battery() -> bool {
+    if let Some(f) = std::env::var_os("PH_POWER_FILE") {
+        return std::fs::read_to_string(f).map_or(true, |t| t.trim() != "mains");
+    }
+    // Loaded here and not linked: linked, it costs every ph command a
+    // millisecond at its start, and only the daemon ever asks.
+    // SAFETY: the function takes nothing and returns a number: seconds, -1
+    // while the battery's time is not known yet, -2 for a source without an end.
+    unsafe {
+        let kit = libc::dlopen(c"/System/Library/Frameworks/IOKit.framework/IOKit".as_ptr(), libc::RTLD_LAZY);
+        let ask = if kit.is_null() { kit } else { libc::dlsym(kit, c"IOPSGetTimeRemainingEstimate".as_ptr()) };
+        !ask.is_null() && std::mem::transmute::<*mut libc::c_void, extern "C" fn() -> f64>(ask)() != -2.0
+    }
 }

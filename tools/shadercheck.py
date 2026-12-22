@@ -5,7 +5,7 @@ and the shader runs on them off screen (OpenGL).
   tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
                                        numbers are missing or do not fit; exit 1 if not
   tools/shadercheck.py draw DIR [SETTINGS...]
-                                       pictures of every trial style, or of one look ("tabs=wave marks=ring")
+                                       pictures of every trial style, or of one look ("emblem=orbit glow=high")
 
 Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
 Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
@@ -74,7 +74,6 @@ class Client:
                 if c.data.strip(): d.text((x * CW, y * CH + 25), c.data, font=font_[bool(c.bold)], fill=col(c.fg, "#bbbbbb"), anchor="ls")
                 if c.underscore: d.rectangle((x * CW, y * CH + 29, x * CW + CW - 1, y * CH + 30), fill=col(c.fg, "#bbbbbb"))
         return im
-TABS = re.search(r'set\("tabs", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", ")
 font_ = {b: font(b) for b in (False, True)}
 
 class Shader:
@@ -118,18 +117,70 @@ def drifts(c, sh, pal):
     places = {"the line of its tab": ((tx + 3) * CW, CH - 4, (tx + 4) * CW, CH), "the name of its tab": ((tx + 3) * CW, 10, (tx + 4) * CW, 27), "its pane's line": ((x + 5) * CW, (y + h - 1) * CH, (x + 6) * CW, (y + h) * CH), "the mark in its title": ((x + 9) * CW, y * CH, (x + 10) * CW, (y + 1) * CH)}
     return {k: float(np.ptp([np.median(at(t, *v), axis=0) for t in range(0, 32768, 4096)], axis=0).max()) for k, v in places.items()}
 
+def works(d, c, sh):
+    """How much of a pane's line and of a tab's mark changes when its agent starts to work: pixels, in a pane
+    in front, one behind it, and their tab in front and not. The light goes round, so this looks for a turn of it."""
+    d.agent("newtab", "f", "front"); d.agent("split", "g", pane="f", data="h"); d.agent("newtab", "h", "back"); d.look("colours=off")
+    def look(front):
+        d.do("focus", pane=front); c.run(0.7); im, shots = c.image(), []
+        for t in range(0, 5200, 650):
+            p = list(c.pal); p[17] = p[17] + t & 0xffffff; shots.append(np.asarray(sh.run(im, p)).astype(int))
+        return shots
+    def changed(a, b, x0, y0, x1, y1): return max(int((np.abs(j - i)[y0:y1, x0:x1].max(axis=2) > 60).sum()) for i, j in zip(a, b))
+    def tab(n): p = c.pal[40 + n * 4]; return ((p >> 12) + (p & 0xfff) - 4) * CW, 0, ((p >> 12) + (p & 0xfff)) * CW, CH
+    half, low = COLS // 2 * CW, (ROWS - 3) * CH
+    idle = [look("f"), look("h")]; d.say("f", "work"); d.say("g", "work"); d.say("h", "work"); c.run(0.5); busy = [look("f"), look("h")]
+    # by where they are: the lower part of the panes, clear of the words in their titles
+    n = {"the line of the pane in front": changed(idle[0], busy[0], 0, 4 * CH, half, low), "the line of one behind it": changed(idle[0], busy[0], half, 4 * CH, half * 2, low),
+         "the tab in front": changed(idle[0], busy[0], *tab(5)), "a tab that is not": changed(idle[1], busy[1], *tab(5))}
+    for p in "fgh": d.do("kill", pane=p)
+    d.do("focus", pane="a"); c.run(0.5)
+    return n
+
+def neon(d, c, sh):
+    """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
+    front, dimmer and still behind, also when Ghostty hands over the picture in Display P3; a purple beside it,
+    and all else, as it was."""
+    lines = "clear; printf '\\033[38;2;184;44;255mHHHHHHHHHHHHHHHHHHHH\\033[0m\\n\\n\\n\\033[38;2;180;45;250mHHHHHHHHHH\\033[38;2;147;51;234mHHHHHHHHHH\\033[0m\\n'; sleep 1000"
+    d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
+    d.do("focus", pane="f"); d.look("colours=always"); c.run(1.2); im, pal = c.image(), list(c.pal); raw = np.asarray(im).astype(int)
+    def p3(a):
+        a = a / 255; lin = np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92) @ np.array([[.8225, .1774, 0], [.0332, .9669, 0], [.0171, .0724, .9108]]).T
+        return (np.where(lin > 0.0031308, 1.055 * np.clip(lin, 0, 1) ** (1 / 2.4) - 0.055, lin * 12.92) * 255).round().astype("uint8")
+    def draw(im, turn): p = list(pal); p[34] = turn << 8 | 255; return np.asarray(sh.run(im, p)).astype(int)
+    out = {}
+    for space, src in (("", im), (" in P3", Image.fromarray(p3(raw)))):
+        base = np.asarray(src).astype(int); a, b = draw(src, 0), draw(src, 20000); half = COLS // 2 * CW
+        full = raw.max(axis=2) > 250
+        def far(x, y, x0, row, only=full): m = only[row * CH:(row + 1) * CH, x0 + CW:x0 + 21 * CW]; return float(np.abs(x - y)[row * CH:(row + 1) * CH, x0 + CW:x0 + 21 * CW].max(axis=2)[m].mean())
+        dark = raw.max(axis=2) < 3
+        out[f"neon{space} is recoloured in front"] = far(a, base, 0, 2) > 40; out[f"neon{space} turns in front"] = far(a, b, 0, 2) > 40
+        out[f"neon{space} has a light in front"] = far(a, base, 0, 2, dark) > 8; out[f"neon{space} has none behind"] = far(a, base, half, 2, dark) < 1
+        out[f"neon{space} is still behind"] = far(a, b, half, 2) == 0; out[f"neon{space} is dimmer behind"] = a[2 * CH:3 * CH, half + CW:half + 21 * CW].max() < 160
+        out[f"other purples{space} are as they were"] = float(np.abs(a - base)[4 * CH:7 * CH, CW:half - CW].max()) <= 1
+    for p in "fg": d.do("kill", pane=p)
+    d.do("focus", pane="a"); c.run(0.4)
+    return out
+
 def check(d, c, sh):
-    """All of it for every tab style, since each paints behind the tabs' names in its own way, and for every padding."""
+    """All of it, for every tab bar and at every padding."""
     bad = []
     d.look("colours=always"); c.run(7)                               # past the breaths of a blocked one
     for what, far in drifts(c, sh, c.pal).items():
         print(("ok    " if far > 80 else "FAIL  ") + f"blocked: {what} drifts ({far:.0f})")
         if far <= 80: bad.append(what)
+    for what, n in works(d, c, sh).items():
+        least = 60 if "tab" in what else 2000
+        print(("ok    " if n > least else "FAIL  ") + f"an agent works: {what} shows it ({n} pixels)")
+        if n <= least: bad.append(what)
+    for what, ok in neon(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
     d.look("colours=active")
-    for look in [f"tabs={t} pad=1" for t in TABS] + ["tabs=wave-soft pad=0", "tabs=wave-soft pad=2"]:
+    for look in ("tabs=card pad=0", "tabs=bare pad=0", "tabs=wave pad=0", "tabs=wave pad=1", "tabs=wave pad=2"):
         d.look(look); c.run(0.5); print(look)
         bad += check_one(c, sh)
-    print("a popup"); d.look("tabs=wave-soft pad=0")
+    print("a popup"); d.look("pad=0")
     return bad + check_popup(d, c, sh)
 
 def popup(d, c):
@@ -197,7 +248,7 @@ def check_one(c, sh):
         return min(o[:, a * CW:b * CW][(k := ink[:, a * CW:b * CW]) > 0.9 * k.max()].mean() - o[:, a * CW:b * CW][k < 8].mean() for a, b in words)
     expect("the bar is drawn", len(words) == 5 and (np.abs(np.asarray(sh.run(im, pal)).astype(int)[:CH] - raw[:CH]).max(axis=2) > 8).sum() > 500, words)
     expect("the names of the tabs can be read", names(pal) > 60, names(pal))
-    for what, i, v in (("no boxes of tabs", range(40, 104), 0), ("wrong boxes of tabs", range(40, 104), 0xffffff), ("wrong tab in front", (24, 25), 0xffffff), ("a tab in front that is not there", (26,), 99), ("a style there is not", (31,), pal[31] | 0xf000)):
+    for what, i, v in (("no boxes of tabs", range(40, 104), 0), ("wrong boxes of tabs", range(40, 104), 0xffffff), ("wrong tab in front", (24, 25), 0xffffff), ("a tab in front that is not there", (26,), 99)):
         p = list(pal)
         for j in i: p[j] = v
         p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]
@@ -238,11 +289,8 @@ def main():
         c.run(0.3)
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
-        sheet("tabs", "tabs", TABS, (0, 0, full[2], 4 * CH), "wave-soft")
-        sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "1")
-        sheet("line", "line", "full corners top tab hidden".split(), (0, 0, full[2], 19 * CH), "full")
-        sheet("marks", "marks", "light dots ring badge tab".split(), (0, 0, full[2], 19 * CH), "light")
-        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "factory")
+        sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
+        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "signal")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
         # The popup, open, on its way in, and closing.

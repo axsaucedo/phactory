@@ -29,13 +29,12 @@ pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
 pub const ZOOM: usize = 8;
 pub const TABS: usize = 9;
-pub const LINE: usize = 10;
-pub const MARKS: usize = 11;
-pub const EMBLEM: usize = 12;
-pub const SETTINGS: [Setting; 13] = [
+pub const LOGO: usize = 10;
+pub const EMBLEM: usize = 11;
+pub const SETTINGS: [Setting; 12] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
-    set("colours", "when they turn: while you are active, always, or never", &["off", "always", "active"], 2, None),
+    set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
@@ -44,10 +43,9 @@ pub const SETTINGS: [Setting; 13] = [
     // TRIAL, to be pruned to one as well, but no key goes through it.
     set("zoom", "C-a z: the pane fills the tab, or floats over it", &["fill", "float"], 1, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("tabs", "how a tab is drawn", &["wave", "wave-soft", "wave-solid"], 1, Some('t')),
-    set("line", "the line round a pane", &["full", "corners", "top", "tab", "hidden"], 0, Some('b')),
-    set("marks", "how a working agent shows", &["light", "dots", "ring", "badge", "tab"], 0, Some('m')),
-    set("emblem", "what moves at the far right of the tab bar", &["off", "phi", "conveyor", "assemble", "phantom", "gears", "factory"], 6, Some('e')),
+    set("tabs", "how the tab in front is told from the others", &["wave", "card", "bare"], 0, Some('t')),
+    set("logo", "how the name at the left of the tab bar is drawn", &["word", "badge", "type"], 0, Some('o')),
+    set("emblem", "how busy the agents are, at the far right of the tab bar", &["off", "signal", "orbit"], 1, Some('e')),
 ];
 
 /// How long anything takes to get from where it was to where it goes, in ms,
@@ -57,21 +55,19 @@ pub const COPY: u32 = 300;
 
 pub type Rgb = (u8, u8, u8);
 
-/// How far apart the colours are: one whole turn of them along a pane's line,
-/// in the width of a cell, and four in a tab or a name, which are short. 56 is
-/// the 900 pixels of the owner's own glow shader at his font size: he likes to
-/// see blue, red and purple several times over a line.
+/// How far apart the colours are: one whole turn of them along any line, in the
+/// width of a cell. At 56 blue, pink and purple
+/// come several times over a line.
 pub const SPAN: u32 = 56;
-pub const SPAN_SHORT: u32 = SPAN / 4;
 
-/// The four colours each theme turns through and back, in the order of its
-/// choices. The first leads: what is selected, the caps, the line round the
-/// pane in front in cells. They keep off amber, green and red, which mean
-/// blocked, done and error.
-const THEMES: [[Rgb; 4]; 3] = [
-    [(178, 84, 255), (40, 140, 255), (255, 48, 140), (214, 60, 220)], // neon purple, blue, hot pink, and magenta on the way back
-    [(43, 183, 253), (255, 92, 143), (168, 128, 255), (105, 155, 254)], // the owner's blue, pink and purple
-    [(200, 225, 255), (120, 180, 255), (190, 180, 255), (150, 205, 255)],
+/// The three colours each theme turns through and back, in the order of its
+/// choices. The first leads: what is selected, the caps, the logo, the line
+/// round the pane in front in cells. They keep off amber, green and red, which
+/// mean blocked, done and error.
+const THEMES: [[Rgb; 3]; 3] = [
+    [(168, 112, 255), (0, 176, 255), (255, 94, 135)], // purple, blue, hot pink: the stops of his glow shader, the purple a little deeper
+    [(43, 183, 253), (255, 92, 143), (168, 128, 255)], // the owner's blue, pink and purple
+    [(200, 225, 255), (120, 180, 255), (190, 180, 255)],
 ];
 
 /// The settings, each as its place in its list of choices.
@@ -97,7 +93,7 @@ impl Look {
         self.0[i] > 0
     }
 
-    pub fn theme(&self) -> [Rgb; 4] {
+    pub fn theme(&self) -> [Rgb; 3] {
         THEMES[self.0[THEME]]
     }
 
@@ -121,7 +117,7 @@ impl Look {
     }
 
     /// What `ph look` prints: every setting, its value, its choices.
-    pub fn list(&self) -> String {
+    pub fn list(&self, mains: bool) -> String {
         let mut out = String::new();
         for (i, s) in SETTINGS.iter().enumerate() {
             if s.key.is_some() && SETTINGS[i - 1].key.is_none() {
@@ -129,6 +125,9 @@ impl Look {
             }
             let key = s.key.map(|k| format!(" (C-a {k})")).unwrap_or_default();
             out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.choice(i), s.what, "", s.choices.join(" ")));
+            if i == COLOURS && self.choice(i) == "auto" {
+                out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so colours keep turning" } else { "battery, so colours rest when you are idle" }));
+            }
         }
         out
     }
@@ -149,10 +148,10 @@ impl Look {
 }
 
 /// The turning colours at `k` turns, as `cycle` in the shader.
-pub fn cycle(c: [Rgb; 4], k: f32) -> Rgb {
-    let k = k.rem_euclid(1.0) * 4.0;
-    let (i, u) = (k as usize % 4, k.fract());
-    mix(c[i], c[(i + 1) % 4], u * u * (3.0 - 2.0 * u))
+pub fn cycle(c: [Rgb; 3], k: f32) -> Rgb {
+    let k = k.rem_euclid(1.0) * 3.0;
+    let (i, u) = (k as usize % 3, k.fract());
+    mix(c[i], c[(i + 1) % 3], u * u * (3.0 - 2.0 * u))
 }
 
 pub fn mix(a: Rgb, b: Rgb, u: f32) -> Rgb {

@@ -28,7 +28,32 @@ The numbers for the shader sit in the window's colours 16 to 255. ph gives them 
 printf '\e]104\e\\'
 ```
 
+## Neon in a pane
+
+
+How it finds them. The edge of a letter is a mix of the letter and what is behind it, so on black it is the same hue, only darker. The shader measures how far a pixel is from the line between black and the neon colour, for its brightness. Ghostty on macOS hands over the picture in Display P3, or as it was with other settings, so it looks for both forms of the hue. The daemon sees every colour a program uses and moves those off that come within 10 of 255 (`near_neon`; none of xterm's 256 is that close, nor the usual purples of themes), so no text is taken for neon by mistake. It asks for the hue and not for a place, so it goes along with panes that move, and it costs nothing in a pane without neon.
+
+
+
+## Rest and power
+
+
 ## Colours
+
+
+
+
+## The tab bar
+
+What is drawn there is shapes, not characters, as on a web page: whole pixels for lines, exact curves with soft edges, one centre line. The daemon's letters stay under them for every other terminal.
+
+- The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
+- A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
+
+What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.
+
+## The line round a pane, and a working agent
+
 
 
 ## Space
@@ -62,6 +87,7 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 | 200x60 | 1 pane | 198x56 | 196x55 | 196x54 |
 | | 3 by 2 | 78x27, 58x27 | 76x26, 56x26 | 76x25, 56x25 |
 
+How it looks, drawn off screen by `tools/shadercheck.py draw`: `screenshots/pad-0.png`, `pad-1.png`, `pad-2.png`.
 
 
 
@@ -69,6 +95,7 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 
 ## The overview
 
+`src/core/list.rs` draws it in cells: a tab's name bold, in the theme's leading colour if it is in front; the marks and the time of one that waits in its state's colour; the words of one that waits bright and all else dim; the selected pane on a wash of the leading colour (34%) with a bar at its left, the one in front on a faint one (14%). With the shader the wash is a tile with round corners and a line round it (`litRow`), which glides from row to row over `MOVE`, and the line between the list and the pane beside it is a hairline like every other. The letters and marks stay the font's there. The box of the sidebar is a pane's to the shader (`side` in `mainImage`), so it slides in from the left while the panes make room, and out under them.
 
 ## The popup: lift
 
@@ -76,6 +103,7 @@ The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`
 
 - With `lift` going from 0 to 1 over `MOVE`: the panes behind go out of focus (12 samples on a spiral, up to 5 pixels out, none of them from the popup) and fade half way to the background, 80% of the way right beside the popup, which is its shadow.
 - The popup grows from 86% to its full size while it rises by 1.2 rows. Its cells move by whole pixels, so letters stay sharp, and fade in over the first 60%. Its title and the gap for it in the line come in the last fifth, when the line is in its place.
+- Its line is the one of a pane in front, bright and with the same faint light (inside only for half a cell, off the text), and a wide, weak light outside lifts it off the rest (`fall(sd, 20.0) * 0.10`). Neon in the panes under it stays neon, dimmed as elsewhere.
 - Closing runs the same way back, but its own text is gone at once: a shader sees only the present picture.
 
 A zoomed pane that floats is drawn the same way. The sidebar is neither dimmed nor out of focus when the floating box does not touch it, which a zoomed pane never does.

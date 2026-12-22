@@ -31,7 +31,19 @@ Until you do, a new ph pane opens your tmux inside it.
 
 Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end as long as the tabs leave room for it, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
-A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane, each in the colour of its own state. A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front has its name in the turning colours instead.
+A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane, each in the colour of its own state. A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its marks say the rest.
+
+| State | On the tab | On the pane's title | The pane's line, with the shader |
+|---|---|---|---|
+| working | `◐`, blue; with the shader a ring with a light going round | `(•ᴗ•) ◐ working`, blue | a light with a white head runs round it, once in 5 s; on the pane in front too, over its own colours |
+| blocked: it asks you something | `▲`, and the tab's name in amber | `(°□°) ▲ blocked` and what it asks | amber, breathing for 6 s and then steady |
+| done, and you have not looked yet | `●`, and the tab's name in green | `(^ᴗ^) ● done` | green; the light runs round it once |
+| error | `✕`, and the tab's name in red | `(×_×) ✕ error` | red, after two hard blinks |
+| idle | `○`, grey | `(-ᴗ-) ○ idle` | the plain line, dimmed |
+| unknown: an agent that has not said | `?`, violet | `(•_•)? ? unknown` | the plain line, dimmed |
+| no agent | nothing | only the program and the folder | the plain line, dimmed |
+
+Without the shader the line of a pane has the same colours and stands still, and only the half circle of a working agent turns. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
 
 ## Keys
 
@@ -66,10 +78,9 @@ For the trial of the looks, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next fill for the folder tabs, the one before: `wave` (hardly any), `wave-soft` (a wash of colour), `wave-solid` (deep colour, white names) |
-| `C-a b`, `C-a B` | the same for the line round a pane (5) |
-| `C-a m`, `C-a M` | the same for how a working agent shows (5) |
-| `C-a e`, `C-a E` | the same for the emblem, the small moving thing at the right end of the tab bar in Ghostty: `off`, `phi` (a ring whose light turns, and breathes while agents work), `conveyor` (a spark on a belt for each working agent), `assemble` (the letter takes itself apart and closes again), `phantom` (a ghost that drifts and blinks), `gears` (faster with more agents at work), `factory` (a puff of smoke for each working agent, a lit window for each blocked one). A blocked agent is amber in all of them |
+| `C-a t`, `C-a T` | the next tab bar, the one before: `wave` (one line under all tabs that rises over the one in front), `card` (a line round every tab, as round a pane), `bare` (only the names, and a short line above the one in front) |
+| `C-a o`, `C-a O` | the same for the logo: `word` (the name drawn as a word mark), `badge` (the φ on a small tile, the rest beside it), `type` (in your terminal's font) |
+| `C-a e`, `C-a E` | the same for the emblem at the right end of the tab bar in Ghostty, which says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -152,11 +163,25 @@ In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In 
 ph look install
 ```
 
-It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
+It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. Your `.zshrc` is only changed if you ask for it (see below). The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
 
 Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph do the same three things again: `ph look install`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
 
 `ph look uninstall` takes the line and every file it wrote away again. `ph look install --no-config` leaves your config alone and only says which line to add.
+
+**Your prompt in the same colours.** `ph look install` also writes `~/.ph/prompt.zsh`, colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others. Load it at the end of your `.zshrc`, by hand or with `ph look install --zshrc`:
+
+```sh
+[[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh
+```
+
+Outside a ph pane it does nothing. A clean git branch is neon, one with changes amber, with only new files pink, and an error stays red. In iTerm2, tmux or a Ghostty without the shader the neon is a flat purple. New shells have it; `exec zsh` in an old one.
+
+**Neon for any program.** Text or a ground in exactly `rgb(184, 44, 255)`, or for a dark ground `rgb(55, 13, 77)`, gets the same colours and light in a pane:
+
+```sh
+printf '\e[38;2;184;44;255mhello\e[0m\n'
+```
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
 
@@ -166,14 +191,14 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 |---|---|
 | `shader` | `on`, `off`: back to cells while everything runs |
 | `glow` | `off`, `low`, `medium`, `high` |
-| `colours` | `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
+| `colours` | `auto`: `always` on mains power, `active` on battery; `ph look` says which it is now. `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a W`) |
 | `zoom` | `float` (the default) or `fill`, for `C-a z`. On trial |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `tabs`, `line`, `marks`, `emblem` | on trial, see the keys above |
+| `tabs`, `logo`, `emblem` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
@@ -201,7 +226,7 @@ ph quick --right -c . --codex "count the tests"   # Codex, in this folder, besid
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
 ph tmp list                       # what is temporary; ph tmp clean removes old leftovers
 ph look                           # how ph looks: what is set, and what there is to choose from
-ph look glow=high tabs=wave       # change some of it at once; it is kept
+ph look glow=high tabs=card       # change some of it at once; it is kept
 ph notify                         # banners: what is set (see Banners)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph look install                   # the shader for Ghostty, set up (see The look)

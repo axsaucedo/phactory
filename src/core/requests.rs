@@ -299,6 +299,7 @@ impl Core {
                     self.notice = Some(("shader".into(), "this window has that of another ph; ph look says what to do".into(), Instant::now() + Duration::from_secs(10)));
                 }
                 self.term_focus = true;
+                self.check_power();
                 self.mark_seen();
                 return None;
             }
@@ -351,6 +352,7 @@ impl Core {
                 match look.change(&r.text) {
                     Ok(()) => {
                         self.set_look(look);
+                        self.check_power();
                         let other = self.ui.iter().any(|c| c.other_shader);
                         const FIX: &str = "Run ph look install, reload Ghostty's config (cmd+shift+,) and open a new window";
                         let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
@@ -361,7 +363,7 @@ impl Core {
                             _ if other => &format!("cells draw it: this window has the shader of another ph. {FIX}"),
                             _ => "cells draw it: the shader is not loaded in this terminal (ph look install)",
                         };
-                        Reply::text(format!("{}\nnow: {by}", look.list()))
+                        Reply::text(format!("{}\nnow: {by}", look.list(self.fx.mains)))
                     }
                     Err(e) => Reply::err(e),
                 }

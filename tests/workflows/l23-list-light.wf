@@ -1,0 +1,24 @@
+# What a list has lit, for the shader: in the sidebar the pane in front, and
+# what is selected once the list has the keys; in the overview's popup what is
+# selected. The rows and the width are those of the list, the light is at rest
+# where the selection is, and no cell has a ground of its own for it. Without
+# the shader the row stands on one.
+ref: own
+term G 120 40 +shader
+term T 120 40
+expect clients=2 tabs=1 G.fx.row=none
+newtab B fake agent
+newtab C fake agent
+phrun L look sidebar=on
+expect L.code=0 G.fx.row~="sidebar " G.fx.row~="+1x32" G.fx.row!~="selected"
+termkeys G C-a w
+expect G.fx.row~="popup " G.fx.row~=" selected" T.screen~="▌"
+expect G.screen!~="▌"
+say B ask
+expect G.fx.row~="popup " G.fx.row~="+1x"
+termkeys G Up
+expect G.fx.row~="popup " G.fx.row~="+2x" G.fx.row~=" selected"
+termkeys G Escape
+expect G.fx.row~="sidebar " G.fx.row!~="selected"
+phrun L look sidebar=off
+expect G.fx.row=none

@@ -1,0 +1,30 @@
+# colours=auto, the default: on mains power the colours keep turning, on
+# battery they rest 5 s after the owner's last act. A change while a window is
+# attached is seen when he comes back to it, and within 30 s without that;
+# ph look says which it is. The runner gives the daemon a file to read the
+# power from instead of the machine (PH_POWER_FILE); without the file it is
+# on battery.
+ref: own
+write power mains
+term G 100 30 +shader
+expect clients=1 tabs=1 G.fx=on G.fx.level=255
+phrun L look
+expect L.out~="colours  auto " L.out~="auto: on mains power, so colours keep turning"
+sleep 7500
+expect G.fx.level=255 G.quiet<=300
+# He pulls the plug.
+write power battery
+termraw G "\x1b[O\x1b[I"
+expect G.fx.level=255
+expect@12 G.fx.level=0 G.quiet>=600
+phrun L look
+expect L.out~="auto: on battery, so colours rest when you are idle"
+# And puts it in again, without touching the window.
+write power mains
+expect@35 G.fx.level=255
+sleep 6500
+expect G.fx.level=255 G.quiet<=300
+# Set by hand, the power says nothing.
+phrun L look colours=active
+expect L.out!~="auto:"
+expect@12 G.fx.level=0 G.quiet>=600

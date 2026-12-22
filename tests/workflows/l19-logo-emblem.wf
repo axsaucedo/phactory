@@ -8,8 +8,8 @@ term G 60 30 +shader
 term T 60 30
 expect clients=2 tabs=1
 phrun R rename-tab 1 shop
-expect T.row.0=" φactory ◢ 1 shop ◣" T.sgr.1.0="\x1b[0;1;4;38;2;178;84;255m" T.sgr.2.0="\x1b[0;4;38;2;142;67;204m"
-expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.emblem=6 G.fx.tab.1=10,8 G.fx.tabname=11,17
+expect T.row.0=" φactory   1 shop" T.sgr.1.0="\x1b[0;1;4;38;2;168;112;255m" T.sgr.2.0="\x1b[0;4;38;2;134;90;204m"
+expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.emblem=1 G.fx.tab.1=10,8 G.fx.tabname=11,17
 # In cells alone nothing stands at the right. A click on the logo is no tab.
 newtab B fake agent
 phrun R rename-tab 2 bakery
@@ -19,24 +19,41 @@ expect active=2
 termraw T "\x1b[<0;13;1M\x1b[<0;13;1m"
 expect active=1
 termkeys G C-a e
-expect G.fx.emblem=0 G.row.29~=" emblem off (1 of 7)"
-termkeys G C-a e
-expect G.fx.emblem=1 G.row.29~=" emblem phi (2 of 7)"
-termkeys G C-a E C-a E
-expect G.fx.emblem=6 G.row.29~=" emblem factory (7 of 7)" unhandled=0
-# Tabs of 9 and 13 cells: 40 hold logo, tabs and emblem, 39 not the emblem,
+expect G.fx.emblem=2 G.row.29~=" emblem orbit (3 of 3)"
+termkeys G C-a E
+expect G.fx.emblem=1 G.row.29~=" emblem signal (2 of 3)" unhandled=0
+# It is told how many work and how many wait, and goes there and does not jump.
+expect G.fx.counts="0 0"
+say B work
+expect G.fx.counts="1 0"
+say B ask
+expect G.fx.counts="0 1"
+say B y
+say B finish
+focus B
+expect G.fx.counts="0 0" B.shown=idle
+tab 1
+# Tabs of 9 and 13 cells: 39 hold logo, tabs and emblem, 38 not the emblem,
 # 31 not the whole name, 25 not even its letter.
-termsize G 40 30
-termsize T 40 30
-expect G.fx.logo=10 G.fx.emblem=6
 termsize G 39 30
-expect cols=39 G.fx.logo=10 G.fx.emblem=0 G.row.0~=" φactory   1 shop"
+termsize T 39 30
+expect cols=39 G.fx.logo=10 G.fx.emblem=1
+termsize G 38 30
+expect cols=38 G.fx.logo=10 G.fx.emblem=0 G.row.0~=" φactory   1 shop"
 termsize G 31 30
 expect cols=31 G.fx.logo=4 G.fx.emblem=0 G.fx.tab.1=4,8 G.row.0~=" φ   1 shop   2 bakery ○"
 termsize G 25 30
 expect cols=25 G.fx.logo=0 G.fx.tab.1=0,8 G.row.0~="1 shop   2 bakery ○"
+# The marks of several agents stand apart as long as the whole logo has room.
 termsize G 60 30
-phrun L look emblem=gears
+termsize T 60 30
+split B h C fake agent
+expect G.row.0~=" φactory   1 shop   2 bakery ○ ○" G.fx.apart=1 G.fx.tab.2=19,14
+termsize G 32 30
+termsize T 32 30
+expect cols=32 G.row.0~=" φ   1 shop   2 bakery ○○" G.fx.apart=0 G.fx.logo=4
+termsize G 60 30
+phrun L look emblem=orbit
 crash
 term H 60 30 +shader
-expect H.fx.emblem=5 H.fx.logo=10
+expect H.fx.emblem=2 H.fx.logo=10

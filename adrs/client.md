@@ -19,7 +19,13 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+## Two colours of a program mean neon
+
+
+
 ## Blank cells between things, as one setting
+
+
 
 
 

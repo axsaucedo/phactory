@@ -170,7 +170,7 @@ fn excerpt(s: &Session, words: &[String]) -> String {
 }
 
 /// Colours for the finder; nothing at all for everybody else.
-struct Paint(Option<[Rgb; 4]>);
+struct Paint(Option<[Rgb; 3]>);
 
 impl Paint {
     fn new(theme: Option<&str>) -> Paint {
@@ -216,8 +216,8 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             }
             let shown = pane.map(|p| (p["pane"].as_str().unwrap_or(""), p["state"].as_str().unwrap_or("")));
             let mark = match shown {
-                Some((p, state)) => paint.theme(3, &format!("[{p} {state}] ")),
-                None if live.elsewhere.contains_key(&s.id) => paint.theme(1, "[open outside ph] "),
+                Some((p, state)) => paint.theme(1, &format!("[{p} {state}] ")),
+                None if live.elsewhere.contains_key(&s.id) => paint.theme(2, "[open outside ph] "),
                 None => String::new(),
             };
             let mark = match (temporary, s.note.discarded) {
@@ -260,7 +260,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let (name, path) = (base(&p).to_lowercase(), p.to_lowercase());
             let Some(n) = score(&q.words, &[(8.0, &name), (4.0, &path)]) else { continue };
             let sessions = format!("{count} session{}", if count == 1 { "" } else { "s" });
-            let mark = if now { paint.theme(3, "[open] ") } else { String::new() };
+            let mark = if now { paint.theme(1, "[open] ") } else { String::new() };
             let line = format!("{} {} {} {mark}{} {}", paint.dim(&format!("{:>4}", age(changed))), paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(&p))), short(&p), paint.dim(&format!("· {sessions}")));
             let json = json!({"kind": "project", "id": p, "project": p, "folder": p, "title": base(&p), "changed": changed, "sessions": count, "open": now});
             out.push(Hit { id: p, score: n + recent(changed), changed, line, json });
@@ -662,7 +662,7 @@ fn fzf(theme: &str, args: &[&str]) -> Result<Command, String> {
     let dark = |c: Rgb| hex(look::mix((16, 14, 24), c, 0.22));
     let colours = format!(
         "bg:-1,fg:-1,gutter:-1,bg+:{},fg+:#ffffff,hl:{},hl+:{},prompt:{},pointer:{},query:-1,info:{},spinner:{},header:#8a86a0,border:{},scrollbar:{}",
-        dark(c[0]), hex(c[1]), hex(c[1]), hex(c[0]), hex(c[1]), hex(c[2]), hex(c[3]), hex(look::mix((40, 36, 60), c[0], 0.4)), hex(c[0])
+        dark(c[0]), hex(c[1]), hex(c[1]), hex(c[0]), hex(c[1]), hex(c[2]), hex(c[2]), hex(look::mix((40, 36, 60), c[0], 0.4)), hex(c[0])
     );
     let mut cmd = Command::new("fzf");
     cmd.env("FZF_DEFAULT_OPTS", "").env_remove("FZF_DEFAULT_OPTS_FILE");
