@@ -169,6 +169,9 @@ pub struct Pane {
     pub id: PaneId,
     pub name: String,
     pub argv: Vec<String>,
+    /// Started with a program the owner or an agent named, not the default
+    /// command: only then is a non-zero exit worth keeping on screen.
+    explicit: bool,
     pub cwd: String,
     pub term: Terminal,
     seen: Rc<RefCell<Seen>>,
@@ -346,6 +349,8 @@ struct Saved {
 struct SavedPane {
     name: String,
     argv: Vec<String>,
+    #[serde(default)]
+    explicit: bool,
     cwd: String,
     #[serde(default)]
     pid: i32,
@@ -999,6 +1004,7 @@ impl Core {
         if !name.is_empty() && self.panes.values().any(|p| p.name == name) {
             return Err(format!("a pane named {name} exists"));
         }
+        let explicit = !argv.is_empty();
         let argv = if argv.is_empty() { self.cfg.default_argv.clone() } else { argv };
         let cwd = if !cwd.is_empty() {
             cwd.to_string()
@@ -1037,6 +1043,9 @@ impl Core {
         let r = self.rects(ti).get(&id).copied().unwrap_or_default();
         match self.start_pane(id, name, argv.clone(), argv, cwd, size(r)) {
             Ok(()) => {
+                if let Some(p) = self.panes.get_mut(&id) {
+                    p.explicit = explicit;
+                }
                 self.relayout();
                 self.mark_seen();
                 Ok(id)
@@ -1140,6 +1149,7 @@ impl Core {
                 id,
                 name,
                 argv,
+                explicit: false,
                 cwd,
                 term,
                 seen,
@@ -1211,7 +1221,9 @@ impl Core {
         let status = status.unwrap_or_else(|| "?".into());
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
-        if status == "0" {
+        // A shell exits with the status of its last command, so the status of
+        // a default pane says nothing about a failure.
+        if status == "0" || !self.panes[&id].explicit {
             self.close_pane(id);
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
@@ -2276,7 +2288,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
                 .collect(),
         }
     }
@@ -2386,6 +2398,8 @@ impl Core {
                     continue;
                 }
                 let Some(p) = self.panes.get_mut(&id) else { continue };
+                // A program that came back as the default shell is a shell now.
+                p.explicit = sp.explicit && p.argv == sp.argv;
                 if gone {
                     p.term.vt_write(format!("\x1b[33mph: {} no longer exists, so this pane opened in your home folder.\x1b[0m\r\n", sp.cwd).as_bytes());
                 }

@@ -11,6 +11,7 @@
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Leave a shell and have its pane go, whatever status the shell ends with. | `ctrl-d` or `exit` | `f1a`, `f1b`, `f1d` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
 
 
