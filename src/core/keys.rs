@@ -190,8 +190,6 @@ impl Core {
         }
     }
 
-    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
-    /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
     fn log_key(&mut self, prefix: &str, k: &KeyEv) {
         let key = if k.text.is_empty() && k.cp != '\0' { k.cp.to_string() } else if k.text.is_empty() { format!("{:?}", k.key) } else { k.text.clone() };
         let e = serde_json::json!({"op": "key", "prefix": prefix, "key": key, "mods": format!("{:?}", k.mods), "from": format!("client {}", self.from.unwrap_or(0))});
@@ -206,6 +204,8 @@ impl Core {
         bound
     }
 
+    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
+    /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
         let dir = match k.cp {
             'h' => Some(b'L'),

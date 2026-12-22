@@ -141,12 +141,24 @@ fn size() -> (u16, u16, u16, u16) {
     (cols, rows, ws.ws_xpixel / cols, ws.ws_ypixel / rows)
 }
 
-/// Whether this terminal was started by a Ghostty that runs our shader: the
-/// file `ph look install` writes sets PH_SHADER next to the shader, so a
-/// window has the one only with the other. Another version of the shader
-/// would misread the numbers.
-fn has_shader() -> bool {
-    std::env::var("PH_SHADER").is_ok_and(|v| v == fx::VERSION.to_string())
+/// Which of our shaders the Ghostty that started this terminal runs, if any:
+/// the file `ph look install` writes sets PH_SHADER next to the shader, so a
+/// window has the one only with the other.
+fn has_shader() -> Option<String> {
+    std::env::var("PH_SHADER").ok().filter(|v| !v.is_empty())
+}
+
+/// Give this terminal its own palette back before anything else, in case a
+/// client was killed here with SIGKILL and left the shader's numbers in it.
+/// Without asking: a palette that nobody changed stays as it is. PH_SHADER of
+/// any version says that a client may have been here; inside tmux the numbers
+/// never reached the palette.
+pub fn mend_palette() {
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    // SAFETY: isatty on fd 1.
+    if set("PH_SHADER") && !set("TMUX") && unsafe { libc::isatty(1) } == 1 {
+        let _ = std::io::stdout().write_all(fx::RESET);
+    }
 }
 
 /// Ask the terminal, once, what the daemon needs to know about it: whether
@@ -158,7 +170,7 @@ fn has_shader() -> bool {
 /// terminal answers them). Returns whether it has kitty keys, whether it is
 /// Ghostty, its facts, and any typing that arrived meanwhile.
 fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
-    let mut q = String::from(if has_shader() { "\x1b[>q" } else { "" });
+    let mut q = String::from(if has_shader().is_some() { "\x1b[>q" } else { "" });
     q.push_str("\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
     for i in 0..16 {
         q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
@@ -306,9 +318,12 @@ pub fn attach(pane: Option<&str>) -> i32 {
         unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
     }
 
+    mend_palette();
     let (kitty, ghostty, facts, early) = probe();
     let _ = KITTY.set(kitty);
-    let shader = has_shader() && ghostty && pane.is_none();
+    // The shader of another ph could misread the numbers, or not know a style.
+    let loaded = has_shader().filter(|_| ghostty && pane.is_none());
+    let shader = loaded.as_ref().is_some_and(|v| *v == fx::shader_id());
     let _ = SHADER.set(shader);
     let keys = if kitty { "\x1b[>1u" } else { "\x1b[>4;2m" };
     let mut out = std::io::stdout();
@@ -322,7 +337,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": loaded.is_some() && !shader, "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));

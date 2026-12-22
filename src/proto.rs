@@ -127,6 +127,8 @@ pub struct Req {
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.
     pub shader: bool,
+    /// `ui`: it is Ghostty, but with the shader of another ph.
+    pub other_shader: bool,
     /// `ui-size` of a client: a cell in pixels, 0 if not known.
     pub cell_w: u32,
     pub cell_h: u32,

@@ -73,19 +73,36 @@ fn write(path: &str, text: &str) -> Result<(), String> {
     })
 }
 
+/// The shaders in our folder that `install` wrote, now or in an older ph.
+fn shaders(dir: &str) -> Vec<String> {
+    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phactory-").and_then(|n| n.strip_suffix(".glsl")).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+    let mut found: Vec<String> = fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| ours(n)).map(|n| format!("{dir}/{n}")).collect();
+    found.sort();
+    found
+}
+
 /// The shader, the file that loads it, and the line that loads that file,
 /// after everything else in the config so ours runs after his own shaders.
 /// PH_SHADER comes with the shader into every window that loads it: by that a
-/// client knows (client.rs), and by its value, which version.
+/// client knows (client.rs), and by its value, which one. The same value is in
+/// the shader's name: Ghostty means to load its shaders again on a reload only
+/// when their names changed. 1.4 loads them always, because it compares where
+/// the names are in memory, and we should not depend on that.
 pub fn install(edit: bool) -> Result<String, String> {
     let dir = client::dir();
-    let (shader, conf) = (format!("{dir}/phactory.glsl"), format!("{dir}/ghostty.conf"));
-    let text = format!("# Written by `ph look install`, and written over by the next one.\ncustom-shader = {shader}\nenv = PH_SHADER={}\n", fx::VERSION);
+    let id = fx::shader_id();
+    let (shader, conf) = (format!("{dir}/phactory-{id}.glsl"), format!("{dir}/ghostty.conf"));
+    let text = format!("# Written by `ph look install`, and written over by the next one.\ncustom-shader = {shader}\nenv = PH_SHADER={id}\n");
     fs::create_dir_all(&dir)
-        .and_then(|_| fs::write(&shader, include_str!("../shader/phactory.glsl")))
+        .and_then(|_| fs::write(&shader, fx::SHADER))
         .and_then(|_| fs::write(&conf, text))
         .map_err(|e| format!("cannot write to {dir}: {e}"))?;
-    let mut said = format!("wrote {}\nwrote {}\n\n", short(&shader), short(&conf));
+    let mut said = format!("wrote {}\nwrote {}\n", short(&shader), short(&conf));
+    for old in shaders(&dir).iter().filter(|f| **f != shader) {
+        fs::remove_file(old).map_err(|e| format!("{said}cannot delete {}: {e}", short(old)))?;
+        said += &format!("deleted {}\n", short(old));
+    }
+    said.push('\n');
     let line = format!("config-file = ?{}", short(&conf));
     if edit {
         let by_hand = |e| format!("{e}\nThe two files are written. Add this line to your Ghostty config yourself:\n\n  {line}");
@@ -129,7 +146,7 @@ pub fn uninstall() -> Result<String, String> {
             said.push('\n');
         }
     }
-    for f in [format!("{dir}/phactory.glsl"), conf] {
+    for f in shaders(&dir).into_iter().chain([conf]) {
         match fs::remove_file(&f) {
             Ok(()) => said += &format!("deleted {}\n", short(&f)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

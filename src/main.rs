@@ -63,6 +63,9 @@ fn main() {
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
     let opt = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)).cloned();
+    if arg(0) == "look" {
+        client::mend_palette();
+    }
     let code = match arg(0).as_str() {
         "daemon" => {
             let restore = a.iter().skip(3).any(|x| x == "restore");
