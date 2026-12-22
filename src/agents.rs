@@ -1,6 +1,6 @@
 // Which agent session runs in a pane, and what to type to resume it after a
 // restart. Read-only: we read the agents' own files, never write them.
-use crate::pty;
+use crate::proc;
 use serde::{Deserialize, Serialize};
 
 /// An agent session found in a pane, saved with the layout.
@@ -19,7 +19,7 @@ pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
         "codex" => codex_id(pid)?,
         _ => return None,
     };
-    let resume = resume_command(conf, kind, &id, &pty::args(pid));
+    let resume = resume_command(conf, kind, &id, &proc::args(pid));
     Some(Session { agent: kind.into(), id, resume })
 }
 
@@ -40,7 +40,7 @@ fn claude_id(pid: i32) -> Option<String> {
 fn codex_id(pid: i32) -> Option<String> {
     // A resumed Codex appends to its old rollout, made before it started,
     // so its id comes from its own command line: `codex ... resume <id>`.
-    let args = pty::args(pid);
+    let args = proc::args(pid);
     let words: Vec<&str> = args.split_whitespace().collect();
     if let Some(i) = words.iter().position(|w| *w == "resume")
         && let Some(id) = words.get(i + 1).filter(|w| w.len() == 36)
@@ -48,8 +48,8 @@ fn codex_id(pid: i32) -> Option<String> {
         return Some(id.to_string());
     }
     let home = std::env::var("CODEX_HOME").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.codex", std::env::var("HOME").unwrap_or_default()));
-    let cwd = pty::cwd(pid)?;
-    let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(pty::start_time(pid)?);
+    let cwd = proc::cwd(pid)?;
+    let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(proc::start_time(pid)?);
     let mut best: Option<(std::time::SystemTime, String)> = None;
     // Today's and yesterday's folders cover a session started near midnight.
     let mut days: Vec<_> = walk(&format!("{home}/sessions"), 3);

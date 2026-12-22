@@ -1,6 +1,5 @@
 // Pane programs: start on a new pty as a session leader, resize, signal, reap.
-// Straight on libc; every unsafe block in the daemon that is not about the
-// socket lives here.
+// Straight on libc. Looking at what a process is doing is in proc.rs.
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -125,81 +124,10 @@ pub fn signal_name(sig: i32) -> String {
     unsafe { std::ffi::CStr::from_ptr(libc::strsignal(sig)) }.to_string_lossy().into_owned()
 }
 
-/// Start time of a process in microseconds since the epoch, or None if it
-/// does not exist. Used to recognise our own orphans after a crash without
-/// trusting a pid that may have been reused.
-pub fn start_time(pid: i32) -> Option<u64> {
-    if pid <= 0 {
-        return None;
-    }
-    // SAFETY: proc_bsdinfo is plain data; proc_pidinfo fills at most `size` bytes of it.
-    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
-    // SAFETY: valid pointer and size for PROC_PIDTBSDINFO.
-    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
-    if n != size {
-        return None;
-    }
-    Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
-}
-
 /// The process group in front on a pane's pty (the program the owner is
 /// talking to: a shell, or what the shell started), or None.
 pub fn foreground(master: RawFd) -> Option<i32> {
     // SAFETY: tcgetpgrp on a pty master we own.
     let pg = unsafe { libc::tcgetpgrp(master) };
     (pg > 0).then_some(pg)
-}
-
-/// A process's short name ("zsh", "claude", "nvim").
-pub fn name(pid: i32) -> String {
-    let mut buf = [0u8; 256];
-    // SAFETY: proc_name writes at most the given size into buf.
-    let n = unsafe { libc::proc_name(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
-    String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
-}
-
-/// Every process in a process group: the whole foreground job, not only its
-/// leader, so Neovim started by a notes app or an agent behind a wrapper
-/// still counts.
-pub fn group(pgid: i32) -> Vec<i32> {
-    const PROC_PGRP_ONLY: u32 = 2; // sys/proc_info.h; not in the libc crate
-    let mut buf = vec![0i32; 256];
-    // SAFETY: proc_listpids writes at most buffersize bytes of pids into buf.
-    let n = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid as u32, buf.as_mut_ptr().cast(), (buf.len() * 4) as i32) };
-    buf.truncate((n.max(0) / 4) as usize);
-    buf.retain(|p| *p > 0);
-    buf
-}
-
-/// A process's whole command line, arguments joined by spaces, or empty.
-pub fn args(pid: i32) -> String {
-    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut buf = vec![0u8; 256 << 10];
-    let mut len = buf.len();
-    // SAFETY: sysctl writes at most len bytes into buf and the length back into len.
-    let r = unsafe { libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
-    if r != 0 || len < 4 {
-        return String::new();
-    }
-    // argc, the executable path, padding NULs, then argc NUL-ended arguments.
-    let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
-    let mut parts = buf[4..len].split(|b| *b == 0).filter(|s| !s.is_empty()).skip(1);
-    (0..argc).filter_map(|_| parts.next()).map(|s| String::from_utf8_lossy(s).into_owned()).collect::<Vec<_>>().join(" ")
-}
-
-/// The folder a process is in now.
-pub fn cwd(pid: i32) -> Option<String> {
-    // SAFETY: proc_vnodepathinfo is plain data; proc_pidinfo fills at most `size` bytes.
-    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
-    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as i32;
-    // SAFETY: valid pointer and size for PROC_PIDVNODEPATHINFO.
-    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&mut info as *mut libc::proc_vnodepathinfo).cast(), size) };
-    if n != size {
-        return None;
-    }
-    let p = &info.pvi_cdir.vip_path;
-    // SAFETY: the kernel writes a NUL-terminated path into this fixed array.
-    let s = unsafe { std::ffi::CStr::from_ptr(p.as_ptr().cast()) };
-    Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty())
 }

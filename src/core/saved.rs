@@ -5,6 +5,7 @@ use super::{Core, Tab, size};
 use crate::agents::Session;
 use crate::layout::PaneId;
 use crate::proto::Facts;
+use crate::proc;
 use crate::pty;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -93,7 +94,7 @@ impl Core {
         let Ok(b) = std::fs::read(state_path) else { return };
         let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
         for p in s.panes.values() {
-            if p.pid > 0 && p.start != 0 && pty::start_time(p.pid) == Some(p.start) {
+            if p.pid > 0 && p.start != 0 && proc::start_time(p.pid) == Some(p.start) {
                 pty::kill_group(p.pid, libc::SIGKILL);
                 // SAFETY: kill(2) of one pid, in case it left its group.
                 unsafe { libc::kill(p.pid, libc::SIGKILL) };

@@ -6,6 +6,7 @@ use crate::agents::{self, Session};
 use crate::copy::Copy;
 use crate::draw::Grid;
 use crate::layout::PaneId;
+use crate::proc;
 use crate::pty;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::RefCell;
@@ -265,7 +266,7 @@ impl Core {
         let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into())];
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
-        let start = pty::start_time(pid).unwrap_or(0);
+        let start = proc::start_time(pid).unwrap_or(0);
         let fail = |e: std::io::Error| {
             pty::kill_group(pid, libc::SIGKILL);
             e.to_string()
@@ -378,7 +379,7 @@ impl Core {
     /// folder it is in now.
     pub(super) fn fg_info(&self, p: &Pane) -> Fg {
         let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
-        let mut name = if pid > 0 { pty::name(pid) } else { String::new() };
+        let mut name = if pid > 0 { proc::name(pid) } else { String::new() };
         if name.is_empty() {
             name = p.argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
         }
@@ -387,14 +388,14 @@ impl Core {
             name = a.into();
         }
         let prog = name.strip_suffix(".exe").unwrap_or(&name).to_string();
-        let cwd = (pid > 0).then(|| pty::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
+        let cwd = (pid > 0).then(|| proc::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
         Fg { prog, cwd, agent }
     }
 
     /// Every process of the pane's foreground job, with its name.
     pub(super) fn fg_job(&self, p: &Pane) -> Vec<(i32, String)> {
         let Some(pg) = (p.pid > 0).then(|| pty::foreground(p.master.as_raw_fd())).flatten() else { return Vec::new() };
-        pty::group(pg).into_iter().map(|pid| (pid, pty::name(pid))).collect()
+        proc::group(pg).into_iter().map(|pid| (pid, proc::name(pid))).collect()
     }
 
     /// A known agent in the pane's foreground job, recognised by its
