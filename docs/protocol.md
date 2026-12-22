@@ -47,7 +47,6 @@ Environment the runner sets for the daemon:
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
 
-**Restore.** With `restore`, read `{state}` and rebuild every tab, split, pane name, the tab order, the active tab and pane and the client window size (so programs come back at the size they had even before a client reattaches), then start each pane again:
 
 - Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
 
@@ -95,9 +94,11 @@ Request fields (all optional except `op`):
 | `cwd` | string | working folder for a new pane; empty means the folder of the pane it splits |
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |
 | `cols`, `rows` | int | `ui-size` |
+| `cell_w`, `cell_h` | int | `ui-size` on a `ui` connection: a cell in pixels, 0 if not known |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
+| `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
@@ -155,6 +156,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `1`..`9` | tab by number |
+| `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
 
@@ -177,6 +179,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 ## 7. Streams
 
 
+**The mouse.** A left press on a border between two panes grabs the divider and a drag moves it, whatever the programs asked for, as tmux does with the mouse on. In a pane whose program did not ask for the mouse, a left drag selects inside that pane only: the pointer past the pane's sides stays at its edge, and past its top or bottom the view scrolls a row a move. Releasing copies the selection (buffer and clipboard). This is not a mode: `mode` stays empty and no key goes to the selection. While the button is down, output does not move the view. At the release a pane that was live is live again; one that was scrolled back, before or by the drag, stays where it is. Selected text has its letters in the turning colours on a dim wash of the theme's leading colour. The clipboard is written at the release; after it, for 300 ms, a light runs through what was copied from where the drag ended and takes the wash along (with `motion=off` the wash only stays that long). What copy mode copies does the same where the live screen shows it. A double click selects and copies a word, a triple click a row, in the same way. In copy mode the mouse copies too, and the mode goes on. A pane whose program asked for the mouse gets presses, drags and releases as before. Holding Shift makes Ghostty (and most terminals) keep the mouse for its own selection, which runs across pane borders.
 
 
 `subscribe` replies ok and then sends frames until the client or the daemon closes. With `pane` set it streams that one pane, with a redraw first and a byte budget (section 9, feature 4); that is the stream a client should use. When the pane closes, the daemon sends what is still queued and closes the connection. Without `pane` it is the old all-panes stream: every pane's output as `O` frames that do not say which pane they belong to, and every status change as `E`, through a queue of 16 frames (`a` can raise it); a client over that queue is dropped.
@@ -192,4 +195,29 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 **Feature 3: scrollback.** Each pane keeps scrollback within `PH_SCROLLBACK_BYTES` of emulator memory (default 48 MiB when unset); the oldest lines go first. `read` with `pane` and `history: true` returns in `text` the whole scrollback plus the visible screen as plain text (same trimming as the snapshot `text`), oldest first. With `history` false it returns the visible screen. Measured for orientation: libghostty-vt with a 4 MiB cap keeps 3,650 rows of a 120-column pane.
 
+
+**Feature 5: copy mode.** `C-a [` puts the focused pane in copy mode (`mode=copy`) with a copy cursor at the pane's cursor (at the bottom left of the view if it was scrolled back); `C-a PageUp` does the same a page up. The border says `COPY`, how far back and that `q` leaves, the cursor drawn is copy mode's own as a steady block, the selection is painted as it grows and search matches are painted too. Keys in copy mode go to copy mode, never to the program, and are tmux 3.4's vi copy mode keys: `h j k l` and the arrows (a wide character is one step; up and down remember the column and stay at the end of rows as tmux does), `0` `^` `$`, `w b e` and `W B E` (a word is a run of letters or a run of tmux's default word separators), `g` `G`, `H M L`, `C-u C-d` half a page, `C-b C-f` and PageUp PageDown a page less two rows; `v` or Space starts a selection, `V` selects whole rows; `/` and `?` type a search on the status line (Enter runs it, all lower case matches any case, it wraps round), `n` and `N` repeat it; `y` or Enter copies the selection into the daemon's copy buffer and leaves; `q`, `C-c` or Escape leave without copying (Escape first clears a selection). The copied text has trailing spaces trimmed on each line, rows the emulator soft-wrapped are joined with no newline, other rows with `\n`, empty rows kept, wide characters once, and a trailing newline only when the selection reached past the end of its last row's text and then one trailing newline dropped (his binding's `chomp`). Only these two keys enter copy mode, never the mouse. The program keeps running; its output, a trimmed scrollback or a resize do not move the view, the cursor or the selection. `get-buffer` returns the copy buffer in `text`. The same text goes to the owner's clipboard: every whole-screen client gets it in its next frame as an OSC 52 clipboard write (`ESC ] 52 ; c ; <base64> ESC \`), which the outer terminal puts on the clipboard of the machine the owner sits at, also over ssh. Ghostty allows these writes without asking by default (`clipboard-write = allow`). What a program in a pane writes to the clipboard (OSC 52, up to 1 MiB) goes to the owner's in the same way and leaves the copy buffer alone; a program that asks what is on the clipboard gets no answer. The `c02` workflow checks these keys against tmux 3.4 itself, same file, same keys, same text copied.
+
+## 10. The numbers for the shader
+
+A client whose terminal is Ghostty with our shader gets, besides the cells, numbers that say where everything is and when it changed. They go into the palette entries 16 to 255 of that terminal (`OSC 4`), which Ghostty hands to a shader as `iPalette`. No cell carries any of it.
+
+
+
+
+
+| Entry less 16 | What |
+|---|---|
+| 0 | `0x5048` and the version. Anything else: the shader shows the plain picture |
+| 1 | the daemon's clock in ms, 24 bits |
+| 3 | columns, rows of the layout |
+| 5, 6, 7 | the box the line in front comes from (a box, below), since when |
+| 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
+| 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
+| 19 | the cell the cursor is in, `0xffffff` while it is hidden |
+| 22 | columns, rows of this client's own window |
+| 218 to 227 | where each of those comes from, the same way |
+| 239 | entries 0, 2, 3, 4, 15 and 22 combined with exclusive or. If it does not fit, some of a change is missing, and the shader shows the plain picture |
+
+A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
 

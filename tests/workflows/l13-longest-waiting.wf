@@ -1,0 +1,54 @@
+# The status line names the agent that has waited longest for the owner: its
+# tab, the pane, what it asks in its own words and for how long; how many
+# wait is on the right. The next one takes its place when it is answered, and
+# with nobody waiting the row is empty. The pane he is looking at is not
+# named, he sees it. A long message is cut with an ellipsis, a wide
+# character in it breaks nothing, and the row never wraps.
+ref: own
+term G 100 30 +shader
+term T 100 30
+expect clients=2 tabs=1 T.row.29=
+phrun R rename-tab 1 home
+newtab builder fake agent
+newtab p7x /bin/sh
+newtab C fake:claude agent
+phrun R rename-tab 2 api
+phrun R rename-tab 3 web
+phrun R rename-tab 4 docs
+split C h D fake:claude agent
+tab 1
+expect builder.shown=idle C.shown=idle D.shown=idle T.row.29=
+say builder ask
+expect T.row.29~=" ▲ api · builder · edit main.go · now " T.row.29~=" ▲ 1 blocked" T.sgr.1.29~="38;2;251;183;41" T.sgr.1.29~="48;2;"
+expect G.fx.segs~="0+38:3 " G.fx.segs.from~="19+0:3 " G.fx.segs.box=rest
+say C finish
+expect C.shown=done T.row.29~=" ▲ api · builder · edit main.go · now " T.row.29~="● 1 done"
+say D fail
+expect D.shown=error T.row.29~=" ▲ api · builder" T.row.29~="✕ 1 error"
+# Answered: the next one, and its segment comes from the last one's.
+say builder y
+expect builder.shown=working T.row.29~=" ● docs · C · now " G.fx.segs~="0+18:4 " G.fx.segs.from~="0+38:3 "
+# Looking at it takes it off; the one after it.
+focus C
+expect T.row.29~=" ✕ docs · D · now " T.row.29!~="done"
+focus D
+expect T.row.29!~="docs" T.row.29~="✕ 1 error"
+say D work
+expect T.row.29= G.fx.segs=
+# Words as long and as odd as they come.
+tab 1
+say p7x printf '\033]7501;state=blocked:kind=question:msg=%s\033\\' $(printf 'delete \344\270\255\346\226\207 and then rewrite every file under the source folder of this project, all of them? \360\237\230\200' | base64)
+expect p7x.shown=blocked T.row.29~=" ▲ web · p7x · delete 中文 and then rewrite every file under the source folde…" T.row.29~=" · now   ▲ 1 blocked"
+expect T.row.28~="╯" T.row.0~=" 1 home"
+termsize T 60 30
+termsize G 60 30
+expect cols=60 T.row.29~=" ▲ web · p7x · delete 中文 and" T.row.29~="… · now   ▲ 1 blocked" T.row.28~="╯"
+termsize T 30 30
+termsize G 30 30
+expect cols=30 T.row.29~=" ▲ web… · now " T.row.28~="╯"
+# A question to him takes the place while it is asked.
+termsize T 100 30
+termkeys T C-a ,
+expect T.row.29~=" rename tab home " T.row.29!~="p7x" T.row.29~="▲ 1 blocked"
+termkeys T Escape
+expect T.row.29~=" ▲ web · p7x"

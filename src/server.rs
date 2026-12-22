@@ -208,7 +208,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
                     let m = match kind {
                         b'I' => Msg::ClientIn(id, payload),
                         b'J' => match serde_json::from_slice::<Req>(&payload) {
-                            Ok(r) => Msg::ClientReq(Box::new(r)),
+                            Ok(r) => Msg::ClientReq(id, Box::new(r)),
                             Err(_) => continue,
                         },
                         _ => continue,

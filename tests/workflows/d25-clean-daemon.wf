@@ -9,7 +9,7 @@ write own.sh "export PH_SOCK=$HOME/.ph-test-clean-$$.sock PH_DIR=$PWD/own PH_DEF
 term T 100 30
 expect clients=1
 say S sh own.sh
-expect@10 S.text~="C-a s split"
+expect@10 S.text~="╰──"
 say S echo token=[$AGENT_TOKEN] pane=[$PH_PANE] time=[$LC_TIME] home=[${HOME:+set}] user=[${USER:+set}] files=[$(ulimit -Sn)]
 expect S.text~="token=[] pane=[p1] time=[C] home=[set] user=[set] files=[60]"
 # 30 more panes need about 90 files.

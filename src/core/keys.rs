@@ -6,6 +6,7 @@ use super::Core;
 use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
+use crate::look;
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -14,8 +15,8 @@ const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
 const CLICK_TIME: Duration = Duration::from_millis(400);
-/// How long a mouse selection stays painted after it was copied.
-const FLASH: Duration = Duration::from_millis(300);
+/// How long a selection is still shown after it was copied.
+const FLASH: Duration = Duration::from_millis(look::COPY as u64);
 
 /// What a held left button is doing.
 #[derive(Clone, Copy)]
@@ -101,7 +102,10 @@ impl Core {
                         }
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
-                            p.copy = None;
+                            // As the mouse's: it stays for a moment, if the
+                            // live screen has it.
+                            p.sel = p.copy.take().map(Copy::picked);
+                            self.leave = Some((p.id, Instant::now() + FLASH));
                             self.clip = Some(text.clone().into_bytes());
                             self.buffer = text;
                         }
@@ -136,15 +140,31 @@ impl Core {
         }
     }
 
-    /// Typing a tab's new name takes every key, as a search does.
+    /// Typing a tab's new name takes every key, as a search does. The name it
+    /// has is only shown at first: typing starts a new one, Tab takes it to
+    /// edit, and Enter keeps it. C-u is an empty name, the folder's.
     fn rename_key(&mut self, e: &Ev) {
         let Some((id, mut name)) = self.rename.take() else { return };
         let Some(ti) = self.tab_of(id) else { return }; // closed meanwhile
         match e {
-            Ev::Key(k) if k.key == Key::Enter => return self.rename_tab(ti, &name),
+            Ev::Key(k) if k.key == Key::Enter => {
+                if let Some(name) = name {
+                    self.rename_tab(ti, &name);
+                }
+                return;
+            }
             Ev::Key(k) if k.key == Key::Escape => return,
-            Ev::Key(k) => input::edit_line(&mut name, k),
-            Ev::Paste(b) => name.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
+            Ev::Key(k) if k.key == Key::Tab => {
+                name.get_or_insert_with(|| self.tabs[ti].name.clone());
+            }
+            Ev::Key(k) => {
+                let mut typed = name.clone().unwrap_or_default();
+                input::edit_line(&mut typed, k);
+                if name.is_some() || !typed.is_empty() || k.is('u', Mods::CTRL) {
+                    name = Some(typed);
+                }
+            }
+            Ev::Paste(b) => name.get_or_insert_default().extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
             _ => {}
         }
         self.rename = Some((id, name));
@@ -286,7 +306,7 @@ impl Core {
                 }
             }
         } else if k.is(',', none) && f.is_some() {
-            self.rename = f.zip(self.tabs.get(self.cur).map(|t| t.name.clone()));
+            self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane fills the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {
@@ -303,6 +323,13 @@ impl Core {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
+        } else if let Some((i, back)) = trial_key(k) {
+            // TRIAL: the next or the last tab style, pane line or mark.
+            let mut look = self.fx.look;
+            look.step(i, back);
+            self.set_look(look);
+            let s = &look::SETTINGS[i];
+            self.say(s.name, format!("{} ({} of {})", look.choice(i), look.get(i) + 1, s.choices.len()));
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
@@ -510,6 +537,13 @@ impl Core {
 /// Vim or Neovim, by process name.
 fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
+}
+
+/// TRIAL: C-a and the key of a trial setting, a capital to go back.
+fn trial_key(k: &KeyEv) -> Option<(usize, bool)> {
+    let c = k.text.chars().next().filter(|_| k.mods.is_empty() || k.mods == Mods::SHIFT)?;
+    let i = look::SETTINGS.iter().position(|s| s.key == Some(c.to_ascii_lowercase()))?;
+    Some((i, c.is_uppercase() || k.mods == Mods::SHIFT))
 }
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

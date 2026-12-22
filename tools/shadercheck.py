@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""The shader without a window: a headless client reads what ph sends, a small terminal draws the cells,
+and the shader runs on them off screen (OpenGL).
+
+  tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
+                                       numbers are missing or do not fit; exit 1 if not
+  tools/shadercheck.py draw DIR [SETTINGS...]
+                                       pictures of every trial style, or of one look ("tabs=wave marks=ring")
+
+Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
+Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
+told of blacks out the owner's whole window, which has happened.
+"""
+import base64, json, os, pathlib, re, select, signal, socket, struct, subprocess, sys, time
+import moderngl, numpy as np, pyte
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PH, FAKE = ROOT / "target/release/ph", ROOT / "target/tools/release/phfake"
+CW, CH, COLS, ROWS = 16, 33, 120, 32
+FONTS = [pathlib.Path(p).expanduser() for p in ("~/Library/Fonts/MesloLGS NF {}.ttf", "/System/Library/Fonts/Menlo.ttc")]
+def font(bold):
+    f = pathlib.Path(str(FONTS[0]).format("Bold" if bold else "Regular"))
+    return ImageFont.truetype(str(f), 26) if f.exists() else ImageFont.truetype(str(FONTS[1]), 26, index=int(bold))
+
+class Daemon:
+    def __init__(self):
+        self.sock = os.path.expanduser(f"{os.environ.get('PH_SHADER_SOCK', '~/.ph-shader-check')}-{os.getpid()}.sock")
+        self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
+        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh"}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        while not os.path.exists(self.sock): time.sleep(0.01)
+    def do(self, op, **k):
+        if "data" in k: k["data"] = base64.b64encode(k["data"].encode()).decode()
+        r = json.loads(subprocess.run([PH, "do", self.sock, json.dumps({"op": op, **k})], capture_output=True, text=True).stdout)
+        if not r["ok"]: raise SystemExit(f"{op} {k}: {r['err']}")
+        return r
+    def look(self, s): self.do("look", text=s)
+    def agent(self, op, name, folder="api", **k):
+        d = self.dir / folder; d.mkdir(exist_ok=True)
+        self.do(op, name=name, argv=[str(FAKE), "agent"], cwd=str(d), **k)
+    def say(self, pane, what): self.do("send", pane=pane, data=what + "\r")
+    def close(self):
+        self.p.send_signal(signal.SIGTERM); self.p.wait(10)
+        for f in (self.sock, self.sock + ".lock"): pathlib.Path(f).unlink(missing_ok=True)
+
+class Client:
+    """What `ph` in a Ghostty with the shader would read, and the screen and palette it leaves."""
+    def __init__(self, d):
+        self.s = socket.socket(socket.AF_UNIX); self.s.connect(d.sock); self.buf = b""
+        self.screen = pyte.Screen(COLS, ROWS); self.stream = pyte.ByteStream(self.screen); self.pal = [0] * 256
+        b = json.dumps({"op": "ui", "shader": True, "kitty": True, "cols": COLS, "rows": ROWS, "facts": {"fg": "bbbbbb", "bg": "000000", "cell_w": CW, "cell_h": CH}}).encode()
+        self.s.sendall(b"J" + struct.pack(">I", len(b)) + b)
+    def type(self, b): self.s.sendall(b"I" + struct.pack(">I", len(b)) + b)
+    def run(self, secs):
+        end = time.time() + secs
+        while (left := end - time.time()) > 0:
+            if not select.select([self.s], [], [], left)[0]: return
+            self.buf += self.s.recv(1 << 16)
+            while len(self.buf) >= 5 and len(self.buf) >= 5 + (n := struct.unpack(">I", self.buf[1:5])[0]):
+                kind, f, self.buf = self.buf[:1], self.buf[5:5 + n], self.buf[5 + n:]
+                if kind == b"O": self.feed(f)
+    def feed(self, b):
+        for m in re.finditer(rb"\x1b\]4((?:;\d+;#[0-9a-f]{6})+)\x1b\\", b):
+            for i, c in re.findall(rb";(\d+);#([0-9a-f]{6})", m[1]): self.pal[int(i)] = int(c, 16)
+        self.stream.feed(re.sub(rb"\x1b\].*?(\x1b\\|\x07)|\x1b\[\d* q", b"", b, flags=re.S))
+    def image(self):
+        im = Image.new("RGB", (COLS * CW, ROWS * CH)); d = ImageDraw.Draw(im)
+        col = lambda c, default: default if c == "default" else "#" + c if re.fullmatch("[0-9a-f]{6}", c) else c.replace("brown", "olive")
+        for y in range(ROWS):
+            for x in range(COLS):
+                c = self.screen.buffer[y][x]
+                if c.bg != "default": d.rectangle((x * CW, y * CH, x * CW + CW - 1, y * CH + CH - 1), fill=col(c.bg, "#000000"))
+                if c.data.strip(): d.text((x * CW, y * CH + 25), c.data, font=font_[bool(c.bold)], fill=col(c.fg, "#bbbbbb"), anchor="ls")
+                if c.underscore: d.rectangle((x * CW, y * CH + 29, x * CW + CW - 1, y * CH + 30), fill=col(c.fg, "#bbbbbb"))
+        return im
+font_ = {b: font(b) for b in (False, True)}
+
+class Shader:
+    def __init__(self):
+        self.c = moderngl.create_standalone_context(require=410)
+        head = """#version 410 core
+uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
+void mainImage(out vec4 c, in vec2 f);
+void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
+"""
+        self.p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + (ROOT / "shader/phactory.glsl").read_text())
+        self.v = self.c.vertex_array(self.p, self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")), "v")
+    def run(self, im, pal):
+        t = self.c.texture(im.size, 3, im.tobytes(), alignment=1); t.use(0)
+        f = self.c.simple_framebuffer(im.size, 3); f.use()
+        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=(0, 0, 0, 0), iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
+            if k in self.p: self.p[k].value = v
+        self.v.render(); out = Image.frombytes("RGB", im.size, f.read(alignment=1)); t.release(); f.release()
+        return out
+
+def scene(d, c):
+    """6 tabs; in the first 5 panes: idle in front, 2 working, 1 blocked, 1 done and not seen."""
+    d.agent("newtab", "a"); d.do("kill", pane="p1")
+    d.agent("split", "b", pane="a", data="h"); d.agent("split", "c", pane="b", data="h"); d.agent("split", "d", pane="a", data="v"); d.agent("split", "e", pane="c", data="v")
+    d.do("resize-pane", pane="a", data="L", a=16)
+    for n, f in (("t2", "docs"), ("t3", "deploy"), ("t4", "web"), ("t5", "infra")): d.agent("newtab", n, f)
+    d.do("focus", pane="a")
+    for p, s in (("b", "work"), ("e", "work"), ("c", "ask"), ("d", "finish"), ("t2", "finish"), ("t3", "ask"), ("t4", "work")): d.say(p, s)
+    c.run(1.8)
+
+XTERM = [0] * 16 + [(lambda v: v[0] << 16 | v[1] << 8 | v[2])([0 if x == 0 else 55 + 40 * x for x in ((i - 16) // 36, (i - 16) // 6 % 6, (i - 16) % 6)]) for i in range(16, 232)] + [(8 + 10 * i) * 0x10101 for i in range(24)]
+
+def check(d, c, sh):
+    bad = []
+    im, pal = c.image(), c.pal
+    raw = np.asarray(im).astype(int)
+    def differs(p): return int((np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1).sum())
+    def expect(what, ok, got):
+        print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
+        if not ok: bad.append(what)
+    expect("with the numbers it draws", differs(pal) > 20000, differs(pal))
+    def covered(p):
+        """Pixels inside the panes, 5 cells from every line, that are not what the pane shows."""
+        out, n = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 40, 0
+        for o in range(16 + 88, 16 + 88 + 6 * (pal[20] >> 16), 6):
+            (x, y), (w, h) = (pal[o] >> 12, pal[o] & 0xfff), (pal[o + 1] >> 14, pal[o + 1] >> 4 & 0x3ff)
+            n += int(out[(y + 3) * CH:(y + h - 3) * CH, (x + 5) * CW:(x + w - 5) * CW].sum())
+        return n
+    expect("the inside of every pane stays as it is", covered(pal) == 0, f"{covered(pal)} pixels")
+    plain = {"no numbers": XTERM, "all black": [0] * 256, "another version": pal[:16] + [pal[16] + 1] + pal[17:]}
+    for i, n in enumerate(("first", "second", "third")):
+        a = 16 + i * 100; b = min(a + 100, 256); plain[f"the {n} part of them lost"] = pal[:a] + XTERM[a:b] + pal[b:]
+        only = XTERM[:a] + pal[a:b] + XTERM[b:]; plain[f"only the {n} part of them here"] = only
+    for what, i, v in (("a cell of another size", 18, 40 << 16 | 70 << 8 | 2), ("a window of another size", 38, 60 << 12 | 20), ("no panes", 20, 0), ("90 panes", 20, 90 << 16 | 5 << 8)):
+        p = list(pal); p[i] = v; plain[what] = p
+        p = list(p); p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; plain[what + ", sealed"] = p
+    for what, p in plain.items():
+        if what == "the second part of them lost":   # only boxes of panes: the rest is right, so the rest is drawn
+            expect(f"{what}: no pane is covered", covered(p) == 0, f"{covered(p)} pixels")
+        else: expect(f"{what}: the plain picture", differs(p) == 0, f"{differs(p)} pixels differ")
+    # The panes lost while they move, which is when a place without a pane is painted over.
+    p = list(pal); p[18] |= 8; p[16 + 88:16 + 208] = [0] * 120; p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]
+    expect("no boxes while something moves: no pane is covered", covered(p) == 0, f"{covered(p)} pixels")
+    return bad
+
+def main():
+    d = Daemon()
+    try:
+        c = Client(d); c.run(0.4); scene(d, c); sh = Shader()
+        if sys.argv[1:2] != ["draw"]: sys.exit(1 if check(d, c, sh) else 0)
+        out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+        def shot(name, look, crop=None, wait=0.35):
+            d.look(look); c.run(wait); im = sh.run(c.image(), c.pal); im = im.crop(crop) if crop else im; im.save(out / f"{name}.png"); return im
+        if len(sys.argv) > 3: shot("look", " ".join(sys.argv[3:])); return
+        full = (0, 0, COLS * CW, ROWS * CH)
+        def sheet(name, key, choices, crop, back):
+            ims = [shot(f"{name}-{k}", f"{key}={k}", crop) for k in choices]; h = ims[0].height + 12
+            o = Image.new("RGB", (ims[0].width, h * len(ims)), "#333333")
+            for i, im in enumerate(ims): o.paste(im, (0, i * h))
+            o.save(out / f"all-{name}.png"); d.look(f"{key}={back}")
+        shot("default", "glow=medium")
+        for t in ("the split keeps its size now", "make test: 96 passed"): d.say("a", t)
+        c.run(0.3)
+        c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
+        c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
+        sheet("tabs", "tabs", "line pill slant wave".split(), (0, 0, full[2], 2 * CH), "wave")
+        sheet("line", "line", "full corners top tab hidden".split(), (0, 0, full[2], 19 * CH), "full")
+        sheet("marks", "marks", "light dots ring badge tab".split(), (0, 0, full[2], 19 * CH), "light")
+        sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
+        sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
+        # Blocked, done and error side by side, at three moments of their turn.
+        d.do("focus", pane="d")
+        for p, s in (("b", "fail"), ("a", "finish"), ("c", "ask")): d.say(p, s)
+        c.run(7); ims = []
+        for i in range(3): c.type(b"\x1b[I"); c.run(1.5); ims.append(sh.run(c.image(), c.pal).crop((0, 0, full[2], 9 * CH)))
+        o = Image.new("RGB", (ims[0].width, sum(i.height + 12 for i in ims)), "#333333")
+        for i, im in enumerate(ims): o.paste(im, (0, i * (im.height + 12)))
+        o.save(out / "states.png")
+    finally: d.close()
+if __name__ == "__main__": main()

@@ -1,0 +1,11 @@
+# ph look install writes the shader and the file that loads it into ph's own
+# folder, and nothing else: the line for the owner's config is only said. It
+# needs no daemon, and can be run again.
+ref: own
+phrun I @own look install
+expect I.code=0 I.out~="/phactory.glsl" I.out~="/ghostty.conf" I.out~="  config-file = ?~/" I.err=
+phrun I @own look install
+expect I.code=0
+newtab S /bin/sh
+say S head -3 own-own/ghostty.conf; grep -c '' own-own/phactory.glsl; ls own-own | wc -l
+expect S.text~="custom-shader = /" S.text~="/own-own/phactory.glsl" S.text~="env = PH_SHADER=1" S.text~=" 2"

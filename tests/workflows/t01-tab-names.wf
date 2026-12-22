@@ -1,7 +1,9 @@
 # A tab is named when it is made, after the folder it opens in, and keeps
 # that name whatever the owner focuses or a program does. C-a , renames it on
-# the status line: Enter accepts, Escape cancels, an empty name takes the
-# folder of the tab's first pane. ph rename-tab does the same for agents.
+# the status line. The name it has is shown there, dimmed, with the cursor
+# before it: typing replaces it, Tab takes it to be edited, Enter accepts it,
+# Escape cancels, and C-u is an empty name, which takes the folder of the
+# tab's first pane. ph rename-tab does the same for agents.
 # Names come back after a crash.
 ref: own
 term T 120 30
@@ -18,20 +20,32 @@ termkeys T C-a c
 expect tabs=2 active=2 p3.cwd=/usr tab.2.name=usr T.title="ph · usr"
 say p3 cd /
 expect p3.cwd=/ tab.2.name=usr
-# Renaming starts from the name it has. No key reaches the pane meanwhile.
+# The name it has is only shown. No key reaches the pane meanwhile.
 termkeys T C-a ,
-expect T.row.29~="rename tab usr_"
-termkeys T Backspace r C-a c
-expect T.row.29~="rename tab usrc_" tabs=2
+expect T.row.29~="rename tab usr   Tab edit this name   C-u its folder's name" T.cursor=12,29 T.sgr.12.29~="38;2;88;88;92"
+termkeys T Enter
+expect T.row.29= tab.2.name=usr
+termkeys T C-a , Backspace
+expect T.row.29~="rename tab usr   Tab" T.cursor=12,29 T.sgr.12.29~="38;2;88;88;92"
+# Typing replaces it.
+termkeys T C-a c
+expect T.row.29~="rename tab c   Enter accept" T.cursor=13,29 T.sgr.12.29~="38;2;230;230;230" tabs=2
 termkeys T Escape
-expect tab.2.name=usr T.row.29~="C-a s split" p3.text!~="uild" p3.text!~="not found"
-termkeys T C-a , C-u B u i l d Space 2
-expect T.row.29~="rename tab Build 2_" tab.2.name=usr
+expect tab.2.name=usr T.row.29=
+# Tab takes it to be edited, with the cursor after it.
+termkeys T C-a , Tab
+expect T.row.29~="rename tab usr   Enter accept" T.cursor=15,29 T.sgr.12.29~="38;2;230;230;230"
+termkeys T Backspace r C-a c
+expect T.row.29~="rename tab usrc   " tabs=2
+termkeys T Escape
+expect tab.2.name=usr T.row.29= p3.text!~="uild" p3.text!~="not found"
+termkeys T C-a , B u i l d Space 2
+expect T.row.29~="rename tab Build 2   " tab.2.name=usr
 termpaste T "\x1b[31m b\nc"
-expect T.row.29~="rename tab Build 2[31m bc_"
+expect T.row.29~="rename tab Build 2[31m bc   "
 termkeys T C-u B u i l d Space 2 Enter
 expect tab.2.name="Build 2" T.row.0~=" 2 Build 2" T.title="ph · Build 2" p3.text!~="uild" p3.text!~="not found"
-# An empty name takes the first pane's folder, once.
+# C-u and Enter: an empty name takes the first pane's folder, once.
 focus B
 termkeys T C-a , C-u Enter
 expect tab.1.name=usr T.row.0~=" 1 usr"

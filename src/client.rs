@@ -2,6 +2,7 @@
 // puts the terminal in raw mode on the alternate screen with the richest
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
+use crate::fx;
 use crate::proto::{self, frame};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -24,10 +25,11 @@ pub fn sock() -> String {
 /// pane inherits the daemon's environment for as long as it lives, so one
 /// started from an agent's pane must not carry that agent's variables. These
 /// say who the owner is, where his programs are and which terminal he uses;
-/// his login shell sets the rest again in each pane.
+/// his login shell sets the rest again in each pane. PH_SHADER is about the
+/// terminal of one client, never about a pane.
 fn daemon_keeps(name: &str) -> bool {
     const KEEP: [&str; 10] = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
-    KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && name != "PH_PANE")
+    KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && !matches!(name, "PH_PANE" | "PH_SHADER"))
 }
 
 /// Start the daemon in the background if nothing answers on the socket. It
@@ -99,6 +101,8 @@ pub fn check_version() -> Result<(), String> {
 
 static SAVED: OnceLock<libc::termios> = OnceLock::new();
 static KITTY: OnceLock<bool> = OnceLock::new();
+/// The daemon may put the shader's numbers in this terminal's palette.
+static SHADER: OnceLock<bool> = OnceLock::new();
 static SIG_W: AtomicI32 = AtomicI32::new(-1);
 
 const SETUP: &str = "\x1b[?1049h\x1b[?2004h\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[H\x1b[2J";
@@ -109,6 +113,9 @@ const TEARDOWN: &str = "\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?2004l\
 fn restore() {
     let keys = if *KITTY.get().unwrap_or(&false) { "\x1b[<u" } else { "\x1b[>4m" };
     let mut out = std::io::stdout();
+    if *SHADER.get().unwrap_or(&false) {
+        let _ = out.write_all(fx::RESET);
+    }
     let _ = out.write_all(format!("{keys}{TEARDOWN}").as_bytes());
     let _ = out.flush();
     if let Some(t) = SAVED.get() {
@@ -125,20 +132,34 @@ extern "C" fn on_signal(sig: libc::c_int) {
     unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
 }
 
-fn size() -> (u16, u16) {
+/// The window in cells, and a cell in pixels (0 if the terminal does not say).
+fn size() -> (u16, u16, u16, u16) {
     // SAFETY: winsize is plain data; TIOCGWINSZ fills it.
     let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
     unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
-    (ws.ws_col.max(1), ws.ws_row.max(1))
+    let (cols, rows) = (ws.ws_col.max(1), ws.ws_row.max(1));
+    (cols, rows, ws.ws_xpixel / cols, ws.ws_ypixel / rows)
+}
+
+/// Whether this terminal was started by a Ghostty that runs our shader: the
+/// file `ph look install` writes sets PH_SHADER next to the shader, so a
+/// window has the one only with the other. Another version of the shader
+/// would misread the numbers.
+fn has_shader() -> bool {
+    std::env::var("PH_SHADER").is_ok_and(|v| v == fx::VERSION.to_string())
 }
 
 /// Ask the terminal, once, what the daemon needs to know about it: whether
 /// it speaks the kitty keyboard protocol, its foreground, background and
 /// cursor colours, the first 16 palette colours and its cell size in pixels.
-/// Device attributes go last as the end marker (every terminal answers
-/// them). Returns what it said and any typing that arrived meanwhile.
-fn probe() -> (bool, proto::Facts, Vec<u8>) {
-    let mut q = String::from("\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
+/// With PH_SHADER set it is also asked its name, because the variable comes
+/// along into tmux and other terminals started from there, where no number
+/// reaches the shader. Device attributes go last as the end marker (every
+/// terminal answers them). Returns whether it has kitty keys, whether it is
+/// Ghostty, its facts, and any typing that arrived meanwhile.
+fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
+    let mut q = String::from(if has_shader() { "\x1b[>q" } else { "" });
+    q.push_str("\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
     for i in 0..16 {
         q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
     }
@@ -169,8 +190,16 @@ fn probe() -> (bool, proto::Facts, Vec<u8>) {
     let kitty = find_reply(&got, b'u').is_some();
     let mut f = proto::Facts { palette: vec![String::new(); 16], ..Default::default() };
     let mut rest = Vec::new();
+    let mut ghostty = false;
     let mut i = 0;
     while i < got.len() {
+        // Its name and version: DCS > | ghostty 1.4.0 ST.
+        if got[i..].starts_with(b"\x1bP>|") {
+            let Some(e) = (i + 4..got.len()).find(|&j| got[j..].starts_with(b"\x1b\\")) else { break };
+            ghostty = got[i + 4..e].starts_with(b"ghostty");
+            i = e + 2;
+            continue;
+        }
         // An OSC reply, ended by ST or BEL: a colour.
         if got[i..].starts_with(b"\x1b]") {
             let end = (i + 2..got.len()).find(|&j| got[j] == 7 || got[j..].starts_with(b"\x1b\\"));
@@ -212,7 +241,7 @@ fn probe() -> (bool, proto::Facts, Vec<u8>) {
         rest.push(got[i]);
         i += 1;
     }
-    (kitty, f, rest)
+    (kitty, ghostty, f, rest)
 }
 
 /// The span of a `CSI ? ... <f>` reply in `b`.
@@ -277,21 +306,23 @@ pub fn attach(pane: Option<&str>) -> i32 {
         unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
     }
 
-    let (kitty, facts, early) = probe();
+    let (kitty, ghostty, facts, early) = probe();
     let _ = KITTY.set(kitty);
+    let shader = has_shader() && ghostty && pane.is_none();
+    let _ = SHADER.set(shader);
     let keys = if kitty { "\x1b[>1u" } else { "\x1b[>4;2m" };
     let mut out = std::io::stdout();
     let _ = out.write_all(format!("{SETUP}{keys}").as_bytes());
     let _ = out.flush();
 
-    let (cols, rows) = size();
+    let (cols, rows, ..) = size();
     let ascii = std::env::var("PH_ASCII").is_ok_and(|v| v == "1")
         || ["LC_ALL", "LC_CTYPE", "LANG"]
             .iter()
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
@@ -331,8 +362,8 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
             let n = unsafe { libc::read(sig_r, b.as_mut_ptr().cast(), b.len()) };
             for &sig in &b[..n.max(0) as usize] {
                 if sig as i32 == libc::SIGWINCH {
-                    let (cols, rows) = size();
-                    let r = serde_json::json!({"op": "ui-size", "cols": cols, "rows": rows});
+                    let (cols, rows, cell_w, cell_h) = size();
+                    let r = serde_json::json!({"op": "ui-size", "cols": cols, "rows": rows, "cell_w": cell_w, "cell_h": cell_h});
                     let _ = s.write_all(&frame(b'J', r.to_string().as_bytes()));
                 } else {
                     return Ok(format!("ph: stopped by signal {sig}"));

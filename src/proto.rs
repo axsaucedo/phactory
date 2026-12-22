@@ -126,6 +126,11 @@ pub struct Req {
     pub text: String,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
+    /// `ui`: the client's terminal is Ghostty and runs our shader.
+    pub shader: bool,
+    /// `ui-size` of a client: a cell in pixels, 0 if not known.
+    pub cell_w: u32,
+    pub cell_h: u32,
     /// `ui`: what the client's own terminal said about itself on attach.
     pub facts: Option<Facts>,
 }

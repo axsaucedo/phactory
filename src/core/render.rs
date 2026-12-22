@@ -2,10 +2,13 @@
 // is on it. Not here: how a box, the tab bar or a row diff is drawn (draw.rs),
 // or anything that changes a pane or the layout.
 use super::Core;
+use super::keys::Drag;
 use super::pane::{Fg, Pane};
-use crate::draw::{self, Cursor, Grid};
+use crate::draw::{self, Brush, Cursor, Grid};
+use crate::fx;
 use crate::input::Decoder;
 use crate::layout::{self, PaneId};
+use crate::look;
 use crate::proto::frame;
 use crate::stream::Sub;
 use std::time::{Duration, Instant};
@@ -16,6 +19,18 @@ pub(super) const CLIENT_BEHIND: usize = 256 << 10;
 /// The shortest time between two frames sent: 125 a second, more than a
 /// screen shows, and short enough not to be felt.
 pub(super) const FRAME: Duration = Duration::from_millis(8);
+/// In cells the mark of a working agent makes a turn in 0.8 s.
+const SPIN: Duration = Duration::from_millis(200);
+/// And what fades or slides in cells does so in steps of this.
+const STEP: Duration = Duration::from_millis(33);
+/// Over this many unread bytes a client gets no ticks: what moves skips to its
+/// end instead of piling up.
+const TICK_BEHIND: usize = 4 << 10;
+
+const MOVING: Duration = Duration::from_millis(look::MOVE as u64);
+
+/// How a frame starts (`draw::diff`).
+const SYNC: &[u8] = b"\x1b[?2026h";
 
 /// An attached client: the daemon draws the whole screen for it and it only
 /// writes what it gets. With `pane` set it is "attach to one pane": that
@@ -29,6 +44,18 @@ pub(super) struct Client {
     pub(super) cursor: Option<Cursor>,
     /// The window title last sent.
     pub(super) title: String,
+    /// Its terminal is Ghostty with our shader, outside tmux.
+    pub(super) shader: bool,
+    /// Its own window, and the numbers last sent to it for the shader.
+    pub(super) win: fx::Win,
+    pub(super) sent: Vec<u32>,
+}
+
+impl Client {
+    /// Draws the whole window, and whether with the shader.
+    pub(super) fn draws(&self, shader: bool) -> bool {
+        self.pane.is_none() && self.shader == shader
+    }
 }
 
 impl Core {
@@ -62,6 +89,7 @@ impl Core {
         // held back. Under a flood a frame goes out at most every FRAME, or
         // the program would wait for screens nobody can see.
         if !self.dirty || self.drawn.is_some_and(|t| t.elapsed() < FRAME) {
+            self.tick_shader();
             return;
         }
         if self.tabs.is_empty() {
@@ -109,17 +137,33 @@ impl Core {
                 }
             }
         }
-        let mut frames: [Option<(Grid, Cursor)>; 2] = [None, None];
+        let mut frames: [Option<(Grid, Cursor)>; 4] = Default::default();
         let mut dropped = Vec::new();
         for i in ready {
-            let ascii = self.ui[i].ascii;
-            if frames[ascii as usize].is_none() {
-                frames[ascii as usize] = Some(self.compose(ascii));
+            let (ascii, shader) = (self.ui[i].ascii, self.shader_on(i));
+            let kind = ascii as usize * 2 + shader as usize;
+            if frames[kind].is_none() {
+                frames[kind] = Some(self.compose(ascii, shader));
             }
-            let Some((g, c)) = &frames[ascii as usize] else { continue };
+            let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
             let cl = &mut self.ui[i];
-            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c);
+            let fitted;
+            let own = (cl.win.cols, cl.win.rows);
+            let g = if own == (self.ui_cols, self.ui_rows) {
+                g
+            } else {
+                fitted = draw::fit(g, own.0, own.1);
+                &fitted
+            };
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader);
+            let cells = !bytes.is_empty();
+            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
+            if !numbers.is_empty() {
+                // In the same synchronised update, so cells and numbers land together.
+                let end = if cells { bytes.split_off(SYNC.len()) } else { b"\x1b[?2026l".to_vec() };
+                bytes = [SYNC, &numbers, &end].concat();
+            }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
                 bytes.extend_from_slice(format!("\x1b]2;{title}\x1b\\").as_bytes());
@@ -139,15 +183,113 @@ impl Core {
             }
             // Only a frame with something in it starts the wait: a key makes
             // an empty one before its echo comes, which must not hold the
-            // echo back.
-            self.drawn = Some(Instant::now());
+            // echo back. Nor may one with nothing but numbers.
+            if cells {
+                self.drawn = Some(Instant::now());
+            }
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
         }
         self.drop_subs(dropped);
     }
 
-    fn compose(&mut self, ascii: bool) -> (Grid, Cursor) {
+    /// Whether this client gets the numbers now: its terminal can show them,
+    /// and the owner has not switched the shader off.
+    fn shader_on(&self, i: usize) -> bool {
+        self.ui[i].shader && self.fx.look.on(look::SHADER)
+    }
+
+    /// Something moves: tell the shaders the time. No cell changes, and it
+    /// never makes a frame wait.
+    fn tick_shader(&mut self) {
+        if self.shader_due().is_none_or(|t| t > Instant::now()) {
+            return;
+        }
+        let moving = !self.fx.settled();
+        self.fx.advance();
+        let mut behind = false;
+        for c in self.ui.iter_mut().filter(|c| c.draws(true)) {
+            if c.sub.queued() > TICK_BEHIND {
+                behind = true;
+                continue;
+            }
+            let b = self.fx.bytes(&mut c.sent, c.win);
+            if !b.is_empty() {
+                c.sub.push(&frame(b'O', &b));
+            }
+        }
+        // One that missed the last tick would stay half way: it gets a frame.
+        self.dirty |= behind && moving && self.fx.settled();
+    }
+
+    pub(super) fn shader_due(&self) -> Option<Instant> {
+        if (0..self.ui.len()).any(|i| self.ui[i].draws(true) && self.shader_on(i)) { self.fx.due() } else { None }
+    }
+
+    /// When the working mark of the clients drawn in cells turns on.
+    pub(super) fn spin_due(&self) -> Option<Instant> {
+        (self.cells_move() && self.working && self.term_focus).then(|| self.spun.1 + SPIN)
+    }
+
+    /// When cells that fade or slide take their next step.
+    pub(super) fn step_due(&self) -> Option<Instant> {
+        let going = self.leave.is_some() || self.glide.as_ref().is_some_and(|g| g.2.elapsed() < MOVING + STEP);
+        (going && self.cells_move()).then(|| self.stepped + STEP)
+    }
+
+    fn cells_move(&self) -> bool {
+        self.fx.look.on(look::MOTION) && (0..self.ui.len()).any(|i| self.ui[i].pane.is_none() && !self.shader_on(i))
+    }
+
+    /// In cells the light in front slides to another tab and fades over to
+    /// another pane: where it was, and how far it has got.
+    fn glide(&mut self, front: (Option<PaneId>, (i32, i32))) -> Option<(Option<PaneId>, (i32, i32), f32)> {
+        if self.front != front {
+            let was = std::mem::replace(&mut self.front, front);
+            self.glide = (was.0.is_some() && self.fx.look.on(look::MOTION)).then(|| (was.0, was.1, Instant::now()));
+        }
+        let (pane, tab, since) = self.glide?;
+        let u = look::ease(since.elapsed().as_secs_f64() / MOVING.as_secs_f64()) as f32;
+        (u < 1.0).then_some((pane, tab, u))
+    }
+
+    /// Start the shader's scene afresh: nothing it shows was there before.
+    pub(super) fn new_scene(&mut self) {
+        self.fx = fx::Fx::new(self.fx.look);
+        self.ui.iter_mut().for_each(|c| c.sent.clear());
+    }
+
+    /// Change the settings (`ph look`, the trial keys), for everyone at once.
+    pub(super) fn set_look(&mut self, look: look::Look) {
+        let was = std::mem::replace(&mut self.fx.look, look);
+        if was.on(look::SHADER) != look.on(look::SHADER) {
+            for c in self.ui.iter_mut().filter(|c| c.draws(true)) {
+                if !c.sent.is_empty() {
+                    c.sub.push(&frame(b'O', fx::RESET));
+                }
+                c.prev.clear(); // a program's colours from 16 on go out another way now
+            }
+            self.new_scene();
+        }
+    }
+
+    /// The agent that has waited longest for the owner, as `C-a N` finds it.
+    /// Not the pane he is looking at: he sees what that one asks.
+    fn longest_waiting(&self) -> Option<draw::Waiting> {
+        let p = self.panes.values().filter(|p| p.waits() && !self.visible(p.id)).min_by_key(|p| p.waiting)?;
+        let fg = p.fg.clone().unwrap_or_default();
+        let plain = p.name == format!("p{}", p.id);
+        Some(draw::Waiting {
+            state: Self::shown(p, &fg),
+            tab: self.tabs[self.tab_of(p.id)?].name.clone(),
+            who: if plain { fg.prog } else { p.name.clone() },
+            msg: if p.msg.is_empty() { p.kind.clone() } else { p.msg.clone() },
+            since: p.waiting.elapsed(),
+        })
+    }
+
+    fn compose(&mut self, ascii: bool, shader: bool) -> (Grid, Cursor) {
+        let brush = Brush { ascii, shader, look: self.fx.look, spin: if shader { 0 } else { self.spun.0 } };
         let (cols, rows) = (self.ui_cols, self.ui_rows);
         let mut g = draw::grid(cols, rows);
         let mut tabs = Vec::new();
@@ -165,9 +307,26 @@ impl Core {
             tabs.push(draw::TabView { name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
+        self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
+        let bar = draw::tab_bar(&mut g, &tabs, &brush);
+        self.tab_spans = bar.iter().map(|t| (t.from, t.to)).collect();
+        let dragging = matches!(self.drag, Some(Drag::Border { .. }));
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, tab: self.cur, ..Default::default() };
+        for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar) {
+            let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
+            let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
+            scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
+        }
+        let mut glide = None;
+        if !shader || self.cur >= fx::MAX_TABS {
+            let span = self.tab_spans.get(self.cur).copied().unwrap_or_default();
+            glide = self.glide((self.focus(), span)).filter(|_| !shader);
+            let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
+            let from = glide.map_or(span, |g| g.1);
+            draw::tab_cells(&mut g, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
+        }
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
-        let mut hints: &[(&str, &str)] = &draw::HINTS;
+        let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
         if let Some(t) = self.tabs.get(self.cur) {
             for (id, bx) in self.boxes(self.cur) {
@@ -188,11 +347,19 @@ impl Core {
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
                         draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
                     }
-                    if let Some((s, e)) = c.selection(p.cols) {
-                        for y in s.1.max(top)..=e.1.min(top + r.h as u32 - 1) {
-                            let (a, b) = (if y == s.1 { s.0 } else { 0 }, if y == e.1 { e.0 } else { p.cols - 1 });
-                            draw::paint(&mut g, r, (y - top) as i32, a as i32, b as i32, draw::MODE);
-                        }
+                    let end = top + r.h as u32 - 1;
+                    if let Some((s, e)) = c.selection(p.cols).filter(|(s, e)| s.1 <= end && e.1 >= top) {
+                        // The part of it in view.
+                        let (a, b) = (if s.1 < top { (0, top) } else { s }, if e.1 > end { (p.cols - 1, end) } else { e });
+                        let cell = |(x, y): (u16, u32)| (r.x + x as i32, r.y + (y - top) as i32);
+                        // Copied: the light that says so runs from where the drag ended.
+                        let copied = self.leave.filter(|l| l.0 == id && self.fx.look.on(look::MOTION)).map(|l| {
+                            let left = l.1.saturating_duration_since(Instant::now()).as_secs_f32();
+                            1.0 - (left / (look::COPY as f32 / 1000.0)).min(1.0)
+                        });
+                        let p = draw::Picked { from: cell(a), to: cell(b), cols: (r.x, r.x + r.w - 1), back: (c.x(), c.y()) == s && s != e, copied };
+                        draw::picked(&mut g, &p, &brush);
+                        scene.picked = Some(p);
                     }
                     if focused && let Some((d, q)) = &c.prompt {
                         prompt = Some((d.to_string(), q.clone()));
@@ -207,15 +374,20 @@ impl Core {
                     p.msg.clone()
                 };
                 let mode = match (p.copy.is_some(), p.back()) {
-                    (true, Some((0, _)) | None) => "COPY".to_string(),
-                    (true, Some((n, of))) => format!("COPY · {n}/{of} back"),
+                    (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
+                    (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · q returns"),
                     (false, None) => String::new(),
                 };
+                let lit = match glide {
+                    Some((was, _, u)) if was != self.focus() => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
+                    _ => focused as u8 as f32,
+                };
+                let title = draw::pane_box(&mut g, &draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode }, &brush);
+                scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed: t.zoom == Some(id) });
                 if focused {
-                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.back().is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
+                    scene.active = id;
                 }
-                draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
                 if focused && cells {
                     let (cx, cy, on) = p.cache.as_ref().map_or((0, 0, true), |d| (d.cursor.0 as i32, d.cursor.1 as i32, d.cursor.2));
                     // Scrolled back, the program's cursor is somewhere below the view.
@@ -229,22 +401,35 @@ impl Core {
                 }
             }
         }
-        if let Some((_, name)) = &self.rename {
-            prompt = Some(("rename tab".into(), name.clone()));
-        }
         let said;
-        if let Some((text, _)) = self.notice {
-            said = [("C-a N", text)];
-            hints = &said;
+        if let Some((key, text, _)) = &self.notice {
+            said = [(key.as_str(), text.as_str())];
+            says = &said;
         }
         // Typing a search or a name: the status line is its prompt.
         let (line, typing);
         if let Some((d, q)) = &prompt {
             line = format!("{q}_");
             typing = [(d.as_str(), line.as_str())];
-            hints = &typing;
+            says = &typing;
         }
-        draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
+        let waiting = self.longest_waiting();
+        self.minute = waiting.as_ref().map(|w| Instant::now() + Duration::from_secs(60 - w.since.as_secs() % 60));
+        let ask;
+        if let Some((id, name)) = &self.rename {
+            let now = self.tab_of(*id).map(|ti| self.tabs[ti].name.as_str()).unwrap_or_default();
+            ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(now), typed: name.is_some() };
+            says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
+            let x;
+            (scene.segs, x) = draw::status_line(&mut g, &counts, self.prefix, None, says, Some(&ask), &brush);
+            cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
+        } else {
+            scene.segs = draw::status_line(&mut g, &counts, self.prefix, waiting.as_ref(), says, None, &brush).0;
+        }
+        if shader {
+            scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
+            self.fx.update(scene);
+        }
         (g, cursor)
     }
 }

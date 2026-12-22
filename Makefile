@@ -23,7 +23,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall tools test lint battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -82,6 +82,13 @@ lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors and the module 
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	python3 tools/modgraph.py check
+
+# Not part of `make test`: it needs OpenGL and Python packages, which it puts
+# in tmp/venv. Run it after every change to the shader or to src/fx.rs.
+shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and never hides a pane
+	@test -x tmp/venv/bin/python || python3 -m venv tmp/venv
+	@tmp/venv/bin/python -c "import moderngl, numpy, PIL, pyte" 2>/dev/null || tmp/venv/bin/python -m pip install --quiet moderngl numpy pillow pyte
+	tmp/venv/bin/python tools/shadercheck.py
 
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
 	python3 tools/modgraph.py

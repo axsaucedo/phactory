@@ -29,9 +29,9 @@ Until you do, a new ph pane opens your tmux inside it.
 
 ## First run
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, the bottom row the status line, and every pane has its own box, the focused one in blue. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row names the agent that has waited longest for you: its tab, the pane, what it asks and for how long (`▲ api · claude · may I edit main.go? · 4m`), unless it is the pane you are in. `C-a N` goes there. On the right it counts how many wait. When nobody does it is empty. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
-A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane and takes the colour of its most urgent one.
+A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane and takes the colour of its most urgent one; the tab in front has its name in the turning colours instead.
 
 ## Keys
 
@@ -45,7 +45,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
-| `C-a ,` | rename the tab: Enter accepts, Escape cancels, an empty name (`C-u`) takes its first pane's folder |
+| `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
@@ -56,7 +56,46 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you were in before |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
+For the trial of the looks, until you have picked one of each:
+
+| Keys | What they do |
+|---|---|
+| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave) |
+| `C-a b`, `C-a B` | the same for the line round a pane (5) |
+| `C-a m`, `C-a M` | the same for how a working agent shows (5) |
+
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
+
+## The look
+
+In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In Ghostty it can do much more with a shader: thin glowing lines, colours that turn, light that flies to the pane you go to. To turn it on:
+
+```sh
+ph look install     # writes ~/.ph/phactory.glsl and ~/.ph/ghostty.conf, and nothing else
+```
+
+Add the line it prints to your Ghostty config (`~/.config/ghostty/config`), once:
+
+```
+config-file = ?~/.ph/ghostty.conf
+```
+
+Reload the config (cmd+shift+,), open a new window and run `ph` in it. The `?` means that a missing file is fine, so deleting `~/.ph/ghostty.conf` takes the shader away again. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again and reload.
+
+**With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
+
+**What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept until `ph kill-server`.
+
+| Setting | Choices |
+|---|---|
+| `shader` | `on`, `off`: back to cells while everything runs |
+| `glow` | `off`, `low`, `medium`, `high` |
+| `colours` | `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
+| `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
+| `motion` | `on`, `off`: nothing moves at all |
+| `tabs`, `line`, `marks` | on trial, see the keys above |
+
+Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed: `printf '\e]104\e\\'` puts them back.
 
 ## Commands
 
@@ -71,6 +110,9 @@ ph wait p3 --state done,blocked --timeout 600
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
+ph look                           # how ph looks: what is set, and what there is to choose from
+ph look glow=high tabs=wave       # change some of it at once; it is kept
+ph look install                   # the shader for Ghostty (see The look)
 ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
@@ -138,9 +180,9 @@ end
 
 **Scrolling.** The wheel or a swipe over a pane scrolls that pane's history, at the speed of a plain Ghostty window (`mouse-scroll-multiplier` in Ghostty's config changes it). Over a program that asked for the mouse (Claude Code, Neovim, less) the wheel goes to the program instead, as before. It is not a mode: while a pane is scrolled back its border says how far (`30/2957 back · q returns`) and new output does not move what you are reading. Scroll down to the bottom, or press `q` or Escape, and it is live again; the program does not get that `q` or Escape. Anything else you type goes to the program and brings the pane back to live too. Plain `PageUp` goes to the program, as in your tmux; `C-a PageUp` enters copy mode a page up. Each pane keeps about 50,000 rows of history at 118 columns (48 MiB; fewer rows when the pane is wider), and the history survives detaching.
 
-**Copy mode**, for selecting with the keyboard. Only `C-a [` and `C-a PageUp` enter it: the border says `COPY`, the status line shows the keys, and the cursor is copy mode's own. Your tmux vi keys work: `h j k l`, `w b e`, `0 ^ $`, `g G`, `H M L`, `C-u C-d C-b C-f`, `v` (or Space) to start a selection, `V` for whole lines, `/` and `?` to search (shown on the status line, matches highlighted), `n N`, `y` or Enter to copy and leave, `q` or Escape to leave. They were checked against tmux 3.4 itself. What you copy goes to the system clipboard through Ghostty (OSC 52), with the trailing newline stripped as your tmux binding does. Ghostty allows this by default; nothing to enable. It also works over ssh.
+**Copy mode**, for selecting with the keyboard. Only `C-a [` and `C-a PageUp` enter it: the border says `COPY` and that `q` leaves, and the cursor is copy mode's own. Your tmux vi keys work: `h j k l`, `w b e`, `0 ^ $`, `g G`, `H M L`, `C-u C-d C-b C-f`, `v` (or Space) to start a selection, `V` for whole lines, `/` and `?` to search (shown on the status line, matches highlighted), `n N`, `y` or Enter to copy and leave, `q` or Escape to leave. They were checked against tmux 3.4 itself. What you copy goes to the system clipboard through Ghostty (OSC 52), with the trailing newline stripped as your tmux binding does. Ghostty allows this by default; nothing to enable. It also works over ssh.
 
-**The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. The text stays marked for a moment so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
+**The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. A light runs through the text so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
 
 **Zoom.** `C-a z` makes the focused pane fill the tab and again puts the layout back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
 
@@ -152,7 +194,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 | What | Phase |
 |---|---|
-| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, keys shown on screen, the glow shader, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
+| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
 | The finder for sessions and projects | 2 |
 | Notifications when an agent needs you | 3 |
 | Quick temporary sessions | 4 |
@@ -166,6 +208,7 @@ make lint           # clippy with warnings as errors, and the module graph in ad
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
 make bench          # speed against tmux, compared with the stored baseline, under a minute
+make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
 make run            # a daemon on ~/.ph-dev.sock; Ctrl-C stops it
 ```
 
