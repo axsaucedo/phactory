@@ -74,6 +74,8 @@ pre.code .nu { color: var(--n); } pre.code .t { color: var(--t); }
 .cnote p { margin: 0; max-width: 100ch; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .cnote code { white-space: nowrap; }
 .cnote .at { color: var(--accent); font-weight: 600; font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+p.rust { font-size: 14px; padding: 6px 14px; border: 1px dashed var(--boxline); border-radius: 6px; }
+p.rust::before { content: "Rust"; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--warn); margin-right: 8px; }
 .diff pre.code span.add { background: var(--add); display: inline-block; min-width: 100%; }
 .diff pre.code span.del { background: var(--del); display: inline-block; min-width: 100%; }
 .diff pre.code span.hunk { color: var(--dim); }

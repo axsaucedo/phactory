@@ -407,7 +407,7 @@ def check_words(body):
     for m in DIRECTIVE.finditer(body):
         if m.group(1) in ("code", "diff") and not body[:m.start()].rstrip().endswith("</p>"):
             warnings.append(f"{where}: no paragraph right before {m.group(2)[:50]}")
-    for text in re.findall(r"<p>(.*?)</p>", body, re.S) + re.findall(r"^@\d+ \| .*? \| (.*)$", body, re.M):
+    for text in re.findall(r'<p(?: class="rust")?>(.*?)</p>', body, re.S) + re.findall(r"^@\d+ \| .*? \| (.*)$", body, re.M):
         plain = re.sub(r"<[^>]+>", "", text)
         n = len(re.findall(r"[.?!][\")]?(?=\s|$)", plain))
         if n > MAX_SENTENCES:
@@ -506,6 +506,7 @@ page = f"""<!DOCTYPE html>
 <ul>
 <li><b>Code blocks</b> have a file path and line numbers on top. They are read from the source when the page is built, at commit <code>{esc(commit)}</code>, and the build fails if one has moved.</li>
 <li><b>Notes inside a code block</b> (plain text with a blue edge) are ours, not in the file. Each one is about the lines right under it; the numbers say which.</li>
+<li><b>Dashed boxes marked "Rust"</b> explain a part of the language or its standard library, once, where the code first needs it. Later uses link to the glossary.</li>
 <li><b>Blocks marked "captured"</b> are real output of <code>ph</code>. The command or keys that produced it are on top, and the line underneath says what you are looking at. The run's home folder is shown as <code>/Users/you</code>.</li>
 <li><b>Captured screens</b> (dark) are what the client drew in its window: the script fed every byte the client printed into an emulator and wrote down the cells. The colours are the ones ph sent. The thin outline marks the cursor.</li>
 <li><b>The small map</b> at the top right of most chapters shows the parts of the program. The lit boxes are the ones that chapter is about. <code>vt</code> is the terminal emulator.</li>
