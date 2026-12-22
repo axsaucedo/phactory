@@ -55,3 +55,9 @@ say B fail
 expect banners.lines=10
 phrun N notify mode=log
 expect banners.lines=11 banners.last="clear	all"
+# A popup is in front while it is open: what runs in it is no news to him.
+termraw T "\x1b[I"
+phrun N notify mode=on
+expect looking=true
+phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
+expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="you are looking at it" banners.lines=11

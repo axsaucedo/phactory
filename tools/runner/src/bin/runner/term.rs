@@ -121,6 +121,11 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
     b.windows(what.len()).position(|w| w == what.as_bytes())
 }
 
+/// A character that takes two cells, of those the workflows print.
+fn wide(c: char) -> bool {
+    matches!(c, '\u{2e80}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}' | '\u{1f300}'..='\u{1faff}')
+}
+
 /// What stands between the last `start` and the string terminator after it.
 fn last_osc<'a>(b: &'a [u8], start: &str) -> Option<&'a [u8]> {
     let i = b.windows(start.len()).rposition(|w| w == start.as_bytes())?;
@@ -182,6 +187,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".ring".into(), format!("{} {}", when(w[7]), bx(w[5], w[6])));
     key(".light".into(), format!("{} {} {}", when(w[10]), pair(w[8]), pair(w[9])));
     key(".front".into(), if w[10] & 0xff == 255 { "none".into() } else { (w[10] & 0xff).wrapping_add(1).to_string() });
+    key(".popup".into(), if w[237] == 0 { "none".into() } else { format!("{} {} {}", if w[238] >> 7 & 1 == 1 { "open" } else { "closed" }, when(w[238]), bx(w[236], w[237])) });
     key(".theme".into(), format!("{:06x} {:06x} {:06x} {:06x}", w[11], w[12], w[13], w[23]));
     key(".name".into(), pair(w[14]));
     key(".tabname".into(), pair(w[21]));
@@ -496,7 +502,7 @@ impl Daemon {
             }
             let mut m = Keys::new();
             t.keys(name, &mut m);
-            let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().collect())).collect();
+            let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().flat_map(|c| [Some(c), wide(c).then_some(' ')]).flatten().collect())).collect();
             let row0 = m.get(&format!("{name}.row.0")).cloned().unwrap_or_default();
             // The logo as far as it has room, a slope or a blank, and the first tab.
             let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);

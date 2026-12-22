@@ -14,6 +14,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 - Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
 - Never change how the owner is notified: no `ph notify` with a setting, `install` or `test`. Reading is fine: `ph notify --json`, and `ph notify log --json` for what was sent to him and why the rest was not.
+- Never open a popup (`ph popup`) unless the owner asked you to show him something in one: it lies over his work and takes his typing the moment it opens. For your own work use `ph new`.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 
 ## Commands
@@ -31,6 +32,12 @@ Open a pane. It runs your shell unless you give a command, opens in a new tab an
 ```sh
 P=$(ph new -c "$PWD")              # a shell in this folder
 A=$(ph new -c ~/proj claude)       # an agent in ~/proj
+```
+
+Only when he asked for it, show him something in a popup, a pane that floats over his tab. It closes when the command ends or he presses Escape. There is one at a time: if you get `a popup is open`, do not try again until he has closed it:
+
+```sh
+ph popup --title "the plan" less PLAN.md
 ```
 
 Type into a pane you started, and press Enter:
