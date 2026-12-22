@@ -21,6 +21,7 @@ final class Sink: NSObject, SCStreamOutput {
         if i.isReadyForMoreMediaData { i.append(sb) }
     }
 }
+_ = CGMainDisplayID() // a compiled tool has no window server connection until it asks
 let sink = Sink(), sem = DispatchSemaphore(value: 0)
 Task {
     let c = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)

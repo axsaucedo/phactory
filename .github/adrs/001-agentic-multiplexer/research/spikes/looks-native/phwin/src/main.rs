@@ -617,7 +617,6 @@ fn main() {
     if has("--commands") {
         std::thread::spawn(move || {
             for l in std::io::stdin().lines().map_while(Result::ok) { inbox.put(Msg::Command(l)) }
-            eprintln!("phwin: stdin closed");
             inbox.put(Msg::Quit);
         });
         win.orderFrontRegardless();
