@@ -42,9 +42,10 @@ pub fn quote(b: &[u8]) -> String {
 
 /// The standard library knows which characters are printable but only says so
 /// through its escaping. The leading letter keeps combining marks, which it
-/// escapes at the start of a string only, as they are.
+/// escapes at the start of a string only, as they are. It also escapes the
+/// plain quote, so ASCII is answered here.
 fn printable(c: char) -> bool {
-    !format!("a{c}").escape_debug().any(|e| e == '\\')
+    matches!(c, ' '..='~') || !format!("a{c}").escape_debug().any(|e| e == '\\')
 }
 
 /// Read the quoted string at the start of `s` (which begins with `"`): its
