@@ -218,6 +218,7 @@ impl Core {
         if k.mods == Mods::CTRL
             && let Some(d) = dir
             && let Some(f) = self.focus()
+            && self.finder.is_none_or(|p| p.0 != f) // fzf has a use for them
         {
             // Vim or Neovim anywhere in the focused pane's foreground job
             // gets the key itself, as with vim-tmux-navigator; it moves
@@ -324,6 +325,8 @@ impl Core {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
                 self.unhandled += 1;
             }
+        } else if k.is('f', none) {
+            self.toggle_finder();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {

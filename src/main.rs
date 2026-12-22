@@ -51,7 +51,7 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
   ph open <id> [--tab | --right | --below | --here]
                               resume a session, or open a shell in a project; one
                               that runs in a pane is shown there
-  ph finder                   all of that with fzf
+  ph finder                   all of that with fzf (C-a f)
   ph project                  pick a project with fzf and print its folder
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)

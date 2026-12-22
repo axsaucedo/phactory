@@ -225,7 +225,8 @@ impl Core {
                         "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
                     })
                 };
-                Reply::text(serde_json::Value::Array(self.panes.values().map(of).collect()).to_string())
+                let finder = self.finder.map(|f| f.0);
+                Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != finder).map(of).collect()).to_string())
             }
             "subscribe" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };
