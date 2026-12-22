@@ -25,6 +25,7 @@ use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
+use crate::notify::{self, Notify};
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
@@ -137,6 +138,8 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, Instant)>,
+    /// When to interrupt him with a banner.
+    notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
     notice: Option<(String, String, Instant)>,
     /// The pane focused before the current one, for C-\.
@@ -217,6 +220,7 @@ impl Core {
             log: None,
             last: None,
             jumped: None,
+            notify: Notify::new(None, ""),
             notice: None,
             facts: Facts::default(),
             fx: Fx::new(Look::default(), false),
@@ -239,6 +243,7 @@ impl Core {
             tab_title: String::new(),
         };
         c.log = log;
+        c.notify = Notify::new(c.dir(), &c.cfg.sock_path);
         c
     }
 
@@ -416,7 +421,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -435,6 +440,13 @@ impl Core {
         let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
         for id in due {
             self.learn(id);
+        }
+        let ripe = self.notify.ripe();
+        if !ripe.is_empty() {
+            for id in ripe {
+                self.notify.judge(id, self.eyes(id));
+            }
+            self.save(); // which banners are up
         }
         if self.leave.is_some_and(|l| now >= l.1) {
             self.end_flash();
@@ -668,6 +680,10 @@ impl Core {
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
+        // Not when ph stops: the pane comes back, and its banner still leads to it.
+        if self.shutting.is_none() {
+            self.notify.closed(id);
+        }
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
@@ -824,6 +840,25 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
+    /// Where he is looking, seen from this pane.
+    fn eyes(&self, id: PaneId) -> notify::Eyes {
+        match () {
+            _ if self.clients == 0 => notify::Eyes::Detached,
+            _ if !self.term_focus => notify::Eyes::Away,
+            _ if self.visible(id) => notify::Eyes::Pane,
+            _ => notify::Eyes::Inside,
+        }
+    }
+
+    /// Say what a pane's agent wants now to what decides about banners.
+    fn tell_notify(&mut self, id: PaneId, stranger: bool) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());
+        let agent = self.fg_info(p).prog;
+        let e = notify::Event { pane: p.name.clone(), tab, agent, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), stranger };
+        self.notify.changed(id, e);
+    }
+
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
@@ -837,8 +872,13 @@ impl Core {
         }
         p.msg = msg.into();
         if p.state == state && p.kind == kind {
+            if state == "blocked" {
+                self.tell_notify(id, false); // it asks something else
+            }
             return;
         }
+        // Its program failed, and no agent was ever seen in it.
+        let stranger = !p.exit.is_empty() && p.state == "none" && p.agent.is_none();
         if p.state != state {
             p.since = Instant::now();
         }
@@ -865,6 +905,7 @@ impl Core {
             }
         }
         self.drop_subs(dropped);
+        self.tell_notify(id, stranger);
     }
 
     fn mark_seen(&mut self) {
@@ -873,6 +914,7 @@ impl Core {
             && let Some(p) = self.panes.get_mut(&id)
         {
             p.unseen = false;
+            self.notify.seen(id);
         }
     }
 

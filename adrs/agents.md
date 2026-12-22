@@ -16,6 +16,19 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+**Not built: reaching him away from the desk.** The one place for it is in `Notify::send`, marked by a comment, where a decision has become a title and a text: another program would be run with the same words. It would need a rule for "away" (his keyboard idle, or the screen locked), which focus events do not tell, a service with its secret in a file of his, and a setting. For Claude Code its own push to the phone exists already.
+
 ## A known agent is a process name in the pane's foreground job
 
 

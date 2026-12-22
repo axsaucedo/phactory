@@ -41,6 +41,7 @@ What several tools learned about one subject, and what phactory does today.
 - [input](concepts/input.md): sequences in pieces, pastes that pause, stray replies, the clipboard.
 - [past sessions](concepts/past-sessions.md): where agents keep them, what is in a transcript, and what resuming needs.
 - [drawing](concepts/drawing.md): a limit on frames, and synchronised output.
+- [banners on macOS](concepts/banners-on-macos.md): what an app needs to show one, the permission, and how others keep the number down.
 - [a daemon on macOS](concepts/daemon-on-macos.md): permissions, environment, signals, limits, one daemon per socket.
 
 ## Not written yet

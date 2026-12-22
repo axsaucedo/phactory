@@ -368,11 +368,18 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
+            // `ph notify`: what is set about banners (`text`: mode=on work=60
+            // changes it), how many went today and where the log is.
+            "notify" => match self.notify.request(&r.text) {
+                Ok(v) => Reply::text(v.to_string()),
+                Err(e) => Reply::err(e),
+            },
             "version" => Reply::ok(),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.
                 let _ = std::fs::remove_file(&self.cfg.state_path);
+                self.notify.forget();
                 self.handle(Msg::Shutdown);
                 Reply::ok()
             }

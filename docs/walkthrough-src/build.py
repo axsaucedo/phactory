@@ -553,7 +553,7 @@ BOXES = {  # where each module is drawn, and its job in 3 words
     "copy": (476, 305, "copy mode"), "input": (740, 305, "bytes and keys"),
     "proc": (80, 400, "look at processes"), "layout": (220, 400, "split tree"), "pty": (608, 400, "start programs"), "screen": (900, 400, "terminal as text"),
     "vt": (500, 480, "Ghostty binding"),
-    "find": (720, 36, "ph find, fzf"), "index": (900, 118, "past sessions"),
+    "find": (720, 36, "ph find, fzf"), "index": (900, 118, "past sessions"), "notify": (320, 36, "when to interrupt"),
     "quick": (880, 36, "quick prompt box"), "temp": (900, 305, "temporary work"),
 }
 

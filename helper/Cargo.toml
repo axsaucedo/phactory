@@ -1,0 +1,23 @@
+[package]
+name = "phactory-notify"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# A crate of its own with its own lock file, so none of this is in ph or its
+# daemon. The four are one family, generated from Apple's headers:
+#   objc2                     classes, messages and memory rules of Objective-C
+#   block2                    the closures Apple's calls answer through
+#   objc2-foundation          strings, arrays, dictionaries
+#   objc2-user-notifications  UNUserNotificationCenter itself
+# Only the features named here are built. AppKit is needed for one object, so
+# main.rs links it and sends that object its messages by hand.
+[dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSDictionary", "NSEnumerator", "NSError", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+
+[profile.release]
+strip = true
+panic = "abort"

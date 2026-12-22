@@ -12,6 +12,7 @@ mod input;
 mod install;
 mod layout;
 mod look;
+mod notify;
 mod proc;
 mod proto;
 mod pty;
@@ -83,6 +84,14 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               shader to your Ghostty config (--no-config: only say
                               which line; --zshrc: your .zshrc gets its line too)
   ph look uninstall           take those lines and files away again
+  ph notify [mode=on work=60 ...]
+                              banners when an agent needs you: what is set, or
+                              change it. mode=log, the default, only writes down
+                              what it would send; mode=off does neither
+  ph notify log [--since 7d] [--json]
+                              what was sent or would have been, and what not and why
+  ph notify install [APP]     set up the app that shows them (from make helper)
+  ph notify test              one banner now
   ph kill-server              stop the daemon and every pane, forget the layout
   ph --skill                  print the skill that teaches an agent to use ph
 
@@ -210,6 +219,7 @@ fn main() {
             _ => fail("ph look install [--no-config | --zshrc], or ph look uninstall"),
         },
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
+        "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1)), "discard": flag("--discard")})), false, |_| String::new()),
         "keep" => say(find::keep(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {

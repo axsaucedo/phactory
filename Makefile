@@ -11,6 +11,10 @@ PH := target/release/ph
 RUNNER := target/tools/release/runner
 # The test tools are a crate of their own that shares nothing with ph.
 TOOLS := --manifest-path tools/runner/Cargo.toml
+# And so is the app that shows banners, the only thing here with other people's
+# macOS bindings in it.
+HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
+APP := target/helper/φactory.app
 BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 DEV_SOCK := $(HOME)/.ph-dev.sock
@@ -21,9 +25,11 @@ DEV_SOCK := $(HOME)/.ph-dev.sock
 export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
 export PH_BIN := $(CURDIR)/$(PH)
+# The tests run the helper without its app, where it can only write to a file.
+export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall helper helper-sign tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -48,6 +54,7 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 	fi
 	cargo fetch --locked
 	cargo fetch --locked $(TOOLS)
+	cargo fetch --locked --manifest-path helper/Cargo.toml
 
 # A fresh clone has no libghostty-vt yet, and build.rs cannot link without
 # it, so anything that compiles fetches it first (once).
@@ -70,8 +77,23 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 
+helper: ## Build φactory.app, which shows the banners (target/helper), signed ad hoc
+	cargo build --release --locked $(HELPER)
+	@helper/bundle.sh target/helper/release/phactory-notify target/helper
+	@echo "next: make helper-sign, then target/release/ph notify install"
+
+# Uses the owner's keychain, so only he runs it. macOS may ask for his password.
+helper-sign: ## Sign φactory.app with your Apple Development identity, after saying which
+	@test -d $(APP) || { echo "no $(APP) yet: make helper"; exit 1; }
+	@set -- $$(security find-identity -v -p codesigning | grep '"Apple Development' | head -1); \
+	test -n "$$2" || { echo "no Apple Development identity in your keychain; the ad hoc signature stays, which works on this Mac"; exit 1; }; \
+	id=$$2; shift 2; echo "signing $(APP) with $$* ($$id)"; \
+	echo "macOS may ask whether codesign may use the key: that is this command"; \
+	codesign --force --timestamp=none -s $$id $(APP) && codesign --verify --strict $(APP) && echo "signed. next: target/release/ph notify install"
+
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
+	cargo build --release --locked $(HELPER)
 
 test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
 	@mkdir -p tmp
@@ -81,6 +103,7 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors and the module graph, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
+	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	python3 tools/modgraph.py check
 
 # Not part of `make test`: it needs OpenGL and Python packages, which it puts
