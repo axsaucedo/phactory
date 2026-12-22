@@ -1230,6 +1230,11 @@ impl Core {
             self.dying.push((p.pid, Instant::now() + KILL_GRACE, false));
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
+        // Clients attached to this one pane have nothing left to show.
+        let ids: Vec<u64> = self.ui.iter().filter(|c| c.pane == Some(id)).map(|c| c.sub.id).collect();
+        for c in ids {
+            self.client_gone(c);
+        }
         self.remove_from_layout(id);
     }
 
