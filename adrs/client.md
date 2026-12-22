@@ -39,13 +39,16 @@ Why: as in tmux, editors and agents can react to focus, and "seen" must mean he 
 
 
 
+## Copy mode is for the keyboard, with tmux 3.4's vi keys
 
+Only `C-a [` and `C-a PageUp` enter it. `copy::Copy` is a cursor and selection over the whole history in the library's screen coordinates, rebased as the held view moves. Its keys are tmux 3.4's vi copy-mode keys with the owner's own bindings (`v` begins a selection, `V` whole rows, `y` or Enter copies and leaves), including search on the status line with smart case and wrap. The copied text comes from the library's formatter over the selection, which joins soft-wrapped rows and writes a wide character once; copy mode adds back the newlines the formatter drops at the end of a selection, then drops one trailing newline as his binding does. It goes to the daemon's buffer (`get-buffer`) and to every whole-screen client as an OSC 52 clipboard write. The `c02` workflow checks the keys against tmux itself.
 
 Why: OSC 52 puts the text on the clipboard of the machine the owner sits at, over ssh too, and Ghostty allows it by default; matching tmux key for key keeps his habits.
 
 ## The mouse selects inside one pane and moves dividers
 
 
+Why: the owner wants a selection to copy and nothing else, as in a plain terminal, not tmux's copy mode; and a selection must never run across a pane border into a neighbour. A mark that ends by itself needs no key and cannot be left behind, which is simpler than one that lasts until the next key.
 
 
 

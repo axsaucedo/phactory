@@ -1,10 +1,10 @@
 // The socket's requests: one arm per op, `ph wait`, and the state snapshot.
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
-use super::render::{Client, folder_name};
+use super::render::Client;
 use super::{Core, Msg};
 use crate::draw;
-use crate::input;
+use crate::input::{self, Decoder};
 use crate::layout::{Dir, PaneId};
 use crate::proto::{self, Reply, Req, frame};
 use crate::screen;
@@ -188,9 +188,7 @@ impl Core {
                 Reply::ok()
             }
             "next-needy" => {
-                if let Some(id) = self.next_needy() {
-                    self.focus_pane(id);
-                }
+                self.next_needy();
                 Reply::ok()
             }
             "redraw" => match need(target) {
@@ -236,7 +234,8 @@ impl Core {
                         self.apply_facts(id);
                     }
                 }
-                self.ui.push(Client { sub, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
+                let dec = Decoder::new(r.kitty);
+                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -271,6 +270,15 @@ impl Core {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
             },
+            "rename-tab" => {
+                let n = self.tabs.len();
+                if r.tab < 1 || r.tab > n as i64 {
+                    Reply::err(format!("tabs are numbered 1 to {n}"))
+                } else {
+                    self.rename_tab(r.tab as usize - 1, &r.name);
+                    Reply::ok()
+                }
+            }
             "read" => match need(target) {
                 Ok(id) => {
                     let t = &self.panes[&id].term;
@@ -351,9 +359,8 @@ impl Core {
                 }
                 panes.push(v);
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default() } else { t.name.clone() };
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": name, "panes": panes, "zoom": zoom}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
         }
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "focus": focus, "clients": self.clients,

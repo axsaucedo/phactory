@@ -17,7 +17,7 @@ mod render;
 mod requests;
 mod saved;
 
-use crate::input::Decoder;
+use crate::input::{Decoder, Ev};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
@@ -25,7 +25,7 @@ use crate::vt::Mode;
 use crate::pty;
 use keys::Drag;
 use pane::{LEARN_AFTER, Pane, cursor_shape};
-use render::{CLIENT_BEHIND, Client, FRAME};
+use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,6 +34,8 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
+/// How long the status line shows a notice instead of the key hints.
+const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
 
@@ -55,7 +57,8 @@ pub enum Msg {
 pub struct Tab {
     pub root: Node,
     pub active: PaneId,
-    /// Set by the owner; empty means the tab is named after its focused pane's folder.
+    /// The folder it was opened in, or what the owner or an agent called it.
+    /// Empty only in a layout from before tabs had names.
     #[serde(default)]
     pub name: String,
     /// The pane filling the tab (`C-a z`). Saved with the layout, so a
@@ -86,9 +89,11 @@ pub struct Core {
     subs: Vec<Sub>,
     drops: u64,
     unhandled: u64,
+    /// For the raw `input` request; each client has its own.
     dec: Decoder,
     prefix: bool,
-    seq: u64,
+    /// `C-a ,`: the name being typed for the tab this pane is in.
+    rename: Option<(PaneId, String)>,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
@@ -113,17 +118,22 @@ pub struct Core {
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
+    /// The pane `C-a N` went to last, and since when it was waiting then.
+    jumped: Option<(PaneId, Instant)>,
+    /// Said on the status line until then.
+    notice: Option<(&'static str, Instant)>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
     bell: bool,
-    /// Text copied since the last frame, for the owner's clipboard.
-    clip: Option<String>,
+    /// Text copied since the last frame, by him or by a program in a pane,
+    /// for the owner's clipboard.
+    clip: Option<Vec<u8>>,
     /// A mouse drag in progress: a selection or a divider.
     drag: Option<Drag>,
     /// The last left click: when, where, and how many in a row.
     clicks: (Option<Instant>, i32, i32, u8),
-    /// A double or triple click leaves copy mode a moment later, as tmux.
+    /// The pane whose copied mouse selection stops being painted, and when.
     leave: Option<(PaneId, Instant)>,
     /// The name of the tab in front, for the window title.
     tab_title: String,
@@ -149,7 +159,7 @@ impl Core {
             unhandled: 0,
             dec: Decoder::default(),
             prefix: false,
-            seq: 0,
+            rename: None,
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
@@ -166,6 +176,8 @@ impl Core {
             waits: Vec::new(),
             log: None,
             last: None,
+            jumped: None,
+            notice: None,
             facts: Facts::default(),
             bell: false,
             clip: None,
@@ -209,7 +221,7 @@ impl Core {
         loop {
             // Sleep until a message comes, or until something is due: a
             // SIGKILL after a grace period, a lone ESC or an unfinished
-            // paste to flush, the end of a shutdown. With nothing due the
+            // paste to end, the end of a shutdown. With nothing due the
             // core blocks, so an idle daemon uses no CPU at all.
             let first = match self.next_due() {
                 None => match rx.recv() {
@@ -278,10 +290,7 @@ impl Core {
         self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait"));
         match m {
             Msg::ClientIn(id, b) => {
-                self.from = Some(id);
-                let evs = self.dec.feed(&b);
-                self.input_events(evs);
-                self.from = None;
+                self.client_input(id, |d| d.feed(&b));
                 self.save();
             }
             Msg::ClientReq(r) => {
@@ -343,9 +352,9 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.map(|n| n.1)).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
-        if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
+        if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
         }
         // A change waiting for its frame. (With a client behind, the 20 ms
@@ -363,15 +372,17 @@ impl Core {
         for id in due {
             self.learn(id);
         }
-        if let Some((id, at)) = self.leave
-            && now >= at
-        {
-            self.leave = None;
-            if let Some(p) = self.panes.get_mut(&id) {
-                p.copy = None;
-                p.show(None);
-                self.dirty = true;
-            }
+        if self.leave.is_some_and(|l| now >= l.1) {
+            self.end_flash();
+        }
+        if self.notice.is_some_and(|n| now >= n.1) {
+            self.notice = None;
+            self.dirty = true;
+        }
+        for p in self.panes.values_mut().filter(|p| p.seen.borrow().held.is_some_and(|t| now >= t)) {
+            p.seen.borrow_mut().held = None; // it held its screen for too long
+            p.cache = None;
+            self.dirty = true;
         }
         for d in self.dying.iter_mut() {
             if !d.2 && now >= d.1 {
@@ -380,10 +391,21 @@ impl Core {
             }
         }
         let evs = self.dec.flush_stale(now);
-        if !evs.is_empty() {
-            self.input_events(evs);
-            self.save();
+        self.input_events(evs);
+        let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
+        for id in ids {
+            self.client_input(id, |d| d.flush_stale(now));
         }
+    }
+
+    /// What a client's terminal sent, decoded by that client's own decoder:
+    /// half a sequence from one must not meet the typing of another.
+    fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
+        let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
+        let evs = decode(&mut c.dec);
+        self.from = Some(id);
+        self.input_events(evs);
+        self.from = None;
     }
 
     /// Each pane's output is guarded on its own, so trouble with one never
@@ -395,11 +417,10 @@ impl Core {
     }
 
     fn pane_output(&mut self, id: PaneId, b: &[u8], chunks: i32) {
+        let shown = !self.ui.is_empty() && self.tabs.get(self.cur).is_some_and(|t| t.root.contains(id));
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
-        p.term.vt_write(b);
-        p.keep_view();
-        p.cache = None;
+        p.output(b, shown);
         p.fg = None;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         self.dirty = true;
@@ -409,6 +430,10 @@ impl Core {
         let seen = std::mem::take(&mut p.seen.borrow_mut().status);
         // A bell in any pane rings the owner's terminal, as in tmux.
         self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
+        // And what it puts on the clipboard goes to the owner's.
+        if let Some(text) = p.seen.borrow_mut().clip.take() {
+            self.clip = Some(text);
+        }
         let of = frame(b'O', b);
         let mut dropped = Vec::new();
         for s in &self.subs {
@@ -493,7 +518,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new(), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -536,6 +561,9 @@ impl Core {
         let ids: Vec<u64> = self.ui.iter().filter(|c| c.pane == Some(id)).map(|c| c.sub.id).collect();
         for c in ids {
             self.client_gone(c);
+        }
+        for s in self.subs.extract_if(.., |s| s.pane == Some(id)) {
+            s.end();
         }
         self.remove_from_layout(id);
     }
@@ -628,7 +656,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: String::new(), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.pane_folder(id), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -650,6 +678,19 @@ impl Core {
             self.cur = self.tab_of(f).unwrap_or(0);
         }
         Ok(())
+    }
+
+    /// Name tab `ti`. Control characters go, since the name is drawn and put
+    /// in the window title; an empty name takes its first pane's folder.
+    fn rename_tab(&mut self, ti: usize, name: &str) {
+        let name: String = name.chars().filter(|c| !c.is_control()).collect();
+        let name = if name.trim().is_empty() { self.pane_folder(self.tabs[ti].root.first()) } else { name.trim().to_string() };
+        self.tabs[ti].name = name;
+    }
+
+    /// The name of the folder a pane's program is in now.
+    fn pane_folder(&self, id: PaneId) -> String {
+        self.panes.get(&id).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default()
     }
 
     // ---- attention ----
@@ -680,13 +721,11 @@ impl Core {
         p.learn_due = Some(Instant::now());
         match state {
             "blocked" => {
-                self.seq += 1;
-                p.wait_seq = self.seq;
+                p.waiting = Instant::now();
                 p.unseen = false;
             }
             "done" | "error" => {
-                self.seq += 1;
-                p.wait_seq = self.seq;
+                p.waiting = Instant::now();
                 p.unseen = !vis;
             }
             _ => p.unseen = false,
@@ -757,22 +796,23 @@ impl Core {
         self.focus_moved(old);
     }
 
-    fn next_needy(&self) -> Option<PaneId> {
-        let rank = |p: &Pane| {
-            if p.state == "blocked" {
-                2
-            } else if p.unseen {
-                1
-            } else {
-                0
-            }
-        };
+    /// `C-a N`: go to the next pane that waits for the owner, as the status
+    /// line counts them, longest waiting first, and round again. The place in
+    /// the round is when the pane jumped to last began to wait, not which
+    /// panes still wait, since looking at a finished one takes it off.
+    fn next_needy(&mut self) {
         let f = self.focus();
-        self.panes
-            .values()
-            .filter(|p| rank(p) > 0 && Some(p.id) != f)
-            .max_by(|a, b| rank(a).cmp(&rank(b)).then(b.wait_seq.cmp(&a.wait_seq)))
-            .map(|p| p.id)
+        let waits = |p: &&Pane| matches!(p.state.as_str(), "blocked" | "error") || (p.state == "done" && p.unseen);
+        let after = self.jumped.filter(|j| Some(j.0) == f).map(|j| j.1);
+        let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (after.is_some_and(|a| p.waiting <= a), p.waiting)).map(|p| (p.id, p.waiting));
+        if let Some((id, _)) = next {
+            self.jumped = next;
+            self.focus_pane(id);
+        } else {
+            let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
+            let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
+            self.notice = Some((say, Instant::now() + NOTICE));
+        }
     }
 
     // ---- layout ----

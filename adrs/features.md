@@ -27,6 +27,7 @@
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Scroll a full-screen program that has no mouse support. | wheel, one arrow key a row | `h03` |
 
 
 | What you can do, and why | How | Proof |
@@ -41,6 +42,7 @@
 
 | What you or an agent can do, and why | How | Proof |
 |---|---|---|
+| Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
 
 

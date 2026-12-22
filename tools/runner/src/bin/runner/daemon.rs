@@ -280,6 +280,7 @@ impl Daemon {
             p.end();
         }
         let _ = std::fs::remove_file(&self.sock);
+        let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
         for pid in self.pids.lock().unwrap().values() {
             let _ = kill(*pid, libc::SIGKILL); // stop pane programs a daemon left behind
         }

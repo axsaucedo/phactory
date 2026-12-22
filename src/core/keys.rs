@@ -14,14 +14,16 @@ const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
 const CLICK_TIME: Duration = Duration::from_millis(400);
-/// Rows one notch of the wheel scrolls a pane's history, as in tmux.
-const WHEEL_ROWS: i64 = 5;
+/// How long a mouse selection stays painted after it was copied.
+const FLASH: Duration = Duration::from_millis(300);
 
 /// What a held left button is doing.
 #[derive(Clone, Copy)]
 pub(super) enum Drag {
     /// Selecting in a pane from (column, screen row); `on` once it moved.
-    Select { pane: PaneId, x: u16, y: u32, on: bool },
+    /// `live`: the pane was live at the press and nobody scrolled it since,
+    /// so it is live again at the release.
+    Select { pane: PaneId, x: u16, y: u32, on: bool, live: bool },
     /// Moving the divider whose second box starts at `at`, crossing `cross`.
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
 }
@@ -34,6 +36,10 @@ impl Core {
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
+            if only.is_none() && self.rename.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                self.rename_key(&e);
+                continue;
+            }
             if self.prefix {
                 self.prefix = false;
                 if only.is_some() {
@@ -96,21 +102,24 @@ impl Core {
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
                             p.copy = None;
-                            self.clip = Some(text.clone());
+                            self.clip = Some(text.clone().into_bytes());
                             self.buffer = text;
                         }
                     }
                     if p.copy.is_none() {
                         p.show(None);
                     }
-                    p.cache = None;
                 }
                 continue;
             }
-            // Scrolled back: typing goes to the program and the view goes
-            // back to live, as in a terminal.
+            // Scrolled back: q and Escape only go back to live. Anything
+            // else typed goes to the program too, as in a terminal.
             if p.hold.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                let back = only.is_none() && p.back().is_some() && matches!(&e, Ev::Key(k) if k.is('q', Mods::empty()) || (k.key == Key::Escape && k.mods.is_empty()));
                 p.show(None);
+                if back {
+                    continue;
+                }
             }
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
@@ -125,6 +134,20 @@ impl Core {
                 _ => self.unhandled += 1,
             }
         }
+    }
+
+    /// Typing a tab's new name takes every key, as a search does.
+    fn rename_key(&mut self, e: &Ev) {
+        let Some((id, mut name)) = self.rename.take() else { return };
+        let Some(ti) = self.tab_of(id) else { return }; // closed meanwhile
+        match e {
+            Ev::Key(k) if k.key == Key::Enter => return self.rename_tab(ti, &name),
+            Ev::Key(k) if k.key == Key::Escape => return,
+            Ev::Key(k) => input::edit_line(&mut name, k),
+            Ev::Paste(b) => name.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
+            _ => {}
+        }
+        self.rename = Some((id, name));
     }
 
     /// A key as the program in `pane` (or the focused one) expects it.
@@ -262,6 +285,8 @@ impl Core {
                     p.show(Some(top));
                 }
             }
+        } else if k.is(',', none) && f.is_some() {
+            self.rename = f.zip(self.tabs.get(self.cur).map(|t| t.name.clone()));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane fills the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {
@@ -273,9 +298,7 @@ impl Core {
                 self.unhandled += 1;
             }
         } else if k.text == "N" {
-            if let Some(id) = self.next_needy() {
-                self.focus_pane(id);
-            }
+            self.next_needy();
         } else if k.is('n', none) {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
@@ -296,6 +319,9 @@ impl Core {
         let (wheel, motion) = (m.b & 64 != 0, m.b & 32 != 0);
         let click = m.press && !wheel && !motion;
         let left = m.b & 3 == 0 && !wheel;
+        if click {
+            self.end_flash();
+        }
         // A drag that started on a divider or in a pane follows the
         // pointer wherever it goes until the button comes up.
         if let Some(d) = self.drag {
@@ -360,33 +386,35 @@ impl Core {
             let Some(p) = self.panes.get_mut(&id) else { return };
             let (x, y) = ((m.x - r.x) as u16, p.top() + (m.y - r.y) as u32);
             if n == 1 {
-                self.drag = Some(Drag::Select { pane: id, x, y, on: false });
+                self.drag = Some(Drag::Select { pane: id, x, y, on: false, live: p.hold.is_none() });
                 return;
             }
-            if p.copy.is_none() {
-                let top = p.top();
-                p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
-                p.show(Some(top as i64));
-            }
-            let Some(c) = p.copy.as_mut() else { return };
+            let mut c = Copy::mouse(&p.term, p.top(), x, y);
             c.select_word(x, y, n == 3, &p.term);
-            let text = c.text(&p.term);
-            p.cache = None;
-            self.clip = Some(text.clone());
-            self.buffer = text;
-            self.leave = Some((id, now + Duration::from_millis(300)));
+            p.sel = Some(c);
+            self.copy_selection(id);
             return;
         }
         let Some(p) = self.panes.get_mut(&id) else { return };
+        // A swipe that is not quite straight mixes sideways reports (66, 67)
+        // in. Only a program that asked for the mouse has a use for them.
+        let asked = p.term.mouse_tracking().unwrap_or(false);
+        if wheel && !asked && m.b & 2 != 0 {
+            return;
+        }
         // The wheel over a program that did not ask for the mouse scrolls
-        // the pane's history, as tmux's does, five rows a notch.
-        if wheel && !p.term.mouse_tracking().unwrap_or(false) && !p.term.alt_screen().unwrap_or(false) {
-            let d = if m.b & 1 == 0 { -WHEEL_ROWS } else { WHEEL_ROWS };
+        // the pane's history, a row a report: Ghostty has already turned the
+        // fingers' movement (or a notch) into rows, one report for each.
+        if wheel && !asked && !p.term.alt_screen().unwrap_or(false) {
+            let d = if m.b & 1 == 0 { -1 } else { 1 };
             let top = p.top() as i64 + d;
             p.show(Some(top));
             let top = p.top();
             if let Some(c) = p.copy.as_mut() {
                 c.clamp_rows(top, top + p.rows as u32 - 1, &p.term);
+            }
+            if let Some(Drag::Select { live, .. }) = &mut self.drag {
+                *live = false;
             }
             return;
         }
@@ -402,9 +430,7 @@ impl Core {
         } else if wheel && t.alt_screen().unwrap_or(false) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
             let key = if m.b & 1 == 0 { Key::ArrowUp } else { Key::ArrowDown };
             let k = input::KeyEv { key, mods: Mods::empty(), text: String::new(), cp: '\0' };
-            for _ in 0..3 {
-                p.input.send(input::encode_for(t, &k));
-            }
+            p.input.send(input::encode_for(t, &k));
         }
     }
 
@@ -419,21 +445,16 @@ impl Core {
                     self.relayout();
                 }
             }
-            Drag::Select { pane, x, y, on } => {
+            Drag::Select { pane, x, y, on, mut live } => {
                 let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner).filter(|r| r.w > 0 && r.h > 0) else { return };
                 let Some(p) = self.panes.get_mut(&pane) else { return };
                 if !on {
-                    // The first move enters copy mode where the view is, as
-                    // tmux's drag does, and starts the selection at the press.
-                    if p.copy.is_none() {
-                        let top = p.top();
-                        p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
-                        p.show(Some(top as i64));
-                    }
-                    if let Some(c) = p.copy.as_mut() {
-                        c.select_from(x, y, &p.term);
-                    }
-                    self.drag = Some(Drag::Select { pane, x, y, on: true });
+                    // The first move starts the selection at the press. The
+                    // view is held while the button is down, so output does
+                    // not move the text under the pointer.
+                    let top = p.top();
+                    p.sel = Some(Copy::mouse(&p.term, top, x, y));
+                    p.show(Some(top as i64));
                     self.clicks.0 = None; // a press after a drag is a new first click
                 }
                 // Past the top or bottom edge the view scrolls a row a move.
@@ -441,29 +462,48 @@ impl Core {
                 let dy = if m.y < r.y { -1 } else if m.y >= r.y + r.h { 1 } else { 0 };
                 if dy != 0 {
                     p.show(Some(top + dy));
+                    live = false;
                 }
+                self.drag = Some(Drag::Select { pane, x, y, on: true, live });
                 let top = p.top();
                 let row = top + (m.y - r.y).clamp(0, r.h - 1) as u32;
                 let col = (m.x - r.x).clamp(0, r.w - 1) as u16;
-                if let Some(c) = p.copy.as_mut() {
+                if let Some(c) = p.sel.as_mut() {
                     c.move_to(col, row, &p.term);
                 }
-                p.cache = None;
             }
         }
     }
 
-    /// The button came up: a selection is copied and copy mode stays where
-    /// it is, as his `MouseDragEnd1Pane` binding does.
+    /// The button came up: the selection is copied. A pane that was live is
+    /// live again; one that was scrolled back stays where it is.
     fn drag_end(&mut self, d: Drag) {
-        let Drag::Select { pane, on: true, .. } = d else { return };
-        let Some(p) = self.panes.get_mut(&pane) else { return };
-        let Some(c) = p.copy.as_mut().filter(|c| c.has_selection()) else { return };
+        let Drag::Select { pane, on: true, live, .. } = d else { return };
+        self.copy_selection(pane);
+        if let Some(p) = self.panes.get_mut(&pane).filter(|_| live) {
+            p.show(None);
+        }
+    }
+
+    /// Stop painting the selection that was copied last.
+    pub(super) fn end_flash(&mut self) {
+        let Some(p) = self.leave.take().and_then(|(id, _)| self.panes.get_mut(&id)) else { return };
+        p.sel = None;
+        if p.hold.is_some() {
+            p.show(Some(p.top() as i64)); // live, if it was scrolled to the bottom meanwhile
+        }
+        self.dirty = true;
+    }
+
+    /// Copy what the mouse selected in a pane, and leave it painted for a
+    /// moment so the owner sees what he got.
+    fn copy_selection(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let Some(c) = &p.sel else { return };
         let text = c.text(&p.term);
-        c.clear();
-        p.cache = None;
-        self.clip = Some(text.clone());
+        self.clip = Some(text.clone().into_bytes());
         self.buffer = text;
+        self.leave = Some((id, Instant::now() + FLASH));
     }
 }
 

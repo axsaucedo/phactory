@@ -57,9 +57,16 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
+/// What a pane shows at one moment.
+pub struct Drawn {
+    pub cells: Grid,
+    /// The program's cursor, and whether it wants it seen.
+    pub cursor: (u16, u16, bool),
+}
+
 /// Every cell of what a pane shows: its viewport, which is the live screen
 /// unless the owner scrolled back.
-pub fn read_pane(t: &Terminal) -> Grid {
+pub fn read_pane(t: &Terminal) -> Drawn {
     let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     let mut out = grid(cols, rows);
     let mut buf = ['\0'; 16];
@@ -81,7 +88,7 @@ pub fn read_pane(t: &Terminal) -> Grid {
             }
         }
     }
-    out
+    Drawn { cells: out, cursor: (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true)) }
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.
@@ -318,7 +325,7 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
 /// pane is scrolled back or in copy mode, the ones that matter there.
 pub const HINTS: [(&str, &str); 7] =
     [("C-a s", "split"), ("C-a i", "split below"), ("C-a c", "new tab"), ("C-a d", "detach"), ("C-h/j/k/l", "move"), ("M-1..9", "tab"), ("C-a x", "close")];
-pub const SCROLL_HINTS: [(&str, &str); 3] = [("type", "back to live"), ("wheel down", "to the bottom"), ("C-a [", "copy mode")];
+pub const SCROLL_HINTS: [(&str, &str); 3] = [("q Esc", "back to live"), ("scroll down", "the same"), ("C-a [", "select with keys")];
 pub const COPY_HINTS: [(&str, &str); 7] =
     [("v", "select"), ("V", "line"), ("y", "copy"), ("/ ?", "search"), ("n N", "next"), ("q", "quit"), ("w b e 0 $ g G", "move")];
 

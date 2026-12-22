@@ -2,6 +2,7 @@
 // bytes, and a cell-level dump and diff for the redraw self-check.
 use crate::vt::{self, CellWide, Coordinate, Point, Style, StyleColor, Terminal};
 use serde_json::{json, Value};
+use std::io::Read;
 
 fn color(c: StyleColor, base: u8, out: &mut String) {
     match c {
@@ -115,4 +116,27 @@ pub fn redraw_check(t: &Terminal) -> String {
     } else {
         format!("differs: {d}")
     }
+}
+
+/// For the hidden `ph screen-text` of the workflows: feed bytes into a fresh
+/// terminal, as the owner's terminal would see them, and dump its cells: text
+/// per row, the style of every cell, the cursor and the modes that say
+/// whether a client left the terminal as it found it.
+pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String> {
+    let mut b = Vec::new();
+    from.read_to_end(&mut b).map_err(|e| e.to_string())?;
+    let mut t = Terminal::new(cols, rows).map_err(|e| format!("cannot make a terminal: {e:?}"))?;
+    t.vt_write(&b);
+    let mut d = dump(&t);
+    let m = |x| t.mode(x).unwrap_or(false);
+    d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
+    d["modes"] = json!(format!(
+        "alt={} mouse={} paste={} focus={} kitty={}",
+        t.alt_screen().unwrap_or(false) as u8,
+        t.mouse_tracking().unwrap_or(false) as u8,
+        m(vt::Mode::BRACKETED_PASTE) as u8,
+        m(vt::Mode::FOCUS_EVENTS) as u8,
+        t.kitty_flags().unwrap_or(0)
+    ));
+    Ok(d)
 }

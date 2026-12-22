@@ -10,6 +10,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | What | Path | Why there |
 |---|---|---|
 | Socket | `~/.ph/ph.sock` | Short and fixed, so every client and agent finds it without asking. macOS caps socket paths at 104 bytes; with a home of `/Users/<name>` this stays far under it. |
+| Lock | `~/.ph/ph.sock.lock` | Held by the daemon that owns the socket. |
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 
@@ -96,6 +97,7 @@ Request fields (all optional except `op`):
 | `cols`, `rows` | int | `ui-size` |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
+| `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
@@ -104,6 +106,7 @@ Request fields (all optional except `op`):
 
 | op | What it does | Reply |
 |---|---|---|
+| `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
@@ -158,6 +161,8 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 
 
+**Input in pieces.** A paste or an escape sequence that has started is held until it completes, and none of it is typed into the pane. After 5 s without any input its end is taken as lost: a paste is pasted as far as it came, a sequence is dropped. A paste over 1 MiB is passed on as it comes, in several blocks. A lone ESC is the Escape key after 50 ms on a `ui` connection without `kitty` and in the `input` request; with `kitty` it is held like any other sequence.
+
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
 
 ## 6. Panes, programs and status
@@ -174,6 +179,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 
+`subscribe` replies ok and then sends frames until the client or the daemon closes. With `pane` set it streams that one pane, with a redraw first and a byte budget (section 9, feature 4); that is the stream a client should use. When the pane closes, the daemon sends what is still queued and closes the connection. Without `pane` it is the old all-panes stream: every pane's output as `O` frames that do not say which pane they belong to, and every status change as `E`, through a queue of 16 frames (`a` can raise it); a client over that queue is dropped.
 
 ## 8. Layout
 

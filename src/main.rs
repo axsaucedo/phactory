@@ -16,7 +16,6 @@ mod stream;
 mod vt;
 
 use serde_json::{Value, json};
-use std::io::Read;
 
 const HELP: &str = "ph: tabs and panes for agents, in your terminal.
 
@@ -26,7 +25,8 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               folder, message (--json: a flat list for agents)
   ph new [-c DIR] [-n NAME] [--json] [CMD ARGS...]
                               a new tab in DIR (default: here) running CMD
-                              (default: your shell); prints the pane's name
+                              (default: your shell); prints the pane's name.
+                              Its own options come before CMD
   ph send <pane> <text> [--enter]
                               type text into a pane (--enter presses Enter after)
   ph read <pane> [--history]  the pane's visible text (--history: scrollback too)
@@ -37,6 +37,8 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
   ph close <pane>             close a pane and end its program
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
+  ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
+                              first pane's folder)
   ph kill-server              stop the daemon and every pane, forget the layout
   ph --skill                  print the skill that teaches an agent to use ph
 
@@ -58,7 +60,16 @@ fn main() {
             println!("{}", client::raw(&arg(1), &arg(2)));
             0
         }
-        "screen-text" => screen_text(&arg(1), &arg(2)),
+        "screen-text" => match (arg(1).parse(), arg(2).parse()) {
+            (Ok(cols), Ok(rows)) => match screen::replay(cols, rows, std::io::stdin()) {
+                Ok(d) => {
+                    println!("{d}");
+                    0
+                }
+                Err(e) => fail(&e),
+            },
+            _ => fail("usage: ph screen-text COLS ROWS < bytes"),
+        },
         "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1)))),
         "" | "attach" => match client::ensure_daemon() {
             Ok(()) => client::attach(None),
@@ -66,18 +77,25 @@ fn main() {
         },
         "ls" => ls(flag("--json")),
         "new" => {
-            let mut i = 1;
-            while i < a.len() {
-                match a[i].as_str() {
-                    "-c" | "-n" => i += 2,
-                    "--json" => i += 1,
-                    _ => break,
+            // Our own options end at the first word that is not one of them,
+            // or at --. The rest is the program's, whatever it looks like.
+            let mut rest = a[1..].iter().peekable();
+            let (mut dir, mut name, mut as_json) = (".".to_string(), String::new(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--")) {
+                match o.as_str() {
+                    "--" => break,
+                    "--json" => as_json = true,
+                    _ => match rest.next() {
+                        Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) => name = v.clone(),
+                        None => fail_exit(&format!("{o} needs a value")),
+                    },
                 }
             }
-            let argv = a[i.min(a.len())..].to_vec();
-            let here = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-            let r = call(json!({"op": "newtab", "cwd": opt("-c").unwrap_or(here), "name": opt("-n").unwrap_or_default(), "argv": argv}));
-            done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
+            // From where it was typed: the daemon is in another folder.
+            let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
+            let r = call(json!({"op": "newtab", "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>()}));
+            done(r, as_json, |v| v["text"].as_str().unwrap_or("").to_string())
         }
         "send" if a.len() > 2 => {
             let text: Vec<&str> = a[2..].iter().filter(|x| *x != "--enter").map(String::as_str).collect();
@@ -105,6 +123,10 @@ fn main() {
             let from = std::env::var("PH_PANE").unwrap_or_default();
             done(call(json!({"op": "move-focus", "pane": from, "dir": d})), false, |_| String::new())
         }
+        "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
+            Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
+            Err(_) => fail("ph rename-tab <tab number> [name]"),
+        },
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
@@ -220,29 +242,4 @@ fn short_folder(cwd: &str, home: &str) -> String {
     };
     let n = f.chars().count();
     if n <= WIDTH { f } else { format!("...{}", f.chars().skip(n - (WIDTH - 3)).collect::<String>()) }
-}
-
-/// Hidden, for the workflows: feed stdin into a fresh libghostty-vt
-/// terminal of COLS x ROWS, as the owner's terminal would see it, and print
-/// its cells: text per row, the style of every cell, the cursor and the
-/// modes that say whether a client left the terminal as it found it.
-fn screen_text(cols: &str, rows: &str) -> i32 {
-    let (Ok(c), Ok(r)) = (cols.parse::<u16>(), rows.parse::<u16>()) else { return fail("usage: ph screen-text COLS ROWS < bytes") };
-    let mut b = Vec::new();
-    let _ = std::io::stdin().read_to_end(&mut b);
-    let Ok(mut t) = vt::Terminal::new(c, r) else { return fail("cannot make a terminal") };
-    t.vt_write(&b);
-    let mut d = screen::dump(&t);
-    let m = |x| t.mode(x).unwrap_or(false);
-    d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
-    d["modes"] = json!(format!(
-        "alt={} mouse={} paste={} focus={} kitty={}",
-        t.alt_screen().unwrap_or(false) as u8,
-        t.mouse_tracking().unwrap_or(false) as u8,
-        m(vt::Mode::BRACKETED_PASTE) as u8,
-        m(vt::Mode::FOCUS_EVENTS) as u8,
-        t.kitty_flags().unwrap_or(0)
-    ));
-    println!("{d}");
-    0
 }

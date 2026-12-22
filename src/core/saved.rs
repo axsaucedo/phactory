@@ -1,6 +1,7 @@
 // The layout file: what is saved, when it is written, and starting everything
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
+use super::render::folder_name;
 use super::{Core, Tab, size};
 use crate::agents::Session;
 use crate::layout::PaneId;
@@ -141,7 +142,9 @@ impl Core {
                 continue;
             }
             let active = if ids.contains(&t.active) { t.active } else { ids[0] };
-            self.tabs.push(Tab { root: t.root, active, name: t.name, zoom: t.zoom });
+            // A layout from before tabs had names: the one he saw last.
+            let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
+            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom });
         }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
         for ti in 0..self.tabs.len() {

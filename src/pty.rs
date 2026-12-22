@@ -5,6 +5,7 @@ use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 pub struct Spawned {
     pub master: OwnedFd,
@@ -13,6 +14,29 @@ pub struct Spawned {
 
 fn winsize(cols: u16, rows: u16) -> libc::winsize {
     libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 }
+}
+
+/// The open-file limit the daemon was started with, which is what its panes'
+/// programs get.
+static FILE_LIMIT: OnceLock<libc::rlimit> = OnceLock::new();
+/// Three per pane and one or two per client. More than this macOS refuses
+/// where the hard limit says "unlimited".
+const MAX_FILES: libc::rlim_t = 10240;
+
+/// macOS starts programs with 256 open files, enough for about 80 panes.
+pub fn raise_file_limit() {
+    let mut l = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: getrlimit fills a struct we own and setrlimit reads one.
+    unsafe {
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut l) != 0 || l.rlim_cur >= MAX_FILES {
+            return;
+        }
+        let _ = FILE_LIMIT.set(l);
+        l.rlim_cur = MAX_FILES.min(l.rlim_max);
+        if libc::setrlimit(libc::RLIMIT_NOFILE, &l) != 0 {
+            eprintln!("ph: cannot raise the open-file limit: {}", io::Error::last_os_error());
+        }
+    }
 }
 
 pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows: u16) -> io::Result<Spawned> {
@@ -43,9 +67,13 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
         cmd.env(k, v);
     }
     cmd.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave));
-    // SAFETY: the closure only calls async-signal-safe functions (sigprocmask, signal, setsid, ioctl).
+    let files = FILE_LIMIT.get().copied();
+    // SAFETY: the closure only calls async-signal-safe functions (setrlimit, sigprocmask, signal, setsid, ioctl).
     unsafe {
-        cmd.pre_exec(|| {
+        cmd.pre_exec(move || {
+            if let Some(l) = &files {
+                libc::setrlimit(libc::RLIMIT_NOFILE, l);
+            }
             // The daemon blocks its stop signals for its signal thread, and
             // may itself have been started with some ignored (by nohup, or a
             // script's `&`). A program inherits both, and then Ctrl-C or a

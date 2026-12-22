@@ -23,7 +23,7 @@ expect clients=0
 term U 120 24
 expect clients=1
 termraw U "\x1b[<64;10;10M\x1b[<64;10;10M\x1b[<64;10;10M\x1b[<64;10;10M"
-expect p1.scroll="20/83" U.row.2~="line 000062"
+expect p1.scroll="4/83" U.row.2~="line 000078"
 split p1 h M fake mouse
 expect M.text~="mouse ready" focus=M
 termraw U "\x1b[<64;70;10M"

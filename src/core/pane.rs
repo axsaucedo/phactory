@@ -4,7 +4,7 @@
 use super::{Core, Msg};
 use crate::agents::{self, Session};
 use crate::copy::Copy;
-use crate::draw::Grid;
+use crate::draw::{self, Drawn};
 use crate::layout::PaneId;
 use crate::proc;
 use crate::pty;
@@ -26,6 +26,12 @@ const READY_WAIT: Duration = Duration::from_millis(500);
 /// How long after a pane's output we look at its processes again.
 pub(super) const LEARN_AFTER: Duration = Duration::from_secs(1);
 
+/// Most a program may put on the owner's clipboard at once.
+const MAX_CLIP: usize = 1 << 20;
+/// Longest a program may hold its screen (synchronised output), as in tmux:
+/// one that never lets go must not freeze its pane.
+const HOLD_MAX: Duration = Duration::from_secs(1);
+
 /// What a terminal's callbacks saw during one vt_write.
 #[derive(Default)]
 pub(super) struct Seen {
@@ -37,6 +43,10 @@ pub(super) struct Seen {
     pub(super) size: Option<(u16, u16, u32, u32)>,
     /// The program rang the bell.
     pub(super) bell: bool,
+    /// What the program put on the clipboard.
+    pub(super) clip: Option<Vec<u8>>,
+    /// The program holds its screen while it draws; until when we let it.
+    pub(super) held: Option<Instant>,
 }
 
 /// The terminal's callbacks: replies go to the program, the rest is noted
@@ -64,6 +74,16 @@ impl vt::Effects for Fx {
     }
     fn bell(&mut self) {
         self.seen.borrow_mut().bell = true;
+    }
+    fn clipboard_write(&mut self, text: &[u8]) -> bool {
+        let fits = !text.is_empty() && text.len() <= MAX_CLIP;
+        if fits {
+            self.seen.borrow_mut().clip = Some(text.to_vec());
+        }
+        fits
+    }
+    fn render_hold(&mut self, held: bool) {
+        self.seen.borrow_mut().held = held.then(|| Instant::now() + HOLD_MAX);
     }
 }
 
@@ -141,18 +161,24 @@ pub struct Pane {
     pub state: String,
     pub kind: String,
     pub unseen: bool,
-    pub(super) wait_seq: u64,
+    /// When it last became blocked, failed or done: since when it waits for
+    /// the owner, if it does.
+    pub(super) waiting: Instant,
     pub exit: String,
     pub(super) copy: Option<Copy>,
-    /// The first row shown while the view is not live (scrolled back or in
-    /// copy mode), followed by the library as output scrolls and old rows
+    /// What the mouse is selecting, or has just copied. Not a mode: no key
+    /// goes to it.
+    pub(super) sel: Option<Copy>,
+    /// The first row shown while the view is not live (scrolled back, in
+    /// copy mode or while the mouse selects), followed by the library as output scrolls and old rows
     /// are trimmed, so new output never moves what the owner is reading.
     pub(super) hold: Option<vt::Tracked>,
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
-    /// The pane's cells as last read, until its terminal changes.
-    pub(super) cache: Option<Grid>,
+    /// The pane as last read for drawing, until its terminal changes. While
+    /// its program holds the screen this stays the last whole frame.
+    pub(super) cache: Option<Drawn>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
     /// The folder the program in front was last seen in, saved for restore.
@@ -172,6 +198,33 @@ pub struct Pane {
 }
 
 impl Pane {
+    /// Feed the program's output to the terminal. `shown`: someone sees this
+    /// pane, so the last frame it finished is kept if another has begun.
+    pub(super) fn output(&mut self, b: &[u8], shown: bool) {
+        // One read of the pty often has the end of a frame and the start of
+        // the next: that is the moment to look, or a program that draws all
+        // the time would be seen only when a hold runs out.
+        const HOLD: &[u8] = b"\x1b[?2026h";
+        let begins = b.windows(HOLD.len()).rposition(|w| w == HOLD).filter(|_| shown);
+        let (before, rest) = b.split_at(begins.unwrap_or(0));
+        self.write(before);
+        if begins.is_some() && self.cache.is_none() && self.seen.borrow().held.is_none() {
+            self.cache = Some(draw::read_pane(&self.term));
+        }
+        self.write(rest);
+    }
+
+    fn write(&mut self, b: &[u8]) {
+        if b.is_empty() {
+            return;
+        }
+        self.term.vt_write(b);
+        self.keep_view();
+        if self.seen.borrow().held.is_none() {
+            self.cache = None;
+        }
+    }
+
     /// The first row shown, in screen space (row 0 is the oldest kept).
     pub(super) fn top(&self) -> u32 {
         match &self.hold {
@@ -186,16 +239,16 @@ impl Pane {
     }
 
     /// Show the pane from row `top` on and hold it there; `None`, or the
-    /// bottom outside copy mode, goes back to live.
+    /// bottom with nothing to hold it for, goes back to live.
     pub(super) fn show(&mut self, top: Option<i64>) {
         self.cache = None;
         let bottom = self.bottom() as i64;
         match top.map(|y| y.clamp(0, bottom)) {
-            Some(y) if y < bottom || self.copy.is_some() => {
+            Some(y) if y < bottom || self.copy.is_some() || self.sel.is_some() => {
                 self.term.scroll(0, Some(y as u64));
                 self.hold = self.term.track(Point::Viewport(Coordinate { x: 0, y: 0 }));
                 self.held_alt = self.term.alt_screen().unwrap_or(false);
-                if let Some(c) = self.copy.as_mut() {
+                for c in self.copy.iter_mut().chain(&mut self.sel) {
                     c.viewed(y as u32);
                 }
             }
@@ -213,20 +266,22 @@ impl Pane {
             return;
         }
         if self.term.alt_screen().unwrap_or(false) != self.held_alt {
-            self.copy = None;
+            (self.copy, self.sel) = (None, None);
             self.show(None);
             return;
         }
         let y = self.top();
         self.term.scroll(0, Some(y as u64));
-        if let Some(c) = self.copy.as_mut() {
+        for c in self.copy.iter_mut().chain(&mut self.sel) {
             c.rebase(y, &self.term);
         }
     }
 
-    /// While not live: how many rows back the view is, and of how many.
+    /// While not live: how many rows back the view is, and of how many. A
+    /// view the mouse holds at the bottom while it selects counts as live.
     pub(super) fn back(&self) -> Option<(u32, u32)> {
-        self.hold.as_ref().map(|_| (self.bottom().saturating_sub(self.top()), self.bottom()))
+        let n = self.hold.as_ref().map(|_| self.bottom().saturating_sub(self.top()))?;
+        (n > 0 || self.copy.is_some()).then(|| (n, self.bottom()))
     }
 
     /// Copy mode's cursor stays on screen: the view follows it.
@@ -355,9 +410,10 @@ impl Core {
                 state: "none".into(),
                 kind: String::new(),
                 unseen: false,
-                wait_seq: 0,
+                waiting: Instant::now(),
                 exit: String::new(),
                 copy: None,
+                sel: None,
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
@@ -416,6 +472,7 @@ impl Core {
         let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
+            p.cache = None; // a resize ends a hold, so what was kept for it is old
             p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
         }
     }

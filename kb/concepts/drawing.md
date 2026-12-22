@@ -13,7 +13,7 @@ What they learned about it:
 - **Let the answer to a key through early.** Zellij and tuios treat output within 50 ms of a key as its echo. `[src]`
 - **Count the wait from the end of a frame,** or slow frames use it up ([tuios #1137](https://github.com/Gaurav-Gosain/tuios/pull/1137)). `[issue]`
 
-**In phactory** there was no limit at `5c862f1`. 200,000 lines took 0.26 s with no client and 4.66 s with one. The [architecture review](../../.github/adrs/001-agentic-multiplexer/research/architecture-review.md) tried 8 ms and got 0.28 s.
+**In phactory** the limit is 8 ms from the end of a frame that sent something, since 2026-12-22. Before it, 200,000 lines took 0.26 s with no client and 4.66 s with one; now they take 0.33 to 0.40 s with one. `[run]`
 
 ## Synchronised output
 
@@ -25,7 +25,11 @@ A program can say "I am drawing" (`CSI ? 2026 h`) and "done" (`CSI ? 2026 l`). I
 - **Draw everything that changed when it ends,** clears and scrolls included. tmux needed several fixes for this. `[issue]`
 - **Do not lose what comes right after it,** such as a clipboard write ([tmux #5653](https://github.com/tmux/tmux/issues/5653)). `[issue]`
 
-**In phactory** frames to the client are wrapped in it, but a pane's own hold is ignored. We ran a program that cleared its screen inside a hold and waited 0.5 s before the second half. The client showed the half-drawn frame. The library reports holds through `GHOSTTY_TERMINAL_OPT_RENDER_HOLD`, which we do not set. A frame limit alone makes this rarer and does not remove it. `[run]`
+**In phactory** frames to the client are wrapped in it, and a pane's own hold is kept since 2026-12-22, for at most 1 second. The library reports holds through `GHOSTTY_TERMINAL_OPT_RENDER_HOLD`. Two things to know about it. It says when a hold begins and ends but not when to look, and one read of the pty often has the end of one frame and the start of the next, so we split the output there. And any resize ends a hold, even one that only tells the terminal its cell size. `[run]`
+
+## Empty cells have a colour too
+
+A program that sets a background and erases (`CSI K`, `CSI J`, scrolling) expects the empty cells in that colour. libghostty-vt keeps the colour in the cell itself (`GHOSTTY_CELL_CONTENT_BG_COLOR_PALETTE` and `_RGB` in `screen.h`), and the cell's style says nothing of it. A reader that only asks for the style draws those cells with no background. Ours did until 2026-12-22, and so did the emulator our tests read screens with, so no test could see it. `[run]`
 
 ## Work that hides in a frame
 

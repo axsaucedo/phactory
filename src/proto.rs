@@ -116,6 +116,8 @@ pub struct Req {
     pub to: i64,
     pub dir: String,
     pub ascii: bool,
+    /// `ui`: the client's terminal has kitty keys.
+    pub kitty: bool,
     pub state: String,
     pub timeout_ms: i64,
     /// The pane a command came from (its PH_PANE), empty for the owner.

@@ -8,8 +8,8 @@
 //   made them.
 // - A Terminal is neither Send nor Sync, so the compiler keeps each one, and
 //   its callbacks, on the thread that owns it.
-// - Callbacks only run inside vt_write, they never get the terminal back, and
-//   a panic in one is caught before it reaches C.
+// - Callbacks only run inside vt_write and resize, they never get the terminal
+//   back, and a panic in one is caught before it reaches C.
 // - Anything C hands us that borrows terminal memory (grid refs, the title)
 //   carries the &Terminal lifetime, so no &mut call can run while it lives.
 mod ffi;
@@ -47,6 +47,13 @@ pub trait Effects {
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
     fn bell(&mut self) {}
+    /// The program puts text on the clipboard. True if it is taken.
+    fn clipboard_write(&mut self, _text: &[u8]) -> bool {
+        false
+    }
+    /// The program holds the screen while it draws, or lets it go again
+    /// (synchronised output, mode 2026). Also called from resize.
+    fn render_hold(&mut self, _held: bool) {}
     /// Cells and the pixel size of a cell, for size queries (`CSI 14/16/18 t`).
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         None
@@ -73,6 +80,54 @@ unsafe extern "C" fn on_size(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void
             true
         }
         _ => false,
+    }
+}
+
+/// GhosttyClipboardContent, GhosttyClipboardWrite and its reply from
+/// terminal.h, declared by hand for the same reason. The header says the
+/// first two are frozen.
+#[repr(C)]
+struct ClipboardContent {
+    mime: ffi::GhosttyString,
+    data: ffi::GhosttyString,
+}
+
+#[repr(C)]
+struct ClipboardWrite {
+    location: i32,
+    contents: *const ClipboardContent,
+    contents_len: usize,
+    name: ffi::GhosttyString,
+    granted: bool,
+    can_remember: bool,
+    ctx: *const std::ffi::c_void,
+    reply: Option<unsafe extern "C" fn(*const ClipboardWrite, *const ClipboardReply)>,
+}
+
+#[repr(C)]
+struct ClipboardReply {
+    size: usize,
+    result: i32,
+    remember: bool,
+}
+
+/// Taken as the standard clipboard, which is the only one on macOS, wherever
+/// the program aimed it.
+unsafe extern "C" fn on_clipboard_write(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, w: *const ClipboardWrite) {
+    const SUCCESS: i32 = 0;
+    const UNSUPPORTED: i32 = 2;
+    // SAFETY: C passes a valid request, and everything it points to, for the call.
+    let Some(r) = (unsafe { w.as_ref() }) else { return };
+    let contents: &[ClipboardContent] = if r.contents.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(r.contents, r.contents_len) } };
+    let text = contents.iter().find(|c| unsafe { bytes(c.mime.ptr, c.mime.len) }.starts_with(b"text/plain"));
+    let mut taken = false;
+    if let Some(c) = text {
+        with_fx(ud, |fx| taken = fx.clipboard_write(unsafe { bytes(c.data.ptr, c.data.len) }));
+    }
+    if let Some(reply) = r.reply {
+        let a = ClipboardReply { size: std::mem::size_of::<ClipboardReply>(), result: if taken { SUCCESS } else { UNSUPPORTED }, remember: false };
+        // SAFETY: called inside the callback with its own request, as the header asks.
+        unsafe { reply(w, &a) };
     }
 }
 
@@ -138,7 +193,7 @@ fn with_fx(ud: *mut std::ffi::c_void, f: impl FnOnce(&mut dyn Effects)) {
     }
     // SAFETY: ud is the Box<Box<dyn Effects>> pointer we set in set_effects,
     // freed only after the terminal is, and C calls back only during our own
-    // vt_write on this thread, while nothing else borrows the handler.
+    // vt_write or resize on this thread, while nothing else borrows the handler.
     let fx = unsafe { &mut **(ud as *mut Box<dyn Effects>) };
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(fx)));
 }
@@ -175,6 +230,10 @@ unsafe extern "C" fn on_program_status(_t: ffi::GhosttyTerminal, ud: *mut std::f
 
 unsafe extern "C" fn on_bell(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void) {
     with_fx(ud, |fx| fx.bell());
+}
+
+unsafe extern "C" fn on_render_hold(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, held: bool) {
+    with_fx(ud, |fx| fx.render_hold(held));
 }
 
 unsafe extern "C" fn on_semantic_prompt(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, e: *const ffi::GhosttyTerminalSemanticPrompt) {
@@ -245,12 +304,16 @@ impl Terminal {
         let sp: ffi::GhosttyTerminalSemanticPromptFn = Some(on_semantic_prompt);
         let bell: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void) = on_bell;
         let sz: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut SizeReport) -> bool = on_size;
+        let hold: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, bool) = on_render_hold;
+        let clip: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *const ClipboardWrite) = on_clipboard_write;
         // The header takes userdata and callbacks as the pointer value itself.
         let r = self.set(O::GHOSTTY_TERMINAL_OPT_USERDATA, ud as *const _)
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_WRITE_PTY, pty.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, st.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_RENDER_HOLD, hold as *const _))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, clip as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_BELL, bell as *const _));
         let old = std::mem::replace(&mut self.fx, ud);
         if !old.is_null() {
@@ -362,7 +425,10 @@ impl Terminal {
         let mut r = ffi::GhosttyGridRef { node: ptr::null_mut(), x: 0, y: 0 };
         // SAFETY: raw is live; r is written on success.
         ok(unsafe { ffi::ghostty_terminal_grid_ref(self.raw, pt, &mut r) })?;
-        Ok(GridRef { r, _t: PhantomData })
+        let mut cell: ffi::GhosttyCell = 0;
+        // SAFETY: r was just filled and the terminal has not changed since.
+        ok(unsafe { ffi::ghostty_grid_ref_cell(&r, &mut cell) })?;
+        Ok(GridRef { r, cell, _t: PhantomData })
     }
 }
 
@@ -381,6 +447,8 @@ fn point(p: Point) -> ffi::GhosttyPoint {
 /// A cell position, valid until the terminal next changes (the lifetime).
 pub struct GridRef<'t> {
     r: ffi::GhosttyGridRef,
+    /// The cell itself, read once: drawing asks four things of every cell.
+    cell: ffi::GhosttyCell,
     _t: PhantomData<&'t Terminal>,
 }
 
@@ -418,14 +486,10 @@ fn color(c: &ffi::GhosttyStyleColor) -> StyleColor {
 
 impl GridRef<'_> {
     fn cell_get<T: Default>(&self, data: ffi::GhosttyCellData::Type) -> Result<T> {
-        let mut cell: ffi::GhosttyCell = 0;
         let mut v = T::default();
-        // SAFETY: r is valid for the terminal borrow; T matches the header's
-        // output type for data.
-        unsafe {
-            ok(ffi::ghostty_grid_ref_cell(&self.r, &mut cell))?;
-            ok(ffi::ghostty_cell_get(cell, data, &mut v as *mut T as *mut _))?;
-        }
+        // SAFETY: the cell is a plain value; T matches the header's output
+        // type for data.
+        ok(unsafe { ffi::ghostty_cell_get(self.cell, data, &mut v as *mut T as *mut _) })?;
         Ok(v)
     }
 
@@ -456,15 +520,31 @@ impl GridRef<'_> {
         Ok(n)
     }
 
+    /// The background of a cell with no text that was erased while a
+    /// background was set. The library keeps it in the cell itself, and the
+    /// cell's style says nothing of it.
+    fn erased_bg(&self) -> StyleColor {
+        // GhosttyCellContentTag from screen.h, which the generated ffi.rs does not take.
+        const BG_COLOR_PALETTE: u32 = 2;
+        const BG_COLOR_RGB: u32 = 3;
+        match self.cell_get::<u32>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG) {
+            Ok(BG_COLOR_PALETTE) => self.cell_get(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_PALETTE).map_or(StyleColor::None, StyleColor::Palette),
+            // GhosttyColorRgb is three bytes, r, g and b.
+            Ok(BG_COLOR_RGB) => self.cell_get::<[u8; 3]>(ffi::GhosttyCellData::GHOSTTY_CELL_DATA_COLOR_RGB).map_or(StyleColor::None, |c| StyleColor::Rgb(c[0], c[1], c[2])),
+            _ => StyleColor::None,
+        }
+    }
+
     pub fn style(&self) -> Result<Style> {
         // SAFETY: GhosttyStyle is plain data; C fills it on success.
         let mut s: ffi::GhosttyStyle = unsafe { std::mem::zeroed() };
         ok(unsafe { ffi::ghostty_grid_ref_style(&self.r, &mut s) })?;
         // Flag bits from style.h (macros with casts, which bindgen skips).
         let f = |bit: u16| s.flags & (1 << bit) != 0;
+        let bg = color(&s.bg_color);
         Ok(Style {
             fg_color: color(&s.fg_color),
-            bg_color: color(&s.bg_color),
+            bg_color: if bg == StyleColor::None { self.erased_bg() } else { bg },
             bold: f(0), italic: f(1), faint: f(2), blink: f(3), inverse: f(4), invisible: f(5), strikethrough: f(6),
             underline: (s.flags >> 8) & 0x7 != 0,
         })

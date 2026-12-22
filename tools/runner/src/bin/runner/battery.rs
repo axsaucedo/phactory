@@ -686,8 +686,9 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     d.ok(Req { pane: "K", ..op("focus") });
     // A real terminal never leaves a sequence half sent, so the typing comes
     // after a pause: sent at once, "syncmark" would finish a trailing partial
-    // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte.
-    sleep_ms(1000);
+    // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte. The
+    // daemon holds a paste or a sequence that has started for 5 s.
+    sleep_ms(6000);
     let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.contains(mark)));
     input(b"syncmark");
     let start = Instant::now();

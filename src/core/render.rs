@@ -4,6 +4,7 @@
 use super::Core;
 use super::pane::{Fg, Pane};
 use crate::draw::{self, Cursor, Grid};
+use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::proto::frame;
 use crate::stream::Sub;
@@ -21,6 +22,7 @@ pub(super) const FRAME: Duration = Duration::from_millis(8);
 /// pane's own output passed straight through, no chrome.
 pub(super) struct Client {
     pub(super) sub: Sub,
+    pub(super) dec: Decoder,
     pub(super) ascii: bool,
     pub(super) pane: Option<PaneId>,
     pub(super) prev: Grid,
@@ -160,8 +162,7 @@ impl Core {
                     c.1 += 1;
                 }
             }
-            let name = if t.name.is_empty() { self.panes.get(&t.active).map(|p| folder_name(&p.fg.as_ref().unwrap_or(&unknown).cwd)).unwrap_or_default() } else { t.name.clone() };
-            tabs.push(draw::TabView { name, marks, active: ti == self.cur, zoom: t.zoom.is_some() });
+            tabs.push(draw::TabView { name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.tab_spans = draw::tab_bar(&mut g, &tabs, ascii);
@@ -173,15 +174,16 @@ impl Core {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx);
                 let cells = r.w > 0 && r.h > 0; // a small window can leave it none
-                if let Some(c) = p.cache.as_ref().filter(|_| cells) {
+                if let Some(d) = p.cache.as_ref().filter(|_| cells) {
+                    let c = &d.cells;
                     draw::blit(&mut g, c, r);
                     // Scrolled back, the rows are history and all of them show.
-                    if !p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() {
+                    if !p.exit.is_empty() && p.back().is_none() {
                         draw::ended(&mut g, c, r, &p.exit);
                     }
                 }
                 let focused = id == t.active;
-                if let Some(c) = p.copy.as_ref().filter(|_| cells) {
+                for c in p.copy.iter().chain(&p.sel).filter(|_| cells) {
                     let top = p.top();
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
                         draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
@@ -193,7 +195,7 @@ impl Core {
                         }
                     }
                     if focused && let Some((d, q)) = &c.prompt {
-                        prompt = Some((d.to_string(), format!("{q}_")));
+                        prompt = Some((d.to_string(), q.clone()));
                     }
                 }
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
@@ -207,17 +209,17 @@ impl Core {
                 let mode = match (p.copy.is_some(), p.back()) {
                     (true, Some((0, _)) | None) => "COPY".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back"),
-                    (false, Some((n, of))) => format!("{n}/{of} lines back · not live"),
+                    (false, Some((n, of))) => format!("{n}/{of} back · q returns"),
                     (false, None) => String::new(),
                 };
                 if focused {
-                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.hold.is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
+                    hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.back().is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
                 }
                 draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, ascii);
                 if focused && cells {
-                    let (cx, cy) = (p.term.cursor_x().unwrap_or(0) as i32, p.term.cursor_y().unwrap_or(0) as i32);
+                    let (cx, cy, on) = p.cache.as_ref().map_or((0, 0, true), |d| (d.cursor.0 as i32, d.cursor.1 as i32, d.cursor.2));
                     // Scrolled back, the program's cursor is somewhere below the view.
-                    let vis = p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() && p.term.cursor_visible().unwrap_or(true);
+                    let vis = p.exit.is_empty() && p.back().is_none() && on;
                     cursor = Cursor { x: r.x + cx.min(r.w - 1), y: r.y + cy.min(r.h - 1), visible: vis, shape: p.shape };
                     // In copy mode the cursor is copy mode's, a steady block.
                     if let Some(c) = &p.copy {
@@ -227,10 +229,19 @@ impl Core {
                 }
             }
         }
-        // Typing a search: the status line is its prompt.
-        let typing;
+        if let Some((_, name)) = &self.rename {
+            prompt = Some(("rename tab".into(), name.clone()));
+        }
+        let said;
+        if let Some((text, _)) = self.notice {
+            said = [("C-a N", text)];
+            hints = &said;
+        }
+        // Typing a search or a name: the status line is its prompt.
+        let (line, typing);
         if let Some((d, q)) = &prompt {
-            typing = [(d.as_str(), q.as_str())];
+            line = format!("{q}_");
+            typing = [(d.as_str(), line.as_str())];
             hints = &typing;
         }
         draw::status_line(&mut g, &counts, self.prefix, hints, ascii);
@@ -238,7 +249,8 @@ impl Core {
     }
 }
 
-/// A tab's name: the last part of its focused pane's folder, `~` for home.
+/// The last part of a folder's path, `~` for home: what a new tab is called,
+/// and the folder on a pane's border.
 pub(super) fn folder_name(cwd: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     if cwd == home { "~".to_string() } else { cwd.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_string() }

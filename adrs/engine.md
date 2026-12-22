@@ -6,6 +6,8 @@
 
 
 
+Why: the owner closes windows and reboots; the panes and agents must not care. A failed connection does not prove that a daemon is dead, and taking it for dead would end his live panes.
+
 ## One core thread owns all state
 
 
@@ -37,6 +39,10 @@ Why: with two answerers a program gets two replies or the wrong one; the owner's
 
 
 Why: the battery's fuzzers and the workflows can drive any daemon through it, and plain JSON keeps every client trivial.
+
+## The daemon starts with a small, clean environment
+
+
 
 
 

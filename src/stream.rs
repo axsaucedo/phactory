@@ -16,6 +16,8 @@ struct Q {
     frames: VecDeque<Vec<u8>>,
     bytes: usize,
     closed: bool,
+    /// Nothing more comes: close once what is queued has been sent.
+    ending: bool,
 }
 
 pub struct Sub {
@@ -39,10 +41,10 @@ pub fn start(id: u64, pane: Option<PaneId>, sock: UnixStream, budget: usize, max
                 let f = {
                     let (m, cv) = &*wq;
                     let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
-                    while g.frames.is_empty() && !g.closed {
+                    while g.frames.is_empty() && !g.closed && !g.ending {
                         g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
                     }
-                    if g.closed {
+                    if g.closed || g.frames.is_empty() {
                         break;
                     }
                     g.frames.pop_front()
@@ -80,6 +82,13 @@ impl Sub {
     /// Bytes queued and not yet written to the client.
     pub fn queued(&self) -> usize {
         self.q.0.lock().unwrap_or_else(|e| e.into_inner()).bytes
+    }
+
+    /// Close the stream after everything queued has reached the client.
+    pub fn end(&self) {
+        let (m, cv) = &*self.q;
+        m.lock().unwrap_or_else(|e| e.into_inner()).ending = true;
+        cv.notify_all();
     }
 
     pub fn close(&self) {
