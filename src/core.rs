@@ -313,12 +313,9 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait"));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
         match m {
-            Msg::ClientIn(id, b) => {
-                self.client_input(id, |d| d.feed(&b));
-                self.save();
-            }
+            Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
                 // Its own window, which is not the layout's size when there
                 // are two. The terminal may have moved its rows: draw all.
@@ -455,8 +452,12 @@ impl Core {
             self.fx.act();
         }
         self.from = Some(id);
-        self.input_events(evs);
+        let ours = self.input_events(evs);
         self.from = None;
+        if ours {
+            self.dirty = true;
+            self.save();
+        }
     }
 
     /// Each pane's output is guarded on its own, so trouble with one never
