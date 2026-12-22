@@ -16,7 +16,6 @@ mod stream;
 mod vt;
 
 use serde_json::{Value, json};
-use std::io::Read;
 
 const HELP: &str = "ph: tabs and panes for agents, in your terminal.
 
@@ -61,7 +60,16 @@ fn main() {
             println!("{}", client::raw(&arg(1), &arg(2)));
             0
         }
-        "screen-text" => screen_text(&arg(1), &arg(2)),
+        "screen-text" => match (arg(1).parse(), arg(2).parse()) {
+            (Ok(cols), Ok(rows)) => match screen::replay(cols, rows, std::io::stdin()) {
+                Ok(d) => {
+                    println!("{d}");
+                    0
+                }
+                Err(e) => fail(&e),
+            },
+            _ => fail("usage: ph screen-text COLS ROWS < bytes"),
+        },
         "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1)))),
         "" | "attach" => match client::ensure_daemon() {
             Ok(()) => client::attach(None),
@@ -234,29 +242,4 @@ fn short_folder(cwd: &str, home: &str) -> String {
     };
     let n = f.chars().count();
     if n <= WIDTH { f } else { format!("...{}", f.chars().skip(n - (WIDTH - 3)).collect::<String>()) }
-}
-
-/// Hidden, for the workflows: feed stdin into a fresh libghostty-vt
-/// terminal of COLS x ROWS, as the owner's terminal would see it, and print
-/// its cells: text per row, the style of every cell, the cursor and the
-/// modes that say whether a client left the terminal as it found it.
-fn screen_text(cols: &str, rows: &str) -> i32 {
-    let (Ok(c), Ok(r)) = (cols.parse::<u16>(), rows.parse::<u16>()) else { return fail("usage: ph screen-text COLS ROWS < bytes") };
-    let mut b = Vec::new();
-    let _ = std::io::stdin().read_to_end(&mut b);
-    let Ok(mut t) = vt::Terminal::new(c, r) else { return fail("cannot make a terminal") };
-    t.vt_write(&b);
-    let mut d = screen::dump(&t);
-    let m = |x| t.mode(x).unwrap_or(false);
-    d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
-    d["modes"] = json!(format!(
-        "alt={} mouse={} paste={} focus={} kitty={}",
-        t.alt_screen().unwrap_or(false) as u8,
-        t.mouse_tracking().unwrap_or(false) as u8,
-        m(vt::Mode::BRACKETED_PASTE) as u8,
-        m(vt::Mode::FOCUS_EVENTS) as u8,
-        t.kitty_flags().unwrap_or(0)
-    ));
-    println!("{d}");
-    0
 }
