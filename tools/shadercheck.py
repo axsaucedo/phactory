@@ -108,10 +108,10 @@ def scene(d, c):
 XTERM = [0] * 16 + [(lambda v: v[0] << 16 | v[1] << 8 | v[2])([0 if x == 0 else 55 + 40 * x for x in ((i - 16) // 36, (i - 16) // 6 % 6, (i - 16) % 6)]) for i in range(16, 232)] + [(8 + 10 * i) * 0x10101 for i in range(24)]
 
 def check(d, c, sh):
-    """All of it for every tab style, since each paints behind the tabs' names in its own way."""
+    """All of it for every tab style, since each paints behind the tabs' names in its own way, and for every padding."""
     bad = []
-    for style in TABS:
-        d.look(f"tabs={style}"); c.run(0.5); print(f"tabs={style}")
+    for look in [f"tabs={t} pad=1" for t in TABS] + ["tabs=wave-soft pad=0", "tabs=wave-soft pad=2"]:
+        d.look(look); c.run(0.5); print(look)
         bad += check_one(c, sh)
     return bad
 
@@ -132,6 +132,15 @@ def check_one(c, sh):
             n += int(out[(y + 3) * CH:(y + h - 3) * CH, (x + 5) * CW:(x + w - 5) * CW].sum())
         return n
     expect("the inside of every pane stays as it is", covered(pal) == 0, f"{covered(pal)} pixels")
+    def lit(p):
+        """Pixels where a pane has text (its box less border and padding, as layout::inner) that are not as they were."""
+        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 16
+        for o in range(16 + 88, 16 + 88 + 6 * (p[20] >> 16), 6):
+            (x, y), (w, h) = (p[o] >> 12, p[o] & 0xfff), (p[o + 1] >> 14, p[o + 1] >> 4 & 0x3ff)
+            side, top, low = 1 + (pad > 0 and w >= 20), 1 + (pad > 0 and h >= 8), 1 + (pad > 1 and h >= 8)
+            n += int(out[(y + top) * CH:(y + h - low) * CH, (x + side) * CW:(x + w - side) * CW].sum())
+        return n
+    expect("no light falls on the text of a pane", lit(pal) == 0, f"{lit(pal)} pixels")
     ink = raw[:CH].max(axis=2); words = [m.span() for m in re.finditer(r"\d \w+", "".join(c.screen.buffer[0][x].data for x in range(COLS)))]
     def names(p):
         """The least that the letters of a tab's name stand out from what is behind them, of 255."""
@@ -180,7 +189,8 @@ def main():
         c.run(0.3)
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
-        sheet("tabs", "tabs", TABS, (0, 0, full[2], 2 * CH), "wave")
+        sheet("tabs", "tabs", TABS, (0, 0, full[2], 4 * CH), "wave-soft")
+        sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "1")
         sheet("line", "line", "full corners top tab hidden".split(), (0, 0, full[2], 19 * CH), "full")
         sheet("marks", "marks", "light dots ring badge tab".split(), (0, 0, full[2], 19 * CH), "light")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
