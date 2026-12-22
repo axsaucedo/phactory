@@ -35,7 +35,7 @@ vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, C4, HAZE, QUIET;
 int STYLE, WORK, BORDER, PAD;
-float GAP;                      // blank pixels above the status line
+float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
 float GLOW, REACH;              // how strong the light round a line is, and how far it goes
 vec4 NAME; float NAMEAGE;       // the focused pane's name in its title, in pixels, and since when it is in front
@@ -47,10 +47,15 @@ float trail(float a, float d) { float u = 1.0 - clamp((a / d - 0.16) / 0.84, 0.0
 
 // Cells to pixels: left, top, right, bottom.
 vec4 px(vec4 r) { return vec4(ORG + r.xy * CELL, ORG + (r.xy + r.zw) * CELL); }
+// The panes under the tab bar have their title and top line lower, in the blank row that padding puts under
+// the title, so the tabs get room without a row of their own. It fades out within a row for a pane that moves.
+float dropOf(vec4 e) {
+    return PAD > 0 && e.w - e.y > CELL.y * 7.5 ? floor(CELL.y * 0.40 * clamp(1.0 - (e.y - ORG.y - CELL.y) / CELL.y, 0.0, 1.0)) : 0.0;
+}
 // The line of a box in its border cells. Without padding it stands nearer their outer side, so that the
 // rest is margin for the text; with it there is room for the lines of neighbours to stand apart as well.
 // At the top the title sits on it, so there it goes through the middle.
-vec4 lineOf(vec4 e) { float x = PAD > 0 ? 0.5 : 0.3; return e + vec4(CELL * vec2(x, 0.5), -CELL * vec2(x, PAD > 0 ? 0.45 : 0.35)); }
+vec4 lineOf(vec4 e) { float x = PAD > 0 ? 0.5 : 0.3; return e + vec4(CELL * vec2(x, 0.5) + vec2(0.0, dropOf(e)), -CELL * vec2(x, PAD > 0 ? 0.45 : 0.35)); }
 // Where a pane's text is: its box less border and padding, as layout::inner.
 vec4 textOf(vec4 e) {
     vec2 n = (e.zw - e.xy) / CELL + 0.5;
@@ -261,7 +266,7 @@ float edgeTop(vec2 q, vec4 L) { return length(vec2(max(max(L.x - q.x, q.x - L.z)
 // the row of a title, nor past the pane. A title is a gap in the line, not a dimmer piece of it: the line ends in two round
 // points, and the light falls off from those.
 float edge(vec2 q, vec4 r, vec4 L, vec2 gap, vec2 gap2, out float free) {
-    vec4 T = textOf(r);
+    vec4 T = textOf(r); r.y += dropOf(r);
     float sd = sdRound(q, L, CELL.x * 0.8), d = abs(sd);
     bool row = q.y < r.y + CELL.y;
     free = sd > 0.0 ? 1.0 - smoothstep(CELL.x * 0.05, CELL.x * 0.25, sd) : smoothstep(0.0, CELL.x * 0.5, max(max(T.x - q.x, q.x - T.z), max(T.y - q.y, q.y - T.w)));
@@ -332,7 +337,7 @@ vec3 onFill(vec3 text, bool lead) { return mix(text, vec3(1.0), STYLE == 0 ? 0.0
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float top = ORG.y, bot = ORG.y + CELL.y;
     // What the window has to spare above is used for the folder's top.
-    float base = bot - 1.5, ridge = top + 1.5 - min(ORG.y, 4.0), high = base - ridge;
+    float base = bot - 1.5 + SHELF, ridge = top + 1.5 - min(ORG.y, 4.0), high = base - ridge;
     int front = W(10) & 0xff;                                        // 255: past the ones we know, cells draw it
     vec4 a = vec4(ORG.x + hi12(W(8)) * CELL.x, top, 0.0, bot), b = vec4(ORG.x + hi12(W(9)) * CELL.x, top, 0.0, bot);
     a.z = a.x + lo12(W(8)) * CELL.x; b.z = b.x + lo12(W(9)) * CELL.x;
@@ -421,8 +426,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
 // ---- the status line ------------------------------------------------------------------------------------------
 vec3 segColor(int kind, float u) { return kind == 6 ? cycle(DRIFT) : kind == 1 ? HAZE : stateHue(kind, u); }
 vec3 statusBar(vec3 raw, vec2 p, float top) {
-    // The capsules reach out of the row, above into the blank one and below into what the window has to spare.
-    float bot = top + CELL.y, over = GAP > 0.0 ? 3.0 : -1.0, under_ = min(iResolution.y - bot, 3.0) - 1.0, u = ease(age(W(228) >> 8), MOVE), cov = p.y < top ? 0.0 : clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
+    // The capsules reach out of the row below, into what the window has to spare.
+    float bot = top + CELL.y, under_ = min(iResolution.y - bot, 3.0) - 1.0, u = ease(age(W(228) >> 8), MOVE), cov = p.y < top ? 0.0 : clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
     vec3 under = PAPER, letters = raw / max(cov, 0.05);
     for (int i = 0; i < NSEGS; i++) {
         int n = W(SEGS + i), o = W(SEGS_OLD + i), kn = n & 0xf, ko = o & 0xf;
@@ -434,7 +439,7 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         int kind = kn == 0 ? ko : kn;
         float x = ORG.x + at.x * CELL.x, w = at.y * CELL.x, k = kn == 0 ? 1.0 - u : ko == 0 ? u : 1.0;
         if (p.x < x - 14.0 || p.x > x + w + 14.0) continue;
-        vec4 e = vec4(x + 1.0, top - over, x + w - 1.0, bot + under_);
+        vec4 e = vec4(x + 1.0, top + 1.0, x + w - 1.0, bot + under_);
         float sd = sdRound(p, e, kind == 1 ? 7.0 : 40.0);
         if (kind == 1) {        // a key cap: lit from above, a lip below
             under = shine(under, HAZE, aa(sd, 0.0) * mix(0.24, 0.13, clamp((p.y - top) / CELL.y, 0.0, 1.0)) * k);
@@ -490,9 +495,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     PAPER = iBackgroundColor;
 
     vec3 col = rawA.rgb;
-    GAP = PAD > 0 && GRID.y >= 20.0 ? CELL.y : 0.0;                   // as layout::area
-    float bodyTop = ORG.y + CELL.y, foot = ORG.y + CELL.y * (GRID.y - 1.0), bodyBottom = foot - GAP;
-    bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < bodyBottom && wide;
+    SHELF = PAD > 0 ? floor(CELL.y * 0.12) : 0.0;
+    float bodyTop = ORG.y + CELL.y + SHELF, foot = ORG.y + CELL.y * (GRID.y - 1.0);
+    bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < foot && wide;
     NAME = vec4(0.0); NAMEAGE = 1e6;
     if (actI < nPanes && FOCUSED && lo12(W(14)) > hi12(W(14))) {
         float y = ORG.y + lo12(W(PANES + actI * 6)) * CELL.y;
@@ -534,6 +539,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         } else {
             int o = PANES + hit * 6, sb = W(o + 4), sv = W(o + 5), st = (sb >> 4) & 0xf;
             vec2 s = q - now.xy + fin.xy;                             // same pixel of the settled pane
+            float low = dropOf(now);
+            if (s.y < fin.y + CELL.y + low) s.y -= low;               // the title comes down with its line
             bool shown = inside(s, fin) && !ghost;
             float label = float(sv & 0xff), note = noteCells(hit, sb);
             vec2 at = (s - fin.xy) / CELL, c = floor(at), n = floor((fin.zw - fin.xy) / CELL + 0.5);
@@ -593,7 +600,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             vec4 L = lineOf(r);
             float d = edge(q, r, L, gapOf(to, W(o + 5)), noteOf(to, noteCells(actI, W(o + 4))), free);
             // while it flies over other panes, their titles stay clear too
-            if (hit >= 0 && hit != actI && q.y < now.y + CELL.y) { vec2 g = gapOf(now, W(PANES + hit * 6 + 5)); free *= 1.0 - smoothstep(0.0, CELL.x * 0.8, min(q.x - g.x, g.y - q.x)); }
+            if (hit >= 0 && hit != actI && q.y < now.y + dropOf(now) + CELL.y) { vec2 g = gapOf(now, W(PANES + hit * 6 + 5)); free *= 1.0 - smoothstep(0.0, CELL.x * 0.8, min(q.x - g.x, g.y - q.x)); }
             vec3 rc = cycle(DRIFT + around(q, L));
             float up = 1.0 + 0.6 * prefix, thick = BORDER == 1 || BORDER == 2 ? 1.5 : 1.2;
             col = ink(col, rc, aa(d, thick * up) * free);
@@ -601,7 +608,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
     } else if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
-    else if (wide && p.y >= bodyBottom && p.y < foot + CELL.y + 3.0) {
+    else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
         col = statusBar(col, p, foot);
         if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
     }
