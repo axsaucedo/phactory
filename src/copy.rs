@@ -213,6 +213,11 @@ impl Copy {
         Some(if self.lines { ((0, s.1), (cols.saturating_sub(1), e.1)) } else { (s, e) })
     }
 
+    /// Only what is selected, without the search.
+    pub fn picked(self) -> Copy {
+        Copy { query: String::new(), prompt: None, ..self }
+    }
+
     /// Start a selection at (x, y), as a mouse press does.
     fn select_from(&mut self, x: u16, y: u32, t: &Terminal) {
         self.x = x;

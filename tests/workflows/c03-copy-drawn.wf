@@ -12,11 +12,11 @@ expect p1.mode=copy T.screen~="COPY" T.row.19~="v select" T.row.19~="q quit" T.c
 termkeys T k k 0
 expect T.cursor="1,15" T.row.15~="│line 000029"
 termkeys T v l l l l
-expect T.cursor="5,15" T.sgr.1.15~="48;2;240;200;90" T.sgr.5.15~="48;2;240;200;90" T.sgr.6.15!~="48;2;240;200;90"
+expect T.cursor="5,15" T.sgr.1.15~="48;2;53;25;77" T.sgr.5.15~="48;2;53;25;77" T.sgr.6.15!~="48;2;53;25;77"
 termkeys T k
-expect T.sgr.4.14!~="48;2;240;200;90" T.sgr.5.14~="48;2;240;200;90" T.sgr.98.14~="48;2;240;200;90" T.sgr.1.15~="48;2;240;200;90" T.sgr.2.15!~="48;2;240;200;90"
+expect T.sgr.4.14!~="48;2;53;25;77" T.sgr.5.14~="48;2;53;25;77" T.sgr.98.14~="48;2;53;25;77" T.sgr.1.15~="48;2;53;25;77" T.sgr.2.15!~="48;2;53;25;77"
 say p1 echo printed meanwhile
-expect p1.text~="printed meanwhile" T.screen!~="│printed meanwhile" T.row.15~="│line 000029" T.sgr.5.14~="48;2;240;200;90"
+expect p1.text~="printed meanwhile" T.screen!~="│printed meanwhile" T.row.15~="│line 000029" T.sgr.5.14~="48;2;53;25;77"
 termkeys T y
 buffer
 expect buffer~=" 000028 xxxxx" buffer~="xxxxx\nl" buffer!~="line 000028" buffer!~="\nli" p1.mode= T.screen~="│printed meanwhile" T.screen!~="COPY"

@@ -21,9 +21,13 @@ pub(super) const CLIENT_BEHIND: usize = 256 << 10;
 pub(super) const FRAME: Duration = Duration::from_millis(8);
 /// In cells the mark of a working agent makes a turn in 0.8 s.
 const SPIN: Duration = Duration::from_millis(200);
+/// And what fades or slides in cells does so in steps of this.
+const STEP: Duration = Duration::from_millis(33);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
 /// end instead of piling up.
 const TICK_BEHIND: usize = 4 << 10;
+
+const MOVING: Duration = Duration::from_millis(look::MOVE as u64);
 
 /// How a frame starts (`draw::diff`).
 const SYNC: &[u8] = b"\x1b[?2026h";
@@ -224,8 +228,29 @@ impl Core {
 
     /// When the working mark of the clients drawn in cells turns on.
     pub(super) fn spin_due(&self) -> Option<Instant> {
-        let cells = (0..self.ui.len()).any(|i| self.ui[i].pane.is_none() && !self.shader_on(i));
-        (cells && self.working && self.term_focus && self.fx.look.on(look::MOTION)).then(|| self.spun.1 + SPIN)
+        (self.cells_move() && self.working && self.term_focus).then(|| self.spun.1 + SPIN)
+    }
+
+    /// When cells that fade or slide take their next step.
+    pub(super) fn step_due(&self) -> Option<Instant> {
+        let going = self.leave.is_some() || self.glide.as_ref().is_some_and(|g| g.2.elapsed() < MOVING + STEP);
+        (going && self.cells_move()).then(|| self.stepped + STEP)
+    }
+
+    fn cells_move(&self) -> bool {
+        self.fx.look.on(look::MOTION) && (0..self.ui.len()).any(|i| self.ui[i].pane.is_none() && !self.shader_on(i))
+    }
+
+    /// In cells the light in front slides to another tab and fades over to
+    /// another pane: where it was, and how far it has got.
+    fn glide(&mut self, front: (Option<PaneId>, (i32, i32))) -> Option<(Option<PaneId>, (i32, i32), f32)> {
+        if self.front != front {
+            let was = std::mem::replace(&mut self.front, front);
+            self.glide = (was.0.is_some() && self.fx.look.on(look::MOTION)).then(|| (was.0, was.1, Instant::now()));
+        }
+        let (pane, tab, since) = self.glide?;
+        let u = look::ease(since.elapsed().as_secs_f64() / MOVING.as_secs_f64()) as f32;
+        (u < 1.0).then_some((pane, tab, u))
     }
 
     /// Start the shader's scene afresh: nothing it shows was there before.
@@ -275,6 +300,14 @@ impl Core {
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
+        let mut glide = None;
+        if !shader || self.cur >= fx::MAX_TABS {
+            let span = self.tab_spans.get(self.cur).copied().unwrap_or_default();
+            glide = self.glide((self.focus(), span)).filter(|_| !shader);
+            let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
+            let from = glide.map_or(span, |g| g.1);
+            draw::tab_cells(&mut g, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
+        }
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut hints: &[(&str, &str)] = &draw::HINTS;
         let mut prompt: Option<(String, String)> = None;
@@ -297,11 +330,19 @@ impl Core {
                     for (dy, a, b) in c.matches(&p.term, top, r.h as u32) {
                         draw::paint(&mut g, r, dy as i32, a as i32, b as i32, draw::MATCH);
                     }
-                    if let Some((s, e)) = c.selection(p.cols) {
-                        for y in s.1.max(top)..=e.1.min(top + r.h as u32 - 1) {
-                            let (a, b) = (if y == s.1 { s.0 } else { 0 }, if y == e.1 { e.0 } else { p.cols - 1 });
-                            draw::paint(&mut g, r, (y - top) as i32, a as i32, b as i32, draw::MODE);
-                        }
+                    let end = top + r.h as u32 - 1;
+                    if let Some((s, e)) = c.selection(p.cols).filter(|(s, e)| s.1 <= end && e.1 >= top) {
+                        // The part of it in view.
+                        let (a, b) = (if s.1 < top { (0, top) } else { s }, if e.1 > end { (p.cols - 1, end) } else { e });
+                        let cell = |(x, y): (u16, u32)| (r.x + x as i32, r.y + (y - top) as i32);
+                        // Copied: the light that says so runs from where the drag ended.
+                        let copied = self.leave.filter(|l| l.0 == id && self.fx.look.on(look::MOTION)).map(|l| {
+                            let left = l.1.saturating_duration_since(Instant::now()).as_secs_f32();
+                            1.0 - (left / (look::COPY as f32 / 1000.0)).min(1.0)
+                        });
+                        let p = draw::Picked { from: cell(a), to: cell(b), cols: (r.x, r.x + r.w - 1), back: (c.x(), c.y()) == s && s != e, copied };
+                        draw::picked(&mut g, &p, &brush);
+                        scene.picked = Some(p);
                     }
                     if focused && let Some((d, q)) = &c.prompt {
                         prompt = Some((d.to_string(), q.clone()));
@@ -324,7 +365,11 @@ impl Core {
                 if focused {
                     hints = if p.copy.is_some() { &draw::COPY_HINTS } else if p.back().is_some() { &draw::SCROLL_HINTS } else { &draw::HINTS };
                 }
-                let title = draw::pane_box(&mut g, &draw::PaneView { bx, focused, state, prog, folder, msg, mode }, &brush);
+                let lit = match glide {
+                    Some((was, _, u)) if was != self.focus() => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
+                    _ => focused as u8 as f32,
+                };
+                let title = draw::pane_box(&mut g, &draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode }, &brush);
                 scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed: t.zoom == Some(id) });
                 if focused {
                     scene.active = id;

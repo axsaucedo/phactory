@@ -31,7 +31,7 @@ pub const SETTINGS: [Setting; 8] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: while you are active, always, or never", &["off", "always", "active"], 2, None),
-    set("theme", "the colours of what is in front", &["purple", "blue", "pink", "ice"], 0, None),
+    set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("tabs", "how a tab is drawn", &["line", "pill", "slant", "wave", "liquid", "aurora", "glass", "lamp", "neon", "pixels", "island"], 6, Some('t')),
@@ -39,17 +39,21 @@ pub const SETTINGS: [Setting; 8] = [
     set("marks", "how a working agent shows", &["light", "dots", "ring", "badge", "tab"], 0, Some('m')),
 ];
 
+/// How long anything takes to get from where it was to where it goes, in ms,
+/// and how long the light of a copy takes to run through what was copied.
+pub const MOVE: u32 = 200;
+pub const COPY: u32 = 300;
+
 pub type Rgb = (u8, u8, u8);
 
-/// The colours of each theme, in the order of its choices: its own, which
-/// has half of every turn, and two companions. The first is the purple neon of
-/// the owner's Ghostty shader with that shader's pink and our blue. They keep
-/// off amber, green and red, which mean blocked, done and error.
-const THEMES: [[Rgb; 3]; 4] = [
-    [(176, 135, 255), (255, 94, 135), (43, 183, 253)],
-    [(43, 183, 253), (90, 225, 250), (110, 120, 255)],
-    [(255, 110, 180), (176, 135, 255), (43, 183, 253)],
-    [(200, 225, 255), (120, 180, 255), (190, 180, 255)],
+/// The four colours each theme turns through and back, in the order of its
+/// choices. The first leads: what is selected, the caps, the line round the
+/// pane in front in cells. They keep off amber, green and red, which mean
+/// blocked, done and error.
+const THEMES: [[Rgb; 4]; 3] = [
+    [(178, 84, 255), (255, 64, 208), (150, 80, 255), (48, 200, 255)], // neon purple, magenta, violet, cyan; electric blue on the way back
+    [(43, 183, 253), (255, 92, 143), (168, 128, 255), (105, 155, 254)], // the owner's blue, pink and purple
+    [(200, 225, 255), (120, 180, 255), (190, 180, 255), (150, 205, 255)],
 ];
 
 /// The settings, each as its place in its list of choices.
@@ -75,7 +79,7 @@ impl Look {
         self.0[i] > 0
     }
 
-    pub fn theme(&self) -> [Rgb; 3] {
+    pub fn theme(&self) -> [Rgb; 4] {
         THEMES[self.0[THEME]]
     }
 
@@ -126,17 +130,22 @@ impl Look {
     }
 }
 
-/// The turning colours at `k` turns, as `cycle` in the shader: from the
-/// theme's own colour to one companion, back, to the other, and back.
-pub fn cycle(c: [Rgb; 3], k: f32) -> Rgb {
-    let k = k.rem_euclid(1.0) * 2.0;
-    let u = 0.5 - 0.5 * (k.fract() * std::f32::consts::TAU).cos();
-    mix(c[0], if k < 1.0 { c[1] } else { c[2] }, u)
+/// The turning colours at `k` turns, as `cycle` in the shader.
+pub fn cycle(c: [Rgb; 4], k: f32) -> Rgb {
+    let k = k.rem_euclid(1.0) * 4.0;
+    let (i, u) = (k as usize % 4, k.fract());
+    mix(c[i], c[(i + 1) % 4], u * u * (3.0 - 2.0 * u))
 }
 
 pub fn mix(a: Rgb, b: Rgb, u: f32) -> Rgb {
     let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * u).round() as u8;
     (m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+}
+
+/// How far something has moved after `u` of its time: at once, then settling.
+/// The one curve of everything that moves, here and in the shader.
+pub fn ease(u: f64) -> f64 {
+    1.0 - (1.0 - u.clamp(0.0, 1.0)).powi(4)
 }
 
 /// At full brightness: the shader reads the shape of a letter from how bright

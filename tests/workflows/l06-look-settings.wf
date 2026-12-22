@@ -8,9 +8,9 @@ expect clients=2 tabs=1 G.fx=on
 phrun L look
 expect L.code=0 L.out~="shader   on " L.out~="glow     medium " L.out~="colours  active " L.out~="theme    purple " L.out~="motion   on " L.out~="tabs     glass " L.out~="line     full " L.out~="marks    light "
 expect L.out~="off low medium high" L.out~="line pill slant wave liquid aurora glass lamp neon pixels island" L.out~="now: Ghostty's shader draws it"
-expect G.fx.style="tabs=6 marks=0 line=0 glow=2" G.fx.theme="b087ff ff5e87 2bb7fd" T.sgr.1.0~="48;2;"
-phrun L look glow=high tabs=wave marks=ring line=corners theme=blue
-expect L.code=0 L.out~="glow     high " L.out~="tabs     wave " G.fx.style="tabs=3 marks=2 line=1 glow=3" G.fx.theme="2bb7fd 5ae1fa 6e78ff"
+expect G.fx.style="tabs=6 marks=0 line=0 glow=2" G.fx.theme="b254ff ff40d0 9650ff 30c8ff" T.sgr.1.0~="48;2;"
+phrun L look glow=high tabs=wave marks=ring line=corners theme=three
+expect L.code=0 L.out~="glow     high " L.out~="tabs     wave " G.fx.style="tabs=3 marks=2 line=1 glow=3" G.fx.theme="2bb7fd ff5c8f a880ff 699bfe"
 # The tabs in cells follow: a line is an underline, a tile a background.
 expect T.sgr.1.0~="[0;1;4;" T.sgr.1.0!~="48;2;"
 phrun L look glow=low tabs=round
@@ -20,7 +20,7 @@ expect L.code=1 L.err~="no setting \"size\"; there are shader, glow, "
 crash
 expect G.alive=false T.alive=false
 term H 100 30 +shader
-expect H.fx.style="tabs=3 marks=2 line=1 glow=3" H.fx.theme="2bb7fd 5ae1fa 6e78ff"
+expect H.fx.style="tabs=3 marks=2 line=1 glow=3" H.fx.theme="2bb7fd ff5c8f a880ff 699bfe"
 # Colours that are off do not turn, and nothing at all moves with motion off.
 phrun L look colours=off
 expect@8 H.quiet>=700 H.fx.level=255

@@ -179,6 +179,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 ## 7. Streams
 
 
+**The mouse.** A left press on a border between two panes grabs the divider and a drag moves it, whatever the programs asked for, as tmux does with the mouse on. In a pane whose program did not ask for the mouse, a left drag selects inside that pane only: the pointer past the pane's sides stays at its edge, and past its top or bottom the view scrolls a row a move. Releasing copies the selection (buffer and clipboard). This is not a mode: `mode` stays empty and no key goes to the selection. While the button is down, output does not move the view. At the release a pane that was live is live again; one that was scrolled back, before or by the drag, stays where it is. Selected text has its letters in the turning colours on a dim wash of the theme's leading colour. The clipboard is written at the release; after it, for 300 ms, a light runs through what was copied from where the drag ended and takes the wash along (with `motion=off` the wash only stays that long). What copy mode copies does the same where the live screen shows it. A double click selects and copies a word, a triple click a row, in the same way. In copy mode the mouse copies too, and the mode goes on. A pane whose program asked for the mouse gets presses, drags and releases as before. Holding Shift makes Ghostty (and most terminals) keep the mouse for its own selection, which runs across pane borders.
 
 
 `subscribe` replies ok and then sends frames until the client or the daemon closes. With `pane` set it streams that one pane, with a redraw first and a byte budget (section 9, feature 4); that is the stream a client should use. When the pane closes, the daemon sends what is still queued and closes the connection. Without `pane` it is the old all-panes stream: every pane's output as `O` frames that do not say which pane they belong to, and every status change as `E`, through a queue of 16 frames (`a` can raise it); a client over that queue is dropped.
@@ -209,9 +210,13 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 0 | `0x5048` and the version. Anything else: the shader shows the plain picture |
 | 1 | the daemon's clock in ms, 24 bits |
 | 3 | columns, rows of the layout |
+| 5, 6, 7 | the box the line in front comes from (a box, below), since when |
 | 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
 | 22 | columns, rows of this client's own window |
+| 218 to 227 | where each of those comes from, the same way |
 | 239 | entries 0, 2, 3, 4, 15 and 22 combined with exclusive or. If it does not fit, some of a change is missing, and the shader shows the plain picture |
+
+A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
 

@@ -24,8 +24,6 @@ const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
 const GREY: (u8, u8, u8) = (88, 88, 92);
 const DIM: (u8, u8, u8) = (150, 150, 150);
 const BRIGHT: (u8, u8, u8) = (230, 230, 230);
-/// A key's cap on the status line.
-const KEY_BG: (u8, u8, u8) = (44, 44, 52);
 /// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
 /// kept off the reserved keys so a shader never takes it for "blocked".
 pub const MODE: (u8, u8, u8) = (240, 200, 90);
@@ -231,6 +229,9 @@ pub struct TabView {
 pub struct PaneView {
     pub bx: Rect, // the box, border included
     pub focused: bool,
+    /// How much of the light round the pane in front it has, 0 to 1: in cells
+    /// it fades from one pane to the next.
+    pub lit: f32,
     pub state: &'static str,
     pub prog: String,
     pub folder: String,
@@ -248,6 +249,19 @@ pub struct Brush {
     pub look: Look,
     /// Which quarter the working mark shows.
     pub spin: usize,
+}
+
+/// Selected text as a window shows it: from and to in reading order, between
+/// the first and last column of its pane.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Picked {
+    pub from: (i32, i32),
+    pub to: (i32, i32),
+    pub cols: (i32, i32),
+    /// The drag ended at its start.
+    pub back: bool,
+    /// It was copied: how far the light has run through it, 0 to 1.
+    pub copied: Option<f32>,
 }
 
 impl Brush {
@@ -320,8 +334,8 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
             x = put(g, x, 0, b.mark(m), fg(state_color(m)), w);
         }
         x = put(g, x, 0, " ", base, w);
-        if !b.shader || i >= fx::MAX_TABS {
-            tab_cells(g, (from, x), t.active, news.then(|| state_color(roll)), b);
+        if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
+            tab_cells(g, (from, x), Some(state_color(roll)), b);
         }
         out.push(TabCols { from, to: x, name });
         x += 1;
@@ -332,24 +346,20 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
     out
 }
 
-/// A tab in cells alone: a tile in the turning colours for the one in front
-/// and in its state's colour for one with news, or for the tab styles that
-/// are a line, the same as an underline.
-fn tab_cells(g: &mut Grid, (from, to): (i32, i32), active: bool, news: Option<Rgb>, b: &Brush) {
+/// A tab in cells alone: a tile in its state's colour if it has news, else in
+/// the turning colours for the one in front. For the tab styles that are a
+/// line, the same as an underline.
+pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<Rgb>, b: &Brush) {
     let tile = matches!(b.look.choice(look::TABS), "pill" | "slant" | "liquid" | "glass" | "island"); // TRIAL
     for x in from..to {
-        let c = match news {
-            _ if active => b.at((x - from) as f32 / (to - from) as f32 * 0.6),
-            Some(c) => c,
-            None => return,
-        };
+        let c = news.unwrap_or_else(|| b.at((x - from) as f32 / (to - from) as f32 * 0.6));
         let Some(cell) = cell(g, x, 0) else { return };
         if tile {
-            cell.st.bg_color = rgb(mix((0, 0, 0), c, if active { 0.32 } else { 0.18 }));
+            cell.st.bg_color = rgb(mix((0, 0, 0), c, if news.is_none() { 0.36 } else { 0.18 }));
         } else {
             cell.st.underline = true;
             if cell.s.is_empty() {
-                cell.st.fg_color = rgb(mix((0, 0, 0), c, if active { 1.0 } else { 0.7 }));
+                cell.st.fg_color = rgb(mix((0, 0, 0), c, if news.is_none() { 1.0 } else { 0.7 }));
             }
         }
     }
@@ -382,8 +392,8 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         put(g, b.x, y, v, line, right);
         put(g, right - 1, y, v, line, right);
     }
-    if p.focused {
-        ring(g, b, brush);
+    if p.lit > 0.0 {
+        ring(g, b, p.lit, brush);
     }
     // Label: " (•ᴗ•) ▲ blocked · claude · proj · message "
     let text = fg(if p.focused { BRIGHT } else { DIM });
@@ -415,12 +425,13 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
 
 /// The line round the pane in front: the reserved active colour at the four
 /// corners, and the theme's own between them.
-fn ring(g: &mut Grid, b: Rect, brush: &Brush) {
+fn ring(g: &mut Grid, b: Rect, lit: f32, brush: &Brush) {
     let own = brush.look.theme()[0];
     let (w, h) = ((b.w - 1).max(1) as f32, (b.h - 1).max(1) as f32);
     let mut dye = |x: i32, y: i32, u: f32| {
         if let Some(c) = cell(g, x, y) {
-            c.st.fg_color = rgb(mix(K_ACTIVE, own, (u * std::f32::consts::PI).sin()));
+            let line = if let StyleColor::Rgb(r, g, b) = c.st.fg_color { (r, g, b) } else { GREY };
+            c.st.fg_color = rgb(mix(line, mix(K_ACTIVE, own, (u * std::f32::consts::PI).sin().max(0.0).sqrt()), lit));
         }
     };
     for i in 0..b.w {
@@ -452,14 +463,55 @@ pub struct Ask<'a> {
     pub typed: bool,
 }
 
+/// Selected text: its letters in the turning colours on a dim wash of the
+/// theme's. Once copied, a light runs back through it from where the drag
+/// ended and takes the wash along. The shader draws all of that itself; it
+/// needs the letters white while they are selected, and as they are after.
+pub fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
+    let wide = p.cols.1 - p.cols.0 + 1;
+    let at = |x: i32, y: i32| (y - p.from.1) * wide + x;
+    let (first, last) = (at(p.from.0, p.from.1), at(p.to.0, p.to.1));
+    let band = ((last - first + 1) / 6).max(5) as f32;
+    let head = p.copied.map(|u| crate::look::ease(u as f64) as f32 * ((last - first + 1) as f32 + band));
+    let lead = b.look.theme()[0];
+    for y in p.from.1..=p.to.1 {
+        for x in p.cols.0..=p.cols.1 {
+            let i = at(x, y);
+            if i < first || i > last || (b.shader && p.copied.is_some()) {
+                continue;
+            }
+            let Some(c) = cell(g, x, y) else { continue };
+            // How far the light still has to go to get here, in cells.
+            let ahead = head.map_or(1.0, |h| (if p.back { i - first } else { last - i }) as f32 + 1.0 - h);
+            if ahead < -band {
+                continue; // it has passed
+            }
+            let (ink, wash) = if b.shader {
+                (rgb((255, 255, 255)), StyleColor::None)
+            } else if ahead <= 0.0 && head.is_some_and(|h| h > 0.0) {
+                (rgb((20, 10, 30)), rgb(mix(lead, (255, 255, 255), 0.25)))
+            } else {
+                (rgb(mix(bright(b.at((x + 2 * y) as f32 / 40.0)), (255, 255, 255), 0.35)), rgb(mix((0, 0, 0), lead, 0.30)))
+            };
+            (c.st.fg_color, c.st.bg_color, c.st.inverse, c.st.faint) = (ink, wash, false, false);
+        }
+    }
+}
+
 /// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
-/// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix.
-#[derive(Clone, Copy)]
+/// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix. A
+/// segment keeps its `slot` while it is there, so the shader can move it: keys
+/// from the first on, the prefix and each state always in the same one.
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Seg {
+    pub slot: usize,
     pub from: i32,
     pub width: i32,
     pub kind: u32,
 }
+
+/// Slots for keys: what the three states leave. A key past them has no cap.
+const CAPS: usize = fx::MAX_SEGS - 3;
 
 /// The last row in segments: each key on a cap with what it does after it,
 /// dropping the least important first when there is no room, and on the right
@@ -468,10 +520,18 @@ pub struct Seg {
 pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, hints: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
+    let key_bg = mix((16, 16, 20), b.look.theme()[0], 0.18);
     let mut segs = Vec::new();
+    let mut keys = 0;
     let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, kind: u32, bg: Rgb| {
         let to = put(g, x, y, text, if b.shader { st } else { Style { bg_color: rgb(bg), ..st } }, w);
-        segs.push(Seg { from: x, width: to - x, kind });
+        let slot = match kind {
+            3..=5 => fx::MAX_SEGS + 2 - kind as usize,
+            6 => CAPS - 1,
+            _ => keys,
+        };
+        keys += (kind == 1) as usize;
+        segs.push(Seg { slot, from: x, width: to - x, kind });
         to
     };
     let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
@@ -484,16 +544,16 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
     let len = |s: &str| s.chars().count() as i32;
     let mut cursor = 0;
     if let Some(a) = ask {
-        x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), 1, KEY_BG);
+        x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), 1, key_bg);
         let end = put(g, x, y, a.text, fg(if a.typed { BRIGHT } else { GREY }), right - 1);
         cursor = if a.typed { end } else { x };
         x = end + 2;
     }
-    for (k, d) in hints.iter().take(fx::MAX_SEGS - needs.len() - prefix as usize - ask.is_some() as usize) {
+    for (k, d) in hints.iter().take(CAPS - prefix as usize - ask.is_some() as usize) {
         if x + len(k) + len(d) + 3 > right {
             break;
         }
-        x = seg(g, x, &format!(" {k} "), fg(BRIGHT), 1, KEY_BG);
+        x = seg(g, x, &format!(" {k} "), fg(BRIGHT), 1, key_bg);
         x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
     }
     let mut x = right;

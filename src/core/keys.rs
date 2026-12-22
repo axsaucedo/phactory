@@ -15,8 +15,8 @@ const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
 const CLICK_TIME: Duration = Duration::from_millis(400);
-/// How long a mouse selection stays painted after it was copied.
-const FLASH: Duration = Duration::from_millis(300);
+/// How long a selection is still shown after it was copied.
+const FLASH: Duration = Duration::from_millis(look::COPY as u64);
 
 /// What a held left button is doing.
 #[derive(Clone, Copy)]
@@ -102,7 +102,10 @@ impl Core {
                         }
                         Outcome::Leave => p.copy = None,
                         Outcome::Copied(text) => {
-                            p.copy = None;
+                            // As the mouse's: it stays for a moment, if the
+                            // live screen has it.
+                            p.sel = p.copy.take().map(Copy::picked);
+                            self.leave = Some((p.id, Instant::now() + FLASH));
                             self.clip = Some(text.clone().into_bytes());
                             self.buffer = text;
                         }

@@ -164,9 +164,10 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     }
     let (hi, lo) = (|v: u32| v >> 12, |v: u32| v & 0xfff);
     let pair = |v: u32| format!("{},{}", hi(v), lo(v));
-    let bx = |a: u32, b: u32| format!("{},{},{},{}", hi(a), lo(a), hi(b), b & 0x3ff);
+    let bx = |a: u32, b: u32| format!("{},{},{},{}", hi(a), lo(a), b >> 14, b >> 4 & 0x3ff);
     let when = |v: u32| if v >> 8 == 0 { "rest" } else { "moving" }.to_string();
-    let state = |v: u32| ["none", "idle", "working", "blocked", "done", "error", "unknown"].get((v >> 4 & 15) as usize).unwrap_or(&"?").to_string();
+    let name_of = |n: u32| ["none", "idle", "working", "blocked", "done", "error", "unknown"].get((n & 15) as usize).unwrap_or(&"?").to_string();
+    let state = |v: u32| name_of(v >> 4);
     key(".version".into(), (w[0] & 0xff).to_string());
     key(".cell".into(), format!("{}x{}", w[2] >> 16, w[2] >> 8 & 0xff));
     for (i, n) in ["still", "focus", "prefix", "moving"].iter().enumerate() {
@@ -177,7 +178,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".ring".into(), format!("{} {}", when(w[7]), bx(w[5], w[6])));
     key(".light".into(), format!("{} {} {}", when(w[10]), pair(w[8]), pair(w[9])));
     key(".front".into(), if w[10] & 0xff == 255 { "none".into() } else { (w[10] & 0xff).wrapping_add(1).to_string() });
-    key(".theme".into(), format!("{:06x} {:06x} {:06x}", w[11], w[12], w[13]));
+    key(".theme".into(), format!("{:06x} {:06x} {:06x} {:06x}", w[11], w[12], w[13], w[23]));
     key(".name".into(), pair(w[14]));
     key(".tabname".into(), pair(w[21]));
     key(".style".into(), format!("tabs={} marks={} line={} glow={}", w[15] >> 12, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
@@ -188,13 +189,15 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".panes".into(), panes.to_string());
     key(".tabs".into(), tabs.to_string());
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
-    for i in 0..panes.min(24) {
+    for i in 0..panes.min(20) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);
         key(k.clone(), bx(w[o], w[o + 1]));
         key(format!("{k}.from"), bx(w[o + 2], w[o + 3]));
-        key(format!("{k}.box"), if w[o + 1] & 0x800 != 0 { "gone".into() } else { when(w[o + 4]) });
+        key(format!("{k}.box"), if w[o + 1] & 1 != 0 { "gone".into() } else { when(w[o + 4]) });
         key(format!("{k}.state"), state(w[o + 4]));
+        key(format!("{k}.was"), name_of(w[o + 3]));
+        key(format!("{k}.note"), ((w[o + 4] & 15) * 2).to_string());
         key(format!("{k}.news"), when(w[o + 5]));
         key(format!("{k}.label"), (w[o + 5] & 0xff).to_string());
     }
@@ -203,10 +206,17 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         let k = format!(".tab.{}", i + 1);
         key(k.clone(), pair(w[o]));
         key(format!("{k}.state"), state(w[o + 2]));
+        key(format!("{k}.was"), name_of(w[o + 2]));
         key(format!("{k}.news"), when(w[o + 2]));
     }
-    let segs: Vec<String> = w[232..239].iter().filter(|s| **s > 0).map(|s| format!("{}+{}:{}", s >> 14, s >> 7 & 0x7f, s & 0x7f)).collect();
-    key(".segs".into(), segs.join(" "));
+    let segs = |w: &[u32]| w.iter().filter(|s| **s & 0x7f > 0).map(|s| format!("{}+{}:{}", s >> 14, s >> 7 & 0x7f, s & 0x7f)).collect::<Vec<_>>().join(" ");
+    key(".segs".into(), segs(&w[208..218]));
+    key(".segs.from".into(), segs(&w[218..228]));
+    key(".segs.box".into(), when(w[228]));
+    key(".noted".into(), format!("{} {} {}", when(w[230]), (w[230] & 0xff) + 1, w[231] * 2));
+    let pick = ["none", "selecting", "copied", "dropped"][(w[235] & 3) as usize];
+    let end = if w[235] & 16 != 0 { "start" } else { "end" };
+    key(".pick".into(), if w[235] & 3 == 0 { pick.into() } else { format!("{pick} {} to {} within {} from its {end}", pair(w[232]), pair(w[233]), pair(w[234])) });
 }
 
 /// The kind of terminal a client runs in, for what it answers.

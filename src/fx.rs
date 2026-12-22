@@ -6,17 +6,13 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, GLOW, LINE, Look, MARKS, MOTION, TABS};
+use crate::look::{COLOURS, COPY, GLOW, LINE, Look, MARKS, MOTION, MOVE, TABS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// The shader's version of these numbers. A shader and a client that disagree
 /// draw nothing and send nothing. Raise it with every change of the layout.
 pub const VERSION: u32 = 1;
-/// How long things move, in ms. The shader has the same four.
-const GEO: u32 = 220; // panes, and tabs making room
-const RING: u32 = 260; // the line round the pane in front, and the light of the tab in front
-const SWITCH: u32 = 180; // another tab's panes coming in
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.
@@ -35,12 +31,17 @@ const BASE: usize = 16;
 const SLOTS: usize = 240;
 const TAB: usize = 24;
 const PANE: usize = 88;
-const SEG: usize = 232;
+const SEG: usize = 208;
+const SEG_OLD: usize = 218;
+const SEG_AT: usize = 228;
+const PREFIX: usize = 229;
+const NOTE: usize = 230;
+const PICK: usize = 232;
 const SEAL: usize = 239;
 /// More than this get no effects: cells draw them (draw.rs).
 pub const MAX_TABS: usize = 16;
-pub const MAX_PANES: usize = 24;
-pub const MAX_SEGS: usize = SEAL - SEG;
+pub const MAX_PANES: usize = 20;
+pub const MAX_SEGS: usize = SEG_OLD - SEG;
 
 /// Hands the palette back to the terminal's own colours.
 pub const RESET: &[u8] = b"\x1b]104\x1b\\";
@@ -84,6 +85,7 @@ pub struct Scene {
     pub panes: Vec<PaneAt>,
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
+    pub picked: Option<draw::Picked>,
     /// The cursor's cell while it shows: with Ghostty's own cursor uniform it
     /// gives the shader the exact place of cell 0,0.
     pub cursor: Option<(i32, i32)>,
@@ -101,6 +103,7 @@ struct PaneFx {
     old: Rect,
     geo: Ev,
     state: u32,
+    was: u32,
     st: Ev,
     title: draw::Title,
     /// Drawn over the others while it moves: it is or was zoomed.
@@ -114,7 +117,19 @@ struct TabFx {
     new: (i32, i32),
     old: (i32, i32),
     state: u32,
+    was: u32,
     st: Ev,
+}
+
+/// What the shader does with the selected text.
+#[derive(Clone, Copy, PartialEq)]
+enum Pick {
+    None,
+    Selecting,
+    /// Its light runs through it from where the drag ended, and takes it along.
+    Copied,
+    /// Let go without copying.
+    Dropped,
 }
 
 pub struct Fx {
@@ -132,6 +147,12 @@ pub struct Fx {
     ring: (Rect, Ev),
     tab: ((i32, i32), (i32, i32), Ev), // now, before, since
     switch: (u32, Ev),
+    segs: ([draw::Seg; MAX_SEGS], [draw::Seg; MAX_SEGS], Ev), // now, before, since
+    prefix: Ev,
+    /// The pane whose note on the right (how far back it is) opens or closes,
+    /// and the cells the note had before.
+    note: (PaneId, i32, Ev),
+    pick: (draw::Picked, Pick, Ev),
     ticked: u32,
     /// Something moves until then; `settled` once the shader was told it is over.
     until: u32,
@@ -150,14 +171,8 @@ fn state_ms(s: u32) -> u32 {
         3 => 6000, // blocked breathes for 6 s, then rests bright
         4 => 1600,
         5 => 1000,
-        _ => 300,
+        _ => MOVE,
     }
-}
-
-/// The curve of `ease` in the shader, so an interrupted move goes on from
-/// where it is.
-fn ease(u: f64) -> f64 {
-    1.0 - (1.0 - u.clamp(0.0, 1.0)).powi(4)
 }
 
 fn between(a: i32, b: i32, u: f64) -> i32 {
@@ -201,6 +216,10 @@ impl Fx {
             ring: Default::default(),
             tab: Default::default(),
             switch: Default::default(),
+            segs: Default::default(),
+            prefix: Ev::default(),
+            note: Default::default(),
+            pick: (draw::Picked::default(), Pick::None, Ev::default()),
             ticked: 0,
             until: 0,
             settled: true,
@@ -282,25 +301,69 @@ impl Fx {
         self.update_panes(&s, jump, now, still);
         if s.active != self.last.active || !same_tab {
             self.act();
-            let from = if jump { None } else { self.last.panes.iter().find(|p| p.id == self.last.active).map(|p| p.bx) };
+            // From tab to tab as well: the light is one, and goes on.
+            let from = if first || resized || still || s.dragging { None } else { self.last.panes.iter().find(|p| p.id == self.last.active).map(|p| p.bx) };
             self.ring = match from {
                 // Mid-flight it goes on from where it is, near enough.
-                Some(r) => (rect(self.ring.0, r, self.ring.1.at(now)), self.start(RING)),
+                Some(r) => (rect(self.ring.0, r, self.ring.1.at(now)), self.start(MOVE)),
                 None => (self.ring.0, Ev::default()),
             };
         }
         if !same_tab && !first && !resized && !still {
-            self.switch = (if s.tab > self.last.tab { 2 } else { 1 }, self.start(SWITCH));
+            self.switch = (if s.tab > self.last.tab { 2 } else { 1 }, self.start(MOVE));
         }
         self.update_tabs(&s, first || resized || still, now, still);
         if s.prefix != self.last.prefix && !still {
-            self.start(RING);
+            self.prefix = self.start(MOVE);
         }
+        self.update_segs(&s, first || resized || still, now);
+        self.update_pick(&s, still);
         self.last = s;
     }
 
+    /// The status line: a segment whose place changed goes there, a new one
+    /// opens from its middle, and one that went closes.
+    fn update_segs(&mut self, s: &Scene, jump: bool, now: u32) {
+        let mut next = [draw::Seg::default(); MAX_SEGS];
+        for g in s.segs.iter().take(MAX_SEGS) {
+            next[g.slot] = *g;
+        }
+        if next == self.segs.0 {
+            return;
+        }
+        let u = self.segs.2.at(now);
+        let shut = |g: draw::Seg| draw::Seg { from: g.from + g.width / 2, width: 0, ..g };
+        let from: [draw::Seg; MAX_SEGS] = std::array::from_fn(|i| {
+            let (new, old, before) = (next[i], self.segs.0[i], self.segs.1[i]);
+            if old.kind == 0 || (new.kind != 0 && (new.kind == 1) != (old.kind == 1)) {
+                return shut(new);
+            }
+            let (from, width) = if before.kind == 0 { (old.from, old.width) } else { span((before.from, before.width), (old.from, old.width), u) };
+            draw::Seg { from, width, ..old }
+        });
+        self.segs = if jump { (next, next, Ev::default()) } else { (next, from, self.start(MOVE)) };
+    }
+
+    fn update_pick(&mut self, s: &Scene, still: bool) {
+        let was = self.pick.1;
+        let (now, dur) = match (&s.picked, was) {
+            (Some(p), Pick::None | Pick::Selecting | Pick::Dropped) if p.copied.is_some() && !still => (Pick::Copied, COPY),
+            (Some(p), _) if p.copied.is_none() || still => (Pick::Selecting, MOVE),
+            (None, Pick::Selecting) if !still => (Pick::Dropped, MOVE),
+            (None, Pick::Selecting) => (Pick::None, 0),
+            (_, was) => (was, 0),
+        };
+        if let Some(p) = s.picked {
+            self.pick.0 = p;
+        }
+        if now != was {
+            self.pick.1 = now;
+            self.pick.2 = if still { Ev::default() } else { self.start(dur) };
+        }
+    }
+
     fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
-        let geo = Ev { t: now, dur: GEO };
+        let geo = Ev { t: now, dur: MOVE };
         let mut moved = false;
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
@@ -316,6 +379,7 @@ impl Fx {
         let was_zoomed = |id: PaneId| self.last.panes.iter().any(|l| l.id == id && l.zoomed);
         // He came back to the window: what waits for him says so again.
         let back = s.focus && !self.last.focus;
+        let mut note = None;
         for q in &s.panes {
             let sn = state_no(q.state);
             if let Some(p) = self.panes.get_mut(&q.id).filter(|p| !p.ghost) {
@@ -324,6 +388,12 @@ impl Fx {
                     p.top = !jump && (q.zoomed || p.top || (was_zoomed(q.id) && cur.w * cur.h > q.bx.w * q.bx.h));
                     (p.old, p.new, p.geo) = if jump { (q.bx, q.bx, Ev::default()) } else { (cur, q.bx, geo) };
                     moved |= !jump;
+                }
+                if p.title.note != q.title.note && !still {
+                    note = Some((q.id, p.title.note));
+                }
+                if p.state != sn || (back && sn == 3) {
+                    p.was = p.state;
                 }
                 if !still && (p.state != sn || (back && sn == 3)) {
                     p.st = Ev { t: now, dur: state_ms(sn) };
@@ -339,10 +409,13 @@ impl Fx {
             let still = jump || self.last.panes.iter().any(|l| l.zoomed);
             let (old, geo) = if still { (q.bx, Ev::default()) } else { (self.edge(q.bx), geo) };
             moved |= !still;
-            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
+            self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, ghost: false });
         }
         if moved {
-            self.start(GEO);
+            self.start(MOVE);
+        }
+        if let Some((id, cells)) = note {
+            self.note = (id, cells, self.start(MOVE));
         }
     }
 
@@ -353,7 +426,7 @@ impl Fx {
         let mut moved = false;
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
             (self.gone, moved) = (cur(t), true);
-        } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + GEO {
+        } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
             self.gone = (0, 0);
         }
         let mut next = BTreeMap::new();
@@ -363,7 +436,7 @@ impl Fx {
             let t = match self.tabs.get(&q.id) {
                 None => {
                     moved |= !jump;
-                    TabFx { new: to, old: if jump { to } else { (to.0, 0) }, state: sn, st: Ev::default() }
+                    TabFx { new: to, old: if jump { to } else { (to.0, 0) }, state: sn, was: sn, st: Ev::default() }
                 }
                 Some(t) => {
                     moved |= t.new != to;
@@ -373,7 +446,7 @@ impl Fx {
                         // down, what is left is not news.
                         let news = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
                         n.st = if news { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
-                        n.state = sn;
+                        (n.was, n.state) = (n.state, sn);
                         self.until = self.until.max(now + n.st.dur);
                         self.settled = false;
                     }
@@ -383,7 +456,7 @@ impl Fx {
             next.insert(q.id, t);
         }
         if moved && !jump {
-            self.tabs_ev = self.start(GEO);
+            self.tabs_ev = self.start(MOVE);
         } else {
             // Nothing new moved: keep the places tabs are still coming from.
             for (id, t) in &mut next {
@@ -395,7 +468,7 @@ impl Fx {
             let to = (t.at.from, t.at.to - t.at.from);
             if to != self.tab.0 {
                 let from = span(self.tab.1, self.tab.0, self.tab.2.at(now));
-                self.tab = (to, from, if jump { Ev::default() } else { self.start(RING) });
+                self.tab = (to, from, if jump { Ev::default() } else { self.start(MOVE) });
             }
         }
     }
@@ -416,7 +489,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2]) {
                 e.t = 0;
             }
         }
@@ -434,7 +507,8 @@ impl Fx {
         let (s, l) = (&self.last, &self.look);
         let two = |a: i32, b: i32| ((a.clamp(0, 0xfff) as u32) << 12) | b.clamp(0, 0xfff) as u32;
         let pair = |p: (i32, i32)| two(p.0, p.1);
-        let size = |r: Rect| two(r.w, r.h.min(0x3ff));
+        let size = |r: Rect, more: u32| (r.w.clamp(0, 0x3ff) as u32) << 14 | (r.h.clamp(0, 0x3ff) as u32) << 4 | more;
+        let seg = |g: &draw::Seg| (g.from.clamp(0, 0x3ff) as u32) << 14 | (g.width.clamp(0, 0x7f) as u32) << 7 | g.kind & 0x7f;
         // Over the others first, then the one in front, so it is told of
         // whatever the number of panes; ghosts last, under everything.
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();
@@ -451,11 +525,11 @@ impl Fx {
         w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
-        (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0), self.ring.1.stamp(now) << 8);
+        (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
         let lit = if s.tab < MAX_TABS { s.tab as u32 } else { 255 };
         (w[8], w[9], w[10]) = (pair(self.tab.0), pair(self.tab.1), self.tab.2.stamp(now) << 8 | lit);
         for (i, c) in l.theme().iter().enumerate() {
-            w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
+            w[[11, 12, 13, 23][i]] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
         w[15] = (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
@@ -472,20 +546,35 @@ impl Fx {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;
             (w[o], w[o + 1]) = (pair(t.new), pair(t.old));
-            w[o + 2] = t.st.stamp(now) << 8 | t.state << 4;
+            w[o + 2] = t.st.stamp(now) << 8 | t.state << 4 | t.was;
             w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | state_no(m) << (3 * j)); // from the right end
         }
         for (i, (_, p)) in order.iter().enumerate() {
             let o = PANE + i * 6;
             w[o] = two(p.new.x, p.new.y);
-            w[o + 1] = size(p.new) | (p.ghost as u32) << 11;
+            w[o + 1] = size(p.new, p.ghost as u32);
             w[o + 2] = two(p.old.x, p.old.y);
-            w[o + 3] = size(p.old);
-            w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | ((p.title.note + 1) / 2).clamp(0, 15) as u32;
+            w[o + 3] = size(p.old, p.was);
+            w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
         }
-        for (i, g) in s.segs.iter().enumerate().take(MAX_SEGS) {
-            w[SEG + i] = (g.from as u32 & 0x3ff) << 14 | (g.width as u32 & 0x7f) << 7 | g.kind & 0x7f;
+        for i in 0..MAX_SEGS {
+            (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
+        }
+        w[SEG_AT] = self.segs.2.stamp(now) << 8;
+        w[PREFIX] = self.prefix.stamp(now) << 8;
+        let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
+        (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, half(self.note.1));
+        let (p, at) = (&self.pick.0, self.pick.2.stamp(now));
+        let mode = match self.pick.1 {
+            Pick::Selecting => 1,
+            Pick::Copied if at > 0 => 2,
+            Pick::Dropped if at > 0 => 3,
+            _ => 0,
+        };
+        if mode > 0 {
+            (w[PICK], w[PICK + 1], w[PICK + 2]) = (pair(p.from), pair(p.to), pair(p.cols));
+            w[PICK + 3] = at << 8 | mode | (p.back as u32) << 4;
         }
         // The last entry depends on the first ones: a shader that has only
         // some of a change sees that they do not fit and draws nothing.
@@ -516,6 +605,11 @@ impl Fx {
         *sent = w.to_vec();
         out
     }
+}
+
+/// A note's cells in steps of two, which fit 4 bits.
+fn half(cells: i32) -> u32 {
+    ((cells + 1) / 2).clamp(0, 15) as u32
 }
 
 fn seal(w: &[u32; SLOTS]) -> u32 {
