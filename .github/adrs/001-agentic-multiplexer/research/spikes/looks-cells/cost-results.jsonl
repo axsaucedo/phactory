@@ -1,0 +1,15 @@
+{"mode": "none", "scene": "idle", "with": "FX_CALM=1", "ghostty_cpu_pct": 0.2, "ghostty_gpu_pct": 0.0, "fx_cpu_pct": 0.0, "ghostty_mb": 93}
+{"mode": "px", "scene": "idle", "with": "FX_CALM=1", "ghostty_cpu_pct": 0.2, "ghostty_gpu_pct": 0.0, "fx_cpu_pct": 0.0, "ghostty_mb": 204}
+{"mode": "px", "scene": "idle", "with": "", "ghostty_cpu_pct": 7.7, "ghostty_gpu_pct": 3.0, "fx_cpu_pct": 0.0, "ghostty_mb": 199}
+{"mode": "px", "scene": "idle", "with": "FX_CALM=1 FX_PANES=22", "ghostty_cpu_pct": 0.7, "ghostty_gpu_pct": 0.1, "fx_cpu_pct": 0.0, "ghostty_mb": 187}
+{"mode": "px", "scene": "idle", "with": "FX_PANES=22", "ghostty_cpu_pct": 8.1, "ghostty_gpu_pct": 6.3, "fx_cpu_pct": 0.0, "ghostty_mb": 187}
+{"mode": "px", "scene": "live", "with": "FX_CALM=1", "ghostty_cpu_pct": 9.1, "ghostty_gpu_pct": 6.3, "fx_cpu_pct": 1.5, "ghostty_mb": 199}
+{"mode": "px", "scene": "live", "with": "", "ghostty_cpu_pct": 11.3, "ghostty_gpu_pct": 4.6, "fx_cpu_pct": 1.8, "ghostty_mb": 199}
+{"mode": "px", "scene": "live", "with": "FX_PANES=22", "ghostty_cpu_pct": 15.8, "ghostty_gpu_pct": 4.3, "fx_cpu_pct": 2.9, "ghostty_mb": 187}
+{"mode": "px", "scene": "live", "with": "FX_CALM=1 FX_HZ=60", "ghostty_cpu_pct": 8.3, "ghostty_gpu_pct": 3.0, "fx_cpu_pct": 0.9, "ghostty_mb": 154}
+{"mode": "px", "scene": "live", "with": "FX_CALM=1 FX_HZ=30", "ghostty_cpu_pct": 6.0, "ghostty_gpu_pct": 3.0, "fx_cpu_pct": 0.5, "ghostty_mb": 189}
+{"mode": "px", "scene": "storm", "with": "", "ghostty_cpu_pct": 12.4, "ghostty_gpu_pct": 4.1, "fx_cpu_pct": 2.5, "ghostty_mb": 172}
+{"mode": "px", "scene": "storm", "with": "FX_PANES=22", "ghostty_cpu_pct": 9.8, "ghostty_gpu_pct": 4.9, "fx_cpu_pct": 1.9, "ghostty_mb": 141}
+{"mode": "cells", "scene": "live", "with": "", "ghostty_cpu_pct": 11.3, "ghostty_gpu_pct": 5.3, "fx_cpu_pct": 2.1, "ghostty_mb": 118}
+{"mode": "cells", "scene": "storm", "with": "", "ghostty_cpu_pct": 2.6, "ghostty_gpu_pct": 0.0, "fx_cpu_pct": 2.3, "ghostty_mb": 102}
+{"mode": "cells", "scene": "storm", "with": "FX_PANES=22", "ghostty_cpu_pct": 10.9, "ghostty_gpu_pct": 3.7, "fx_cpu_pct": 2.9, "ghostty_mb": 116}

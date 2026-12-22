@@ -95,7 +95,7 @@ struct Layer {
     scale: bool,
     z: i32,
     ring: Option<u32>,
-    label: (i32, i32), // its columns on the top row, kept above the line
+    label: (i32, i32, i32), // columns and row of the focused label, kept above the line
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -533,7 +533,7 @@ impl App {
             upload(&mut self.out, id, &im);
             self.snap_ms.push(t.elapsed().as_secs_f32() * 1000.0);
         }
-        self.layers.push(Layer { id, grid, from, to, d, scale, z, ring, label: (0, 0) });
+        self.layers.push(Layer { id, grid, from, to, d, scale, z, ring, label: (0, 0, 0) });
     }
 
     /// The whole tab as one picture.
@@ -592,6 +592,10 @@ impl App {
                     self.layer(from, r, [r[0] - s, r[1], r[2], r[3]], 0.26, 15, false, None);
                     self.carried = self.tabs[i].panes.clone();
                     self.layer(to, [r[0] + s, r[1], r[2], r[3]], r, 0.26, 16, false, None);
+                    let (area, f) = (self.area(), self.focus_rect());
+                    let mut row = self.blank(area.2, 1);
+                    let (a, b) = self.label(&mut row, self.focused(), (f.0 - area.0, 0, f.2, 1), true);
+                    self.layers.last_mut().unwrap().label = (a, b, f.1 - area.1);
                     self.until = t + 0.26;
                     // the line rides in with its tab
                     let l = self.line_px(self.focus_rect());
@@ -743,7 +747,7 @@ impl App {
                     }
                     let z = if p == self.focused() { 20 } else if was_at.is_none() && !matches!(a, Act::Split) { 13 } else { 16 };
                     self.layer(g, from, to, d, z, false, grey);
-                    self.layers.last_mut().unwrap().label = label;
+                    self.layers.last_mut().unwrap().label = (label.0, label.1, 0);
                 }
                 if self.side != old_side {
                     let w = SIDE_W as f32 * self.g.cw as f32;
@@ -853,7 +857,7 @@ impl App {
             }
             let (a, b) = (l.label.0 * cw, (l.label.1 * cw).min(r[2] as i32 - cw));
             if b > a {
-                self.g.crop(l.id, 1, (r[0].round() as i32 + a, r[1].round() as i32), (a, 0, b - a, ch), if l.z == 20 { 27 } else { l.z + 2 });
+                self.g.crop(l.id, 1, (r[0].round() as i32 + a, r[1].round() as i32 + l.label.2 * ch), (a, l.label.2 * ch, b - a, ch), if matches!(l.z, 16 | 20) { 27 } else { l.z + 2 });
             }
             if let Some(set) = l.ring {
                 let (hx, hy) = if l.scale { (0.0, 0.0) } else { (cw as f32 / 2.0, ch as f32 / 2.0) };

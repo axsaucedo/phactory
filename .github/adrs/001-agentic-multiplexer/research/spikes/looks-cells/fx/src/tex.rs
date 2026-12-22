@@ -144,6 +144,7 @@ fn pill_sheets(out: &mut Vec<u8>, style: u32, ch: i32, light: bool) {
     upload(out, 201 + style * 2, &caps);
 }
 
+/// Everything, once. About 50 MB of pixels in the terminal, 7 MB on the wire.
 pub fn sheets(ch: i32, light: bool) -> Vec<u8> {
     let mut out = Vec::new();
     for s in 0..6 {
@@ -190,6 +191,10 @@ pub fn sheets(ch: i32, light: bool) -> Vec<u8> {
             im
         })
         .collect();
+    // every step of a loop redraws the whole window: FX_LOOP_MS trades smoothness for power
+    let ms: usize = std::env::var("FX_LOOP_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(33);
+    let few: Vec<Img> = spin.into_iter().step_by((ms / 33).max(1)).collect();
+    upload_loop(&mut out, SPIN, &few, ms as u32);
     for k in 1..=16 {
         let mut im = Img::new(1, 1);
         im.set(0, 0, [0.0; 3], k as f32 * 0.045);

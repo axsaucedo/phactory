@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Typing echo through the real daemon, client and a pty: a key in, its letter on the wire out.
-usage: echo.py <ph binary> <off|rest|loop> <panes> [keys] [flood]
+usage: echo.py <ph binary> <off|rest|loop> <panes> [keys] [flood] [stall]
   off: no pictures. rest: pictures, still. loop: pictures moving all the time. flood: another pane prints."""
 import fcntl, json, os, pty, random, re, resource, select, shutil, struct, subprocess, sys, termios, time
 ph, mode, panes = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -39,9 +39,14 @@ t0 = time.time()
 while time.time() - t0 < 2.5: pump(.02)
 apc = re.compile(rb"\x1b_G.*?\x1b\\", re.S)
 cpu = lambda p: sum(float(x) * m for x, m in zip(subprocess.run(["ps", "-o", "cputime=", "-p", str(p)], capture_output=True, text=True).stdout.strip().replace("-", ":").split(":")[::-1], (1, 60, 3600)))
-total = 0; c0, d0 = cpu(daemon.pid), cpu(pid); t0 = time.time()
+uploads = len(re.findall(rb"a=t,", buf)); total = 0; c0, d0 = cpu(daemon.pid), cpu(pid); t0 = time.time()
 while time.time() - t0 < 6: pump(.05)
-idle = {"idle_bytes_s": round(total / 6), "idle_daemon_cpu": round((cpu(daemon.pid) - c0) / 6 * 100, 2), "idle_client_cpu": round((cpu(pid) - d0) / 6 * 100, 2)}
+idle = {"pictures": uploads, "idle_bytes_s": round(total / 6), "idle_daemon_cpu": round((cpu(daemon.pid) - c0) / 6 * 100, 2), "idle_client_cpu": round((cpu(pid) - d0) / 6 * 100, 2)}
+if "stall" in sys.argv:
+    # a client nobody reads for 3 s: what is waiting for it, and how fast it is current again
+    time.sleep(3); total = 0; t0 = time.time()
+    while time.time() - t0 < .05: pump(.005)
+    idle |= {"bytes_after_3s_stall": total}
 ms = []
 for k in range(keys):
     end = time.time() + random.uniform(.02, .05)

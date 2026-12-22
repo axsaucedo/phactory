@@ -1,5 +1,5 @@
---- a/Cargo.toml	2026-12-22 10:26:18
-+++ b/Cargo.toml	2026-12-22 10:26:18
+--- a/Cargo.toml	2026-12-22 10:50:58
++++ b/Cargo.toml	2026-12-22 10:34:49
 @@ -11,6 +11,7 @@
  serde = { version = "1", features = ["derive"] }
  serde_json = "1"
@@ -8,8 +8,8 @@
  
  [profile.release]
  strip = true
---- a/src/core.rs	2026-12-22 10:26:18
-+++ b/src/core.rs	2026-12-22 10:26:18
+--- a/src/core.rs	2026-12-22 10:50:58
++++ b/src/core.rs	2026-12-22 10:34:49
 @@ -410,6 +410,9 @@
      dirty: bool,
      /// When a frame was last sent: the next one waits FRAME after it.
@@ -78,8 +78,8 @@
      }
  
      fn compose(&mut self, ascii: bool) -> (Grid, Cursor) {
---- a/src/draw.rs	2026-12-22 10:26:18
-+++ b/src/draw.rs	2026-12-22 10:26:36
+--- a/src/draw.rs	2026-12-22 10:50:58
++++ b/src/draw.rs	2026-12-22 10:34:49
 @@ -275,6 +275,10 @@
      }
      let line = fg(if p.focused { K_ACTIVE } else { GREY });
@@ -103,8 +103,8 @@
      // A pane with no agent (a shell, an editor) has no face and no mark.
      let mut x = put(g, b.x + 2, b.y, " ", text, end);
 --- a/src/fx.rs	1970-01-01 01:00:00
-+++ b/src/fx.rs	2026-12-22 10:26:36
-@@ -0,0 +1,121 @@
++++ b/src/fx.rs	2026-12-22 10:51:08
+@@ -0,0 +1,141 @@
 +// The picture layer of the looks-cells spike inside the real daemon: the focused pane's
 +// line and the active tab are pictures that glide, on a clock of their own, so a frame of
 +// animation never holds back a frame of text.
@@ -141,8 +141,9 @@
 +    drift: f32,
 +    started: bool,
 +    always: bool,
-+    /// The sheets, until the client has them.
-+    sheets: Vec<u8>,
++    /// The sheets still to send, in pieces: whole they are more than a client's queue may
++    /// hold, and typing must get in between.
++    sheets: std::collections::VecDeque<Vec<u8>>,
 +}
 +
 +impl Fx {
@@ -163,7 +164,7 @@
 +            drift: 0.0,
 +            started: false,
 +            always: std::env::var_os("PH_FX_LOOP").is_some(),
-+            sheets: tex::sheets(ch as i32, false),
++            sheets: pieces(tex::sheets(ch as i32, false)),
 +        })
 +    }
 +
@@ -200,6 +201,10 @@
 +
 +    /// The bytes of one frame, with the cursor put back at `cur`. Empty when nothing moved.
 +    pub fn frame(&mut self, cur: Option<(i32, i32)>) -> Vec<u8> {
++        if let Some(p) = self.sheets.pop_front() {
++            self.last = Instant::now();
++            return p;
++        }
 +        let t = self.t0.elapsed().as_secs_f32();
 +        self.drift += self.last.elapsed().as_secs_f32().min(0.05) * 0.1;
 +        self.last = Instant::now();
@@ -213,11 +218,10 @@
 +        tex::ring(&mut self.g, tex::HUE, 0, r, glow, d, UNDER);
 +        let mut moves = Vec::new();
 +        self.g.flush(&mut moves);
-+        if moves.is_empty() && self.sheets.is_empty() {
++        if moves.is_empty() {
 +            return moves;
 +        }
-+        let mut out = std::mem::take(&mut self.sheets);
-+        out.extend_from_slice(b"\x1b[?2026h");
++        let mut out = b"\x1b[?2026h".to_vec();
 +        out.extend_from_slice(&moves);
 +        if let Some((x, y)) = cur {
 +            out.extend_from_slice(format!("\x1b[{};{}H", y + 1, x + 1).as_bytes());
@@ -226,8 +230,24 @@
 +        out
 +    }
 +}
---- a/src/main.rs	2026-12-22 10:26:18
-+++ b/src/main.rs	2026-12-22 10:26:18
++
++/// Cut after whole escape codes. Between two pieces only cursor moves and text are sent, never
++/// another picture command, so an upload split over several pieces stays one upload.
++fn pieces(b: Vec<u8>) -> std::collections::VecDeque<Vec<u8>> {
++    let mut out = std::collections::VecDeque::new();
++    let mut at = 0;
++    while at < b.len() {
++        let mut end = (at + (96 << 10)).min(b.len());
++        while end < b.len() && !b[..end].ends_with(b"\x1b\\") {
++            end += 1;
++        }
++        out.push_back(b[at..end].to_vec());
++        at = end;
++    }
++    out
++}
+--- a/src/main.rs	2026-12-22 10:50:58
++++ b/src/main.rs	2026-12-22 10:34:49
 @@ -4,6 +4,9 @@
  mod client;
  mod copy;
