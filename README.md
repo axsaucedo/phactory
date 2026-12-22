@@ -60,7 +60,7 @@ For the trial of the looks, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave) |
+| `C-a t`, `C-a T` | the next tab style, the one before (line, pill, slant, wave, liquid, aurora, glass, lamp, neon, pixels, island) |
 | `C-a b`, `C-a B` | the same for the line round a pane (5) |
 | `C-a m`, `C-a M` | the same for how a working agent shows (5) |
 

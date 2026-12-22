@@ -74,6 +74,7 @@ class Client:
                 if c.data.strip(): d.text((x * CW, y * CH + 25), c.data, font=font_[bool(c.bold)], fill=col(c.fg, "#bbbbbb"), anchor="ls")
                 if c.underscore: d.rectangle((x * CW, y * CH + 29, x * CW + CW - 1, y * CH + 30), fill=col(c.fg, "#bbbbbb"))
         return im
+TABS = re.search(r'set\("tabs", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", ")
 font_ = {b: font(b) for b in (False, True)}
 
 class Shader:
@@ -107,6 +108,14 @@ def scene(d, c):
 XTERM = [0] * 16 + [(lambda v: v[0] << 16 | v[1] << 8 | v[2])([0 if x == 0 else 55 + 40 * x for x in ((i - 16) // 36, (i - 16) // 6 % 6, (i - 16) % 6)]) for i in range(16, 232)] + [(8 + 10 * i) * 0x10101 for i in range(24)]
 
 def check(d, c, sh):
+    """All of it for every tab style, since each paints behind the tabs' names in its own way."""
+    bad = []
+    for style in TABS:
+        d.look(f"tabs={style}"); c.run(0.5); print(f"tabs={style}")
+        bad += check_one(c, sh)
+    return bad
+
+def check_one(c, sh):
     bad = []
     im, pal = c.image(), c.pal
     raw = np.asarray(im).astype(int)
@@ -123,6 +132,18 @@ def check(d, c, sh):
             n += int(out[(y + 3) * CH:(y + h - 3) * CH, (x + 5) * CW:(x + w - 5) * CW].sum())
         return n
     expect("the inside of every pane stays as it is", covered(pal) == 0, f"{covered(pal)} pixels")
+    ink = raw[:CH].max(axis=2); words = [m.span() for m in re.finditer(r"\d \w+", "".join(c.screen.buffer[0][x].data for x in range(COLS)))]
+    def names(p):
+        """The least that the letters of a tab's name stand out from what is behind them, of 255."""
+        o = np.asarray(sh.run(im, p)).astype(int)[:CH].max(axis=2)
+        return min(o[:, a * CW:b * CW][(k := ink[:, a * CW:b * CW]) > 0.9 * k.max()].mean() - o[:, a * CW:b * CW][k < 8].mean() for a, b in words)
+    expect("the bar is drawn", len(words) == 5 and (np.abs(np.asarray(sh.run(im, pal)).astype(int)[:CH] - raw[:CH]).max(axis=2) > 8).sum() > 500, words)
+    expect("the names of the tabs can be read", names(pal) > 60, names(pal))
+    for what, i, v in (("no boxes of tabs", range(40, 104), 0), ("wrong boxes of tabs", range(40, 104), 0xffffff), ("wrong tab in front", (24, 25), 0xffffff), ("a tab in front that is not there", (26,), 99), ("a style there is not", (31,), pal[31] | 0xf000)):
+        p = list(pal)
+        for j in i: p[j] = v
+        p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]
+        expect(f"{what}: the names can be read", names(p) > 60, names(p))
     plain = {"no numbers": XTERM, "all black": [0] * 256, "another version": pal[:16] + [pal[16] + 1] + pal[17:]}
     for i, n in enumerate(("first", "second", "third")):
         a = 16 + i * 100; b = min(a + 100, 256); plain[f"the {n} part of them lost"] = pal[:a] + XTERM[a:b] + pal[b:]
@@ -159,7 +180,7 @@ def main():
         c.run(0.3)
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
-        sheet("tabs", "tabs", "line pill slant wave".split(), (0, 0, full[2], 2 * CH), "wave")
+        sheet("tabs", "tabs", TABS, (0, 0, full[2], 2 * CH), "wave")
         sheet("line", "line", "full corners top tab hidden".split(), (0, 0, full[2], 19 * CH), "full")
         sheet("marks", "marks", "light dots ring badge tab".split(), (0, 0, full[2], 19 * CH), "light")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
