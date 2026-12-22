@@ -23,6 +23,11 @@
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
 //!                   the line. What it leaves is any screen, not a known one.
+//!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
+//!                   not for a pane: adds prompts to a session in the store of
+//!                   that agent (./claude, ./codex, or $STORE), as it would keep
+//!                   them. HOW is what started it (cli, sdk-cli, exec); AGE is
+//!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
 use ph_tools::{Rng, atoi, lossy, mkdir_all, quote, write_file};
@@ -127,6 +132,46 @@ fn write_session(id: &str) {
         }
         _ => {}
     }
+}
+
+/// A session as its agent keeps it: see `transcript` at the top.
+fn transcript(a: &[String]) {
+    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...") };
+    let unit = match age.chars().last() {
+        Some('m') => 60,
+        Some('h') => 3600,
+        _ => 86400,
+    };
+    let mut buf = [0u8; 64];
+    // SAFETY: gmtime_r fills a tm we own, strftime writes at most buf.len() bytes.
+    let n = unsafe {
+        let at = libc::time(std::ptr::null_mut()) - atoi(age.trim_end_matches(char::is_alphabetic)) * unit;
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::gmtime_r(&at, &mut tm);
+        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%dT%H:%M:%S.000Z".as_ptr(), &tm)
+    };
+    let time = lossy(&buf[..n]);
+    mkdir_all(folder, 0o700);
+    let cwd = std::fs::canonicalize(folder).expect("the folder").to_string_lossy().into_owned();
+    let store = std::env::var("STORE").unwrap_or(agent.clone());
+    let q = |s: &str| quote(s.as_bytes());
+    let (path, mut text) = if agent == "claude" {
+        (format!("{store}/projects/{}/{id}.jsonl", cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-")), String::new())
+    } else {
+        let meta = format!(r#"{{"timestamp":"{time}","type":"session_meta","payload":{{"id":{},"cwd":{},"source":{}}}}}"#, q(id), q(&cwd), q(how));
+        (format!("{store}/sessions/2026/01/02/rollout-2026-01-02T03-04-05-{id}.jsonl"), meta + "\n")
+    };
+    for p in prompts {
+        text += &if agent == "claude" {
+            format!(r#"{{"isSidechain":false,"message":{{"role":"user","content":{}}},"type":"user","timestamp":"{time}","cwd":{},"entrypoint":{}}}"#, q(p), q(&cwd), q(how))
+        } else {
+            format!(r#"{{"timestamp":"{time}","type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":{}}}]}}}}"#, q(p))
+        };
+        text.push('\n');
+    }
+    mkdir_all(path.rsplit_once('/').expect("a folder").0, 0o700);
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).expect("the transcript");
+    f.write_all(text.as_bytes()).expect("written");
 }
 
 fn osc7501(state: &str, kind: &str) -> String {
@@ -436,6 +481,9 @@ fn main() {
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
         *a0 = "fake".into();
+    }
+    if argv.get(1).is_some_and(|a| a == "transcript") {
+        return transcript(&argv[2..]);
     }
     let mut f = FakeProg { kind: argv.get(1).cloned().unwrap_or("sh".into()), ..Default::default() };
     // Started under an agent's name with no mode (`claude --resume S`, as a

@@ -403,7 +403,7 @@ impl Daemon {
                 cmd.env_remove(&k);
             }
         }
-        cmd.args(args).current_dir(&self.dir).env("PH_SOCK", sock).env("PH_DIR", dir);
+        cmd.args(args).current_dir(&self.dir).env("PH_SOCK", sock).env("PH_DIR", dir).env("PH_STORES", &self.dir);
         cmd.env("PH_DEFAULT_CMD", format!("{} sh", self.fake)).env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         cmd
     }

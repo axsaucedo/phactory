@@ -154,6 +154,10 @@ impl Daemon {
             // them here the way Claude does, and the daemon reads them.
             .env("CLAUDE_CONFIG_DIR", format!("{}/claude", self.dir))
             .env("CODEX_HOME", format!("{}/codex", self.dir))
+            // Where ph looks for sessions to index, instead of the owner's own,
+            // and where the ph commands in a pane keep the index.
+            .env("PH_STORES", &self.dir)
+            .env("PH_DIR", &self.dir)
             // What a daemon started from inside a tmux would inherit;
             // no pane may see it.
             .env("TMUX", "/tmp/tmux-501/default,1,0")
