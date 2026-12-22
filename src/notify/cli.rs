@@ -178,7 +178,7 @@ fn install(from: &str) -> Result<String, String> {
     if !Command::new("/usr/bin/open").args(["-g", "-n", &app, "--args", "ask"]).status().map_err(fail)?.success() {
         return Err(format!("macOS does not start {app}"));
     }
-    println!("macOS now asks at the top right of the screen whether φactory may send notifications.\nPoint at the question, open Options and click Allow. Do not close it: that counts as a no.\nwaiting for your answer...");
+    println!("macOS now asks at the top right of the screen whether φactory may send notifications.\nPoint at the question and click Allow, which only shows while you point (it may be under\nOptions). Do not close it: that counts as a no.\nwaiting for your answer...");
     let until = Instant::now() + ANSWER;
     loop {
         std::thread::sleep(Duration::from_secs(1));

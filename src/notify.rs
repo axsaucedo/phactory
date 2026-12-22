@@ -469,8 +469,10 @@ fn words(e: &Event, worked: Duration) -> (String, String) {
     (name(e), one_line(&msg))
 }
 
-/// Text from an agent, fit to show: one line, no control characters, short.
+/// Text from an agent, fit to show: one line, short, without control
+/// characters or the ones that turn the direction of what follows.
 fn one_line(s: &str) -> String {
+    let s: String = s.chars().filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect();
     let s: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.chars().count() <= TEXT { s } else { s.chars().take(TEXT - 1).collect::<String>() + "…" }
