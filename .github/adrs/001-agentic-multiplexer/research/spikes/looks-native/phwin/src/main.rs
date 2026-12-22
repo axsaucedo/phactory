@@ -112,7 +112,7 @@ impl App {
     fn lap(&mut self) {
         let Some((at, left, v)) = &mut self.lat else { return };
         let seen = self.cards.get(&self.focus).map(|c| c.term.t.cursor_x().unwrap_or(0) as usize).unwrap_or(0);
-        if seen <= v.len() % 60 { return }
+        if seen <= v.len() % 8 { return }
         CATransaction::flush();
         v.push(at.elapsed().as_secs_f64() * 1000.0);
         *left -= 1;
@@ -122,7 +122,7 @@ impl App {
             self.lat = None;
             return;
         }
-        let nl = v.len() % 60 == 0;
+        let nl = v.len() % 8 == 0;
         let sock = self.sock.clone();
         let focus = self.focus.clone();
         // Not back to back: a person's keys, with quiet between them.
@@ -374,6 +374,9 @@ impl App {
             "echo" => { self.lat = Some((Instant::now(), n(1) as usize, Vec::new())); self.command("key") }
             "key" => if let Some(l) = &mut self.lat { l.0 = Instant::now(); self.send(json!({"op": "send", "pane": self.focus, "data": b64(b"x")})) },
             "stats" => println!("pane draws {} rows drawn {}", self.frames.0, self.frames.1),
+            // For the measurements: the same window with one thing on or off.
+            "drift" => { self.ring.drift = n(1) > 0.0; self.ring.flare() }
+            "window" => { let win = self.view.window().unwrap(); if n(1) > 0.0 { win.orderFrontRegardless() } else { win.orderOut(None) } }
             "quit" => std::process::exit(0),
             _ => {}
         }
@@ -619,6 +622,7 @@ fn main() {
             for l in std::io::stdin().lines().map_while(Result::ok) { inbox.put(Msg::Command(l)) }
             inbox.put(Msg::Quit);
         });
+        if has("--float") { win.setLevel(NSFloatingWindowLevel) }
         win.orderFrontRegardless();
     } else {
         win.center();
