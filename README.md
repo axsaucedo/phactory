@@ -6,7 +6,7 @@ This is phase 0, "sit in it", plus the first step of phase 1: tabs, splits and y
 
 ## Install
 
-You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `curl`, `shasum` and `unzip`.
+You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `curl`, `shasum` and `unzip`, and `fzf` for the finder (0.57 is the one it was built with).
 
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
@@ -47,6 +47,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
+| `C-a f` | the finder: any past session or project (below). Again, or Escape, closes it |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
@@ -65,6 +66,36 @@ For the trial of the looks, until you have picked one of each:
 | `C-a m`, `C-a M` | the same for how a working agent shows (5) |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
+
+## Finding a session or a project
+
+`C-a f` opens the finder: every session of Claude Code and Codex on this machine that you typed in, the latest first. Type any words, and it searches in all your prompts, the titles and the project names. On the right (below, in a narrow window) you see what the session was about. A session that runs in a pane says so, like `[p3 working]`.
+
+| Key | What it does |
+|---|---|
+| Enter | open it in a new tab |
+| `C-s`, `C-i` | open it to the right of the pane you came from, or below it (the letters of `C-a s` and `C-a i`) |
+| `C-o` | open it here, in the shell of the pane you came from |
+| `C-t` | projects, and back to sessions |
+| `C-r` | only sessions of the project you came from, and back |
+| `C-e` | also what agents and scripts ran by themselves (`claude -p`, `codex exec`, subagents), and back |
+| Escape | close it; you are where you were |
+
+Opening a session resumes it in a shell in its folder, with the command that a restart would type (`resume.conf`, below). One that runs in a pane is shown there instead. One that is open in a terminal outside ph is not resumed, because two agents on one transcript lose what the other writes. If ph has seen the session run, it knows which of your rules fits. If not, it takes your first `*` rule, or, for a session in an agent folder of its own, the rule that names that folder.
+
+The projects are the repositories that your sessions and panes were in, and other folders where you talked to an agent. A worktree counts as its repository. There is no list to keep.
+
+**`ph project`** picks a project in any shell and prints its folder. To go there with one word, put this in your `.zshrc`, under the name you like:
+
+```sh
+cdp() {
+  local d; d=$(ph project) && cd "$d"
+}
+```
+
+In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
+
+The index behind all this is in `~/.ph/index/`. It holds your prompts, so only you can read it, and it stays on this machine. You can delete it at any time; the next search makes it again, in about 5 seconds for 7,000 sessions.
 
 ## The look
 
@@ -109,6 +140,11 @@ ph wait p3 --state done,blocked --timeout 600
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
+ph find basket rounding           # sessions and projects with these words; --json for agents
+ph find --live                    # what runs in panes now
+ph show <id>                      # what that session was about
+ph open <id> --right              # resume it (or --tab, --below, --here)
+ph project                        # pick a project, print its folder
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high tabs=wave       # change some of it at once; it is kept
 ph look install                   # the shader for Ghostty, set up (see The look)
@@ -195,7 +231,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 | What | Phase |
 |---|---|
 | Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
-| The finder for sessions and projects | 2 |
+| The finder in a popup, an agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
 | Notifications when an agent needs you | 3 |
 | Quick temporary sessions | 4 |
 | The full command set, grants between panes, the event stream | 5 |

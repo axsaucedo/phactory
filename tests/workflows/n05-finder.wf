@@ -18,6 +18,10 @@ termkeys T C-a f
 expect@10 tabs=3 active=3 tab.3.name=find p4.text~="sessions>" p4.text~="Basket rounding" p4.text~="the login page" S.size=58x36
 termkeys T C-j
 expect@5 focus=p4 p4.text~="agent    codex"
+termkeys T C-e
+expect@5 p4.text~="all sessions>" p4.text~="summarise the Zanzibar notes"
+termkeys T C-e
+expect@5 p4.text!~="all sessions>" p4.text!~="summarise the Zanzibar notes"
 termkeys T Escape
 expect@5 tabs=2 active=1 focus=S S.size=58x36
 termkeys T C-a f
