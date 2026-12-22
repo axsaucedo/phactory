@@ -60,6 +60,7 @@ impl Opts {
 type Run = fn(&Daemon, &mut Part, &Opts);
 const ALL_PARTS: &[(&str, Run)] = &[
     ("soak", soak),
+    ("churn", churn),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -246,5 +247,78 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
     p.number("threads_quarter_end", [a.threads, z.threads]);
     p.number("mean_cpu_pct", mean(&ss, |s| s.cpu));
     p.pass = worst < 1000.0 && mz - ma < f64::max(20.0, ma * 0.2) && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
+}
+
+/// Churn: panes and clients opened and closed thousands of times.
+/// Rule: alive; after each phase fds return within 2 of the start, no zombie
+/// children, no extra children, resident memory grows less than 30 MB overall.
+fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "alive; after each phase fds within +2, 0 zombies, no leftover children; RSS growth < 30 MB".into();
+    d.ok(ui_size(160, 50));
+    d.open(newtab("base"), &["sh"]);
+    sleep_ms(300);
+    let pid = d.pid();
+    let (fd0, rss0, kids0) = (fd_count(pid), rss_mb(pid), children(pid).0.len());
+    let check = |p: &mut Part, phase: &str| {
+        sleep_ms(1500);
+        if d.crash_note(p, phase) {
+            return false;
+        }
+        let fd = fd_count(pid);
+        let (kids, z) = children(pid);
+        let kids = kids.len();
+        p.number(&format!("{phase}_fds"), [fd0, fd]);
+        p.number(&format!("{phase}_children"), [kids0, kids]);
+        p.number(&format!("{phase}_zombies"), z);
+        let mut good = true;
+        if fd - fd0 > 2 {
+            p.find(format!("{phase}: file descriptors grew from {fd0} to {fd}"));
+            good = false;
+        }
+        if z > 0 || kids > kids0 {
+            p.find(format!("{phase}: {kids} children left ({z} zombies), {kids0} at start"));
+            good = false;
+        }
+        good
+    };
+    let n = o.times(1000.0, 10);
+    let mut bad = 0;
+    for _ in 0..n {
+        if !d.open(newtab("c"), &["sh"]) {
+            bad += 1;
+        }
+        d.ok(Req { pane: "c", ..op("kill") });
+    }
+    p.number("create_close_cycles", n);
+    let g1 = check(p, "create_close");
+    for _ in 0..n {
+        d.ok(op("attach"));
+        d.ok(op("subscribe")); // and hang up
+        d.ok(op("detach"));
+    }
+    p.number("attach_detach_cycles", n);
+    let g2 = check(p, "attach_detach");
+    let storms = o.times(200.0, 4);
+    let mut r = Rng(7 + o.seed);
+    for _ in 0..storms {
+        d.open(split("base", "x1", "h"), &["sh"]);
+        d.open(split("x1", "x2", "v"), &["sh"]);
+        d.open(split("x2", "x3", "h"), &["sh"]);
+        for _ in 0..10 {
+            d.ok(ui_size(40 + r.intn(200), 10 + r.intn(60)));
+        }
+        for pane in ["x1", "x2", "x3"] {
+            d.ok(Req { pane, ..op("kill") });
+        }
+    }
+    p.number("split_resize_storms", storms);
+    let g3 = check(p, "storms");
+    let rss = rss_mb(pid);
+    p.number("rss_mb_start_end", [rss0, rss]);
+    p.number("requests_without_reply", bad);
+    if rss - rss0 > 30.0 {
+        p.find(format!("resident memory grew from {rss0:.0} MB to {rss:.0} MB"));
+    }
+    p.pass = g1 && g2 && g3 && d.alive() && rss - rss0 <= 30.0 && bad == 0;
 }
 
