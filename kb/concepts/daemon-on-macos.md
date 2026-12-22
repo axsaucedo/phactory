@@ -26,7 +26,7 @@ herdr-core keeps a short list of variables and then runs the login shell once, w
 
 ## Signals and processes
 
-- **Clear the signal mask in the child.** A program inherits blocked signals, and then Ctrl-C does nothing. tmux, herdr and cmux clear it. Ours did not at `5c862f1`: see the [architecture review](../../.github/adrs/001-agentic-multiplexer/research/architecture-review.md). `[src]`
+- **Clear the signal mask in the child.** A program inherits blocked signals, and then Ctrl-C does nothing. tmux, herdr and cmux clear it. Ours does since 2026-12-22, and sets every signal back to its default, because ignored signals are inherited too. `[src]`
 - **Killing the shell is not killing the job.** List the descendants first ([Boo #97](https://github.com/coder/boo/issues/97)). `[issue]`
 - **A stopped program does not hear a hangup.** Wake it as well ([herdr-core #387](https://github.com/herdrdev/herdr-core/pull/387)). `[issue]`
 - **Decide about `nohup`.** herdr-core lets programs that were detached on purpose live on, as tmux does. `[issue]`

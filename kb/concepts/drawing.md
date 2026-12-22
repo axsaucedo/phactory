@@ -13,7 +13,7 @@ What they learned about it:
 - **Let the answer to a key through early.** Zellij and tuios treat output within 50 ms of a key as its echo. `[src]`
 - **Count the wait from the end of a frame,** or slow frames use it up ([tuios #1137](https://github.com/Gaurav-Gosain/tuios/pull/1137)). `[issue]`
 
-**In phactory** there was no limit at `5c862f1`. 200,000 lines took 0.26 s with no client and 4.66 s with one. The [architecture review](../../.github/adrs/001-agentic-multiplexer/research/architecture-review.md) tried 8 ms and got 0.28 s.
+**In phactory** the limit is 8 ms from the end of a frame that sent something, since 2026-12-22. Before it, 200,000 lines took 0.26 s with no client and 4.66 s with one; now they take 0.33 to 0.40 s with one. `[run]`
 
 ## Synchronised output
 
