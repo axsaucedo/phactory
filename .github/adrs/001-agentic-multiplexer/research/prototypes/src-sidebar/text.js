@@ -69,15 +69,19 @@ const DECS = [
   { id: "side", q: "And the sidebar?", opts: [["later", "Not now. We look again after you've used the list for 2 weeks"], ["both", "Build B too, for wide windows"], ["never", "Drop it"]], rec: "later", why: "The log would tell us how often you open the list and leave it without going anywhere, which is the sign that you want it in view all the time." },
   { id: "row", q: "When somebody waits, what happens to the key hints?", opts: [["share", "The agent has the left of the row, and the hints get what's left"], ["two", "Use a second row, so both stay"], ["count", "Leave the hints alone, only the counts as today"]], rec: "share", why: "A second row would come and go, and resize every program each time." },
   { id: "list", q: "What does <kbd>C-a w</kbd> show?", opts: [["all", "Everyone, with whoever waits on top, and you can type to find"], ["wait", "Only who waits"]], rec: "all", why: "It's the same list with more rows, and then it's also how you find a tab." },
+  { id: "place", q: "In the quick prompt, where does <kbd>Enter</kbd> run it?", opts: [["right", "In a split to the right, with <kbd>^x</kbd> for below and <kbd>^t</kbd> for a new tab"], ["tab", "In a new tab, with keys for the splits"], ["last", "Wherever the last one went"]], rec: "right", why: "You see the answer next to your work. If you have 2 panes side by side in a narrow window, a split only gets about 30 columns, which is too little to read. The popup shows that number, and you'd press <kbd>^t</kbd> there." },
   { id: "wipe", q: "What goes away when you close a throwaway?", opts: [["both", "Its conversation and its own folder, and we ask first if there are files in the folder"], ["folder", "Only the folder. The conversation can still be found"], ["week", "Nothing at once. Both go after 7 days"]], rec: "both", why: "We'd never delete files in a project's folder, whichever you pick." },
 ];
 
 /* the quick prompt, step by step */
 const ASK = "why would a fetch hang only behind a proxy?";
 const STEPS = [
+  ["You're working in evals and something else comes to mind."],
   ["<b>You press <kbd>C-t</kbd>.</b> The popup opens with the cursor in it, and nothing behind it moves.", ["C-t"]],
   ["<b>You write the prompt.</b> It works in an empty folder unless you press <kbd>Tab</kbd>, which gives it the folder of the pane you came from.", null, w => { w.quick.text = ASK; }],
   ["<b>You pick where it runs, and that starts it.</b> <kbd>Enter</kbd> is a split to the right, <kbd>^x</kbd> is below and <kbd>^t</kbd> is a new tab. Each one says how much room it would get.", ["Enter"]],
+  ["<b>It answers beside your work.</b> The purple ~ says it's a throwaway. In every other way it's a normal pane.", null, w => { const p = w.pane(); p.until = 0; p.acts = ["The proxy ends idle connections after 60 s.", "Your client keeps them open for 90 s.", "Set keepAlive to 55 s and it should stop."]; w.world.set(p, "done"); w.see(); }],
   ["<b>You close it with <kbd>C-a x</kbd> and it's gone,</b> with its conversation and its folder. If there are files in that folder, it asks first.", ["C-a", "x"]],
+  ["<b>Or you keep it with <kbd>C-a K</kbd></b> and give it a name. The ~ goes away, its folder moves in with your projects, and it comes back after a restart as other sessions do.", null, w => { w.quick = { text: ASK, here: false }; w.quickKey("Enter"); const p = w.pane(); p.until = 0; p.acts = ["The proxy ends idle connections after 60 s.", "Your client keeps them open for 90 s.", "Set keepAlive to 55 s and it should stop."]; w.world.set(p, "idle"); w.key("C-a"); w.key("K"); for (const c of "proxy-notes") w.key(c); }],
   ["<b>Now it's a session like the others.</b>", ["Enter"]],
 ];

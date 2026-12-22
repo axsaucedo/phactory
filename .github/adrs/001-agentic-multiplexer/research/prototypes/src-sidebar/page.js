@@ -61,7 +61,7 @@ function sheet() {
 
 /* ---------- the quick prompt ---------- */
 const sc = new Stage($("#popstage"), false); let at = 0;
-function build() { sc.show(makeWorld("nine", "normal"), { opt: "E", cols: 132, rows: 34 }); }
+function build() { sc.show(makeWorld("nine", "normal"), { opt: "E", cols: 132, rows: 34 }); sc.win.goTab(sc.win.sp().tabs[5]); sc.dirty(); }
 function doStep(i, quiet) { const [, keys, pre] = STEPS[i]; sc.host.querySelectorAll(".keycap").forEach(e => e.remove()); if (pre) pre(sc.win); if (keys) { keys.forEach(k => sc.win.key(k)); if (!quiet) sc.cap(keys, ""); } sc.dirty(); }
 function goStep(i) { if (i < at) { build(); at = 0; } while (at < i) { at++; doStep(at, at < i); } $("#steps").querySelectorAll("li").forEach((li, j) => li.classList.toggle("cur", j === at)); $("#prev").disabled = !at; $("#next").disabled = at === STEPS.length - 1; $("#stepn").textContent = at + 1 + " of " + STEPS.length; }
 
