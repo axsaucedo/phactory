@@ -6,9 +6,11 @@ Status: **decided for phase 0** by the owner on 2026-12-21. Attention beyond the
 
 Claude Code and Codex report their own status through an escape sequence, OSC 7501, once the terminal answers their probe. The daemon answers the probe and keeps what they report. Nothing is installed in the owner's Claude or Codex settings, and the screen is never read to guess a state. When an agent's process exits, that overrides everything else.
 
+The session id comes from launching the agent with an id we choose, from Claude Code's own session file when he starts it by hand, or for Codex from its command line or its newest session file in that folder.
 
 ## The states
 
+One state per pane: working, blocked (with a kind and the agent's own message), done and not yet seen, idle, error, unknown. A tab shows the most urgent state inside it, in this order: blocked, error, done and not seen, working, unknown, idle. A program that is not a known agent shows no state at all. For an agent, no evidence means unknown, and unknown is never shown as idle.
 
 ## Notifications
 
@@ -24,3 +26,10 @@ An agent can see every pane's status. It can read and type only in its own pane 
 ## Still open
 
 Whether an inbox with answering in place is built. Whether hooks are ever installed for more detail. The full command set and the event stream. Each is decided when its phase starts.
+
+## Decided but not built yet
+
+Found on 2026-12-22 when the living architecture files were written from the code. The decisions above stand; the code does not do these yet.
+
+- **An agent's exit is not always noticed.** A state ends when the shell prints its prompt mark or when the pane's own program exits. An agent that exits inside a shell with no prompt mark keeps its last reported state.
+
