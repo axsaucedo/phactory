@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 const COLS: i64 = 160;
 const ROWS: i64 = 50;
 const FLOOD_LINES: usize = 200_000;
+const FLOODS: usize = 6;
 
 enum Limit {
     /// So many times the baseline's ratio to tmux.
@@ -327,15 +328,15 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
     for mux in &mut m {
         mux.open(&[&flood, dir])?;
     }
-    let v = samples(3, &mut m, |i, mux| mux.client().time(&format!("seen{i}\r"), &format!("done-seen{i}")))?;
+    let v = samples(FLOODS, &mut m, |i, mux| mux.client().time(&format!("seen{i}\r"), &format!("done-seen{i}")))?;
     out.insert("print 200,000 lines, attached", times(&v));
     let v = samples(30, &mut m, |_, mux| mux.client().time("\x1b[<64;20;20M", ""))?;
     out.insert("wheel through history", times(&v));
     for mux in &mut m {
-        mux.client().time(&"\x1b[<65;20;20M".repeat(40), "done-seen2")?; // back to the bottom
+        mux.client().time(&"\x1b[<65;20;20M".repeat(40), &format!("done-seen{}", FLOODS - 1))?; // back to the bottom
         mux.client().settle();
     }
-    let v = samples(3, &mut m, |i, mux| {
+    let v = samples(FLOODS, &mut m, |i, mux| {
         mux.client = None;
         let done = format!("{dir}/unseen{i}{}", mux.ph.is_some());
         let name = done.rsplit('/').next().unwrap_or("");
@@ -364,9 +365,19 @@ fn measure_once(cmd: &str) -> Result<Results, String> {
     measured
 }
 
+/// What is judged of a measure, and its limit: none if it has no baseline yet.
+fn judge(limit: &Limit, m: &Measured, before: &Value) -> (f64, Option<f64>) {
+    let [ph, tmux] = m.judged;
+    match limit {
+        Ratio(times) => (ph / tmux, before["ratio"].as_f64().map(|r| r * times)),
+        Fixed(most) => (ph, Some(*most)),
+    }
+}
+
 /// Run the bench, print the table and compare with the baseline (or write it).
 /// Returns the summary and how many measures passed and failed.
 pub fn run_bench(cmd: &str, baseline: &str, update: bool) -> Result<(Value, usize, usize), String> {
+    let old: Value = std::fs::read(baseline).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut measured = measure_once(cmd)?;
     if update {
         // A baseline from one odd run would make later runs fail or hide a
@@ -377,19 +388,30 @@ pub fn run_bench(cmd: &str, baseline: &str, update: bool) -> Result<(Value, usiz
             three.sort_by(|x, y| f64::total_cmp(&(x.judged[0] / x.judged[1]), &(y.judged[0] / y.judged[1])));
             *a = std::mem::take(&mut three[1]);
         }
+    } else {
+        // A real slowdown shows twice; on a swamped machine one odd number
+        // does not.
+        let over = |name: &str, m: &Measured| {
+            let limit = MEASURES.iter().find(|(n, ..)| *n == name).map(|(_, _, limit)| judge(limit, m, &old[name]));
+            limit.is_some_and(|(value, limit)| limit.is_some_and(|l| value > l))
+        };
+        let slow: Vec<&str> = measured.iter().filter(|(n, m)| over(n, m)).map(|(n, _)| *n).collect();
+        if !slow.is_empty() {
+            println!("over the limit, measuring again: {}", slow.join("; "));
+            let mut again = measure_once(cmd)?;
+            for name in slow {
+                measured.extend(again.remove_entry(name));
+            }
+        }
     }
 
-    let old: Value = std::fs::read(baseline).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let (mut all, mut passed, mut failed) = (Map::new(), 0, 0);
     println!("{:<30} {:>9} {:>9} {:>7} {:>6}   {:>19} {:>19}", "", "ph", "tmux", "ratio", "limit", "ph median / p95", "tmux median / p95");
     for (name, unit, limit) in MEASURES {
-        let Some(Measured { judged: [ph, tmux], usual }) = measured.get(name) else { continue };
+        let Some(m) = measured.get(name) else { continue };
+        let (value, limit) = judge(limit, m, &old[name]);
+        let Measured { judged: [ph, tmux], usual } = m;
         let ratio = ph / tmux;
-        // A measure with no baseline yet has no limit.
-        let (value, limit) = match limit {
-            Ratio(times) => (ratio, old[name]["ratio"].as_f64().map(|r| r * times)),
-            Fixed(most) => (*ph, Some(*most)),
-        };
         let ok = limit.is_none_or(|l| value <= l);
         let show = |v: Option<f64>| v.filter(|v| v.is_finite()).map_or("-".into(), |v| format!("{v:.2}"));
         print!("{name:<30} {ph:>6.2} {unit:<2} {tmux:>6.2} {unit:<2} {:>7} {:>6}", show(Some(ratio)), show(limit));
