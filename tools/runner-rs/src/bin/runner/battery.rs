@@ -62,6 +62,7 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("soak", soak),
     ("churn", churn),
     ("faults", faults),
+    ("protofuzz", proto_fuzz),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -482,6 +483,116 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
 pub fn client_read(sock: &str) {
     if let Ok((_, mut br)) = call(sock, &op("subscribe"), Duration::from_secs(2)) {
         while read_frame(&mut br).is_ok() {}
+    }
+}
+
+/// Protocol fuzz.
+/// Rule: every request gets a reply or a closed connection within 2 s; the
+/// daemon never dies or hangs; afterwards it still works and memory is sane.
+fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "every request: reply or close within 2 s; no crash, no hang; works afterwards; RSS < 500 MB".into();
+    let mut r = Rng(42 + o.seed);
+    d.open(newtab("P"), &["sh"]);
+    let n = o.times(20000.0, 200);
+    let mut crashes: BTreeMap<String, usize> = BTreeMap::new();
+    let mut hangs: BTreeMap<String, usize> = BTreeMap::new();
+    let mut first_crash: BTreeMap<String, String> = BTreeMap::new();
+    let (mut replies, mut closes) = (0, 0);
+    for i in 0..n {
+        let (kind, b) = odd_request(i, &mut r);
+        let Ok(mut c) = Conn::dial(&d.sock) else {
+            *crashes.entry(kind.clone()).or_default() += 1;
+            start_over(d, &kind, &mut first_crash);
+            continue;
+        };
+        c.set_deadline(Some(Duration::from_secs(2)));
+        let _ = c.write_all(&b);
+        let _ = c.s.shutdown(Shutdown::Write); // we are done sending; silence is tested in faults
+        match read_frame(&mut c) {
+            Ok(_) => replies += 1,
+            Err(e) if is_timeout(&e) => *hangs.entry(kind.clone()).or_default() += 1,
+            Err(_) => closes += 1,
+        }
+        drop(c);
+        if !d.alive() {
+            *crashes.entry(kind.clone()).or_default() += 1;
+            start_over(d, &kind, &mut first_crash);
+            continue;
+        }
+        if i % 500 == 0 && !d.ok(op("state")) {
+            *hangs.entry("daemon stopped answering".into()).or_default() += 1;
+            start_over(d, &format!("hang after {kind}"), &mut first_crash);
+        }
+    }
+    let rss = if d.alive() { rss_mb(d.pid()) } else { 0.0 };
+    let works = d.open(newtab("after"), &["sh"]);
+    p.number("requests", n);
+    p.number("replies", replies);
+    p.number("closed_without_reply", closes);
+    p.number("no_answer_in_2s_by_kind", &hangs);
+    p.number("daemon_deaths_by_kind", &crashes);
+    p.number("rss_mb_end", rss);
+    p.number("works_after", works);
+    for (k, v) in &first_crash {
+        p.find(format!("crash on {k}: {v}"));
+    }
+    for (k, v) in &hangs {
+        p.find(format!("{v} requests of kind {k:?} got neither a reply nor a close within 2 s"));
+    }
+    p.pass = crashes.is_empty() && hangs.is_empty() && works && rss < 500.0;
+}
+
+/// The i-th odd request: what is odd about it, and its bytes.
+fn odd_request(i: usize, r: &mut Rng) -> (String, Vec<u8>) {
+    let long = "o".repeat(5000);
+    let ops = [
+        "newtab", "split", "kill", "focus", "tab", "ui-size", "resize-pane", "input", "send", "key", "attach", "detach", "next-needy", "redraw",
+        "state", "subscribe", "read", "move-pane", "move-tab", "get-buffer", "", "\0", &long,
+    ];
+    let bytes = |r: &Req| serde_json::to_vec(r).unwrap_or_default();
+    let name = ops[r.intn(ops.len())];
+    let (kind, b) = match i % 10 {
+        0 => {
+            let n = r.intn(300);
+            ("random bytes", r.bytes(n))
+        }
+        1 => ("length near 4 GiB", vec![b'J', 0xff, 0xff, 0xff, 0xf0]),
+        2 => {
+            let b = bytes(&op(name));
+            ("truncated frame", [b"J", &(b.len() as u32 + 50).to_be_bytes()[..], &b].concat())
+        }
+        3 => ("bad json", frame_bytes(b'J', format!(r#"{{"op":"state",{}"#, "[".repeat(r.intn(5000))).as_bytes())),
+        4 => {
+            let s = format!(r#"{{"op":{},"pane":7,"cols":"x","a":-1,"data":"!!notbase64"}}"#, quote(name.as_bytes()));
+            ("wrong types", frame_bytes(b'J', s.as_bytes()))
+        }
+        5 => {
+            let long = "p".repeat(10000);
+            let mut odd = |n: usize| r.intn(n) as i64 - 100;
+            let (a, b, cols, rows) = (odd(200), odd(200), odd(400), odd(300));
+            let pane = ["", "P", "nope", "\0", &long][r.intn(5)];
+            let req = Req { pane, a, b, cols, rows, ..op(name) };
+            return (format!("valid frame, odd values (op {name})"), frame_bytes(b'J', &bytes(&req)));
+        }
+        6 => ("unknown frame type", frame_bytes(r.intn(256) as u8, br#"{"op":"state"}"#)),
+        7 => {
+            let key: &[u8] = [&b"Q-x"[..], b"", b"C-", b"\xff", b"S-S-S-"][r.intn(5)];
+            ("key op, odd key names", frame_bytes(b'J', &bytes(&Req { data: key.into(), ..op("key") })))
+        }
+        8 => ("1 MiB send", frame_bytes(b'J', &bytes(&Req { pane: "P", data: vec![0; 1 << 20], ..op("send") }))),
+        _ => ("very large window", frame_bytes(b'J', &bytes(&ui_size(2000 + r.intn(2000), 1000 + r.intn(1000))))),
+    };
+    (kind.into(), b)
+}
+
+/// Note why the daemon failed the first time for this kind, and start a fresh one.
+fn start_over(d: &Daemon, kind: &str, first: &mut BTreeMap<String, String>) {
+    first.entry(kind.into()).or_insert_with(|| one_line(&d.stderr(1500)));
+    d.proc().end();
+    let _ = std::fs::remove_file(&d.state);
+    let _ = write_file(&d.stderr_path(), b"", 0o600);
+    if d.start(false).is_ok() {
+        d.open(newtab("P"), &["sh"]);
     }
 }
 
