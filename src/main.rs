@@ -43,7 +43,7 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               its edge; see the README for Neovim)
   ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
                               first pane's folder)
-  ph look [glow=high tabs=wave ...]
+  ph look [glow=high pad=2 ...]
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
   ph look install [--no-config]
@@ -63,6 +63,9 @@ fn main() {
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
     let opt = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)).cloned();
+    if arg(0) == "look" {
+        client::mend_palette();
+    }
     let code = match arg(0).as_str() {
         "daemon" => {
             let restore = a.iter().skip(3).any(|x| x == "restore");

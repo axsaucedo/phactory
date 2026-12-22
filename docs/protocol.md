@@ -32,6 +32,7 @@ The runner fills in the placeholders:
 |---|---|
 | `{sock}` | Unix socket path to listen on. Always under `$HOME`, short (macOS caps socket paths at 104 bytes). |
 | `{state}` | File where the layout is saved after every change. |
+| `{log}` | Optional log file. The runner reads it only for a workflow's `readlog` step. |
 | `{dir}` | A fresh empty folder for this run, also the daemon's working directory. |
 | `{restore}` | The word `restore` when the runner restarts the daemon after killing it, else empty. |
 
@@ -99,6 +100,7 @@ Request fields (all optional except `op`):
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
 | `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
+| `other_shader` | bool | `ui`: it is Ghostty, but runs the shader of another `ph` (section 10) |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
@@ -121,24 +123,49 @@ A request naming a pane that does not exist gets `{"ok":false,"err":"no such pan
 
 ```json
 {"cols":120,"rows":40,"focus":"A","clients":1,"looking":true,"subs":0,"drops":0,"unhandled":0,
+ "tabs":[{"active":true,"mark":"blocked","shown":"blocked","name":"shop","zoom":"","panes":[
+   {"name":"A","x":1,"y":2,"w":118,"h":36,"term_w":118,"term_h":36,"title":"size=118x36",
+    "argv":["claude"],"pid":1234,"exit":"","prog":"claude","cwd":"/Users/me/shop","session":"...",
+    "state":"blocked","kind":"permission","msg":"edit main.go","shown":"blocked","unseen":false,
+    "text":"...","cursor":"3,2","mode":"","scroll":""}]}]}
 ```
+
+The window:
 
 | Key | Meaning |
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
+| `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
-| `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
+| `save_error` | Only while the layout cannot be saved: why. |
+
+Each of `tabs`:
+
+| Key | Meaning |
+|---|---|
+| `active` | Whether the tab is in front. |
+| `name` | The last part of the folder it was opened in (`~` for home), until it is renamed. |
+| `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
+| `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
+
+Each of `panes`:
+
+| Key | Meaning |
+|---|---|
+| `name` | `p<id>`, or the name it was given. |
+| `x`,`y`,`w`,`h` | The pane's terminal in the window: its box less the border and the padding (section 8). |
 | `box` | The pane's box, `[x, y, w, h]`: its terminal with the border and the padding (section 8). |
 | `term_w`,`term_h` | The size the pane's terminal emulator has. Must equal `w`,`h`. |
 | `title` | The pane's window title (OSC 0/2). The fake programs set it to `size=WxH` of what they were told. |
+| `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
+| `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
-| `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `mode` | Feature 5: `copy` in copy mode, else empty. |
 | `scroll` | Empty while the pane shows its live screen. Scrolled back or in copy mode, `N/M`: the view starts N rows above the live screen, of M rows of history. |
 
@@ -207,6 +234,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 A client whose terminal is Ghostty with our shader gets, besides the cells, numbers that say where everything is and when it changed. They go into the palette entries 16 to 255 of that terminal (`OSC 4`), which Ghostty hands to a shader as `iPalette`. No cell carries any of it.
 
 
+**What is touched, and when it is given back.** Only entries 16 to 255, and only while the client is attached. The client sends `OSC 104`, which gives the terminal its own palette back, when it leaves: on a detach, when the daemon goes, on SIGTERM, SIGHUP, SIGINT and SIGQUIT, and when it panics. The daemon sends the same on `shader=off`. Nothing can do it at `kill -9` of the client, so every client and `ph look` send it first when they start in a terminal with `PH_SHADER` set (to any version) and not inside tmux; `printf '\e]104\e\\'` does it by hand. A program in a pane that uses a colour from 16 on is drawn for such a client in the true colour xterm gives that number.
 
 
 
@@ -225,3 +253,4 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 
 A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
 
+A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab, where nothing slides either. The version goes up with every change of this table, and the shader checks it. A changed shader is also told apart by `PH_SHADER`, above.

@@ -31,7 +31,7 @@ Until you do, a new ph pane opens your tmux inside it.
 
 Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row names the agent that has waited longest for you: its tab, the pane, what it asks and for how long (`▲ api · claude · may I edit main.go? · 4m`), unless it is the pane you are in. `C-a N` goes there. On the right it counts how many wait. When nobody does it is empty. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
-A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane and takes the colour of its most urgent one; the tab in front has its name in the turning colours instead.
+A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane, each in the colour of its own state. A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front has its name in the turning colours instead.
 
 ## Keys
 
@@ -53,7 +53,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a !` | move the pane to a tab of its own |
 | `C-a z` | zoom the pane to the whole tab, and back |
 | `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
-| `C-\` | back to the pane you were in before |
+| `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
 For the trial of the looks, until you have picked one of each:
@@ -76,9 +76,9 @@ ph look install
 
 It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
 
-Then reload the config (cmd+shift+,), open a new window or a new Ghostty tab and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph run `ph look install` again, reload, and run `ph` in a new window: one that was open before does not know of the new shader, and ph draws with cells there.
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph do the same three things again: `ph look install`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
 
-`ph look uninstall` takes the line and the files away again. `ph look install --no-config` leaves your config alone and only says which line to add.
+`ph look uninstall` takes the line and every file it wrote away again. `ph look install --no-config` leaves your config alone and only says which line to add.
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
 
@@ -94,7 +94,7 @@ Then reload the config (cmd+shift+,), open a new window or a new Ghostty tab and
 | `pad` | how much space there is between things. `0`: none. `1`: an empty row under the tab bar, above the status line and under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A window under 20 rows and a pane under 20 columns or 8 rows keep theirs |
 | `tabs`, `line`, `marks` | on trial, see the keys above |
 
-Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed: `printf '\e]104\e\\'` puts them back.
+Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
 ## Commands
 

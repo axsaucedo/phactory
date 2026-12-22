@@ -50,8 +50,10 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 
 Why: a shader that hides what it was not told of blacks out the whole window, and no test that reads cells can see that.
 
+## A hidden set of workflows, which builders are trusted not to read
 
 
+Why: an agent that fits its work to the tests it knows can miss the behaviour. Keeping them somewhere else would stop only an agent that cheats, and the owner decided against it: "we have to trust the agents to be honest, so let's not over-engineer".
 
 ## Test daemons never touch the owner's
 

@@ -27,7 +27,7 @@ const STEP: Duration = Duration::from_millis(33);
 /// end instead of piling up.
 const TICK_BEHIND: usize = 4 << 10;
 
-const MOVING: Duration = Duration::from_millis(look::MOVE as u64);
+pub(super) const MOVING: Duration = Duration::from_millis(look::MOVE as u64);
 
 /// How a frame starts (`draw::diff`).
 const SYNC: &[u8] = b"\x1b[?2026h";
@@ -46,6 +46,8 @@ pub(super) struct Client {
     pub(super) title: String,
     /// Its terminal is Ghostty with our shader, outside tmux.
     pub(super) shader: bool,
+    /// It has the shader of another ph, so it is drawn in cells.
+    pub(super) other_shader: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -233,8 +235,7 @@ impl Core {
 
     /// When cells that fade or slide take their next step.
     pub(super) fn step_due(&self) -> Option<Instant> {
-        let going = self.leave.is_some() || self.glide.as_ref().is_some_and(|g| g.2.elapsed() < MOVING + STEP);
-        (going && self.cells_move()).then(|| self.stepped + STEP)
+        (self.cells_move() && (self.leave.is_some() || self.glide.is_some())).then(|| self.stepped + STEP)
     }
 
     fn cells_move(&self) -> bool {

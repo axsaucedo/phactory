@@ -36,7 +36,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
-/// How long the status line shows a notice instead of the key hints.
+/// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
@@ -421,6 +421,8 @@ impl Core {
         if self.step_due().is_some_and(|t| now >= t) {
             self.stepped = now;
             self.dirty = true;
+            // Only now, so the frame at its end is drawn however late it is.
+            self.glide = self.glide.filter(|g| g.2.elapsed() < render::MOVING);
         }
         for p in self.panes.values_mut().filter(|p| p.seen.borrow().held.is_some_and(|t| now >= t)) {
             p.seen.borrow_mut().held = None; // it held its screen for too long
