@@ -53,7 +53,7 @@ p, li { max-width: 82ch; }
 .chunk { border-top: 2px solid var(--line); margin-top: 48px; padding-top: 18px; }
 .chunk-head { display: flex; gap: 20px; align-items: flex-start; justify-content: space-between; }
 .intent { font-size: 16px; color: var(--fg); margin: 8px 0 0; padding-left: 10px; border-left: 3px solid var(--accent); }
-svg.here { width: 300px; flex: none; }
+svg.here { width: 400px; flex: none; }
 .here .hp rect { fill: var(--box); stroke: var(--boxline); stroke-width: .8; }
 .here .hp text { font-size: 8px; text-anchor: middle; fill: var(--dim); font-family: -apple-system, Helvetica, sans-serif; }
 .here .hp.on rect { fill: var(--onfill); stroke: var(--on); stroke-width: 1.6; }
