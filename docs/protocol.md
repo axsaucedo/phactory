@@ -204,6 +204,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 A client whose terminal is Ghostty with our shader gets, besides the cells, numbers that say where everything is and when it changed. They go into the palette entries 16 to 255 of that terminal (`OSC 4`), which Ghostty hands to a shader as `iPalette`. No cell carries any of it.
 
 
+**What is touched, and when it is given back.** Only entries 16 to 255, and only while the client is attached. The client sends `OSC 104`, which gives the terminal its own palette back, when it leaves: on a detach, when the daemon goes, on SIGTERM, SIGHUP, SIGINT and SIGQUIT, and when it panics. The daemon sends the same on `shader=off`. Nothing can do it at `kill -9` of the client, so every client and `ph look` send it first when they start in a terminal with `PH_SHADER` set (to any version) and not inside tmux; `printf '\e]104\e\\'` does it by hand. A program in a pane that uses a colour from 16 on is drawn for such a client in the true colour xterm gives that number.
 
 
 

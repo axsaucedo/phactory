@@ -7,7 +7,9 @@
 //                                  its own socket and folder (so `ph` starts a daemon).
 //                                  KIND is the terminal it runs in: +shader is Ghostty with
 //                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
-//                                  started from the first; without one it says nothing of itself
+//                                  started from the first, +killed is the first after a kill -9 of
+//                                  a client that had put its numbers in the palette; without one it
+//                                  says nothing of itself
 //   termkeys N keys...             what the outer terminal sends for keys (as keys)
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
@@ -222,7 +224,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
-        "+shader" | "+ghostty" => "ghostty 1.4.0",
+        "+shader" | "+killed" | "+ghostty" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",
         _ => "",
     };
@@ -411,16 +413,17 @@ impl Daemon {
         };
         let (target, args) = target(args);
         let mut cmd = self.ph_command(target, args);
-        if matches!(kind.as_str(), "+shader" | "+tmux") {
+        if matches!(kind.as_str(), "+shader" | "+killed" | "+tmux") {
             cmd.env("PH_SHADER", "1"); // as the file of `ph look install` does
         }
+        let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: Vec::new(), last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());

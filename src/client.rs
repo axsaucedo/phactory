@@ -149,6 +149,19 @@ fn has_shader() -> bool {
     std::env::var("PH_SHADER").is_ok_and(|v| v == fx::VERSION.to_string())
 }
 
+/// Give this terminal its own palette back before anything else, in case a
+/// client was killed here with SIGKILL and left the shader's numbers in it.
+/// Without asking: a palette that nobody changed stays as it is. PH_SHADER of
+/// any version says that a client may have been here; inside tmux the numbers
+/// never reached the palette.
+pub fn mend_palette() {
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    // SAFETY: isatty on fd 1.
+    if set("PH_SHADER") && !set("TMUX") && unsafe { libc::isatty(1) } == 1 {
+        let _ = std::io::stdout().write_all(fx::RESET);
+    }
+}
+
 /// Ask the terminal, once, what the daemon needs to know about it: whether
 /// it speaks the kitty keyboard protocol, its foreground, background and
 /// cursor colours, the first 16 palette colours and its cell size in pixels.
@@ -306,6 +319,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
         unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
     }
 
+    mend_palette();
     let (kitty, ghostty, facts, early) = probe();
     let _ = KITTY.set(kitty);
     let shader = has_shader() && ghostty && pane.is_none();

@@ -19,6 +19,14 @@ Everything goes from where it was to where it goes in 200 ms, fast at first and 
 
 Longer things say that something goes on or has just come: a blocked agent breathes for 6 s, a green light runs round a finished pane in 1.2 s, an error blinks twice in 0.6 s.
 
+## Getting the palette back by hand
+
+The numbers for the shader sit in the window's colours 16 to 255. ph gives them back whenever it leaves, but a client killed with `kill -9` cannot. The next `ph` or `ph look` in that window does it first. By hand:
+
+```sh
+printf '\e]104\e\\'
+```
+
 ## Colours
 
 

@@ -93,7 +93,7 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 | `motion` | `on`, `off`: nothing moves at all |
 | `tabs`, `line`, `marks` | on trial, see the keys above |
 
-Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed: `printf '\e]104\e\\'` puts them back.
+Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
 ## Commands
 
