@@ -40,6 +40,11 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 
 
 
+## The speed bench compares us with tmux, in the same run
+
+
+
+
 
 
 

@@ -10,7 +10,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 | `client.md` | What the owner sees and types: the thin client, composing frames, the chrome, input and keys, scrollback, copy mode, the mouse, zoom. |
 | `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
-| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the hidden workflows, the one unit test. |
+| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the one unit test. |
 
 ## These files and the design record
 
@@ -40,6 +40,7 @@ make test           # every workflow in tests/workflows, plus the binding's one 
 make lint           # clippy with warnings as errors
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
+make bench          # speed against tmux, compared with the stored baseline, under a minute
 make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release
 make clean          # remove build output and test leftovers
@@ -54,7 +55,7 @@ make clean          # remove build output and test leftovers
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
-| `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner and battery (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
+| `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
