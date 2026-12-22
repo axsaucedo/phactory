@@ -137,15 +137,31 @@ impl Core {
         }
     }
 
-    /// Typing a tab's new name takes every key, as a search does.
+    /// Typing a tab's new name takes every key, as a search does. The name it
+    /// has is only shown at first: typing starts a new one, Tab takes it to
+    /// edit, and Enter keeps it. C-u is an empty name, the folder's.
     fn rename_key(&mut self, e: &Ev) {
         let Some((id, mut name)) = self.rename.take() else { return };
         let Some(ti) = self.tab_of(id) else { return }; // closed meanwhile
         match e {
-            Ev::Key(k) if k.key == Key::Enter => return self.rename_tab(ti, &name),
+            Ev::Key(k) if k.key == Key::Enter => {
+                if let Some(name) = name {
+                    self.rename_tab(ti, &name);
+                }
+                return;
+            }
             Ev::Key(k) if k.key == Key::Escape => return,
-            Ev::Key(k) => input::edit_line(&mut name, k),
-            Ev::Paste(b) => name.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
+            Ev::Key(k) if k.key == Key::Tab => {
+                name.get_or_insert_with(|| self.tabs[ti].name.clone());
+            }
+            Ev::Key(k) => {
+                let mut typed = name.clone().unwrap_or_default();
+                input::edit_line(&mut typed, k);
+                if name.is_some() || !typed.is_empty() || k.is('u', Mods::CTRL) {
+                    name = Some(typed);
+                }
+            }
+            Ev::Paste(b) => name.get_or_insert_default().extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
             _ => {}
         }
         self.rename = Some((id, name));
@@ -287,7 +303,7 @@ impl Core {
                 }
             }
         } else if k.is(',', none) && f.is_some() {
-            self.rename = f.zip(self.tabs.get(self.cur).map(|t| t.name.clone()));
+            self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane fills the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {

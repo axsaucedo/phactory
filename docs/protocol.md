@@ -156,6 +156,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `1`..`9` | tab by number |
+| `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
 

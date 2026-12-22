@@ -94,8 +94,9 @@ pub struct Core {
     /// For the raw `input` request; each client has its own.
     dec: Decoder,
     prefix: bool,
-    /// `C-a ,`: the name being typed for the tab this pane is in.
-    rename: Option<(PaneId, String)>,
+    /// `C-a ,`: the name being typed for the tab this pane is in. None while
+    /// nothing was typed: the name it has is only shown.
+    rename: Option<(PaneId, Option<String>)>,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,

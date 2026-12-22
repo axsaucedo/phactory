@@ -441,6 +441,17 @@ pub const SCROLL_HINTS: [(&str, &str); 3] = [("q Esc", "back to live"), ("scroll
 pub const COPY_HINTS: [(&str, &str); 7] =
     [("v", "select"), ("V", "line"), ("y", "copy"), ("/ ?", "search"), ("n N", "next"), ("q", "quit"), ("w b e 0 $ g G", "move")];
 
+/// While a tab is renamed. The first two only until something is typed.
+pub const RENAME_HINTS: [(&str, &str); 4] = [("Tab", "edit this name"), ("C-u", "its folder's name"), ("Enter", "accept"), ("Esc", "cancel")];
+
+/// A question the status line asks: the answer so far, or, while nothing is
+/// `typed`, dimmed, what it is without one.
+pub struct Ask<'a> {
+    pub what: &'a str,
+    pub text: &'a str,
+    pub typed: bool,
+}
+
 /// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
 /// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix.
 #[derive(Clone, Copy)]
@@ -452,9 +463,10 @@ pub struct Seg {
 
 /// The last row in segments: each key on a cap with what it does after it,
 /// dropping the least important first when there is no room, and on the right
-/// how many agents need the owner.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, hints: &[(&str, &str)], b: &Brush) -> Vec<Seg> {
-    let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return Vec::new() };
+/// how many agents need the owner. A question comes before the keys. Returns
+/// where the segments are and the cursor's column in the question.
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, hints: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+    let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let mut segs = Vec::new();
     let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, kind: u32, bg: Rgb| {
@@ -470,7 +482,14 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
     }
     let right = (w - needs.iter().map(|(_, t)| t.chars().count() as i32 + 1).sum::<i32>()).max(x);
     let len = |s: &str| s.chars().count() as i32;
-    for (k, d) in hints.iter().take(fx::MAX_SEGS - needs.len() - prefix as usize) {
+    let mut cursor = 0;
+    if let Some(a) = ask {
+        x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), 1, KEY_BG);
+        let end = put(g, x, y, a.text, fg(if a.typed { BRIGHT } else { GREY }), right - 1);
+        cursor = if a.typed { end } else { x };
+        x = end + 2;
+    }
+    for (k, d) in hints.iter().take(fx::MAX_SEGS - needs.len() - prefix as usize - ask.is_some() as usize) {
         if x + len(k) + len(d) + 3 > right {
             break;
         }
@@ -482,7 +501,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool,
         let c = state_color(st);
         x = seg(g, x, text, fg(c), fx::state_no(st), mix((0, 0, 0), c, 0.25)) + 1;
     }
-    segs
+    (segs, cursor)
 }
 
 // ---- bytes for the client's terminal ----

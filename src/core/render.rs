@@ -342,9 +342,6 @@ impl Core {
                 }
             }
         }
-        if let Some((_, name)) = &self.rename {
-            prompt = Some(("rename tab".into(), name.clone()));
-        }
         let said;
         if let Some((key, text, _)) = &self.notice {
             said = [(key.as_str(), text.as_str())];
@@ -357,7 +354,17 @@ impl Core {
             typing = [(d.as_str(), line.as_str())];
             hints = &typing;
         }
-        scene.segs = draw::status_line(&mut g, &counts, self.prefix, hints, &brush);
+        let ask;
+        if let Some((id, name)) = &self.rename {
+            let now = self.tab_of(*id).map(|ti| self.tabs[ti].name.as_str()).unwrap_or_default();
+            ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(now), typed: name.is_some() };
+            hints = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
+            let x;
+            (scene.segs, x) = draw::status_line(&mut g, &counts, self.prefix, hints, Some(&ask), &brush);
+            cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
+        } else {
+            scene.segs = draw::status_line(&mut g, &counts, self.prefix, hints, None, &brush).0;
+        }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             self.fx.update(scene);

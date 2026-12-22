@@ -45,7 +45,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
-| `C-a ,` | rename the tab: Enter accepts, Escape cancels, an empty name (`C-u`) takes its first pane's folder |
+| `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
