@@ -204,7 +204,7 @@ impl Core {
 }
 
 /// A shell, by its program's name: it comes back as itself after a restart.
-fn is_shell(argv: &[String]) -> bool {
+pub(super) fn is_shell(argv: &[String]) -> bool {
     let n = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
     matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
 }

@@ -124,7 +124,7 @@ pub fn kill_group(pid: i32, sig: i32) {
 pub fn reap() -> Option<(i32, String)> {
     let mut status = 0;
     // SAFETY: waitpid with a valid out-pointer. The daemon's only children
-    // are its panes' programs.
+    // are its panes' programs and `ph index`, which no pane is found for.
     let pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
     let how = if libc::WIFEXITED(status) {
         libc::WEXITSTATUS(status).to_string()

@@ -314,7 +314,7 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "panes" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
         match m {
             Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
@@ -337,7 +337,7 @@ impl Core {
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
-                let mut entry = (!matches!(op.as_str(), "state" | "redraw")).then(|| {
+                let mut entry = (!matches!(op.as_str(), "state" | "panes" | "redraw")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
@@ -349,7 +349,7 @@ impl Core {
                         Some(Reply::err("internal error"))
                     }
                 };
-                if !matches!(op.as_str(), "state" | "redraw" | "read" | "get-buffer") {
+                if !matches!(op.as_str(), "state" | "panes" | "redraw" | "read" | "get-buffer") {
                     self.save();
                 }
                 if let Some(e) = entry.as_mut() {
@@ -607,6 +607,25 @@ impl Core {
                 Err(e)
             }
         }
+    }
+
+    /// Bring the index of sessions up to date (index.rs), in a process of its
+    /// own: it can read many files, and must not hold up this thread or leave
+    /// its memory behind. Not on a timer: at the start, and for a new session.
+    pub fn index(&self) {
+        let (Ok(ph), Some(dir)) = (std::env::current_exe(), self.dir()) else { return };
+        let mut cmd = std::process::Command::new(ph);
+        cmd.arg("index").env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
+        cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        // Starting a process takes a millisecond or so. It is reaped with the
+        // panes' programs, by whoever sees it end first.
+        std::thread::spawn(move || cmd.spawn());
+    }
+
+    /// The folder ph keeps everything in: the one the layout file is in.
+    fn dir(&self) -> Option<String> {
+        let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
+        Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
     }
 
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace

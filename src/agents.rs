@@ -12,6 +12,16 @@ pub struct Session {
     pub resume: String,
 }
 
+/// Which agent a process is, by its name: Claude Code's binary is
+/// `claude` (`claude.exe` in some releases), Codex's is `codex`.
+pub fn kind(name: &str) -> Option<&'static str> {
+    match name.strip_suffix(".exe").unwrap_or(name) {
+        "claude" => Some("claude"),
+        "codex" => Some("codex"),
+        _ => None,
+    }
+}
+
 /// The session of agent process `pid` (`kind` is "claude" or "codex").
 pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
     let id = match kind {
@@ -93,17 +103,57 @@ fn walk(root: &str, depth: usize) -> Vec<String> {
 /// this agent whose match is `*` or appears in the agent's command line,
 /// else the default. A line is `<agent> <match> <command with {id}>`.
 pub fn resume_command(conf: &str, kind: &str, id: &str, cmdline: &str) -> String {
+    let rule = rules(conf, kind).into_iter().find(|(m, _)| m == "*" || cmdline.contains(m.as_str()));
+    rule.map_or(default(kind), |r| r.1).replace("{id}", id)
+}
+
+/// The same for a session that ph never saw running, so without a command line
+/// to match: the first `*` line, among those that use the agent's folder the
+/// session is in. A line that names that folder needs no other match.
+pub fn resume_unseen(conf: &str, kind: &str, id: &str, store: &str) -> String {
+    let usual = usual_store(kind);
+    let rule = rules(conf, kind).into_iter().find(|(m, cmd)| match store_in(cmd) {
+        Some(d) => d == store,
+        None => m == "*" && store == usual,
+    });
+    let var = if kind == "codex" { "CODEX_HOME" } else { "CLAUDE_CONFIG_DIR" };
+    let own = if store == usual { default(kind) } else { format!("{var}={} {}", quoted(store), default(kind)) };
+    rule.map_or(own, |r| r.1).replace("{id}", id)
+}
+
+fn default(kind: &str) -> String {
+    if kind == "codex" { "codex resume {id}" } else { "claude --resume {id}" }.into()
+}
+
+/// The lines of `resume.conf` for this agent: match and command.
+pub fn rules(conf: &str, kind: &str) -> Vec<(String, String)> {
     let text = std::fs::read_to_string(conf).unwrap_or_default();
-    let default = format!("{kind} * {}", if kind == "codex" { "codex resume {id}" } else { "claude --resume {id}" });
-    for line in text.lines().chain(std::iter::once(default.as_str())) {
-        let line = line.trim();
-        let mut it = line.splitn(2, char::is_whitespace);
-        let (Some(a), Some(rest)) = (it.next(), it.next()) else { continue };
-        let mut it = rest.trim_start().splitn(2, char::is_whitespace);
-        let (Some(m), Some(cmd)) = (it.next(), it.next()) else { continue };
-        if a == kind && !line.starts_with('#') && (m == "*" || cmdline.contains(m)) {
-            return cmd.trim().replace("{id}", id);
-        }
+    let rule = |line: &str| {
+        let (a, rest) = line.trim().split_once(char::is_whitespace)?;
+        let (m, cmd) = rest.trim_start().split_once(char::is_whitespace)?;
+        (a == kind).then(|| (m.to_string(), cmd.trim().to_string()))
+    };
+    text.lines().filter_map(rule).collect()
+}
+
+/// Where an agent keeps its files unless told otherwise. PH_STORES stands in
+/// for the home folder in tests, which must never read the owner's sessions.
+pub fn usual_store(kind: &str) -> String {
+    match std::env::var("PH_STORES") {
+        Ok(d) => format!("{d}/{kind}"),
+        Err(_) => format!("{}/.{kind}", std::env::var("HOME").unwrap_or_default()),
     }
-    String::new()
+}
+
+/// The agent's folder that a resume command sets, if it sets one.
+pub fn store_in(command: &str) -> Option<String> {
+    let v = command.split_whitespace().find_map(|w| w.strip_prefix("CLAUDE_CONFIG_DIR=").or(w.strip_prefix("CODEX_HOME=")))?;
+    let v = v.trim_matches(['"', '\'']);
+    let rest = v.strip_prefix("~/").or(v.strip_prefix("$HOME/"));
+    Some(rest.map_or(v.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())).trim_end_matches('/').to_string())
+}
+
+/// For a shell to read as one word.
+pub fn quoted(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
 }

@@ -3,6 +3,7 @@
 // which is a method in the file it belongs to.
 use super::pane::{Fg, Pane};
 use super::render::Client;
+use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::draw;
 use crate::fx::Win;
@@ -10,8 +11,10 @@ use crate::input::{self, Decoder};
 use crate::layout::{Dir, PaneId};
 use crate::look;
 use crate::proto::{self, Reply, Req, frame};
+use crate::pty;
 use crate::screen;
 use crate::stream;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
@@ -210,6 +213,20 @@ impl Core {
                 Err(e) => e,
             },
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            // What the finder asks at every letter, so only what is known
+            // already or quickly looked up, and no screens.
+            "panes" => {
+                let of = |p: &Pane| {
+                    let fg = self.fg_info(p);
+                    let shell = pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv);
+                    let a = p.agent.as_ref();
+                    serde_json::json!({
+                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.focus() == Some(p.id), "state": Self::shown(p, &fg),
+                        "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
+                    })
+                };
+                Reply::text(serde_json::Value::Array(self.panes.values().map(of).collect()).to_string())
+            }
             "subscribe" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };
