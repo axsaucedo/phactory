@@ -2405,7 +2405,9 @@ impl Core {
                 // A program that came back as the default shell is a shell now.
                 p.explicit = sp.explicit && p.argv == sp.argv;
                 if gone {
-                    p.term.vt_write(format!("\x1b[33mph: {} no longer exists, so this pane opened in your home folder.\x1b[0m\r\n", sp.cwd).as_bytes());
+                    // The path goes last: it can be any length, and must not push
+                    // what happened off a narrow pane's first row.
+                    p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", sp.cwd).as_bytes());
                 }
                 if let Some(t) = typed {
                     p.agent = sp.agent.clone();
