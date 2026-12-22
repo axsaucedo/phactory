@@ -1,0 +1,502 @@
+// What the owner types and points at: the prefix and root bindings, copy
+// mode's keys, the mouse, and passing the rest to the focused program.
+// Not here: decoding bytes into keys (input.rs) and what a binding then does
+// to panes and tabs (core.rs).
+use super::Core;
+use crate::copy::{Copy, Outcome};
+use crate::input::{self, Ev, KeyEv};
+use crate::layout::{self, Dir, PaneId};
+use crate::vt::{self, Key, Mode, Mods};
+use std::time::{Duration, Instant};
+
+/// Cells a resize key moves a divider, and how long it repeats.
+const RESIZE_STEP: i32 = 5;
+const REPEAT_TIME: Duration = Duration::from_millis(600);
+/// Two clicks closer than this, on the same cell, are a double click.
+const CLICK_TIME: Duration = Duration::from_millis(400);
+/// Rows one notch of the wheel scrolls a pane's history, as in tmux.
+const WHEEL_ROWS: i64 = 5;
+
+/// What a held left button is doing.
+#[derive(Clone, Copy)]
+pub(super) enum Drag {
+    /// Selecting in a pane from (column, screen row); `on` once it moved.
+    Select { pane: PaneId, x: u16, y: u32, on: bool },
+    /// Moving the divider whose second box starts at `at`, crossing `cross`.
+    Border { dir: Dir, at: i32, cross: i32, grab: i32 },
+}
+
+impl Core {
+    // ---- input from the client's terminal ----
+
+    pub(super) fn input_events(&mut self, evs: Vec<Ev>) {
+        // "Attach to one pane" sends everything to that pane; only C-a d
+        // and C-a C-a are bound there.
+        let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
+        for e in evs {
+            if self.prefix {
+                self.prefix = false;
+                if only.is_some() {
+                    match &e {
+                        Ev::Key(k) if k.is('d', Mods::empty()) => self.detach_from(),
+                        Ev::Key(k) if k.is('a', Mods::CTRL) => self.type_key(only, k),
+                        _ => self.unhandled += 1,
+                    }
+                } else {
+                    self.binding(&e);
+                }
+                continue;
+            }
+            if let Ev::Key(k) = &e {
+                if k.is('a', Mods::CTRL) {
+                    self.prefix = true;
+                    self.repeat = None;
+                    continue;
+                }
+                if only.is_none() && (self.repeated(k) || self.root_binding(k)) {
+                    continue;
+                }
+            }
+            self.repeat = None;
+            if let Ev::Mouse(m) = e {
+                if only.is_none() {
+                    self.mouse(m);
+                }
+                continue;
+            }
+            if let Ev::Focus(on) = e {
+                self.term_focus = on;
+                if on {
+                    self.mark_seen();
+                }
+                if let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get(&id))
+                    && p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false)
+                {
+                    p.input.send(if on { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
+                }
+                continue;
+            }
+            let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
+                self.unhandled += 1;
+                continue;
+            };
+            if p.copy.is_some() {
+                // Copy mode takes every key; nothing reaches the program.
+                if let Ev::Key(k) = &e {
+                    let mut top = p.top() as i64;
+                    let was = top;
+                    let Some(c) = p.copy.as_mut() else { continue };
+                    match c.key(&p.term, k, &mut top, p.rows as u32) {
+                        Outcome::Stay => {
+                            if top != was {
+                                p.show(Some(top));
+                            }
+                            p.follow_copy();
+                        }
+                        Outcome::Leave => p.copy = None,
+                        Outcome::Copied(text) => {
+                            p.copy = None;
+                            self.clip = Some(text.clone());
+                            self.buffer = text;
+                        }
+                    }
+                    if p.copy.is_none() {
+                        p.show(None);
+                    }
+                    p.cache = None;
+                }
+                continue;
+            }
+            // Scrolled back: typing goes to the program and the view goes
+            // back to live, as in a terminal.
+            if p.hold.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                p.show(None);
+            }
+            if !p.exit.is_empty() {
+                continue; // an ended pane takes no input
+            }
+            // ADR-003: typing from the owner's own client may go anywhere.
+            match e {
+                Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
+                Ev::Paste(text) => {
+                    let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
+                    p.input.send(paste(&text, bracketed));
+                }
+                _ => self.unhandled += 1,
+            }
+        }
+    }
+
+    /// A key as the program in `pane` (or the focused one) expects it.
+    fn type_key(&mut self, pane: Option<PaneId>, k: &KeyEv) {
+        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get(&id)).filter(|p| p.exit.is_empty()) {
+            p.input.send(input::encode_for(&p.term, k));
+        }
+    }
+
+    fn detach_from(&mut self) {
+        if let Some(id) = self.from {
+            self.client_gone(id);
+        }
+    }
+
+    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
+    /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
+    fn log_key(&mut self, prefix: &str, k: &KeyEv) {
+        let key = if k.text.is_empty() && k.cp != '\0' { k.cp.to_string() } else if k.text.is_empty() { format!("{:?}", k.key) } else { k.text.clone() };
+        let e = serde_json::json!({"op": "key", "prefix": prefix, "key": key, "mods": format!("{:?}", k.mods), "from": format!("client {}", self.from.unwrap_or(0))});
+        self.log(e);
+    }
+
+    fn root_binding(&mut self, k: &KeyEv) -> bool {
+        let bound = self.root_binding_do(k);
+        if bound {
+            self.log_key("", k);
+        }
+        bound
+    }
+
+    fn root_binding_do(&mut self, k: &KeyEv) -> bool {
+        let dir = match k.cp {
+            'h' => Some(b'L'),
+            'j' => Some(b'D'),
+            'k' => Some(b'U'),
+            'l' => Some(b'R'),
+            '\\' => Some(b'P'),
+            _ => None,
+        };
+        if k.mods == Mods::CTRL
+            && let Some(d) = dir
+            && let Some(f) = self.focus()
+        {
+            // Vim or Neovim anywhere in the focused pane's foreground job
+            // gets the key itself, as with vim-tmux-navigator; it moves
+            // between its own splits and calls `ph move` at its edge.
+            if self.panes.get(&f).is_some_and(|p| self.fg_job(p).iter().any(|(_, n)| is_vim(n))) {
+                return false;
+            }
+            let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
+            if let Some(id) = to {
+                self.focus_pane(id);
+            }
+            return true;
+        }
+        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) {
+            self.switch_tab(k.cp as i64 - '0' as i64, 0);
+            return true;
+        }
+        if k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+            self.switch_tab(0, if k.key == Key::PageUp { -1 } else { 1 });
+            return true;
+        }
+        false
+    }
+
+    /// After C-a and a resize key, more resize keys within a moment resize
+    /// again without the prefix, as tmux's `bind -r`.
+    fn repeated(&mut self, k: &KeyEv) -> bool {
+        if self.repeat.is_some_and(|t| Instant::now() < t) && resize_dir(k).is_some() {
+            self.binding(&Ev::Key(k.clone()));
+            return true;
+        }
+        false
+    }
+
+    /// The folder the focused pane's program is in now (not where it started).
+    fn here(&self) -> String {
+        self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
+    }
+
+    fn binding(&mut self, e: &Ev) {
+        let Ev::Key(k) = e else {
+            self.unhandled += 1;
+            return;
+        };
+        self.log_key("C-a", k);
+        let f = self.focus();
+        let none = Mods::empty();
+        let k: &KeyEv = k;
+        if let Some(d) = resize_dir(k) {
+            if let Some(id) = f
+                && let Some(ti) = self.tab_of(id)
+            {
+                let (want, sign) = match d {
+                    b'L' => (Dir::H, -1),
+                    b'R' => (Dir::H, 1),
+                    b'U' => (Dir::V, -1),
+                    _ => (Dir::V, 1),
+                };
+                let rects = self.rects(ti);
+                self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &rects);
+                self.relayout();
+            }
+            self.repeat = Some(Instant::now() + REPEAT_TIME);
+        } else if k.is('s', none) || k.is('i', none) || k.is('c', none) {
+            let (at, dir) = match k.cp {
+                's' => (f, Dir::H),
+                'i' => (f, Dir::V),
+                _ => (None, Dir::H),
+            };
+            let here = self.here();
+            if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here).is_err() {
+                self.unhandled += 1;
+            }
+        } else if k.is('x', none) && f.is_some() {
+            self.close_pane(f.unwrap_or_default());
+        } else if k.is('d', none) {
+            self.detach_from();
+        } else if (k.is('[', none) || (k.key == Key::PageUp && k.mods == none)) && f.is_some() {
+            // C-a [ enters copy mode where the view is; C-a PageUp also goes
+            // a page up, as tmux's default `copy-mode -u`.
+            if let Some(p) = f.and_then(|id| self.panes.get_mut(&id))
+                && p.copy.is_none()
+            {
+                let top = p.top();
+                p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
+                p.show(Some(top as i64));
+                let mut top = top as i64;
+                if k.key == Key::PageUp
+                    && let Some(c) = p.copy.as_mut()
+                {
+                    c.key(&p.term, k, &mut top, p.rows as u32);
+                    p.show(Some(top));
+                }
+            }
+        } else if k.is('z', none) && f.is_some() {
+            // C-a z: the focused pane fills the tab, and again back.
+            if let Some(t) = self.tabs.get_mut(self.cur) {
+                t.zoom = if t.zoom.is_some() { None } else { Some(t.active) };
+            }
+            self.relayout();
+        } else if k.text == "!" && f.is_some() {
+            if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
+                self.unhandled += 1;
+            }
+        } else if k.text == "N" {
+            if let Some(id) = self.next_needy() {
+                self.focus_pane(id);
+            }
+        } else if k.is('n', none) {
+            self.switch_tab(0, 1);
+        } else if k.is('p', none) {
+            self.switch_tab(0, -1);
+        } else if k.is('a', Mods::CTRL) {
+            self.type_key(None, k); // C-a C-a: a literal C-a for the program
+        } else if k.mods == none && ('1'..='9').contains(&k.cp) {
+            self.switch_tab(k.cp as i64 - '0' as i64, 0);
+        } else {
+            self.unhandled += 1;
+        }
+    }
+
+    /// A click focuses the pane (or picks the tab) under the pointer; the
+    /// wheel goes to the pane under the pointer, not the focused one. A pane
+    /// gets mouse events only if its program asked for them.
+    fn mouse(&mut self, m: input::MouseEv) {
+        let (wheel, motion) = (m.b & 64 != 0, m.b & 32 != 0);
+        let click = m.press && !wheel && !motion;
+        let left = m.b & 3 == 0 && !wheel;
+        // A drag that started on a divider or in a pane follows the
+        // pointer wherever it goes until the button comes up.
+        if let Some(d) = self.drag {
+            if motion && left {
+                self.drag_to(d, m);
+                return;
+            }
+            if !m.press {
+                self.drag = None;
+                self.drag_end(d);
+                return;
+            }
+        }
+        if m.y == 0 {
+            if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
+                self.switch_tab(i as i64 + 1, 0);
+            }
+            return;
+        }
+        if self.tabs.get(self.cur).is_none() {
+            return;
+        }
+        let boxes = self.boxes(self.cur);
+        let Some((&id, &bx)) = boxes.iter().find(|(_, b)| m.x >= b.x && m.x < b.x + b.w && m.y >= b.y && m.y < b.y + b.h) else { return };
+        // A press on a border between two panes grabs the divider, as tmux
+        // does with the mouse on, whatever the program asked for.
+        let (cols, rows) = (self.ui_cols as i32, self.ui_rows as i32);
+        if click && left {
+            let edge = if m.x == bx.x && bx.x > 0 {
+                Some((Dir::H, m.x, m.y))
+            } else if m.x == bx.x + bx.w - 1 && m.x + 1 < cols {
+                Some((Dir::H, m.x + 1, m.y))
+            } else if m.y == bx.y && bx.y > 1 {
+                Some((Dir::V, m.y, m.x))
+            } else if m.y == bx.y + bx.h - 1 && m.y + 1 < rows - 1 {
+                Some((Dir::V, m.y + 1, m.x))
+            } else {
+                None
+            };
+            if let Some((dir, at, cross)) = edge {
+                let grab = if dir == Dir::H { m.x } else { m.y };
+                self.drag = Some(Drag::Border { dir, at, cross, grab });
+                return;
+            }
+        }
+        if click && Some(id) != self.focus() {
+            self.focus_pane(id);
+        }
+        let r = layout::inner(bx);
+        if r.w < 1 || r.h < 1 {
+            return; // squeezed to nothing by a small window: no cell to point at
+        }
+        // A left press in a pane whose program did not ask for the mouse:
+        // one starts a selection if it drags, two select a word and three a
+        // row, copied at once, as tmux's.
+        let tracking = self.panes.get(&id).is_some_and(|p| p.term.mouse_tracking().unwrap_or(false));
+        if click && left && !tracking && m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h {
+            let now = Instant::now();
+            let again = self.clicks.0.is_some_and(|t| now.duration_since(t) < CLICK_TIME) && (self.clicks.1, self.clicks.2) == (m.x, m.y);
+            let n = if again { (self.clicks.3 % 3) + 1 } else { 1 };
+            self.clicks = (Some(now), m.x, m.y, n);
+            let Some(p) = self.panes.get_mut(&id) else { return };
+            let (x, y) = ((m.x - r.x) as u16, p.top() + (m.y - r.y) as u32);
+            if n == 1 {
+                self.drag = Some(Drag::Select { pane: id, x, y, on: false });
+                return;
+            }
+            if p.copy.is_none() {
+                let top = p.top();
+                p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
+                p.show(Some(top as i64));
+            }
+            let Some(c) = p.copy.as_mut() else { return };
+            c.select_word(x, y, n == 3, &p.term);
+            let text = c.text(&p.term);
+            p.cache = None;
+            self.clip = Some(text.clone());
+            self.buffer = text;
+            self.leave = Some((id, now + Duration::from_millis(300)));
+            return;
+        }
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        // The wheel over a program that did not ask for the mouse scrolls
+        // the pane's history, as tmux's does, five rows a notch.
+        if wheel && !p.term.mouse_tracking().unwrap_or(false) && !p.term.alt_screen().unwrap_or(false) {
+            let d = if m.b & 1 == 0 { -WHEEL_ROWS } else { WHEEL_ROWS };
+            let top = p.top() as i64 + d;
+            p.show(Some(top));
+            let top = p.top();
+            if let Some(c) = p.copy.as_mut() {
+                c.clamp_rows(top, top + p.rows as u32 - 1, &p.term);
+            }
+            return;
+        }
+        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) else { return };
+        let t = &p.term;
+        if t.mouse_tracking().unwrap_or(false) {
+            let any = t.mode(Mode::MOUSE_ANY).unwrap_or(false);
+            if motion && !(any || t.mode(Mode::MOUSE_BUTTON).unwrap_or(false)) {
+                return;
+            }
+            let (x, y) = ((m.x - r.x).clamp(0, r.w - 1), (m.y - r.y).clamp(0, r.h - 1));
+            p.input.send(mouse_bytes(t.mode(Mode::MOUSE_SGR).unwrap_or(false), m.b, x, y, m.press));
+        } else if wheel && t.alt_screen().unwrap_or(false) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
+            let key = if m.b & 1 == 0 { Key::ArrowUp } else { Key::ArrowDown };
+            let k = input::KeyEv { key, mods: Mods::empty(), text: String::new(), cp: '\0' };
+            for _ in 0..3 {
+                p.input.send(input::encode_for(t, &k));
+            }
+        }
+    }
+
+    /// The pointer moved with the button held.
+    fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
+        match d {
+            Drag::Border { dir, at, cross, grab } => {
+                let Some(t) = self.tabs.get_mut(self.cur) else { return };
+                let to = at + if dir == Dir::H { m.x } else { m.y } - grab;
+                if let Some(now) = t.root.drag(layout::area(self.ui_cols, self.ui_rows), dir, at, cross, to) {
+                    self.drag = Some(Drag::Border { dir, at: now, cross, grab: grab + now - at });
+                    self.relayout();
+                }
+            }
+            Drag::Select { pane, x, y, on } => {
+                let Some(r) = (self.cur < self.tabs.len()).then(|| self.boxes(self.cur)).and_then(|b| b.get(&pane).copied()).map(layout::inner).filter(|r| r.w > 0 && r.h > 0) else { return };
+                let Some(p) = self.panes.get_mut(&pane) else { return };
+                if !on {
+                    // The first move enters copy mode where the view is, as
+                    // tmux's drag does, and starts the selection at the press.
+                    if p.copy.is_none() {
+                        let top = p.top();
+                        p.copy = Some(Copy::enter(&p.term, top, p.hold.is_some()));
+                        p.show(Some(top as i64));
+                    }
+                    if let Some(c) = p.copy.as_mut() {
+                        c.select_from(x, y, &p.term);
+                    }
+                    self.drag = Some(Drag::Select { pane, x, y, on: true });
+                    self.clicks.0 = None; // a press after a drag is a new first click
+                }
+                // Past the top or bottom edge the view scrolls a row a move.
+                let top = p.top() as i64;
+                let dy = if m.y < r.y { -1 } else if m.y >= r.y + r.h { 1 } else { 0 };
+                if dy != 0 {
+                    p.show(Some(top + dy));
+                }
+                let top = p.top();
+                let row = top + (m.y - r.y).clamp(0, r.h - 1) as u32;
+                let col = (m.x - r.x).clamp(0, r.w - 1) as u16;
+                if let Some(c) = p.copy.as_mut() {
+                    c.move_to(col, row, &p.term);
+                }
+                p.cache = None;
+            }
+        }
+    }
+
+    /// The button came up: a selection is copied and copy mode stays where
+    /// it is, as his `MouseDragEnd1Pane` binding does.
+    fn drag_end(&mut self, d: Drag) {
+        let Drag::Select { pane, on: true, .. } = d else { return };
+        let Some(p) = self.panes.get_mut(&pane) else { return };
+        let Some(c) = p.copy.as_mut().filter(|c| c.has_selection()) else { return };
+        let text = c.text(&p.term);
+        c.clear();
+        p.cache = None;
+        self.clip = Some(text.clone());
+        self.buffer = text;
+    }
+}
+
+/// Vim or Neovim, by process name.
+fn is_vim(name: &str) -> bool {
+    matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
+}
+
+/// A resize key after the prefix: arrows or h/j/k/l, as L R U D.
+fn resize_dir(k: &KeyEv) -> Option<u8> {
+    if !k.mods.is_empty() {
+        return None;
+    }
+    match (k.key, k.cp) {
+        (Key::ArrowLeft, _) | (_, 'h') => Some(b'L'),
+        (Key::ArrowRight, _) | (_, 'l') => Some(b'R'),
+        (Key::ArrowUp, _) | (_, 'k') => Some(b'U'),
+        (Key::ArrowDown, _) | (_, 'j') => Some(b'D'),
+        _ => None,
+    }
+}
+
+/// A mouse event for a program: SGR if it asked for it, else the old X10
+/// form (which cannot carry a cell past 223).
+fn mouse_bytes(sgr: bool, b: u32, x: i32, y: i32, press: bool) -> Vec<u8> {
+    if sgr {
+        return format!("\x1b[<{};{};{}{}", b, x + 1, y + 1, if press { 'M' } else { 'm' }).into_bytes();
+    }
+    let b = if press { b } else { (b & !3) | 3 };
+    let c = |v: i32| (32 + v + 1).clamp(33, 255) as u8;
+    vec![0x1b, b'[', b'M', (32 + b).min(255) as u8, c(x), c(y)]
+}
+
+fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {
+    vt::paste(text, bracketed)
+}
