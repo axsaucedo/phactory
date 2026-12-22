@@ -305,7 +305,7 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
     tmux(&[&new[..], &options].concat())?;
     let mut m = [Mux { ph: Some(d), client: None, prefix: "\x01" }, Mux { ph: None, client: None, prefix: "\x02" }];
 
-    let v = samples(15, &mut m, |_, mux| {
+    let v = samples(24, &mut m, |_, mux| {
         mux.client = None;
         sleep_ms(20);
         let t = Instant::now();
@@ -317,7 +317,7 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
     at_rest(&mut out, &mut m, "memory, 1 pane", "idle CPU, 1 pane")?;
     out.insert("echo, 1 pane", echo(&mut m)?);
 
-    let v = samples(12, &mut m, |_, mux| {
+    let v = samples(16, &mut m, |_, mux| {
         mux.client().settle();
         let t = Instant::now();
         mux.open(&[&pane, "Z"])?;
