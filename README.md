@@ -29,7 +29,7 @@ Until you do, a new ph pane opens your tmux inside it.
 
 ## First run
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row says on the right how many agents wait for you, and on the left what is going on: `C-a` was pressed, a tab is being renamed. Mostly it is empty. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row names the agent that has waited longest for you: its tab, the pane, what it asks and for how long (`▲ api · claude · may I edit main.go? · 4m`), unless it is the pane you are in. `C-a N` goes there. On the right it counts how many wait. When nobody does it is empty. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
 A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane and takes the colour of its most urgent one; the tab in front has its name in the turning colours instead.
 

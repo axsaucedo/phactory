@@ -277,6 +277,11 @@ impl Pane {
         }
     }
 
+    /// It waits for the owner: what the status line counts and C-a N visits.
+    pub(super) fn waits(&self) -> bool {
+        matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen)
+    }
+
     /// While not live: how many rows back the view is, and of how many. A
     /// view the mouse holds at the bottom while it selects counts as live.
     pub(super) fn back(&self) -> Option<(u32, u32)> {

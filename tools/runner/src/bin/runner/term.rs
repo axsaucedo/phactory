@@ -209,7 +209,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         key(format!("{k}.was"), name_of(w[o + 2]));
         key(format!("{k}.news"), when(w[o + 2]));
     }
-    let segs = |w: &[u32]| w.iter().filter(|s| **s & 0x7f > 0).map(|s| format!("{}+{}:{}", s >> 14, s >> 7 & 0x7f, s & 0x7f)).collect::<Vec<_>>().join(" ");
+    let segs = |w: &[u32]| w.iter().filter(|s| **s & 15 > 0).map(|s| format!("{}+{}:{}", s >> 14, s >> 4 & 0x3ff, s & 15)).collect::<Vec<_>>().join(" ");
     key(".segs".into(), segs(&w[208..218]));
     key(".segs.from".into(), segs(&w[218..228]));
     key(".segs.box".into(), when(w[228]));

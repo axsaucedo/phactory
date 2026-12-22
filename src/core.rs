@@ -153,6 +153,8 @@ pub struct Core {
     front: (Option<PaneId>, (i32, i32)),
     glide: Option<(Option<PaneId>, (i32, i32), Instant)>,
     stepped: Instant,
+    /// When the time on the status line changes.
+    minute: Option<Instant>,
 }
 
 impl Core {
@@ -198,6 +200,7 @@ impl Core {
             front: (None, (0, 0)),
             glide: None,
             stepped: Instant::now(),
+            minute: None,
             bell: false,
             clip: None,
             drag: None,
@@ -380,7 +383,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.minute.filter(|_| !self.ui.is_empty())).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -409,6 +412,10 @@ impl Core {
         }
         if self.spin_due().is_some_and(|t| now >= t) {
             self.spun = (self.spun.0 + 1, now);
+            self.dirty = true;
+        }
+        if self.minute.is_some_and(|t| now >= t) {
+            self.minute = None; // the status line says for how many somebody waits
             self.dirty = true;
         }
         if self.step_due().is_some_and(|t| now >= t) {
@@ -842,7 +849,7 @@ impl Core {
     /// panes still wait, since looking at a finished one takes it off.
     fn next_needy(&mut self) {
         let f = self.focus();
-        let waits = |p: &&Pane| matches!(p.state.as_str(), "blocked" | "error") || (p.state == "done" && p.unseen);
+        let waits = |p: &&Pane| p.waits();
         let after = self.jumped.filter(|j| Some(j.0) == f).map(|j| j.1);
         let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (after.is_some_and(|a| p.waiting <= a), p.waiting)).map(|p| (p.id, p.waiting));
         if let Some((id, _)) = next {

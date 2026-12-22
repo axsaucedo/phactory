@@ -436,9 +436,9 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
     float bot = top + CELL.y, u = ease(age(W(228) >> 8), MOVE), cov = clamp(inkOf(raw - PAPER) * 1.1, 0.0, 1.0);
     vec3 under = PAPER, letters = raw / max(cov, 0.05);
     for (int i = 0; i < NSEGS; i++) {
-        int n = W(SEGS + i), o = W(SEGS_OLD + i), kn = n & 0x7f, ko = o & 0x7f;
+        int n = W(SEGS + i), o = W(SEGS_OLD + i), kn = n & 0xf, ko = o & 0xf;
         if (kn == 0 && (ko == 0 || u >= 1.0)) continue;
-        vec2 to = vec2(float((n >> 14) & 0x3ff), float((n >> 7) & 0x7f)), from = vec2(float((o >> 14) & 0x3ff), float((o >> 7) & 0x7f));
+        vec2 to = vec2(float((n >> 14) & 0x3ff), float((n >> 4) & 0x3ff)), from = vec2(float((o >> 14) & 0x3ff), float((o >> 4) & 0x3ff));
         if (kn == 0) to = vec2(from.x + from.y * 0.5, 0.0);           // it closes
         if (ko == 0) from = vec2(to.x + to.y * 0.5, 0.0);             // it opens
         vec2 at = mix(from, to, u);

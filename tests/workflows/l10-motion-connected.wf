@@ -17,7 +17,7 @@ tab 2
 expect G.fx.ring="rest 0,1,100,28" G.fx.light="rest 8,10 0,7"
 expect G.fx.segs= G.fx.segs.box=rest
 termkeys G C-a
-expect G.fx.segs="0+5:6" G.fx.segs.from="2+0:6" G.fx.segs.box=rest
+expect G.fx.segs="94+5:6" G.fx.segs.from="96+0:6" G.fx.segs.box=rest
 termkeys G ,
 expect G.fx.segs~="0+12:1 " G.fx.segs.box=rest G.row.29~=" rename tab two "
 termkeys G x

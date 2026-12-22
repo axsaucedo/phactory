@@ -81,3 +81,5 @@ Appended as they happen, newest last.
 - 2026-12-22. Looks build. One frame's segments, tabs and panes need an identity that lasts, or motion connects the wrong things: when the prefix chip took the first place on the status line, every key cap flew one place on.
 - 2026-12-22. Looks build. The runner names each workflow's folder after it with a number behind, so a workflow that needs exact columns on the tab bar has to rename the tab first.
 - 2026-12-22. Looks build. The runner requires the corners of the focused box in the blue 43,183,253, also in the hidden workflows. The cells keep that blue at the corners and turn to the theme's purple between them, so a theme cannot change it.
+- 2026-12-22. Looks build. libghostty-vt drops an OSC 7501 report whole when its message holds a newline, state and all: an agent that asks something over two lines would not show as blocked. Seen with a shell's printf; not checked with a real agent.
+- 2026-12-22. Looks build. An agent's message can hold wide characters, which `draw::put` wrote as one cell, so a border with Chinese or an emoji in it was too long for its row. It measures with the library's own width table now.

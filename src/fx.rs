@@ -508,7 +508,7 @@ impl Fx {
         let two = |a: i32, b: i32| ((a.clamp(0, 0xfff) as u32) << 12) | b.clamp(0, 0xfff) as u32;
         let pair = |p: (i32, i32)| two(p.0, p.1);
         let size = |r: Rect, more: u32| (r.w.clamp(0, 0x3ff) as u32) << 14 | (r.h.clamp(0, 0x3ff) as u32) << 4 | more;
-        let seg = |g: &draw::Seg| (g.from.clamp(0, 0x3ff) as u32) << 14 | (g.width.clamp(0, 0x7f) as u32) << 7 | g.kind & 0x7f;
+        let seg = |g: &draw::Seg| (g.from.clamp(0, 0x3ff) as u32) << 14 | (g.width.clamp(0, 0x3ff) as u32) << 4 | g.kind & 0xf;
         // Over the others first, then the one in front, so it is told of
         // whatever the number of panes; ghosts last, under everything.
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();

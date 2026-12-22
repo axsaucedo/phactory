@@ -13,8 +13,9 @@
 use crate::fx;
 use crate::layout::Rect;
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
+use std::time::Duration;
 use crate::screen::sgr;
-use crate::vt::{CellWide, Coordinate, Point, Style, StyleColor, Terminal};
+use crate::vt::{char_width, CellWide, Coordinate, Point, Style, StyleColor, Terminal};
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
@@ -126,20 +127,55 @@ pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
     }
 }
 
-/// Write `s` at x,y in one style; returns the column after it. Clipped at `max_x`.
+/// Write `s` at x,y in one style; returns the column after it. Clipped at
+/// `max_x`. An agent's message can hold any character: a wide one takes two
+/// cells, a combining one joins the last, and a control character is a space.
 pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 {
     let mut x = x;
     let Some(row) = g.get_mut(y.max(0) as usize).filter(|_| y >= 0) else { return x };
-    for ch in s.chars() {
-        if x >= max_x.min(row.len() as i32) {
+    let max_x = max_x.min(row.len() as i32);
+    for ch in s.chars().map(|c| if c.is_control() { ' ' } else { c }) {
+        let n = char_width(ch);
+        if n == 0 {
+            if let Some(c) = usize::try_from(x - 1).ok().and_then(|i| row.get_mut(i)).filter(|c| !c.s.is_empty()) {
+                c.s.push(ch);
+            }
+            continue;
+        }
+        if x + n > max_x {
             break;
         }
         if x >= 0 {
-            row[x as usize] = Cell { s: if ch == ' ' { String::new() } else { ch.to_string() }, st, wide: false };
+            row[x as usize] = Cell { s: if ch == ' ' { String::new() } else { ch.to_string() }, st, wide: n == 2 };
+            if n == 2 {
+                row[x as usize + 1] = Cell { st, ..Default::default() };
+            }
         }
-        x += 1;
+        x += n;
     }
     x
+}
+
+/// The columns `s` takes.
+fn columns(s: &str) -> i32 {
+    s.chars().map(|c| if c.is_control() { 1 } else { char_width(c) }).sum()
+}
+
+/// `s` in at most `max` columns, cut with an ellipsis.
+fn cut(s: &str, max: i32, ascii: bool) -> String {
+    if columns(s) <= max {
+        return s.to_string();
+    }
+    let dots = if ascii { "..." } else { "…" };
+    let (mut out, mut room) = (String::new(), max - columns(dots));
+    for c in s.chars() {
+        room -= if c.is_control() { 1 } else { char_width(c) };
+        if room < 0 {
+            break;
+        }
+        out.push(c);
+    }
+    if columns(dots) > max { String::new() } else { out.trim_end().to_string() + dots }
 }
 
 /// How a pane's program ended and how to close the pane, on the row under
@@ -540,6 +576,40 @@ pub fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
     }
 }
 
+/// The agent that has waited longest for the owner.
+pub struct Waiting {
+    pub state: &'static str,
+    pub tab: String,
+    pub who: String,
+    /// What it asks, in its own words.
+    pub msg: String,
+    pub since: Duration,
+}
+
+/// How long, in the largest unit that fits: `now`, `4m`, `2h`, `3d`.
+fn ago(t: Duration) -> String {
+    match t.as_secs() / 60 {
+        0 => "now".into(),
+        m @ 1..60 => format!("{m}m"),
+        m @ 60..1440 => format!("{}h", m / 60),
+        m => format!("{}d", m / 1440),
+    }
+}
+
+/// `▲ api · claude · may I edit main.go? · 4m` in at most `room` columns. The
+/// words of the agent give way first, then the names; who and how long stay.
+fn waiting_text(w: &Waiting, room: i32, ascii: bool) -> String {
+    let sep = if ascii { " - " } else { " · " };
+    let (head, tail) = (format!(" {} ", mark(w.state, ascii)), format!("{sep}{} ", ago(w.since)));
+    let room = room - columns(&head) - columns(&tail);
+    let who = format!("{}{sep}{}", w.tab, w.who);
+    let left = room - columns(&who) - columns(sep);
+    if left >= 8 && !w.msg.is_empty() {
+        return format!("{head}{who}{sep}{}{tail}", cut(&w.msg, left, ascii));
+    }
+    if room < 4 { String::new() } else { format!("{head}{}{tail}", cut(&who, room, ascii)) }
+}
+
 /// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
 /// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix. A
 /// segment keeps its `slot` while it is there, so the shader can move it: keys
@@ -552,57 +622,59 @@ pub struct Seg {
     pub kind: u32,
 }
 
-/// Slots for keys: what the three states leave. A key past them has no cap.
-const CAPS: usize = fx::MAX_SEGS - 3;
+/// Slots after those for keys: the agent that waits, the prefix; then the
+/// three states.
+const WAITING: usize = fx::MAX_SEGS - 5;
+const PREFIX: usize = fx::MAX_SEGS - 4;
 
-/// The last row in segments. On the right how many agents need the owner. On
-/// the left only what is going on: the prefix, a question with the keys that
-/// answer it, or something said for a moment, each on a cap. Most of the time
-/// that is nothing, and the row is empty. Returns where the segments are and
-/// the cursor's column in the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+/// The last row in segments. The left and most of it is for the agent that has
+/// waited longest, on a capsule in its state's colour; when nobody waits it is
+/// quiet. While the owner is asked something or told something, that takes its
+/// place, on caps. On the right the prefix while it is pressed, and how many
+/// agents need him. Returns where the segments are and the cursor's column in
+/// the question.
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, waiting: Option<&Waiting>, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
-    let key_bg = mix((16, 16, 20), b.look.theme()[0], 0.18);
+    let lead = b.look.theme()[0];
+    let key_bg = mix((16, 16, 20), lead, 0.18);
     let mut segs = Vec::new();
-    let mut keys = 0;
-    let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, kind: u32, bg: Rgb| {
+    let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, slot: usize, kind: u32, bg: Rgb| {
         let to = put(g, x, y, text, if b.shader { st } else { Style { bg_color: rgb(bg), ..st } }, w);
-        let slot = match kind {
-            3..=5 => fx::MAX_SEGS + 2 - kind as usize,
-            6 => CAPS - 1,
-            _ => keys,
-        };
-        keys += (kind == 1) as usize;
         segs.push(Seg { slot, from: x, width: to - x, kind });
         to
     };
+    let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
     let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
-    let mut x = 0;
+    let mut x = (w - needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() - 6 * prefix as i32).max(0);
+    let right = x;
     if prefix {
-        let c = b.look.theme()[0];
-        x = seg(g, x, " C-a ", Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, 6, c) + 1;
+        x = seg(g, x, " C-a ", Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
-    let right = (w - needs.iter().map(|(_, t)| t.chars().count() as i32 + 1).sum::<i32>()).max(x);
-    let len = |s: &str| s.chars().count() as i32;
-    let mut cursor = 0;
+    for (st, text) in &needs {
+        let kind = fx::state_no(st);
+        x = seg(g, x, text, b.state(st), fx::MAX_SEGS + 2 - kind as usize, kind, tint(st)) + 1;
+    }
+    let (mut x, mut cursor, mut key) = (0, 0, 0);
     if let Some(a) = ask {
-        x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), 1, key_bg);
+        x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), key, 1, key_bg);
         let end = put(g, x, y, a.text, fg(if a.typed { BRIGHT } else { GREY }), right - 1);
         cursor = if a.typed { end } else { x };
-        x = end + 2;
+        (x, key) = (end + 2, 1);
     }
-    for (k, d) in says.iter().take(CAPS - prefix as usize - ask.is_some() as usize) {
-        if x + len(k) + len(d) + 3 > right {
+    for (k, d) in says {
+        if key == WAITING || x + columns(k) + columns(d) + 3 > right {
             break;
         }
-        x = seg(g, x, &format!(" {k} "), fg(BRIGHT), 1, key_bg);
+        x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);
         x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
+        key += 1;
     }
-    let mut x = right;
-    for (st, text) in &needs {
-        let c = state_color(st);
-        x = seg(g, x, text, b.state(st), fx::state_no(st), mix((0, 0, 0), c, 0.25)) + 1;
+    if let Some(a) = waiting.filter(|_| x == 0) {
+        let text = waiting_text(a, right - 1, b.ascii);
+        if !text.is_empty() {
+            seg(g, 0, &text, b.state(a.state), WAITING, fx::state_no(a.state), tint(a.state));
+        }
     }
     (segs, cursor)
 }

@@ -22,7 +22,7 @@ expect G.fx.active=1 G.fx.ring="rest 50,1,50,28"
 say W ask
 expect G.fx.pane.2.state=blocked G.fx.tab.1.state=blocked G.fx.segs~=":3"
 termkeys G C-a
-expect G.fx.prefix=1 G.fx.segs~="0+5:6"
+expect G.fx.prefix=1 G.fx.segs~="+5:6"
 termkeys G Escape
 expect G.fx.prefix=0
 newtab B fake agent

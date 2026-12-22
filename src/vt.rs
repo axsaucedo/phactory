@@ -702,6 +702,20 @@ pub fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {
 // after C points at the new one, dropping the terminal frees the last) cannot
 // be seen through the socket, and breaking one is memory corruption that a
 // workflow may pass by luck. This pins them where a broken rule fails at once.
+unsafe extern "C" {
+    fn ghostty_unicode_codepoint_width(cp: u32) -> u8;
+}
+
+/// The columns a character takes in the terminal: 0 (a control or combining
+/// character), 1 or 2.
+pub fn char_width(c: char) -> i32 {
+    if c.is_ascii() {
+        return !c.is_ascii_control() as i32;
+    }
+    // SAFETY: a pure function of one code point.
+    unsafe { ghostty_unicode_codepoint_width(c as u32) as i32 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
