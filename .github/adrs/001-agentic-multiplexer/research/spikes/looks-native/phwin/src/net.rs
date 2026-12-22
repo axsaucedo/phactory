@@ -10,9 +10,8 @@ use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 
 pub enum Msg {
-    Bytes(String, Vec<u8>, Instant),
+    Bytes(String, Vec<u8>),
     Redraw(String, Vec<u8>),
-    Gone(String),
     State(Value),
     Command(String),
     Quit,
@@ -101,10 +100,9 @@ pub fn follow(sock: String, pane: String, inbox: Inbox) {
         while let Ok((k, b)) = proto::read_frame(&mut s, far) {
             match k {
                 b'R' => inbox.put(Msg::Redraw(pane.clone(), b)),
-                b'O' => inbox.put(Msg::Bytes(pane.clone(), b, Instant::now())),
+                b'O' => inbox.put(Msg::Bytes(pane.clone(), b)),
                 _ => {}
             }
         }
-        inbox.put(Msg::Gone(pane));
     });
 }

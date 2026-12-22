@@ -24,4 +24,4 @@ dispatch2 = "0.3"
 block2 = "0.6"
 
 [profile.release]
-debug = 1
+strip = true

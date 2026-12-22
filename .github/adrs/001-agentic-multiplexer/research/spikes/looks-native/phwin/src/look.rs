@@ -59,12 +59,17 @@ pub fn shown(l: &CALayer) -> Retained<CALayer> { unsafe { l.presentationLayer() 
 
 /// Move and size a layer. The contents are clipped, never scaled, so text
 /// stays sharp all the way.
-pub fn place(l: &CALayer, r: CGRect, how: Option<(f64, f64)>) {
-    let mid = CGPoint::new(r.origin.x + r.size.width * l.anchorPoint().x, r.origin.y + r.size.height * l.anchorPoint().y);
-    let b = rect(0.0, 0.0, r.size.width, r.size.height);
-    if l.position() == mid && l.bounds() == b { return }
-    let was = shown(l);
-    let (p0, b0) = (was.position(), was.bounds());
+pub fn place(l: &CALayer, r: CGRect, how: Option<(f64, f64)>) { place_from(l, None, r, how) }
+
+/// `from`: start there instead of where the layer is on screen. The screen
+/// only learns of a change at the end of the turn, so a layer that was just
+/// moved to its starting place would still start from the old one.
+pub fn place_from(l: &CALayer, from: Option<CGRect>, r: CGRect, how: Option<(f64, f64)>) {
+    let a = l.anchorPoint();
+    let at = |r: CGRect| (CGPoint::new(r.origin.x + r.size.width * a.x, r.origin.y + r.size.height * a.y), rect(0.0, 0.0, r.size.width, r.size.height));
+    let (mid, b) = at(r);
+    if from.is_none() && l.position() == mid && l.bounds() == b { return }
+    let (p0, b0) = match from { Some(f) => at(f), None => { let was = shown(l); (was.position(), was.bounds()) } };
     l.setPosition(mid);
     l.setBounds(b);
     if let Some(s) = how {
@@ -135,11 +140,11 @@ fn stroke(w: f64, a: f64) -> Retained<CAShapeLayer> {
     s.setLineWidth(w);
     s
 }
-fn repath(s: &CAShapeLayer, p: &CGPath, how: Option<(f64, f64)>) {
+fn repath(s: &CAShapeLayer, from: Option<&CGPath>, p: &CGPath, how: Option<(f64, f64)>) {
     // SAFETY: a CAShapeLayer's presentation layer is a CAShapeLayer.
-    let from = shown(s).downcast::<CAShapeLayer>().ok().and_then(|l| l.path());
+    let was = shown(s).downcast::<CAShapeLayer>().ok().and_then(|l| l.path());
     s.setPath(Some(p));
-    if let (Some(h), Some(f)) = (how, from) { spring(s, "path", obj(&*f), obj(p), h) }
+    if let (Some(h), Some(f)) = (how, from.or(was.as_deref())) { spring(s, "path", obj(f), obj(p), h) }
 }
 
 /// The line around the pane that has the keys: one gradient seen through
@@ -183,13 +188,10 @@ impl Ring {
         let first = self.at.size.width == 0.0;
         self.at = r;
         let p = round(r, 10.0);
-        if let Some(f) = from {
-            for s in self.near.iter().chain(&self.tail) { s.removeAllAnimations(); s.setPath(Some(&round(f, 10.0))) }
-            CATransaction::flush();
-        }
-        for s in &self.near { repath(s, &p, (!first).then_some(SNAP)) }
+        let f = from.map(|f| round(f, 10.0));
+        for s in &self.near { repath(s, f.as_deref(), &p, (!first).then_some(SNAP)) }
         for (s, t) in self.tail.iter().zip([TAIL, TAIL2]) {
-            repath(s, &p, (!first).then_some(t));
+            repath(s, f.as_deref(), &p, (!first).then_some(t));
             if moved { keys(s, "opacity", &[1.0, 1.0, 0.0], t.0 * 1.1, 1.0) }
         }
         let mid = CGPoint::new(r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0);
@@ -255,12 +257,7 @@ impl Card {
 
     /// `from`: where a card that was not on screen starts.
     pub fn show(&mut self, r: CGRect, from: Option<CGRect>, cw: f64, how: Option<(f64, f64)>) {
-        if let Some(f) = from {
-            self.layer.removeAllAnimations();
-            place(&self.layer, f, None);
-            CATransaction::flush(); // so the spring starts here, not where it was hidden
-        }
-        place(&self.layer, r, how);
+        place_from(&self.layer, from, r, how);
         fade(&self.layer, 1.0, 0.10);
         (self.at, self.on) = (r, true);
         self.title.setFrame(rect(cw + 14.0, 4.0, 150.0, 16.0));
@@ -268,7 +265,7 @@ impl Card {
         self.dot.setFrame(rect(cw, 9.0, 7.0, 7.0));
         self.view.setFrame(rect(cw, HEAD, r.size.width - 2.0 * cw, r.size.height - HEAD - 4.0));
         self.veil.setBounds(rect(0.0, 0.0, r.size.width, r.size.height));
-        repath(&self.edge, &round(rect(1.0, 1.0, r.size.width - 2.0, r.size.height - 2.0), 9.0), how);
+        repath(&self.edge, None, &round(rect(1.0, 1.0, r.size.width - 2.0, r.size.height - 2.0), 9.0), how);
     }
 
     pub fn hide(&mut self, to: CGRect, dur: f64) {

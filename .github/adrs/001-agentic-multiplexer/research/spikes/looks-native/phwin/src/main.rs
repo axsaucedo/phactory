@@ -88,14 +88,13 @@ impl App {
                 c.term.t.vt_write(&b);
                 c.term.dirty = true;
             },
-            Msg::Bytes(p, b, _) => if let Some(c) = self.cards.get_mut(&p) {
+            Msg::Bytes(p, b) => if let Some(c) = self.cards.get_mut(&p) {
                 let (off, was) = (c.term.off, c.term.max_off(self.font.ch));
                 c.term.t.vt_write(&b);
                 // Reading back: new output must not move what he reads.
                 if off > 0.0 { c.term.off += (c.term.max_off(self.font.ch) - was).max(0.0) }
                 c.term.dirty = true;
             },
-            Msg::Gone(_) => {}
             Msg::State(v) => { self.snap = v; self.apply() }
             Msg::Command(c) => self.command(&c),
             Msg::Quit => std::process::exit(0),
@@ -220,7 +219,7 @@ impl App {
             self.focus = focus.clone();
         }
         if let Some(c) = self.cards.get(&focus) {
-            let from = self.seed.take();
+            let from = if moved { self.seed.take() } else { None };
             self.ring.go(inset(c.at, 0.5), from, moved || turn);
         }
         let bar: Vec<_> = tabs.iter().map(|t| (s(&t["name"]), s(&t["shown"]), t["active"] == true)).collect();
@@ -624,6 +623,7 @@ fn main() {
         });
         if has("--float") { win.setLevel(NSFloatingWindowLevel) }
         win.orderFrontRegardless();
+        win.makeKeyWindow(); // of this app only; the app itself stays in the background
     } else {
         win.center();
         win.makeKeyAndOrderFront(None);
