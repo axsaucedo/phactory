@@ -344,8 +344,9 @@ def expand(body):
         if kind == "screen":
             return screen_block(arg)
         return here(arg)
-    body = DIRECTIVE.sub(one, body)
-    return re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", gloss_link, body)
+    # Glossary links first, so captured text such as [["p1"]] is left alone.
+    body = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", gloss_link, body)
+    return DIRECTIVE.sub(one, body)
 
 
 chunks = []
