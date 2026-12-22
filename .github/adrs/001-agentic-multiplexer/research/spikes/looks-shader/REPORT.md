@@ -132,6 +132,7 @@ Our first version took 9.8 ms with 22 panes, because a clock tick started the 8 
 | Window without focus | The ring goes quiet, state lights stay. Tick still animates. |
 | Linux | Not tested. |
 
+One thing we could not explain: in our second launch the window's content stayed black while the title worked. It did not happen again in more than 20 later launches. Ghostty's own docs warn that a bad shader can blacken the window, so there must be an easy way to switch ours off.
 
 ## Your own shaders, reloading and shipping
 
@@ -140,6 +141,7 @@ Our first version took 9.8 ms with 22 panes, because a clock tick started the 8 
 
 ## What it costs to build
 
+- 411 lines of Rust in one new file, about 180 more elsewhere (a good part is the demo popup and sidebar), and 358 lines of shader. The patch is `ph.patch`. Nothing in `src/` changed on this branch.
 - **New state in the daemon:** the previous box of each pane, tab and popup, and when each last changed.
 - **New timing:** a tick while something moves. It must never count as a frame, or typing slows down.
 - **Decisions to change:** `adrs/client.md` says the client's palette is never touched, and so does `docs/protocol.md`. Both would have to change, and the numbers become a contract between daemon and shader with a version in it.
