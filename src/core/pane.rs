@@ -9,7 +9,7 @@ use crate::layout::PaneId;
 use crate::proc;
 use crate::pty;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -93,6 +93,9 @@ impl vt::Effects for Fx {
 pub(super) struct InputQ {
     tx: Sender<Vec<u8>>,
     pending: Arc<AtomicUsize>,
+    pty: Rc<OwnedFd>,
+    /// The program has written something (see READY_WAIT).
+    ready: Rc<Cell<bool>>,
 }
 
 impl InputQ {
@@ -101,6 +104,9 @@ impl InputQ {
             return;
         }
         let n = b.len();
+        if n == 1 && self.pending.load(Ordering::SeqCst) == 0 && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
+            return; // a letter typed: its echo need not wait for a thread to wake up
+        }
         if self.pending.fetch_add(n, Ordering::SeqCst) + n > MAX_PENDING_INPUT {
             self.pending.fetch_sub(n, Ordering::SeqCst);
             return; // the program is not reading; drop rather than grow
@@ -151,7 +157,7 @@ pub struct Pane {
     pub cwd: String,
     pub term: Terminal,
     pub(super) seen: Rc<RefCell<Seen>>,
-    pub(super) master: OwnedFd,
+    pub(super) master: Rc<OwnedFd>,
     pub pid: i32,
     pub(super) start: u64,
     pub(super) input: InputQ,
@@ -204,6 +210,7 @@ impl Pane {
     /// Feed the program's output to the terminal. `shown`: someone sees this
     /// pane, so the last frame it finished is kept if another has begun.
     pub(super) fn output(&mut self, b: &[u8], shown: bool) {
+        self.input.ready.set(true);
         // One read of the pty often has the end of a frame and the start of
         // the next: that is the moment to look, or a program that draws all
         // the time would be seen only when a hold runs out.
@@ -351,6 +358,7 @@ impl Core {
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let pending = Arc::new(AtomicUsize::new(0));
         let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
+        let master = Rc::new(sp.master);
         let wpending = pending.clone();
         std::thread::Builder::new()
             .name(format!("pane-{id}-in"))
@@ -366,10 +374,10 @@ impl Core {
                 }
             })
             .map_err(fail)?;
-        let input = InputQ { tx: wtx, pending };
+        let input = InputQ { tx: wtx, pending, pty: master.clone(), ready: Default::default() };
         // Reader thread, with credits so a flooding program waits for the core.
         let credit = Arc::new(Credit { m: Mutex::new((PTY_CREDIT, false)), cv: Condvar::new() });
-        let mut rf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
+        let mut rf = std::fs::File::from(master.try_clone().map_err(fail)?);
         let (rtx, rcredit) = (self.tx.clone(), credit.clone());
         std::thread::Builder::new()
             .name(format!("pane-{id}-out"))
@@ -407,7 +415,7 @@ impl Core {
                 cwd,
                 term,
                 seen,
-                master: sp.master,
+                master,
                 pid,
                 start,
                 input,

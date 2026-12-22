@@ -102,6 +102,14 @@ pub fn resize(fd: RawFd, cols: u16, rows: u16) {
     unsafe { libc::ioctl(fd, libc::TIOCSWINSZ, &ws) };
 }
 
+/// Write one byte, if the pty takes it without waiting. A pty that polls as
+/// writable has room for one byte and promises no more.
+pub fn write_byte(fd: RawFd, b: u8) -> bool {
+    let mut p = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
+    // SAFETY: one valid pollfd and no wait; the write reads one byte we own.
+    unsafe { libc::poll(&mut p, 1, 0) == 1 && p.revents == libc::POLLOUT && libc::write(fd, (&raw const b).cast(), 1) == 1 }
+}
+
 /// Signal a pane program's whole process group (it is a session leader, so
 /// its pgid is its pid).
 pub fn kill_group(pid: i32, sig: i32) {
