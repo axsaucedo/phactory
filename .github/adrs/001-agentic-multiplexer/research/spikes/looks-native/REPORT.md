@@ -27,6 +27,7 @@ From this folder. Each opens its own window on its own test daemon and closes bo
 | `./show.sh scroll` | Scrolling by the pixel with a coast (the flick is scripted) | `media/scroll.mp4` |
 | `ghostty/show.sh` | Rung 1: ph panes in real Ghostty splits, one shader per split | `media/ghostty-splits.mp4` |
 
+The strips are frames 33 ms apart. I looked at sampled frames from every recording; they show only my own windows and invented text.
 
 ## Rung 1: Ghostty as it is, set up and driven by us
 
