@@ -2142,6 +2142,10 @@ impl Core {
                 let r = layout::inner(bx);
                 if let Some(c) = &p.cache {
                     draw::blit(&mut g, c, r);
+                    // Scrolled back, the rows are history and all of them show.
+                    if !p.exit.is_empty() && p.copy.is_none() && p.hold.is_none() {
+                        draw::ended(&mut g, c, r, &p.exit);
+                    }
                 }
                 let focused = id == t.active;
                 if let Some(c) = &p.copy {

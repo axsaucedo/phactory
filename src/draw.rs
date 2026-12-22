@@ -132,6 +132,19 @@ pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 
     x
 }
 
+/// How a pane's program ended and how to close the pane, on the row under
+/// its last text, or over the last row when the screen is full.
+pub fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
+    let how = match exit.strip_prefix("sig").and_then(|n| n.parse().ok()) {
+        Some(n) => format!("ended by a signal ({})", crate::pty::signal_name(n)),
+        None => format!("ended with status {exit}"),
+    };
+    let text = cells.iter().rposition(|row| row.iter().any(|c| !c.s.is_empty()));
+    let y = text.map_or(0, |y| y as i32 + 1).min(r.h - 1);
+    let line = format!("{:<w$}", format!("{how}, C-a x closes"), w = r.w.max(0) as usize);
+    put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color("error")) }, r.x + r.w);
+}
+
 // ---- states ----
 
 /// The six states of ADR-003 plus "none", a shell at its prompt.

@@ -36,10 +36,14 @@ gone E
 expect T.screen~="ended with status 3, C-a x closes" T.screen~="last words" E.text!~="ended with"
 keys C-a x
 expect tab.1.panes=A focus=A A.size=118x36 T.screen!~="ended with"
-# On a full screen the line covers the last row; scrolling back shows it.
+# On a full screen the line covers the last row, and copy mode shows that row.
 split A h F fake sh
 say F flood 100
 say F exit 3
 expect F.exit=3 T.screen~="ended with status 3, C-a x closes"
+keys C-a [
+expect F.mode=copy T.screen!~="ended with"
+keys q
+expect F.mode= T.screen~="ended with status 3, C-a x closes"
 kill F
 expect tab.1.panes=A focus=A A.size=118x36
