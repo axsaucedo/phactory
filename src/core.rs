@@ -396,6 +396,8 @@ pub struct Core {
     term_focus: bool,
     /// Something may look different: draw for the clients.
     dirty: bool,
+    /// When a frame was last sent: the next one waits FRAME after it.
+    drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
     from: Option<u64>,
     /// Resize keys repeat without the prefix until this time, as tmux's -r.
@@ -453,6 +455,7 @@ impl Core {
             ui: Vec::new(),
             term_focus: true,
             dirty: false,
+            drawn: None,
             from: None,
             repeat: None,
             tab_spans: Vec::new(),
@@ -638,6 +641,11 @@ impl Core {
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || self.dec.pending() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
+        }
+        // A change waiting for its frame. (With a client behind, the 20 ms
+        // above is the wait.)
+        if let Some(t) = self.drawn.filter(|_| self.dirty && !behind && !self.ui.is_empty()) {
+            due = Some(due.map_or(t + FRAME, |d| d.min(t + FRAME)));
         }
         due.map(|d| d.saturating_duration_since(now).max(Duration::from_millis(1)))
     }
@@ -2061,16 +2069,14 @@ impl Core {
     /// A client still busy with earlier frames is skipped and gets one
     /// fresh frame when it catches up.
     fn render(&mut self) {
-        let bell = std::mem::take(&mut self.bell);
-        // Copied text goes to the clipboard of the machine the owner sits
-        // at, through his terminal (OSC 52), which also works over ssh where
-        // pbcopy would fill the far machine's. Ghostty allows these writes
-        // by default (clipboard-write = allow).
-        let clip = self.clip.take().map(|t| {
-            use base64::Engine;
-            format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
-        });
-        if !self.dirty || self.ui.is_empty() {
+        if self.ui.is_empty() {
+            (self.bell, self.clip) = (false, None); // nobody to ring or copy for
+            return;
+        }
+        // The first change after a pause is drawn at once, so typing is not
+        // held back. Under a flood a frame goes out at most every FRAME, or
+        // the program would wait for screens nobody can see.
+        if !self.dirty || self.drawn.is_some_and(|t| t.elapsed() < FRAME) {
             return;
         }
         if self.tabs.is_empty() {
@@ -2089,6 +2095,16 @@ impl Core {
         if ready.is_empty() {
             return;
         }
+        // Taken only now: a client that is behind gets them when it catches up.
+        let bell = std::mem::take(&mut self.bell);
+        // Copied text goes to the clipboard of the machine the owner sits
+        // at, through his terminal (OSC 52), which also works over ssh where
+        // pbcopy would fill the far machine's. Ghostty allows these writes
+        // by default (clipboard-write = allow).
+        let clip = self.clip.take().map(|t| {
+            use base64::Engine;
+            format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
+        });
         if let Some(t) = self.tabs.get(self.cur) {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
@@ -2128,6 +2144,10 @@ impl Core {
             if !cl.sub.push(&frame(b'O', &bytes)) {
                 dropped.push(cl.sub.id);
             }
+            // Only a frame with something in it starts the wait: a key makes
+            // an empty one before its echo comes, which must not hold the
+            // echo back.
+            self.drawn = Some(Instant::now());
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
         }
@@ -2523,6 +2543,9 @@ fn resume_argv(argv: &[String]) -> Vec<String> {
 const RESIZE_STEP: i32 = 5;
 /// How long after a pane's output we look at its processes again.
 const LEARN_AFTER: Duration = Duration::from_secs(1);
+/// The shortest time between two frames sent: 125 a second, more than a
+/// screen shows, and short enough not to be felt.
+const FRAME: Duration = Duration::from_millis(8);
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
 const CLICK_TIME: Duration = Duration::from_millis(400);
