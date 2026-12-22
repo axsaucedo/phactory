@@ -25,4 +25,4 @@ expect X.code=1 X.err~="timed out"
 phrun Q read nope
 expect Q.code=1 Q.err~="no such pane"
 phrun H help
-expect H.code=0 H.out~="ph wait <pane>"
+expect H.code=0 H.out~="φactory (ph): " H.out~="ph wait <pane>"

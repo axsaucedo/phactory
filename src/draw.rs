@@ -427,7 +427,7 @@ impl Brush {
     fn colour(&self, g: &mut Grid, a: i32, b: i32, y: i32) {
         for x in a..b {
             if let Some(c) = cell(g, x, y) {
-                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / 22.0)));
+                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / look::SPAN_SHORT as f32)));
                 c.st.bold = true;
             }
         }
@@ -446,15 +446,40 @@ pub struct TabCols {
     pub name: (i32, i32),
 }
 
-/// Row 0: each tab's number and name and one mark per agent pane. The name of
+/// The logo in the widths it comes in: whole, the letter alone, nothing. The
+/// "ph" of phactory is the Greek letter phi.
+fn logos(ascii: bool) -> [&'static str; 3] {
+    if ascii { [" phactory  ", " ph  ", ""] } else { [" φactory  ", " φ  ", ""] }
+}
+
+/// The columns of a tab, the blank after it included, as `tab_bar` draws it.
+fn tab_width(i: usize, t: &TabView) -> i32 {
+    let marks = t.marks.iter().filter(|m| **m != "none").count() as i32;
+    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks + (marks > 0) as i32
+}
+
+fn tab_name(t: &TabView) -> String {
+    t.name.chars().take(20).collect()
+}
+
+/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane. The name of
 /// the tab in front is bold in the turning colours, and its state stays on
 /// the marks; any other tab that needs the owner has its name in that colour.
-/// Every tab style takes the same columns.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
+/// Every tab style takes the same columns. Returns the tabs, the columns of the
+/// logo, and whether the emblem has room at the right end, where only the
+/// shader draws it.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> (Vec<TabCols>, i32, bool) {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let mut x = 0;
+    let need: i32 = tabs.iter().enumerate().map(|(i, t)| tab_width(i, t)).sum();
+    let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
+    let lead = b.look.theme()[0];
+    let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
+    let logo = x;
+    if let Some(c) = cell(g, 1, 0).filter(|_| logo > 0) {
+        c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
+    }
     for (i, t) in tabs.iter().enumerate() {
         let roll = t.marks.iter().copied().max_by_key(|s| rank(s)).unwrap_or("none");
         let news = matches!(roll, "blocked" | "error" | "done");
@@ -462,8 +487,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
         let from = x;
         x = put(g, x, 0, " ", base, w);
         let n0 = x;
-        let name: String = t.name.chars().take(20).collect();
-        x = put(g, x, 0, &format!("{} {name}", i + 1), if news && !t.active { b.state(roll) } else { base }, w);
+        x = put(g, x, 0, &format!("{} {}", i + 1, tab_name(t)), if news && !t.active { b.state(roll) } else { base }, w);
         let name = (n0, x);
         if t.active {
             b.colour(g, n0, x, 0);
@@ -493,8 +517,11 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
     for (span, state) in lit {
         tab_cells(g, span, Some(state), b);
     }
-    out
+    (out, logo, logo + need + EMBLEM <= w)
 }
+
+/// The columns of the emblem at the right end of the tab bar, as in the shader.
+const EMBLEM: i32 = 8;
 
 /// A tab in cells alone: a folder tab that stands out of the line which
 /// `tab_wave` drew under all of them. The one in front is filled with the

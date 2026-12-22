@@ -43,11 +43,11 @@ newtab T18 fake agent
 phrun R rename-tab 18 t18
 expect G.fx.tabs=16 G.fx.front=none G.fx.tab.16.state=idle G.row.0~=" 17 t17 ○   18 t18 ○"
 # Tab 18 is in front: a tile in cells. Tab 16 has none, the shader draws it.
-expect G.sgr.170.0~="48;2;" G.sgr.148.0!~="48;2;"
+expect G.sgr.180.0~="48;2;" G.sgr.158.0!~="48;2;"
 say T17 ask
 expect G.fx.tabs=16 G.row.0~=" 17 t17 ▲"
 tab 1
-expect G.fx.front=1 G.fx.tabs=16 G.sgr.170.0!~="48;2;"
+expect G.fx.front=1 G.fx.tabs=16 G.sgr.180.0!~="48;2;"
 split p1 h q1 fake agent
 split p1 v q2 fake agent
 split q1 v q3 fake agent

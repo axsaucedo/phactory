@@ -150,7 +150,7 @@ def check_one(c, sh):
     expect("the inside of every pane stays as it is", covered(pal) == 0, f"{covered(pal)} pixels")
     def lit(p):
         """Pixels where a pane has text (its box less border and padding, as layout::inner) that are not as they were."""
-        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 16
+        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 16 & 15
         for o in range(16 + 88, 16 + 88 + 6 * (p[20] >> 16), 6):
             (x, y), (w, h) = (p[o] >> 12, p[o] & 0xfff), (p[o + 1] >> 14, p[o + 1] >> 4 & 0x3ff)
             side, top, low = 1 + (pad > 0 and w >= 20), 1 + (pad > 0 and h >= 8), 1 + (pad > 1 and h >= 8)
@@ -209,6 +209,7 @@ def main():
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "1")
         sheet("line", "line", "full corners top tab hidden".split(), (0, 0, full[2], 19 * CH), "full")
         sheet("marks", "marks", "light dots ring badge tab".split(), (0, 0, full[2], 19 * CH), "light")
+        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "factory")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
         # Blocked, done and error side by side, at three moments of their turn.

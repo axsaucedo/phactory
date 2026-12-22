@@ -48,7 +48,7 @@ termraw T "\x1b[<0;3;4M\x1b[<32;13;4M\x1b[<0;13;4m"
 expect T.clip~="line 0000" T.clip!~="│" T.clip!~="\n"
 termraw T "\x1b[<0;2;2M\x1b[<0;2;2m"
 expect active=2
-termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
+termraw T "\x1b[<0;12;1M\x1b[<0;12;1m"
 expect active=1
 termkeys T C-a z
 expect C.box=0,1,120,38 C.prog=116x35

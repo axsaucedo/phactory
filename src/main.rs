@@ -20,7 +20,7 @@ mod vt;
 
 use serde_json::{Value, json};
 
-const HELP: &str = "ph: tabs and panes for agents, in your terminal.
+const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
 
   ph, ph attach               attach, starting the daemon if it is not running
   ph attach <pane>            one pane on its own, passed straight through

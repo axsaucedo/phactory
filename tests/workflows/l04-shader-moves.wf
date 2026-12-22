@@ -6,7 +6,7 @@ ref: own
 term G 100 30 +shader
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
-expect G.fx=on G.fx.pane.1.box=rest G.fx.light~="rest 0,8 " G.fx.switch=rest
+expect G.fx=on G.fx.pane.1.box=rest G.fx.light~="rest 10,8 " G.fx.switch=rest
 split p1 h W fake agent
 expect G.fx.pane.1.from=0,1,100,28 G.fx.pane.2.from=100,1,0,28
 expect G.fx.moving=0 G.fx.pane.1.box=rest G.fx.pane.2.box=rest
@@ -19,7 +19,7 @@ expect@8 G.fx.pane.2.news=rest G.fx.tab.1.news=rest
 kill W
 expect G.fx.panes=1 G.fx.moving=0
 newtab B fake agent
-expect G.fx.light~="rest 9," G.fx.switch=rest
+expect G.fx.light~="rest 19," G.fx.switch=rest
 split B h C fake agent
 expect G.fx.moving=0 G.fx.panes=2
 termsize G 90 24 9 20

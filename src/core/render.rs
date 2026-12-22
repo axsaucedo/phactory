@@ -321,10 +321,10 @@ impl Core {
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
-        let bar = draw::tab_bar(&mut top, &tabs, &brush);
+        let (bar, logo, emblem) = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, tab: self.cur, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo, emblem, tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar) {
             let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
