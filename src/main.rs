@@ -33,9 +33,10 @@ const HELP: &str = "ph: tabs and panes for agents, in your terminal.
                               type text into a pane (--enter presses Enter after)
   ph read <pane> [--history]  the pane's visible text (--history: scrollback too)
   ph wait <pane> --state S[,S2] [--text TEXT] [--timeout SECS] [--json]
-                              wait until the pane's agent reports one of the states
-                              (working blocked done idle error none), or until TEXT
-                              is on the pane's screen; exit 1 on timeout
+                              wait until the pane is in one of the states, as ph ls
+                              shows them (working blocked done idle error unknown
+                              none), or until TEXT is on the pane's screen; exit 1
+                              on timeout
   ph close <pane>             close a pane and end its program
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
