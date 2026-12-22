@@ -1,0 +1,510 @@
+//! phfake: the fake programs that stand in for agents, editors and probes in
+//! ph's panes during the workflows and the battery. One small standalone
+//! executable that runs as a real process on a real pty.
+//!
+//!   phfake sh       a line shell: echoes typing, prompt with the OSC 133;A mark.
+//!                   Lines: echo X, flood N, edit, agent --session-id S, cd DIR, env NAME,
+//!                   exit N (exit with code N), selfkill N (kill itself with signal N).
+//!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
+//!                   fail, quit, die. --session-id S / --resume S.
+//!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
+//!   phfake keylog   like keys, prints everything received so far as all=...
+//!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
+//!   phfake query    sends DA1 on start and prints the replies.
+//!   phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
+//!   phfake colours  asks for the background, foreground and cursor colours,
+//!                   palette colour 1 and the cell size, then a second later
+//!                   prints each answer and how many answers came for each.
+//!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
+//!                   logic: C-h/C-l move between its splits, and at its edge (or
+//!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
+//!   phfake soak N   an agent that cycles states by itself with output bursts (seed N).
+//!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
+//!
+//! Every program sets its title to size=WxH so a test sees the size it was given.
+use ph_tools::{Rng, atoi, lossy, mkdir_all, quote, write_file};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::mem::ManuallyDrop;
+use std::os::fd::FromRawFd;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+fn size() -> (u16, u16) {
+    // SAFETY: winsize is plain data and TIOCGWINSZ fills it.
+    unsafe {
+        let mut ws: libc::winsize = std::mem::zeroed();
+        libc::ioctl(0, libc::TIOCGWINSZ, &mut ws);
+        (ws.ws_col, ws.ws_row)
+    }
+}
+
+fn raw_mode() {
+    // SAFETY: termios is plain data, filled by tcgetattr before it is used.
+    unsafe {
+        let mut t: libc::termios = std::mem::zeroed();
+        libc::tcgetattr(0, &mut t);
+        t.c_lflag &= !(libc::ECHO | libc::ICANON | libc::ISIG | libc::IEXTEN);
+        t.c_iflag &= !(libc::ICRNL | libc::IXON);
+        t.c_oflag &= !libc::OPOST;
+        libc::tcsetattr(0, libc::TCSANOW, &t);
+    }
+}
+
+/// Write to the terminal unbuffered, one write per call, ignoring errors: the
+/// terminal may be gone. (std's stdout would split a burst at its last newline.)
+fn out(b: impl AsRef<[u8]>) {
+    // SAFETY: fd 1 stays open for the life of the process, and is not closed here.
+    let f = ManuallyDrop::new(unsafe { File::from_raw_fd(1) });
+    let _ = (&*f).write_all(b.as_ref());
+}
+
+fn sleep_ms(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+/// The name this program was started under (phfake, claude, codex, nvim).
+fn my_name() -> String {
+    let a0 = std::env::args_os().next().unwrap_or_default();
+    a0.to_string_lossy().rsplit('/').next().unwrap_or("").to_string()
+}
+
+#[derive(Default)]
+struct FakeProg {
+    kind: String,
+    all: Arc<Mutex<Vec<u8>>>,
+    session: String,
+    line: Vec<u8>,
+    agent: bool,
+    cols: u16,
+    rows: u16,
+    exit_code: i32,
+    sig: i32,
+    resumed: bool,
+}
+
+/// Local time in strftime's format.
+fn now(format: &std::ffi::CStr) -> String {
+    let mut buf = [0u8; 64];
+    // SAFETY: tm is plain data, and strftime writes at most the given size.
+    let n = unsafe {
+        let t = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&t, &mut tm);
+        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), format.as_ptr(), &tm)
+    };
+    lossy(&buf[..n])
+}
+
+/// Leave the file an agent keeps for its session, as the real one does:
+/// Claude Code's <config>/sessions/<pid>.json, or the first line of a Codex
+/// rollout file named after the session id.
+fn write_session(id: &str) {
+    let pid = std::process::id();
+    let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
+    let mut id = if id.is_empty() { format!("fake-{pid}") } else { id.to_string() };
+    let dir_of = |var| std::env::var(var).ok().filter(|d| !d.is_empty());
+    match my_name().as_str() {
+        "claude" | "claude.exe" => {
+            let Some(dir) = dir_of("CLAUDE_CONFIG_DIR") else { return };
+            mkdir_all(&format!("{dir}/sessions"), 0o700);
+            let s = format!(r#"{{"pid":{pid},"sessionId":{},"cwd":{}}}"#, quote(id.as_bytes()), quote(cwd.as_bytes()));
+            let _ = write_file(&format!("{dir}/sessions/{pid}.json"), s.as_bytes(), 0o600);
+        }
+        "codex" => {
+            let Some(dir) = dir_of("CODEX_HOME") else { return };
+            id.push_str(&"0".repeat(36usize.saturating_sub(id.len()))); // Codex ids are 36-character UUIDs
+            let day = format!("{dir}/sessions/{}", now(c"%Y/%m/%d"));
+            mkdir_all(&day, 0o700);
+            let s = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":{},\"cwd\":{}}}}}\n", quote(id.as_bytes()), quote(cwd.as_bytes()));
+            let _ = write_file(&format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S")), s.as_bytes(), 0o600);
+        }
+        _ => {}
+    }
+}
+
+fn osc7501(state: &str, kind: &str) -> String {
+    let kind = if kind.is_empty() { String::new() } else { format!(":kind={kind}") };
+    format!("\x1b]7501;state={state}{kind}\x1b\\")
+}
+
+const PROMPT: &str = "\x1b]133;A\x07$ ";
+
+impl FakeProg {
+    fn title(&self) -> String {
+        format!("\x1b]2;size={}x{}\x07", self.cols, self.rows)
+    }
+
+    fn start(&mut self, argv: &[String]) -> String {
+        let out = self.title();
+        match self.kind.as_str() {
+            "agent" => {
+                self.agent = true;
+                // a resumed Codex appends to its old rollout
+                if !(self.resumed && my_name() == "codex") {
+                    write_session(&self.session);
+                }
+                let hello = if argv.join(" ").contains("--resume") || self.resumed {
+                    format!("resumed {}\r\n", self.session)
+                } else {
+                    format!("agent {} ready\r\n", self.session)
+                };
+                out + &hello + &osc7501("idle", "") + "> "
+            }
+            "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
+            "mouse" => out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n",
+            "query" => out + "query\r\n\x1b[c",
+            "hupless" => out + "hupless ready\r\n",
+            "editor" => out + "editor ready split=left\r\n",
+            "colours" => out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b[16t",
+            _ => out + PROMPT,
+        }
+    }
+
+    /// Returns output and whether the program exits.
+    fn input(&mut self, b: &[u8]) -> (Vec<u8>, bool) {
+        match self.kind.as_str() {
+            "keylog" => {
+                let mut all = self.all.lock().unwrap();
+                all.extend_from_slice(b);
+                return (format!("all={}\r\n", quote(&all).trim_matches('"')).into(), false);
+            }
+            "editor" => return (self.editor_keys(b).into(), false),
+            "colours" => {
+                self.all.lock().unwrap().extend_from_slice(b);
+                return (Vec::new(), false);
+            }
+            "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
+            "hupless" | "soak" | "hostile" => return (Vec::new(), false),
+            _ => {}
+        }
+        let mut out = Vec::new();
+        for &c in b {
+            match c {
+                b'\r' | b'\n' => {
+                    out.extend_from_slice(b"\r\n");
+                    let line = lossy(&std::mem::take(&mut self.line));
+                    let (s, exit) = self.run(&line);
+                    out.extend_from_slice(s.as_bytes());
+                    if exit {
+                        return (out, true);
+                    }
+                }
+                0x7f if self.line.pop().is_some() => out.extend_from_slice(b"\x08 \x08"),
+                0x7f => {}
+                0x20.. => {
+                    self.line.push(c);
+                    out.push(c);
+                }
+                _ => {}
+            }
+        }
+        (out, false)
+    }
+
+    fn run(&mut self, line: &str) -> (String, bool) {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        if !self.agent {
+            let s = match w[..] {
+                [] => String::new(),
+                ["exit", ..] => {
+                    self.exit_code = w.get(1).map_or(0, |n| atoi(n) as i32);
+                    return (String::new(), true);
+                }
+                ["selfkill", n] => {
+                    self.sig = atoi(n) as i32;
+                    return (String::new(), true);
+                }
+                ["agent", ..] => {
+                    self.agent = true;
+                    if w.len() > 2 {
+                        self.session = w[2].to_string();
+                    }
+                    write_session(&self.session);
+                    return (format!("agent {} ready\r\n{}> ", self.session, osc7501("idle", "")), false);
+                }
+                ["flood", n] => {
+                    let x = "x".repeat(80);
+                    let mut b = String::new();
+                    for i in 0..atoi(n) {
+                        b.push_str(&format!("line {i:06} {x}\r\n"));
+                    }
+                    b + "END\r\n"
+                }
+                ["edit", ..] => return ("\x1b[?1049h\x1b[2J\x1b[1;1H~ edit buffer\x1b[5;10Hline five\x1b[3;4H".into(), false),
+                ["cd", dir] => match std::env::set_current_dir(dir) {
+                    Err(e) => format!("chdir {dir}: {e}\r\n"),
+                    Ok(()) => String::new(),
+                },
+                ["env", name] => {
+                    let v = std::env::var_os(name).map_or("(unset)".into(), |v| v.to_string_lossy().into_owned());
+                    format!("{name}={v}\r\n")
+                }
+                ["echo", ..] => w[1..].join(" ") + "\r\n",
+                _ => format!("{}: not found\r\n", w[0]),
+            };
+            return (s + PROMPT, false);
+        }
+        let s = match line {
+            "work" => osc7501("working", "") + "working...\r\n",
+            // The agent's own message rides along base64-encoded, as Claude Code sends it.
+            "ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
+            "y" => osc7501("working", "") + "approved\r\n",
+            "finish" => osc7501("done", "") + "all done\r\n> ",
+            "fail" => osc7501("error", "") + "failed\r\n> ",
+            "quit" => {
+                self.agent = false;
+                return (osc7501("clear", "") + "bye\r\n" + PROMPT, self.kind == "agent");
+            }
+            "die" => {
+                self.agent = false;
+                return (format!("^C\r\n{PROMPT}"), self.kind == "agent");
+            }
+            _ => format!("said: {line}\r\n> "),
+        };
+        (s, false)
+    }
+
+    /// C-h/C-j/C-k/C-l (legacy bytes or kitty CSI u) move between the two
+    /// splits, and past the edge ask ph to move, as vim-tmux-navigator does
+    /// with tmux.
+    fn editor_keys(&mut self, b: &[u8]) -> String {
+        let mut out = String::new();
+        let input = lossy(b);
+        for (legacy, kitty, dir) in [
+            ("\x08", "\x1b[104;5u", "left"),
+            ("\x0a", "\x1b[106;5u", "down"),
+            ("\x0b", "\x1b[107;5u", "up"),
+            ("\x0c", "\x1b[108;5u", "right"),
+        ] {
+            for _ in 0..input.matches(legacy).count() + input.matches(kitty).count() {
+                let in_right = self.line == b"right";
+                if dir == "left" && in_right || dir == "right" && !in_right {
+                    self.line = dir.into();
+                    out.push_str(&format!("split={dir}\r\n"));
+                } else {
+                    let r = Command::new(std::env::var_os("PH_BIN").unwrap_or_default())
+                        .args(["move", dir])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                    // Worded as Go words them; the workflows look for these.
+                    let r = match r {
+                        Ok(s) if s.success() => "<nil>".into(),
+                        Ok(s) => s.code().map_or(s.to_string(), |c| format!("exit status {c}")),
+                        Err(e) => e.to_string(),
+                    };
+                    out.push_str(&format!("edge {dir}, ph move: {r}\r\n"));
+                }
+            }
+        }
+        if input.contains('\x1c') || input.contains("\x1b[92;5u") {
+            out.push_str("got C-backslash\r\n");
+        }
+        out
+    }
+}
+
+/// The part of s from start up to end.
+fn first_match<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+    let Some(i) = s.find(start) else { return "" };
+    s[i..].find(end).map_or("", |j| &s[i..i + j])
+}
+
+/// What came back for each question, and how many answers.
+fn colours(all: Arc<Mutex<Vec<u8>>>) {
+    sleep_ms(1000); // replies come within the second
+    let all = lossy(&all.lock().unwrap());
+    let mut b = String::new();
+    for k in ["10", "11", "12", "4;1"] {
+        let start = format!("\x1b]{k};");
+        let v = all.split_once(&start).map_or("", |(_, rest)| rest.split(['\x1b', '\x07']).next().unwrap_or(""));
+        b.push_str(&format!("osc{k}={v} n={}\r\n", all.matches(&start).count()));
+    }
+    let cell = first_match(&all, "\x1b[6;", "t").trim_start_matches("\x1b[6;");
+    b.push_str(&format!("cell={} n={}\r\n", quote(cell.as_bytes()), all.matches("\x1b[6;").count()));
+    out(b);
+}
+
+/// An agent cycling through states on its own, with output bursts.
+fn soak(seed: u64) {
+    let mut r = Rng(seed);
+    for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
+        let mut b = osc7501(st, if *st == "blocked" { "permission" } else { "" });
+        for j in (1..=r.intn(400)).rev() {
+            b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+        }
+        out(b);
+        sleep_ms(500 + r.intn(2500) as u64);
+    }
+}
+
+/// Random bytes, truncated escapes, huge OSC strings, deep scrollback churn;
+/// then end any open string, reset, and draw a known screen.
+fn hostile(seed: u64) {
+    let mut r = Rng(seed);
+    for _ in 0..300 {
+        match r.intn(7) {
+            0 => out(r.bytes(4096)),
+            1 => out(["\x1b[", "\x1b]", "\x1bP", "\x1b[?", "\x1b[38;2;", "\x1b]8;;", "\x1b_G", "\x1b[999999999;999999999H"][r.intn(8)]),
+            2 => out(format!("\x1b]2;{}\x07", "T".repeat(1 << 20))),
+            3 => out(format!("\x1b]8;;http://x/{}\x1b\\link\x1b]8;;\x1b\\", "u".repeat(64 << 10))),
+            4 => {
+                let mut b = String::new();
+                for i in 0..2000 {
+                    b.push_str(&format!("churn {i} 漢字😀 \x1b[1;4;7m{}\x1b[0m\r\n", "z".repeat(r.intn(300))));
+                }
+                out(b);
+            }
+            5 => out("\x1b[1L\x1b[1M\x1b[r\x1b[5;3r\x1bM\x1bD".repeat(200)),
+            _ => out("e\u{301}\u{200d}\u{1F468}\u{200d}\u{1F469}".repeat(500)),
+        }
+    }
+    out("\x1b\\\x07\x18\x1bc"); // end strings, cancel, full reset
+    for i in 1..=5 {
+        out(format!("KNOWN {i}\r\n"));
+    }
+    out("HOSTILE DONE");
+}
+
+enum Event {
+    Resized,
+    Input(Vec<u8>),
+    Eof,
+}
+
+static WIN_PIPE: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn on_winch(_: i32) {
+    // SAFETY: write(2) is async-signal-safe and the pipe is never closed.
+    unsafe { libc::write(WIN_PIPE.load(Ordering::Relaxed), [0u8].as_ptr().cast(), 1) };
+}
+
+/// A signal handler may only write to a pipe; a thread turns that into events.
+fn watch_size(tx: SyncSender<Event>) {
+    let (mut r, w) = std::io::pipe().expect("a pipe");
+    use std::os::fd::IntoRawFd;
+    WIN_PIPE.store(w.into_raw_fd(), Ordering::Relaxed);
+    // SAFETY: the handler only writes to the pipe stored above.
+    unsafe { libc::signal(libc::SIGWINCH, on_winch as *const () as libc::sighandler_t) };
+    std::thread::spawn(move || {
+        while r.read_exact(&mut [0u8]).is_ok() && tx.send(Event::Resized).is_ok() {}
+    });
+}
+
+/// The daemon starts pane programs with SIGHUP, SIGINT and SIGTERM blocked (a
+/// known defect, see the architecture review), and Go's runtime used to hide
+/// that from the workflows by unblocking them. This does the same, so the two
+/// runners can be compared. Once the daemon is fixed this can go, and the
+/// workflows will notice if the defect comes back.
+fn unblock_signals() {
+    // SAFETY: sigset_t is plain data, filled by sigemptyset.
+    unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &set, std::ptr::null_mut());
+    }
+}
+
+fn main() {
+    unblock_signals();
+    let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    if let Some(a0) = argv.first_mut() {
+        *a0 = "fake".into();
+    }
+    let mut f = FakeProg { kind: argv.get(1).cloned().unwrap_or("sh".into()), ..Default::default() };
+    // Started under an agent's name with no mode (`claude --resume S`, as a
+    // shell would after a restore): be the agent.
+    let name = my_name();
+    if (name == "claude" || name == "codex") && argv.get(1).is_none_or(|a| a.starts_with('-')) {
+        f.kind = "agent".into();
+    }
+    if name == "codex" && argv.len() > 2 && argv[1] == "resume" {
+        // codex resume ID
+        (f.kind, f.session, f.resumed) = ("agent".into(), argv[2].clone(), true);
+    }
+    for w in argv.windows(2).skip(1) {
+        if w[0] == "--session-id" || w[0] == "--resume" {
+            f.session = w[1].clone();
+        }
+    }
+    raw_mode();
+    let (tx, rx) = sync_channel(0);
+    // Listen before reading the size, or a change in between is lost.
+    watch_size(tx.clone());
+    (f.cols, f.rows) = size();
+    if f.kind == "hupless" {
+        // SAFETY: ignoring a signal runs no code of ours.
+        unsafe {
+            libc::signal(libc::SIGHUP, libc::SIG_IGN);
+            libc::signal(libc::SIGTERM, libc::SIG_IGN);
+        }
+    }
+    let hello = f.start(&argv);
+    out(hello);
+    let seed = argv.get(2).map_or(1, |s| atoi(s) as u64);
+    match f.kind.as_str() {
+        "colours" => {
+            let all = f.all.clone();
+            std::thread::spawn(move || colours(all));
+        }
+        "soak" => {
+            std::thread::spawn(move || soak(seed));
+        }
+        "hostile" => {
+            std::thread::spawn(move || hostile(seed));
+        }
+        _ => {}
+    }
+    std::thread::spawn(move || {
+        let mut b = [0u8; 4096];
+        loop {
+            let e = match std::io::stdin().read(&mut b) {
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Ok(n) if n > 0 => Event::Input(b[..n].to_vec()),
+                _ => Event::Eof,
+            };
+            let end = matches!(e, Event::Eof);
+            if tx.send(e).is_err() || end {
+                return;
+            }
+        }
+    });
+    while let Ok(e) = rx.recv() {
+        match e {
+            Event::Resized => {
+                (f.cols, f.rows) = size();
+                out(f.title());
+            }
+            Event::Eof => {
+                if f.kind != "hupless" {
+                    return;
+                }
+                loop {
+                    std::thread::park(); // a program that does not notice its terminal went away
+                }
+            }
+            Event::Input(b) => {
+                let (s, exit) = f.input(&b);
+                out(s);
+                if exit {
+                    if f.sig != 0 {
+                        // SAFETY: plain signal calls on ourselves. Back to the
+                        // default first, because Rust's runtime ignores
+                        // SIGPIPE and catches SIGSEGV and SIGBUS.
+                        unsafe {
+                            libc::signal(f.sig, libc::SIG_DFL);
+                            libc::kill(libc::getpid(), f.sig);
+                        }
+                        sleep_ms(1000);
+                    }
+                    std::process::exit(f.exit_code);
+                }
+            }
+        }
+    }
+}
