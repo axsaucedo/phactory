@@ -118,14 +118,7 @@ impl Core {
             use base64::Engine;
             format!("\x1b]52;c;{}\x1b\\", base64::engine::general_purpose::STANDARD.encode(t))
         });
-        // Asking the system about 22 panes' processes costs more than drawing
-        // them, so only panes that printed since the last look are asked.
-        let stale: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| p.fg.is_none()).map(|p| (p.id, self.fg_info(p))).collect();
-        for (id, fg) in stale {
-            if let Some(p) = self.panes.get_mut(&id) {
-                p.fg = Some(fg);
-            }
-        }
+        self.look_up(|p| p.fg.is_none());
         if let Some(t) = self.tabs.get(self.cur) {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
@@ -191,6 +184,24 @@ impl Core {
             cl.cursor = Some(Cursor { ..*c });
         }
         self.drop_subs(dropped);
+        // Asking the system about a pane's processes takes longer than the
+        // rest of an echo, and hardly ever says anything new. So the frame
+        // goes out first, and another one follows if it did.
+        self.dirty |= self.look_up(|p| p.fg_old);
+    }
+
+    /// Look up what runs in front in some panes; whether it is news. Only
+    /// panes that printed are asked, since 22 of them cost more than a frame.
+    fn look_up(&mut self, which: impl Fn(&Pane) -> bool) -> bool {
+        let found: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| which(p)).map(|p| (p.id, self.fg_info(p))).collect();
+        let mut news = false;
+        for (id, fg) in found {
+            if let Some(p) = self.panes.get_mut(&id) {
+                news |= p.fg.as_ref() != Some(&fg);
+                (p.fg, p.fg_old) = (Some(fg), false);
+            }
+        }
+        news
     }
 
     /// Whether this client gets the numbers now: its terminal can show them,

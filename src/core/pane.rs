@@ -190,9 +190,10 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
-    /// What runs in front, for drawing: looked up when a frame needs it
-    /// and kept until the pane prints again (`learn` corrects it later).
+    /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
+    /// The pane printed since `fg` was looked up, so it may be another now.
+    pub(super) fg_old: bool,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
 }
@@ -428,6 +429,7 @@ impl Core {
                 agent: None,
                 resuming: false,
                 fg: None,
+                fg_old: false,
                 learn_due: None,
             },
         );
@@ -502,7 +504,7 @@ impl Core {
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
-            p.fg = Some(fg);
+            (p.fg, p.fg_old) = (Some(fg), false);
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;
