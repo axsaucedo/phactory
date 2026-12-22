@@ -60,6 +60,7 @@ expect clients=0
 # The random ones, in both panes at once.
 size 130 30
 newtab C fake scribble 11
+expect C.text~="ready"
 split C h D fake scribble 12
 term R 130 30
 expect clients=1 focus=D

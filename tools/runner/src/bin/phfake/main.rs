@@ -379,6 +379,7 @@ fn hostile(seed: u64) {
 /// screens. In small writes, so that frames are drawn in between.
 fn scribble(seed: u64) {
     let mut r = Rng(seed);
+    out("ready ");
     for line in std::io::stdin().lines().map_while(Result::ok) {
         for _ in 0..80 {
             let mut b = String::new();
@@ -477,8 +478,14 @@ fn main() {
             std::thread::spawn(move || soak(seed));
         }
         "scribble" => {
-            scribble(seed);
-            return;
+            std::thread::spawn(move || {
+                scribble(seed); // reads what is typed itself, until there is no more
+                std::process::exit(0);
+            });
+            while rx.recv().is_ok() {
+                (f.cols, f.rows) = size();
+                out(f.title());
+            }
         }
         "hostile" => {
             std::thread::spawn(move || hostile(seed));
