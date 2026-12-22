@@ -82,6 +82,15 @@ class Stage:
         d = self.dir / f"cap-{name}"; subprocess.run(["rm", "-rf", str(d)])
         return subprocess.Popen([str(tool("wincap")), self.wid, str(secs), str(d)], stdout=subprocess.DEVNULL), d
 
+    def record_end(self, proc, d, out):
+        """Stop a recording and make an mp4 with the real time between frames."""
+        proc.send_signal(signal.SIGINT); proc.wait(20)
+        ts = [float(x) for x in (d / "times.txt").read_text().split()]; fs = sorted(d.glob("*.jpg"))
+        lst = d / "list.txt"
+        lst.write_text("".join(f"file '{f}'\nduration {max(b - a, 0.001):.4f}\n" for f, a, b in zip(fs, ts, ts[1:] + [ts[-1] + 0.5])))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-vf", "fps=60,scale=1280:-2:flags=lanczos", "-c:v", "libx264", "-crf", "23", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)], check=True)
+        return ts
+
     def close(self):
         if self.gh:
             self.proc.terminate()

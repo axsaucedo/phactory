@@ -29,6 +29,7 @@ final class Sink: NSObject, SCStreamOutput {
     }
 }
 
+nonisolated(unsafe) var stop = false
 let sink = Sink()
 let sem = DispatchSemaphore(value: 0)
 Task {
@@ -42,7 +43,10 @@ Task {
     let stream = SCStream(filter: filter, configuration: cfg, delegate: nil)
     try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: DispatchQueue(label: "cap"))
     try await stream.startCapture()
-    try await Task.sleep(nanoseconds: UInt64(secs * 1e9))
+    // SIGINT ends the recording early and still writes times.txt
+    signal(SIGINT) { _ in stop = true }
+    let end = Date().addingTimeInterval(secs)
+    while !stop && Date() < end { try await Task.sleep(nanoseconds: 50_000_000) }
     try await stream.stopCapture()
     try sink.times.joined(separator: "\n").write(to: out.appendingPathComponent("times.txt"), atomically: true, encoding: .utf8)
     print("frames", sink.n)

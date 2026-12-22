@@ -330,10 +330,10 @@ index 000a983..ebdfd14 100644
  
 diff --git a/src/fx.rs b/src/fx.rs
 new file mode 100644
-index 0000000..94e889f
+index 0000000..b448bbf
 --- /dev/null
 +++ b/src/fx.rs
-@@ -0,0 +1,393 @@
+@@ -0,0 +1,395 @@
 +// SPIKE (looks-shader): the channel to the Ghostty shader. The daemon tells
 +// the shader where everything is, what state it is in and when it changed,
 +// as numbers in palette entries 16 to 255 (OSC 4), which Ghostty hands to
@@ -544,11 +544,13 @@ index 0000000..94e889f
 +                }
 +                None => {
 +                    // A new pane grows out of the edge it shares with the pane it split.
-+                    let old = if jump { *bx } else { self.edge(*bx) };
++                    // Coming back from zoom the others were there all along: they are just uncovered.
++                    let still = jump || self.last.panes.iter().any(|q| q.4);
++                    let old = if still { *bx } else { self.edge(*bx) };
 +                    if !jump {
 +                        started = true;
 +                    }
-+                    self.panes.insert(*id, PaneFx { new: *bx, old, geo: if jump { Ev::default() } else { geo }, state: sn, was: sn, st: Ev::default(), label: *label, top: false, ghost: false });
++                    self.panes.insert(*id, PaneFx { new: *bx, old, geo: if still { Ev::default() } else { geo }, state: sn, was: sn, st: Ev::default(), label: *label, top: false, ghost: false });
 +                }
 +            }
 +        }

@@ -26,6 +26,7 @@ vec3 PAPER;
 // ms since a time stamped by the daemon; huge when it is settled (0).
 float age(int e16) { return e16 == 0 ? 1e6 : mod(NOW - float(e16 * 4), 262144.0); }
 float ease(float a, float d) { float u = 1.0 - clamp(a / d, 0.0, 1.0); return 1.0 - u * u * u * u; }
+float easeLate(float a, float d) { float u = 1.0 - clamp((a / d - 0.16) / 0.84, 0.0, 1.0); return 1.0 - u * u * u; }
 
 // Cells to pixels: left, top, right, bottom.
 vec4 px(vec4 r) { return vec4(ORG + r.xy * CELL, ORG + (r.xy + r.zw) * CELL); }
@@ -182,6 +183,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (a < GEO) r = mix(px(rectOf(W(o + 2), W(o + 3))), r, ease(a, GEO));
             if (!inside(q, r + vec4(-10.0, -10.0, 10.0, 10.0))) continue;
             vec4 L = lineOf(r);
+            float sd = sdRound(q, L, CELL.x * 0.8), d = abs(sd);
+            bool isGhost = (nw & 0x800) != 0;
+            if (d > 60.0 && !isGhost) continue;
+            bool act = i == actI && FOCUSED;
             int st = (g >> 4) & 0xf, was = g & 0xf;
             float sa = age(sv >> 8);
             vec2 c = floor((q - r.xy) / CELL);
@@ -191,6 +196,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (isGhost) {                                           // a closing pane: its light goes out
                 float u = 1.0 - ease(a, GEO);
                 vec3 gc = mix(vec3(0.5, 0.5, 0.62), cycle(drift), 0.5);
+                col = shine(col, gc, u * u * ((sd < 0.0 ? 0.10 : 0.0) + exp(-d / 6.0) * 0.6) * hid);
                 continue;
             }
             // the quiet line of a pane that is not in front
@@ -228,6 +234,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (ra < RING) {
                 vec4 from = px(rectOf(W(5), W(6)));
                 // edges that lead get there fast, edges that trail catch up: that stretch is the smear
+                float f = ease(ra, RING * 0.7), l = easeLate(ra, RING);
                 vec4 k = vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l);
                 r = mix(from, to, k);
                 smear = 1.0 - easeLate(ra, RING);
@@ -240,6 +247,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             float open = ra >= RING * 0.7 && c.y == 0.0 && c.x >= 2.0 && c.x < 2.0 + float(lab) && c.x < floor((to.z - to.x) / CELL.x) - 2.0 ? 0.0 : 1.0;
             float up = prefix ? 1.6 : 1.0;                            // C-a pressed: the ring wakes up
             col = ink(col, rc, (1.0 - smoothstep(0.7 * up, 1.7 * up, d)) * open * fade);
+            if (sd < 0.0) col = shine(col, cycle(drift + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
     } else if (blurred) {
         col = mix(col, col * 0.8, popU);
@@ -253,6 +261,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         vec4 a = px(nw), b = px(od);
         float ta = age(W(10) >> 8), smear = 0.0;
         if (ta < RING) {
+            float f = ease(ta, RING * 0.7), l = easeLate(ta, RING);
             smear = 1.0 - l;
             a = vec4(mix(b.x, a.x, a.x < b.x ? f : l), a.y, mix(b.z, a.z, a.z > b.z ? f : l), a.w);
         }
@@ -309,6 +318,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             else inner = mix(PAPER, pc, 0.06);
             col = mix(col, inner, popOpen ? smoothstep(0.0, 0.6, popU) : popU * 0.8);
         } else {
+            if (popOpen && inside(p, popE)) col = PAPER;                // what the popup covers is not in the picture
             col *= DARK ? 1.0 : 1.0 - exp(-sd / 24.0) * 0.18 * popU;
         }
         col = ink(col, pc, (1.0 - smoothstep(0.7, 1.7, d)) * popU);
