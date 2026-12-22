@@ -49,7 +49,7 @@ Agent status from OSC 7501 with nothing installed, "highest state wins" for a ta
 
 None of these has been followed up in phactory unless it says so.
 
-1. **Colour replies typed into the shell.** An answer meant for a program that had already left arrived at the next prompt and broke `gh auth login`. Ours are answered inside the daemon, but a late answer can still reach the next program. [#5138](https://github.com/zellij-org/zellij/issues/5138) `[issue]`
+1. **Colour replies typed into the shell.** An answer meant for a program arrived at the shell prompt instead, and broke `gh auth login`. Ours are answered inside the daemon, but a late answer can still reach the next program. [#5138](https://github.com/zellij-org/zellij/issues/5138) `[issue]`
 2. **Asking for 256 palette colours at attach** leaked fragments on slow links. They now ask only when a program does. We ask for colours at attach too. [#5320](https://github.com/zellij-org/zellij/pull/5320) `[issue]`
 3. **A pane frozen while scrolled back.** Its output was held until the view was at the bottom, and after a resize it never was. We hold the view, not the output, but a resize while scrolled deserves a workflow. [#5771](https://github.com/zellij-org/zellij/pull/5771) `[issue]`
 4. **Control characters inside a paste.** Cleaning was done in several places and missed some. It is now done in one. [#6155](https://github.com/zellij-org/zellij/pull/6155) `[issue]`
