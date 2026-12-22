@@ -92,7 +92,7 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
         });
     }
     let child = cmd.spawn()?;
-    // The Child handle is dropped without waiting: the waiter thread owns reaping.
+    // The Child handle is dropped without waiting: the core reaps.
     Ok(Spawned { master, pid: child.id() as i32 })
 }
 
@@ -111,38 +111,21 @@ pub fn kill_group(pid: i32, sig: i32) {
     }
 }
 
-/// Block until `pid` has ended, without reaping it, so the pid cannot be
-/// reused before the core has seen the exit and reaped it itself.
-pub fn wait_exit_nowait(pid: i32) {
-    loop {
-        // SAFETY: siginfo_t is plain data; waitid fills it.
-        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        // SAFETY: waitid on our own child with a valid out-pointer.
-        let r = unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT) };
-        if r == 0 {
-            return;
-        }
-        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-            return; // ECHILD: already reaped or not ours
-        }
-    }
-}
-
-/// Reap `pid` if it has ended. "N" for exit code N, "sigN" for a signal.
-pub fn reap(pid: i32) -> Option<String> {
+/// Reap one program that has ended, if any: its pid, and "N" for exit code N
+/// or "sigN" for a signal.
+pub fn reap() -> Option<(i32, String)> {
     let mut status = 0;
-    // SAFETY: waitpid with a valid out-pointer.
-    let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
-    if r != pid {
-        return None;
-    }
-    if libc::WIFEXITED(status) {
-        Some(libc::WEXITSTATUS(status).to_string())
+    // SAFETY: waitpid with a valid out-pointer. The daemon's only children
+    // are its panes' programs.
+    let pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
+    let how = if libc::WIFEXITED(status) {
+        libc::WEXITSTATUS(status).to_string()
     } else if libc::WIFSIGNALED(status) {
-        Some(format!("sig{}", libc::WTERMSIG(status)))
+        format!("sig{}", libc::WTERMSIG(status))
     } else {
-        Some("?".into())
-    }
+        "?".into()
+    };
+    (pid > 0).then_some((pid, how))
 }
 
 /// A signal in the words a shell uses for it ("Killed: 9").

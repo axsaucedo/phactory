@@ -391,15 +391,6 @@ impl Core {
                 }
             })
             .map_err(fail)?;
-        // Waiter thread: tells the core when the program ends, without reaping.
-        let xtx = self.tx.clone();
-        std::thread::Builder::new()
-            .name(format!("pane-{id}-wait"))
-            .spawn(move || {
-                pty::wait_exit_nowait(pid);
-                let _ = xtx.send(Msg::Exited(pid));
-            })
-            .map_err(fail)?;
         let seen = Rc::new(RefCell::new(Seen::default()));
         term.set_effects(Box::new(Fx { input: input.clone(), seen: seen.clone() }))
             .map_err(|e| {

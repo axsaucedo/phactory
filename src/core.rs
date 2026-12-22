@@ -2,7 +2,7 @@
 //
 // libghostty-vt terminals are not Send, so the compiler makes us keep them all
 // on one thread. Everything else (socket connections, pty readers and
-// writers, process waiters, stream writers) runs on its own thread and talks
+// writers, stream writers) runs on its own thread and talks
 // to the core only through the Msg channel. Nothing the core does blocks on a
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
@@ -51,7 +51,8 @@ pub enum Msg {
     /// its connection (its size).
     ClientIn(u64, Vec<u8>),
     ClientReq(u64, Box<Req>),
-    Exited(i32),
+    /// One program or more ended (SIGCHLD).
+    Exited,
     SubGone(u64),
     Shutdown,
 }
@@ -359,7 +360,13 @@ impl Core {
                 }
                 let _ = reply.send(rep);
             }
-            Msg::Exited(pid) => self.exited(pid),
+            Msg::Exited => {
+                // Nobody else reaps, so a pid is not another process's before
+                // the core has found its pane.
+                while let Some((pid, status)) = pty::reap() {
+                    self.exited(pid, status);
+                }
+            }
             Msg::SubGone(id) => {
                 self.subs.retain(|s| {
                     if s.id == id {
@@ -638,14 +645,12 @@ impl Core {
         self.mark_seen();
     }
 
-    fn exited(&mut self, pid: i32) {
-        let status = pty::reap(pid);
+    fn exited(&mut self, pid: i32, status: String) {
         if let Some(i) = self.dying.iter().position(|d| d.0 == pid) {
             self.dying.remove(i);
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
-        let status = status.unwrap_or_else(|| "?".into());
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
         // A shell exits with the status of its last command, so the status of
