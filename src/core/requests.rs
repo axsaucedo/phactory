@@ -14,6 +14,7 @@ use crate::proto::{self, Reply, Req, frame};
 use crate::pty;
 use crate::screen;
 use crate::stream;
+use crate::temp;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
@@ -105,6 +106,7 @@ impl Core {
                 let (cur, actives) = (self.cur, self.tabs.iter().map(|t| t.active).collect::<Vec<_>>());
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
                     Ok(id) => {
+                        self.opened(id, &r);
                         // A pane opened by an agent (from a pane) does not take
                         // the owner's focus: his typing stays where it was.
                         if !r.from.is_empty() && !actives.is_empty() {
@@ -123,10 +125,17 @@ impl Core {
                 Err(e) => Reply::err(e),
             },
             "kill" => match need(target) {
-                Ok(id) => {
-                    self.close_pane(id);
-                    Reply::ok()
-                }
+                Ok(id) => match self.files(id) {
+                    n if n > 0 && !r.discard => Reply::err(format!("{} is temporary and its folder has {}: ph keep {0}, or ph close {0} --discard", self.panes[&id].name, temp::count(n))),
+                    _ => {
+                        self.discard(id, r.discard);
+                        Reply::ok()
+                    }
+                },
+                Err(e) => e,
+            },
+            "keep" => match need(target) {
+                Ok(id) => self.keep(id, &r.name, &r.cwd).map_or_else(Reply::err, Reply::text),
                 Err(e) => e,
             },
             "focus" => match need(target) {
@@ -230,6 +239,7 @@ impl Core {
                     serde_json::json!({
                         "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.front() == Some(p.id), "state": Self::shown(p, &fg),
                         "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
+                        "temporary": p.temp.as_ref().map(|t| &t.key), "room": self.room(p.id),
                     })
                 };
                 let own = self.popup.as_ref().filter(|p| p.key.is_some()).map(|p| p.id);
@@ -392,6 +402,7 @@ impl Core {
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
+                "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(),
             });
             if check_redraw {
                 v["redraw"] = json!(screen::redraw_check(&p.term));

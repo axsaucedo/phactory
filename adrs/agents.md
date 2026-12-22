@@ -59,6 +59,38 @@ Why: two agents on one transcript lose messages, and there is one set of rules f
 
 
 
+
+
+## Temporary is a property of the pane, and a note on its session
+
+
+A temporary pane marks the first session seen in it and those that the same process goes on with. One he resumes himself in its shell is not marked.
+
+Why a file of its own: the index can be deleted and is made again from the transcripts, and these things are in no transcript.
+
+
+
+
+
+
+| | Claude Code 2.1.356 | Codex 0.177.3 |
+|---|---|---|
+| Closed, then resumed by id in the new folder | works; asks once whether the folder is trusted. The transcript stays under the old folder's name | works, and goes on in the new folder |
+| Running while its folder moves | goes on through the link. Before it writes it asks once, because the link leads outside the folder it was started in; `/cd <new folder>` moves it along | goes on |
+| How ph still knows the session | by process id, nothing changes | its rollout names the old folder, so `codex_id` follows the link; without that ph lost the session |
+
+Nothing in an agent's store is written. The new folder is in our note, and the finder and `ph open` use that.
+
+Why a link and not only a move: a running agent and the conversation itself are full of the old path.
+
+## One link between sessions
+
+A session started from a pane where an agent runs remembers that agent's session as its parent: the quick prompt from the pane in front, `ph new`, `ph quick` and `ph open <folder>` from the pane they are typed in. `ph show` says it on both sides. A session that is only opened again gets none.
+
+Why: "where did this come from" is the one question he had; a tree of kinds of relations would have to be kept up.
+
+
+
 Why: one small command set that an agent and the owner share is easier to teach and to test than a tool server, which is not planned.
 
 

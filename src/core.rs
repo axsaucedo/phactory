@@ -8,7 +8,7 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: pane.rs,
-// keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs. Same struct, same thread; they
+// keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod keys;
@@ -18,6 +18,7 @@ mod popup;
 mod render;
 mod requests;
 mod saved;
+mod temp;
 
 use crate::draw;
 use crate::input::{Decoder, Ev};
@@ -28,7 +29,7 @@ use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
 use crate::pty;
-use keys::Drag;
+use keys::{Drag, Naming};
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
@@ -100,9 +101,12 @@ pub struct Core {
     /// For the raw `input` request; each client has its own.
     dec: Decoder,
     prefix: bool,
-    /// `C-a ,`: the name being typed for the tab this pane is in. None while
+    /// A name being typed, for this pane or the tab it is in. None while
     /// nothing was typed: the name it has is only shown.
-    rename: Option<(PaneId, Option<String>)>,
+    rename: Option<(PaneId, Option<String>, Naming)>,
+    /// `C-a x` on a temporary pane whose folder has this many files: he is
+    /// asked first.
+    wipe: Option<(PaneId, usize)>,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
@@ -191,6 +195,7 @@ impl Core {
             dec: Decoder::default(),
             prefix: false,
             rename: None,
+            wipe: None,
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
@@ -711,7 +716,7 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
-            self.close_pane(id);
+            self.close_ended(id);
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
@@ -964,6 +969,18 @@ impl Core {
             r.insert(z, layout::inner(self.zoom_box(), self.pad()));
         }
         r
+    }
+
+    /// What a pane split off this one would get: columns to the right of it,
+    /// rows below it.
+    fn room(&self, id: PaneId) -> (i32, i32) {
+        let Some(ti) = self.tab_of(id) else { return (0, 0) };
+        let new = |dir| {
+            let mut root = self.tabs[ti].root.clone();
+            root.split(id, PaneId::MAX, dir);
+            layout::tab_rects(&root, self.area(), self.pad()).get(&PaneId::MAX).copied().unwrap_or_default()
+        };
+        (new(Dir::H).w, new(Dir::V).h)
     }
 
     /// The boxes of every pane in a tab, as if it was not zoomed.

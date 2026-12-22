@@ -1,0 +1,318 @@
+// Temporary work: a session that is wiped unless the owner keeps it. Its
+// folder, how it is started with a prompt, keeping it, and the notes on
+// sessions that no transcript has. Not here: the box he types the prompt in
+// (quick.rs), and which pane is temporary and when it is wiped (core/temp.rs).
+use crate::agents;
+use crate::client;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::Path;
+
+// ---- notes ----
+
+/// What ph knows of a session and its agent does not. In a file of its own,
+/// since the index is made again from the transcripts whenever it is gone.
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Note {
+    /// The key of its folder and prompt while it is temporary, else empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub temporary: String,
+    /// It was temporary and its pane was closed: the finder hides it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub discarded: bool,
+    /// What it was called when it was kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Where its own folder went when it was kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub folder: String,
+    /// The session whose pane it was started from.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub parent: String,
+}
+
+impl Note {
+    pub fn keep(&mut self, name: &str, folder: &str) {
+        *self = Note { name: name.into(), folder: folder.into(), parent: std::mem::take(&mut self.parent), ..Default::default() };
+    }
+}
+
+pub type Notes = BTreeMap<String, Note>;
+
+fn file(dir: &str) -> String {
+    format!("{dir}/sessions.json")
+}
+
+fn read(dir: &str) -> Result<Notes, String> {
+    match fs::read(file(dir)) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("cannot read {}: {e}", file(dir))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Notes::new()),
+        Err(e) => Err(format!("cannot read {}: {e}", file(dir))),
+    }
+}
+
+/// By session id. Empty if there are none or they cannot be read.
+pub fn notes(dir: &str) -> Notes {
+    read(dir).unwrap_or_default()
+}
+
+/// Change the notes. The daemon and the `ph` commands both do, so one waits for
+/// the other. A file that cannot be read is left alone.
+pub fn note(dir: &str, change: impl FnOnce(&mut Notes)) -> Result<(), String> {
+    let err = |e: std::io::Error| format!("cannot write {}: {e}", file(dir));
+    let lock = fs::OpenOptions::new().create(true).append(true).mode(0o600).open(format!("{dir}/sessions.lock")).map_err(err)?;
+    // SAFETY: flock on a file we hold open; the lock ends with it.
+    unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) };
+    let was = read(dir)?;
+    let mut now = was.clone();
+    change(&mut now);
+    if now == was {
+        return Ok(());
+    }
+    let tmp = format!("{}.tmp", file(dir));
+    let mut f = fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(err)?;
+    f.write_all(&serde_json::to_vec_pretty(&now).unwrap_or_default()).and_then(|_| fs::rename(&tmp, file(dir))).map_err(err)
+}
+
+// ---- its folder ----
+
+/// Where the folders of temporary sessions are. Nothing outside of it is ever
+/// removed.
+pub fn root(dir: &str) -> String {
+    format!("{}/tmp", fs::canonicalize(dir).map_or(dir.into(), |d| d.to_string_lossy().into_owned()))
+}
+
+/// Everything about one temporary piece of work goes by its key, the name of
+/// its folder in `root`: the day and the first words of the prompt.
+pub fn folder(dir: &str, key: &str) -> String {
+    format!("{}/{key}", root(dir))
+}
+
+fn prompt_file(dir: &str, key: &str) -> String {
+    format!("{}.prompt", folder(dir, key))
+}
+
+/// The key without its day: what it is called.
+pub fn name(key: &str) -> &str {
+    key.get(11..).filter(|n| !n.is_empty()).unwrap_or(key)
+}
+
+/// One name in `root` and not a way out of it.
+fn sound(key: &str) -> bool {
+    !key.is_empty() && !key.contains('/') && !key.starts_with('.')
+}
+
+/// The first words of a prompt, as the name of a folder.
+fn slug(prompt: &str) -> String {
+    let mut out = String::new();
+    for w in prompt.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(6) {
+        if !out.is_empty() && out.chars().count() + w.chars().count() > 32 {
+            break;
+        }
+        out += if out.is_empty() { "" } else { "-" };
+        out.extend(w.chars().take(32).flat_map(char::to_lowercase));
+    }
+    if out.is_empty() { "quick".into() } else { out }
+}
+
+fn today() -> String {
+    let mut buf = [0u8; 16];
+    // SAFETY: localtime_r fills a tm we own, strftime writes at most the size.
+    let n = unsafe {
+        let t = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&t, &mut tm);
+        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d".as_ptr(), &tm)
+    };
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
+/// What is in a folder: how many files, and when last something changed.
+/// Finder's own notes do not count. It stops counting at 1000.
+pub fn contents(folder: &str) -> (usize, i64) {
+    use std::os::unix::fs::MetadataExt;
+    let (mut n, mut last, mut dirs) = (0, 0, vec![folder.to_string()]);
+    while let Some(d) = dirs.pop() {
+        last = last.max(fs::symlink_metadata(&d).map_or(0, |m| m.mtime()));
+        for e in fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_name() != ".DS_Store") {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                dirs.push(e.path().to_string_lossy().into_owned());
+            } else {
+                n += 1;
+                last = last.max(e.metadata().map_or(0, |m| m.mtime()));
+            }
+            if n >= 1000 {
+                return (n, last);
+            }
+        }
+    }
+    (n, last)
+}
+
+/// Take away what belongs to one key. Without `files` only folders that are
+/// empty go, whatever was counted before: a file written meanwhile stays.
+pub fn remove(dir: &str, key: &str, files: bool) -> Result<(), String> {
+    if !sound(key) {
+        return Err(format!("not the name of a temporary folder: {key:?}"));
+    }
+    let _ = fs::remove_file(prompt_file(dir, key));
+    let f = folder(dir, key);
+    if fs::symlink_metadata(&f).is_ok_and(|m| m.is_symlink()) {
+        return Ok(()); // it was kept, and this only leads there
+    }
+    let done = if files { fs::remove_dir_all(&f) } else { remove_empty(Path::new(&f)) };
+    done.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(format!("cannot remove {f}: {e}")) })
+}
+
+/// Take away what is of no more use beside the folders: links to kept folders
+/// that are gone, and prompts from before `then`, which were read long ago.
+pub fn sweep(dir: &str, then: i64) {
+    for e in fs::read_dir(root(dir)).into_iter().flatten().flatten() {
+        let old = || contents(&e.path().to_string_lossy()).1 <= then;
+        let dead = e.file_type().is_ok_and(|t| t.is_symlink()) && !e.path().exists();
+        let alone = e.path().extension().is_some_and(|x| x == "prompt") && !e.path().with_extension("").exists();
+        if dead || (alone && old()) {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+pub fn count(files: usize) -> String {
+    match files {
+        1 => "1 file".into(),
+        1000.. => "over 1000 files".into(),
+        n => format!("{n} files"),
+    }
+}
+
+// ---- keeping ----
+
+/// What something kept is called: what he said, or the words of its prompt.
+pub fn title(said: &str, key: &str) -> String {
+    let said: String = said.chars().filter(|c| !c.is_control()).collect();
+    if said.trim().is_empty() { name(key).into() } else { said.trim().into() }
+}
+
+/// Move the folder of a temporary session, if it has its `own`, to `to`: into
+/// it if that is a folder, else to that very place. Without `to` it goes where
+/// kept work is. A link stays behind, because an agent that is running, and the
+/// conversation it resumes later, know the old path. Returns the new folder.
+pub fn keep_folder(dir: &str, key: &str, own: bool, name: &str, to: &str) -> Result<String, String> {
+    if !own && !to.is_empty() {
+        return Err("it works in a project, so there is no folder of its own to move".into());
+    }
+    if !sound(key) {
+        return Err(format!("not the name of a temporary folder: {key:?}"));
+    }
+    let mut new = String::new();
+    if own {
+        let old = folder(dir, key);
+        let file = name.replace('/', "-");
+        let file = file.trim_start_matches('.');
+        let file = if file.is_empty() { "kept" } else { file };
+        let base = if to.is_empty() {
+            let kept = format!("{}/kept", root(dir).trim_end_matches("/tmp"));
+            fs::DirBuilder::new().recursive(true).mode(0o700).create(&kept).map_err(|e| format!("cannot make {kept}: {e}"))?;
+            format!("{kept}/{file}")
+        } else if Path::new(to).is_dir() {
+            format!("{}/{file}", to.trim_end_matches('/'))
+        } else {
+            to.into()
+        };
+        new = base.clone();
+        let mut n = 1;
+        while fs::symlink_metadata(&new).is_ok() {
+            n += 1;
+            new = format!("{base}-{n}");
+        }
+        fs::rename(&old, &new).map_err(|e| format!("cannot move {old} to {new}: {e}"))?;
+        let _ = std::os::unix::fs::symlink(&new, &old);
+    }
+    let _ = fs::remove_file(prompt_file(dir, key));
+    Ok(new)
+}
+
+fn remove_empty(d: &Path) -> std::io::Result<()> {
+    for e in fs::read_dir(d)?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+        remove_empty(&e.path())?;
+    }
+    // Finder leaves one in every folder that was looked at.
+    if fs::read_dir(d)?.flatten().all(|e| e.file_name() == ".DS_Store") {
+        let _ = fs::remove_file(d.join(".DS_Store"));
+    }
+    fs::remove_dir(d)
+}
+
+// ---- starting ----
+
+pub struct Start<'a> {
+    pub agent: &'a str,
+    pub prompt: &'a str,
+    /// Run it in this folder instead of one of its own.
+    pub project: Option<&'a str>,
+    /// `--right`, `--below` or `--tab`, as seen from pane `at`.
+    pub place: &'a str,
+    pub at: &'a str,
+    /// The pane that asks, or empty for the owner, who is taken there.
+    pub from: &'a str,
+}
+
+/// Start a temporary session: a shell, with the agent's name typed into it, so
+/// the owner's functions and profiles apply as if he had typed it. Returns the
+/// name of the pane.
+pub fn start(s: &Start) -> Result<String, String> {
+    let dir = client::dir();
+    let err = |e: std::io::Error| format!("cannot make a temporary folder: {e}");
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(root(&dir)).map_err(err)?;
+    let base = format!("{}-{}", today(), slug(s.prompt));
+    let mut key = base.clone();
+    // The prompt's file is made for every session, with or without a folder, so
+    // it is what says that a key is taken.
+    let mut n = 1;
+    let mut f = loop {
+        let free = fs::symlink_metadata(folder(&dir, &key)).is_err();
+        match fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(prompt_file(&dir, &key)) {
+            Ok(f) if free => break f,
+            Ok(_) => drop(fs::remove_file(prompt_file(&dir, &key))),
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(err(e)),
+            Err(_) => {}
+        }
+        n += 1;
+        key = format!("{base}-{n}");
+    };
+    let mut run = || -> Result<String, String> {
+        f.write_all(argument(s.prompt).as_bytes()).map_err(err)?;
+        let cwd = match s.project {
+            Some(p) => p.to_string(),
+            None => {
+                fs::DirBuilder::new().mode(0o700).create(folder(&dir, &key)).map_err(err)?;
+                folder(&dir, &key)
+            }
+        };
+        let split = if s.place == "--below" { "v" } else { "h" };
+        let op = if s.place == "--tab" { "newtab" } else { "split" };
+        let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(split), "cwd": cwd, "temporary": key, "parent": s.at}))?;
+        // The prompt is never part of what the shell reads as a command: it is
+        // the output of cat inside quotes, which no shell looks into. By its
+        // path, because `cat` may be an alias of his.
+        let line = format!("{} \"$(/bin/cat {})\"\r", s.agent, agents::quoted(&prompt_file(&dir, &key)));
+        client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(&line)}))?;
+        Ok(pane)
+    };
+    run().inspect_err(|_| drop(remove(&dir, &key, false)))
+}
+
+/// A prompt as an agent's first argument. One that starts with a dash would be
+/// an option and a single word can be a command of the agent's (`update`), so
+/// those get a blank in front, which means nothing to an agent.
+fn argument(prompt: &str) -> String {
+    let p = prompt.trim_matches('\n');
+    let word = !p.contains(char::is_whitespace) && p.starts_with(|c: char| c.is_ascii_alphanumeric());
+    if word || p.starts_with('-') { format!(" {p}") } else { p.into() }
+}

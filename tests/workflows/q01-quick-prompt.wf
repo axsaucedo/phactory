@@ -1,0 +1,24 @@
+# C-a Space opens the quick prompt: a box in a popup that takes his typing at
+# once, says where each key runs it and how much room it gets there, and leaves
+# nothing behind when he leaves it. Enter runs the prompt in a throwaway agent to
+# the right, in a new folder of its own. The prompt reaches the agent as he wrote
+# it: no shell looks into it, whatever quotes, dollars and lines it has.
+ref: own
+term T 200 40
+expect clients=1 tabs=1 focus=p1
+termkeys T C-a Space W h y
+expect popup=p2 focus=p2 p2.text~="› Why" T.screen~="quick prompt" p2.text~="enter right 98 columns   ^x below 17 rows   ^t new tab" p2.text~="claude  in a new folder"
+termkeys T Escape
+expect popup= tabs=1 tab.1.panes=p1 focus=p1
+say p1 agent x
+termkeys T C-a Space
+expect popup=p3 p3.text~="ask something, or say what to do"
+termkeys T Enter
+expect popup=p3 p3.text~="write a prompt first"
+termkeys T i s S-Enter
+termpaste T "\"$HOME\" `two` $(touch oops) 'it' \\ !!\n\ttab"
+expect p3.text~="› is\n" p3.text~="     \"$HOME\" `two` $(touch oops) 'it' \\ !!\n"
+termkeys T Enter
+expect@5 popup= tab.1.panes=p1,p4 focus=p4 p4.size=98x36 p4.temporary~="-is-home-two-touch-oops-it"
+expect@5 p4.shown=working p4.text~="prompt \"is\\n\\\"$HOME\\\" `two` $(touch oops) 'it' \\\\ !!\\n    tab\"" p4.cwd~="/tmp/20" p4.cwd~="-is-home-two-touch-oops-it"
+expect T.screen~="claude · temporary · is-home-two-touch-oops-it"

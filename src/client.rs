@@ -111,6 +111,19 @@ pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", sock()) } else { reply })
 }
 
+/// The same for a request whose answer is its text, usually a pane's name.
+pub fn ask(from: &str, req: Value) -> Result<String, String> {
+    match call_from(from, req)? {
+        v if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
+        v => Err(v["err"].as_str().unwrap_or("failed").to_string()),
+    }
+}
+
+/// Bytes in a request.
+pub fn b64(s: &str) -> String {
+    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s)
+}
+
 /// The pane this process runs in, if it is one.
 pub fn my_pane() -> String {
     std::env::var("PH_PANE").unwrap_or_default()
