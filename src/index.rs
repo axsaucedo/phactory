@@ -93,8 +93,9 @@ pub fn load() -> Index {
 
 /// Bring the index up to date: read what is new in the transcripts that
 /// changed, and forget those that are gone. If another ph is at it already,
-/// wait: after it there is next to nothing left to read.
-pub fn update() -> Result<Index, String> {
+/// wait: after it there is next to nothing left to read. `aside`: nobody waits
+/// for it, so it keeps off most of the processors.
+pub fn update(aside: bool) -> Result<Index, String> {
     let (dir, path) = (format!("{}/index", client::dir()), file());
     let err = |e: std::io::Error| format!("cannot write the index in {dir}: {e}");
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(err)?;
@@ -113,7 +114,7 @@ pub fn update() -> Result<Index, String> {
     let mut changed = known.len() != had;
     let all: Vec<Mutex<Session>> = known.into_values().map(Mutex::new).collect();
     let (next, touched) = (AtomicUsize::new(0), AtomicUsize::new(0));
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let workers = if aside { 2 } else { std::thread::available_parallelism().map_or(4, |n| n.get()) };
     std::thread::scope(|sc| {
         for _ in 0..workers {
             sc.spawn(|| {

@@ -287,12 +287,12 @@ fn short(path: &str) -> String {
 pub fn index() -> Result<String, String> {
     // SAFETY: setpriority on this process.
     unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
-    index::update().map(|i| format!("{} sessions", i.sessions.len()))
+    index::update(true).map(|i| format!("{} sessions", i.sessions.len()))
 }
 
 pub fn find(a: &[String]) -> i32 {
     let got = query(a).and_then(|q| {
-        let index = if q.theme.is_some() { index::load() } else { index::update()? };
+        let index = if q.theme.is_some() { index::load() } else { index::update(false)? };
         Ok((hits(&q, &index), q))
     });
     let (hits, q) = match got {
@@ -326,7 +326,7 @@ pub fn show(a: &[String]) -> Result<String, String> {
     let mut q = query(&a[1..])?;
     let id = &a[0];
     let paint = Paint::new(q.theme.as_deref());
-    let index = if q.theme.is_some() { index::load() } else { index::update()? };
+    let index = if q.theme.is_some() { index::load() } else { index::update(false)? };
     if id.starts_with('/') {
         q = Query { sessions: true, project: id.clone(), theme: q.theme, ..Default::default() };
         let hits = hits(&q, &index);
@@ -388,7 +388,7 @@ pub fn open(a: &[String]) -> Result<String, String> {
     }
     let id = std::fs::canonicalize(&a[0]).ok().filter(|p| p.is_dir()).map_or(a[0].clone(), |p| p.to_string_lossy().into_owned());
     let me = client::my_pane();
-    open_at(&index::update()?, &id, place, &me, &me)
+    open_at(&index::update(false)?, &id, place, &me, &me)
 }
 
 /// Open it in `place` as seen from pane `at` (empty: the one in front). `from`
@@ -565,7 +565,7 @@ pub fn finder(a: &[String]) -> i32 {
 /// to go there; the finder's other keys open it, and ctrl-t in a new tab.
 pub fn project() -> i32 {
     let run = || -> Result<Option<String>, String> {
-        let index = index::update()?;
+        let index = index::update(false)?;
         let theme = theme();
         let q = Query { projects: true, theme: Some(theme.clone()), ..Default::default() };
         let list: String = hits(&q, &index).iter().map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
