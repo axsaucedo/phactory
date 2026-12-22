@@ -54,13 +54,13 @@ def ph(*args, cwd=None):
 class Client:
     """The real `ph` client in a pty, answering its probe as Ghostty does."""
 
-    def __init__(self, cwd, args=()):
+    def __init__(self, cwd, args=(), shader=False):
         self.out = bytearray()
         self.lock = threading.Lock()
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(cwd)
-            os.execve(PH, [PH, *args], env())
+            os.execve(PH, [PH, *args], {**env(), "PH_SHADER": "1"} if shader else env())
         self.pid, self.fd = pid, fd
         fcntl_size(fd, COLS, ROWS)
         self.alive = True
@@ -69,7 +69,7 @@ class Client:
     def read(self):
         replies = {b"\x1b[?u": b"\x1b[?0u", b"\x1b]10;?": b"\x1b]10;rgb:d8d8/dcdc/e6e6\x1b\\",
                    b"\x1b]11;?": b"\x1b]11;rgb:1a1a/1b1b/2626\x1b\\", b"\x1b]12;?": b"\x1b]12;rgb:d8d8/dcdc/e6e6\x1b\\",
-                   b"\x1b[16t": b"\x1b[6;17;8t", b"\x1b[c": b"\x1b[?62;22c"}
+                   b"\x1b[>q": b"\x1bP>|ghostty 1.4.0\x1b\\", b"\x1b[16t": b"\x1b[6;17;8t", b"\x1b[c": b"\x1b[?62;22c"}
         while True:
             try:
                 b = os.read(self.fd, 65536)
@@ -252,8 +252,10 @@ def run(clients):
     c.keys(alt("1"), 0.6)
     shot(c, "done-seen", "M-1 (back to tab 1)")
     c.keys(alt("2"), 0.4)
-    c.keys(CA + b"," + ctrl("u") + b"cluster", 0.6)
-    shot(c, "renaming", "M-2, C-a ,  C-u, then type: cluster  (Enter not pressed yet)")
+    c.keys(CA + b",", 0.6)
+    shot(c, "rename-ask", "M-2, C-a ,")
+    c.keys(b"cluster", 0.6)
+    shot(c, "renaming", "C-a , then type: cluster  (Enter not pressed yet)")
     c.keys(b"\r", 0.4)
     c.keys(alt("1"), 0.6)
 
@@ -313,6 +315,33 @@ def run(clients):
     c.keys(CA + b"z", 0.6)
     shot(c, "zoomed", "C-a z")
     c.keys(CA + b"z", 0.6)
+
+    # The look: its settings, and what a client with the shader gets.
+    out, _ = ph("look")
+    put("look", "ph look", out)
+    g = Client(web, shader=True)
+    clients.append(g)
+    g.wait_for("webshop")
+    time.sleep(0.5)
+    first = dict((int(n), v) for n, v in re.findall(rb";(\d+);#([0-9a-f]{6})", g.since(0)[:4000]))
+    pair = lambda v: f"{int(v, 16) >> 12},{int(v, 16) & 0xfff}"
+    v = lambda n: first[n].decode()
+    put("numbers", "PH_SHADER=1 ph, in a terminal that calls itself Ghostty: from its first frame",
+        f"16 #{v(16)}   {bytes.fromhex(v(16))[:2].decode()}, version {int(v(16)[4:], 16)}\n"
+        f"17 #{v(17)}   the clock: {int(v(17), 16)} ms\n"
+        f"18 #{v(18)}   a cell is {int(v(18)[:2], 16)} by {int(v(18)[2:4], 16)} pixels; flags\n"
+        f"19 #{v(19)}   {pair(v(19))} columns and rows\n"
+        f"20 #{v(20)}   {int(v(20)[:2], 16)} panes, {int(v(20)[2:4], 16)} tabs, pane {int(v(20)[4:], 16)} in front (from 0)\n"
+        f"21 #{v(21)}   {pair(v(21))}: where the box of the light starts")
+    time.sleep(0.6)
+    g.keys(b"\x1b[I", 0)  # the owner does something, and the colours turn
+    time.sleep(0.4)
+    m = g.mark()
+    time.sleep(0.1)
+    put("numbers-tick", "0.1 s of what this client prints while nobody types", "\n".join(repr(b"\x1b]" + x)[:120] for x in g.since(m).split(b"\x1b]")[1:4]))
+    g.close()
+    clients.remove(g)
+    c.keys(b"", 0.3)
 
     # Files on disk.
     time.sleep(1.5)  # let the daemon look at the panes (it learns a second after output settles)
