@@ -130,7 +130,7 @@ float inkOf(vec3 c) { return max(c.r, max(c.g, c.b)); }
 const float FAINT = 0.16;
 float letter(vec3 c) { float k = inkOf(c - PAPER); return clamp(k / max(1.0 - inkOf(PAPER), 0.1), 0.0, 1.0) * smoothstep(FAINT * 0.6, FAINT * 1.3, k); }
 // Only what is written: a title, the tabs and the status line stand on the plain ground, without the picture.
-vec3 plain(vec3 c) { return mix(PAPER, c, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
+vec3 plain(vec3 c) { return mix(PAPER, c, smoothstep(FAINT, FAINT * 1.6, inkOf(c - PAPER))); }
 vec3 behind(vec3 c) { return mix(c, PAPER, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
 
 // ---- the selection ------------------------------------------------------------------------------------
