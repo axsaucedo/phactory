@@ -83,7 +83,7 @@ pub fn kill(pid: i32, sig: i32) -> Result<(), String> {
 /// No lock is held across anything that can block, so close() works even when
 /// that thread hangs.
 pub struct Daemon {
-    tmpl: String,
+    pub tmpl: String,
     pub sock: String,
     pub state: String,
     pub log: String,
@@ -154,7 +154,7 @@ impl Daemon {
             // them here the way Claude does, and the daemon reads them.
             .env("CLAUDE_CONFIG_DIR", format!("{}/claude", self.dir))
             .env("CODEX_HOME", format!("{}/codex", self.dir))
-            // What a daemon started from inside the owner's tmux would inherit;
+            // What a daemon started from inside a tmux would inherit;
             // no pane may see it.
             .env("TMUX", "/tmp/tmux-501/default,1,0")
             .env("TMUX_PANE", "%1")

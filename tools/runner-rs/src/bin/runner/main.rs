@@ -8,6 +8,7 @@
 //! CMD starts a daemon in the foreground. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
 //! See docs/protocol.md for what the daemon must speak.
+mod battery;
 mod daemon;
 mod proto;
 mod term;
@@ -48,10 +49,15 @@ fn usage(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {
+    value.parse().unwrap_or_else(|_| usage(&format!("{flag}: not a number: {value}")))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
+    let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0 };
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         // --name value or --name=value, with one dash or two, as Go's flags
@@ -60,13 +66,15 @@ fn main() {
             Some((n, v)) => (n, v.to_string()),
             None => (name, it.next().unwrap_or_else(|| usage(&format!("{a} needs a value"))).clone()),
         };
-        let bad = || usage(&format!("{a}: not a number: {value}"));
         match name {
             "daemon-cmd" => cmd = value,
             "workflows" => dirs.push(value), // repeatable
             "only" => only = value,
-            "repeat" => repeat = value.parse().unwrap_or_else(|_| bad()),
+            "repeat" => repeat = number(a, &value),
             "json" => json = value,
+            "soak-seconds" => opts.soak_seconds = number(a, &value),
+            "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
+            "seed" => opts.seed = number(a, &value),
             _ => usage(&format!("unknown flag {a}")),
         }
     }
@@ -77,6 +85,10 @@ fn main() {
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
             let s = run_workflows(&cmd, &dirs, &only, repeat);
+            (serde_json::to_string_pretty(&s), s.passed, s.failed)
+        }
+        "battery" => {
+            let s = battery::run_battery(&cmd, &only, &opts);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         _ => usage(&format!("unknown command {command}")),
