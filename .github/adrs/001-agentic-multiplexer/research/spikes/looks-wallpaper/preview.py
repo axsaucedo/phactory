@@ -47,5 +47,8 @@ def main():
         for p in ("a", "b", "t2"): d.say(p, "work")
         shot("working", 1.0); d.say("c", "ask"); shot("blocked", 1.0); d.say("c", "y"); c.run(0.3); d.say("b", "finish"); shot("done", 0.6)
         d.look("glow=high"); d.say("a", "fail"); shot("high-error", 1.0)
+        # The hard case: letters all over every lit part, 3 records turning, at the strongest glow and at his.
+        wide = " ".join(w for w in TALK.split() if "\x1b" not in w)[:180].replace("'", ""); d.do("newtab", name="full", argv=["/bin/sh", "-c", f"for i in $(seq 58); do echo '{wide}'; done; exec cat"], cwd=str(d.dir)); d.say("a", "work"); c.run(0.5)
+        shot("full-high", 1.0); d.look("glow=medium"); shot("full", 1.0)
     finally: d.close()
 if __name__ == "__main__": main()

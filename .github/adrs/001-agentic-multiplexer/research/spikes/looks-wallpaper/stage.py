@@ -41,3 +41,49 @@ def scene(d, panes=3):
     if panes > 2: agent(d, "split", "c", pane="b", data="v", lines=9)
     for n, f in (("t2", "docs"), ("t3", "deploy"), ("t4", "web")): agent(d, "newtab", n, f)
     d.do("focus", pane="a")
+
+import signal, time, zlib
+def tool(name):
+    b = TMP / name
+    if not b.exists(): subprocess.run(["swiftc", "-O", str(HERE.parent / f"looks-shader-2/tools/{name}.swift"), "-o", str(b)], check=True)
+    return b
+class Window:
+    It opens behind what he does and takes no focus (looks-cells/open.sh); front=True when he starts it himself."""
+    def __init__(self, d, knobs=None, yours=True, loop="true", front=False, size=(169, 51), at=(0, 0), light=True, chrome=True, command=None):
+        self.d, self.dir, self.yours, self.light, self.chrome = d, TMP / "window", yours, light, chrome; self.dir.mkdir(exist_ok=True)
+        self.cfg = self.dir / f"config-{os.getpid()}"; self.loop, self.size, self.at = loop, size, at
+        run = self.dir / "cmd.sh"; run.write_text("".join(f"export {k}='{v}'\n" for k, v in env.items()) + (command or f"exec '{sc.PH}' attach") + "\n")
+        self.write(knobs or {}); (TMP / "room").mkdir(exist_ok=True)
+        subprocess.run(["open", *([] if front else ["-g"]), "-n", "-a", "Ghostty", str(TMP / "room"), "--args", "--config-default-files=false", f"--config-file={self.cfg}"], check=True)
+        self.pid = self.id = None
+        for _ in range(100):
+            time.sleep(0.1)
+            pid = subprocess.run(["pgrep", "-f", f"MacOS/ghostty.*{self.cfg}"], capture_output=True, text=True).stdout.split()
+            if not pid: continue
+            self.pid = int(pid[0]); out = [l.split() for l in subprocess.run([tool("winid"), pid[0]], capture_output=True, text=True).stdout.splitlines()]
+            if out: self.id, self.bounds = out[0][0], out[0][2:]; break
+        time.sleep(1.0)
+    def write(self, knobs):
+window-save-state = never
+quit-after-last-window-closed = true
+confirm-close-surface = false
+auto-update = off
+macos-titlebar-style = hidden
+window-padding-x = 0
+window-padding-y = 0
+window-padding-balance = true
+cursor-style-blink = false
+shell-integration = none
+window-width = {self.size[0]}
+window-height = {self.size[1]}
+window-position-x = {self.at[0]}
+window-position-y = {self.at[1]}
+custom-shader-animation = {self.loop}
+command = direct:/bin/bash {self.dir}/cmd.sh
+    def change(self, **knobs): self.write(knobs); os.kill(self.pid, signal.SIGUSR2)   # Ghostty reads its config again, on ours only
+    def alive(self): return subprocess.run(["kill", "-0", str(self.pid)], capture_output=True).returncode == 0
+    def shot(self, out): subprocess.run(["screencapture", "-x", "-o", "-l", self.id, str(out)], check=True, timeout=20)
+    def close(self):
+        if self.pid and self.alive(): os.kill(self.pid, signal.SIGTERM)
+        self.cfg.unlink(missing_ok=True); (self.dir / f"wallpaper-{os.getpid()}.glsl").unlink(missing_ok=True)
+def awake(d): d.do("input", data="\x1b[I")      # our window is behind his: draw it as if it had the focus
