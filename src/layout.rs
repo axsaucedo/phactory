@@ -30,6 +30,12 @@ pub struct Rect {
     pub h: i32,
 }
 
+impl Rect {
+    pub fn has(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
 impl Node {
     pub fn leaves(&self, out: &mut Vec<PaneId>) {
         match self {

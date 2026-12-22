@@ -129,6 +129,39 @@ def check(d, c, sh):
     for look in [f"tabs={t} pad=1" for t in TABS] + ["tabs=wave-soft pad=0", "tabs=wave-soft pad=2"]:
         d.look(look); c.run(0.5); print(look)
         bad += check_one(c, sh)
+    print("a popup"); d.look("tabs=wave-soft pad=0")
+    return bad + check_popup(d, c, sh)
+
+def popup(d, c):
+    d.do("popup", argv=[str(FAKE), "sh"], title="a question", size="60x60"); c.run(0.2)
+    c.type(b"echo what is in the popup\r"); c.run(0.5)
+
+def at_age(pal, ms, open=True):
+    """The numbers as they are `ms` after the popup opened or closed."""
+    p = list(pal); p[254] = ((pal[17] - ms) // 4 & 0xffff) << 8 | (128 if open else 0) | pal[254] & 127
+    return p
+
+def check_popup(d, c, sh):
+    """What is in the popup stays as it is, what is under it can still be made out, and numbers that do not fit
+    hide neither."""
+    bad = []
+    popup(d, c); im, pal = c.image(), c.pal; raw = np.asarray(im).astype(int)
+    (x, y), (w, h) = (pal[252] >> 12, pal[252] & 0xfff), (pal[253] >> 14, pal[253] >> 4 & 0x3ff)
+    def changed(p, x0, y0, x1, y1): return int((np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 40)[y0 * CH:y1 * CH, x0 * CW:x1 * CW].sum())
+    def expect(what, ok, got):
+        print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
+        if not ok: bad.append(what)
+    inside = lambda p: changed(p, x + 1, y + 1, x + w - 1, y + h - 1)
+    expect("the inside of the popup stays as it is", w > 0 and inside(pal) == 0, f"{inside(pal)} pixels")
+    under = np.asarray(sh.run(im, pal)).astype(int)[2 * CH:3 * CH, CW:20 * CW].max(); was = raw[2 * CH:3 * CH, CW:20 * CW].max()
+    expect("what is under it is dimmer and still there", 0.15 * was < under < 0.75 * was, f"{under} of {was}")
+    for what, box in (("a popup past the window", (300 << 12 | 5, 50 << 14 | 20 << 4)), ("one over the tab bar", (3 << 12, 50 << 14 | 20 << 4)), ("one with no size", (3 << 12 | 3, 0))):
+        p = list(pal); p[252], p[253] = box
+        none = list(pal); none[252:255] = [0, 0, 0]
+        lost = int((np.abs(np.asarray(sh.run(im, p)).astype(int) - np.asarray(sh.run(im, none)).astype(int)).max(axis=2) > 1).sum())
+        expect(f"{what}: it is not drawn", lost == 0, f"{lost} pixels")
+    c.type(b"\x1b[27u"); c.run(0.6)
+    expect("closed, nothing is left of it", c.pal[252:255] == [0, 0, 0], c.pal[252:255])
     return bad
 
 def check_one(c, sh):
@@ -212,6 +245,13 @@ def main():
         sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "factory")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
+        # The popup, open, on its way in, and closing.
+        popup(d, c); ims = [sh.run(c.image(), at_age(c.pal, ms)) for ms in (20, 60, 100, 1000)]
+        ims[-1].save(out / "popup.png"); box = c.pal[252:255]; c.type(b"\x1b[27u"); c.run(0.4)
+        p = list(c.pal); p[252:255] = box; ims += [sh.run(c.image(), at_age(p, ms, False)) for ms in (20, 80)]
+        o = Image.new("RGB", (full[2] * 2 + 12, (full[3] + 12) * 3), "#333333")
+        for i, im in enumerate(ims): o.paste(im, (i % 2 * (full[2] + 12), i // 2 * (full[3] + 12)))
+        o.resize((o.width // 2, o.height // 2)).save(out / "all-popup.png")
         # Blocked, done and error side by side, at three moments of their turn.
         d.do("focus", pane="d")
         for p, s in (("b", "fail"), ("a", "finish"), ("c", "ask")): d.say(p, s)
