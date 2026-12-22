@@ -20,7 +20,7 @@ float inkOf(vec3 c) { return max(c.r, max(c.g, c.b)); }
 vec3 src(vec2 p) { return texture(iChannel0, p / iResolution.xy).rgb; }
 // 1 where the frame shows the picture: no letter, no ground of a program's own (those are greys, or brighter).
 const float TOP = OPACITY + 0.012;
-float bare(vec3 c) { float k = inkOf(c), low = min(c.r, min(c.g, c.b)); return k > TOP || (k > 0.045 && k - low < k * 0.18) ? 0.0 : 1.0; }
+float bare(vec3 c) { float k = inkOf(c), low = min(c.r, min(c.g, c.b)); return k > TOP || (k > 0.045 && k - low < k * 0.08) ? 0.0 : 1.0; }
 
 vec4 haloAt(ivec2 a) { a = clamp(a, ivec2(0), HN - 1); uint v = HALO_(a.y * HN.x + a.x); return vec4(v & 255u, (v >> 8) & 255u, (v >> 16) & 255u, v >> 24) / 255.0; }
 vec4 halo(vec2 u) {             // a soft curve through 9 points: straight steps between them show as a grid
@@ -42,6 +42,38 @@ float dice(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 3
 float weather(vec2 u, float t) { return (wave(u.x * 0.9 + u.y * 0.5 - t * 4.0) + wave(u.y * 1.3 - u.x * 0.6 + t * 3.0) + wave(u.x * 1.7 + u.y * 1.1 + t * 5.0 + 0.3)) / 3.0; }
 
 // ---- the picture in characters ------------------------------------------------------------------------------
+// TREAT 4: characters. 5: dots, as braille has them. No cell holds any of it: a pane's cells belong to its program. The grid has two columns and three rows to a cell of the text, so nobody reads it as text.
+float glyph(int n, ivec2 a) {
+    if (any(lessThan(a, ivec2(0))) || a.x > 7 || a.y > 10) return 0.0;
+    int i = n * 88 + a.y * 8 + a.x; return float((GLYPH_(i / 8) >> uint((i % 8) * 4)) & 15u) / 15.0;
+}
+vec3 ink4(vec2 p, inout float n) { vec3 c = src(p); float k = bare(c); n += k; return c * k; }
+// The colour of the characters here, and in .a how much of a stroke this pixel is.
+vec4 typed(vec2 p, vec2 org, vec2 gc, float tide, bool still, float zoom, vec2 off, out float lvl) {
+    vec2 id = floor((p - org) / gc), o = org + id * gc, m = o + gc * 0.5, u = (m - off) / zoom / SIZE; float n = 0.001, k;
+    vec3 l = ink4(o + gc * vec2(0.2, 0.5), n), t = ink4(o + gc * vec2(0.5, 0.2), n), r = ink4(o + gc * vec2(0.8, 0.5), n), b = ink4(o + gc * vec2(0.5, 0.8), n);
+    if (n < 3.5) return vec4(0.0);
+    vec3 c = (l + t + r + b) / n / OPACITY; vec2 g = vec2(inkOf(r) - inkOf(l), inkOf(b) - inkOf(t)) / OPACITY;
+    // A new window develops it: the characters come one by one, from the middle outward.
+    float mine = dice(id), born = still ? 1.0 : smoothstep(0.0, 0.3, iTime / 3.5 - mine * 0.45 - length(u - 0.5) * 0.35);
+    float x = fract(tide * 7.0 - along(u)), head = smoothstep(0.0, 0.18, x) * exp(-x * 4.2) * 1.9, bright = brightOf(c, halo(u).a);
+    lvl = head * bright;
+    // What stands out keeps its strength and the ground goes empty: with every shade in it, it was mud.
+    float tone = clamp(0.62 * bright + 0.75 * inkOf(c) - 0.36, 0.0, 1.0), flat_ = tone; tone = (tone + 0.22 * lvl) * born; int top = NRAMP - 1, i = -1;
+    if (TREAT == 5) {
+        float w = sqrt(clamp(tone, 0.0, 1.0)) * 0.62 * gc.x, d = length(p - m);
+        return vec4(c, smoothstep(w + 0.7, w - 0.7, d) * smoothstep(0.02, 0.12, tone));
+    }
+    if (length(g) > 0.42 && flat_ > 0.12) { float a = fract(atan(g.x, -g.y * 0.7) / 3.14159 + 1.125); i = NRAMP + (a < 0.25 ? 0 : a < 0.5 ? 1 : a < 0.75 ? 2 : 3); }   // along the edge, not across it
+    ivec2 a = ivec2(floor(p) - floor(o));
+    if (i >= 0) return vec4(c, glyph(i, a) * born);
+    // Between two of the ramp it is some of both, so a character never snaps into the next. Bright ones also trade
+    // places with a neighbour now and then, each at its own time, one fading into the other.
+    float w = still ? 0.0 : tide * 18.0 + mine * 18.0, turn = floor(w), f = smoothstep(0.6, 1.0, fract(w)), much = still ? 0.0 : 3.0 * smoothstep(0.3, 0.7, bright);
+    float at = clamp(tone, 0.0, 1.0) * float(top) + much * (mix(dice(id + turn * 7.0), dice(id + (turn + 1.0) * 7.0), f) - 0.7);
+    at = clamp(at, 0.0, float(top)); i = int(at);
+    k = mix(glyph(i, a), glyph(min(i + 1, top), a), smoothstep(0.25, 0.75, at - float(i)));
+    return vec4(c, k);
 }
 
 void mainImage(out vec4 fragColor, in vec2 p) {
@@ -74,15 +106,13 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     float tide = still ? 0.2 : float(m0 >> 10) / 16384.0, energy = still ? 0.3 : float(m0 & 0x3ff) / 1023.0;
     float power = (gl == 1 ? 0.65 : gl == 2 ? 1.0 : 1.5) * LIFT;
     vec2 to = (p / iResolution.xy - vec2(byteOf(m1, 1), byteOf(m1, 0))) * vec2(iResolution.x / iResolution.y, 1.0);
-    float high = smoothstep(0.12, 0.0, byteOf(m1, 0)), reach = mix(0.42, 0.72, high);         // a tab is at the edge, so its light has to reach further
     // It spreads from the pane that waits, with a short way from the picture's colour to amber: half way between cyan and amber is grey.
-    float amber = smoothstep(0.0, 0.45, byteOf(m1, 2) * 1.45 - length(to) / reach) * smoothstep(0.0, 0.5, byteOf(m1, 2)), green = byteOf(m2, 2);
 
     vec3 pic = raw / OPACITY, base = raw, light; vec4 h = halo(u);
     float b = brightOf(pic, h.a), slow = weather(u, tide), lvl = 0.5, far = slow;
     if (TREAT == 1) lvl = slow;                                                                    // breath: one slow weather over all
     else if (TREAT == 2) lvl = wave(along(u) * 2.0 - tide * 7.0);                                  // embers: every part in its own time
-    else if (TREAT == 3) { float x = fract(along(u) - tide * 6.0); lvl = 0.25 + 0.35 * slow + 0.75 * exp(-pow((x - 0.5) * 5.0, 2.0)); }   // current: light runs along the lines
+    else if (TREAT == 3) { float x = fract(tide * 7.0 - along(u)), head = smoothstep(0.0, 0.18, x) * exp(-x * 4.2) * 1.9; lvl = 0.14 + 0.28 * slow + 0.95 * head * mix(0.5, 1.0, energy); }   // current: light runs along the lines
     // Neon needs its glow close by as well: the bright pixels within 6 of the picture's own.
     vec3 near = vec3(0.0); float sum = 0.0;
     for (int i = 0; i < 14; i++) {
@@ -93,24 +123,38 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     float more = mix(0.55, 1.0, energy);
     light = (pic * b * (0.05 + 0.16 * lvl) + near * (0.02 + 0.10 * lvl) + h.rgb * (0.03 + 0.06 * slow)) * more;
 
+    if (EYES) for (int i = 0; i < 2; i++) {      // TRIAL: no iris. What an eye really does with a light: a small soft reflection, and a trace of it on the dark
+        vec2 q = u * SIZE, to = (vec2(byteOf(m2, 1), byteOf(m2, 0)) * iResolution.xy - off) / zoom - (EYE[0].xy + EYE[1].xy) * 0.5; to /= sqrt(dot(to, to) + 250.0 * 250.0);
+        vec2 v = q - EYE[i].xy; if (length(v / EYE[i].zw) > 1.3) continue;
+        vec3 c = mix(h.rgb / max(inkOf(h.rgb), 0.05), vec3(1.0), 0.30); float dark = 1.0 - smoothstep(0.04, 0.20, inkOf(pic));
+        vec2 g = v - to * vec2(5.0, 2.5) + vec2(0.0, 1.5), far = v + to * vec2(4.0, 2.0) - vec2(0.0, 2.5);
+        light += c * dark * (exp(-dot(g, g) / 3.4) * 0.30 + exp(-dot(far * vec2(0.6, 1.0), far * vec2(0.6, 1.0)) / 14.0) * 0.07) * more;
+    }
+    if (TREAT >= 4) {
+        float run; vec2 here = (p / iResolution.xy - vec2(byteOf(m2, 1), byteOf(m2, 0))) * vec2(iResolution.x / iResolution.y, 1.0); vec4 c = typed(p, org, TREAT == 5 ? vec2(cell.x * 0.5) : cell / vec2(2.0, 3.0), tide, still, zoom, off, run); run += 0.5 * exp(-dot(here, here) * 40.0) * smoothstep(0.2, 0.4, energy);      // and it is lighter where he types
+        base = raw * 0.12; light = c.rgb * c.a * (0.26 + 0.10 * slow + 0.30 * run * more) + h.rgb * (0.03 + 0.04 * slow) * more;
+    }
+
     // ---- what the factory says: the same light in another colour, as strong as before
     vec3 AMBER = vec3(1.0, 0.50, 0.08), GREEN = vec3(0.10, 0.95, 0.48);
-    light = mix(light, inkOf(light) * AMBER * 1.15, amber * 0.9); base = mix(base, inkOf(raw) * AMBER * 0.9, amber * 0.75);
+    light = mix(light, inkOf(light) * AMBER * 1.35, amber * 0.9); base = mix(base, inkOf(base) * AMBER * 0.9, amber * 0.75);
     light += inkOf(light) * GREEN * 0.55 * green;        // added, not mixed: mixed, everything warm went grey
     light *= power * room;
 
-    // ---- letters first: the light gives way round them. Asked cell by cell, at five places of each where strokes
+    // ---- letters first: the light gives way round them. Asked cell by cell, at three places of each where strokes
     // are, and drawn as one soft shape: asked pixel by pixel the light came out in blotches.
+    float give = 1.0;
     if (GUARD) {
         vec2 g = (p - org) / cell, c0 = floor(g); float letters = 0.0;
-        for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
-            vec2 c = c0 + vec2(x, y), d = abs(g - c - 0.5); d = max(1.0 - d / vec2(2.5, 1.5), 0.0);
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+            vec2 c = c0 + vec2(x, y), d = abs(g - c - 0.5); d = max(1.0 - d / vec2(2.5), 0.0);
             float w = d.x * d.x * (3.0 - 2.0 * d.x) * d.y * d.y * (3.0 - 2.0 * d.y); if (w < 0.01) continue;
             vec2 o = org + c * cell; float on = 0.0;
-            for (int j = 0; j < 5; j++) on = max(on, 1.0 - bare(src(o + cell * (j == 0 ? vec2(0.5, 0.52) : j == 1 ? vec2(0.22, 0.55) : j == 2 ? vec2(0.78, 0.55) : j == 3 ? vec2(0.5, 0.36) : vec2(0.5, 0.74)))));
+            for (int j = 0; j < 3; j++) on = max(on, 1.0 - bare(src(o + cell * (j == 0 ? vec2(0.5, 0.52) : j == 1 ? vec2(0.22, 0.60) : vec2(0.78, 0.46)))));
             letters += w * on;
         }
-        light *= 1.0 - 0.94 * smoothstep(0.0, 0.9, letters);
+        give = 1.0 - 0.97 * smoothstep(0.0, 1.4, letters); light *= TREAT >= 4 ? max(give, 0.0) : give;
     }
+    if (TREAT >= 4) room = 1.0;
     fragColor.rgb = clamp(mix(raw, base, room) + light + (hash(p) - 0.5) / 255.0, 0.0, 1.0);
 }

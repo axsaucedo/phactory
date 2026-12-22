@@ -57,7 +57,9 @@ def find(path, share, detail, bloom):
             s = np.roll(dist, (dy, dx), (0, 1)); dist = np.where(np.isinf(dist), s, dist)
 
 def glyphs():
+    f = pathlib.Path("~/Library/Fonts/MesloLGS NF Bold.ttf").expanduser(); f = str(f) if f.exists() else "/System/Library/Fonts/Menlo.ttc"; font = ImageFont.truetype(f, 12 * 4); out = []
     for c in RAMP + EDGES:
+        g = Image.new("L", (32, 44)); ImageDraw.Draw(g).text((16, 39), c, font=font, fill=255, anchor="ms"); out.append(np.asarray(g.resize((8, 11), Image.BOX)))
     return np.stack(out)
 
 def pack(v, bits):
@@ -67,6 +69,8 @@ def const(name, v): return f"#define {name}_(i) {name}[i]\nconst uint {name}[{le
 
 def build(picture, **knobs):
     if key not in _found:
+    eyes = [l.split()[1:5] for l in (HERE / "regions-dj.txt").read_text().splitlines() if l.startswith("eye ")]     # the one thing no script can find; off unless asked for
+    const_ += f"\nconst bool EYES = {'true' if k['eyes'] else 'false'}; const vec4 EYE[2] = vec4[2]({', '.join('vec4(' + ', '.join(x + '.0' for x in e) + ')' for e in eyes)});"
 
 if __name__ == "__main__":
     knobs = dict(a.split("=") for a in sys.argv[1:] if "=" in a); files = [a for a in sys.argv[1:] if "=" not in a]

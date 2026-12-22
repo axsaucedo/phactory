@@ -41,9 +41,6 @@ float dice(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 3
 // Slow weather over the whole picture: three long waves that never line up. TIDE's round is 72 s, so whole numbers of it.
 float weather(vec2 u, float t) { return (wave(u.x * 0.9 + u.y * 0.5 - t * 4.0) + wave(u.y * 1.3 - u.x * 0.6 + t * 3.0) + wave(u.x * 1.7 + u.y * 1.1 + t * 5.0 + 0.3)) / 3.0; }
 
-// ---- the picture in characters ------------------------------------------------------------------------------
-}
-
 void mainImage(out vec4 fragColor, in vec2 p) {
     fragColor = texture(iChannel0, p / iResolution.xy);
     vec3 raw = fragColor.rgb;

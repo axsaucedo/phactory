@@ -10,6 +10,8 @@ def quick(text, ctx):
     def swap(m):
         v = np.array([int(x[:-1]) for x in m[2].split(",")], "u4"); n = len(data); t = ctx.texture((1024, -(-len(v) // 1024)), 1, np.append(v, np.zeros(-len(v) % 1024, "u4")).tobytes(), dtype="u4"); t.filter = (moderngl.NEAREST,) * 2; data.append((m[1], t))
         return f"uniform usampler2D {m[1]}_T;\n#define {m[1]}_(i) texelFetch({m[1]}_T, ivec2((i) % 1024, (i) / 1024), 0).r"
+    s = Shader("uniform float iTime;\n" + re.sub(r"#define \w+_\(i\) .*\nconst uint (\w+)\[\d+\] = uint\[\d+\]\((.*?)\);", swap, text), ctx); s.keep = data
+    if "iTime" in s.p: s.p["iTime"].value = 99.0
     for i, (name, t) in enumerate(data):
         t.use(i + 1)
         if name + "_T" in s.p: s.p[name + "_T"].value = i + 1

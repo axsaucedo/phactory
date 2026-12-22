@@ -24,7 +24,7 @@ def main():
     out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); knobs = dict(a.split("=") for a in sys.argv[2:]); knobs = {k: int(v) if v.isdigit() else v for k, v in knobs.items()}
     watch = Watch(); d = daemon(); w = None
     try:
-        w = Window(d, knobs, yours=False, loop="false"); time.sleep(0.5); scene(d); awake(d); time.sleep(3); d.look("colours=always"); time.sleep(3)
+        w = Window(d, knobs, yours=False, loop="false"); time.sleep(0.5); scene(d); awake(d); time.sleep(3); d.look("colours=always"); time.sleep(6)
         p, frames = record(w, STORY[-1][0] + 1, out, "story"); t0 = time.time(); time.sleep(0.8); t0 = time.time()
         for (at, name, say), (nxt, _, _) in zip(STORY, STORY[1:]):
             time.sleep(max(0, t0 + at - time.time()))
