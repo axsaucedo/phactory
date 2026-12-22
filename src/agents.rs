@@ -82,7 +82,9 @@ fn codex_id(pid: i32) -> Option<String> {
             }
             let first = std::fs::read(e.path()).ok().and_then(|b| b.split(|c| *c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default();
             let meta: serde_json::Value = serde_json::from_slice(&first).unwrap_or_default();
-            if meta["payload"]["cwd"].as_str() == Some(cwd.as_str()) {
+            // A temporary folder that was kept has moved, with a link left behind.
+            let there = |d: &str| d == cwd || std::fs::canonicalize(d).is_ok_and(|d| d == std::path::Path::new(&cwd));
+            if meta["payload"]["cwd"].as_str().is_some_and(there) {
                 best = Some((made, id.to_string()));
             }
         }

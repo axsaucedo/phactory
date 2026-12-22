@@ -2,6 +2,7 @@
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
 use super::render::folder_name;
+use super::temp::Temp;
 use super::{Core, Tab, size};
 use crate::agents::Session;
 use crate::layout::PaneId;
@@ -45,6 +46,10 @@ struct SavedPane {
     start: u64,
     #[serde(default)]
     agent: Option<Session>,
+    #[serde(default)]
+    temp: Option<Temp>,
+    #[serde(default)]
+    parent: String,
 }
 
 impl Core {
@@ -65,7 +70,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| popup != Some(p.id))
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone() }))
                 .collect(),
         }
     }
@@ -188,6 +193,7 @@ impl Core {
                 let Some(p) = self.panes.get_mut(&id) else { continue };
                 // A program that came back as the default shell is a shell now.
                 p.explicit = sp.explicit && p.argv == sp.argv;
+                (p.temp, p.parent) = (sp.temp.clone(), sp.parent.clone());
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.

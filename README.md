@@ -41,13 +41,15 @@ Your tmux keys, with `C-a` as the prefix:
 |---|---|
 | `C-a s`, `C-a i` | split right, split below, in the folder the pane's program is in now |
 | `C-a c` | a new tab there |
-| `C-a x` | close the pane |
+| `C-a x` | close the pane. A temporary one asks first if its folder has files |
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
+| `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent (below). Again, or Escape, closes it |
+| `C-a K` | keep the temporary pane you are in: give it a name on the bottom row |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
@@ -76,6 +78,30 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 ph popup --size 60x40 --title "scratch" -c ~/notes   # 60% of the width, 40% of the height, in the middle
 ph popup --at 100x0 htop                             # in the top right corner
 ```
+
+## Temporary work
+
+`C-a Space` opens a box over what you are doing. Type a prompt and say where it runs: it starts Claude Code with that prompt in a throwaway pane, in a new empty folder. The box says how much room each place has.
+
+| Key | What it does |
+|---|---|
+| Enter | run it to the right of the pane you came from. If that leaves fewer than 60 columns it runs below, and with fewer than 8 rows there in a new tab; the box says which |
+| `C-x`, `C-t` | run it below, in a new tab |
+| Tab | in the folder of the pane you came from instead of a new one, and back |
+| `C-p` | in a project you pick from a list |
+| `C-o` | with Codex instead of Claude Code, and back |
+| shift-enter | a new line. Pasting, the arrows, `M-b`, `M-f`, `C-w`, `C-u`, `C-k` and `C-e` work as in a shell |
+| Escape | leave; nothing is left behind |
+
+The agent is started by typing its name into your shell, so your `claude` function and its profile apply, and if that asks you something, it asks in the new pane.
+
+A temporary pane says `temporary` on its border, and `ph ls`, `ph find` and the finder say so too (type `temporary` in the finder to see only those). It comes back after a restart like any agent. **Close it and it is gone:** its folder is removed and the finder hides the conversation. If there are files in the folder you are asked first: `k` keeps them, `d` discards them, Escape leaves the pane open. Files in a project are never touched, and the agent's own record of the conversation stays where the agent keeps it (`ph find --discarded` finds it).
+
+**Keep a good one** with `C-a K`, or `ph keep p5 --name lamp`. It gets a name and is a session like any other. Its folder moves to `~/.ph/kept/<name>`, or to where you say: `ph keep p5 --name lamp --to ~/code` moves it to `~/code/lamp`. You can do that while the agent works. A link stays at the old place, so it goes on. Claude Code may then ask once before it writes in the new place; `/cd` with the new folder, typed in it, settles that, and so does closing and opening it again.
+
+If a temporary pane's shell ends by itself, or the daemon was stopped with `ph kill-server`, a folder with files stays. `ph tmp list` shows what is left, `ph keep <session>` still keeps it, and `ph tmp clean` removes what is older than a week (`--older-than 1d`), after asking if there are files. Nothing is ever removed on a timer.
+
+**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. Run `claude` once in `~/.ph` and say yes there: that counts for every folder below it.
 
 ## Finding a session or a project
 
@@ -156,11 +182,15 @@ ph find --live                    # what runs in panes now
 ph show <id>                      # what that session was about
 ph open <id> --right              # resume it (or --tab, --below, --here)
 ph project                        # pick a project, print its folder
+ph quick "why is it slow"         # a throwaway agent with this prompt, in a new tab
+ph quick --right -c . --codex "count the tests"   # Codex, in this folder, beside this pane
+ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
+ph tmp list                       # what is temporary; ph tmp clean removes old leftovers
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high tabs=wave       # change some of it at once; it is kept
 ph look install                   # the shader for Ghostty, set up (see The look)
 ph look uninstall                 # and taken away again
-ph close p3
+ph close p3                       # --discard: a temporary one with the files in its folder
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)
