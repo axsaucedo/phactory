@@ -23,7 +23,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall tools test lint battery battery-quick bench bench-update run clean ffi start serve tests
+.PHONY: help setup build install reinstall tools test lint battery battery-quick bench bench-update run clean ffi modgraph start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -78,9 +78,13 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
-lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors, the check before every commit
+lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors and the module graph, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
+	python3 tools/modgraph.py check
+
+modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
+	python3 tools/modgraph.py
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

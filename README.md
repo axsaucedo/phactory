@@ -159,7 +159,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
-make lint           # clippy with warnings as errors
+make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
 make bench          # speed against tmux, compared with the stored baseline, under a minute

@@ -29,6 +29,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `adrs/` is the current architecture and the single source of truth. Read `adrs/README.md` first.
 - A change that alters a decision updates its file in `adrs/` in the same pull request, and the description names the file and decision.
 - If `adrs/` disagrees with the code, the code wins: fix the file in the same change.
+- A change that adds, removes or changes a feature updates `adrs/features.md` in the same change. A change to the module graph regenerates it with `make modgraph`, and the commit says why.
 - `.github/adrs/001-agentic-multiplexer/` is the design record of how decisions were reached. Do not rewrite it to match the code.
 
 ## Agent instruction files

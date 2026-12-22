@@ -7,6 +7,7 @@ mod core;
 mod draw;
 mod input;
 mod layout;
+mod proc;
 mod proto;
 mod pty;
 mod screen;
