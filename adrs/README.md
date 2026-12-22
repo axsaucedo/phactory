@@ -10,11 +10,11 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 | `client.md` | What the owner sees and types: the thin client, composing frames, the chrome, input and keys, scrollback, copy mode, the mouse, zoom. |
 | `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the index of past ones and the finder, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
-| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the one unit test. |
+| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the two unit tests. |
 
 ## These files and the design record
 
-The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (notifications, temporary sessions); those enter these files when they are built.
+The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. The numbered ADRs also hold decisions for later phases (temporary sessions, grants); those enter these files when they are built.
 
 [`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
 
@@ -40,11 +40,11 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> client & find & install & quick & screen & server
+  main --> client & find & install & notify & quick & screen & server
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
-  core --> agents & copy & draw & fx & input & layout & look & proc & proto & pty & screen & stream & temp & vt
+  core --> agents & copy & draw & fx & input & layout & look & notify & proc & proto & pty & screen & stream & temp & vt
   draw --> fx & layout & look & pty & screen & vt
   find --> agents & client & index & look & proc & temp
   fx --> draw & layout & look
@@ -53,6 +53,7 @@ flowchart TD
   install --> client & fx
   layout
   look
+  notify --> client & layout
   proc
   proto
   pty
@@ -76,6 +77,7 @@ flowchart TD
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `install`: `ph look install` and `uninstall`: the shader's files and the line in the owner's Ghostty config.
 - `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.
+- `notify`: when an agent is worth a banner, the log of that, and `ph notify`.
 - `layout`: a tab's tree of splits and the arithmetic of its boxes.
 - `stream`: the queue to one attached client, with its byte budget.
 - `screen`: a terminal as text, as redraw bytes, or as a dump to compare.
@@ -90,7 +92,8 @@ flowchart TD
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin
-make test           # every workflow in tests/workflows, plus the binding's one test
+make test           # every workflow in tests/workflows, plus the binding's test and the table of the banner rule
+make helper         # φactory.app, which shows the banners; make helper-sign signs it (only the owner)
 make lint           # clippy with warnings as errors, and the module graph above against src/
 make modgraph       # write that graph again after a change to who uses whom
 make battery-quick  # a shortened robustness battery, a couple of minutes
@@ -112,6 +115,7 @@ make clean          # remove build output and test leftovers
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
+| `helper/` | φactory.app, which shows the banners: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph look install` writes it out and sets Ghostty up to load it. |
 | `docs/look.md` | How the look is made, how to prune the trial, and the popup's look for later. |

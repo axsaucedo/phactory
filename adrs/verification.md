@@ -33,6 +33,7 @@ The runner and the fakes are in Rust, like the daemon, in `tools/runner/` with t
 
 Why: one language keeps the project easier to hold in mind, and separate code means one bug cannot hide in both the daemon and its tests.
 
+## Workflows only, with two documented exceptions
 
 
 
