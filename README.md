@@ -90,7 +90,7 @@ session: 2 tabs, 3 panes (attached)
      p3     nvim         none     ~/notes
 ```
 
-`ph new` runs a program, not a shell function. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
+`ph new` runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
 The skill lives in `skills/ph/` as a normal skill folder; install it the way your agent harness installs skills, or point the agent at `ph --skill`.
 

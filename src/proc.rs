@@ -43,18 +43,33 @@ pub fn group(pgid: i32) -> Vec<i32> {
 
 /// A process's whole command line, arguments joined by spaces, or empty.
 pub fn args(pid: i32) -> String {
+    let (argc, all) = args_env(pid);
+    all[..argc.min(all.len())].join(" ")
+}
+
+/// A variable in the environment a process was started with.
+pub fn env(pid: i32, name: &str) -> Option<String> {
+    let (argc, all) = args_env(pid);
+    all.iter().skip(argc).find_map(|v| v.strip_prefix(name)?.strip_prefix('=')).filter(|v| !v.is_empty()).map(String::from)
+}
+
+/// A process's arguments and, after that many strings, its environment.
+fn args_env(pid: i32) -> (usize, Vec<String>) {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
     let mut buf = vec![0u8; 256 << 10];
     let mut len = buf.len();
     // SAFETY: sysctl writes at most len bytes into buf and the length back into len.
     let r = unsafe { libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
     if r != 0 || len < 4 {
-        return String::new();
+        return (0, Vec::new());
     }
-    // argc, the executable path, padding NULs, then argc NUL-ended arguments.
+    // argc, the executable path, padding NULs, then argc NUL-ended arguments
+    // and the environment. An argument can be empty and still counts.
     let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
-    let mut parts = buf[4..len].split(|b| *b == 0).filter(|s| !s.is_empty()).skip(1);
-    (0..argc).filter_map(|_| parts.next()).map(|s| String::from_utf8_lossy(s).into_owned()).collect::<Vec<_>>().join(" ")
+    let b = &buf[4..len];
+    let path = b.iter().position(|c| *c == 0).unwrap_or(b.len());
+    let first = b[path..].iter().position(|c| *c != 0).map_or(b.len(), |i| path + i);
+    (argc, b[first..].split(|c| *c == 0).map(|s| String::from_utf8_lossy(s).into_owned()).collect())
 }
 
 /// The folder a process is in now.

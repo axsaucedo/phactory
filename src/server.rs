@@ -3,6 +3,7 @@
 // core, write the reply. A subscribe connection becomes a stream.
 use crate::core::{Config, Core, Msg};
 use crate::proto::{self, ReadErr, Reply, Req};
+use crate::pty;
 use std::io::Read;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -38,6 +39,7 @@ pub fn run(a: Args) -> i32 {
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
 
+    pty::raise_file_limit();
     if let Ok(meta) = std::fs::symlink_metadata(&a.sock) {
         if UnixStream::connect(&a.sock).is_ok() {
             eprintln!("ph: another daemon answers on {}; leaving it alone", a.sock);

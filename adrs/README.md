@@ -51,7 +51,7 @@ flowchart TD
   proto
   pty
   screen --> vt
-  server --> core & proto
+  server --> core & proto & pty
   stream --> layout
   vt
 ```

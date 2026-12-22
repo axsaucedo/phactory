@@ -20,6 +20,16 @@ pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))
 }
 
+/// Whether a variable of the shell that starts the daemon is passed on. Every
+/// pane inherits the daemon's environment for as long as it lives, so one
+/// started from an agent's pane must not carry that agent's variables. These
+/// say who the owner is, where his programs are and which terminal he uses;
+/// his login shell sets the rest again in each pane.
+fn daemon_keeps(name: &str) -> bool {
+    const KEEP: [&str; 10] = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
+    KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && name != "PH_PANE")
+}
+
 /// Start the daemon in the background if nothing answers on the socket. It
 /// gets its own session and no terminal, so closing this terminal (and its
 /// SIGHUP) leaves it running. It restores the last layout if there is one.
@@ -35,6 +45,7 @@ pub fn ensure_daemon() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
+    cmd.env_clear().envs(std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(daemon_keeps)));
     cmd.args(["daemon", &sock, &format!("{d}/layout.json"), &format!("{d}/log.jsonl"), "restore"])
         .current_dir(std::env::var("HOME").unwrap_or_else(|_| "/".into()))
         .stdin(std::process::Stdio::null())

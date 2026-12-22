@@ -23,10 +23,18 @@ pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
     Some(Session { agent: kind.into(), id, resume })
 }
 
+/// Where an agent keeps its files: what `var` says in its own environment (a
+/// profile may set it in one pane only), else in ours, else under home.
+fn folder(pid: i32, var: &str, default: &str) -> String {
+    proc::env(pid, var)
+        .or_else(|| std::env::var(var).ok().filter(|d| !d.is_empty()))
+        .unwrap_or_else(|| format!("{}/{default}", std::env::var("HOME").unwrap_or_default()))
+}
+
 /// Claude Code writes `<config>/sessions/<pid>.json` for every running
 /// session, with the session id in it.
 fn claude_id(pid: i32) -> Option<String> {
-    let dir = std::env::var("CLAUDE_CONFIG_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.claude", std::env::var("HOME").unwrap_or_default()));
+    let dir = folder(pid, "CLAUDE_CONFIG_DIR", ".claude");
     let b = std::fs::read(format!("{dir}/sessions/{pid}.json")).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
     (v["pid"].as_i64() == Some(pid as i64)).then(|| v["sessionId"].as_str().map(String::from)).flatten().filter(|s| !s.is_empty())
@@ -47,7 +55,7 @@ fn codex_id(pid: i32) -> Option<String> {
     {
         return Some(id.to_string());
     }
-    let home = std::env::var("CODEX_HOME").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.codex", std::env::var("HOME").unwrap_or_default()));
+    let home = folder(pid, "CODEX_HOME", ".codex");
     let cwd = proc::cwd(pid)?;
     let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(proc::start_time(pid)?);
     let mut best: Option<(std::time::SystemTime, String)> = None;

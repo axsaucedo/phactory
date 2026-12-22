@@ -38,6 +38,10 @@ Why: with two answerers a program gets two replies or the wrong one; the owner's
 
 Why: the battery's fuzzers and the workflows can drive any daemon through it, and plain JSON keeps every client trivial.
 
+## The daemon starts with a small, clean environment
+
+
+
 
 
 
