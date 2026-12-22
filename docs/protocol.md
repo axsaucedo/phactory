@@ -160,6 +160,7 @@ A pasted block goes to a program with bracketed paste on as one bracketed block;
 
 ## 6. Panes, programs and status
 
+A pane's program is started on a new pty with the pane's size, as a session leader with the pty as its controlling terminal, with no signal blocked or ignored, however the daemon was started, so Ctrl-C and a hangup reach it. Environment: see below. When a pane's box changes, the pty is resized (the program gets SIGWINCH) and the emulator resized to the same size.
 
 
 

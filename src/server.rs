@@ -25,7 +25,8 @@ pub struct Args {
 
 pub fn run(a: Args) -> i32 {
     // Block the stop signals before any thread exists, so only the signal
-    // thread below sees them. Pane programs get a clean mask from std's spawn.
+    // thread below sees them. A child inherits the mask, so pty::spawn clears
+    // it for pane programs.
     // SAFETY: sigset_t is plain data, filled by sigemptyset/sigaddset.
     let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
     // SAFETY: valid pointer to a sigset_t we own.
