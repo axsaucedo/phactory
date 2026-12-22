@@ -396,22 +396,7 @@ fn watch_size(tx: SyncSender<Event>) {
     });
 }
 
-/// The daemon starts pane programs with SIGHUP, SIGINT and SIGTERM blocked (a
-/// known defect, see the architecture review), and Go's runtime used to hide
-/// that from the workflows by unblocking them. This does the same, so the two
-/// runners can be compared. Once the daemon is fixed this can go, and the
-/// workflows will notice if the defect comes back.
-fn unblock_signals() {
-    // SAFETY: sigset_t is plain data, filled by sigemptyset.
-    unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        libc::pthread_sigmask(libc::SIG_SETMASK, &set, std::ptr::null_mut());
-    }
-}
-
 fn main() {
-    unblock_signals();
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
         *a0 = "fake".into();
@@ -434,7 +419,8 @@ fn main() {
     }
     raw_mode();
     let (tx, rx) = sync_channel(0);
-    // Listen before reading the size, or a change in between is lost.
+    // Listen for size changes before reading the size, or a change between
+    // the two is lost and the title keeps the old size for ever.
     watch_size(tx.clone());
     (f.cols, f.rows) = size();
     if f.kind == "hupless" {
