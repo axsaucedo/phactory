@@ -16,6 +16,10 @@ Directives inside chunks/*.html:
   {{screen NAME}}                                a captured screen, drawn in its colours
   {{here part,part}}                             the small "you are here" diagram
   [[term]] or [[term|shown text]]                a link into the glossary
+Under a code or diff directive, each line "@N | line starts with | note" puts
+the note inside the excerpt, above line N, where a comment would be. It covers
+the lines down to the next note, and line N is checked like the first line of
+the range. In a diff, N counts the lines shown, from 1.
 A chunk starts with lines "<!-- title: ... -->", "<!-- intent: ... -->",
 "<!-- here: ... -->" (and the file name gives its number and anchor).
 """
@@ -25,6 +29,9 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(SRC))
 OUT = os.path.join(ROOT, "docs", "walkthrough.html")
 errors = []
+warnings = []  # printed, never fatal: places where code and words drift apart
+MAX_BARE = 25  # lines of code in a row without a note
+MAX_SENTENCES = 5
 
 
 def fail(msg):
@@ -107,7 +114,40 @@ def read_lines(path):
         return f.read().split("\n")
 
 
-def code_block(path, a, b, expect, note=""):
+def noted(rows, texts, first, notes, what, numbered):
+    """The excerpt's lines (rows: html, texts: source) with notes between them."""
+    last = first + len(rows) - 1
+    cuts = []
+    for line in notes.strip().split("\n") if notes.strip() else []:
+        try:
+            n, expect, text = line[1:].split(" | ", 2)
+            n = int(n)
+        except ValueError:
+            fail(f"{what}: a note is not '@N | line starts with | note': {line[:60]!r}")
+            continue
+        if not first <= n <= last or (cuts and n <= cuts[-1][0]):
+            fail(f"{what}: note @{n} is outside the excerpt or out of order")
+            continue
+        if not texts[n - first].strip().startswith(expect.strip()):
+            fail(f"{what}: note @{n} should sit on {expect.strip()!r} but the line is {texts[n - first].strip()[:80]!r}")
+        cuts.append((n, text))
+    out = []
+    for i, (n, text) in enumerate([(first, None)] + cuts):
+        end = cuts[i][0] - 1 if i < len(cuts) else last
+        if end - n + 1 > MAX_BARE:
+            warnings.append(f"{what}: {end - n + 1} lines without a note, from {n}")
+        if text is not None:
+            while end > n and not texts[end - first].strip():
+                end -= 1
+            label = f'<span class="at">{n}-{end}</span> ' if end > n else f'<span class="at">{n}</span> '
+            out.append(f'<div class="cnote"><p>{label if numbered else ""}{text}</p></div>')
+        stop = cuts[i][0] if i < len(cuts) else last + 1
+        if stop > n:
+            out.append('<pre class="code">' + "\n".join(rows[n - first:stop - first]) + "</pre>")
+    return "".join(out)
+
+
+def code_block(path, a, b, expect, notes=""):
     lines = read_lines(path)
     if lines is None:
         return ""
@@ -124,15 +164,11 @@ def code_block(path, a, b, expect, note=""):
     for i in range(a, b + 1):
         rows.append(f'<span class="ln">{i}</span>{colour(lines[i - 1], lang) or " "}')
     head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">lines {a}-{b}</span></div>'
-    body = "\n".join(rows)
-    long = (b - a) > 45
-    pre = f'<pre class="code">{body}</pre>'
-    if long:
-        pre = f'<details class="long" open><summary>{b - a + 1} lines; collapse</summary>{pre}</details>'
+    pre = noted(rows, lines[a - 1:b], a, notes, f"chapter {current['num']}, {path} {a}-{b}", True)
     return f'<figure class="excerpt" id="{anchor}">{head}{pre}</figure>'
 
 
-def diff_block(commit, path):
+def diff_block(commit, path, notes=""):
     try:
         d = subprocess.run(["git", "-C", ROOT, "show", "--format=", commit, "--", path], capture_output=True, text=True, check=True).stdout
     except subprocess.CalledProcessError as e:
@@ -143,16 +179,18 @@ def diff_block(commit, path):
     counter[0] += 1
     anchor = f"x{counter[0]}"
     refs.setdefault(path, []).append((current["num"], anchor, 0, 0))
-    out = []
+    out, texts = [], []
     lang = lang_of(path)
-    for l in d.split("\n"):
+    for l in d.rstrip("\n").split("\n"):
         if l.startswith(("diff --git", "index ", "--- ", "+++ ", "new file")):
             continue
         cls = "add" if l.startswith("+") else "del" if l.startswith("-") else "hunk" if l.startswith("@@") else ""
         body = esc(l) if cls == "hunk" else (esc(l[:1]) + colour(l[1:], lang))
         out.append(f'<span class="{cls}">{body or " "}</span>')
+        texts.append(l)
     head = f'<div class="code-head"><span class="path">{esc(path)}</span><span class="lines">in commit {esc(commit)}</span></div>'
-    return f'<figure class="excerpt diff" id="{anchor}">{head}<pre class="code">' + "\n".join(out) + "</pre></figure>"
+    pre = noted(out, texts, 1, notes, f"chapter {current['num']}, diff of {path}", False)
+    return f'<figure class="excerpt diff" id="{anchor}">{head}{pre}</figure>'
 
 
 # ---- captures ----
@@ -340,7 +378,7 @@ def gloss_link(m):
 
 # ---- chunks ----
 
-DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here)\s+([^}]*)\}\}")
+DIRECTIVE = re.compile(r"\{\{(code|diff|cap|screen|here)\s+([^}]*)\}\}((?:\n@.*)*)")
 
 
 def expand(body):
@@ -349,10 +387,10 @@ def expand(body):
         if kind == "code":
             spec, _, expect = arg.partition("|")
             path, a, b = spec.split()
-            return code_block(path, int(a), int(b), expect)
+            return code_block(path, int(a), int(b), expect, m.group(3))
         if kind == "diff":
             commit, path = arg.split()
-            return diff_block(commit, path)
+            return diff_block(commit, path, m.group(3))
         if kind == "cap":
             return cap_block(arg)
         if kind == "screen":
@@ -361,6 +399,19 @@ def expand(body):
     # Glossary links first, so captured text such as [["p1"]] is left alone.
     body = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", gloss_link, body)
     return DIRECTIVE.sub(one, body)
+
+
+def check_words(body):
+    """Warn about code nobody introduced and about paragraphs that cram."""
+    where = f"chapter {current['num']}"
+    for m in DIRECTIVE.finditer(body):
+        if m.group(1) in ("code", "diff") and not body[:m.start()].rstrip().endswith("</p>"):
+            warnings.append(f"{where}: no paragraph right before {m.group(2)[:50]}")
+    for text in re.findall(r"<p>(.*?)</p>", body, re.S) + re.findall(r"^@\d+ \| .*? \| (.*)$", body, re.M):
+        plain = re.sub(r"<[^>]+>", "", text)
+        n = len(re.findall(r"[.?!][\")]?(?=\s|$)", plain))
+        if n > MAX_SENTENCES:
+            warnings.append(f"{where}: {n} sentences in one paragraph: {plain[:50]!r}")
 
 
 chunks = []
@@ -372,6 +423,7 @@ for path in sorted(glob.glob(os.path.join(SRC, "chunks", "*.html"))):
     meta = dict(re.findall(r"<!--\s*(title|intent|here):\s*(.*?)\s*-->", text))
     current.update(num=num, title=meta.get("title", base))
     body = re.sub(r"<!--\s*(title|intent|here):.*?-->\n?", "", text)
+    check_words(body)
     body = expand(body)
     intent = expand(meta.get("intent", ""))
     chunks.append(dict(num=num, id=f"c{num}", title=meta.get("title", base), intent=intent, here=here(meta.get("here", "")), body=body))
@@ -453,6 +505,7 @@ page = f"""<!DOCTYPE html>
 <h3>How to read this page</h3>
 <ul>
 <li><b>Code blocks</b> have a file path and line numbers on top. They are read from the source when the page is built, at commit <code>{esc(commit)}</code>, and the build fails if one has moved.</li>
+<li><b>Notes inside a code block</b> (plain text with a blue edge) are ours, not in the file. Each one is about the lines right under it; the numbers say which.</li>
 <li><b>Blocks marked "captured"</b> are real output of <code>ph</code>. The command or keys that produced it are on top, and the line underneath says what you are looking at. The run's home folder is shown as <code>/Users/you</code>.</li>
 <li><b>Captured screens</b> (dark) are what the client drew in its window: the script fed every byte the client printed into an emulator and wrote down the cells. The colours are the ones ph sent. The thin outline marks the cursor.</li>
 <li><b>The small map</b> at the top right of most chapters shows the parts of the program. The lit boxes are the ones that chapter is about. <code>vt</code> is the terminal emulator.</li>
@@ -488,5 +541,7 @@ if errors:
 with open(OUT, "w", encoding="utf-8") as f:
     f.write(page)
 print(f"wrote {os.path.relpath(OUT, ROOT)}: {len(chunks)} chunks, {counter[0]} excerpts, {len(used_caps)} captures used, {len(page) // 1024} KiB")
+for w in warnings:
+    print("  note: " + w)
 if unused:
     print("captures not used:", ", ".join(unused))

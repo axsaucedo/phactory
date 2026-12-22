@@ -70,6 +70,9 @@ pre.code { padding: 8px 10px; line-height: 1.45; tab-size: 4; }
 pre.code .ln { display: inline-block; width: 3.6em; margin-right: 10px; color: var(--c); text-align: right; user-select: none; opacity: .75; }
 pre.code .k { color: var(--k); } pre.code .sg { color: var(--s); } pre.code .cm { color: var(--c); font-style: italic; }
 pre.code .nu { color: var(--n); } pre.code .t { color: var(--t); }
+.cnote { padding: 6px 14px; background: var(--box); border-left: 4px solid var(--accent); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cnote p { margin: 0; max-width: 100ch; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cnote .at { color: var(--accent); font-weight: 600; font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .diff pre.code span.add { background: var(--add); display: inline-block; min-width: 100%; }
 .diff pre.code span.del { background: var(--del); display: inline-block; min-width: 100%; }
 .diff pre.code span.hunk { color: var(--dim); }
