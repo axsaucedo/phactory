@@ -141,6 +141,9 @@ fn log(a: &[&str]) -> Result<String, String> {
     // The ends that only `work` held back would have been sent with a lower
     // one, so both together are what any value gives.
     let ends: Vec<u64> = lines.iter().filter(|l| text(l, "state") == "done" && (sent(&l) || text(l, "why") == "worked too short")).filter_map(|l| l["worked"].as_u64()).collect();
+    if ends.is_empty() {
+        return Ok(out);
+    }
     let with = |s: u64| format!("work={s}: {}", ends.iter().filter(|w| **w >= s).count());
     out.push_str(&format!("\nfinished agents in all of it, with {}", [30, 60, 120, 300, 600].map(with).join(", ")));
     Ok(out)
