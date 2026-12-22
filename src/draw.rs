@@ -411,11 +411,12 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Vec<TabCols> {
 /// A tab in cells alone, in the turning colours for the one in front and in
 /// its state's for one with news. TRIAL: `line` underlines it, `pill` is a
 /// tile, `slant` a tile with a leaning end, and in `wave` the tab in front is
-/// raised out of the line that `tab_wave` drew under all of them.
+/// raised out of the line that `tab_wave` drew under all of them. The styles
+/// that only the shader has all look like `pill` here.
 pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &Brush) {
     let style = b.look.choice(look::TABS);
     let front = news.is_none();
-    let tile = matches!(style, "pill" | "slant") || (style == "wave" && front);
+    let tile = style != "line" && (style != "wave" || front);
     let at = |x: i32| {
         let u = (x - from) as f32 / (to - from).max(1) as f32;
         let c = news.map_or_else(|| b.at(u * 0.6), |st| state_hue(st, u));
