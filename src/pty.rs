@@ -108,6 +108,13 @@ pub fn reap(pid: i32) -> Option<String> {
     }
 }
 
+/// A signal in the words a shell uses for it ("Killed: 9").
+pub fn signal_name(sig: i32) -> String {
+    // SAFETY: strsignal returns a NUL-terminated string for any number; it is
+    // copied at once, and only the core thread calls this.
+    unsafe { std::ffi::CStr::from_ptr(libc::strsignal(sig)) }.to_string_lossy().into_owned()
+}
+
 /// Start time of a process in microseconds since the epoch, or None if it
 /// does not exist. Used to recognise our own orphans after a crash without
 /// trusting a pid that may have been reused.
