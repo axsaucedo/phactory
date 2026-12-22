@@ -21,12 +21,12 @@ def smooth():
             while time.time() < end: c.run(0.033); pals.append((time.time(), str(does), list(c.pal)))
     finally: d.close()
     for name, k in (("iteration 1", dict(iter=1)), ("light along the lines", dict(treat=3, eyes=1)), ("breath", dict(treat=1)), ("embers", dict(treat=2)), ("characters", dict(treat=4)), ("dots", dict(treat=5))):
-        s = quick(shader(k), b.top.c); last = None; most = {}
+        s = quick(shader(k), b.top.c); last = None; most = {}; before = 0
         for t, what, pal in pals:
             for i, (_, x) in enumerate(s.keep): x.use(i + 1)
             now = np.asarray(s.run(b.frame, pal).reduce(4)).astype(float).max(2)
-            if last is not None: most[what] = max(most.get(what, 0), float(np.abs(now - last).max()))
-            last = now
+            if last is not None: most[what] = max(most.get(what, 0), float(np.abs(now - last).max()) * min(1.0, 0.033 / (t - before)))     # a busy machine leaves longer gaps
+            last, before = now, t
         print(f"{name:24s}", "  ".join(f"{v:5.1f}" for v in most.values()), flush=True)
     print(f"{'after':24s}", " | ".join(most))
 def cost():

@@ -1,13 +1,170 @@
 
 
+- [Second iteration: the picture's own light](#second-iteration-the-pictures-own-light)
+- [First iteration: eyes, records and waves](#first-iteration-eyes-records-and-waves)
+
+# Second iteration: the picture's own light
+
+You said the first one was gimmicky and not polished enough, and that it may be all the brighter parts instead of the eyes. So the light is no longer picked by hand, and no shapes are drawn on top of the picture.
 
 ## Verdict
+
+1. **It works, and it no longer looks like a trick.** The lines, lamps, rims and records of the picture glow in their own colours, and a soft light runs slowly along each line. We think it is good enough to live with for a day. Only you can say if it still is after a week.
+2. **Our pick is round 3, "light along the lines"** (key `3`).
+3. **The eyes earn a place, as a small reflection and nothing more.** There is no iris. They are off for any other picture, because our script cannot find eyes.
+4. **Characters look better than we expected, but only in an empty pane.** Behind text they are just different. The picture in dots beats them there, and is a real alternative to the pick.
+5. **Text is as good as unchanged.** Median contrast goes from 9.42 to 9.35 with three panes, and from 10.06 to 10.02 in a pane full of text.
+6. **It needs one small change in the daemon** (`fx.patch`, about 90 lines) before anything can fade in or out. Without it the light stands still.
+
+## See it
+
+```sh
+.github/adrs/001-agentic-multiplexer/research/spikes/looks-wallpaper/play.sh
+```
+
+
+Clips and stills show the picture, so they are not committed. They are in `tmp/wallpaper/iter2/` of the main checkout. Start with `overview.jpg` and `pass3/story.mp4`.
+
+## What counts as bright
+
+
+
+These numbers are made from the artwork, so the finished shader is built on your machine and never committed.
+
+## Three rounds
+
+| Round | What was not good enough | What we changed next |
+|---|---|---|
+| 1 | Blotches in the light beside letters. Amber came out khaki, green turned warm parts grey. The picture was brighter, but did not glow | A close glow round each bright part. Room for letters as one soft shape. Amber spreads out from its pane |
+| 2 | The light ended too hard above and below a line of text. It pulsed more than it travelled. The amber arrived too fast | Light fades over two rows. A soft head with a long tail runs along each line, 10 s a round. Amber takes about 3 s |
+| 3 | See [what is still not good enough](#what-is-still-not-good-enough) | |
+
+Round 3 is the best we could reach, because what is left is not a matter of tuning.
+
+## The treatments side by side
+
+| Treatment | How it looks | Our view |
+|---|---|---|
+| **Light along the lines** (`3`) | A slow glow travels outward along rings, records and rims. The rest breathes a little | The pick. It is the only one that uses how the picture is drawn |
+| **Breath** (`h`) | Slow weather over the whole picture | Safe and dull. You notice it only by comparing |
+| **Embers** (`j`) | Every part brightens and dims in its own time | Pretty, but large parts pulse as a whole |
+| **Dots** (`d`) | The bright parts as an LED wall on black | Strong and calm. Text is easier to read than today. But it is no longer the painting |
+| **Characters** (`c`) | The same in letters | See below |
+
+## The picture in characters
+
+You asked for a version that is more dynamic. We tried it both ways.
+
+**Drawn by the shader** (`c`). Two characters across and three down for each cell of text, in the picture's colours. Characters grow denser as the light passes, bright ones trade places now and then, it is lighter where you type, amber works the same, and a new window develops the picture character by character. Changes fade, so no character snaps into the next.
+
+**Drawn as real cells** (`cells.py`). A pane's cells belong to its program, so this only works where a pane has nothing: an empty pane, or a start screen. ph could also fill blank cells beside text, but then it would have to tell a program's own blanks from empty space, so we advise against it. At one character a cell the dog is hard to see. Braille has eight dots a cell, and the dog is recognisable. Measured in a pane of 167x46: 76 to 79 KiB a second at about 9 pictures a second, and 1.6% CPU in the daemon.
+
+**Better, or just different?** In an empty pane it is lovely, and it suits a terminal. Behind text it loses: small characters beside real ones read as noise, and the detail of the artwork is gone. The shader's version looks better than real cells, since it is finer, and it takes no cells. We would keep it for one place: an empty pane or a start screen.
+
+## The eyes
+
+The iris is gone. Each eye has a small soft reflection, in the colour of the light near it, and a faint trace of light opposite. It moves by up to 5 pixels of the picture towards where you type, and takes about 2 s. In stills it belongs to the picture. With two panes side by side you see one eye in each, and an eye under text goes out. If you never notice it, that is right. If it bothers you, press `e`: nothing else depends on it.
+
+## What the factory says
+
+| What happens | What the light does |
+|---|---|
+| You are active, or agents work | A little more light, and it moves. More agents, a little more |
+| All quiet | It dims slightly and stands still |
+| One waits for you | Amber spreads from its pane in about 3 s, and leaves the same way |
+| One waits in another tab | Amber comes down from that tab |
+| One finished, unseen | One green lift, a few seconds long |
+
+**Does it survive the gimmick test?** We think amber does. It is a room changing its light, and it points at the right place. Green is nice and easy to miss, so the green tab has to stay. The extra light for work is felt at most. An error has no light of its own: red lines and tabs already say it.
+
+## Nothing jumps
+
+The most any spot changes from one picture to the next (33 ms), of 255. Measured off screen with the numbers a real daemon sent:
+
+| | Quiet | One starts | One asks | It is answered | One finishes |
+|---|---|---|---|---|---|
+| First iteration | 45 | 127 | 113 | 108 | 121 |
+| **The pick** | **3** | **4** | **9** | **7** | **4** |
+| Characters | 20 | 29 | 16 | 23 | 26 |
+| Dots | 4 | 5 | 13 | 10 | 5 |
+
+A spot is 4 x 4 pixels. Where a busy machine left a longer gap, the change is scaled to 33 ms. The first iteration counts its turning records as well. In characters, strokes come and go, so single spots change more.
+
+
+## Text
+
+Contrast of letters against what is behind them, worst 1% and median, higher is better. "Lit" takes the worst of three moments for each letter.
+
+|---|---|---|
+| Three panes, the pick | 2.09 / 9.42 | 2.08 / 9.35 |
+| Three panes, amber | 2.09 / 9.42 | 2.07 / 9.60 |
+| Three panes, no room for letters | 2.09 / 9.42 | 1.49 / 6.38 |
+| Full of text, the pick | 8.53 / 10.06 | 8.36 / 10.02 |
+| Full of text, green | 8.53 / 10.06 | 8.27 / 9.99 |
+| Full of text, dots | 8.53 / 10.06 | 10.42 / 10.74 |
+
+## Cost
+
+CPU is a share of one core, GPU a share of the clock. One run of 6 s each on a busy machine, so read them as "about". Every row uses the ph with `fx.patch`.
+
+| CPU / GPU | At rest | You are active | At rest, 2 agents work |
+|---|---|---|---|
+| ph | 0.7% / 0.6% | 9.2% / 9.2% | 8.3% / 8.8% |
+| **ph and the light** | **0.8% / 0.7%** | **8.7% / 10.9%** | **8.3% / 10.6%** |
+
+- One picture off screen: 0.26 ms, against 0.09 for the first iteration and 0.09 for `phactory.glsl`.
+- **A shader this long takes longer to load.** Ghostty spent 0.64 s of CPU on a reload, against 0.36 s with the first iteration. With finer numbers it was 1.3 to 1.6 s, so we cut them to about a third. We expect the same for each new window (reasoned).
+
+## Another picture
+
+```sh
+bright.py picture.png out.glsl            # no hand work, about a second
+```
+
+| Knob | Default | What it does |
+|---|---|---|
+| `share` | 0.18 | How much of the picture counts as bright. Lower keeps only the strongest lines |
+| `detail` | 0.025 | How far "round it" reaches, in widths of the picture |
+| `bloom` | 0.014 | How far the glow reaches, in widths of the picture |
+| `lift` | 1 | How strong the light is |
+| `path` | 192 | How finely light follows a line. Higher loads slower |
+| `opacity` | 0.14 | Must be the same as in the theme |
+
+We tried three more, off screen (`other-pictures.jpg`). Neon lines on dark, drawn by a script, work at once. A landscape photo is acceptable, but a cloud lights up as one white blob. A smooth wallpaper with soft shades looks bad: at opacity 0.14 the screen has only 36 steps of brightness, and lifting them shows ragged edges. So it is a feature for line art and neon, and ph should say so.
+
+## What is still not good enough
+
+- **We judged stills, frames and numbers.** Nobody has watched it for an hour. Whether the slow light distracts you while you read is your call. `glow=low` and `motion=off` are there for it.
+- **Between blue and amber lies grey.** We darken that zone, so there is a dim ring round the amber. You find it if you look for it.
+- **The light gives way to text at once.** When a program prints many lines, the dark shape round them moves with them. We did not test fast scrolling.
+- **The light stops at the edge of a pane,** and changes in one step when panes move.
+- **A new window shows the plain picture first,** until ph has drawn. With characters that is a short flash of the painting.
+- **Only inside ph,** and only with the right opacity, as before.
+- **The patch has not been through the workflows.** It is a spike, not a finished change.
+
+## Recommendation
+
+Build round 3 as a setting that is off by default. Leave out breath, embers and the first iteration.
+
+- **In `ph look install`:** `wallpaper=<picture>` finds the bright parts, writes the shader, and sets the picture and its opacity together, as we proposed after the first iteration. The finder is Python today and would have to become Rust.
+- **Later, if you like the clip:** the picture in characters, for an empty pane or a start screen.
+
+
+## Files
+
+`wallpaper.glsl` (round 3, breath, embers, characters, dots), `wallpaper-2.glsl` and `wallpaper-3.glsl` (rounds 1 and 2), `wallpaper-1.glsl` (the first iteration), `bright.py` (picture into shader), `fx.patch` (the daemon's levels), `play.sh` and `play.py` (live), `still.py` (stills with the levels set by hand), `film.py` (clips), `check.py` (contrast, smoothness, time of one picture), `measure.py` (cost and loading in a window), `cells.py` (characters as real cells).
+
+# First iteration: eyes, records and waves
+
+You saw this one and turned it down. Its findings on where the picture lies and how letters are told from it still hold. Its shader is `wallpaper-1.glsl` now, and `play.sh` shows it with the key `i`.
+
+## Verdict, first iteration
 
 1. Yes. Stock Ghostty and one more small shader can make the eyes glow and look around, the records turn, and light run through the lines behind the dog.
 3. Letters lose nothing you can see: contrast in a pane full of text goes from 10.10 to 10.09 at the median.
 5. The best version is tied to the factory: a record turns for each working agent, and amber eyes look at the pane that waits for you.
 
-## See it
+## See it, first iteration
 
 Run this in a terminal. It opens one window in front of you and lists its keys. It refuses to run without a terminal.
 
@@ -36,6 +193,7 @@ The clips show the picture, so they are not committed. They are in `tmp/wallpape
 
 | Approach | How it looks | Cost | Limits |
 |---|---|---|---|
+| **1. Regions as shapes** (`regions-dj.txt`, `wallpaper-1.glsl`) | Best. All the detail comes from the picture | 0.25 ms a frame off screen, see below | Only ovals, rings and boxes |
 | **2. Regions by colour** | Good inside a region, useless alone | Nothing extra | The eyes' black: 581 pixels in the eyes, 1849 elsewhere. The yellow of the lid: 466 at the eye, 7448 elsewhere. The lamps' green: about half is elsewhere |
 | **3. A mask baked in** (`mask.py`) | Good for a shape like the whole dog. 64x36 points look the same as 640x360, because the picture brings the detail | No difference we could measure up to 640x360 | Text grows from 2 kB to 111 kB. An OpenGL driver took 18 s to load 320x180; Ghostty showed all sizes within 10 s. Stay at 160x90 or less |
 | **5. ph draws the picture** (`kitty.py`) | Any animation, real layers | Eyes only: 5% CPU, 10% GPU. The whole picture in 8 strengths: 8% CPU, 9% GPU, 529 MB against 158 MB for the still picture | Every resize sends it again. Nothing in ssh or tmux. It cannot make room round letters, because it does not know where they are |
@@ -74,7 +232,7 @@ Within about two thirds of a row from any letter the light goes away. So it live
 
 The 2.15 is there without us too. It is dim or dark coloured text, such as the theme's dark blue. While you select text the light is off, because the selection has to find the letters itself.
 
-## Cost
+## Cost, first iteration
 
 CPU is a share of one core. GPU is our own Ghostty's GPU time as a share of the clock. 6 s each, one run, other work on the machine. GPU shares move by 10 points between runs, so read these as "about".
 
@@ -87,7 +245,7 @@ CPU is a share of one core. GPU is our own Ghostty's GPU time as a share of the 
 - One frame off screen, chip at full speed: `phactory.glsl` 0.20 ms, this one 0.25 ms. More than half of ours is the room for letters (0.11 ms without it).
 - It rests like the rest of the look. `colours=active` settles 5 s after your last key, `glow` sets the strength, `glow=off` switches it off. With `motion=off` the colours stand still (reasoned). A turning record follows the working mark, so it turns while an agent works.
 
-## Another picture
+## Another picture, first iteration
 
 1. Open `pick.html` in a browser, choose the picture, drag a box round each part, and save the text it writes. Nothing is sent anywhere. We checked this with an automated browser: five regions came out within a pixel or two, except the ring, which is approximate by design.
 2. Run `make-shader.py regions.txt out.glsl opacity=0.14`.
@@ -116,5 +274,6 @@ Build eyes, records and waves as a setting that is off by default. Leave the lam
 - **Work:** about 60 lines of Rust to read the file and fill in the shader, 150 lines of shader, the check in `tools/shadercheck.py` for it, and workflows for the setting and the install. We guess half a day to a day of agent work. No new numbers from the daemon. Two would be nice later: how long ago an agent stopped, so a record can slow down, and which tab waits, so the eyes can look at it.
 
 
-## Files
+## Files, first iteration
 
+`wallpaper-1.glsl` (the shader), `make-shader.py` (regions into it), `regions-dj.txt`, `pick.html`, `play.sh` and `play.py` (live), `preview.py` (stills and contrast, no window), `measure.py` (place, cost, masks in a window), `gputime.py` (one frame off screen), `mask.py`, `kitty.py`, `stage.py` (shared).
