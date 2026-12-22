@@ -161,7 +161,9 @@ pub struct Pane {
     pub state: String,
     pub kind: String,
     pub unseen: bool,
-    pub(super) wait_seq: u64,
+    /// When it last became blocked, failed or done: since when it waits for
+    /// the owner, if it does.
+    pub(super) waiting: Instant,
     pub exit: String,
     pub(super) copy: Option<Copy>,
     /// What the mouse is selecting, or has just copied. Not a mode: no key
@@ -408,7 +410,7 @@ impl Core {
                 state: "none".into(),
                 kind: String::new(),
                 unseen: false,
-                wait_seq: 0,
+                waiting: Instant::now(),
                 exit: String::new(),
                 copy: None,
                 sel: None,

@@ -94,7 +94,6 @@ pub struct Core {
     prefix: bool,
     /// `C-a ,`: the name being typed for the tab this pane is in.
     rename: Option<(PaneId, String)>,
-    seq: u64,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
@@ -119,8 +118,8 @@ pub struct Core {
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
-    /// The pane `C-a N` went to last, and its `wait_seq` then.
-    jumped: Option<(PaneId, u64)>,
+    /// The pane `C-a N` went to last, and since when it was waiting then.
+    jumped: Option<(PaneId, Instant)>,
     /// Said on the status line until then.
     notice: Option<(&'static str, Instant)>,
     /// The pane focused before the current one, for C-\.
@@ -161,7 +160,6 @@ impl Core {
             dec: Decoder::default(),
             prefix: false,
             rename: None,
-            seq: 0,
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
@@ -723,13 +721,11 @@ impl Core {
         p.learn_due = Some(Instant::now());
         match state {
             "blocked" => {
-                self.seq += 1;
-                p.wait_seq = self.seq;
+                p.waiting = Instant::now();
                 p.unseen = false;
             }
             "done" | "error" => {
-                self.seq += 1;
-                p.wait_seq = self.seq;
+                p.waiting = Instant::now();
                 p.unseen = !vis;
             }
             _ => p.unseen = false,
@@ -807,8 +803,8 @@ impl Core {
     fn next_needy(&mut self) {
         let f = self.focus();
         let waits = |p: &&Pane| matches!(p.state.as_str(), "blocked" | "error") || (p.state == "done" && p.unseen);
-        let after = self.jumped.filter(|j| Some(j.0) == f).map_or(0, |j| j.1);
-        let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (p.wait_seq <= after, p.wait_seq)).map(|p| (p.id, p.wait_seq));
+        let after = self.jumped.filter(|j| Some(j.0) == f).map(|j| j.1);
+        let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (after.is_some_and(|a| p.waiting <= a), p.waiting)).map(|p| (p.id, p.waiting));
         if let Some((id, _)) = next {
             self.jumped = next;
             self.focus_pane(id);
