@@ -65,6 +65,7 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("protofuzz", proto_fuzz),
     ("termfuzz", term_fuzz),
     ("inputfuzz", input_fuzz),
+    ("restart", restart_loop),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -708,3 +709,59 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.pass = got && d.alive();
 }
 
+/// Restart loop.
+/// Rule: 50 kill -9 and restarts, layout identical and agents resumed every
+/// time; pane programs of killed daemons do not pile up.
+fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "every restart: same layout, agents resumed; programs from killed daemons do not pile up".into();
+    d.ok(ui_size(160, 50));
+    d.ok(op("attach"));
+    d.open(newtab("A"), &["agent", "--session-id", "S1"]);
+    d.open(split("A", "B", "h"), &["sh"]);
+    d.open(newtab("C"), &["agent", "--session-id", "S2"]);
+    d.open(split("C", "D", "v"), &["hupless"]);
+    d.open(newtab("E"), &["sh"]);
+    d.ok(Req { a: 2, ..op("tab") });
+    sleep_ms(500);
+    let n = o.times(50.0, 5);
+    let mut good = 0;
+    let fakes0 = fakes_running(&d.fake).len();
+    for i in 1..=n {
+        let before = d.snap().unwrap_or_default();
+        if let Err(e) = d.crash() {
+            p.find(format!("restart {i} failed: {e}"));
+            break;
+        }
+        d.ok(ui_size(160, 50)); // the client sends its size again on reconnect
+        let back = settle(d, |s| {
+            let mut bad = same_layout(&before, s);
+            let m = flatten(s);
+            let shows = |key: &str, text: &str| m.get(key).is_some_and(|t| t.contains(text));
+            if !shows("A.text", "resumed S1") || !shows("C.text", "resumed S2") {
+                bad.push("agents not resumed".into());
+            }
+            bad
+        });
+        if let Err(bad) = back {
+            p.find(format!("restart {i}: {bad}"));
+            break;
+        }
+        good += 1;
+    }
+    sleep_ms(1000);
+    let left = fakes_running(&d.fake);
+    let fakes = left.len();
+    p.number("restarts_ok", good);
+    p.number("restarts", n);
+    p.number("fake_programs_running_start_end", [fakes0, fakes]);
+    if fakes > fakes0 + 1 {
+        p.find(format!(
+            "{} pane programs from killed daemons are still running (a program that ignores hangup survives each daemon crash and is started again on restore)",
+            fakes - fakes0
+        ));
+    }
+    p.pass = good == n && fakes <= fakes0 + 1;
+    for pid in fakes_running(&d.fake) {
+        let _ = kill(pid, libc::SIGKILL); // clean up what we started
+    }
+}
