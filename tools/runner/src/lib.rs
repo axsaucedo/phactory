@@ -10,8 +10,8 @@
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
-/// Quote bytes the way Go's strconv.Quote does. Workflows expect this exact
-/// form on the screen (`got \x1b[13;2u`), and Rust's own {:?} writes \u{1b}.
+/// Quote bytes in the form the workflows expect on the screen
+/// (`got \x1b[13;2u`), since Rust's own {:?} writes \u{1b}.
 pub fn quote(b: &[u8]) -> String {
     let mut out = String::from("\"");
     for chunk in b.utf8_chunks() {
@@ -49,7 +49,8 @@ fn printable(c: char) -> bool {
 }
 
 /// Read the quoted string at the start of `s` (which begins with `"`): its
-/// bytes, and how much of `s` it took. Go's escapes, so `\x1b` and `\a` work.
+/// bytes, and how much of `s` it took. Escapes are C's plus \u and \U, so
+/// `\x1b`, `\a` and `\u00e9` work.
 pub fn unquote_prefix(s: &str) -> Result<(Vec<u8>, usize), String> {
     let bad = || "invalid syntax".to_string();
     let b = s.as_bytes();
@@ -128,7 +129,6 @@ pub fn b64_decode(b: &[u8]) -> Vec<u8> {
 }
 
 /// A small seeded random source (splitmix64), so a fuzz run can be repeated.
-/// Its numbers are not those of Go's math/rand for the same seed.
 pub struct Rng(pub u64);
 
 impl Rng {

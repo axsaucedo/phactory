@@ -6,7 +6,7 @@ This is phase 0, "sit in it", plus the first step of phase 1: tabs, splits and y
 
 ## Install
 
-You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), Go 1.25 for the test tools, and `curl`, `shasum` and `unzip`.
+You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `curl`, `shasum` and `unzip`.
 
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates

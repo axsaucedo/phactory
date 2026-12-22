@@ -8,7 +8,9 @@ GHOSTTY_VT_URL     := https://release.files.ghostty.org/libghostty-vt/$(GHOSTTY_
 GHOSTTY_DIR        := deps/ghostty-vt
 
 PH := target/release/ph
-RUNNER := target/tools/runner
+RUNNER := target/tools/release/runner
+# The test tools are a crate of their own that shares nothing with ph.
+TOOLS := --manifest-path tools/runner/Cargo.toml
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
@@ -44,6 +46,7 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 		echo $(GHOSTTY_VT_VERSION) > $(GHOSTTY_DIR)/VERSION; rm -rf deps/dl; \
 	fi
 	cargo fetch --locked
+	cargo fetch --locked $(TOOLS)
 
 # A fresh clone has no libghostty-vt yet, and build.rs cannot link without
 # it, so anything that compiles fetches it first (once).
@@ -66,9 +69,8 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 
-tools: ## Build the Go test runner and the fake programs (target/tools)
-	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
-	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
+tools: ## Build the test runner and the fake programs (target/tools)
+	cargo build --release --locked $(TOOLS) --target-dir target/tools
 
 test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
 	@mkdir -p tmp
@@ -77,6 +79,7 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 
 lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
+	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

@@ -292,7 +292,7 @@ impl FakeProg {
                         .stdout(Stdio::null())
                         .stderr(Stdio::null())
                         .status();
-                    // Worded as Go words them; the workflows look for these.
+                    // `<nil>` for success: the workflows look for these words.
                     let r = match r {
                         Ok(s) if s.success() => "<nil>".into(),
                         Ok(s) => s.code().map_or(s.to_string(), |c| format!("exit status {c}")),

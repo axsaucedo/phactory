@@ -63,7 +63,7 @@ fn main() {
     }
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
-        // --name value or --name=value, with one dash or two, as Go's flags
+        // --name value or --name=value, with one dash or two
         let name = a.trim_start_matches('-');
         let (name, value) = match name.split_once('=') {
             Some((n, v)) => (n, v.to_string()),

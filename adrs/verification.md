@@ -23,8 +23,15 @@ Why: drawing, input encoding and restoring the owner's terminal on exit can only
 
 ## tmux is the reference wherever it can do the same thing
 
+`tmuxcopy` (`tools/runner/src/bin/runner/tmuxref.rs`) runs tmux on a private server with no config, sends it the same copy-mode keys over the same file and keeps what it copied, so a workflow compares our buffer with tmux's (`c02`).
 
 Why: the owner's habits are tmux's behaviour, details included, and asking tmux is cheaper and more exact than describing it.
+
+## The runner is a crate of its own that shares no code with ph
+
+The runner and the fakes are in Rust, like the daemon, in `tools/runner/` with their own `Cargo.toml` and lock file. The crate never imports or copies code from `ph`: no `proto.rs`, no `vt.rs`, no path dependency. It has its own copy of the wire format, written from `docs/protocol.md`, and knows the daemon only through the socket and the binary.
+
+Why: one language keeps the project easier to hold in mind, and separate code means one bug cannot hide in both the daemon and its tests.
 
 
 
