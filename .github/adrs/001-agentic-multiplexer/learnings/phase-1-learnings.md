@@ -40,3 +40,8 @@ Appended as they happen, newest last.
 - 2026-12-22. `osascript -l JavaScript` with `Application(<pid>)` reached the owner's Ghostty, not the process named. Never script Ghostty that way while his is running; post keys to the process id, or have each split run a script that notes its own tty.
 - 2026-12-22. `proto::read_frame` cannot be used by a one-shot client on macOS: it sets a read timeout before each read, and macOS refuses that once the daemon has replied and closed. Set the timeout once, before writing.
 - 2026-12-22. A pane stream does not say when the pane was resized, and no event says the layout changed. A second client has to poll the state and can wrap output wrongly for a moment after a resize.
+- 2026-12-22, looks-shader spike: stock Ghostty can move every pane at once with sharp text. The daemon sends boxes, states and event times in palette entries 16 to 255, and a shader shifts whole pixels. This replaces the visual spike's "one pane at a time, text smears".
+- 2026-12-22, looks-shader spike: Ghostty drops an OSC 4 longer than 2 KiB whole and says nothing. Send at most 100 entries in one.
+- 2026-12-22, looks-shader spike: an animation tick must not count as a frame for the 8 ms wait. When it did, echo with 22 panes went from 0.7 to 9.8 ms.
+- 2026-12-22, looks-shader spike: Ghostty 1.4 activates itself for every new window, and with `open -g` it makes no window. A visual test in stock Ghostty always takes the focus, so only the owner should start one.
+- 2026-12-22, looks-shader spike: adopting this would change `adrs/client.md` ("the client's palette is never touched") and `docs/protocol.md`.
