@@ -28,7 +28,7 @@ A paste arrives between two markers so that a newline inside it does not press E
 
 **In phactory** one report is one row, or one arrow key for a full-screen program without mouse support, and sideways reports go only to programs that asked for the mouse. A swipe of 21 rows used to move the view 105. `[run]`
 
-To send a real swipe to a Ghostty window by script: posting system scroll events to its process did nothing, but Ghostty's own scripting commands `send mouse position` and `send mouse scroll` (with `precision` and `momentum`) go through the same path as a trackpad. With several Ghostty instances, address the Apple event by process id. AppleScript and JXA pick an instance themselves, even when given a process id. `[run]`
+To test scrolling without a window, write to the client's pty what Ghostty would send: one `ESC [ < 64 ; x ; y M` for each row, up to 120 a second, with a few 66 and 67 between them, and a tail of the same as momentum. Do not drive Ghostty by AppleScript on a machine where someone works: with several Ghostty instances a script given a process id was answered by another instance. `[run]`
 
 ## Replies that nobody waits for
 
