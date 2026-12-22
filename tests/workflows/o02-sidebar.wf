@@ -26,7 +26,9 @@ expect T.row.3~="│ 1 shop " T.row.8~="▲ phfake" B.pos=35,2
 tab 1
 # Splits, zoom and a divider keep to their part of the window.
 termkeys T C-a z
-expect tab.1.zoom=p1 p1.size=104x36 p1.pos=35,2
+expect tab.1.zoom=p1 p1.size=97x32 p1.pos=38,4
+# A pane that floats beside it leaves it as clear as it was; the others are dimmed.
+expect T.sgr.1.3~=";1;" T.sgr.36.1!~="38;2;88;88;92" T.sgr.1.1~="38;2;88;88;92"
 termkeys T C-a z
 expect p1.size=51x36
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"

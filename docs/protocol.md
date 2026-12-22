@@ -159,6 +159,7 @@ Each of `tabs`:
 | `name` | The last part of the folder it was opened in (`~` for home), until it is renamed. |
 | `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
 | `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
+| `zoom` | The name of the zoomed pane (`C-a z`), else empty. |
 
 Each of `panes`:
 
@@ -268,6 +269,7 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
 | 22 | columns, rows of this client's own window |
 | 218 to 227 | where each of those comes from, the same way |
+| 236, 237 | the box of what floats, the popup or else a zoomed pane that floats (which is then not among the panes), its low 4 bits half the cells of the note on its right; both 0 when there is none |
 | 238 | since when it opens or closes; bit 7 it is open; and in the low 7 bits the cells of its title from the third one on |
 | 239 | entries 0, 2, 3, 4, 15 and 22 combined with exclusive or. If it does not fit, some of a change is missing, and the shader shows the plain picture |
 

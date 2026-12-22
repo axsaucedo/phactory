@@ -78,4 +78,6 @@ The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`
 - The popup grows from 86% to its full size while it rises by 1.2 rows. Its cells move by whole pixels, so letters stay sharp, and fade in over the first 60%. Its title and the gap for it in the line come in the last fifth, when the line is in its place.
 - Closing runs the same way back, but its own text is gone at once: a shader sees only the present picture.
 
+A zoomed pane that floats is drawn the same way. The sidebar is neither dimmed nor out of focus when the floating box does not touch it, which a zoomed pane never does.
+
 In cells it is there at once, over panes at 45% (`draw::dimmed`). `tools/shadercheck.py draw` puts its opening and closing on one picture, `all-popup.png`.
