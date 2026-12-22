@@ -4,9 +4,16 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(subprocess.check_output(["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], text=True).strip())
 TMP = ROOT / "tmp/wallpaper"; TMP.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(1, str(HERE))
+import bright
 import shadercheck as sc                      # its daemon, its headless client, its small terminal
 _s = importlib.util.spec_from_file_location("make_shader", HERE / "make-shader.py"); make = importlib.util.module_from_spec(_s); _s.loader.exec_module(make)
+if (eased := TMP / "ph-src/target/release/ph").exists(): sc.PH = eased      # ph with fx.patch (play.sh builds it): it eases the levels of the light
+CHROME = eased.parents[2] / "shader/phactory.glsl" if eased.exists() else ROOT / "shader/phactory.glsl"      # the one that goes with that ph
 REGIONS = pathlib.Path(os.environ.get("WP_REGIONS", HERE / "regions-dj.txt"))
+
+def shader(knobs):
+    k = dict(knobs); first = k.pop("iter", 2) == 1
 
 TALK = """\x1b[1m> move the retry logic out of the client\x1b[0m
 
@@ -52,6 +59,7 @@ class Window:
     def __init__(self, d, knobs=None, yours=True, loop="true", front=False, size=(169, 51), at=(0, 0), light=True, chrome=True, command=None):
         self.d, self.dir, self.yours, self.light, self.chrome = d, TMP / "window", yours, light, chrome; self.dir.mkdir(exist_ok=True)
         self.cfg = self.dir / f"config-{os.getpid()}"; self.loop, self.size, self.at = loop, size, at
+        env = {"PH_SOCK": d.sock, "PH_DIR": str(self.dir), "PH_SHADER": f"{zlib.crc32(CHROME.read_bytes()):08x}", "PH_DEFAULT_CMD": "/bin/sh", "LANG": "en_US.UTF-8", "HOME": os.environ["HOME"], "PATH": os.environ["PATH"]}
         run = self.dir / "cmd.sh"; run.write_text("".join(f"export {k}='{v}'\n" for k, v in env.items()) + (command or f"exec '{sc.PH}' attach") + "\n")
         self.write(knobs or {}); (TMP / "room").mkdir(exist_ok=True)
         subprocess.run(["open", *([] if front else ["-g"]), "-n", "-a", "Ghostty", str(TMP / "room"), "--args", "--config-default-files=false", f"--config-file={self.cfg}"], check=True)
@@ -64,6 +72,8 @@ class Window:
             if out: self.id, self.bounds = out[0][0], out[0][2:]; break
         time.sleep(1.0)
     def write(self, knobs):
+        ours = self.dir / f"wallpaper-{os.getpid()}.glsl"; ours.write_text(shader(knobs))
+        shaders = (YOURS if self.yours else []) + ([ours] if self.light else []) + ([CHROME] if self.chrome else [])
 window-save-state = never
 quit-after-last-window-closed = true
 confirm-close-surface = false

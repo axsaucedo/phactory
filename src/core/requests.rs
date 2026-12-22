@@ -228,12 +228,12 @@ impl Core {
                     let shell = pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv);
                     let a = p.agent.as_ref();
                     serde_json::json!({
-                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.focus() == Some(p.id), "state": Self::shown(p, &fg),
+                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.front() == Some(p.id), "state": Self::shown(p, &fg),
                         "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
                     })
                 };
-                let finder = self.finder.map(|f| f.0);
-                Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != finder).map(of).collect()).to_string())
+                let own = self.popup.as_ref().filter(|p| p.key.is_some()).map(|p| p.id);
+                Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
             }
             "subscribe" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };

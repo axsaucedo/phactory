@@ -164,8 +164,6 @@ pub struct Core {
     front: (Option<PaneId>, (i32, i32)),
     glide: Option<(Option<PaneId>, (i32, i32), Instant)>,
     stepped: Instant,
-    /// The finder's pane while it is open, and the one that was in front.
-    finder: Option<(PaneId, Option<PaneId>)>,
     /// The pane that floats over the tab in front.
     popup: Option<Popup>,
 }
@@ -216,7 +214,6 @@ impl Core {
             front: (None, (0, 0)),
             glide: None,
             stepped: Instant::now(),
-            finder: None,
             popup: None,
             bell: false,
             clip: None,
@@ -637,32 +634,6 @@ impl Core {
         (id, name)
     }
 
-    /// `C-a f`: the finder, or away with it if it is in front. Until there is a
-    /// popup it is a tab of its own, so that no program is resized for it, and
-    /// closing it leads back to where he was. This, the end of `close_pane`
-    /// and what `saved` leaves out is all that knows where the finder is.
-    fn toggle_finder(&mut self) {
-        let front = self.focus();
-        match self.finder {
-            Some((id, _)) if front == Some(id) => self.close_pane(id),
-            Some((id, _)) => self.focus_pane(id),
-            None => {
-                let back = front.and_then(|f| self.panes.get(&f));
-                let (name, here) = back.map(|p| (p.name.clone(), self.fg_info(p).cwd)).unwrap_or_default();
-                let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
-                match self.open(None, Dir::H, "", vec![ph, "finder".into(), "--pane".into(), name], &here) {
-                    Ok(id) => {
-                        self.finder = Some((id, front));
-                        if let Some(t) = self.tabs.last_mut() {
-                            t.name = "find".into();
-                        }
-                    }
-                    Err(e) => self.say("C-a f", e),
-                }
-            }
-        }
-    }
-
     /// Bring the index of sessions up to date (index.rs), in a process of its
     /// own: it can read many files, and must not hold up this thread or leave
     /// its memory behind. Not on a timer: at the start, and for a new session.
@@ -707,16 +678,9 @@ impl Core {
             self.mark_seen(); // he looks at what was under it again
             return;
         }
-        let front = self.front() == Some(id);
         self.remove_from_layout(id);
         if self.tabs.is_empty() {
             self.close_popup(); // nothing is left for it to float over
-        }
-        if let Some((_, back)) = self.finder.take_if(|f| f.0 == id)
-            && let Some(ti) = back.filter(|_| front).and_then(|b| self.tab_of(b))
-        {
-            self.cur = ti;
-            self.mark_seen();
         }
     }
 

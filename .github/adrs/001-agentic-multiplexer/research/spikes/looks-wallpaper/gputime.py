@@ -9,6 +9,7 @@ def main():
         c = sc.Client(d); c.run(0.4); scene(d); [d.say(p, "work") for p in ("a", "b", "t2")]; c.type(b"\x1b[I"); c.run(1.2); f, _ = frame(c, pic, 0.14)
     finally: d.close()
     ctx = moderngl.create_standalone_context(require=410); build = lambda **k: make.build(REGIONS, **k)
+    rows = [("nothing (copies the frame)", "void mainImage(out vec4 o, in vec2 p) { o = texture(iChannel0, p / iResolution.xy); }"), ("phactory.glsl", CHROME.read_text()), ("wallpaper-1.glsl, all", build())]
     rows += [(f"  only {k}", build(**{**dict(eyes=0, discs=0, wave=0, pads=0), k: 1})) for k in ("eyes", "discs", "wave", "pads")] + [("  all, no room for letters", build(guard=0))]
     if (m := TMP / "mask.png").exists(): rows += [(f"mask {x}x{y}", masks.build(m, x, y, (1200, 675))) for x, y in ((64, 36), (160, 90), (320, 180), (640, 360))]
     uni = "uniform float iTime, iTimeCursorChange, iTimeFocus; uniform vec4 iPreviousCursor, iCurrentCursorColor, iPreviousCursorColor;\n"

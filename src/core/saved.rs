@@ -54,25 +54,11 @@ impl Core {
     // ---- save and restore ----
 
     fn saved(&self) -> Saved {
-        // The finder is not something to come back to.
-        let (mut tabs, mut cur) = (self.tabs.clone(), self.cur);
-        let finder = self.finder.map(|f| f.0);
-        if let Some((id, back)) = self.finder
-            && let Some(ti) = self.tab_of(id)
-        {
-            if let Some(took) = tabs[ti].root.remove(id) {
-                tabs[ti].active = if tabs[ti].active == id { took } else { tabs[ti].active }; // he split it
-            } else {
-                tabs.remove(ti);
-                cur = if cur == ti { back.and_then(|b| self.tab_of(b)).unwrap_or(0) } else { cur };
-                cur -= (cur > ti) as usize;
-            }
-        }
         let popup = self.popup.as_ref().map(|p| p.id);
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
-            tabs,
-            cur,
+            tabs: self.tabs.clone(),
+            cur: self.cur,
             next_id: self.next_id,
             cols: self.ui_cols,
             rows: self.ui_rows,
@@ -82,7 +68,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
-                .filter(|p| finder != Some(p.id) && popup != Some(p.id))
+                .filter(|p| popup != Some(p.id))
                 .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone() }))
                 .collect(),
         }
