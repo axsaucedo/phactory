@@ -64,6 +64,7 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("faults", faults),
     ("protofuzz", proto_fuzz),
     ("termfuzz", term_fuzz),
+    ("inputfuzz", input_fuzz),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -646,5 +647,64 @@ fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.number("peak_rss_mb", peak);
     p.number("state_ms_after", took.as_millis() as u64);
     p.pass = ok && d.alive() && exact == 4 && peak < 500.0;
+}
+
+/// Input fuzz.
+/// Rule: alive and answering; afterwards plain typing still reaches the pane.
+fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "alive and answering; afterwards plain typing reaches the pane within 2 s".into();
+    d.open(newtab("K"), &["keylog"]);
+    sleep_ms(300);
+    let mut r = Rng(9 + o.seed);
+    let frags = ["\x1b", "\x1b[", "\x1b[1;", "\x1b[13;2", "\x1b[200~", "\x1b[201~", "\x1bO", "\x1b[<0;1;", "\x1b[?1;", "\x1b]11;rgb:", "\x1b[27u"];
+    let n = o.times(5000.0, 100);
+    let input = |b: &[u8]| d.ok(Req { data: b.into(), ..op("input") });
+    for _ in 0..n {
+        let mut b = Vec::new();
+        for _ in 0..=r.intn(6) {
+            if r.intn(2) == 0 {
+                b.extend_from_slice(frags[r.intn(frags.len())].as_bytes());
+            } else {
+                let len = r.intn(20);
+                b.extend(r.bytes(len));
+            }
+        }
+        b.retain(|c| *c != 1); // never the prefix key
+        if !input(&b) {
+            if !d.crash_note(p, "input fuzz") {
+                p.find(format!("an input request got no reply in 2 s (chunk {})", quote(&b)));
+            }
+            break;
+        }
+    }
+    p.number("chunks", n);
+    if !d.alive() {
+        return;
+    }
+    p.number("tabs_after", d.snap().unwrap_or_default().tabs.len());
+    d.ok(Req { pane: "K", ..op("focus") });
+    // A real terminal never leaves a sequence half sent, so the typing comes
+    // after a pause: sent at once, "syncmark" would finish a trailing partial
+    // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte.
+    sleep_ms(1000);
+    let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.contains(mark)));
+    input(b"syncmark");
+    let start = Instant::now();
+    let mut got = shows("syncmark");
+    while !got && start.elapsed() < Duration::from_secs(2) {
+        sleep_ms(20);
+        got = shows("syncmark");
+    }
+    if !got {
+        input(b"\x1b[201~syncmark2");
+        sleep_ms(500);
+        p.find(if shows("syncmark2") {
+            "after the fuzz, typing did not reach the pane until a paste-end sequence was sent: an unterminated paste start swallows all later keys".into()
+        } else {
+            "after the fuzz, typing never reached the pane again (input decoder stuck)".into()
+        });
+    }
+    p.number("typing_after", got);
+    p.pass = got && d.alive();
 }
 
