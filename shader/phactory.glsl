@@ -370,7 +370,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if (i >= nTabs) break;
         int nw = W(TABS + i * 4), ow = W(TABS + i * 4 + 1), s = W(TABS + i * 4 + 2), marks = W(TABS + i * 4 + 3), st = (s >> 4) & 0xf, was = s & 0xf;
         vec2 n = vec2(hi12(nw), lo12(nw)), r = ga < MOVE ? mix(vec2(hi12(ow), lo12(ow)), n, gu) : n;
-        if (n.x + n.y > GRID.x + 0.5) return raw;                    // not a tab of this window
+        if (n.y < 1.0 || n.x + n.y > GRID.x + 0.5) return raw;                    // not a tab of this window
         vec4 t = vec4(ORG.x + r.x * CELL.x, top, ORG.x + (r.x + r.y) * CELL.x, bot);
         last = max(last, t.z);
         float sa = age(s >> 8), k = st == 3 ? breathe(sa) : st == 5 ? blink(sa) : 0.8;
