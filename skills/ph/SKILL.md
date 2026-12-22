@@ -73,6 +73,21 @@ Close a pane you started once you have what you need, unless the owner should se
 ph close "$P"
 ```
 
+## What the owner sees
+
+Ask `ph ls --json` for a state; never read it off the screen. If you are shown a picture of the window, or he describes one, this is what it means. A tab has one mark per agent, and a pane's title starts with a face, the mark and the word.
+
+| State | Mark | Colour of the tab's name, the title and the pane's line |
+|---|---|---|
+| `working` | `◐` or a turning ring | blue; a light runs round the pane's line |
+| `blocked` | `▲` | amber; what it asks is in the title |
+| `done`, not looked at yet | `●` | green |
+| `error` | `✕` | red |
+| `idle` | `○` | grey |
+| `unknown` | `?` | violet mark |
+
+The pane in front has its line, and its tab the name, in turning purple, blue and pink, whatever its state. The bottom row counts how many are blocked, failed or done.
+
 ## When something goes wrong
 
 - `no such pane`: the pane closed or the name is wrong; run `ph ls --json`.

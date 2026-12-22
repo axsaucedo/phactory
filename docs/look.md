@@ -31,6 +31,10 @@ printf '\e]104\e\\'
 ## Colours
 
 
+## The line round a pane, and a working agent
+
+
+
 ## Space
 
 The size of the letters is the terminal's, so room comes from two places.

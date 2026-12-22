@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, EMBLEM, GLOW, LINE, Look, MARKS, MOTION, MOVE, PAD, SPAN, TABS, ease};
+use crate::look::{COLOURS, COPY, EMBLEM, GLOW, Look, MOTION, MOVE, PAD, SPAN, TABS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -545,7 +545,7 @@ impl Fx {
             w[[11, 12, 13, 23][i]] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | (l.get(MARKS) as u32) << 8 | (l.get(LINE) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(TABS) as u32) << 12 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         // The light round what is in front sinks as the colours come to rest.

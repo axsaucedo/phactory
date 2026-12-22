@@ -331,7 +331,7 @@ impl Core {
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
         } else if let Some((i, back)) = trial_key(k) {
-            // TRIAL: the next or the last tab style, pane line or mark.
+            // TRIAL: the next or the last tab fill or emblem.
             let mut look = self.fx.look;
             look.step(i, back);
             self.set_look(look);

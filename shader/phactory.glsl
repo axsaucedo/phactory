@@ -10,7 +10,7 @@
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
 //
-// TRIAL: tab styles, pane lines, marks and emblems are here to be compared. To prune one, delete its block and
+// TRIAL: tab styles and emblems are here to be compared. To prune one, delete its block and
 // its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
 
 #define VERSION 3
@@ -34,7 +34,7 @@ float NOW, DRIFT;               // the daemon's clock, ms; where the colours are
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, C4, HAZE, QUIET;
-int STYLE, WORK, BORDER, PAD, EMBLEM;
+int STYLE, PAD, EMBLEM;
 float SPAN;                     // how many pixels of a line one turn of the colours takes; a quarter in a tab or a name
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
@@ -166,76 +166,21 @@ vec3 pane(vec2 s) {
     return selection(c, s);
 }
 
-// ---- state marks (TRIAL) --------------------------------------------------------------------------------
-// marks=dots: one dot for all, told apart by colour and by how it moves.
-vec3 markDot(vec3 col, vec3 c, float l, float r, int st, float sa) {
-    float b = STILL ? 1.0 : 0.5 - 0.5 * cos(NOW / 1700.0 * TAU);
-    if (st == 1 || st == 0) return ink(col, c, aa(l, r * 0.34));
-    if (st == 2) return shine(ink(col, c, aa(l, r * (0.42 + 0.22 * b)) * (0.55 + 0.45 * b)), c, exp(-max(l - r * 0.5, 0.0) / 3.0) * 0.45 * b);
-    if (st == 3 && sa < 6000.0) { float h = fract(sa / 1500.0); col = ink(col, c, aa(abs(l - r * (0.6 + 1.1 * h)), 0.9) * (1.0 - h)); }
-    return shine(ink(col, c, aa(l, r * 0.66)), c, exp(-max(l - r * 0.66, 0.0) / 2.5) * 0.35);
-}
-// A working agent's ring with a light going round it. Also the tab's mark with marks=light.
+// ---- a working agent -----------------------------------------------------------------------------------------
+// Its mark on the tab: a ring with a light going round it, paler on the tab in front, whose fill has blue in it.
 vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
     vec2 v = p - mid;
     float turn = STILL ? 0.0 : NOW / 1300.0, t = fract(atan(v.y, v.x) / TAU - turn);
-    col = ink(col, c, aa(abs(length(v) - r), 1.3) * (0.16 + 0.84 * t * t));
+    col = ink(col, c, aa(abs(length(v) - r), 1.3) * (0.22 + 0.78 * t * t));
     vec2 h = mid + r * vec2(cos(turn * TAU), sin(turn * TAU));
-    return shine(ink(col, mix(c, vec3(1.0), 0.35), aa(length(p - h), 1.5)), c, exp(-length(p - h) / 3.0) * 0.5);
+    return shine(ink(col, mix(c, vec3(1.0), 0.6), aa(length(p - h), 1.6)), BLUE, exp(-length(p - h) / 3.0) * 0.6);
 }
-// marks=ring: the ring, a triangle, a disc with a tick, an empty ring, a cross.
-vec3 mark(vec3 col, vec2 p, vec2 mid, float r, int st, float sa) {
-    vec2 v = p - mid;
-    float l = length(v);
-    vec3 c = stateHue(st, v.y / r * 0.25);
-    if (WORK == 1) return markDot(col, c, l, r, st, sa);
-    if (st == 2) return markRing(col, c, p, mid, r);
-    float pop = 1.0 + 0.7 * exp(-sa / 65.0) * cos(sa / 30.0);         // it lands with a small bounce
-    v /= pop; l /= pop;
-    if (st == 3) {
-        vec2 q = vec2(abs(v.x), v.y + r * 0.10);
-        float d = max(dot(q, vec2(0.866, -0.5)), q.y) - r * 0.36;     // a triangle, its corners rounded
-        col = ink(col, c, aa(d, r * 0.16 + 0.6));
-        col = ink(col, vec3(0.10, 0.06, 0.0), aa(sdSeg(v, vec2(0.0, -r * 0.42), vec2(0.0, r * 0.02)), 0.75) + aa(length(v - vec2(0.0, r * 0.32)), 0.85));
-        return shine(col, c, exp(-max(d - r * 0.3, 0.0) / 3.5) * 0.35 * breathe(sa));
-    }
-    if (st == 4) {
-        col = ink(col, c, aa(l, r * 1.02));
-        return ink(col, vec3(0.0, 0.12, 0.05), aa(min(sdSeg(v, vec2(-0.42, 0.04) * r, vec2(-0.10, 0.36) * r), sdSeg(v, vec2(-0.10, 0.36) * r, vec2(0.46, -0.32) * r)), 0.85));
-    }
-    if (st == 5) { vec2 q = abs(v); return ink(col, c, aa(sdSeg(q, vec2(0.0), vec2(r * 0.68)), 1.3)); }
-    if (st == 1) return ink(col, c, aa(abs(l - r * 0.72), 0.8));
-    return ink(ink(col, c, aa(abs(l - r * 0.9), 0.8)), c, aa(l, 1.4));
-}
-// marks=badge: a soft badge round the mark and the word in a title, with a sheen across it while it works.
-vec3 badge(vec3 col, vec2 s, vec2 at, int st, float sa, int i) {
-    float word = st == 1 || st == 4 ? 4.0 : st == 5 ? 5.0 : 7.0;
-    vec4 e = vec4(at + vec2(8.35, 0.0) * CELL + vec2(0.0, 3.0), at + vec2(11.6 + word, 1.0) * CELL - vec2(0.0, 3.0));
-    float sd = sdRound(s, e, 40.0), cv = inkOf(col);
-    if (sd >= 1.0) return col;
-    vec3 sc = stateHue(st, s.x / (CELL.x * 14.0)), bg = ink(PAPER, sc * (st == 3 ? 0.30 * breathe(sa) + 0.05 : st == 1 ? 0.14 : 0.24), aa(sd, 0.0));
-    if (st == 2 && !STILL) { float h = fract(NOW / 2300.0 + float(i) * 0.21) * 2.2 - 0.6, x = (s.x - e.x) / (e.z - e.x) + (s.y - e.y) * 0.006; bg = shine(bg, sc, aa(sd, 0.0) * exp(-(x - h) * (x - h) * 24.0) * 0.42); }
-    return mix(bg, col / max(cv, 0.05), cv);
-}
-// The state in a pane's title, where the set draws it. c: which cell of the pane; at: the pane's corner.
-vec3 titleMark(vec3 col, vec2 s, vec2 at, vec2 c, int st, float sa, int i) {
-    if ((WORK == 1 || WORK == 2) && c.x >= 8.0 && c.x < 11.0) return mark(c.x == 9.0 ? PAPER : col, s, at + vec2(9.5, 0.5) * CELL, CELL.x * 0.44, st, sa);
-    if (WORK == 3 && c.x >= 8.0) return badge(col, s, at, st, sa, i);
-    return col;
-}
-// What a working agent's line does: a light going round it, or it breathes with the dot.
-vec3 workLine(vec3 col, float d, float per, float mine, float free, float w, int i) {
-    if (WORK == 0) {            // marks=light
-        float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
-        col = ink(col, BLUE, aa(d, 1.1) * t * mine * free * w);
-        return shine(col, BLUE, t * exp(-d / 4.5) * 0.75 * free * w);
-    }
-    if (WORK == 1) {            // marks=dots
-        float b = STILL ? 1.0 : 0.5 - 0.5 * cos(NOW / 3400.0 * TAU);
-        col = ink(col, BLUE, aa(d, 1.0) * (0.10 + 0.70 * b) * mine * free * w);
-        return shine(col, BLUE, fall(d, 6.0) * 0.24 * b * free * w);
-    }
-    return col;
+// Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
+// has the line there: he mostly watches the one agent he is with.
+vec3 workLine(vec3 col, float d, float per, bool act, float free, float w, int i) {
+    float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
+    vec3 c = mix(BLUE, vec3(1.0), 0.75 * exp(-h * 30.0));
+    return stroke(col, c, aa(d, act ? 1.7 : 1.2) * min(t * 1.5, 1.0) * free * w, t * (exp(-d / 4.5) * 0.85 + exp(-d / 12.0) * (act ? 0.35 : 0.15)) * free * w);
 }
 
 // ---- the line round a pane --------------------------------------------------------------------------------
@@ -247,25 +192,6 @@ float noteCells(int i, int g) {   // the note opens and closes from its right en
 }
 vec2 noteOf(vec4 r, float cells) { return vec2(r.z - (2.0 + cells) * CELL.x, r.z - 2.0 * CELL.x); }
 
-// TRIAL, line=tab: the line climbs over the title, which sits in a tab of its own.
-float edgeTab(vec2 q, vec4 r, vec4 L, vec2 gap, float d, inout float free) {
-    float b = smoothstep(gap.x - 8.0, gap.x + 8.0, q.x) * (1.0 - smoothstep(gap.y - 8.0, gap.y + 8.0, q.x));
-    float b2 = smoothstep(gap.x - 8.0, gap.x + 8.0, q.x + 1.0) * (1.0 - smoothstep(gap.y - 8.0, gap.y + 8.0, q.x + 1.0));
-    float up = CELL.y * 0.5 - 2.0, y = L.y - b * up, slope = (b2 - b) * up;
-    if (b <= 0.0 || q.y >= r.y + CELL.y * 2.0) return d;
-    free = q.y > y + 5.0 && q.y < r.y + CELL.y ? 1.0 - smoothstep(0.0, 3.0, q.y - y - 5.0) * b : 1.0;
-    return min(abs(q.y - y) / sqrt(1.0 + slope * slope), min(abs(L.w - q.y), min(abs(q.x - L.x), abs(L.z - q.x))));
-}
-// TRIAL, line=corners: how far along from the nearest one.
-float edgeCorners(vec2 q, vec4 L, float sd) {
-    vec2 k = min(abs(q - L.xy), abs(q - L.zw));
-    if (max(k.x, k.y) < CELL.x * 0.8) return abs(sd);
-    vec2 far = max(k - CELL.x * 1.5, vec2(0.0));
-    return min(length(vec2(k.x, far.y)), length(vec2(far.x, k.y)));
-}
-// TRIAL, line=top
-float edgeTop(vec2 q, vec4 L) { return length(vec2(max(max(L.x - q.x, q.x - L.z), 0.0), q.y - L.y)); }
-
 // Distance from q to the pane's line. `free` is 1 where its light may fall: never on the pane's text, in
 // the row of a title, nor past the pane. A title is a gap in the line, not a dimmer piece of it: the line ends in two round
 // points, and the light falls off from those.
@@ -274,9 +200,6 @@ float edge(vec2 q, vec4 r, vec4 L, vec2 gap, vec2 gap2, out float free) {
     float sd = sdRound(q, L, CELL.x * 0.8), d = abs(sd);
     bool row = q.y < r.y + CELL.y;
     free = sd > 0.0 ? 1.0 - smoothstep(CELL.x * 0.05, CELL.x * 0.25, sd) : smoothstep(0.0, CELL.x * 0.5, max(max(T.x - q.x, q.x - T.z), max(T.y - q.y, q.y - T.w)));
-    if (BORDER == 1) d = edgeCorners(q, L, sd);
-    if (BORDER == 2) d = edgeTop(q, L);
-    if (BORDER == 3) { d = edgeTab(q, r, L, gap, d, free); gap = vec2(0.0); }
     for (int i = 0; i < 2; i++) {
         vec2 g = i == 0 ? gap : gap2;
         if (g.y <= g.x || q.x <= g.x || q.x >= g.y) continue;
@@ -306,7 +229,7 @@ vec3 stateLine(vec3 col, int st, float sa, float w, float d, float sd, float per
         float k = blink(sa);
         return stroke(col, c, aa(d, 1.2) * k * mine * free * w, (fall(d, 5.0) * 0.36 + fall(d, 16.0) * 0.10) * k * free * calm * w);
     }
-    return st == 2 ? workLine(col, d, per, mine, free, w, i) : col;
+    return st == 2 && !act ? workLine(col, d, per, false, free, w, i) : col;   // in front it goes over the ring, below
 }
 
 // ---- the tabs: folders on one line ------------------------------------------------------------------------
@@ -454,7 +377,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
     vec3 col = PAPER, text = vec3(0.0), newsC = vec3(0.0);
     float cov = 0.0, newsW = 0.0, last = 0.0;
-    vec4 markAt = vec4(0.0); float markAge = 1e6;
+    vec2 ring = vec2(0.0);      // a working agent's mark
     // which tab is here, and the light of every tab that is not in front
     for (int i = 0; i < 16; i++) {
         if (i >= nTabs) break;
@@ -487,9 +410,6 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if (faint) {}
         else if (i == front && x >= hi12(W(21)) && x < lo12(W(21))) {
             text = turning(q.x - ORG.x - hi12(W(21)) * CELL.x);
-        } else if (WORK == 4 && st == 2 && !STILL) {                  // marks=tab: a sheen over its name
-            float h = fract(NOW / 2100.0) * 2.0 - 0.5, y = (p.x - t.x) / (t.z - t.x);
-            text = mix(text, vec3(0.75, 0.90, 1.0), exp(-(y - h) * (y - h) * 22.0));
         }
         float from = n.x + n.y - 2.0 - floor(x);                      // cells from the last mark
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
@@ -497,10 +417,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         else if (isNews(m)) text = stateHue(m, 0.0);
         else if (news && i != front && m == 0) text = stateHue(st, (x - n.x) / 14.0);
         if (!faint && m == 0 && (i == front || news)) text = onFill(text, i == front);
-        if (m != 0 && (WORK == 1 || WORK == 2 || (WORK == 0 && m == 2))) {
-            cov = 0.0;
-            markAt = vec4(t.x + (floor(x) + 0.5 - n.x) * CELL.x, (top + bot) * 0.5, float(m), 0.0); markAge = m == st ? sa : 1e6;
-        }
+        if (m == 2) { cov = 0.0; ring = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, (top + bot) * 0.5); }
     }
     float logo = ORG.x + float(W(16) & 0xff) * CELL.x, badgeAt = ORG.x + (GRID.x - EMBLEMS) * CELL.x;
     bool sign_ = EMBLEM > 0 && p.x >= badgeAt;
@@ -528,11 +445,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     }
     if (sign_) col = emblem(col, p, vec2(badgeAt + EMBLEMS * 0.5 * CELL.x, (top + bot) * 0.5 - 1.0), nTabs);
     col = mix(col, text, cov);
-    if (markAt.z > 0.0) {
-        int m = int(markAt.z);
-        col = WORK == 0 ? markRing(col, BLUE, p, markAt.xy, CELL.x * 0.34) : mark(col, p, markAt.xy, CELL.x * 0.34, m, markAge);
-    }
-    return col;
+    return ring.x > 0.0 ? markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.55 : 0.0), p, ring, CELL.x * 0.36) : col;
 }
 
 // ---- the status line ------------------------------------------------------------------------------------------
@@ -591,7 +504,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    EMBLEM = (styles >> 20) & 0xf; PAD = (styles >> 16) & 0xf; STYLE = (styles >> 12) & 0xf; WORK = (styles >> 8) & 0xf; BORDER = (styles >> 4) & 0xf;
+    EMBLEM = (styles >> 20) & 0xf; PAD = (styles >> 16) & 0xf; STYLE = (styles >> 12) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13]; C4 = iPalette[BASE + 23];
@@ -666,7 +579,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(mix(behind(col), vec3(1.0), letter(col)), col, ease(sa, MOVE));   // a new state flares up
                 float word = st == 4 ? 15.0 : st == 5 ? 16.0 : 18.0;  // face, mark and word, in the state's own hues
                 if (isNews(st) && c.x >= 3.0 && c.x < word) col = mix(behind(col), stateHue(st, at.x / 14.0), letter(col));
-                col = titleMark(col, s, fin.xy, c, st, sa, hit);
             }
             col = mix(PAPER, col, fade);
         }
@@ -690,7 +602,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 bool act = hit == actI && FOCUSED;
                 int st = (g >> 4) & 0xf, was = W(o + 3) & 0xf;
                 float sa = age(sv >> 8), u = ease(sa, MOVE), per = around(q, L);
-                if (!act && BORDER != 4) col = ink(col, QUIET, aa(d, 0.95) * free * fade);   // the quiet line
+                if (!act) col = ink(col, QUIET, aa(d, 0.95) * free * fade);   // the quiet line
                 if (u < 1.0 && was != st) col = stateLine(col, was, 1e6, 1.0 - u, d, sd, per, free, act, hit);
                 col = stateLine(col, st, sa, 1.0, d, sd, per, free, act, hit);
             }
@@ -715,9 +627,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             // while it flies over other panes, their titles stay clear too
             if (hit >= 0 && hit != actI && q.y < now.y + dropOf(now) + CELL.y) { vec2 g = gapOf(now, W(PANES + hit * 6 + 5)); free *= 1.0 - smoothstep(0.0, CELL.x * 0.8, min(q.x - g.x, g.y - q.x)); }
             vec3 rc = cycle(DRIFT + (q.x + q.y) / SPAN);                // by place, not by how far round it is: no seam, and the same on every size
-            float up = 1.0 + 0.6 * prefix, thick = BORDER == 1 || BORDER == 2 ? 1.5 : 1.2;
-            col = ink(col, rc, aa(d, thick * up) * free);
+            float up = 1.0 + 0.6 * prefix;
+            col = ink(col, rc, aa(d, 1.2 * up) * free);
             col = shine(col, rc, (fall(d, 4.0) * 0.38 + fall(d, 13.0) * 0.13 * up) * free * LEVEL);
+            if (((W(o + 4) >> 4) & 0xf) == 2) col = workLine(col, d, around(q, L), true, free, 1.0, actI);
             if (inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
     } else if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);

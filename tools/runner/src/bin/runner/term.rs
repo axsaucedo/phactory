@@ -185,7 +185,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".theme".into(), format!("{:06x} {:06x} {:06x} {:06x}", w[11], w[12], w[13], w[23]));
     key(".name".into(), pair(w[14]));
     key(".tabname".into(), pair(w[21]));
-    key(".style".into(), format!("pad={} tabs={} marks={} line={} glow={}", w[15] >> 16 & 15, w[15] >> 12 & 15, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
+    key(".style".into(), format!("pad={} tabs={} glow={}", w[15] >> 16 & 15, w[15] >> 12 & 15, w[15] & 15));
     key(".emblem".into(), (w[15] >> 20).to_string());
     key(".logo".into(), (w[16] & 0xff).to_string());
     key(".turn".into(), (w[229] & 0xff).to_string());

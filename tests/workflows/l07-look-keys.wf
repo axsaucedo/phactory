@@ -1,23 +1,24 @@
-# TRIAL: C-a t, b and m go through the tab styles, the pane lines and the
-# marks, a capital goes back, and the status line names the one chosen for a
-# moment. The keys never reach the program, and the choice is kept.
+# TRIAL: C-a t and e go through the tab fills and the emblems, a capital goes
+# back, and the status line names the one chosen for 2 s. The keys of what has
+# been picked, the pane line and the marks, do nothing any more. The keys never reach the program, and the choice is kept.
 ref: own
 term G 100 30 +shader
-expect clients=1 tabs=1 G.fx.style="pad=0 tabs=1 marks=0 line=0 glow=2"
+expect clients=1 tabs=1 G.fx.style="pad=0 tabs=1 glow=2"
 termkeys G C-a t
-expect G.fx.style="pad=0 tabs=2 marks=0 line=0 glow=2" G.row.29~=" tabs wave-solid (3 of 3)"
+expect G.fx.style="pad=0 tabs=2 glow=2" G.row.29~=" tabs wave-solid (3 of 3)"
 termkeys G C-a t
-expect G.fx.style="pad=0 tabs=0 marks=0 line=0 glow=2" G.row.29~=" tabs wave (1 of 3)"
+expect G.fx.style="pad=0 tabs=0 glow=2" G.row.29~=" tabs wave (1 of 3)"
 termkeys G C-a t
-expect G.fx.style="pad=0 tabs=1 marks=0 line=0 glow=2" G.row.29~=" tabs wave-soft (2 of 3)"
+expect G.fx.style="pad=0 tabs=1 glow=2" G.row.29~=" tabs wave-soft (2 of 3)"
 termkeys G C-a T C-a S-t C-a T C-a S-t C-a T
-expect G.fx.style="pad=0 tabs=2 marks=0 line=0 glow=2" G.row.29~="tabs wave-solid (3 of 3)"
-termkeys G C-a b
-expect G.fx.style="pad=0 tabs=2 marks=0 line=1 glow=2" G.row.29~="line corners (2 of 5)"
-termkeys G C-a M
-expect G.fx.style="pad=0 tabs=2 marks=4 line=1 glow=2" G.row.29~="marks tab (5 of 5)" unhandled=0
+expect G.fx.style="pad=0 tabs=2 glow=2" G.row.29~="tabs wave-solid (3 of 3)"
 expect@4 G.row.29=
+termkeys G C-a E
+expect G.fx.emblem=5 G.row.29~=" emblem gears (6 of 7)" unhandled=0
+expect@4 G.row.29=
+termkeys G C-a b C-a m
+expect G.fx.style="pad=0 tabs=2 glow=2" G.row.29= unhandled=2
 expect p1.text!~="t"
 restart
 term H 100 30 +shader
-expect H.fx.style="pad=0 tabs=2 marks=4 line=1 glow=2"
+expect H.fx.style="pad=0 tabs=2 glow=2"

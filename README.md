@@ -33,6 +33,18 @@ Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It start
 
 A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane, each in the colour of its own state. A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front has its name in the turning colours instead.
 
+| State | On the tab | On the pane's title | The pane's line, with the shader |
+|---|---|---|---|
+| working | `◐`, blue; with the shader a ring with a light going round | `(•ᴗ•) ◐ working`, blue | a light with a white head runs round it, once in 5 s; on the pane in front too, over its own colours |
+| blocked: it asks you something | `▲`, and the tab's name in amber | `(°□°) ▲ blocked` and what it asks | amber, breathing for 6 s and then steady |
+| done, and you have not looked yet | `●`, and the tab's name in green | `(^ᴗ^) ● done` | green; the light runs round it once |
+| error | `✕`, and the tab's name in red | `(×_×) ✕ error` | red, after two hard blinks |
+| idle | `○`, grey | `(-ᴗ-) ○ idle` | thin and grey |
+| unknown: an agent that has not said | `?`, violet | `(•_•)? ? unknown` | thin and grey |
+| no agent | nothing | only the program and the folder | thin and grey |
+
+Without the shader the line of a pane has the same colours and stands still, and only the half circle of a working agent turns. The pane in front always has its line in the turning colours: there the title and the tab say the state.
+
 ## Keys
 
 Your tmux keys, with `C-a` as the prefix:
@@ -61,8 +73,6 @@ For the trial of the looks, until you have picked one of each:
 | Keys | What they do |
 |---|---|
 | `C-a t`, `C-a T` | the next fill for the folder tabs, the one before: `wave` (hardly any), `wave-soft` (a wash of colour), `wave-solid` (deep colour, white names) |
-| `C-a b`, `C-a B` | the same for the line round a pane (5) |
-| `C-a m`, `C-a M` | the same for how a working agent shows (5) |
 | `C-a e`, `C-a E` | the same for the emblem, the small moving thing at the right end of the tab bar in Ghostty: `off`, `phi` (a ring whose light turns, and breathes while agents work), `conveyor` (a spark on a belt for each working agent), `assemble` (the letter takes itself apart and closes again), `phantom` (a ghost that drifts and blinks), `gears` (faster with more agents at work), `factory` (a puff of smoke for each working agent, a lit window for each blocked one). A blocked agent is amber in all of them |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
@@ -93,7 +103,7 @@ Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph 
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
-| `tabs`, `line`, `marks`, `emblem` | on trial, see the keys above |
+| `tabs`, `emblem` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 

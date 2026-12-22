@@ -1,12 +1,13 @@
-# A layout saved with a tab style that has since been pruned opens with the
-# default one, without an error, and keeps the other settings. One from
+# A layout saved with a tab style, a pane line or marks that have since been
+# pruned opens without an error, with the default of what is still a setting,
+# and keeps the others. One from
 # before there was padding has the default padding.
 ref: own
 newtab S /bin/sh
 say S mkdir own-own; echo made-$((1+1))
 expect S.text~="made-2"
-write own-own/layout.json "{\"tabs\":[{\"root\":{\"Leaf\":1},\"active\":1,\"name\":\"one\"}],\"cur\":0,\"next_id\":2,\"panes\":{\"1\":{\"name\":\"p1\",\"argv\":[\"/bin/sh\"],\"cwd\":\"/usr\"}},\"look\":{\"glow\":\"high\",\"tabs\":\"island\",\"marks\":\"ring\",\"theme\":\"ice\"}}"
+write own-own/layout.json "{\"tabs\":[{\"root\":{\"Leaf\":1},\"active\":1,\"name\":\"one\"}],\"cur\":0,\"next_id\":2,\"panes\":{\"1\":{\"name\":\"p1\",\"argv\":[\"/bin/sh\"],\"cwd\":\"/usr\"}},\"look\":{\"glow\":\"high\",\"tabs\":\"island\",\"marks\":\"ring\",\"line\":\"corners\",\"theme\":\"ice\"}}"
 term T 100 30 @own
 expect@5 T.row.0~=" 1 one" T.row.0~="◣" T.row.1~="╭─ "
 phrun L @own look
-expect L.code=0 L.err= L.out~="tabs     wave-soft " L.out~="pad      0 " L.out~="glow     high " L.out~="marks    ring " L.out~="theme    ice "
+expect L.code=0 L.err= L.out~="tabs     wave-soft " L.out~="pad      0 " L.out~="glow     high " L.out!~="marks" L.out!~="corners" L.out~="theme    ice "
