@@ -51,7 +51,6 @@ def esc(s):
 
 KW = {
     "rs": "as break const continue crate else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while dyn true false Some None Ok Err",
-    "go": "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var true false nil",
     "c": "void const struct typedef enum union return if else for while sizeof static bool true false NULL",
     "sh": "if then else fi for in do done case esac set export cd echo",
     "mk": "ifeq endif export",
@@ -59,7 +58,6 @@ KW = {
 }
 TOKEN = {
     "rs": r"(?P<c>//[^\n]*)|(?P<s>b?\"(?:\\.|[^\"\\])*\")|(?P<ch>b?'(?:\\.|[^\\'])')|(?P<n>\b\d[\d_]*(?:\.\d+)?\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*!?)",
-    "go": r"(?P<c>//[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\"|`[^`]*`)|(?P<ch>'(?:\\.|[^\\'])')|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
     "c": r"(?P<c>//[^\n]*|/\*.*?\*/|^\s*\*[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\")|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
     "sh": r"(?P<c>#[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\"|'[^']*')|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
     "mk": r"(?P<c>#[^\n]*)|(?P<s>\"(?:\\.|[^\"\\])*\"|'[^']*')|(?P<n>\b\d+\b)|(?P<w>[A-Za-z_][A-Za-z0-9_]*)",
@@ -74,7 +72,7 @@ def lang_of(path):
     name = os.path.basename(path)
     if name == "Makefile":
         return "mk"
-    return {".rs": "rs", ".go": "go", ".h": "c", ".sh": "sh", ".wf": "wf", ".toml": "toml", ".md": "md", ".conf": "sh"}.get(ext, "txt")
+    return {".rs": "rs", ".h": "c", ".sh": "sh", ".wf": "wf", ".toml": "toml", ".md": "md", ".conf": "sh"}.get(ext, "txt")
 
 
 # ---- hover cards for our own functions and types ----
@@ -206,7 +204,7 @@ def colour(line, lang, path=None, seen=None):
                 cls = "k"
             elif t in kws:
                 cls = "k"
-            elif t.endswith("!") or (t[:1].isupper() and lang in ("rs", "go")):
+            elif t.endswith("!") or (t[:1].isupper() and lang == "rs"):
                 cls = "t"
             else:
                 cls = None
@@ -560,7 +558,7 @@ for path in sorted(glob.glob(os.path.join(SRC, "chunks", "*.html"))):
 
 src_files = sorted(glob.glob(os.path.join(ROOT, "src", "**", "*.rs"), recursive=True))
 other = ["build.rs", "Cargo.toml", "Makefile", "tools/gen-ffi.sh", "skills/ph/SKILL.md", "docs/protocol.md"] + sorted(
-    os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "tools/runner/cmd/*/*.go")))
+    os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "tools/runner/src/**/*.rs"), recursive=True))
 titles = {c["num"]: c["title"] for c in chunks}
 
 

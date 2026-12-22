@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>phactory looks: clips</title>
+<style>
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,system-ui,sans-serif}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+figure video,figure img{display:block;width:100%;background:#000;cursor:zoom-in}
+figure.big{position:fixed;inset:3vh 3vw;z-index:5;display:flex;flex-direction:column}figure.big video,figure.big img{flex:1;min-height:0;object-fit:contain;cursor:zoom-out}
+</style>
+<header><b>phactory looks: clips</b>
+<label>columns <input id=c type=range min=1 max=4 value=2></label>
+<label>speed <select id=s><option>0.25<option>0.5<option selected>1<option>2</select></label>
+<label><input id=a type=checkbox checked> play all, looping</label>
+<figure><img src="looks-shader/media/still-22-panes.jpg" loading="lazy"><figcaption>22 panes<span>still-22-panes.jpg</span></figcaption></figure>
+<figure><img src="looks-shader/media/still-focused-pane.jpg" loading="lazy"><figcaption>focused pane<span>still-focused-pane.jpg</span></figcaption></figure>
+</div>
+<figure><img src="looks-native/media/strip-panes.jpg" loading="lazy"><figcaption>strip panes<span>strip-panes.jpg</span></figcaption></figure>
+<figure><img src="looks-native/media/strip-pick.jpg" loading="lazy"><figcaption>strip pick<span>strip-pick.jpg</span></figcaption></figure>
+<figure><img src="looks-native/media/strip-tabs.jpg" loading="lazy"><figcaption>strip tabs<span>strip-tabs.jpg</span></figcaption></figure>
+<figure><img src="looks-native/media/strip-zoom.jpg" loading="lazy"><figcaption>strip zoom<span>strip-zoom.jpg</span></figcaption></figure>
+</div>
+<figure><img src="looks-cells/media/limits.jpg" loading="lazy"><figcaption>limits<span>limits.jpg</span></figcaption></figure>
+<figure><img src="looks-cells/media/ph-patched-headless.jpg" loading="lazy"><figcaption>ph patched headless<span>ph-patched-headless.jpg</span></figcaption></figure>
+<figure><img src="looks-cells/media/probe.jpg" loading="lazy"><figcaption>probe<span>probe.jpg</span></figcaption></figure>
+<figure><img src="looks-cells/media/tabs-final-headless.jpg" loading="lazy"><figcaption>tabs final headless<span>tabs-final-headless.jpg</span></figcaption></figure>
+<figure><img src="looks-cells/media/with-owner-shaders.jpg" loading="lazy"><figcaption>with owner shaders<span>with-owner-shaders.jpg</span></figcaption></figure>
+</div></main><script>
+c.oninput=()=>document.documentElement.style.setProperty('--cols',c.value);
+const rate=()=>V.forEach(v=>v.playbackRate=+s.value);s.onchange=rate;
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(a.checked&&e.isIntersecting)e.target.play().catch(()=>{});else e.target.pause()}),{threshold:.25});
+V.forEach(v=>io.observe(v));a.onchange=()=>V.forEach(v=>{io.unobserve(v);io.observe(v)});rate();
+</script>

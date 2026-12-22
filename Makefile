@@ -8,7 +8,10 @@ GHOSTTY_VT_URL     := https://release.files.ghostty.org/libghostty-vt/$(GHOSTTY_
 GHOSTTY_DIR        := deps/ghostty-vt
 
 PH := target/release/ph
-RUNNER := target/tools/runner
+RUNNER := target/tools/release/runner
+# The test tools are a crate of their own that shares nothing with ph.
+TOOLS := --manifest-path tools/runner/Cargo.toml
+BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
@@ -20,7 +23,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall tools test lint battery battery-quick run clean ffi modgraph start serve tests
+.PHONY: help setup build install reinstall tools test lint battery battery-quick bench bench-update run clean ffi modgraph start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -44,6 +47,7 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 		echo $(GHOSTTY_VT_VERSION) > $(GHOSTTY_DIR)/VERSION; rm -rf deps/dl; \
 	fi
 	cargo fetch --locked
+	cargo fetch --locked $(TOOLS)
 
 # A fresh clone has no libghostty-vt yet, and build.rs cannot link without
 # it, so anything that compiles fetches it first (once).
@@ -66,9 +70,8 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 
-tools: ## Build the Go test runner and the fake programs (target/tools)
-	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
-	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
+tools: ## Build the test runner and the fake programs (target/tools)
+	cargo build --release --locked $(TOOLS) --target-dir target/tools
 
 test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
 	@mkdir -p tmp
@@ -77,6 +80,7 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 
 lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors and the module graph, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
+	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	python3 tools/modgraph.py check
 
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
@@ -89,6 +93,14 @@ battery: build tools ## The full robustness battery, 10-minute soak included (ab
 battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+
+bench: build tools ## Speed against tmux, compared with the stored baseline (under a minute)
+	@mkdir -p tmp
+	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
+
+bench-update: build tools ## Rewrite the speed baseline; the commit must say why
+	@mkdir -p tmp
+	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
 
 run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
 	@mkdir -p tmp/dev

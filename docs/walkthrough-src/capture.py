@@ -15,7 +15,7 @@ import base64, json, os, pty, re, select, shutil, signal, socket, struct, subpro
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PH = os.path.join(ROOT, "target/release/ph")
-FAKE = os.path.join(ROOT, "target/tools/phfake")
+FAKE = os.path.join(ROOT, "target/tools/release/phfake")
 WALK = os.path.join(ROOT, "tmp/walk")
 H = os.path.join(WALK, "home")
 BIN = os.path.join(WALK, "bin")

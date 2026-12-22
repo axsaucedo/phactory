@@ -6,7 +6,7 @@ This is phase 0, "sit in it", plus the first step of phase 1: tabs, splits and y
 
 ## Install
 
-You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), Go 1.25 for the test tools, and `curl`, `shasum` and `unzip`.
+You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `curl`, `shasum` and `unzip`.
 
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
@@ -165,6 +165,7 @@ make test           # every workflow in tests/workflows, one line each and a tot
 make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
+make bench          # speed against tmux, compared with the stored baseline, under a minute
 make run            # a daemon on ~/.ph-dev.sock; Ctrl-C stops it
 ```
 
