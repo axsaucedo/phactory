@@ -264,7 +264,7 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             }
         }
         for y in s.area.0..s.area.1 {
-            if !bad.is_empty() || t.panes.is_empty() {
+            if !bad.is_empty() || t.panes.is_empty() || t.floats {
                 break;
             }
             if let Some(x) = grid[y as usize].iter().skip(s.side as usize).position(|c| !c) {

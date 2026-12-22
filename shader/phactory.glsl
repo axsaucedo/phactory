@@ -593,7 +593,9 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     if (lab) d = max(d, smoothstep(0.80, 1.0, lift) * (c.x < 2.0 + float(label) ? min(s.x - box.x - 2.0 * CELL.x, box.x + (2.0 + float(label)) * CELL.x - s.x) : min(s.x - box.z + (2.0 + note) * CELL.x, box.z - 2.0 * CELL.x - s.x)));
     // The same line as round a pane in front, and a soft light outside that lifts it off the rest.
     vec3 pc = field(p);
-    return stroke(col, pc, aa(d, HAIR) * lift, (halo(d) * (sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0) + fall(max(sd, 0.0), 20.0) * step(0.0, sd) * 0.10) * lift);
+    col = stroke(col, pc, aa(d, HAIR) * lift, (halo(d) * (sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0) + fall(max(sd, 0.0), 20.0) * step(0.0, sd) * 0.10) * lift);
+    // A zoomed pane that floats is mostly one with an agent at work: it shows it as every pane does.
+    return open && (W(23) & 4) != 0 ? workLine(col, d, around(p, e), true, sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0, lift, 0) : col;
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -666,7 +668,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
         // The sidebar, the first box if there is one, is of no tab and stays.
         bool side = (W(PANES + 1) & 3) == 2;
-        if (side && p.x < ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x) { slide = vec2(0.0); fade = 1.0; }
+        float sideEnd = ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x;
+        if (side && p.x < sideEnd) {
+            slide = vec2(0.0); fade = 1.0;
+            if (pop.x >= sideEnd - 0.5) lift = 0.0;                   // what floats beside it leaves it clear: a zoomed pane does for hours
+        }
         vec2 q = p - slide;
         int hit = -1;
         bool ghost = false, known = false;

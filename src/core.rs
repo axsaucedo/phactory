@@ -117,7 +117,7 @@ pub struct Core {
     /// The panes as last drawn, for each kind of client.
     kept: [Option<draw::Panes>; 4],
     /// The same of what floats over them.
-    over: [draw::Over; 4],
+    over: [[draw::Over; 2]; 4],
     /// When a frame was last sent: the next one waits FRAME after it.
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
@@ -961,13 +961,13 @@ impl Core {
         layout::area(self.ui_cols, self.ui_rows, 0)
     }
 
-    /// Every pane's terminal in a tab. A zoomed pane has the whole area;
+    /// Every pane's terminal in a tab. A zoomed pane has a box of its own;
     /// the others keep their sizes while hidden, as in tmux.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         let t = &self.tabs[ti];
         let mut r = layout::tab_rects(&t.root, self.area(), self.pad());
         if let Some(z) = t.zoom {
-            r.insert(z, layout::inner(self.area(), self.pad()));
+            r.insert(z, layout::inner(self.zoom_box(), self.pad()));
         }
         r
     }
@@ -977,10 +977,12 @@ impl Core {
         layout::tab_boxes(&self.tabs[ti].root, self.area())
     }
 
-    /// The boxes drawn in a tab: only the zoomed pane's when it is zoomed.
+    /// The boxes drawn in a tab: only the zoomed pane's when that fills it. One
+    /// that floats lies over the others.
     fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         match self.tabs[ti].zoom {
-            Some(z) => BTreeMap::from([(z, self.area())]),
+            Some(z) if !self.fx.look.on(crate::look::ZOOM) => BTreeMap::from([(z, self.area())]),
+            Some(z) => self.tab_boxes(ti).into_iter().chain([(z, self.zoom_box())]).collect(),
             None => self.tab_boxes(ti),
         }
     }

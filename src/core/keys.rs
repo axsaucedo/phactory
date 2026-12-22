@@ -421,21 +421,30 @@ impl Core {
             }
             self.close_popup();
         }
-        let over = self.popup_box();
+        let area = self.area();
+        let over = self.popup_box().or(self.zoom_floats());
+        let mut closed = listed;
         if over.is_some_and(|(_, b)| !b.has(m.x, m.y)) {
             if !click {
                 return;
             }
-            self.close_popup();
+            if self.popup.is_some() {
+                self.close_popup();
+                closed = true;
+            } else if area.has(m.x, m.y) {
+                // Beside a zoomed pane that floats: it goes back to its place.
+                self.tabs[self.cur].zoom = None;
+                self.relayout();
+                return;
+            }
         }
-        let area = self.area();
         if m.y < area.y {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
                 self.switch_tab(i as i64 + 1, 0);
             }
             return;
         }
-        if self.tabs.get(self.cur).is_none() || (over.is_some() && self.popup.is_none()) || listed {
+        if self.tabs.get(self.cur).is_none() || closed {
             return;
         }
         let Some((id, bx)) = over.or_else(|| self.boxes(self.cur).into_iter().find(|(_, b)| b.has(m.x, m.y))) else { return };

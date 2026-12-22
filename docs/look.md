@@ -106,4 +106,6 @@ The owner picked "lift" from the gallery. In the shader it is `soft` and `popup`
 - Its line is the one of a pane in front, bright and with the same faint light (inside only for half a cell, off the text), and a wide, weak light outside lifts it off the rest (`fall(sd, 20.0) * 0.10`). Neon in the panes under it stays neon, dimmed as elsewhere.
 - Closing runs the same way back, but its own text is gone at once: a shader sees only the present picture.
 
+A zoomed pane that floats is drawn the same way. The sidebar is neither dimmed nor out of focus when the floating box does not touch it, which a zoomed pane never does.
+
 In cells it is there at once, over panes at 45% (`draw::dimmed`). `tools/shadercheck.py draw` puts its opening and closing on one picture, `all-popup.png`.

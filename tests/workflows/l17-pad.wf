@@ -51,7 +51,7 @@ expect active=2
 termraw T "\x1b[<0;12;1M\x1b[<0;12;1m"
 expect active=1
 termkeys T C-a z
-expect C.box=0,1,120,38 C.prog=116x35
+expect C.box=4,3,112,34 C.prog=108x31
 termkeys T C-a z
 # Kept with the layout.
 phrun L look pad=2
