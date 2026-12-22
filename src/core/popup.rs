@@ -15,7 +15,7 @@ pub(super) struct Popup {
     pub(super) key: Option<char>,
 }
 
-/// Where it floats, in percent: its size, of the window's panes area, and
+/// Where it floats, in percent: its size, of the window between tab bar and status line, and
 /// where the room it leaves goes (0 none before it, 50 half, 100 all).
 #[derive(Clone, Copy)]
 pub(super) struct Shape {
@@ -25,7 +25,7 @@ pub(super) struct Shape {
 
 const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
 /// A list with what is known of the selected line beside it.
-const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
+pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -42,7 +42,7 @@ impl Shape {
         Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
     }
 
-    fn rect(&self, a: Rect) -> Rect {
+    pub(super) fn rect(&self, a: Rect) -> Rect {
         let part = |all: i32, share: i32, least: i32| (all * share / 100).clamp(least.min(all), all);
         let (w, h) = (part(a.w, self.size.0, LEAST.0), part(a.h, self.size.1, LEAST.1));
         Rect { x: a.x + (a.w - w) * self.at.0 / 100, y: a.y + (a.h - h) * self.at.1 / 100, w, h }
@@ -52,7 +52,7 @@ impl Shape {
 impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
-        self.popup.as_ref().map(|p| (p.id, p.shape.rect(self.area())))
+        self.popup.as_ref().map(|p| (p.id, p.shape.rect(self.area_all())))
     }
 
     /// `ph popup`. One at a time: a second is refused, since whoever asks for
@@ -61,6 +61,9 @@ impl Core {
         let shape = Shape::read(r)?;
         if let Some(p) = &self.popup {
             return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
+        }
+        if self.list.is_some() {
+            return Err("the overview is open; one popup at a time".into());
         }
         self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
     }
@@ -71,7 +74,7 @@ impl Core {
         let explicit = !argv.is_empty();
         let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
         let (id, name) = self.fresh("");
-        let r = layout::inner(shape.rect(self.area()), self.pad());
+        let r = layout::inner(shape.rect(self.area_all()), self.pad());
         self.start_pane(id, name, argv.clone(), argv, cwd, size(r))?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
@@ -96,7 +99,11 @@ impl Core {
         }
     }
 
+    /// Whatever floats goes, and the keys leave the sidebar.
     pub(super) fn close_popup(&mut self) {
+        if self.list.take().is_some() | self.side_keys.take().is_some() {
+            self.mark_seen();
+        }
         if let Some(p) = &self.popup {
             self.close_pane(p.id);
         }
