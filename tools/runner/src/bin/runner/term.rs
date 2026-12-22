@@ -3,12 +3,15 @@
 // emulator: its bytes go through the hidden `ph screen-text`, a fresh
 // libghostty-vt terminal of the pty's size, which prints every cell.
 //
-//   term N COLS ROWS [@own] [ph args...]  start `ph [args]` in a pty; @own gives it
-//                                  its own socket and folder (so `ph` starts a daemon)
+//   term N COLS ROWS [KIND] [@own] [ph args...]  start `ph [args]` in a pty; @own gives it
+//                                  its own socket and folder (so `ph` starts a daemon).
+//                                  KIND is the terminal it runs in: +shader is Ghostty with
+//                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
+//                                  started from the first; without one it says nothing of itself
 //   termkeys N keys...             what the outer terminal sends for keys (as keys)
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
-//   termsize N COLS ROWS           resize the pty (the client gets SIGWINCH)
+//   termsize N COLS ROWS [CW CH]   resize the pty (the client gets SIGWINCH), with a cell of CW x CH pixels
 //   termkill N SIG                 signal the client process
 //   termclose N                    close the terminal (the client's session gets SIGHUP)
 //   samescreen N M                 the two clients' drawn screens are identical, cell for cell
@@ -17,8 +20,10 @@
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
 // (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code,
-// N.bells (BEL bytes the client wrote), N.title (the last window title) and
-// N.clip (the last clipboard write, OSC 52, decoded).
+// N.bells (BEL bytes the client wrote), N.title (the last window title),
+// N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
+// client last wrote anything) and N.fx.*, what a shader would read in the
+// terminal's palette (docs/protocol.md section 10, see fx_keys).
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sock_prefix};
 use crate::proto::Snap;
 use crate::wf::{Step, outer_key, settle};
@@ -34,7 +39,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub struct Term {
     master: Mutex<Option<Arc<File>>>, // None once closed
@@ -45,6 +50,7 @@ pub struct Term {
 
 struct Seen {
     out: Vec<u8>,
+    last: Instant,
     cols: i64,
     rows: i64,
 }
@@ -62,8 +68,9 @@ pub fn ph_bin() -> String {
     })
 }
 
-fn set_size(f: &File, cols: i64, rows: i64) {
-    let ws = libc::winsize { ws_row: rows as u16, ws_col: cols as u16, ws_xpixel: 0, ws_ypixel: 0 };
+/// `cell` is a cell's size in pixels, 0 if the terminal does not say.
+fn set_size(f: &File, cols: i64, rows: i64, cell: (i64, i64)) {
+    let ws = libc::winsize { ws_row: rows as u16, ws_col: cols as u16, ws_xpixel: (cols * cell.0) as u16, ws_ypixel: (rows * cell.1) as u16 };
     // SAFETY: TIOCSWINSZ reads a winsize.
     unsafe { libc::ioctl(f.as_raw_fd(), libc::TIOCSWINSZ, &ws) };
 }
@@ -117,8 +124,106 @@ fn last_osc<'a>(b: &'a [u8], start: &str) -> Option<&'a [u8]> {
     find(rest, "\x1b\\").map(|j| &rest[..j])
 }
 
+/// The palette entries 16 to 255 as the client's bytes leave them (OSC 4 sets
+/// some, OSC 104 takes all back), or none if they are the terminal's own.
+fn palette(b: &[u8]) -> Vec<Option<u32>> {
+    let mut p = vec![None; 240];
+    let mut b = b;
+    while let Some(i) = find(b, "\x1b]") {
+        b = &b[i + 2..];
+        if b.starts_with(b"104\x1b\\") {
+            p.fill(None);
+        } else if b.starts_with(b"4;") {
+            let end = find(b, "\x1b\\").unwrap_or(b.len());
+            // Ghostty drops a longer one whole.
+            let words = lossy(if end <= 2048 { &b[2..end] } else { b"" });
+            for w in words.split(';').collect::<Vec<_>>().chunks(2) {
+                if let [n, c] = w
+                    && let Some(slot) = n.parse::<usize>().ok().and_then(|n| p.get_mut(n.wrapping_sub(16)))
+                {
+                    *slot = c.strip_prefix('#').and_then(|c| u32::from_str_radix(c, 16).ok());
+                }
+            }
+        }
+    }
+    p
+}
+
+/// The numbers as the shader reads them, each under a name.
+fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
+    let p = palette(out);
+    let w: Vec<u32> = p.iter().map(|v| v.unwrap_or(0)).collect();
+    let mut key = |k: String, v: String| {
+        m.insert(format!("{name}.fx{k}"), v);
+    };
+    key(".set".into(), p.iter().flatten().count().to_string());
+    let on = w[0] >> 8 == 0x5048 && w[239] == w[0] ^ w[2] ^ w[3] ^ w[4] ^ w[15] ^ w[22];
+    key("".into(), if on { "on" } else { "off" }.into());
+    if !on {
+        return;
+    }
+    let (hi, lo) = (|v: u32| v >> 12, |v: u32| v & 0xfff);
+    let pair = |v: u32| format!("{},{}", hi(v), lo(v));
+    let bx = |a: u32, b: u32| format!("{},{},{},{}", hi(a), lo(a), hi(b), b & 0x3ff);
+    let when = |v: u32| if v >> 8 == 0 { "rest" } else { "moving" }.to_string();
+    let state = |v: u32| ["none", "idle", "working", "blocked", "done", "error", "unknown"].get((v >> 4 & 15) as usize).unwrap_or(&"?").to_string();
+    key(".version".into(), (w[0] & 0xff).to_string());
+    key(".cell".into(), format!("{}x{}", w[2] >> 16, w[2] >> 8 & 0xff));
+    for (i, n) in ["still", "focus", "prefix", "moving"].iter().enumerate() {
+        key(format!(".{n}"), (w[2] >> i & 1).to_string());
+    }
+    key(".grid".into(), pair(w[3]));
+    key(".window".into(), pair(w[22]));
+    key(".ring".into(), format!("{} {}", when(w[7]), bx(w[5], w[6])));
+    key(".light".into(), format!("{} {} {}", when(w[10]), pair(w[8]), pair(w[9])));
+    key(".front".into(), if w[10] & 0xff == 255 { "none".into() } else { (w[10] & 0xff).wrapping_add(1).to_string() });
+    key(".theme".into(), format!("{:06x} {:06x} {:06x}", w[11], w[12], w[13]));
+    key(".name".into(), pair(w[14]));
+    key(".tabname".into(), pair(w[21]));
+    key(".style".into(), format!("tabs={} marks={} line={} glow={}", w[15] >> 12, w[15] >> 8 & 15, w[15] >> 4 & 15, w[15] & 15));
+    key(".switch".into(), when(w[17]));
+    key(".phase".into(), (w[18] >> 8).to_string());
+    key(".level".into(), (w[18] & 0xff).to_string());
+    let (panes, tabs, active) = ((w[4] >> 16) as usize, (w[4] >> 8 & 0xff) as usize, w[4] & 0xff);
+    key(".panes".into(), panes.to_string());
+    key(".tabs".into(), tabs.to_string());
+    key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
+    for i in 0..panes.min(24) {
+        let o = 88 + i * 6;
+        let k = format!(".pane.{}", i + 1);
+        key(k.clone(), bx(w[o], w[o + 1]));
+        key(format!("{k}.from"), bx(w[o + 2], w[o + 3]));
+        key(format!("{k}.box"), if w[o + 1] & 0x800 != 0 { "gone".into() } else { when(w[o + 4]) });
+        key(format!("{k}.state"), state(w[o + 4]));
+        key(format!("{k}.news"), when(w[o + 5]));
+        key(format!("{k}.label"), (w[o + 5] & 0xff).to_string());
+    }
+    for i in 0..tabs.min(16) {
+        let o = 24 + i * 4;
+        let k = format!(".tab.{}", i + 1);
+        key(k.clone(), pair(w[o]));
+        key(format!("{k}.state"), state(w[o + 2]));
+        key(format!("{k}.news"), when(w[o + 2]));
+    }
+    let segs: Vec<String> = w[232..239].iter().filter(|s| **s > 0).map(|s| format!("{}+{}:{}", s >> 14, s >> 7 & 0x7f, s & 0x7f)).collect();
+    key(".segs".into(), segs.join(" "));
+}
+
+/// The kind of terminal a client runs in, for what it answers.
+fn answer_as(m: &File, q: &[u8], kind: &str) {
+    let name = match kind {
+        "+shader" | "+ghostty" => "ghostty 1.4.0",
+        "+tmux" => "tmux 3.4",
+        _ => "",
+    };
+    if !name.is_empty() && find(q, "\x1b[>q").is_some() {
+        let _ = write_all(m, format!("\x1bP>|{name}\x1b\\").as_bytes());
+    }
+    answer(m, q);
+}
+
 /// Keep what the client writes, until the terminal is closed or it ends.
-fn read_master(master: Weak<File>, t: Arc<Term>) {
+fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
     let mut buf = vec![0u8; 64 << 10];
     while let Some(m) = master.upgrade() {
         ready(&m, libc::POLLIN, 20);
@@ -129,8 +234,12 @@ fn read_master(master: Weak<File>, t: Arc<Term>) {
             Err(_) => return,
         };
         let q = &buf[..n];
-        t.seen.lock().unwrap().out.extend_from_slice(q);
-        answer(&m, q);
+        {
+            let mut s = t.seen.lock().unwrap();
+            s.out.extend_from_slice(q);
+            s.last = Instant::now();
+        }
+        answer_as(&m, q, &kind);
     }
 }
 
@@ -156,7 +265,7 @@ pub fn answer(m: &File, q: &[u8]) {
 /// Start a program with a new pty of this size as its terminal.
 pub fn spawn_in_pty(mut cmd: Command, cols: i64, rows: i64) -> Result<(File, Arc<Proc>), String> {
     let (m, s) = open_pty().map_err(|e| format!("pty: {e}"))?;
-    set_size(&m, cols, rows);
+    set_size(&m, cols, rows, (0, 0));
     let slave = || s.try_clone().map_err(|e| e.to_string());
     cmd.stdin(slave()?).stdout(slave()?).stderr(slave()?);
     // SAFETY: the closure only calls async-signal-safe functions.
@@ -246,6 +355,8 @@ impl Term {
         // The last clipboard write (OSC 52) the client sent its terminal, decoded.
         let clip = last_osc(&s.out, "\x1b]52;c;").map_or(Vec::new(), b64_decode);
         m.insert(format!("{name}.clip"), lossy(&clip));
+        m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
+        fx_keys(name, &s.out, m);
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
 }
@@ -284,18 +395,26 @@ impl Daemon {
     }
 
     fn start_term(&self, name: &str, cols: i64, rows: i64, args: &[String]) -> Result<(), String> {
+        let (kind, args) = match args.first() {
+            Some(k) if k.starts_with('+') => (k.clone(), &args[1..]),
+            _ => (String::new(), args),
+        };
         let (target, args) = target(args);
-        let (m, proc) = spawn_in_pty(self.ph_command(target, args), cols, rows)?;
+        let mut cmd = self.ph_command(target, args);
+        if matches!(kind.as_str(), "+shader" | "+tmux") {
+            cmd.env("PH_SHADER", "1"); // as the file of `ph look install` does
+        }
+        let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: Vec::new(), cols, rows }),
+            seen: Mutex::new(Seen { out: Vec::new(), last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
-        std::thread::spawn(move || read_master(weak, t));
+        std::thread::spawn(move || read_master(weak, t, kind));
         Ok(())
     }
 
@@ -426,7 +545,7 @@ impl Daemon {
                     (s.cols, s.rows) = (cols, rows);
                 }
                 if let Ok(m) = t.master() {
-                    set_size(&m, cols, rows);
+                    set_size(&m, cols, rows, (st.num(4), st.num(5)));
                 }
                 Ok(())
             }
