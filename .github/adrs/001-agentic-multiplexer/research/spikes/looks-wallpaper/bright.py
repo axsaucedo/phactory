@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Any picture to a shader that lights its bright parts: bright.py PICTURE out.glsl [knob=value...]    No hand work.
+What it finds, from the picture alone:
+  bright   brighter than what is round it, and bright and colourful enough: lines, lamps, rims. A flat bright area is not
+  halo     the light those parts would throw round them, in their own colours, small and smooth (HALO points wide)
+  path     for each bright part, how far along it a place is, so that light can run along a line and never across one
+The shader works out `bright` itself at full sharpness from the frame, so only halo and path go into it, as numbers.
+Knobs of the finding:  share=0.18    how much of the picture counts as bright. Fewer: only the strongest lines
+                       detail=0.025  how far "round it" reaches, in widths of the picture
+                       bloom=0.014   how far the halo reaches, in widths of the picture
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+HERE = pathlib.Path(__file__).resolve().parent
+WAVE = 0.55                     # one round of the light along a line, in widths of the picture
+RAMP = " .:-~=+*xo%#@"          # by how much ink they have; then the four that follow an edge
+EDGES = "-/|\\"
+
+def blur(a, s):
+    """A Gaussian of `s` pixels, edges repeated."""
+    h, w = a.shape[:2]; n = int(3 * s) + 1; more = (1,) * (a.ndim - 2)
+    b = np.pad(a, [(n, n), (n, n)] + [(0, 0)] * (a.ndim - 2), mode="edge")
+    g = np.exp(-2 * (np.pi * s) ** 2 * (np.fft.rfftfreq(b.shape[1])[None] ** 2 + np.fft.fftfreq(b.shape[0])[:, None] ** 2))
+    return np.fft.irfft2(np.fft.rfft2(b, axes=(0, 1)) * g.reshape(g.shape + more), s=b.shape[:2], axes=(0, 1))[n:n + h, n:n + w]
+def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def small(a, w, h): return np.stack([np.asarray(Image.fromarray(c.astype("f4")).resize((w, h), Image.BOX)) for c in np.moveaxis(np.atleast_3d(a), 2, 0)], 2)
+
+def find(path, share, detail, bloom):
+    im = np.asarray(Image.open(path).convert("RGB")).astype(float) / 255; h, w = im.shape[:2]
+    top = im.max(2); v = 0.7 * top + 0.3 * im @ [0.2126, 0.7152, 0.0722]       # neon blue is dark by luminance and still a light
+    near = blur(v, w * detail); score = (v - 0.85 * near) * (0.5 + 0.5 * top); cut = float(np.quantile(score, 1 - share))
+    bright = step(cut - 0.03, cut + 0.07, score) * step(0.25, 0.5, top); lit = im * bright[..., None]
+    halo = blur(lit, w * bloom) + 0.8 * blur(lit, w * bloom * 3.2)
+    return im, bright, near, halo, cut
+
+    ys, xs = np.mgrid[:H, :W]; mid = np.array([(m * ys).sum(), (m * xs).sum()]) / m.sum()
+    dist = np.full((H, W), np.inf); part = np.zeros((H, W), int)
+    def walk(starts, inside):
+        d = {s: v for s, v in starts}; q = [(v, s) for s, v in starts]; heapq.heapify(q)
+        while q:
+            a, (y, x) = heapq.heappop(q)
+            if a > d[y, x]: continue
+            for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                n = (y + dy, x + dx)
+                if 0 <= n[0] < H and 0 <= n[1] < W and inside[n] and a + (c := 1.414 if dx and dy else 1.0) < d.get(n, 1e9): d[n] = a + c; heapq.heappush(q, (a + c, n))
+        return d
+    parts = 0
+    for y, x in zip(*np.nonzero(on)):
+        if part[y, x]: continue
+        a = walk([((y, x), 0.0)], on); parts += 1
+        for p in a: part[p] = parts
+        far = max(a, key=a.get); b = walk([(far, 0.0)], on); other = max(b, key=b.get)
+        root = min((far, other), key=lambda p: np.hypot(*(np.array(p) - mid)))
+        # It starts as far into the round as its start is from the middle: all parts together are one slow wave.
+        for p, v in walk([(root, float(np.hypot(*(np.array(root) - mid))))], on).items(): dist[p] = v
+    # Places just outside a part belong to the nearest one, so that its soft rim has a number too.
+        for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            s = np.roll(dist, (dy, dx), (0, 1)); dist = np.where(np.isinf(dist), s, dist)
+
+def glyphs():
+    for c in RAMP + EDGES:
+    return np.stack(out)
+
+def pack(v, bits):
+    v = np.asarray(v).ravel().astype(np.uint64); n = 32 // bits; v = np.append(v, np.zeros(-len(v) % n, np.uint64)).reshape(-1, n)
+    return (v << (np.arange(n, dtype=np.uint64) * np.uint64(bits))).sum(1)
+def const(name, v): return f"#define {name}_(i) {name}[i]\nconst uint {name}[{len(v)}] = uint[{len(v)}]({','.join(f'{int(x)}u' for x in v)});"
+
+def build(picture, **knobs):
+    if key not in _found:
+
+if __name__ == "__main__":
+    knobs = dict(a.split("=") for a in sys.argv[1:] if "=" in a); files = [a for a in sys.argv[1:] if "=" not in a]
+    if len(files) != 2 or set(knobs) - set(KNOBS): sys.exit(__doc__)
+    print(f"{parts} bright parts, {100 * much:.0f}% of the picture; {len(t) // 1024} kB")

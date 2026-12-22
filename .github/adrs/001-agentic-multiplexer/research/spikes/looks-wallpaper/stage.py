@@ -4,9 +4,15 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(subprocess.check_output(["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], text=True).strip())
 TMP = ROOT / "tmp/wallpaper"; TMP.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(1, str(HERE))
+import bright
 import shadercheck as sc                      # its daemon, its headless client, its small terminal
 _s = importlib.util.spec_from_file_location("make_shader", HERE / "make-shader.py"); make = importlib.util.module_from_spec(_s); _s.loader.exec_module(make)
+if (eased := TMP / "ph-src/target/release/ph").exists(): sc.PH = eased      # ph with fx.patch (play.sh builds it): it eases the levels of the light
 REGIONS = pathlib.Path(os.environ.get("WP_REGIONS", HERE / "regions-dj.txt"))
+
+def shader(knobs):
+    k = dict(knobs); first = k.pop("iter", 2) == 1
 
 TALK = """\x1b[1m> move the retry logic out of the client\x1b[0m
 
@@ -64,6 +70,7 @@ class Window:
             if out: self.id, self.bounds = out[0][0], out[0][2:]; break
         time.sleep(1.0)
     def write(self, knobs):
+        ours = self.dir / f"wallpaper-{os.getpid()}.glsl"; ours.write_text(shader(knobs))
 window-save-state = never
 quit-after-last-window-closed = true
 confirm-close-surface = false

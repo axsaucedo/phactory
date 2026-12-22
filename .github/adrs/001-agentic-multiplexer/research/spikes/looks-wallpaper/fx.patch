@@ -1,0 +1,139 @@
+--- a/src/fx.rs
++++ b/src/fx.rs
+@@ -48,6 +48,13 @@
+ const NOTE: usize = 230;
+ const PICK: usize = 232;
+ const SEAL: usize = 239;
++/// SPIKE: what a light in the background picture needs, eased here because a shader remembers nothing.
++const MOOD: usize = 236;
++/// How long such a light takes to arrive or to go, and one round of its slow motion, in ms.
++const EASE: f64 = 2200.0;
++const TIDE: f64 = 72_000.0;
++/// How long a finished agent holds the green light up.
++const LIFT: u32 = 1300;
+ /// More than this get no effects: cells draw them (draw.rs).
+ pub const MAX_TABS: usize = 16;
+ pub const MAX_PANES: usize = 20;
+@@ -145,7 +152,45 @@
+     Dropped,
+ }
+ 
++/// A value that follows its target like a door with a closer: no jump when the target changes, no overshoot.
++#[derive(Clone, Copy, Default)]
++struct Spring {
++    x: f64,
++    v: f64,
++}
++
++impl Spring {
++    fn go(&mut self, to: f64, dt: f64, ms: f64) {
++        let w = 4.75 / ms; // 95% of the way after `ms`
++        let (d, e) = (self.x - to, (-w * dt).exp());
++        let t = (self.v + w * d) * dt;
++        (self.x, self.v) = (to + (d + t) * e, (self.v - w * t) * e);
++        if (self.x - to).abs() < 0.002 && (self.v * ms).abs() < 0.01 {
++            (self.x, self.v) = (to, 0.0);
++        }
++    }
++
++    fn byte(&self) -> u32 {
++        (self.x.clamp(0.0, 1.0) * 255.0).round() as u32
++    }
++}
++
++/// The light in the background picture: what the factory does, as levels that only ever glide.
++#[derive(Default)]
++struct Mood {
++    tide: f64,         // where the slow motion is in its round, 0 to 1
++    energy: Spring,    // how much goes on: the owner, and agents at work
++    amber: Spring,     // somebody waits for him
++    at: [Spring; 2],   // where, as a part of the window; at the very top it is a tab
++    green: Spring,     // something has just finished, unseen
++    gaze: [Spring; 2], // where he is
++    dones: usize,
++    done: u32,
++    moving: bool,
++}
++
+ pub struct Fx {
++    mood: Mood,
+     pub look: Look,
+     /// When the owner last did something, and how fast the colours turn now, 0 to 1.
+     acted: u32,
+@@ -216,6 +261,7 @@
+ impl Fx {
+     pub fn new(look: Look) -> Fx {
+         Fx {
++            mood: Mood::default(),
+             look,
+             acted: 1000,
+             pace: 0.0,
+@@ -276,6 +322,9 @@
+         if !self.settled {
+             return Some(at(now));
+         }
++        if self.mood.moving {
++            return Some(at(self.ticked + SLOW));
++        }
+         // Nobody watches a slow light in a window without the focus.
+         if !self.look.on(MOTION) || !self.last.focus {
+             return None;
+@@ -511,9 +560,47 @@
+         self.pace = if self.turning() { (self.pace + dt / WAKE).min(1.0) } else { (self.pace - dt / REST).max(0.0) };
+         self.phase += dt / TURN * self.pace * self.pace * (3.0 - 2.0 * self.pace);
+         self.panes.retain(|_, p| !p.ghost || p.geo.stamp(now) > 0);
++        self.feel(now, dt);
+         now
+     }
+ 
++    /// SPIKE: bring the light in the picture one step nearer to what goes on.
++    fn feel(&mut self, now: u32, dt: f64) {
++        let (still, turning, colours) = (!self.look.on(MOTION), self.turning(), self.look.on(COLOURS));
++        let (s, m) = (&self.last, &mut self.mood);
++        let marks = |want: &str| s.tabs.iter().flat_map(|t| &t.marks).filter(|x| **x == want).count();
++        let (working, waiting, dones) = (marks("working"), (marks("blocked") > 0) as u32 as f64, marks("done"));
++        if dones > m.dones {
++            m.done = now;
++        }
++        m.dones = dones;
++        let lifted = !still && m.done > 0 && now < m.done + LIFT;
++        let part = |x: f64, y: f64| [x / s.cols.max(1) as f64, y / s.rows.max(1) as f64];
++        let mid = |b: Rect| part(b.x as f64 + b.w as f64 / 2.0, b.y as f64 + b.h as f64 / 2.0);
++        // The pane that waits; if none is here, the tab that has one.
++        let here = s.panes.iter().find(|p| p.state == "blocked").map(|p| mid(p.bx));
++        let at = here.or_else(|| s.tabs.iter().find(|t| t.marks.contains(&"blocked")).map(|t| part((t.at.from + t.at.to) as f64 / 2.0, 0.0)));
++        let gaze = s.cursor.map_or([0.5, 0.5], |c| part(c.0 as f64 + 0.5, c.1 as f64 + 0.5));
++        let energy = 0.4 * (turning as u32 as f64) + 0.6 * (1.0 - 0.5f64.powi(working as i32));
++        // After a rest the first step is a small one, or everything would start with a jump.
++        let (step, ms) = if still { (1e9, 1.0) } else { (dt.min(40.0), EASE) };
++        if let Some(a) = at.filter(|_| m.amber.x < 0.01) {
++            m.at = a.map(|x| Spring { x, v: 0.0 });
++        }
++        let at = at.unwrap_or([m.at[0].x, m.at[1].x]);
++        m.energy.go(energy, step, ms);
++        m.amber.go(waiting, step, ms);
++        m.green.go(lifted as u32 as f64, step, ms);
++        for i in 0..2 {
++            m.at[i].go(at[i], step, ms);
++            m.gaze[i].go(gaze[i], step, ms);
++        }
++        m.moving = !still && (lifted || m.green.x > 0.0 || m.energy.x != energy || m.amber.x != waiting || (0..2).any(|i| m.gaze[i].x != gaze[i] || m.at[i].x != at[i]));
++        if !still && colours {
++            m.tide = (m.tide + dt / TIDE * (m.energy.x / 0.4).min(1.0)).fract();
++        }
++    }
++
+     /// The numbers for the shader now, in a window like `win`.
+     fn words(&mut self, win: Win) -> [u32; SLOTS] {
+         let now = self.advance();
+@@ -592,6 +679,10 @@
+         // The last entry depends on the first ones: a shader that has only
+         // some of a change sees that they do not fit and draws nothing.
+         w[SEAL] = seal(&w);
++        let m = &self.mood;
++        w[MOOD] = ((m.tide * 16384.0) as u32 & 0x3fff) << 10 | (m.energy.x.clamp(0.0, 1.0) * 1023.0).round() as u32;
++        w[MOOD + 1] = m.amber.byte() << 16 | m.at[0].byte() << 8 | m.at[1].byte();
++        w[MOOD + 2] = m.green.byte() << 16 | m.gaze[0].byte() << 8 | m.gaze[1].byte();
+         w
+     }
+ 
