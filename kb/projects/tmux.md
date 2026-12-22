@@ -28,7 +28,7 @@ https://github.com/tmux/tmux. The development happens in OpenBSD and is mirrored
 - **Wait longer for the rest of a sequence when one is expected.** A lone ESC normally waits for `escape-time`. It waits 500 ms while a query is unanswered or a paste end has half arrived. Read `tty-keys.c`, from "Get the time period". `[src]`
 - **Name lookups at most twice a second.** Read `names.c` (`NAME_INTERVAL`). `[src]`
 - **Clean signals for every child.** Read `spawn.c` and `proc_clear_signals` in `proc.c`. `[src]`
-- **One primitive for overlays.** Popups were replaced by floating panes, which are ordinary panes. Read the 3.7 to 3.9 entries in `CHANGES`. `[issue]`
+- **One primitive for overlays.** Popups were replaced by floating panes, which are ordinary panes. Read the 3.7 to 3.9 entries in `CHANGES`. `[issue]` ph's popup is built this way (`adrs/client.md`).
 - **Its input tests.** `regress/input-*.sh` need only about six commands, so a small shim could run them on our daemon. `[study]`
 
 ## What we already took
@@ -55,7 +55,7 @@ None of these has been followed up in phactory unless it says so.
 6. **Clipboard writes dropped** when they came right after a synchronised update. [#5653](https://github.com/tmux/tmux/issues/5653) `[issue]`
 7. **A spinner that sends whole lines.** One animated cell resent a 16 KB truecolour row 58 times a second, 65 times what the program wrote. We also resend whole rows. [#5755](https://github.com/tmux/tmux/issues/5755) `[issue]`
 8. **A server that spins for ever** while drawing a row with a broken wide character, seen with 65 panes of agents. Only SIGKILL ended it. [#5024](https://github.com/tmux/tmux/issues/5024) `[issue]`
-9. **Live output drawn over an open menu.** Look at this before building our popup. [#5593](https://github.com/tmux/tmux/pull/5593) `[issue]`
+9. **Live output drawn over an open menu.** ph draws its popup last, over the finished frame, and `p02` checks it over a pane that prints. [#5593](https://github.com/tmux/tmux/pull/5593) `[issue]`
 10. **Crashes on entering copy mode on macOS** after hours of use, twice reported, worked around by changing the allocator in 3.7c. [#4962](https://github.com/tmux/tmux/issues/4962), [#5385](https://github.com/tmux/tmux/issues/5385) `[issue]`
 
 ## To revisit

@@ -13,6 +13,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 - Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
 - Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
+- Never open a popup (`ph popup`) unless the owner asked you to show him something in one: it lies over his work and takes his typing the moment it opens. For your own work use `ph new`.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 
 ## Commands
@@ -30,6 +31,12 @@ Open a pane. It runs your shell unless you give a command, opens in a new tab an
 ```sh
 P=$(ph new -c "$PWD")              # a shell in this folder
 A=$(ph new -c ~/proj claude)       # an agent in ~/proj
+```
+
+Only when he asked for it, show him something in a popup, a pane that floats over his tab. It closes when the command ends or he presses Escape. There is one at a time: if you get `a popup is open`, do not try again until he has closed it:
+
+```sh
+ph popup --title "the plan" less PLAN.md
 ```
 
 Type into a pane you started, and press Enter:

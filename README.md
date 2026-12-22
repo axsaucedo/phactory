@@ -68,6 +68,15 @@ For the trial of the looks, until you have picked one of each:
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
+## Popups
+
+`ph popup` opens your shell in a pane that floats over the tab, and `ph popup make test` runs a command in it. The panes under it are dimmed and keep their size, and nothing in them notices. It has the keys while it is open. It goes when its program ends, with Escape, with `C-a x`, or when you click outside of it, and you are where you were. Escape reaches a program that fills the popup itself, such as an editor or fzf, or that is an agent; close those with `C-a x`. A key that takes you somewhere else, like `C-a c` or `M-2`, closes the popup on the way. There is one at a time, and it does not come back after a restart.
+
+```sh
+ph popup --size 60x40 --title "scratch" -c ~/notes   # 60% of the width, 40% of the height, in the middle
+ph popup --at 100x0 htop                             # in the top right corner
+```
+
 ## Finding a session or a project
 
 `C-a f` opens the finder: every session of Claude Code and Codex on this machine that you typed in, the latest first. Type any words, and it searches in all your prompts, the titles and the project names. On the right (below, in a narrow window) you see what the session was about. A session that runs in a pane says so, like `[p3 working]`.
@@ -136,6 +145,7 @@ The other commands talk to the same daemon and are meant for agents as much as f
 ph ls                             # the session: its tabs, and the panes in each
 ph ls --json                      # a flat list for agents: tabs and panes: program, folder, state, message, session
 ph new -c ~/proj claude           # a new tab in ~/proj running claude; prints the pane name
+ph popup make test                # in a pane that floats over the tab, until it is closed
 ph send p3 "run the tests" --enter
 ph wait p3 --state done,blocked --timeout 600
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
