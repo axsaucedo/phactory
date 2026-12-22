@@ -101,8 +101,10 @@ float blink(float a) { return a < 600.0 ? 0.5 + 0.5 * cos(a / 600.0 * 12.566) : 
 vec3 src(vec2 p) { return texture(iChannel0, p / iResolution.xy).rgb; }
 float inkOf(vec3 c) { return max(c.r, max(c.g, c.b)); }
 // How much letter is in a pixel. The daemon draws the letters we colour at full brightness, so how bright
-// a pixel is says it, and the letters keep their shape.
-float letter(vec3 c) { return clamp(inkOf(c - PAPER) / max(1.0 - inkOf(PAPER), 0.1), 0.0, 1.0); }
+// a pixel is says it, and the letters keep their shape. Anything dimmer is a picture behind the text.
+const float FAINT = 0.16;
+float letter(vec3 c) { float k = inkOf(c - PAPER); return clamp(k / max(1.0 - inkOf(PAPER), 0.1), 0.0, 1.0) * smoothstep(FAINT * 0.6, FAINT * 1.3, k); }
+vec3 behind(vec3 c) { return mix(c, PAPER, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
 
 // ---- the selection ------------------------------------------------------------------------------------
 // Letters in the turning colours on a dim wash of the theme's, in one shape with soft corners. Copied, a
@@ -129,7 +131,7 @@ vec3 selection(vec3 raw, vec2 s) {
         on = smoothstep(-0.5, 0.5, ahead);
         light = (1.0 - on) * clamp(1.0 + ahead / band, 0.0, 1.0);
     }
-    vec3 washed = mix(ink(PAPER, C1, 0.30), mix(cycle((s.x + s.y * 2.0) / (CELL.x * 40.0) - DRIFT * 2.0), vec3(1.0), 0.35), letter(raw));
+    vec3 washed = mix(ink(behind(raw), C1, 0.30), mix(cycle((s.x + s.y * 2.0) / (CELL.x * 40.0) - DRIFT * 2.0), vec3(1.0), 0.35), letter(raw));
     vec3 col = mix(raw, washed, aa(sd, 0.0) * on);
     if (a.y == b.y) col = ink(col, C1, aa(abs(sd), 0.6) * 0.6 * on);
     col = shine(col, C1, fall(max(sd, 0.0), 4.0) * step(0.0, sd) * 0.30 * on);
@@ -141,7 +143,7 @@ vec3 pane(vec2 s) {
     vec3 c = src(s);
     if (inside(s, NAME)) {
         float on = smoothstep(0.0, 60.0, ease(NAMEAGE, MOVE) * (NAME.z - NAME.x + 60.0) - (s.x - NAME.x));   // it lights up from the left
-        return mix(PAPER, mix(vec3(0.72), turning(s.x - NAME.x, CELL.x * 26.0), on), letter(c));
+        return mix(behind(c), mix(vec3(0.72), turning(s.x - NAME.x, CELL.x * 26.0), on), letter(c));
     }
     return selection(c, s);
 }
@@ -206,7 +208,7 @@ vec3 titleMark(vec3 col, vec2 s, vec2 at, vec2 c, int st, float sa, int i) {
 // What a working agent's line does: a light going round it, or it breathes with the dot.
 vec3 workLine(vec3 col, float d, float per, float mine, float free, float w, int i) {
     if (WORK == 0) {            // marks=light
-        float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0);
+        float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
         col = ink(col, BLUE, aa(d, 1.1) * t * mine * free * w);
         return shine(col, BLUE, t * exp(-d / 4.5) * 0.75 * free * w);
     }
@@ -390,7 +392,9 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         cov = clamp(inkOf(c - PAPER) * 1.12, 0.0, 1.0);
         text = c / max(inkOf(c), 0.05) * min(inkOf(c) * 1.4, 1.0);
         float x = (q.x - ORG.x) / CELL.x;
-        if (i == front && x >= hi12(W(21)) && x < lo12(W(21))) {
+        bool faint = inkOf(c - PAPER) < FAINT;                        // a picture behind the text keeps its colours
+        if (faint) {}
+        else if (i == front && x >= hi12(W(21)) && x < lo12(W(21))) {
             text = turning(q.x - ORG.x - hi12(W(21)) * CELL.x, CELL.x * 14.0);
         } else if (WORK == 4 && st == 2 && !STILL) {                  // marks=tab: a sheen over its name
             float h = fract(NOW / 2100.0) * 2.0 - 0.5, y = (p.x - t.x) / (t.z - t.x);
@@ -398,7 +402,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         }
         float from = n.x + n.y - 2.0 - floor(x);                      // cells from the last mark
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
-        if (isNews(m)) text = stateHue(m, 0.0);
+        if (faint) {}
+        else if (isNews(m)) text = stateHue(m, 0.0);
         else if (news && i != front && m == 0) text = stateHue(st, (x - n.x) / 14.0);
         if (m != 0 && (WORK == 1 || WORK == 2 || (WORK == 0 && m == 2))) {
             cov = 0.0;
@@ -448,7 +453,7 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         } else {
             float along = (p.x - x) / (CELL.x * 14.0);
             vec3 c = mix(segColor(ko == 0 ? kind : ko, along), segColor(kind, along), u);
-            if (kind <= 5 && inside(p, e)) letters = c;
+            if (kind <= 5 && cov > FAINT && inside(p, e)) letters = c;
             under = ink(under, c * 0.26, aa(sd, 0.0) * k);
             under = ink(under, c, aa(abs(sd), 0.7) * 0.55 * k);
             under = shine(under, c, fall(max(sd, 0.0), 3.0) * step(0.0, sd) * 0.25 * k);
@@ -548,9 +553,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             else col = pane(s);
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
                 float sa = age(sv >> 8);
-                if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(vec3(1.0) * letter(col), col, ease(sa, MOVE));   // a new state flares up
+                if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(mix(behind(col), vec3(1.0), letter(col)), col, ease(sa, MOVE));   // a new state flares up
                 float word = st == 4 ? 15.0 : st == 5 ? 16.0 : 18.0;  // face, mark and word, in the state's own hues
-                if (isNews(st) && c.x >= 3.0 && c.x < word) col = mix(PAPER, stateHue(st, at.x / 14.0), letter(col));
+                if (isNews(st) && c.x >= 3.0 && c.x < word) col = mix(behind(col), stateHue(st, at.x / 14.0), letter(col));
                 col = titleMark(col, s, fin.xy, c, st, sa, hit);
             }
             col = mix(PAPER, col, fade);
