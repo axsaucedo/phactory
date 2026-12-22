@@ -19,7 +19,7 @@ use std::io::{Read, Write};
 
 const HELP: &str = "ph: tabs and panes for agents, in your terminal.
 
-  ph                          attach, starting the daemon if it is not running
+  ph, ph attach               attach, starting the daemon if it is not running
   ph attach <pane>            one pane on its own, passed straight through
   ph ls [--json]              tabs and panes: program, folder, state, message
   ph new [-c DIR] [-n NAME] [--json] [CMD ARGS...]
@@ -57,11 +57,11 @@ fn main() {
             0
         }
         "screen-text" => screen_text(&arg(1), &arg(2)),
-        "" => match client::ensure_daemon() {
+        "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1)))),
+        "" | "attach" => match client::ensure_daemon() {
             Ok(()) => client::attach(None),
             Err(e) => fail(&e),
         },
-        "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1)))),
         "ls" => ls(flag("--json")),
         "new" => {
             let mut i = 1;

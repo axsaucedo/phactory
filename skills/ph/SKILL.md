@@ -11,6 +11,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 
 - Read and type only in your own pane and in panes you started. Keep the names `ph new` printed for you. Never type into any other pane, even if `ph ls` shows it.
 - Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
+- Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 
