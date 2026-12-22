@@ -33,6 +33,7 @@ expect list_at=B
 say A ask
 expect T.row.10~="  ▲ phfake" T.row.11~="permission: edit" list_at=B
 termkeys T d o c s
+termkeys T C-l M-x
 expect T.row.7~="│ 2 docs " T.screen~="› docs" T.screen~="all done" p1.text!~="docs" list_at=C
 termkeys T Enter
 expect list_at= active=2 focus=C C.unseen=false T.screen!~="─ overview ─"
