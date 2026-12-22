@@ -10,7 +10,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 | `client.md` | What the owner sees and types: the thin client, composing frames, the chrome, input and keys, scrollback, copy mode, the mouse, zoom. |
 | `agents.md` | Agents and control: where a pane's status comes from, what is shown, finding and resuming agent sessions, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
-| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the hidden workflows, the one unit test. |
+| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the one unit test. |
 
 ## These files and the design record
 
@@ -26,7 +26,7 @@ The design record in `.github/adrs/001-agentic-multiplexer/` is how the decision
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
 | `ph ls`, `ph new`, `ph send`, ... | One request each on its own connection, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. |
-| `target/tools/runner`, `target/tools/phfake` | Only in tests: the Go runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
+| `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
 
 Everything the daemon keeps is in `~/.ph/` (mode 0700): the socket, the layout, the log, the daemon's stderr and the owner's optional `resume.conf`. `PH_DIR` and `PH_SOCK` move it. `docs/protocol.md` lists every path and every request.
 
@@ -84,6 +84,7 @@ make lint           # clippy with warnings as errors, and the module graph above
 make modgraph       # write that graph again after a change to who uses whom
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
+make bench          # speed against tmux, compared with the stored baseline, under a minute
 make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release
 make clean          # remove build output and test leftovers
@@ -98,7 +99,7 @@ make clean          # remove build output and test leftovers
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
-| `tools/runner/` | Go module with the workflow runner and battery (`tools/runner/cmd/runner`) and the fake programs (`tools/runner/cmd/phfake`). |
+| `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands. |
