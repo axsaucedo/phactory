@@ -1,0 +1,41 @@
+# Input: keys, pastes and mouse through a multiplexer
+
+Last read: 2026-12-22.
+
+Input is the largest group of bugs in every tool we read. A multiplexer decodes what the outer terminal sends and encodes it again for the program in the pane. Things go wrong at the seams: a sequence that arrives in two reads, a paste that pauses, a reply that nobody waits for.
+
+## Sequences that arrive in pieces
+
+A lone ESC is the Escape key, and it is also the start of every sequence. So each tool waits a little before deciding. Two rules came out of their bugs:
+
+- **Wait short for a lone ESC and long for a sequence that has clearly started.** herdr uses 10 ms and up to 500 ms. tmux waits 500 ms when it expects a reply. `[src]`
+- **Never type the rest of a broken sequence into the pane.** Drop it. `[issue]`
+
+**In phactory** there is one wait, `ESC_TIMEOUT`, 50 ms. After it, the ESC becomes a key and the rest is typed. We sent a mouse report in two parts, 150 ms apart, and `[<35;111;25M` was typed into the pane. This matters most over ssh or on a busy machine. `[run]`
+
+## Pastes that pause
+
+A paste arrives between two markers so that a newline inside it does not press Enter. The end marker can get lost, so there must be a way out. tmux gives up after 5 seconds. `[src]`
+
+**In phactory** a paste ends after 200 ms without input (`PASTE_GAP`). We sent a paste with a 350 ms pause in the middle. The second half came through as typed keys, outside the markers. In an agent, the first newline in that half would submit an unfinished prompt. `[run]`
+
+## Replies that nobody waits for
+
+A program asks for a colour and exits. The answer reaches the next prompt as text. Zellij, herdr, tmux and cmux all had this. `[issue]` The rules:
+
+- One answerer only. In phactory that is the daemon.
+- Ask the outer terminal for as little as possible at attach.
+
+## Keys
+
+- **Each program chooses its own encoding,** so keep one encoder per pane and read its current modes. Ghostty's encoder does this for us and for herdr. `[study]`
+- **tmux never offers the kitty keyboard protocol** to programs, only modifyOtherKeys. `[study]`
+- **Other keyboard layouts and input methods** break a prefix key. With a Chinese or Russian layout the letter after the prefix comes as plain text or as another letter ([herdr #1079](https://github.com/herdrdev/herdr/issues/1079)). We have not tried this. `[issue]`
+- **Restore the terminal's key mode on every way out,** or the shell gets codes instead of keys. `[issue]`
+
+## The clipboard
+
+- Copying by OSC 52 works over ssh, but the terminal may ignore it and nothing tells you ([herdr #2399](https://github.com/herdrdev/herdr/issues/2399)). `[issue]`
+- **In phactory** our own copy mode uses it. A program in a pane that writes to the clipboard with OSC 52 gets nothing: we sent one and it never reached the client. The library has a callback for it (`GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE`) that we do not set. `[run]`
+
+What we decided is in [adrs/client.md](../../adrs/client.md).
