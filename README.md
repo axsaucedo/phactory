@@ -337,10 +337,11 @@ ph setup --notify --notifications    # or as a part of ph setup, or of ph setup 
 ph notify test                 # one notification; click it from another app
 ```
 
-It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Two things on the screen need you:
+It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Three things on the screen need you:
 
 - **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
 - **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
+- **The first click.** macOS asks once more, whether φactory may control Ghostty. That is how the right window comes to the front.
 
 **If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 
@@ -353,7 +354,7 @@ A notification has φ as its icon, the tab and the agent as its title (and the f
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
 | `wait` | seconds a blocked agent waits for you first (6) |
 
-A click brings Ghostty forward with the pane in front. If you have several Ghostty windows, the one with ph does not come up by itself yet. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
+A click brings the Ghostty window with ph to the front, with the pane in it. With two of them it is the one you were in last. The first time, macOS asks whether φactory may control Ghostty: click Allow. If you do not, Ghostty comes forward with its windows as they are, and `ph notify` says so; you can change it in System Settings, Privacy & Security, Automation. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
 
 ## What comes back after a crash or a reboot
 

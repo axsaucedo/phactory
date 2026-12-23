@@ -854,6 +854,9 @@ fn banners(how: &mut How) -> Result<String, String> {
         cli::change("mode=on")?;
         said += "notifications are on (ph notify mode=on); ph notify mode=log only writes them down\n";
     }
+    if how.banners {
+        said += "The first time you click a notification, macOS asks once whether φactory may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
+    }
     Ok(said)
 }
 
