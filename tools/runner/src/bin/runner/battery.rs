@@ -693,7 +693,8 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte. The
     // daemon holds a paste or a sequence that has started for 5 s.
     sleep_ms(6000);
-    let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.contains(mark)));
+    // Its text without the ends of rows: the mark can stand across one.
+    let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.replace('\n', "").contains(mark)));
     input(b"syncmark");
     let start = Instant::now();
     let mut got = shows("syncmark");
