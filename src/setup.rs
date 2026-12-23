@@ -1319,7 +1319,7 @@ fn walk() -> i32 {
         }
     }
     next(&done);
-    let mine = chosen(&failed);
+    let mine = chosen(&failed, &how);
     if !stopped() && !mine.is_empty() && remembered().ok().as_ref() != Some(&mine) {
         println!("\nThis is what you have chosen, as flags:\n\n  {}\n", mine.join(" "));
         if choose("remember it, so that ph setup --again does the same after an upgrade, without asking? [Y/n] ", &["yes", "no"], "yes").as_deref() == Some("yes") {
@@ -1332,13 +1332,13 @@ fn walk() -> i32 {
 // ---- profiles ----
 
 /// Everything as it stands now, and what he wanted and did not work, as flags.
-fn chosen(failed: &[Piece]) -> Vec<String> {
+fn chosen(failed: &[Piece], how: &How) -> Vec<String> {
     let mut flags = Vec::new();
     for p in ALL.into_iter().filter(|p| failed.contains(p) || state(*p).0 == Done) {
         let flag = format!("--{}", p.name().replace(' ', "-"));
         flags.push(if p == Hook { format!("{flag}={}", if own_hooks().silent() { "line" } else { "skip" }) } else { flag });
         if p == Notify {
-            flags.push(if notify::cli::ad_hoc(&notify::cli::app()) { "--ad-hoc" } else { "--sign" }.into());
+            flags.push(if how.sign.unwrap_or_else(|| !notify::cli::ad_hoc(&notify::cli::app())) { "--sign" } else { "--ad-hoc" }.into());
             flags.extend((notify::cli::setting("mode") == "on").then(|| "--banners".into()));
         }
     }
