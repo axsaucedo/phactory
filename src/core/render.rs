@@ -342,7 +342,7 @@ impl Core {
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
-    /// Change the settings (`ph look`, its keys), for everyone at once.
+    /// Change the settings (`ph look`), for everyone at once.
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {
@@ -404,8 +404,13 @@ impl Core {
             glide = self.glide((focus, span)).filter(|_| !shader);
             let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
             let from = glide.map_or(span, |g| g.1);
-            draw::tab_cells(&mut top, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
+            draw::front_tab(&mut top, (to(from.0, span.0), to(from.1, span.1)), &brush);
         }
+        // The light round the box in front, on its way from the last one.
+        let lit = |id| match glide {
+            Some((was, _, u)) if was != focus => if Some(id) == focus { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
+            _ => (Some(id) == focus) as u8 as f32,
+        };
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
@@ -415,11 +420,7 @@ impl Core {
         if let Some((bx, cells, row)) = self.side_cells(&brush) {
             scene.row = row;
             let focused = focus == Some(SIDE);
-            let lit = match glide {
-                Some((was, _, u)) if was != focus => if focused { u } else if was == Some(SIDE) { 1.0 - u } else { 0.0 },
-                _ => focused as u8 as f32,
-            };
-            views.push(named(bx, focused, lit));
+            views.push(named(bx, focused, lit(SIDE)));
             contents.push(cells);
             ids.push((SIDE, bx, "none", false, false));
             if focused {
@@ -477,10 +478,7 @@ impl Core {
                     (false, None) if self.running() == Some(id) => format!("{}C-a s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }),
                     (false, None) => String::new(),
                 };
-                let lit = match glide {
-                    Some((was, _, u)) if was != focus => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
-                    _ => focused as u8 as f32,
-                };
+                let lit = lit(id);
                 // Scrolled back, the rows are history and all of them show.
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
                 // The shader puts it to rest with the window too.

@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const COMMENT: &str = "# Added by `ph setup`. `ph setup --undo` takes it out again.";
-/// What ph wrote before there was `ph setup`.
+/// What ph wrote before there was `ph setup`, still in configs of then: a line under it is ours to take out.
 const OLD_COMMENT: &str = "# Added by `ph look install`. `ph look uninstall` takes it out again.";
 const CHANGED: &str = "# `ph setup` put the test of PH_PANE in the next line. `ph setup --undo` takes it out again.";
 /// The function without `cdp()`: where cdp is an alias, that is a syntax error
@@ -1502,36 +1502,6 @@ pub fn main(a: &[String]) -> i32 {
         }
     }
     if stopped() { 130 } else { !failed.is_empty() as i32 }
-}
-
-/// `ph look install` and `uninstall`, from before `ph setup`: the same pieces
-/// as they did then. To go after one version.
-pub fn old(a: &[String]) -> i32 {
-    let words: Vec<&str> = a.iter().map(String::as_str).collect();
-    let (pieces, now): (&[Piece], &str) = match words[..] {
-        ["install"] => (&[Shader, Prompt, Ghostty], "ph setup --ghostty --prompt"),
-        ["install", "--no-config"] => (&[Shader, Prompt], "ph setup --shader --prompt"),
-        ["install", "--zshrc"] => (&[Shader, Prompt, Ghostty, Colours], "ph setup --ghostty --zshrc"),
-        ["uninstall"] => (&[Shader, Prompt], "ph setup --undo ghostty shader prompt"),
-        _ => {
-            eprintln!("ph: use ph setup:\n{USAGE}");
-            return 1;
-        }
-    };
-    println!("use ph setup: this is now {now}\n");
-    catch_stop();
-    if words[0] == "uninstall" {
-        return undo_all(pieces);
-    }
-    let failed = run(pieces, false, &mut How::default());
-    if !pieces.contains(&Ghostty) {
-        println!("Your Ghostty config is not changed. ph setup --ghostty adds this line to its end:\n\n  {}\n", config_line());
-    }
-    if !pieces.contains(&Colours) && state(Colours).0 == Missing {
-        println!("Your .zshrc is not changed. ph setup --zshrc adds this line to its end:\n\n  {}\n", source_line());
-    }
-    println!("{RELOAD}");
-    !failed.is_empty() as i32
 }
 
 /// `ph notify install [APP]`, from before it was a part of `ph setup`. With
