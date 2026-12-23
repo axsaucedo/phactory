@@ -64,6 +64,14 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 
 
+
+
+
+
+
+
+
+
 ## The log records commands and state changes, never pane output
 
 

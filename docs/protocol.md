@@ -69,6 +69,7 @@ The command is worked out when the session is found and saved in the layout, so 
 
 The snapshot (section 4) gives each pane's `session`: the id of the agent session last seen in it.
 
+
 **Save.** Write `{state}` after every request that changes anything, including focus and tab switches, atomically (write a temporary file, then rename). The file format is the daemon's own; only the restore behaviour is tested.
 
 
