@@ -29,7 +29,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall helper helper-sign tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall helper helper-sign tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough review start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -118,6 +118,10 @@ modgraph: ## Write the module graph in adrs/README.md again from src/ (say why i
 
 walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
 	python3 docs/walkthrough-src/build.py
+
+review: ## Build and open the page of what waits on the owner (docs/review.html, and REVIEW.md) from docs/review-src/
+	python3 docs/review-src/build.py
+	open docs/review.html
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
