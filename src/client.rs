@@ -399,10 +399,12 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     drop(s); // by which the daemon knows that it has all that was typed
     // `ph reload`: the picture stays, and so does what is typed, in the terminal,
     // until the new daemon draws. One that had to restart takes a moment longer.
-    let mut until = Instant::now() + RETURNS;
-    while matches!(&why, Ok(m) if m == RELOAD || m == NO_ANSWER) && Instant::now() < until {
-        if why.as_deref() == Ok(RELOAD) {
-            until = Instant::now() + RETURNS;
+    let mut until = Instant::now();
+    loop {
+        match why.as_deref() {
+            Ok(RELOAD) => until = Instant::now() + RETURNS,
+            Ok(NO_ANSWER) if Instant::now() < until => {}
+            _ => break,
         }
         why = Ok(NO_ANSWER.into());
         let Ok(mut s) = UnixStream::connect(&sock) else {

@@ -1,4 +1,4 @@
-# A client of one pane comes back as well. A stream ends and can be opened again, and
+# A client of one pane comes back as well, also after reloads far apart. A stream ends and can be opened again, and
 # ph wait fails, both as when the daemon stops. A program that ends just then is seen to
 # have ended, one that was closed and does not go is killed, and one that had failed
 # keeps its last screen.
@@ -26,5 +26,9 @@ kill H
 reload 2
 gone H
 expect C.exit=3 C.state=error D.exit=4 D.state=error D.text~="oh no"
+# Reloads far apart: the window comes back each time.
+sleep 5500
+reload
+expect T.alive=true O.alive=true clients=2
 termkeys O C-a d
 expect O.alive=false clients=1
