@@ -82,6 +82,11 @@ impl Logos {
         Logos(TOOLS.map(|t| std::fs::read(path(dir, t)).ok().and_then(|b| mask(&b))))
     }
 
+    /// The tools whose official logo is there and can be read.
+    pub fn found(&self) -> Vec<&'static str> {
+        TOOLS.into_iter().zip(&self.0).filter(|t| t.1.is_some()).map(|t| t.0).collect()
+    }
+
     /// The bytes that give the terminal a picture, at the exact size of its
     /// cells, which is what makes it as sharp as the letters. It is put in place
     /// under the number `line`: that is the colour of the line under a tab in

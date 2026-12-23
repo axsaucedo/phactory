@@ -61,7 +61,7 @@ flowchart TD
   rows --> layout
   screen --> vt
   server --> core & proto & pty
-  setup --> client & fx & notify
+  setup --> client & fx & marks & notify
   stream --> layout
   temp --> agents & client
   vt
