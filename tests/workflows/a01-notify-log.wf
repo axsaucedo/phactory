@@ -10,7 +10,7 @@ newtab A fake:claude agent
 phrun W notify work=2
 expect W.code=1 W.err~="the setting work is gone" notify.jsonl.lines=0
 phrun N notify wait=2
-expect N.code=0 N.out~="mode     log" N.out!~="work " N.out~="cap      25"
+expect N.code=0 N.out~="mode     log" N.out!~="work " N.out!~="cap "
 # Nobody is attached: blocked and answered at once, then not.
 say A work
 say A ask

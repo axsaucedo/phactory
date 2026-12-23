@@ -48,13 +48,18 @@ const MODE: usize = 0;
 const SOUND: usize = 1;
 const HOOK: usize = 2;
 const WAIT: usize = 3;
-const CAP: usize = 4;
-pub const SETTINGS: [Setting; 5] = [
+pub const SETTINGS: [Setting; 4] = [
     set("mode", "log: only write down what it would send; on: send it; off: neither", &["log", "on", "off"], "log"),
     set("sound", "which notifications make a sound", &["none", "blocked", "all"], "none"),
     set("hook", "what a Claude Code hook of your own announces too (Claude waits or has finished): send it as well, or skip it", &["send", "skip"], "send"),
     set("wait", "seconds a blocked agent waits for you before the notification", &[], "6"),
-    set("cap", "notifications a day, at most", &[], "25"),
+];
+
+/// Settings there were: one that was saved is ignored, one that is typed says this.
+const GONE: [(&str, &str); 3] = [
+    ("inside", "ph sends a notification wherever you are"),
+    ("work", "ph tells you of every agent that finishes, however short it worked"),
+    ("cap", "there is no limit to the notifications of a day"),
 ];
 
 /// The settings, each as the word he would type.
@@ -81,11 +86,8 @@ impl Settings {
         let mut new = self.clone();
         for w in words.split_whitespace() {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("{w:?} is not a setting; say for example mode=on"))?;
-            if k == "inside" {
-                return Err("the setting inside is gone: ph sends a notification wherever you are".into());
-            }
-            if k == "work" {
-                return Err("the setting work is gone: ph tells you of every agent that finishes, however short it worked".into());
+            if let Some((_, why)) = GONE.iter().find(|g| g.0 == k) {
+                return Err(format!("the setting {k} is gone: {why}"));
             }
             let i = SETTINGS.iter().position(|s| s.name == k).ok_or_else(|| format!("no setting {k:?}; there are {}", SETTINGS.map(|s| s.name).join(", ")))?;
             let c = SETTINGS[i].choices;
@@ -125,10 +127,10 @@ pub struct Event {
 
 /// The rule: a reason to send a notification, or (Err) a reason not to. Where the owner
 /// is, in ph or at that very pane, is no part of it, nor how long the agent
-/// worked (his decisions). The reasons
+/// worked, nor how many there were today (his decisions). The reasons
 /// are fixed texts, so the log can count them. What only time can tell, a
 /// blocked agent answered within the wait, has been settled before this.
-fn decide(s: &Settings, e: &Event, resumed: bool, sent: u64) -> Result<&'static str, &'static str> {
+fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'static str> {
     if e.stranger {
         return Err("not an agent");
     }
@@ -139,9 +141,6 @@ fn decide(s: &Settings, e: &Event, resumed: bool, sent: u64) -> Result<&'static 
     // question too, and idle_prompt, which comes a minute after the end.
     if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && e.kind != "auth")) {
         return Err("your own hook announces it");
-    }
-    if sent >= s.num(CAP) {
-        return Err("enough notifications today");
     }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
@@ -297,7 +296,7 @@ impl Notify {
         let Some(w) = self.panes.get_mut(&id) else { return };
         w.due = None;
         let e = w.event.clone();
-        match decide(&self.settings, &e, w.resumed, self.sent) {
+        match decide(&self.settings, &e, w.resumed) {
             Err(why) => self.write(&e, "nothing", why, None, id),
             Ok(why) => self.send(id, &e, why),
         }
@@ -330,9 +329,6 @@ impl Notify {
             body = one_line(&sharing.iter().map(|w| name(&w.event)).collect::<Vec<_>>().join(", "));
         }
         let sharing = sharing.len();
-        if self.sent >= self.settings.num(CAP) {
-            body.push_str(" (the last notification today)");
-        }
         let on = self.settings.is(MODE, "on");
         self.write(e, if on { "sent" } else { "log" }, why, Some((&title, &body)), id);
         if on {
@@ -434,7 +430,7 @@ impl Notify {
         }
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
-            self.sent = 0; // what log only counted must not use up the first day
+            self.sent = 0; // what log only counted was never sent
         }
         self.settings = new;
         let sent = if self.day == local("%Y-%m-%d") { self.sent } else { 0 };
@@ -520,8 +516,8 @@ fn local(format: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Settings, agent, state, kind, notifications today, and the answer.
-    type Case = (&'static str, &'static str, &'static str, &'static str, u64, Result<&'static str, &'static str>);
+    /// Settings, agent, state, kind, and the answer.
+    type Case = (&'static str, &'static str, &'static str, &'static str, Result<&'static str, &'static str>);
 
     /// A unit test on purpose, where this project has workflows: the rule is a
     /// decision of the owner's, and this table is that decision, every case
@@ -530,32 +526,28 @@ mod tests {
     /// when he has changed his mind.
     #[test]
     fn the_rule() {
-        let day = "";
+        let usual = "";
         let table: &[Case] = &[
-            // settings     agent     state      kind          sent
-            (day,           "claude", "blocked", "permission", 0,   Ok("waits for you")),
-            (day,           "claude", "blocked", "question",   0,   Ok("waits for you")),
-            (day,           "codex",  "error",   "",           0,   Ok("failed")),
-            (day,           "claude", "done",    "",           0,   Ok("finished")),
+            // settings     agent     state      kind
+            (usual,         "claude", "blocked", "permission", Ok("waits for you")),
+            (usual,         "claude", "blocked", "question",   Ok("waits for you")),
+            (usual,         "codex",  "error",   "",           Ok("failed")),
+            (usual,         "claude", "done",    "",           Ok("finished")),
             // His own hook, if he leaves Claude's prompts and ends to it.
-            ("hook=skip",   "claude", "blocked", "permission", 0,   Err("your own hook announces it")),
-            ("hook=skip",   "claude", "blocked", "question",   0,   Err("your own hook announces it")),
-            ("hook=skip",   "claude", "done",    "",           0,   Err("your own hook announces it")),
-            ("hook=skip",   "claude", "blocked", "auth",       0,   Ok("waits for you")),
-            ("hook=skip",   "claude", "error",   "",           0,   Ok("failed")),
-            ("hook=skip",   "codex",  "blocked", "permission", 0,   Ok("waits for you")),
-            // The cap of the day holds for all of them.
-            (day,           "claude", "blocked", "permission", 24,  Ok("waits for you")),
-            (day,           "claude", "blocked", "permission", 25,  Err("enough notifications today")),
-            ("cap=0",       "codex",  "error",   "",           0,   Err("enough notifications today")),
+            ("hook=skip",   "claude", "blocked", "permission", Err("your own hook announces it")),
+            ("hook=skip",   "claude", "blocked", "question",   Err("your own hook announces it")),
+            ("hook=skip",   "claude", "done",    "",           Err("your own hook announces it")),
+            ("hook=skip",   "claude", "blocked", "auth",       Ok("waits for you")),
+            ("hook=skip",   "claude", "error",   "",           Ok("failed")),
+            ("hook=skip",   "codex",  "blocked", "permission", Ok("waits for you")),
         ];
-        for (set, agent, state, kind, sent, want) in table {
+        for (set, agent, state, kind, want) in table {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, false, *sent), *want, "{set} {agent} {state} {kind} {sent} sent");
-            assert!(decide(&s, &e, true, *sent).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, false, *sent).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, false), *want, "{set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, true).is_err(), "old news after a restart: {agent} {state}");
+            assert!(decide(&s, &Event { stranger: true, ..e }, false).is_err(), "not an agent: {state}");
         }
     }
 }
