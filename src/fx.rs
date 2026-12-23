@@ -397,17 +397,14 @@ impl Fx {
     /// The cursor is somewhere else than in the last frame. A program may move it
     /// all day; only what the owner did lights it.
     fn cursor_moved(&mut self, from: (i32, i32), to: (i32, i32), now: u32) {
-        let style = self.look.choice(CURSOR);
-        if style == "plain" || now > self.acted + HIS {
+        if !self.look.on(CURSOR) || now > self.acted + HIS {
             return;
         }
-        if style != "glow" {
-            self.cursor[1] = now + SMEAR;
-            if from.1 != to.1 || from.0.abs_diff(to.0) > 2 {
-                self.fine = self.fine.max(now + SMEAR);
-            }
+        self.cursor[1] = now + SMEAR;
+        if from.1 != to.1 || from.0.abs_diff(to.0) > 2 {
+            self.fine = self.fine.max(now + SMEAR);
         }
-        if style != "smear" && self.typed > 0 && now < self.typed + HIS {
+        if self.typed > 0 && now < self.typed + HIS {
             (self.cursor[0], self.typed) = (now + FLARE, 0);
         }
         self.until = self.until.max(self.cursor[0]).max(self.cursor[1]);
@@ -710,7 +707,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.get(PAD) as u32) << 16 | (l.get(CURSOR) as u32) << 12 | l.get(GLOW) as u32;
+        w[15] = (l.get(PAD) as u32) << 16 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {

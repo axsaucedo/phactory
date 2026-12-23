@@ -196,15 +196,15 @@ def cursors(d, c, sh):
     """The light of the cursor: only while the daemon says so and only as long as it lasts, near where the cursor went,
     and no letter it passes over loses its shape or its brightness."""
     im, out = c.image(), {}; raw = np.asarray(im).astype(int); cell = lambda x, y: (x * CW, (y + 1) * CH, CW, CH)
-    def draw(style, bits, since, was=(30, 4), now=(3, 2)):
-        p = list(c.pal); p[18] = p[18] & ~48 | bits << 4; p[31] = p[31] & ~0xf000 | style << 12; p[35] = now[0] << 12 | now[1]
+    def draw(bits, since, was=(30, 4), now=(3, 2)):
+        p = list(c.pal); p[18] = p[18] & ~48 | bits << 4; p[35] = now[0] << 12 | now[1]
         p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p, cell(*now), cell(*was), since)).astype(int)
-    none = draw(0, 0, 0.05); letters = raw[2 * CH:5 * CH, CW:35 * CW].max(axis=2) > 180
-    for i, name in enumerate(("smear", "glow", "blaze", "ripple", "sparks"), 1):
-        a = np.abs(draw(i, 3, 0.05) - none).max(axis=2); over = a[2 * CH:5 * CH, CW:35 * CW]
-        out[f"cursor={name}: it is there"] = (a > 40).sum() > 300; out[f"cursor={name}: letters stay as they are"] = letters.sum() > 100 and over[letters].max() <= 12
-        out[f"cursor={name}: nothing far from it"] = a[8 * CH:].max() == 0 and a[:, 36 * CW:].max() == 0
-        out[f"cursor={name}: nothing once it is over"] = max(np.abs(draw(i, b, t) - none).max() for b, t in ((0, 0.05), (3, 0.46))) == 0
+    none = draw(0, 0.05); letters = raw[2 * CH:5 * CH, CW:35 * CW].max(axis=2) > 180
+    for bits, name in (1, "sparks"), (2, "smear"), (3, "both"):
+        a = np.abs(draw(bits, 0.05) - none).max(axis=2); over = a[2 * CH:5 * CH, CW:35 * CW]
+        out[f"the cursor, {name}: it is there"] = (a > 40).sum() > 300; out[f"the cursor, {name}: letters stay as they are"] = letters.sum() > 100 and over[letters].max() <= 12
+        out[f"the cursor, {name}: nothing far from it"] = a[8 * CH:].max() == 0 and a[:, 36 * CW:].max() == 0
+        out[f"the cursor, {name}: nothing once it is over"] = np.abs(draw(bits, 0.46) - none).max() == 0
     return out
 
 def neon(d, c, sh):

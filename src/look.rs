@@ -38,7 +38,7 @@ pub const SETTINGS: [Setting; 11] = [
     set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("direct", "the keys without C-a, like ctrl+p (C-a ? lists them)", &["off", "on"], 1),
-    set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 5),
+    set("cursor", "a smear behind the cursor and sparks as you type, or nothing", &["plain", "sparks"], 1),
     set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),
 ];
 

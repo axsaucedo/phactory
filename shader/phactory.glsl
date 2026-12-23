@@ -381,7 +381,6 @@ vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
 // colours. While one of them waits for the owner, a warm light is in it. It is no meter: the marks count.
 const float WIDEST = 64.0;      // of the window's cells at most
 float FLOW, BUSY, ASKS;         // seconds; how many work and wait, 0 to 1, on their way
-float hash(float n) { n = fract(n * 0.1031); n *= n + 33.33; return fract(n * (n + n)); }
 // Five strings that leave the line, swing, and share the colours of every other line.
 float string_(float x, float i, float base, float high) {
     float on = smoothstep(2.0, 16.0, x), k = i * 0.62;
@@ -615,19 +614,20 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
 // there is something to draw, or the last frame of a program that prints would keep half a smear. All of it is
 // light behind the letters: they stay as they are.
 const float SMEAR = 0.25, FLARE = 0.45;       // seconds, as in src/fx.rs
+float hash(float n) { n = fract(n * 0.1031); n *= n + 33.33; return fract(n * (n + n)); }
 vec4 cursorBox(vec4 c) { return vec4(c.x, c.y - c.w, c.x + c.z, c.y); }
 // Near the edge of all that a box (half its size: h) covers on its way from a to b, how far p is from it.
 float sdSwept(vec2 p, vec2 a, vec2 b, vec2 h) {
     vec2 v = p - (a + b) * 0.5, D = (b - a) * 0.5, q = abs(v) - abs(D) - h, n = vec2(-D.y, D.x) / max(length(D), 0.01);
     return max(max(q.x, q.y), abs(dot(v, n)) - dot(h, abs(n)));
 }
-vec3 cursorLight(vec3 col, vec2 p, int style, bool typed, bool moves) {
+vec3 cursorLight(vec3 col, vec2 p, bool typed, bool moves) {
     vec4 e = cursorBox(iCurrentCursor), o = cursorBox(iPreviousCursor);
     float t = iTime - iTimeCursorChange, under = 1.0 - min(inkOf(col - PAPER) / 0.6, 1.0);       // as much as there is no letter
     vec2 to = (e.xy + e.zw) * 0.5, from = (o.xy + o.zw) * 0.5, h = max((e.zw - e.xy) * 0.5, vec2(1.0));
     if (inside(p, e) || t < 0.0) return col;                                                     // the cursor itself is Ghostty's
     float far = length((to - from) / CELL);
-    if (moves && style != 2 && t < SMEAR && far > 0.5 && o.z > 0.0) {
+    if (moves && t < SMEAR && far > 0.5 && o.z > 0.0) {
         // The cursor is there at once; what trails starts to catch up at once too, or it seems to hang.
         float left = 1.0 - t / SMEAR;
         vec2 tail = mix(to, from, left * left * left), lo = min(tail, to) - h - 16.0, hi = max(tail, to) + h + 16.0;
@@ -640,24 +640,17 @@ vec3 cursorLight(vec3 col, vec2 p, int style, bool typed, bool moves) {
         }
     }
     float u = t / FLARE;
-    if (!typed || style < 2 || u >= 1.0) return col;
+    if (!typed || u >= 1.0) return col;
     vec2 v = p - to;
     if (max(abs(v.x), abs(v.y)) > CELL.y * 3.0) return col;
     float d = sdRound(p, e, 2.0), k = (1.0 - u) * (1.0 - u);
     vec3 c = field(to);
-    if (style == 4) {                              // ripple: a ring that runs out from it
-        float reach = CELL.y * 1.5 * ease(u, 1.0), w = abs(length(v) - reach);
-        col = stroke(col, mix(c, vec3(1.0), 0.25 * k), aa(w, 0.8) * k * under, exp(-w / 4.0) * 0.35 * k * GLOW * under);
-        k *= 0.5;
-    }
     col = shine(col, c, (exp(-max(d, 0.0) / (3.0 * REACH)) * 0.55 + exp(-d * d / (CELL.y * CELL.y * 0.55 * REACH)) * 0.34) * k * GLOW * under);
-    if (style == 5) {                              // sparks: nine of them, thrown up and back, that fall and go out
-        for (int i = 0; i < 9; i++) {
-            float n = float(i) + floor(iTimeCursorChange * 60.0) * 9.0, a = -1.571 + (hash(n) - 0.62) * 2.2, fast = CELL.y * (1.6 + 2.6 * hash(n + 0.37));
-            vec2 q = to + vec2(cos(a), sin(a)) * fast * u + vec2(0.0, CELL.y * 2.6 * u * u);
-            float w = length(p - q);
-            col = stroke(col, mix(cycle(DRIFT + hash(n + 0.71)), vec3(1.0), 0.45 * (1.0 - u)), aa(w, 2.3 * (1.0 - u * 0.6)) * (1.0 - u * u) * under, exp(-w / 4.0) * 0.6 * k * GLOW * under);
-        }
+    for (int i = 0; i < 9; i++) {                      // nine sparks, thrown up and back, that fall and go out
+        float n = float(i) + floor(iTimeCursorChange * 60.0) * 9.0, a = -1.571 + (hash(n) - 0.62) * 2.2, fast = CELL.y * (1.6 + 2.6 * hash(n + 0.37));
+        vec2 q = to + vec2(cos(a), sin(a)) * fast * u + vec2(0.0, CELL.y * 2.6 * u * u);
+        float w = length(p - q);
+        col = stroke(col, mix(cycle(DRIFT + hash(n + 0.71)), vec3(1.0), 0.45 * (1.0 - u)), aa(w, 2.3 * (1.0 - u * 0.6)) * (1.0 - u * u) * under, exp(-w / 4.0) * 0.6 * k * GLOW * under);
     }
     return col;
 }
@@ -850,6 +843,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         col = statusBar(col, p, foot);
         if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
     }
-    if ((hdr & 48) != 0 && FOCUSED) col = cursorLight(col, p, (styles >> 12) & 0xf, (hdr & 16) != 0, (hdr & 32) != 0);
+    if ((hdr & 48) != 0 && FOCUSED) col = cursorLight(col, p, (hdr & 16) != 0, (hdr & 32) != 0);
     fragColor = vec4(col, rawA.a);
 }

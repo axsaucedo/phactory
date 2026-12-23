@@ -6,7 +6,7 @@
 # kept.
 ref: own
 term G 100 30 +shader
-expect clients=1 tabs=1 G.fx.cursor=5 G.fx.cursor.moves=0
+expect clients=1 tabs=1 G.fx.cursor.moves=0
 split p1 h B /bin/sh
 expect G.fx.moving=0
 # Typing: the flare and the smear, and both over by themselves.
@@ -23,18 +23,17 @@ expect@5 B.text~="over-2" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 termkeys G C-h
 expect@1 focus=p1 G.fx.cursor.moves=1 G.fx.cursor.typed=0
 expect@3 G.fx.cursor.moves=0
-phrun L look cursor=glow
-# Without a smear it only flares, and plain does nothing at all.
-termkeys G y
-expect@1 G.fx.cursor.typed=1 G.fx.cursor.moves=0
-phrun L look cursor=plain
-expect@3 L.code=0 G.fx.cursor=0 G.fx.cursor.typed=0
-termkeys G z
-expect p1.text~="z" G.fx.cursor.typed=0 G.fx.cursor.moves=0
-# Nor does anything with motion off.
-phrun L look cursor=blaze motion=off
+# With motion off it does nothing at all.
+phrun L look motion=off
 termkeys G w
 expect p1.text~="w" G.fx.cursor.typed=0 G.fx.cursor.moves=0
+# Nor does it with plain, and that is kept.
+phrun L look cursor=plain motion=on
+termkeys G z
+expect p1.text~="wz" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 restart
 term H 100 30 +shader
-expect H.fx.cursor=3
+phrun L look
+expect L.out~="cursor   plain "
+termkeys H y
+expect p1.text~="y" H.fx.cursor.typed=0 H.fx.cursor.moves=0

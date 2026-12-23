@@ -18,7 +18,7 @@ expect T.sgr.11.0~="48;2;" T.sgr.11.0!~="[0;1;4;" T.sgr.40.0~="[0;4;"
 phrun L look tabs=card
 expect L.code=1 L.err~="no setting \"tabs\""
 phrun L look cursor=block
-expect L.code=1 L.err~="cursor is one of plain, "
+expect L.code=1 L.err~="cursor is one of plain, sparks"
 phrun L look glow=low theme=round
 expect L.code=1 L.err~="theme is one of purple, " G.fx.style="pad=0 glow=3"
 phrun L look size=3
