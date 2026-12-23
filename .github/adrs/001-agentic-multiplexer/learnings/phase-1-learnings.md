@@ -145,3 +145,4 @@ Appended as they happen, newest last.
 - 2026-12-23. All 240 numbers for the shader are taken. More room can only come from fewer panes in one tab (6 entries each); the picture's light would need 9, so two panes.
 - 2026-12-23. Setup, second pass. Signing puts the signature into the program itself, so after `codesign` the installed app is no longer the same file as the built one. A sum in `Info.plist`, which signing leaves alone, says which build it is.
 - 2026-12-23. Setup, second pass. An app and a daemon are upgraded at different times. A new argument for the app would have ended all banners until the next `ph setup --notify`; a variable in its environment is ignored by the older one.
+- 2026-12-23. Review page. Most of what the owner wrote were comments without a tick, and "changed since you reviewed" only looked at ticks. Seven cards rewritten because of his comments would have shown nothing. A comment now remembers the text it was written on.
