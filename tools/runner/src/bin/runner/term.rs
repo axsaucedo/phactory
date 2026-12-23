@@ -32,7 +32,10 @@
 // client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once) and N.fx.*, what a shader would read in the
-// terminal's palette (docs/protocol.md section 10, see fx_keys).
+// terminal's palette (docs/protocol.md section 10, see fx_keys). N.fx.since.typed
+// and N.fx.since.moves say whether the cursor's flare and smear were on at any
+// moment since the last key went to the client: they last 0.45 s, less than one
+// look at a busy machine takes.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, run_dir, sleep_ms};
 use crate::proto::Snap;
 use crate::wf::{Step, outer_key, settle};
@@ -59,6 +62,8 @@ pub struct Term {
 
 struct Seen {
     out: Vec<u8>,
+    /// How much of `out` there was when the last key went to the client.
+    keyed: usize,
     last: Instant,
     cols: i64,
     rows: i64,
@@ -298,6 +303,27 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".pick".into(), if w[235] & 3 == 0 { pick.into() } else { format!("{pick} {} to {} within {} from its {end}", pair(w[232]), pair(w[233]), pair(w[234])) });
 }
 
+/// Whether any palette write in `b` set the cursor's flare (typed) or smear
+/// (moves) in entry 18, where fx_keys reads them.
+fn cursor_since(b: &[u8]) -> (bool, bool) {
+    let (mut typed, mut moves, mut b) = (false, false, b);
+    while let Some(i) = find(b, "\x1b]4;") {
+        b = &b[i + 4..];
+        let end = find(b, "\x1b\\").unwrap_or(b.len());
+        let words = lossy(&b[..end]);
+        for w in words.split(';').collect::<Vec<_>>().chunks(2) {
+            if let [n, c] = w
+                && *n == "18"
+                && let Some(v) = c.strip_prefix('#').and_then(|c| u32::from_str_radix(c, 16).ok())
+            {
+                typed |= v >> 4 & 1 == 1;
+                moves |= v >> 5 & 1 == 1;
+            }
+        }
+    }
+    (typed, moves)
+}
+
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
@@ -451,6 +477,9 @@ impl Term {
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());
         m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
+        let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
+        m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
+        m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
 }
@@ -526,7 +555,7 @@ impl Daemon {
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), keyed: 0, last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
@@ -667,12 +696,18 @@ impl Daemon {
                         .collect()
                 })
             }
-            "termkeys" => {
-                let b: Vec<u8> = st.args(2).iter().flat_map(|k| outer_key(k)).collect();
+            "termkeys" | "termraw" | "termpaste" => {
+                let b: Vec<u8> = match what.as_str() {
+                    "termkeys" => st.args(2).iter().flat_map(|k| outer_key(k)).collect(),
+                    "termraw" => st.raw(2).into(),
+                    _ => [b"\x1b[200~", st.raw(2), b"\x1b[201~"].concat(),
+                };
+                {
+                    let mut s = t.seen.lock().unwrap();
+                    s.keyed = s.out.len();
+                }
                 write_all(&*t.master()?, &b)
             }
-            "termraw" => write_all(&*t.master()?, st.raw(2)),
-            "termpaste" => write_all(&*t.master()?, &[b"\x1b[200~", st.raw(2), b"\x1b[201~"].concat()),
             "termsize" => {
                 let (cols, rows) = (st.num(2), st.num(3));
                 {
