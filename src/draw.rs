@@ -186,18 +186,22 @@ fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
 
 /// Copy a pane's cells into the frame at `r`: those rows that are not in
 /// `had`, which it shows already.
-fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect) {
+fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect, rest: Option<Rest>) {
     for (y, row) in cells.iter().enumerate().take(r.h.max(0) as usize) {
         if had.get(y).is_some_and(|h| Rc::ptr_eq(h, row)) {
             continue;
         }
         let Some(out) = row_mut(g, r.y + y as i32) else { break };
+        let rest = rest.filter(|_| row.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color)));
         for (x, c) in row.iter().enumerate().take(r.w.max(0) as usize) {
             let fx = (r.x + x as i32) as usize;
             if fx < out.len() {
                 out[fx] = c.clone();
                 if c.wide && (x + 1 >= r.w as usize || fx + 1 >= out.len()) {
                     out[fx] = Cell { st: c.st, ..Default::default() }; // a wide char cut by the edge
+                }
+                if let Some(rest) = rest {
+                    rest.on(&mut out[fx].st);
                 }
             }
         }
@@ -206,7 +210,46 @@ fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect) {
 
 /// The same, all of them.
 pub fn blit(g: &mut Grid, cells: &[Row], r: Rect) {
-    blit_new(g, cells, &[], r);
+    blit_new(g, cells, &[], r, None);
+}
+
+/// How the rows with neon look in a pane that is not in front: a status line, a
+/// prompt. Neon is dimmer there, and so is every colour beside it, or an amber or
+/// red piece would shine in a line that rests. What has no colour of its own is
+/// the pane's text and stays.
+#[derive(Clone, Copy)]
+struct Rest {
+    /// What is left of a colour: half of it at rest, as in the shader.
+    part: f32,
+    /// For cells, the colour neon has there. The shader dims neon by itself, and
+    /// all of a cell with the deep form in it.
+    lead: Option<Rgb>,
+}
+
+impl Rest {
+    fn of(v: &PaneView, brush: &Brush) -> Option<Rest> {
+        (v.awake < 1.0).then(|| Rest { part: 0.5 + 0.5 * v.awake, lead: (!brush.shader).then(|| brush.look.theme()[0]) })
+    }
+
+    fn on(self, st: &mut Style) {
+        let less = |c: Rgb| rgb(mix((0, 0, 0), c, self.part));
+        let dim = |c: StyleColor| match c {
+            c if is_neon(c) => self.lead.map_or(c, |l| less(flat_neon(c, l))),
+            StyleColor::Rgb(r, g, b) => less((r, g, b)),
+            StyleColor::Palette(i) if i >= 16 => less(fx::xterm(i)),
+            c => c,
+        };
+        if self.lead.is_none() && [st.fg_color, st.bg_color].contains(&rgb(NEON_DEEP)) {
+            return;
+        }
+        st.faint |= matches!(st.fg_color, StyleColor::Palette(..16)); // only the terminal knows it
+        (st.fg_color, st.bg_color) = (dim(st.fg_color), dim(st.bg_color));
+    }
+}
+
+/// Neon where no shader turns it: the theme's first colour.
+fn flat_neon(c: StyleColor, lead: Rgb) -> Rgb {
+    if c == rgb(NEON) { lead } else { mix((0, 0, 0), lead, 0.3) }
 }
 
 /// Put columns `from` to `to` of a row on `bg`.
@@ -377,6 +420,8 @@ pub struct PaneView {
     /// How much of the light round the pane in front it has, 0 to 1: in cells
     /// it fades from one pane to the next.
     pub lit: f32,
+    /// How much the neon in it shines, 0 to 1: a pane at rest has it dimmer.
+    pub awake: f32,
     pub state: &'static str,
     pub prog: String,
     pub folder: String,
@@ -413,7 +458,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
         let over = |v: &PaneView| !(v.exit.is_empty() && v.matches.is_empty() && v.picked.is_empty());
         if views.iter().zip(&p.cells).zip(&cells).all(|((v, had), now)| same(had, now) || (!over(v) && shape(had) == shape(now))) {
             for ((v, had), now) in views.iter().zip(&p.cells).zip(&cells) {
-                blit_new(&mut p.frame, now, had, inner(v));
+                blit_new(&mut p.frame, now, had, inner(v), Rest::of(v, &brush));
             }
             p.cells = cells;
             return p;
@@ -424,7 +469,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
     for (v, cells) in views.iter().zip(&cells) {
         let r = inner(v);
         if r.w > 0 && r.h > 0 {
-            blit(&mut g, cells, r);
+            blit_new(&mut g, cells, &[], r, Rest::of(v, &brush));
             if !v.exit.is_empty() {
                 ended(&mut g, cells, r, &v.exit);
             }
@@ -916,7 +961,7 @@ pub struct Cursor {
 /// out as the true colour it stands for. Without, neon is the theme's `lead`.
 pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
-        c if !numbers && is_neon(c) => rgb(if c == rgb(NEON) { lead } else { mix((0, 0, 0), lead, 0.3) }),
+        c if !numbers && is_neon(c) => rgb(flat_neon(c, lead)),
         StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
         c => c,
     };
