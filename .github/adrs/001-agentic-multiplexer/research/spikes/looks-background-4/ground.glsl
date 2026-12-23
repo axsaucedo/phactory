@@ -34,7 +34,7 @@ float climb(float x, vec2 size, float tall, float k, float t, float n) {
 vec2 gStrings(vec2 q, vec2 size, float tall, float n, int kind, float t) {
     float a = 0.0;
     for (int i = 0; i < 5; i++) {
-        float k = float(i), on = kind > 0 ? 0.9 - 0.15 * k : i == 0 ? 0.45 + 0.55 * min(n, 1.0) : clamp(n - k, 0.0, 1.0) * (1.0 - 0.08 * k) + 0.10; 
+        float k = float(i), on = kind > 0 ? 0.9 - 0.15 * k : i == 0 ? 0.70 + 0.65 * min(n, 1.0) - 0.35 * clamp((n - 1.0) * 0.5, 0.0, 1.0) : clamp(n - k, 0.0, 1.0) * (1.0 - 0.08 * k) + 0.10;     // one alone is the brighter for it
         float y = climb(q.x, size, tall, k, t, n), s = (climb(q.x + 0.1, size, tall, k, t, n) - y) / 0.1, d = abs(q.y - y) / sqrt(1.0 + s * s) * CELL.y;
         a += on * (aa(d, 0.8) * 0.42 + exp(-d / 8.0) * 0.22 + exp(-d / 50.0) * 0.26);
     }
@@ -44,7 +44,7 @@ vec2 gTide(vec2 q, vec2 size, float tall, float n, int kind, float t) {       //
     q = clamp(q, vec2(0.0), size); float side = min(q.x, size.x - q.x), level = size.y * tall, d = min(side, q.y);
     float up = level < 0.05 ? 0.0 : 1.0 - smoothstep(level * 0.55, level + 0.2, q.y + 0.35 * sin(t * 0.9 + q.x));
     float near = exp(-side / 0.55) * 0.75 + exp(-side / 2.2) * 0.45, foot = (exp(-q.y / 0.55) * 0.75 + exp(-q.y / 2.2) * 0.45) * min(0.25 + tall * 2.0, 1.0);
-    float crest = exp(-pow((q.y - level) / 0.5, 2.0)) * exp(-side / 0.8) * 0.9 * min(tall * 4.0, 1.0);
+    float crest = exp(-pow((q.y - level) / 0.5, 2.0)) * exp(-side / 0.8) * 0.35 * min(tall * 4.0, 1.0);
     return vec2(max(near * up, foot) + crest, q.x / 60.0 + q.y / 30.0);
 }
 float land(vec2 q, vec2 size, int kind, float t) {
@@ -108,7 +108,7 @@ vec3 ground(vec3 col, vec2 p, vec2 q, vec2 s, vec4 e, int i, bool act, vec4 win,
     vec4 b = which == 4 ? lineOf(e) : win; vec2 at = which == 4 ? q : p;
     float here = st == 2 ? in_ : was == 2 ? 1.0 - in_ : 0.0, tall = which == 4 ? here * (0.62 + 0.13 * sin(t * 0.55 + float(i) * 1.9)) : which == 3 ? 0.05 + 0.97 * (1.0 - exp(-0.95 * n)) : 0.05 + 0.80 * (1.0 - exp(-0.50 * n));
     vec2 l = idea(which, p, vec2(at.x - b.x, b.w - at.y) / CELL.y, (b.zw - b.xy) / CELL.y, tall, which == 4 ? here : n, 0, t);
-    add += mix(cycle(DRIFT + l.y), vec3(1.0), 0.08) * l.x * mix(0.65, 1.0, min(which == 4 ? here : n, 1.0)) * (1.0 - news) * mix(0.75, 1.0, LEVEL);
+    add += mix(cycle(DRIFT + l.y), vec3(1.0), 0.08) * l.x * mix(0.80, 1.0, min(which == 4 ? here : n, 1.0)) * (1.0 - news) * mix(0.75, 1.0, LEVEL);
     if (news > 0.0) {
         int k = isNews(st) ? st : was; vec2 h = isNews(st) ? stand(st, sa) : stand(was, 1e6) * vec2(1.0 - in_, 1.0);
         b = lineOf(e); l = idea(says, p, vec2(q.x - b.x, b.w - q.y) / CELL.y, (b.zw - b.xy) / CELL.y, h.x, 1.0, k, t * (k == 3 ? 0.7 : 0.5));
