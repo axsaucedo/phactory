@@ -1,19 +1,14 @@
-// `ph reload`: the daemon replaces itself with the ph that is now at its path. It
-// is an exec, so the process stays the same one and the programs in the panes
-// stay its children, on ptys that never close. The new build starts as after any
-// stop, from the saved layout, but finds the panes' programs still there.
+// `ph reload`: the daemon executes the ph now at its path, in its own process, so
+// the panes' programs stay its children on ptys that never close. Handed over is
+// only what cannot be had again: each pane's pty and what its terminal shows, and
+// the lock and the socket. The rest comes back as after a restart (saved.rs), and
+// the clients connect again by themselves.
 //
-// Handed over is only what cannot be had again: each pane's pty and what its
-// terminal shows, and the lock and the socket, so that nobody else can take them.
-// Everything else is made again by restore, by the program's own processes and by
-// the clients, which connect again.
-//
-// THE RULE for whoever adds a field to `Pane`: it is saved with the layout, handed
-// over in `OfPane`, or lost on reload on purpose. `hand_pane` names every field,
-// without `..`, so a new one does not compile until somebody has chosen.
-//
-// `Handover` is a contract between two builds. A new field needs a default; if one
-// changes its meaning, raise HANDOVER, and a build that reads another is refused.
+// THE RULE for a new field of `Pane`: it is saved with the layout, handed over in
+// `OfPane`, or lost on purpose. `hand_pane` names every field, without `..`, so a
+// new one does not compile until somebody has chosen. `Handover` is a contract
+// between two builds: a new field has a default, and HANDOVER goes up when one
+// changes its meaning, so that the other build refuses it.
 use super::pane::Pane;
 use super::popup::Kind;
 use super::saved::Saved;
@@ -38,6 +33,9 @@ const HANDOVER: u32 = 1;
 const VAR: &str = "PH_HANDOVER";
 /// Longest for programs to read what was typed, and for clients to let go.
 const DRAIN: Duration = Duration::from_millis(500);
+/// Longest for the new build to say whether it can take over: macOS looks at a
+/// program it has not seen before it lets it run.
+const CHECK: Duration = Duration::from_secs(20);
 
 #[derive(Serialize, Deserialize)]
 pub struct Handover {
@@ -53,18 +51,15 @@ pub(super) struct OfPane {
     pub(super) master: RawFd,
     /// How its program ended, if it has.
     pub(super) exit: String,
-    /// Bytes that make the terminal again: never its memory, whose form is the
-    /// library's own and changes with its releases.
+    /// Bytes that make the terminal again, never its memory, which is the library's.
     #[serde(with = "proto::b64")]
     pub(super) screen: Vec<u8>,
-    /// What its program said last of its state, its title and its cursor, in the
-    /// sequences it says it with. It will not say it again.
+    /// What its program said of its state, title and cursor: it will not say it again.
     #[serde(with = "proto::b64")]
     pub(super) said: Vec<u8>,
 }
 
-/// A reload that was asked for: who waits for the answer, and whether the new
-/// build has said that it can.
+/// Who asked for a reload, and whether the new build has said that it can.
 pub(super) type Reload = (SyncSender<Option<Reply>>, bool);
 
 // ---- the old build ----
@@ -76,7 +71,7 @@ fn hand_pane(p: &mut Pane, whole: bool) -> OfPane {
         id: _, name: _, argv: _, explicit: _, cwd: _, here: _, pid: _, start: _, agent: _, temp: _, parent: _,
         // Handed over.
         master, term, exit, state, kind, msg, unseen, shape,
-        // Lost: where the view was scrolled to, copy mode, a selection, since when it waits.
+        // Lost: a scrolled view, copy mode, a selection, since when it waits.
         copy: _, sel: _, hold: _, held_alt: _, waiting: _, since: _, resuming: _,
         // Made again, or looked up again.
         cols: _, rows: _, seen: _, input: _, credit: _, reader: _, drawn: _, stale: _, fg: _, fg_old: _, learn_due: _,
@@ -108,10 +103,16 @@ fn hand_pane(p: &mut Pane, whole: bool) -> OfPane {
 fn check(sketch: Vec<u8>) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut child = Command::new(&exe).arg("handover-check").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("cannot run {}: {e}", exe.display()))?;
-    let _ = child.stdin.take().map(|mut to| to.write_all(&sketch));
-    let mut said = String::new();
-    let _ = child.stdout.take().map(|from| from.take(4096).read_to_string(&mut said));
-    let _ = child.wait();
+    let (to, from) = (child.stdin.take(), child.stdout.take());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = to.map(|mut to| to.write_all(&sketch));
+        let mut said = String::new();
+        let _ = from.map(|f| f.take(4096).read_to_string(&mut said));
+        tx.send(said)
+    });
+    let said = rx.recv_timeout(CHECK).unwrap_or_else(|_| "it does not answer".into());
+    let _ = child.kill(); // not reaped before it ends, so its pid is still its own
     match said.trim() {
         "ok" => Ok(()),
         "" => Err(format!("{} does not know how to take over", exe.display())),
@@ -142,9 +143,8 @@ impl Core {
         }
     }
 
-    /// Second half, once the new build has said that it can. It does not come back,
-    /// unless ph was told to stop meanwhile. Whatever goes wrong from here on ends
-    /// in a restart that brings the layout back.
+    /// Second half, once the new build has said that it can. It does not come back
+    /// unless ph was told to stop meanwhile; what goes wrong ends in a restart.
     pub(super) fn hand_over(&mut self, rx: &Receiver<Msg>) {
         self.log(serde_json::json!({"op": "reload"}));
         // What a popup runs would have no place after a restart: as C-a c, it
@@ -155,22 +155,26 @@ impl Core {
         self.take_out(None);
         self.close_popup();
         self.save();
-        let mut out = BTreeMap::new();
-        // From here on who connects waits for the new build. Then the clients are
-        // told, and each closes its connection when it has sent all he typed. The
-        // programs get that before their readers stop.
+        // Who connects from now on waits for the new build. The clients close when
+        // they have sent all he typed, and the programs get it before the exec. What
+        // the readers leave unread stays in the ptys.
         pty::STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
-        if let Some(a) = &self.accepting {
-            pty::interrupt(self.cfg.own.1, a);
-        }
-        self.drain(rx, &mut out, |c| c.accepting.as_ref().is_none_or(|a| a.is_finished()));
-        for c in &self.ui {
-            c.sub.push(&frame(b'J', br#"{"reload":true}"#));
-        }
-        let _ = self.reload.take().map(|r| r.0.send(Some(Reply::ok())));
-        self.drain(rx, &mut out, |c| c.ui.is_empty() && c.panes.values().all(|p| p.input.empty()));
+        self.accepting.iter().for_each(|a| pty::interrupt(self.cfg.own.1, a));
         self.panes.values().for_each(|p| pty::interrupt(p.master.as_raw_fd(), &p.reader));
-        self.drain(rx, &mut out, |c| c.panes.values().all(|p| p.reader.is_finished()));
+        self.ui.iter().for_each(|c| _ = c.sub.push(&frame(b'J', br#"{"reload":true}"#)));
+        let _ = self.reload.take().map(|r| r.0.send(Some(Reply::ok())));
+        let (until, mut out) = (Instant::now() + DRAIN, BTreeMap::new());
+        loop {
+            let done = self.ui.is_empty() && self.accepting.as_ref().is_none_or(|a| a.is_finished()) && self.panes.values().all(|p| p.input.empty() && p.reader.is_finished());
+            while let Ok(m) = rx.try_recv() {
+                self.take_in(m, &mut out);
+            }
+            self.flush_output(&mut out);
+            if done || Instant::now() > until {
+                break;
+            }
+            std::thread::sleep(Duration::from_micros(200));
+        }
         if self.shutting.is_some() {
             return;
         }
@@ -180,30 +184,14 @@ impl Core {
         self.restart();
     }
 
-    /// Go on as ever until `done`, and through all that is in by then.
-    fn drain(&mut self, rx: &Receiver<Msg>, out: &mut BTreeMap<PaneId, (Vec<u8>, i32)>, done: impl Fn(&Core) -> bool) {
-        let until = Instant::now() + DRAIN;
-        loop {
-            let last = done(self) || Instant::now() > until;
-            while let Ok(m) = rx.try_recv() {
-                self.take_in(m, out);
-            }
-            self.flush_output(out);
-            if last {
-                return;
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
-    }
-
     fn hand(&mut self, whole: bool) -> Handover {
         let saved = self.saved();
         let (lock, listener) = self.cfg.own;
         Handover { v: HANDOVER, saved, lock, listener, panes: self.panes.iter_mut().map(|(id, p)| (*id, hand_pane(p, whole))).collect() }
     }
 
-    /// Write the handover and become the new build; returns why that failed. The
-    /// file has no name: it holds what is on the screens, and must not stay.
+    /// Become the new build; returns why not. The file has no name: it holds what
+    /// is on the screens.
     fn pass_on(&mut self) -> Result<String, String> {
         let h = self.hand(true);
         let path = format!("{}.handover", self.cfg.state_path);
@@ -227,8 +215,8 @@ fn become_ph(sock: &str, state: &str, log: &str, handover: Option<RawFd>) -> Str
     cmd.envs(handover.map(|fd| (VAR, fd.to_string()))).exec().to_string()
 }
 
-/// An ordinary restart, when a handover has failed: every descriptor goes, and
-/// with the ptys the programs; then as if the daemon had died and was started.
+/// When a handover has failed: every descriptor goes, with the ptys the programs,
+/// and the next start is as after a daemon that died.
 pub fn restart(sock: &str, state: &str, log: &str) -> ! {
     eprintln!("ph: restarting instead; the layout comes back, what ran in the panes does not");
     (3..10240).for_each(|fd| pty::inherit(fd, false));
@@ -250,8 +238,8 @@ impl Handover {
         serde_json::from_value(v).map_err(|e| e.to_string())
     }
 
-    /// What the ph before this one left for it, if this start is a reload. If that
-    /// cannot be read it is an ordinary restart.
+    /// What the ph before this one left, if this start is a reload; one that cannot
+    /// be read is a restart.
     pub fn take(sock: &str, state: &str, log: &str) -> Option<Handover> {
         let fd: RawFd = std::env::var(VAR).ok()?.parse().unwrap_or(-1);
         // SAFETY: the daemon has no other thread yet, and the old build left this
@@ -272,7 +260,7 @@ impl Handover {
         [self.lock, self.listener].into_iter().chain(self.panes.values().map(|p| p.master))
     }
 
-    /// The lock and the listening socket. To be called once.
+    /// The lock and the listening socket; once.
     pub fn own(&self) -> (OwnedFd, OwnedFd) {
         pty::waits(self.listener, true);
         // SAFETY: the old build left them open for us alone.
@@ -280,8 +268,7 @@ impl Handover {
     }
 }
 
-/// `ph handover-check`: the daemon that runs asks a new build whether it can take
-/// over, before it stops anything.
+/// `ph handover-check`: whether this build can take over from the one that asks.
 pub fn handover_check() -> i32 {
     let r = Handover::read(std::io::stdin());
     println!("{}", r.as_ref().err().map_or("ok", |e| e));
