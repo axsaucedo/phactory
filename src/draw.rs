@@ -8,11 +8,18 @@
 // line, since the shader draws those (fx.rs says where they are).
 //
 // The chrome colours are reserved "key" colours. Pane colours that land near
-// a key are nudged off it, so program output never looks like chrome. Every
-// state is a shape as well as a colour, and there is an ASCII set.
+// a key are nudged off it, so program output never looks like chrome.
+//
+// A state is the colour of the logo of the agent's tool (marks.rs). In the tab
+// bar that colour is all that says it: the owner chose so (2026-12-23), to see at
+// one glance who is in a tab and how each of them is. Titles have the word and
+// the face too. With `ph look tools=off`, and always in ASCII, every state is a
+// shape as well as a colour.
 use crate::fx;
 use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
+use crate::marks::{self, Mark};
+use crate::rows;
 use std::rc::Rc;
 use crate::screen::sgr;
 use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
@@ -201,7 +208,7 @@ fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect, rest: Option<Rest
                     out[fx] = Cell { st: c.st, ..Default::default() }; // a wide char cut by the edge
                 }
                 if let Some(rest) = rest {
-                    rest.on(&mut out[fx].st);
+                    rest.on(&mut out[fx]);
                 }
             }
         }
@@ -231,7 +238,12 @@ impl Rest {
         (v.awake < 1.0).then(|| Rest { part: 0.5 + 0.5 * v.awake, lead: (!brush.shader).then(|| brush.look.theme()[0]) })
     }
 
-    fn on(self, st: &mut Style) {
+    fn on(self, c: &mut Cell) {
+        if let Some(m) = logo_in(c) {
+            c.st.fg_color = rgb(Mark { rest: true, ..m }.number());
+            return;
+        }
+        let st = &mut c.st;
         let less = |c: Rgb| rgb(mix((0, 0, 0), c, self.part));
         let dim = |c: StyleColor| match c {
             c if is_neon(c) => self.lead.map_or(c, |l| less(flat_neon(c, l))),
@@ -403,11 +415,60 @@ pub fn label(st: &str) -> String {
     format!("{} {} {st}", face(st, false), mark(st, false))
 }
 
+// ---- logos ----
+
+/// The logo that says a state.
+pub fn tool_mark(agent: &str, state: &str) -> Mark {
+    Mark { tool: marks::of(agent), state: STATES.iter().position(|s| *s == state).unwrap_or(STATES.len() - 1), turn: 0, wide: true, rest: false, under: false }
+}
+
+/// The logo that a cell is part of.
+fn logo_in(c: &Cell) -> Option<Mark> {
+    match c.st.fg_color {
+        StyleColor::Rgb(r, g, b) if c.ch == marks::PLACE => Mark::from((r, g, b)),
+        _ => None,
+    }
+}
+
+/// Its colour. A grey logo is lighter than a grey word: it has less to show.
+pub fn logo_ink(m: Mark) -> Rgb {
+    let state = STATES[m.state];
+    let light = [1.0, 0.8, 0.6][m.turn] * if m.rest { 0.72 } else { 1.0 } * if m.under { 0.45 } else { 1.0 };
+    mix((0, 0, 0), if state == "idle" { (150, 150, 162) } else { state_color(state) }, light)
+}
+
+/// A cell of a logo for a terminal that shows no pictures: a character for the
+/// tool, then a blank.
+fn logo_char(c: &Cell, m: Mark) -> Cell {
+    let ch = marks::TOOLS.get(m.tool).and_then(|t| rows::icon(t, false).chars().next()).unwrap_or('›');
+    let first = c.more.as_deref() == Some(marks::FIRST);
+    Cell { ch: if first { ch } else { '\0' }, more: None, st: Style { fg_color: rgb(logo_ink(m)), ..c.st }, wide: false }
+}
+
+/// More agents than this in a tab, and the others are a number.
+const MOST: usize = 6;
+
+/// An agent in a tab: its state and its tool.
+pub type Agent = (&'static str, &'static str);
+
+/// Of many agents in a tab those that need the owner most, in the order of the
+/// panes, and how many more there are.
+pub fn few(all: Vec<Agent>) -> (Vec<Agent>, usize) {
+    let mut at: Vec<usize> = (0..all.len()).collect();
+    at.sort_by_key(|i| std::cmp::Reverse(rank(all[*i].0)));
+    at.truncate(MOST);
+    at.sort();
+    (at.iter().map(|i| all[*i]).collect(), all.len() - at.len())
+}
+
 // ---- chrome ----
 
 pub struct TabView {
     pub name: String,
-    pub marks: Vec<&'static str>, // shown state of each pane
+    /// One for each agent pane.
+    pub marks: Vec<Agent>,
+    /// How many more agents there are than have a logo.
+    pub more: usize,
     pub active: bool,
     /// A pane fills the tab (`C-a z`): a Z after the name, as tmux.
     pub zoom: bool,
@@ -423,6 +484,8 @@ pub struct PaneView {
     /// How much the neon in it shines, 0 to 1: a pane at rest has it dimmer.
     pub awake: f32,
     pub state: &'static str,
+    /// Which agent runs in it, or "".
+    pub agent: &'static str,
     pub prog: String,
     pub folder: String,
     pub msg: String,
@@ -537,7 +600,8 @@ fn dimmed(c: &Cell) -> Cell {
         StyleColor::Palette(i) if i >= 16 => rgb(mix((0, 0, 0), fx::xterm(i), 0.45)),
         c => c,
     };
-    let (fg_color, bg_color) = (half(c.st.fg_color), half(c.st.bg_color));
+    let fg_color = logo_in(c).map_or_else(|| half(c.st.fg_color), |m| rgb(Mark { under: true, ..m }.number()));
+    let bg_color = half(c.st.bg_color);
     let faint = c.st.faint || !matches!(fg_color, StyleColor::Rgb(..));
     Cell { st: Style { fg_color, bg_color, faint, ..c.st }, ..c.clone() }
 }
@@ -567,6 +631,22 @@ pub struct Picked {
 }
 
 impl Brush {
+    /// Whether states are on the logos of the tools.
+    pub fn logos(&self) -> bool {
+        !self.ascii && self.look.on(look::TOOLS)
+    }
+
+    /// What says an agent's state in a title or a list, and the blank after it.
+    pub fn sign(&self, agent: &str, state: &str, rest: bool) -> (String, Style) {
+        if self.logos() { self.tool_mark(Mark { rest, ..tool_mark(agent, state) }) } else { (format!("{} ", self.mark(state)), self.state(state)) }
+    }
+
+    /// In cells the logo of a working agent gets darker and lighter.
+    fn tool_mark(&self, m: Mark) -> (String, Style) {
+        let turn = if STATES[m.state] == "working" { [0, 1, 2, 1][self.spin % 4] } else { 0 };
+        (m.text(), fg(Mark { turn, ..m }.number()))
+    }
+
     /// The mark for a state. In cells the half circle of a working agent
     /// turns; with the shader it stands still, since the shader moves.
     pub fn mark(&self, st: &str) -> &'static str {
@@ -627,9 +707,9 @@ fn logos(ascii: bool) -> [&'static str; 3] {
 
 /// The columns of a tab, the blank after it included, as `tab_bar` draws it,
 /// with a blank between its marks or without.
-fn tab_width(i: usize, t: &TabView, apart: bool) -> i32 {
-    let marks = t.marks.iter().filter(|m| **m != "none").count() as i32;
-    let marks = if apart { 2 * marks } else { marks + (marks > 0) as i32 };
+fn tab_width(i: usize, t: &TabView, apart: bool, logos: bool) -> i32 {
+    let marks = t.marks.len() as i32;
+    let marks = if apart { 2 * marks + (logos && marks > 0) as i32 } else { marks + (marks > 0) as i32 } + 2 * (t.more > 0) as i32;
     columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
 }
 
@@ -637,7 +717,7 @@ fn tab_name(t: &TabView) -> String {
     t.name.chars().take(20).collect()
 }
 
-/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane. The name of
+/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane: the logo of its tool, in two cells or in one. The name of
 /// the tab in front is bold in the turning colours, and its state stays on
 /// the marks; any other tab that needs the owner has its name in that colour.
 /// Marks of several agents stand apart if that leaves room for the logo.
@@ -645,7 +725,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart)).sum::<i32>();
+    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, b.logos())).sum::<i32>();
     let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
     let need = need(apart);
     let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
@@ -656,7 +736,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
     }
     for (i, t) in tabs.iter().enumerate() {
-        let roll = t.marks.iter().copied().max_by_key(|s| rank(s)).unwrap_or("none");
+        let roll = t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none");
         let news = matches!(roll, "blocked" | "error" | "done");
         let base = fg(if t.active { BRIGHT } else { DIM });
         let from = x;
@@ -672,11 +752,19 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         if t.zoom {
             x = put(g, x, 0, " Z", fg(MODE), w);
         }
-        if t.marks.iter().any(|m| *m != "none") {
+        if !t.marks.is_empty() {
             x = put(g, x, 0, " ", base, w);
         }
-        for (i, m) in t.marks.iter().filter(|m| **m != "none").enumerate() {
-            x = put(g, x + (apart && i > 0) as i32, 0, b.mark(m), b.state(m), w);
+        for (i, (state, agent)) in t.marks.iter().enumerate() {
+            if b.logos() {
+                let (text, st) = b.tool_mark(Mark { wide: apart, ..tool_mark(agent, state) });
+                x = put(g, x, 0, &text, st, w);
+            } else {
+                x = put(g, x + (apart && i > 0) as i32, 0, b.mark(state), b.state(state), w);
+            }
+        }
+        if t.more > 0 {
+            x = put(g, x, 0, &format!("+{}", t.more.min(9)), fg(NUMBER), w);
         }
         x = put(g, x, 0, " ", base, w);
         if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
@@ -719,9 +807,14 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
     }
 }
 
+/// The colour of the line under the tabs in cells.
+pub fn quiet(lead: Rgb) -> Rgb {
+    mix(GREY, lead, 0.3)
+}
+
 /// One quiet line under the whole bar.
 fn tab_wave(g: &mut Grid, b: &Brush) {
-    let quiet = rgb(mix(GREY, b.look.theme()[0], 0.3));
+    let quiet = rgb(quiet(b.look.theme()[0]));
     for c in row_mut(g, 0).into_iter().flatten() {
         c.st.underline = true;
         if c.blank() {
@@ -775,7 +868,10 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let mut x = put(g, b.x + 2, b.y, " ", text, end);
     if p.state != "none" {
         x = put(g, x, b.y, face(p.state, ascii), st, end);
-        x = put(g, x, b.y, &format!(" {} {}", brush.mark(p.state), p.state), st, end);
+        x = put(g, x, b.y, " ", st, end);
+        let (sign, own) = brush.sign(p.agent, p.state, p.awake < 0.5);
+        x = put(g, x, b.y, &sign, own, end);
+        x = put(g, x, b.y, p.state, st, end);
         x = put(g, x, b.y, sep, text, end);
     }
     let n0 = x;
@@ -959,7 +1055,8 @@ pub struct Cursor {
 /// never tears. Empty when nothing changed. With `numbers` the client's
 /// palette entries from 16 on are the shader's, so a program's use of one goes
 /// out as the true colour it stands for. Without, neon is the theme's `lead`.
-pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb) -> Vec<u8> {
+/// The logos in it are added to `logos`; without that they are characters.
+pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb, mut logos: Option<&mut Vec<Mark>>) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
         c if !numbers && is_neon(c) => rgb(flat_neon(c, lead)),
         StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
@@ -978,8 +1075,29 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 skip = false;
                 continue;
             }
+            let mut cell = cell;
+            let other;
+            if cell.ch == marks::PLACE {
+                match (logo_in(cell), &mut logos) {
+                    (Some(m), Some(l)) => l.push(m),
+                    (Some(m), None) => {
+                        other = logo_char(cell, m);
+                        cell = &other;
+                    }
+                    // Selected, or some program's: there is no such picture.
+                    (None, _) => {
+                        other = Cell { st: cell.st, ..Default::default() };
+                        cell = &other;
+                    }
+                }
+            }
             if cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
+                if cell.ch == marks::PLACE && cell.st.underline {
+                    // Else it has the colour of the letters, which is a number here.
+                    let (r, g, b) = quiet(lead);
+                    out.extend_from_slice(format!("\x1b[58;2;{r};{g};{b}m").as_bytes());
+                }
                 cur = Some(cell.st);
             }
             if cell.blank() {

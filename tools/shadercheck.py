@@ -46,12 +46,13 @@ class Daemon:
         self.p.send_signal(signal.SIGTERM); self.p.wait(10)
         for f in (self.sock, self.sock + ".lock"): pathlib.Path(f).unlink(missing_ok=True)
 
+PLACE = "\U0010eeee"
 class Client:
     """What `ph` in a Ghostty with the shader would read, and the screen and palette it leaves."""
     def __init__(self, d):
         self.s = socket.socket(socket.AF_UNIX); self.s.connect(d.sock); self.buf = b""
-        self.screen = pyte.Screen(COLS, ROWS); self.stream = pyte.ByteStream(self.screen); self.pal = [0] * 256
-        b = json.dumps({"op": "ui", "shader": True, "kitty": True, "cols": COLS, "rows": ROWS, "facts": {"fg": "bbbbbb", "bg": "000000", "cell_w": CW, "cell_h": CH}}).encode()
+        self.screen = pyte.Screen(COLS, ROWS); self.stream = pyte.ByteStream(self.screen); self.pal = [0] * 256; self.logos = {}
+        b = json.dumps({"op": "ui", "shader": True, "pictures": True, "kitty": True, "cols": COLS, "rows": ROWS, "facts": {"fg": "bbbbbb", "bg": "000000", "cell_w": CW, "cell_h": CH}}).encode()
         self.s.sendall(b"J" + struct.pack(">I", len(b)) + b)
     def type(self, b): self.s.sendall(b"I" + struct.pack(">I", len(b)) + b)
     def run(self, secs):
@@ -65,6 +66,10 @@ class Client:
     def feed(self, b):
         for m in re.finditer(rb"\x1b\]4((?:;\d+;#[0-9a-f]{6})+)\x1b\\", b):
             for i, c in re.findall(rb";(\d+);#([0-9a-f]{6})", m[1]): self.pal[int(i)] = int(c, 16)
+        for i, w, h, data in re.findall(rb"\x1b_Ga=t,i=(\d+),f=32,s=(\d+),v=(\d+),((?:.*?\x1b\\)+?)\x1b_Ga=p", b, flags=re.S):
+            rgba = base64.b64decode(b"".join(re.findall(rb";([^\x1b]*)\x1b", data)))
+            self.logos["%06x" % int(i)] = Image.frombytes("RGBA", (int(w), int(h)), rgba)
+        b = re.sub(rb"\x1b_G.*?\x1b\\", b"", b, flags=re.S)
         self.stream.feed(re.sub(rb"\x1b\].*?(\x1b\\|\x07)|\x1b\[\d* q", b"", b, flags=re.S))
     def image(self):
         im = Image.new("RGB", (COLS * CW, ROWS * CH)); d = ImageDraw.Draw(im)
@@ -73,7 +78,9 @@ class Client:
             for x in range(COLS):
                 c = self.screen.buffer[y][x]
                 if c.bg != "default": d.rectangle((x * CW, y * CH, x * CW + CW - 1, y * CH + CH - 1), fill=col(c.bg, "#000000"))
-                if c.data.strip(): d.text((x * CW, y * CH + 25), c.data, font=font_[bool(c.bold)], fill=col(c.fg, "#bbbbbb"), anchor="ls")
+                if c.data[:1] == PLACE:                                       # a part of a logo: its first cell, or the second
+                    logo = self.logos[c.fg]; at = CW * (c.data[2:] == "\u030d"); part = logo.crop((at, 0, at + CW, CH)); im.paste(part, (x * CW, y * CH), part)
+                elif c.data.strip(): d.text((x * CW, y * CH + 25), c.data, font=font_[bool(c.bold)], fill=col(c.fg, "#bbbbbb"), anchor="ls")
                 if c.underscore: d.rectangle((x * CW, y * CH + 29, x * CW + CW - 1, y * CH + 30), fill=col(c.fg, "#bbbbbb"))
         return im
 font_ = {b: font(b) for b in (False, True)}
@@ -139,6 +146,24 @@ def works(d, c, sh):
     for p in "fgh": d.do("kill", pane=p)
     d.do("focus", pane="a"); c.run(0.5)
     return n
+
+def logos(d, c, sh):
+    """The logos of the agents' tools are pictures: the shader leaves each pixel as it is, on tabs and in titles, but
+    for the light over a working one. How far, of 255, at the median of the pixels that a logo covers."""
+    d.look("colours=off"); c.run(0.6); im = c.image(); raw = np.asarray(im).astype(int); out = []
+    for t in range(0, 1500, 250):
+        p = list(c.pal); p[17] = p[17] + t & 0xffffff; out.append(np.asarray(sh.run(im, p)).astype(int))
+    n = {"still": [], "working": []}
+    for y in range(ROWS):
+        for x in range(COLS):
+            q = c.screen.buffer[y][x]
+            if q.data != PLACE + "\u0305\u0305": continue
+            at = np.s_[y * CH:(y + 1) * CH, x * CW:(x + 2) * CW]; ink = raw[at].max(axis=2) > 80
+            far = max(float(np.median(np.abs(o[at] - raw[at]).max(axis=2)[ink])) for o in out)
+            n["working" if int(q.fg, 16) >> 2 & 7 == 3 else "still"].append(far)
+    d.look("colours=always"); c.run(0.3)
+    return {f"logos: those of {len(n['still'])} agents that do not work stay as they are ({max(n['still']):.0f})": len(n["still"]) > 5 and max(n["still"]) < 12,
+            f"logos: a light runs over those of {len(n['working'])} that work ({min(n['working']):.0f})": len(n["working"]) > 3 and min(n["working"]) > 25}
 
 def marks(d, c, sh):
     """How many pixels of the mark at the right end of the status line tell mains power, battery and the colours
@@ -249,11 +274,17 @@ def rests(d, c, sh):
 def check(d, c, sh):
     """All of it, at every padding."""
     bad = []
-    d.look("colours=always"); c.run(7)                               # past the breaths of a blocked one
+    # With logos off first: then a state's mark is a shape that the shader draws.
+    d.look("colours=always tools=off"); c.run(7)                     # past the breaths of a blocked one
     for what, far in drifts(c, sh, c.pal).items():
         print(("ok    " if far > 80 else "FAIL  ") + f"blocked: {what} drifts ({far:.0f})")
         if far <= 80: bad.append(what)
-    for what, n in works(d, c, sh).items():
+    off = works(d, c, sh); d.look("tools=on"); c.run(0.3); on = {f"{k}, with logos": n for k, n in works(d, c, sh).items()}
+    d.look("colours=always"); c.run(1)
+    for what, ok in logos(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
+    for what, n in (off | on).items():
         least = 60 if "tab" in what else 2000
         print(("ok    " if n > least else "FAIL  ") + f"an agent works: {what} shows it ({n} pixels)")
         if n <= least: bad.append(what)
@@ -337,7 +368,7 @@ def check_one(c, sh):
             n += int(out[(y + top) * CH:(y + h - low) * CH, (x + side) * CW:(x + w - side) * CW].sum())
         return n
     expect("no light falls on the text of a pane", lit(pal) == 0, f"{lit(pal)} pixels")
-    ink = raw[:CH].max(axis=2); words = [m.span() for m in re.finditer(r"\d \w+", "".join(c.screen.buffer[0][x].data for x in range(COLS)))]
+    ink = raw[:CH].max(axis=2); words = [m.span() for m in re.finditer(r"\d \w+", "".join(c.screen.buffer[0][x].data[:1] for x in range(COLS)))]
     def names(p):
         """The least that the letters of a tab's name stand out from what is behind them, of 255."""
         o = np.asarray(sh.run(im, p)).astype(int)[:CH].max(axis=2)

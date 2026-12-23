@@ -208,14 +208,13 @@ pub fn mend_palette() {
 /// Ask the terminal, once, what the daemon needs to know about it: whether
 /// it speaks the kitty keyboard protocol, its foreground, background and
 /// cursor colours, the first 16 palette colours and its cell size in pixels.
-/// With PH_SHADER set it is also asked its name, because the variable comes
-/// along into tmux and other terminals started from there, where no number
-/// reaches the shader. Device attributes go last as the end marker (every
+/// It is also asked its name: PH_SHADER comes along into tmux and other
+/// terminals started from there, where no number reaches the shader and no
+/// picture shows. Device attributes go last as the end marker (every
 /// terminal answers them). Returns whether it has kitty keys, whether it is
 /// Ghostty, its facts, and any typing that arrived meanwhile.
 fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
-    let mut q = String::from(if has_shader().is_some() { "\x1b[>q" } else { "" });
-    q.push_str("\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
+    let mut q = String::from("\x1b[>q\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
     for i in 0..16 {
         q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
     }
@@ -384,7 +383,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));

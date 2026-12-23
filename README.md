@@ -62,19 +62,21 @@ Your own files are only changed by a word or flag that says so or by your yes. E
 
 Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end as long as the tabs leave room for it, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
-A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane, each in the colour of its own state. A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its marks say the rest.
+A pane running an agent shows a face, the logo of its tool and a word for what the agent says it is doing. The logo has the colour of the state. A known agent (Claude Code, Codex or Copilot) that has not said anything yet is unknown. A shell, an editor or anything else shows none of that. Each tab shows the logo of every agent in it, each in the colour of its own state; of more than 6, those that need you least are a number (`+2`). A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its logos say the rest.
 
 | State | On the tab | On the pane's title | The pane's line, with the shader |
 |---|---|---|---|
-| working | `◐`, blue; with the shader a ring with a light going round | `(•ᴗ•) ◐ working`, blue | a light with a white head runs round it, once in 5 s; on the pane in front too, over its own colours |
-| blocked: it asks you something | `▲`, and the tab's name in amber | `(°□°) ▲ blocked` and what it asks | amber, breathing for 6 s and then steady |
-| done, and you have not looked yet | `●`, and the tab's name in green | `(^ᴗ^) ● done` | green; the light runs round it once |
-| error | `✕`, and the tab's name in red | `(×_×) ✕ error` | red, after two hard blinks |
-| idle | `○`, grey | `(-ᴗ-) ○ idle` | the plain line, dimmed |
-| unknown: an agent that has not said | `?`, violet | `(•_•)? ? unknown` | the plain line, dimmed |
+| working | its logo in blue; with the shader a light runs over it, without it gets darker and lighter | `(•ᴗ•)`, the logo, `working`, blue | a light with a white head runs round it, once in 5 s; on the pane in front too, over its own colours |
+| blocked: it asks you something | amber, and the tab's name too | `(°□°)`, `blocked` and what it asks | amber, breathing for 6 s and then steady |
+| done, and you have not looked yet | green, and the tab's name too | `(^ᴗ^)`, `done` | green; the light runs round it once |
+| error | red, and the tab's name too | `(×_×)`, `error` | red, after two hard blinks |
+| idle | grey | `(-ᴗ-)`, `idle` | the plain line, dimmed |
+| unknown: an agent that has not said | violet | `(•_•)?`, `unknown` | the plain line, dimmed |
 | no agent | nothing | only the program and the folder | the plain line, dimmed |
 
-Without the shader the line of a pane has the same colours and stands still, and only the half circle of a working agent turns. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
+Without the shader the line of a pane has the same colours and stands still, and only the logo of a working agent changes. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
+
+**The logos.** ph draws plain marks of its own: a diamond for Claude Code, a square in a square for Codex, two chevrons for Copilot. To have the official ones, put `claude.pam`, `codex.pam` and `copilot.pam` in `~/.ph/logos/` and attach again; `ph setup --check` says which are there. ImageMagick makes one from a PNG with a clear ground: `magick logo.png ~/.ph/logos/claude.pam`. They belong to their companies, so ph does not come with them and does not fetch them. Pictures need Ghostty. In iTerm2 and tmux a character has the colour: `✻` Claude Code, `⬢` Codex, `∞` Copilot. `ph look tools=off` shows a shape for each state instead: working `◐`, blocked `▲`, done `●`, idle `○`, error `✕`, unknown `?`.
 
 ## Keys
 
@@ -190,7 +192,7 @@ If the daemon was stopped with `ph kill-server`, the folders of what was open ar
 | `>` | commands on the pane you came from, each with its key |
 | `?` | all keys, as `C-a ?` |
 
-A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The icon before it says which agent it is (`✻` Claude Code, `⬢` Codex, `∞` Copilot), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
+A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The logo before it says which agent it is and, by its colour, how it is (grey for a past session), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
 
 | Key | What it does |
 |---|---|
@@ -252,6 +254,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
+| `tools` | `on`: an agent's state is the colour of its tool's logo. `off`: each state is a shape of its own |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `logo`, `flow`, `cursor` | `drift`, `waves` and `sparks`, or another one: see the keys above |

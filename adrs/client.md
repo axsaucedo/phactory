@@ -19,6 +19,15 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+## A state is the colour of its tool's logo
+
+Each agent has the logo of its tool where its mark was: on the tab, in the title of its pane, in the overview and the sidebar, and in the palette, where it also takes the place of the character that named the tool. The logo has the colour of the state (`draw::logo_ink`): idle grey, working blue, waiting amber, done green until he has seen it, failed red, unknown violet. A tab has one for each agent in the order of the panes; of more than 6 (`draw::few`) those that need him least become a number. A shell has none.
+
+
+**Which picture** (`src/marks.rs`), for each tool by itself: the official logo if `~/.ph/logos/<tool>.pam` is there, else a mark of our own, else, where the terminal shows no pictures, a character. Only how much of a pixel the logo covers is used of the file. The official logos belong to their companies, so they are not in the repository, and ph neither ships nor fetches them: `ph setup` says where they go. PAM and not PNG, because reading PNG takes a crate. The files are read when a window attaches and kept, never while a frame is drawn.
+
+
+
 ## Two colours of a program mean neon
 
 

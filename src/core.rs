@@ -24,6 +24,7 @@ use crate::draw;
 use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
+use crate::marks::Logos;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::notify::{self, Notify};
 use crate::proto::{Facts, Reply, Req, frame};
@@ -163,6 +164,8 @@ pub struct Core {
     facts: Facts,
     /// The settings of the look, and what Ghostty's shader is told.
     fx: Fx,
+    /// The official logos he has.
+    logos: Logos,
     /// An agent works, by the last frame; and the turn of its mark in cells.
     working: bool,
     spun: (usize, Instant),
@@ -228,6 +231,7 @@ impl Core {
             notice: None,
             facts: Facts::default(),
             fx: Fx::new(Look::default(), None),
+            logos: Logos::default(),
             look_due: None,
             power_seen: Instant::now(),
             working: false,

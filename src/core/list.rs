@@ -400,7 +400,9 @@ impl Core {
         let mut y = 1;
         if state != "none" {
             let since = if state == "unknown" { String::new() } else { format!(" · {}", age(p.since)) };
-            draw::put(&mut g, right.x, y, &format!("{} {state}{since}", brush.mark(state)), brush.state(state), r.w);
+            let (sign, st) = brush.sign(fg.agent.map_or("", |a| a.1), state, false);
+            let x = draw::put(&mut g, right.x, y, &sign, st, r.w);
+            draw::put(&mut g, x, y, &format!("{state}{since}"), brush.state(state), r.w);
             y += 1;
         }
         for line in wrap(&says(p, state), right.w, 8) {
@@ -449,8 +451,8 @@ fn scroll(lines: &[Line], at: PaneId, h: usize, top: usize) -> usize {
     top.max((b + 1).saturating_sub(h)).min(a)
 }
 
-/// The rows as lines of `w` columns: a tab's name, and under it for each pane its
-/// mark, program, folder if that is not the tab's name, and time, then its words,
+/// The rows as lines of `w` columns: a tab's name, and under it for each pane the
+/// logo that says its state, its name, folder if that is not the tab's name, and time, then its words,
 /// up to 3 lines of them if it waits.
 fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
     let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
@@ -468,16 +470,16 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
             out.push(Line { tab, pane: None, text: vec![(format!(" {} {}", tab + 1, r.tab_name), Style { bold: true, ..plain(c) })], right: none(), wash: 0 });
         }
         let wash = if r.id == at { 2 } else { r.front as u8 };
-        let mark = if r.state == "none" { " " } else { b.mark(&r.state) };
+        let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
         let name = plain(if r.front || r.waits || r.id == at { draw::BRIGHT } else { draw::DIM });
         let folder = if r.folder == r.tab_name { String::new() } else { format!("{}{}", if b.ascii { " - " } else { " · " }, r.folder) };
         let folder = if r.temporary { format!("{}temporary{folder}", if b.ascii { " - " } else { " · " }) } else { folder };
-        let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty()).map(|i| format!("{i} ")).unwrap_or_default();
+        let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty() && !b.logos()).map(|i| format!("{i} ")).unwrap_or_default();
         let state = b.state(&r.state);
         out.push(Line {
             tab,
             pane: Some(r.id),
-            text: vec![(format!("  {mark} "), state), (icon, plain(lead)), (r.name.clone(), name), (folder, plain(draw::DIM))],
+            text: vec![("  ".into(), state), sign, (icon, plain(lead)), (r.name.clone(), name), (folder, plain(draw::DIM))],
             right: (r.age.clone(), if r.waits { state } else { plain(draw::GREY) }),
             wash,
         });

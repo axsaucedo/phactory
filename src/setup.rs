@@ -6,9 +6,10 @@
 // flags too, in setup.conf. The configs are the owner's, so each is
 // changed only when he says so, by whole lines under a comment that names this
 // command, and every change is said and can be taken out again. Not here: what
-// the shader is told (fx.rs), and the app itself (notify/cli.rs).
+// the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;
+use crate::marks;
 use crate::notify;
 use serde_json::Value;
 use std::fs;
@@ -1197,6 +1198,25 @@ fn fix(p: Piece, s: State) -> Option<String> {
     }
 }
 
+/// Whether the official logos are there. Not a piece of the setup: each belongs
+/// to its company, so ph does not ship them and never fetches them. It draws
+/// its own marks for those that are missing.
+fn logos() -> String {
+    let dir = client::dir();
+    let read = marks::Logos::read(&dir).found();
+    let list = |l: &[&str]| l.join(", ");
+    let (bad, missing): (Vec<&str>, Vec<&str>) = marks::TOOLS.into_iter().filter(|t| !read.contains(t)).partition(|t| Path::new(&marks::path(&dir, t)).exists());
+    let mut out = format!("\nlogos: {}\n", if read.is_empty() { "none of the official ones, so ph draws marks of its own".into() } else { format!("official for {}", list(&read)) });
+    if !bad.is_empty() {
+        out += &format!("  cannot read that of {}\n", list(&bad));
+    }
+    if !(missing.is_empty() && bad.is_empty()) {
+        let files: Vec<String> = [bad, missing].concat().iter().map(|t| format!("{t}.pam")).collect();
+        out += &format!("  for the official ones put {} in {}/logos, then attach again.\n  PAM with transparency, square, 64 pixels or more; from a PNG: magick logo.png {}\n  They belong to their companies, so ph neither ships nor fetches them.\n", files.join(", "), short(&dir), files[0]);
+    }
+    out
+}
+
 /// `ph setup --check`: how every piece stands. Changes nothing.
 fn check() -> i32 {
     let (mut left, mut apply) = (Vec::new(), 0);
@@ -1219,6 +1239,7 @@ fn check() -> i32 {
     if let Ok(mine) = remembered() {
         println!("ph setup --again does what you chose before: {}", mine.join(" "));
     }
+    print!("{}", logos());
     0
 }
 
@@ -1327,6 +1348,9 @@ fn walk() -> i32 {
         if choose("remember it, so that ph setup --again does the same after an upgrade, without asking? [Y/n] ", &["yes", "no"], "yes").as_deref() == Some("yes") {
             remember(&mine);
         }
+    }
+    if !stopped() {
+        print!("{}", logos());
     }
     if stopped() { 130 } else { !failed.is_empty() as i32 }
 }

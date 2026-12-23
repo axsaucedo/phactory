@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -83,7 +83,7 @@ pub struct TabAt {
     pub id: PaneId, // the first pane of a tab stands for the tab
     pub at: draw::TabCols,
     pub state: &'static str,
-    /// The marks at its right end, one per agent pane.
+    /// The marks at its right end, one per agent pane; "none" for what else stands there.
     pub marks: Vec<&'static str>,
 }
 
@@ -134,8 +134,12 @@ pub struct Scene {
     /// Of the tab bar, as `draw::Bar`.
     pub logo: i32,
     pub apart: bool,
+    /// Its marks, and those in titles, are logos: pictures, which stay as they are.
+    pub logos: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
+    /// How many agents work and how many are blocked.
+    pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
@@ -373,7 +377,7 @@ impl Fx {
         if !self.look.on(MOTION) || !self.last.focus {
             return None;
         }
-        let working = self.last.tabs.iter().any(|t| t.marks.contains(&"working"));
+        let working = self.last.agents[0] > 0;
         let every = match working {
             true if self.power.0 == Some(true) && self.look.on(COLOURS) => SMOOTH,
             _ if self.look.on(COLOURS) => SLOW,
@@ -449,8 +453,7 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
-        let count = |st| s.tabs.iter().flat_map(|t| &t.marks).filter(|m| **m == st).count().min(15) as f64;
-        let counts = [count("working"), count("blocked")];
+        let counts = s.agents.map(|n| n.min(15) as f64);
         if counts != self.counts.1 {
             let from = self.counted(now);
             self.counts = if first || still { (counts, counts, Ev::default()) } else { (from, counts, self.start(COUNT)) };
@@ -697,7 +700,7 @@ impl Fx {
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
         w[1] = now & 0xff_ffff;
-        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5;
+        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
