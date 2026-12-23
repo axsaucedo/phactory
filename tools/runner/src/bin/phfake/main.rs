@@ -11,7 +11,10 @@
 //!                   fail, quit, die. --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
-//!                   the prompt is its session id.
+//!                   the prompt is its session id. As claude it refuses to resume
+//!                   a session without a transcript, as the real one does. One is
+//!                   there from the start, as if something had been said, but for
+//!                   an id that starts with "unsaid": that waits for a first line.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -129,6 +132,8 @@ fn write_session(id: &str, prompt: &str) {
             let _ = write_file(&format!("{dir}/sessions/{pid}.json"), s.as_bytes(), 0o600);
             if !prompt.is_empty() {
                 transcript(&["claude", &id, &cwd, "cli", "0m", prompt].map(String::from), &dir);
+            } else if !id.starts_with("unsaid") && !has_transcript(&dir, &id) {
+                transcript(&["claude", &id, &cwd, "cli", "0m"].map(String::from), &dir);
             }
         }
         "codex" => {
@@ -144,6 +149,10 @@ fn write_session(id: &str, prompt: &str) {
         }
         _ => {}
     }
+}
+
+fn has_transcript(store: &str, id: &str) -> bool {
+    std::fs::read_dir(format!("{store}/projects")).into_iter().flatten().flatten().any(|d| d.path().join(format!("{id}.jsonl")).exists())
 }
 
 fn codex_prompt(time: &str, prompt: &str) -> String {
@@ -338,7 +347,12 @@ impl FakeProg {
                 self.agent = false;
                 return (format!("^C\r\n{PROMPT}"), self.kind == "agent");
             }
-            _ => format!("said: {line}\r\n> "),
+            _ => {
+                if self.session.starts_with("unsaid") {
+                    write_session(&self.session, line);
+                }
+                format!("said: {line}\r\n> ")
+            }
         };
         (s, false)
     }
@@ -531,6 +545,13 @@ fn main() {
     for w in argv.windows(2).skip(1) {
         if w[0] == "--session-id" || w[0] == "--resume" {
             f.session = w[1].clone();
+        }
+    }
+    if name == "claude" && argv.iter().any(|a| a == "--resume") {
+        let store = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
+        if !store.is_empty() && !has_transcript(&store, &f.session) {
+            println!("No conversation found with session ID: {}", f.session);
+            std::process::exit(1);
         }
     }
     raw_mode();

@@ -10,6 +10,39 @@ pub struct Session {
     pub id: String,
     /// The command typed into the pane's shell on restore.
     pub resume: String,
+    /// The agent's own folder; empty in a layout from before it was saved.
+    #[serde(default)]
+    pub store: String,
+}
+
+/// Where an agent says its own folder is, and that folder under home.
+fn home_of(kind: &str) -> (&'static str, &'static str) {
+    if kind == "codex" { ("CODEX_HOME", ".codex") } else { ("CLAUDE_CONFIG_DIR", ".claude") }
+}
+
+impl Session {
+    /// The transcripts of the session. None yet if nothing was said in it:
+    /// both agents write the first line with the first prompt, and refuse to
+    /// resume a session that has no transcript.
+    pub fn transcripts(&self) -> Vec<String> {
+        let (var, default) = home_of(&self.agent);
+        let store = if self.store.is_empty() { folder(0, var, default) } else { self.store.clone() };
+        let (top, depth, end) = if self.agent == "codex" { ("sessions", 3, format!("-{}.jsonl", self.id)) } else { ("projects", 1, format!("/{}.jsonl", self.id)) };
+        let files = walk(&format!("{store}/{top}"), depth);
+        files.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.path().to_string_lossy().into_owned()).filter(|p| p.ends_with(&end)).collect()
+    }
+
+    /// What to type to have it back: resumed, or begun again if there is
+    /// nothing to resume, under the same id where the agent takes one, so that
+    /// what ph noted of it still holds.
+    pub fn back(&self) -> String {
+        if !self.transcripts().is_empty() {
+            return self.resume.clone();
+        }
+        let id = &self.id;
+        let new = if self.agent == "codex" { String::new() } else { format!("--session-id {id}") };
+        [format!("--resume {id}"), format!("-r {id}"), format!("resume {id}")].iter().fold(self.resume.clone(), |c, old| c.replace(old, &new)).trim().into()
+    }
 }
 
 /// Which agent a process is, by its name: Claude Code's binary is
@@ -30,7 +63,8 @@ pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
         _ => return None,
     };
     let resume = resume_command(conf, kind, &id, &proc::args(pid));
-    Some(Session { agent: kind.into(), id, resume })
+    let (var, default) = home_of(kind);
+    Some(Session { agent: kind.into(), id, resume, store: folder(pid, var, default) })
 }
 
 /// Where an agent keeps its files: what `var` says in its own environment (a
@@ -118,8 +152,7 @@ pub fn resume_unseen(conf: &str, kind: &str, id: &str, store: &str) -> String {
         Some(d) => d == store,
         None => m == "*" && store == usual,
     });
-    let var = if kind == "codex" { "CODEX_HOME" } else { "CLAUDE_CONFIG_DIR" };
-    let own = if store == usual { default(kind) } else { format!("{var}={} {}", quoted(store), default(kind)) };
+    let own = if store == usual { default(kind) } else { format!("{}={} {}", home_of(kind).0, quoted(store), default(kind)) };
     rule.map_or(own, |r| r.1).replace("{id}", id)
 }
 

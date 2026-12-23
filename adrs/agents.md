@@ -49,6 +49,7 @@ Why: the owner starts agents by hand, with his own profiles, and the session mus
 ## Agents come back by typing their resume command into a shell
 
 
+
 Why: typing the command into the owner's own shell resumes the agent through his functions and profiles, exactly as if he had typed it.
 
 ## Past sessions are indexed in one plain file

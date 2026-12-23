@@ -19,6 +19,7 @@ Neither format is documented for others to read, so skip every line that does no
 
 ## Resuming
 
+- **Nothing said, nothing kept:** the transcript is made with the first prompt. Before that `claude --resume <id>` says "No conversation found with session ID" and ends with 1, though `sessions/<pid>.json` has the id, and `codex resume <id>` says "No saved session found with ID". Claude Code takes the same id again with `--session-id`. `[run]`
 - `claude --resume <id>` works from any folder. `codex resume <id>` too, but it goes on in the old folder, even if that is gone, unless told `-C <folder>`. `[study]`
 - **A folder that moved:** both resume by id from the new folder and work there. Claude Code goes on writing the transcript under the old folder's name. A running one keeps the old path in its head: if that is gone its commands fail, and if it is a link, it asks before it writes, because the link leads outside its folder. `[run]`
 - **Trust:** Claude Code asks once per folder, with "No, exit" selected; a folder below a trusted one is trusted, and inside a repository the repository counts. A prompt given as an argument is kept while it asks. Codex did not ask in a folder outside a repository. `[run]`

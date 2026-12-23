@@ -30,6 +30,10 @@ expect U.row.1~="temporary"
 # Another session that he goes on with in its shell is his, and stays his.
 say p2 quit
 expect p2.text~="bye"
+say p2 claude --session-id other-1
+expect@5 p2.session=other-1
+say p2 quit
+expect p2.text~="bye"
 say p2 claude --resume other-1
 expect@5 p2.session=other-1
 newtab S /bin/sh

@@ -4,7 +4,7 @@
 use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
-use crate::agents::Session;
+use crate::agents::{self, Session};
 use crate::layout::PaneId;
 use crate::look::Look;
 use crate::notify;
@@ -183,12 +183,13 @@ impl Core {
                 // program. Anything else comes back as a shell (the pane's own
                 // if it was one), with the agent session that ran in it, if
                 // any, resumed by typing its resume command.
-                let resumed = resume_argv(&sp.argv);
-                let (argv, run, typed) = if resumed != sp.argv {
+                // One in which nothing was said yet is begun again instead.
+                let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
+                let (argv, run, typed) = if let Some(resumed) = resumed {
                     (sp.argv.clone(), resumed, None)
                 } else {
                     let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
-                    (shell.clone(), shell, sp.agent.as_ref().map(|a| a.resume.clone()).filter(|c| !c.is_empty()))
+                    (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
@@ -227,7 +228,15 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
     matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
 }
 
-/// An agent started with --session-id X comes back with --resume X.
-fn resume_argv(argv: &[String]) -> Vec<String> {
-    argv.iter().map(|a| if a == "--session-id" { "--resume".to_string() } else { a.clone() }).collect()
+/// An agent started with --session-id X comes back with --resume X, or as it
+/// was started if we know that it has no transcript. None for anything else.
+fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
+    let i = argv.iter().position(|a| a == "--session-id")?;
+    let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
+    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default() });
+    let mut out = argv.to_vec();
+    if known.is_none_or(|s| !s.transcripts().is_empty()) {
+        out[i] = "--resume".into();
+    }
+    Some(out)
 }
