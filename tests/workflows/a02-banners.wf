@@ -1,6 +1,6 @@
 # With mode=on the helper is told to show a banner when an agent waits for him
-# wherever he is but on its pane, in ph on another tab as well as in another
-# window, and to take it away once the agent goes on or he looks at the pane. A
+# wherever he is, also at its pane, and to take it away once the agent goes on or
+# he comes to the pane. A
 # second question takes the place of the first. Under its title a banner has the face and the mark of the pane, and a question has a button.
 ref: own
 size 120 40
@@ -35,29 +35,29 @@ say A ask
 expect@5 banners.lines=8 banners.last~="post	A	A	"
 focus A
 expect banners.lines=9 banners.last="clear	A"
-# Blocked again while he looks away, and he looks in time.
+# Blocked again while he looks away. He looks before the wait is over, and is
+# told all the same: it is up in front of him until the agent goes on.
 focus S
 say A y
 say A ask
 focus A
-expect notify.jsonl.last~="you looked at it"
-sleep 2500
-expect banners.lines=9
+expect@5 banners.lines=10 banners.last~="post	A	A	" banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"banner\""
+say A y
+expect banners.lines=11 banners.last="clear	A"
 # What is up goes when its pane closes, and when banners are switched off.
 termraw T "\x1b[O"
-say A y
 say A fail
-expect banners.lines=10 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
+expect banners.lines=12 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
 kill A
-expect banners.lines=11 banners.last="clear	A"
+expect banners.lines=13 banners.last="clear	A"
 newtab B fake:codex agent
 say B fail
-expect banners.lines=12
+expect banners.lines=14
 phrun N notify mode=log
-expect banners.lines=13 banners.last="clear	all"
-# A popup is in front while it is open: what runs in it is no news to him.
+expect banners.lines=15 banners.last="clear	all"
+# A popup is in front while it is open: what runs in it has its banner too.
 termraw T "\x1b[I"
 phrun N notify mode=on
 expect looking=true
 phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
-expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="you are looking at it" banners.lines=13
+expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"banner\"" banners.lines=16 banners.last~="popup"

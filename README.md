@@ -287,7 +287,7 @@ The skill lives in `skills/ph/` as a normal skill folder; install it the way you
 
 ## Banners when an agent needs you
 
-ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work, unless you are looking at its pane. That you are in ph on another tab or pane makes no difference. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -326,7 +326,7 @@ A banner has φ as its icon, the tab and the agent as its title, the face and ma
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
 | `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), banners a day (25) |
 
-A click brings Ghostty forward with the pane in front. A banner goes away by itself when you look at the pane or the agent goes on. When many agents want you within a minute, the first 3 have a banner each and the rest share one.
+A click brings Ghostty forward with the pane in front. A banner goes away by itself when you come to the pane or the agent goes on. When many agents want you within a minute, the first 3 have a banner each and the rest share one.
 
 ## What comes back after a crash or a reboot
 

@@ -1,7 +1,7 @@
 // When to interrupt the owner, and the log of every decision. The core says
-// what each agent does and where he is looking; the rule here says whether
-// that is worth a banner. A small app of ours shows it (helper/), because
-// macOS takes banners only from an app. In notify/cli.rs: `ph notify`. Not
+// what each agent does; the rule here says whether that is worth a banner. A
+// small app of ours shows it (helper/), because macOS takes banners only from
+// an app. In notify/cli.rs: `ph notify`. Not
 // here: the marks on tabs and panes, which show every state all the time.
 pub mod cli;
 
@@ -80,7 +80,7 @@ impl Settings {
         for w in words.split_whitespace() {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("{w:?} is not a setting; say for example mode=on"))?;
             if k == "inside" {
-                return Err("the setting inside is gone: ph sends a banner wherever you are, except for the pane you are looking at".into());
+                return Err("the setting inside is gone: ph sends a banner wherever you are".into());
             }
             let i = SETTINGS.iter().position(|s| s.name == k).ok_or_else(|| format!("no setting {k:?}; there are {}", SETTINGS.map(|s| s.name).join(", ")))?;
             let c = SETTINGS[i].choices;
@@ -116,20 +116,16 @@ pub struct Event {
     pub stranger: bool,
 }
 
-/// The rule: a reason to send a banner, or (Err) a reason not to. The reasons
+/// The rule: a reason to send a banner, or (Err) a reason not to. Where the owner
+/// is, in ph or at that very pane, is no part of it (his decision). The reasons
 /// are fixed texts, so the log can count them. What only time can tell, a
 /// blocked agent answered within the wait, has been settled before this.
-fn decide(s: &Settings, e: &Event, worked: u64, resumed: bool, looking: bool, sent: u64) -> Result<&'static str, &'static str> {
+fn decide(s: &Settings, e: &Event, worked: u64, resumed: bool, sent: u64) -> Result<&'static str, &'static str> {
     if e.stranger {
         return Err("not an agent");
     }
     if resumed {
         return Err("has not worked since ph was restarted");
-    }
-    // He sees it happen. This is about the event: that he is in ph, on another
-    // tab or pane, is no reason to hold a banner back.
-    if looking {
-        return Err("you are looking at it");
     }
     // His hook hears Claude Code's permission_prompt, which comes for a
     // question too, and idle_prompt, which comes a minute after the end.
@@ -247,23 +243,18 @@ impl Notify {
         }
     }
 
-    /// The owner looks at this pane.
+    /// The owner comes to this pane: what is up has done its work. One that is
+    /// still to be decided is sent all the same.
     pub fn seen(&mut self, id: PaneId) {
-        self.settle(id, "you looked at it");
+        self.take_down(id);
     }
 
     pub fn closed(&mut self, id: PaneId) {
-        self.settle(id, "the pane closed");
-        self.panes.remove(&id);
-    }
-
-    fn settle(&mut self, id: PaneId, why: &str) {
-        let Some(w) = self.panes.get_mut(&id) else { return };
-        if w.due.take().is_some() {
-            let e = w.event.clone();
-            self.write(&e, "nothing", why, None, id);
+        if let Some(w) = self.panes.get(&id).filter(|w| w.due.is_some()) {
+            self.write(&w.event, "nothing", "the pane closed", None, id);
         }
         self.take_down(id);
+        self.panes.remove(&id);
     }
 
     /// When something is to be decided next.
@@ -277,7 +268,7 @@ impl Notify {
         self.panes.iter().filter(|(_, w)| w.due.is_some_and(|t| now >= t)).map(|(id, _)| *id).collect()
     }
 
-    pub fn judge(&mut self, id: PaneId, looking: bool) {
+    pub fn judge(&mut self, id: PaneId) {
         let today = local("%Y-%m-%d");
         if today != self.day {
             (self.day, self.sent) = (today, 0);
@@ -285,7 +276,7 @@ impl Notify {
         let Some(w) = self.panes.get_mut(&id) else { return };
         w.due = None;
         let e = w.event.clone();
-        match decide(&self.settings, &e, w.worked.as_secs(), w.resumed, looking, self.sent) {
+        match decide(&self.settings, &e, w.worked.as_secs(), w.resumed, self.sent) {
             Err(why) => {
                 self.write(&e, "nothing", why, None, id);
                 self.take_down(id); // what it showed is no longer so
@@ -505,9 +496,8 @@ fn local(format: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Settings, agent, state, kind, seconds worked, whether he looks at the
-    /// pane, banners today, and the answer.
-    type Case = (&'static str, &'static str, &'static str, &'static str, u64, bool, u64, Result<&'static str, &'static str>);
+    /// Settings, agent, state, kind, seconds worked, banners today, and the answer.
+    type Case = (&'static str, &'static str, &'static str, &'static str, u64, u64, Result<&'static str, &'static str>);
 
     /// A unit test on purpose, where this project has workflows: the rule is a
     /// decision of the owner's, and this table is that decision, every case
@@ -516,42 +506,36 @@ mod tests {
     /// when he has changed his mind.
     #[test]
     fn the_rule() {
-        const HERE: bool = true;
-        const NOT: bool = false;
         let day = "";
         let table: &[Case] = &[
-            // settings     agent     state      kind          worked looks sent
-            (day,           "claude", "blocked", "permission", 5,   NOT,      0,  Ok("waits for you")),
-            (day,           "claude", "blocked", "question",   5,   NOT,      0,  Ok("waits for you")),
-            (day,           "codex",  "error",   "",           5,   NOT,      0,  Ok("failed")),
-            (day,           "claude", "done",    "",           30,  NOT,      0,  Err("worked too short")),
-            (day,           "claude", "done",    "",           119, NOT,      0,  Err("worked too short")),
-            (day,           "claude", "done",    "",           120, NOT,      0,  Ok("finished after long work")),
-            (day,           "claude", "done",    "",           180, NOT,      0,  Ok("finished after long work")),
-            // The pane in front: never, whatever it is and whatever is set.
-            (day,           "claude", "blocked", "permission", 5,   HERE,     0,  Err("you are looking at it")),
-            (day,           "claude", "error",   "",           5,   HERE,     0,  Err("you are looking at it")),
-            ("work=20",     "claude", "done",    "",           180, HERE,     0,  Err("you are looking at it")),
+            // settings     agent     state      kind          worked sent
+            (day,           "claude", "blocked", "permission", 5,   0,  Ok("waits for you")),
+            (day,           "claude", "blocked", "question",   5,   0,  Ok("waits for you")),
+            (day,           "codex",  "error",   "",           5,   0,  Ok("failed")),
+            (day,           "claude", "done",    "",           30,  0,  Err("worked too short")),
+            (day,           "claude", "done",    "",           119, 0,  Err("worked too short")),
+            (day,           "claude", "done",    "",           120, 0,  Ok("finished after long work")),
+            (day,           "claude", "done",    "",           180, 0,  Ok("finished after long work")),
             // His own hook, if he leaves Claude's prompts and ends to it.
-            ("hook=skip",   "claude", "blocked", "permission", 5,   NOT,      0,  Err("your own hook announces it")),
-            ("hook=skip",   "claude", "blocked", "question",   5,   NOT,      0,  Err("your own hook announces it")),
-            ("hook=skip",   "claude", "done",    "",           180, NOT,      0,  Err("your own hook announces it")),
-            ("hook=skip",   "claude", "blocked", "auth",       5,   NOT,      0,  Ok("waits for you")),
-            ("hook=skip",   "claude", "error",   "",           5,   NOT,      0,  Ok("failed")),
-            ("hook=skip",   "codex",  "blocked", "permission", 5,   NOT,      0,  Ok("waits for you")),
+            ("hook=skip",   "claude", "blocked", "permission", 5,   0,  Err("your own hook announces it")),
+            ("hook=skip",   "claude", "blocked", "question",   5,   0,  Err("your own hook announces it")),
+            ("hook=skip",   "claude", "done",    "",           180, 0,  Err("your own hook announces it")),
+            ("hook=skip",   "claude", "blocked", "auth",       5,   0,  Ok("waits for you")),
+            ("hook=skip",   "claude", "error",   "",           5,   0,  Ok("failed")),
+            ("hook=skip",   "codex",  "blocked", "permission", 5,   0,  Ok("waits for you")),
             // The cap of the day holds for all of them.
-            (day,           "claude", "blocked", "permission", 5,   NOT,      24, Ok("waits for you")),
-            (day,           "claude", "blocked", "permission", 5,   NOT,      25, Err("enough banners today")),
-            ("cap=0",       "codex",  "error",   "",           5,   NOT,      0,  Err("enough banners today")),
-            ("work=20",     "claude", "done",    "",           30,  NOT,      0,  Ok("finished after long work")),
+            (day,           "claude", "blocked", "permission", 5,   24, Ok("waits for you")),
+            (day,           "claude", "blocked", "permission", 5,   25, Err("enough banners today")),
+            ("cap=0",       "codex",  "error",   "",           5,   0,  Err("enough banners today")),
+            ("work=20",     "claude", "done",    "",           30,  0,  Ok("finished after long work")),
         ];
-        for (set, agent, state, kind, worked, looking, sent, want) in table {
+        for (set, agent, state, kind, worked, sent, want) in table {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, *worked, false, *looking, *sent), *want, "{set} {agent} {state} {kind} {worked} s {looking} {sent} sent");
-            assert!(decide(&s, &e, *worked, true, *looking, *sent).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, *worked, false, *looking, *sent).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, *worked, false, *sent), *want, "{set} {agent} {state} {kind} {worked} s {sent} sent");
+            assert!(decide(&s, &e, *worked, true, *sent).is_err(), "old news after a restart: {agent} {state}");
+            assert!(decide(&s, &Event { stranger: true, ..e }, *worked, false, *sent).is_err(), "not an agent: {state}");
         }
     }
 }

@@ -447,7 +447,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id, self.visible(id));
+                self.notify.judge(id);
             }
             self.save(); // which banners are up
         }
