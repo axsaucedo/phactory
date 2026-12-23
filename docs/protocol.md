@@ -202,12 +202,15 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `c` | new tab, default program, in that folder |
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
+| `f` | the palette (`ph finder`) in a popup of 90 by 86 percent, or away with it. It is told the pane in front, and what he picks opens as seen from that. In place of another popup if one is open, but over a quick prompt's agent, which it is then about. |
+| `?` | the palette on its list of keys (`ph keys`), or away with it |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
 | `1`..`9` | tab by number |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
+
 
 
 

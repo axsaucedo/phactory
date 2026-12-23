@@ -92,7 +92,8 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
-| `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
+| `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
+| `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, which then runs in the popup (below) |
 | `C-a K` | move the temporary session you are in to a folder you pick (`C-o` while it is in the popup) |
 | `C-a C-a` | a literal `C-a` |
@@ -103,6 +104,19 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
+
+Seven of them work without `C-a` as well:
+
+| Key | The same as | What it does |
+|---|---|---|
+| `C-p` | `C-a f` | the palette |
+| `C-Space` | `C-a Space` | the quick prompt |
+| `C-n` | `C-a N` | the next agent that waits for you |
+| `C-s`, `C-i` | `C-a s`, `C-a i` | split right, split below |
+| `C-m` | `C-a g` | the sidebar |
+| `C-Enter` | `C-a z` | zoom |
+
+ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m` and `C-Enter` need a terminal that tells them from Tab and Enter, as Ghostty does; elsewhere Tab and Enter stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
 
 For the top row and the cursor in Ghostty:
 
@@ -118,7 +132,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane, and any other letter searches. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
@@ -164,17 +178,27 @@ If the daemon was stopped with `ph kill-server`, the folders of what was open ar
 
 **Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
 
-## Finding a session or a project
+## The palette
 
-`C-a f` opens the finder: every session of Claude Code and Codex on this machine that you typed in, the latest first. Type any words, and it searches in all your prompts, the titles and the project names. On the right (below, in a narrow window) you see what the session was about. A session that runs in a pane says so, like `[p3 working]`.
+`C-a f` opens one box for everything. What you type first says what it lists:
+
+| Type | You get |
+|---|---|
+| words | your panes, those that wait for you first, and then every session of Claude Code and Codex on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
+| `@` | the same, agents only. `@project=shop` leaves those in a folder with `shop` in its path, `@harness=codex` (or `tool=`) those of one agent, and both go with words: `@harness=claude basket` |
+| `/` | the files under the folder of the pane you came from (what git would take). Enter opens one in your editor, `C-o` types its name into the pane you came from |
+| `>` | commands on the pane you came from, each with its key |
+| `?` | all keys, as `C-a ?` |
+
+A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The icon before it says which agent it is (`✻` Claude Code, `⬢` Codex, `∞` Copilot), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
 
 | Key | What it does |
 |---|---|
-| Enter | open it in a new tab |
+| Enter | go to a pane; open anything else in a new tab |
 | `C-s`, `C-i` | open it to the right of the pane you came from, or below it (the letters of `C-a s` and `C-a i`) |
 | `C-o` | open it here, in the shell of the pane you came from |
-| `C-t` | projects, and back to sessions |
-| `C-r` | only sessions of the project you came from, and back |
+| `C-t` | projects, and back |
+| `C-r` | only what is in the project you came from, and back |
 | `C-e` | also what agents and scripts ran by themselves (`claude -p`, `codex exec`, subagents), and back |
 | Escape | close it; you are where you were |
 
@@ -374,7 +398,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 | What | Phase |
 |---|---|
-| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
+| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
 | An agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
 | Reaching you when you are away from the desk | 3 |
 | Quick temporary sessions | 4 |

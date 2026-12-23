@@ -8,7 +8,7 @@
 //!                   A line that starts with claude or codex is run by /bin/sh, as
 //!                   the owner's shell would, and then it is a line shell again.
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
-//!                   fail, quit, die. --session-id S / --resume S. Started as claude
+//!                   fail, quit, die, rename NAME. --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. As claude it refuses to resume
@@ -16,7 +16,8 @@
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
-//!                   and with the id "unseen" it leaves no files at all, like one
+//!                   and an id whose folder is there without a word in it;
+//!                   with the id "unseen" it leaves no files at all, like one
 //!                   that has only just started.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
@@ -161,6 +162,29 @@ fn write_session(id: &str, prompt: &str) {
             }
         }
         _ => {}
+    }
+}
+
+/// What /rename leaves, as seen with the real ones: Claude Code changes the file
+/// of the running session, Codex adds a line to its index, and Copilot writes the
+/// session's workspace.yaml.
+fn write_name(id: &str, name: &str) {
+    let dir = |var| std::env::var(var).unwrap_or_default();
+    let pid = std::process::id();
+    match my_name().as_str() {
+        "codex" => {
+            let line = format!(r#"{{"id":"{id:0<36}","thread_name":{}}}"#, quote(name.as_bytes()));
+            let f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{}/session_index.jsonl", dir("CODEX_HOME")));
+            let _ = f.and_then(|mut f| writeln!(f, "{line}"));
+        }
+        "copilot" => {
+            let id = if id.is_empty() { format!("fake-{pid}") } else { id.into() };
+            let _ = write_file(&format!("{}/session-state/{id}/workspace.yaml", dir("COPILOT_HOME")), format!("id: {id}\nname: {name}\nuser_named: true\n").as_bytes(), 0o600);
+        }
+        _ => {
+            let s = format!(r#"{{"pid":{pid},"sessionId":{},"name":{},"nameSource":"user"}}"#, quote(id.as_bytes()), quote(name.as_bytes()));
+            let _ = write_file(&format!("{}/sessions/{pid}.json", dir("CLAUDE_CONFIG_DIR")), s.as_bytes(), 0o600);
+        }
     }
 }
 
@@ -352,6 +376,10 @@ impl FakeProg {
             "y" => osc7501("working", "") + "approved\r\n",
             "finish" => osc7501("done", "") + "all done\r\n> ",
             "fail" => osc7501("error", "") + "failed\r\n> ",
+            _ if line.starts_with("rename ") && my_name() != "phfake" => {
+                write_name(&self.session, &line[7..]);
+                format!("renamed {}\r\n> ", &line[7..])
+            }
             "quit" => {
                 self.agent = false;
                 return (osc7501("clear", "") + "bye\r\n" + PROMPT, self.kind == "agent");
@@ -557,7 +585,12 @@ fn main() {
     if let Some(id) = argv.iter().find_map(|a| a.strip_prefix("--session-id=")) {
         f.session = id.into();
     }
-    if name == "copilot" && f.resumed && !std::path::Path::new(&format!("{}/session-state/{}/events.jsonl", std::env::var("COPILOT_HOME").unwrap_or_default(), f.session)).exists() {
+    let own = format!("{}/session-state/{}", std::env::var("COPILOT_HOME").unwrap_or_default(), f.session);
+    if name == "copilot" && !f.resumed && !f.session.is_empty() && std::path::Path::new(&own).is_dir() && !std::path::Path::new(&own).join("events.jsonl").exists() {
+        println!("Error: session {} has no saved events to resume.", f.session);
+        std::process::exit(1);
+    }
+    if name == "copilot" && f.resumed && !std::path::Path::new(&own).join("events.jsonl").exists() {
         println!("Error: No session, task, or name matched '{}'.", f.session);
         std::process::exit(1);
     }

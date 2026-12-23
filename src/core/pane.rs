@@ -527,12 +527,14 @@ impl Core {
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
-            let new = agent.is_some() && agent != p.agent;
+            let id_of = |a: &Option<agents::Session>| a.as_ref().map(|a| a.id.clone());
+            let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);
             // A session that did not come back stays noted, but not once he has
             // started another agent there: its command is not for that one.
             let other = p.fg.as_ref().and_then(|f| f.agent).is_some_and(|(_, k)| p.agent.as_ref().is_some_and(|s| s.agent != k));
             if agent.is_some() || !p.resuming || other {
                 p.resuming = false;
+                self.dirty |= p.agent != agent; // a list may show its new name
                 p.agent = agent;
             }
             if let Some(pid) = pid {

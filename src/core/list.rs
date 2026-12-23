@@ -8,9 +8,10 @@ use super::render::folder_name;
 use super::Core;
 use crate::draw::{self, Brush, Grid};
 use crate::fx;
-use crate::input::{self, Ev, KeyEv, MouseEv};
+use crate::input::{self, Ev, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
+use crate::rows::{self, Filter, Row};
 use crate::vt::{Key, Mods, Style};
 use std::time::{Duration, Instant};
 
@@ -30,25 +31,6 @@ pub(super) struct List {
     pub(super) filter: String,
 }
 
-/// One pane in the overview.
-#[derive(Clone, PartialEq)]
-struct Row {
-    tab: usize,
-    tab_name: String,
-    pane: PaneId,
-    /// In front in its tab, and that tab in front.
-    front: bool,
-    program: String,
-    folder: String,
-    temporary: bool,
-    state: &'static str,
-    waits: bool,
-    /// What it asks or is doing, in its own words.
-    says: String,
-    /// How long it has been in its state.
-    age: String,
-}
-
 /// A line of the list as drawn: whose it is, and what a click on it means.
 #[derive(Clone, PartialEq)]
 struct Line {
@@ -64,6 +46,8 @@ struct Line {
 #[derive(Default)]
 pub(super) struct Side {
     from: Option<(Vec<Row>, PaneId, Rect, Brush, usize)>,
+    /// What was typed at its top, if it had the keys.
+    typed: Option<String>,
     cells: Grid,
     top: usize,
     shown: PaneId,
@@ -87,37 +71,46 @@ pub(super) fn says(p: &Pane, state: &str) -> String {
 
 impl Core {
     /// Every pane, by tab; those that wait come first in theirs, longest first.
-    fn rows(&self, filter: &str) -> Vec<Row> {
-        let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    fn rows(&self, typed: &str) -> Vec<Row> {
+        let filter = Filter::new(typed);
         let mut out = Vec::new();
-        for (ti, t) in self.tabs.iter().enumerate() {
+        for t in &self.tabs {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
             let mut panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
             panes.sort_by_key(|p| (!p.waits(), p.waits().then_some(p.waiting))); // stable: the others stay in the order of the layout
-            for p in panes {
-                let fg = p.fg.clone().unwrap_or_default();
-                let state = Self::shown(p, &fg);
-                let row = Row {
-                    tab: ti,
-                    tab_name: t.name.clone(),
-                    pane: p.id,
-                    front: ti == self.cur && p.id == t.active,
-                    folder: folder_name(&fg.cwd),
-                    temporary: p.temp.is_some(),
-                    state,
-                    waits: p.waits(),
-                    says: says(p, state),
-                    age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
-                    program: fg.prog,
-                };
-                let all = format!("{} {} {} {} {} {} {}", row.tab_name, p.name, row.program, row.folder, row.state, row.says, if row.temporary { "temporary" } else { "" }).to_lowercase();
-                if words.iter().all(|w| all.contains(w.as_str())) {
-                    out.push(row);
-                }
-            }
+            out.extend(panes.into_iter().map(|p| self.row(p)).filter(|r| r.is(&filter)));
         }
         out
+    }
+
+    /// What a list shows of a pane.
+    pub(super) fn row(&self, p: &Pane) -> Row {
+        let fg = p.fg.clone().unwrap_or_else(|| self.fg_info(p));
+        let state = Self::shown(p, &fg);
+        let tab = self.tab_of(p.id);
+        let tab_name = tab.map(|t| self.tabs[t].name.clone()).unwrap_or_default();
+        let folder = folder_name(&fg.cwd);
+        let agent = fg.agent.map_or("", |a| a.1).to_string();
+        let named = p.agent.as_ref().map(|a| a.name.clone()).unwrap_or_default();
+        let name = if agent.is_empty() { fg.prog.clone() } else { [named, tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
+        Row {
+            tab: tab.unwrap_or(usize::MAX),
+            tab_name,
+            id: p.id,
+            pane: p.name.clone(),
+            front: tab == Some(self.cur) && self.front() == Some(p.id),
+            agent,
+            name,
+            folder,
+            path: fg.cwd,
+            temporary: p.temp.is_some(),
+            state: state.into(),
+            waits: p.waits(),
+            says: says(p, state),
+            age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
+            program: fg.prog,
+        }
     }
 
     // ---- opening and closing ----
@@ -214,14 +207,16 @@ impl Core {
 
     /// A key while a list has them. False if it is none of the list's and goes
     /// on to ph's keys without a prefix. In the popup what is typed filters,
-    /// so only arrows, C-j and C-k move there; in the sidebar j and k do too.
+    /// so only arrows, C-j and C-k move there; in the sidebar j and k do too, as
+    /// long as nothing is typed in its line.
     pub(super) fn list_key(&mut self, e: &Ev) -> bool {
         let popup = self.list.is_some();
+        let short = matches!(e, Ev::Key(k) if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some());
         let Some(l) = self.keyed() else { return false };
         match e {
-            Ev::Paste(b) if popup => l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
+            Ev::Paste(b) => l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
             Ev::Key(k) => {
-                let j = if popup { Mods::CTRL } else { k.mods };
+                let j = if popup || !l.filter.is_empty() { Mods::CTRL } else { k.mods };
                 let step = match (k.key, k.cp) {
                     (Key::ArrowDown, _) => 1,
                     (Key::ArrowUp, _) => -1,
@@ -237,12 +232,14 @@ impl Core {
                 } else if k.key == Key::Enter {
                     let at = self.list_at();
                     self.jump(at);
+                } else if short {
+                    return false; // the same as after C-a
                 } else if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
                     return false; // to another tab, which closes it
                 } else if !popup && k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l') {
                     self.leave_side(if k.cp == 'h' { b'L' } else { b'R' });
-                } else if popup {
-                    self.list_filter(k);
+                } else {
+                    input::edit_line(&mut l.filter, k);
                 }
             }
             _ => {}
@@ -250,17 +247,11 @@ impl Core {
         true
     }
 
-    fn list_filter(&mut self, k: &KeyEv) {
-        if let Some(l) = &mut self.list {
-            input::edit_line(&mut l.filter, k);
-        }
-    }
-
     /// The pane selected, or the first there is if a filter has hidden it.
     pub(super) fn list_at(&self) -> Option<PaneId> {
         let l = self.list.as_ref().or(self.side_keys.as_ref())?;
         let rows = self.rows(&l.filter);
-        rows.iter().find(|r| r.pane == l.at).or(rows.first()).map(|r| r.pane)
+        rows.iter().find(|r| r.id == l.at).or(rows.first()).map(|r| r.id)
     }
 
     fn list_step(&mut self, by: i32) {
@@ -268,8 +259,8 @@ impl Core {
         let Some(l) = self.keyed() else { return };
         let filter = l.filter.clone();
         let rows = self.rows(&filter);
-        let i = rows.iter().position(|r| r.pane == at).unwrap_or(0) as i32;
-        let to = rows[(i + by).clamp(0, rows.len() as i32 - 1) as usize].pane;
+        let i = rows.iter().position(|r| r.id == at).unwrap_or(0) as i32;
+        let to = rows[(i + by).clamp(0, rows.len() as i32 - 1) as usize].id;
         if let Some(l) = self.keyed() {
             l.at = to;
         }
@@ -304,7 +295,7 @@ impl Core {
                     let top = scroll(&lines, sel, r.h as usize - 2, 0);
                     (lines, top as i32 - 2)
                 }
-                None => (lines(&self.rows(""), 0, r.w, &self.brush()), self.side.top as i32 - 1),
+                None => (lines(&self.rows(self.side_typed()), 0, r.w, &self.brush()), self.side.top as i32 - 1),
             };
             let hit = usize::try_from(m.y - r.y + top).ok().and_then(|y| lines.get(y)).filter(|_| m.x < r.x + r.w && m.y >= r.y);
             match hit.map(|l| (l.tab, l.pane)) {
@@ -332,33 +323,44 @@ impl Core {
         (lines(&self.rows(filter), at, w, &self.brush()), at)
     }
 
+    fn side_typed(&self) -> &str {
+        self.side_keys.as_ref().map_or("", |l| &l.filter)
+    }
+
     /// The sidebar's box and cells. They are made again only if something in
     /// them is new: every key that is echoed asks for them.
     pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>)> {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
-        let rows = self.rows("");
+        let typed = self.side_keys.as_ref().map(|l| l.filter.clone());
+        let rows = self.rows(self.side_typed());
         let shown = if at > 0 { at } else { self.front().unwrap_or(0) };
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (at, r, *brush, s.top));
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (at, r, *brush, s.top) && s.typed == typed);
         if !same(&self.side) {
             let all = lines(&rows, at, r.w, brush);
             // What is selected, or in front, is in view when that changes, and
             // the wheel moves away from it.
-            let h = (r.h - 1).max(0) as usize; // a blank row under the title
+            let h = (r.h - 1).max(0) as usize; // under the title a row, to type in
             let top = if shown != self.side.shown { scroll(&all, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(all.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
             let seen = &all[top.min(all.len())..(top + h).min(all.len())];
+            if let Some(t) = &typed {
+                search_line(&mut g, t, "type to search", r.w, brush);
+            }
             for (y, l) in seen.iter().enumerate() {
                 l.draw(&mut g, y as i32 + 1, 0, r.w, brush);
+            }
+            if all.is_empty() {
+                draw::put(&mut g, 3, 1, "nothing matches", draw::fg(draw::DIM), r.w);
             }
             let row = lit(seen, shown).map(|(y, h)| fx::RowAt { y: r.y + 1 + y, h, w: r.w, popup: false, strong: at > 0 });
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, at, r, *brush, top)), cells: g, top, shown, row };
+            self.side = Side { from: Some((rows, at, r, *brush, top)), typed, cells: g, top, shown, row };
         }
         Some((bx, self.side.cells.clone(), self.side.row))
     }
@@ -370,13 +372,7 @@ impl Core {
         let (left, right) = split(Rect { x: 0, y: 0, ..r });
         let Some(l) = &self.list else { return (g, 0, None) };
         let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
-        let x = draw::put(&mut g, 1, 0, if brush.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(lead) }, left.w);
-        let end = if l.filter.is_empty() {
-            draw::put(&mut g, x, 0, "type to filter", draw::fg(draw::GREY), left.w);
-            x
-        } else {
-            draw::put(&mut g, x, 0, &l.filter, draw::fg(draw::BRIGHT), left.w)
-        };
+        let end = search_line(&mut g, &l.filter, "type to filter", left.w, brush);
         let (all, at) = (lines(&self.rows(&l.filter), self.list_at().unwrap_or(0), left.w, brush), self.list_at());
         let h = (left.h - 2).max(0) as usize;
         let top = scroll(&all, at.unwrap_or(0), h, 0);
@@ -421,6 +417,16 @@ impl Core {
     }
 }
 
+/// The line at the top that he types in; the column of the cursor.
+fn search_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 {
+    let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(b.look.theme()[0]) }, w);
+    if !typed.is_empty() {
+        return draw::put(g, x, 0, typed, draw::fg(draw::BRIGHT), w);
+    }
+    draw::put(g, x, 0, hint, draw::fg(draw::GREY), w);
+    x
+}
+
 /// The lines of `at` among those in view: the first and how many. In cells they
 /// stand on a wash; the shader draws that, and lets it glide to the next.
 fn lit(seen: &[Line], at: PaneId) -> Option<(i32, i32)> {
@@ -446,37 +452,38 @@ fn scroll(lines: &[Line], at: PaneId, h: usize, top: usize) -> usize {
 /// The rows as lines of `w` columns: a tab's name, and under it for each pane its
 /// mark, program, folder if that is not the tab's name, and time, then its words,
 /// up to 3 lines of them if it waits.
-fn lines(rows: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
+fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
     let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
     let mut out: Vec<Line> = Vec::new();
     let mut tab = usize::MAX;
-    for r in rows {
+    for r in list {
         let none = || (String::new(), Style::default());
         if r.tab != tab {
             if !out.is_empty() {
                 out.push(Line { tab, pane: None, text: Vec::new(), right: none(), wash: 0 });
             }
             tab = r.tab;
-            let front = rows.iter().any(|q| q.tab == tab && q.front);
+            let front = list.iter().any(|q| q.tab == tab && q.front);
             let c = if front { look::bright(lead) } else { draw::DIM };
             out.push(Line { tab, pane: None, text: vec![(format!(" {} {}", tab + 1, r.tab_name), Style { bold: true, ..plain(c) })], right: none(), wash: 0 });
         }
-        let wash = if r.pane == at { 2 } else { r.front as u8 };
-        let mark = if r.state == "none" { " " } else { b.mark(r.state) };
-        let name = plain(if r.front || r.waits || r.pane == at { draw::BRIGHT } else { draw::DIM });
+        let wash = if r.id == at { 2 } else { r.front as u8 };
+        let mark = if r.state == "none" { " " } else { b.mark(&r.state) };
+        let name = plain(if r.front || r.waits || r.id == at { draw::BRIGHT } else { draw::DIM });
         let folder = if r.folder == r.tab_name { String::new() } else { format!("{}{}", if b.ascii { " - " } else { " · " }, r.folder) };
         let folder = if r.temporary { format!("{}temporary{folder}", if b.ascii { " - " } else { " · " }) } else { folder };
-        let state = b.state(r.state);
+        let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty()).map(|i| format!("{i} ")).unwrap_or_default();
+        let state = b.state(&r.state);
         out.push(Line {
             tab,
-            pane: Some(r.pane),
-            text: vec![(format!("  {mark} "), state), (r.program.clone(), name), (folder, plain(draw::DIM))],
+            pane: Some(r.id),
+            text: vec![(format!("  {mark} "), state), (icon, plain(lead)), (r.name.clone(), name), (folder, plain(draw::DIM))],
             right: (r.age.clone(), if r.waits { state } else { plain(draw::GREY) }),
             wash,
         });
         let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
         for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
-            out.push(Line { tab, pane: Some(r.pane), text: vec![(format!("    {l}"), words)], right: none(), wash });
+            out.push(Line { tab, pane: Some(r.id), text: vec![(format!("    {l}"), words)], right: none(), wash });
         }
     }
     out

@@ -1,0 +1,62 @@
+# The overview and the sidebar have the palette's rows: an agent is its icon and
+# what he called it, else its tab, and what is typed picks in the same way, with @
+# for agents only. The sidebar has a line to type in at its top while it has the
+# keys: j and k move as long as that is empty, and then the arrows, C-j and C-k.
+ref: own
+term T 160 40
+expect clients=1 tabs=1
+phrun R rename-tab 1 shop
+newtab A /bin/sh
+phrun R rename-tab 2 lamps
+say A claude --session-id live-1
+newtab B /bin/sh
+phrun R rename-tab 3 fans
+say B codex --session-id live-2
+expect@20 A.session=live-1 B.session~="live-2"
+say A rename red lamp
+expect A.text~="renamed red lamp"
+sleep 1300
+tab 1
+termkeys T C-a w
+expect list_at=p1 T.screen~=" 2 lamps " T.screen~="○ ✻ red lamp" T.screen~="○ ⬢ fans"
+termkeys T @
+expect list_at=A T.screen~="› @" T.screen!~="phfake  "
+termkeys T Space r e d
+expect list_at=A T.screen!~="⬢ fans"
+termkeys T C-u
+termpaste T "@harness=codex"
+expect list_at=B T.screen~="⬢ fans" T.screen!~="✻ red lamp"
+termkeys T Escape
+termkeys T C-a g
+expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ 1 shop " T.screen~="○ ✻ red lamp" T.cursor=4,2
+termkeys T j
+expect side_at=A T.row.2~="type to search"
+termkeys T f a k
+expect T.row.2~="│ › fak" T.row.3~="│ 1 shop " T.screen!~="✻ red lamp" side_at=p1 T.cursor=7,2 p1.text!~="fak"
+termkeys T C-u @
+expect T.row.2~="│ › @" T.row.3~="│ 2 lamps " side_at=A
+termkeys T C-j
+expect side_at=B
+termkeys T C-k
+expect side_at=A
+termpaste T "zzz"
+expect T.row.2~="› @zzz" T.row.3~="nothing matches" side_at=
+termkeys T C-u f a n s Enter
+expect side_at= active=3 focus=B side=34 T.row.2!~="›" T.row.3~="│ 1 shop "
+# A click picks from what is shown, and the line is gone with the keys.
+termkeys T C-a g r e d
+expect T.row.4~="✻ red lamp" side_at=A
+termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
+expect side_at= focus=A
+
+
+expect T.screen!~="› red" T.row.3~="│ 1 shop "
+# A name given while it is in view is there a moment later, from every agent.
+newtab C /bin/sh
+say C copilot
+expect@20 C.session~="fake-"
+expect T.screen~="∞ k03-same-rows"
+say C rename grey cloud
+say B rename green fan
+say A rename blue lamp
+expect@20 T.screen~="∞ grey cloud" T.screen~="⬢ green fan" T.screen~="✻ blue lamp" T.screen!~="red lamp"

@@ -81,8 +81,40 @@ Why: his own picker already derived its list, and a list to maintain is one more
 
 Why: two agents on one transcript lose messages, and there is one set of rules for how he resumes agents.
 
+## The palette is fzf over the `ph` commands
+
+`ph finder` runs fzf with `ph find` as its list, `ph show` as its preview, and `ph open`'s code for what is picked. `C-a f` gives it a popup (`Core::toggle_popup`, `client.md`), so that no program is resized. The first character typed says what it lists (`find::palette`):
+
+| First | Lists | Enter |
+|---|---|---|
+| nothing | the panes, those that wait first and the one in front last, then past sessions | goes there, or resumes in a new tab |
+| `@` | the same, agents only | the same |
+| `/` | the files under the folder of the pane in front: what git would take, or without a repository all but hidden ones | opens it in `$VISUAL` or `$EDITOR` in a new tab; `C-o` types its name into the pane in front |
+| `>` | commands on the pane in front | does it |
+| `?` | every key; `C-a ?` opens the palette on it | does it, if a key alone does something |
 
 
+**A command is a key, pressed.** `rows::KEYS` is the one list of ph's keys. `>` shows those of its rows that are about a pane, `?` all, and a pick sends the key to the daemon (`press`, `Core::press`), which does what the key does. So a label and what it runs cannot drift, and there is no second set of commands. Several keys in one row, and keys of a place that must be open first, are only to read.
+
+**Over a quick prompt's agent** the palette is about that agent, and closing it leads back (`Popup::under`).
+
+**The line under the cursor may be old.** Sessions are searched by us at every letter, so the list follows what he types by some 50 ms, and an Enter in that time would run a line he did not ask for. fzf says what was typed (`--print-query`), and if the line is not among what that finds, the first that is counts.
+
+Sessions are searched in all the prompts, the few projects by fzf, which forgives a letter left out, and files by `fzf --filter`.
+
+
+
+**Where the name is,** seen with the real agents on 2026-12-23. All three write it at once, so `Core::learn` has it a second after the agent said so, and the lists are drawn again:
+
+| Agent | Where |
+|---|---|
+| Claude Code 2.1.357 | `sessions/<pid>.json`: `name`, his if `nameSource` is `user`; it is there again after `--resume`. Also a `custom-title` line in the transcript |
+| Codex 0.180.0 | a line in `session_index.jsonl` with the session's id |
+| Copilot 1.0.130 | `session-state/<id>/workspace.yaml`: `name`, his if `user_named` is `true` |
+
+The terminal's title has the name too, but each adds something else to it, and any program can set it.
+
+**One small parser** for what is typed (`Filter::new`): words, all of which must be there, an `@` before them for agents only, and after that also `project=<part of a path>` and `harness=<agent>`, or `tool=`.
 
 ## A quick prompt runs in the popup, and he takes it out
 

@@ -36,8 +36,10 @@ expect side=49 side_at=A
 termkeys T C-a Up C-a j
 expect side=49 side_at=A p1.text!~="l"
 sleep 700
-# Later l is no resize key any more, but none of the list's either.
+# Later l is a letter to search with, as any other.
 termkeys T l
+expect side=49
+termkeys T Backspace
 expect side=49 side_at=A
 # From a pane the keys move the divider beside it; alone in its tab, this edge.
 termkeys T Escape C-a Right

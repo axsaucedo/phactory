@@ -66,6 +66,10 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 
 
+
+What it takes from programs, known and accepted: ctrl+p and ctrl+n for the history in a shell and completion in Neovim, ctrl+i for forward in Neovim's jump list, ctrl+s in Claude Code, ctrl+enter in an agent.
+
+
 ## Focus follows the owner, and programs hear about it
 
 A click focuses the pane under it or picks the tab. Programs that asked for focus events get them when the owner's keys move to or away from their pane, and when his terminal window gains or loses focus. Whether he is looking (a client attached, its window focused, the pane focused) decides when a done or error mark counts as seen (`Core::visible`).

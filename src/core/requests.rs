@@ -103,6 +103,8 @@ impl Core {
                 if r.op == "split" && at.is_none() {
                     return Some(Reply::err("no pane to split"));
                 }
+                // Beside the popup is beside what it floats over.
+                let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
                 let (cur, actives) = (self.cur, self.tabs.iter().map(|t| t.active).collect::<Vec<_>>());
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
                     Ok(id) => {
@@ -212,6 +214,10 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "press" => {
+                let spec = String::from_utf8_lossy(&r.data).into_owned();
+                if self.press(&spec) { Reply::ok() } else { Reply::err(format!("no key of ph's: {spec:?}")) }
+            }
             "attach" => {
                 self.clients += 1;
                 self.mark_seen();
@@ -240,7 +246,7 @@ impl Core {
                     serde_json::json!({
                         "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.running().or(self.front()) == Some(p.id), "state": Self::shown(p, &fg),
                         "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
-                        "temporary": p.temp.as_ref().map(|t| &t.key),
+                        "temporary": p.temp.as_ref().map(|t| &t.key), "row": self.row(p),
                     })
                 };
                 let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick)).map(|p| p.id);

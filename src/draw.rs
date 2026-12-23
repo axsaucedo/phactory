@@ -360,7 +360,7 @@ pub fn state_color(st: &str) -> (u8, u8, u8) {
 }
 
 /// The mark for a state (`Brush::mark` turns the one for working).
-fn mark(st: &str, ascii: bool) -> &'static str {
+pub fn mark(st: &str, ascii: bool) -> &'static str {
     match (st, ascii) {
         ("working", false) => "◐",
         ("blocked", false) => "▲",
