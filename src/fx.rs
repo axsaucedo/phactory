@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, EMBLEM, GLOW, Look, MOTION, MOVE, PAD, SPAN, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -28,8 +28,13 @@ const TICK: u32 = 8;
 /// The working lights travel a long way, and at 30 a second one sees the steps.
 /// On battery they make do with that.
 const SMOOTH: u32 = 16;
-/// How long one more agent at work or waiting takes to show in the emblem.
+/// How long one more agent at work or waiting takes to show at the right of the tab bar.
 const COUNT: u32 = 350;
+/// How long the cursor's smear and its flare last, as in the shader. A smear
+/// belongs to the owner if he did something this short a time before.
+const SMEAR: u32 = 250;
+const FLARE: u32 = 450;
+const HIS: u32 = 1000;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
@@ -129,7 +134,6 @@ pub struct Scene {
     /// Of the tab bar, as `draw::Bar`.
     pub logo: i32,
     pub apart: bool,
-    pub emblem: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
     pub panes: Vec<PaneAt>,
@@ -194,6 +198,9 @@ pub struct Fx {
     acted: u32,
     pace: f64,
     phase: f64,
+    /// The clock of what moves at the right of the tab bar, in ms: it goes with
+    /// the colours, and faster while agents work.
+    flow: f64,
     t0: Instant,
     last: Scene,
     panes: BTreeMap<PaneId, PaneFx>,
@@ -216,8 +223,14 @@ pub struct Fx {
     /// The popup as it is or last was, whether it is open, since when.
     popup: (PopupAt, bool, Ev),
     ticked: u32,
+    /// When he last typed something for a program, and until when the cursor's
+    /// flare and its smear last.
+    typed: u32,
+    cursor: [u32; 2],
     /// Something moves until then; `settled` once the shader was told it is over.
     until: u32,
+    /// Until then it is something that needs every tick: a flare does not.
+    fine: u32,
     settled: bool,
 }
 
@@ -270,6 +283,7 @@ impl Fx {
             acted: 1000,
             pace: 0.0,
             phase: 0.0,
+            flow: 0.0,
             t0: Instant::now(),
             last: Scene::default(),
             panes: BTreeMap::new(),
@@ -287,7 +301,10 @@ impl Fx {
             row: Default::default(),
             popup: Default::default(),
             ticked: 0,
+            typed: 0,
+            cursor: [0; 2],
             until: 0,
+            fine: 0,
             settled: true,
         }
     }
@@ -326,6 +343,11 @@ impl Fx {
         }
     }
 
+    /// A key or a paste went to a program. Its echo is what lights up the cursor.
+    pub fn typed(&mut self) {
+        self.typed = self.now();
+    }
+
     fn turning(&self) -> bool {
         self.look.on(MOTION)
             && match self.look.choice(COLOURS) {
@@ -341,7 +363,8 @@ impl Fx {
         let at = |ms: u32| self.t0 + Duration::from_millis(ms.saturating_sub(1000) as u64);
         let now = self.now();
         if now < self.until {
-            return Some(at((self.ticked + TICK).max(now)));
+            let every = if now < self.fine { TICK } else if self.power.0 == Some(true) { SMOOTH } else { SLOW };
+            return Some(at((self.ticked + every).max(now)));
         }
         if !self.settled {
             return Some(at(now));
@@ -362,8 +385,29 @@ impl Fx {
     fn start(&mut self, dur: u32) -> Ev {
         let t = self.now();
         self.until = self.until.max(t + dur);
+        self.fine = self.fine.max(t + dur);
         self.settled = false;
         Ev { t, dur }
+    }
+
+    /// The cursor is somewhere else than in the last frame. A program may move it
+    /// all day; only what the owner did lights it.
+    fn cursor_moved(&mut self, from: (i32, i32), to: (i32, i32), now: u32) {
+        let style = self.look.choice(CURSOR);
+        if style == "plain" || now > self.acted + HIS {
+            return;
+        }
+        if style != "glow" {
+            self.cursor[1] = now + SMEAR;
+            if from.1 != to.1 || from.0.abs_diff(to.0) > 2 {
+                self.fine = self.fine.max(now + SMEAR);
+            }
+        }
+        if style != "smear" && self.typed > 0 && now < self.typed + HIS {
+            (self.cursor[0], self.typed) = (now + FLARE, 0);
+        }
+        self.until = self.until.max(self.cursor[0]).max(self.cursor[1]);
+        self.settled = false;
     }
 
     /// Compare what is shown now with before and start what moves.
@@ -425,6 +469,11 @@ impl Fx {
             self.popup.2 = if still { Ev::default() } else { self.start(MOVE) };
         }
         self.popup.0 = s.popup.unwrap_or(self.popup.0);
+        if let (Some(from), Some(to), false) = (self.last.cursor, s.cursor, first || resized || still)
+            && from != to
+        {
+            self.cursor_moved(from, to, now);
+        }
         self.last = s;
     }
 
@@ -434,7 +483,7 @@ impl Fx {
         [0, 1].map(|i| self.row.1[i] + (to[i] - self.row.1[i]) * u)
     }
 
-    /// The two counts on their way from what they were, so that the emblem never jumps.
+    /// The two counts on their way from what they were, so that nothing jumps.
     fn counted(&self, now: u32) -> [f64; 2] {
         let u = self.counts.2.at(now);
         [0, 1].map(|i| self.counts.0[i] + (self.counts.1[i] - self.counts.0[i]) * u)
@@ -517,6 +566,7 @@ impl Fx {
                 if !still && (p.state != sn || (back && sn == 3)) {
                     p.st = Ev { t: now, dur: state_ms(sn) };
                     self.until = self.until.max(now + p.st.dur);
+                    self.fine = self.fine.max(now + p.st.dur);
                     self.settled = false;
                 }
                 (p.state, p.title, p.neon) = (sn, q.title, q.neon);
@@ -569,6 +619,7 @@ impl Fx {
                         n.st = if news { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
                         self.until = self.until.max(now + n.st.dur);
+                        self.fine = self.fine.max(now + n.st.dur);
                         self.settled = false;
                     }
                     n
@@ -617,7 +668,9 @@ impl Fx {
         let dt = now.saturating_sub(self.ticked).min(250) as f64;
         self.ticked = now;
         self.pace = if self.turning() { (self.pace + dt / WAKE).min(1.0) } else { (self.pace - dt / REST).max(0.0) };
-        self.phase += dt / TURN * self.pace * self.pace * (3.0 - 2.0 * self.pace);
+        let went = dt * self.pace * self.pace * (3.0 - 2.0 * self.pace);
+        self.phase += went / TURN;
+        self.flow += went * (1.0 + 0.6 * self.counted(now)[0].min(1.0));
         self.panes.retain(|_, p| !p.ghost || p.geo.stamp(now) > 0);
         now
     }
@@ -644,7 +697,7 @@ impl Fx {
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
         w[1] = now & 0xff_ffff;
-        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3;
+        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
@@ -654,7 +707,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | l.get(GLOW) as u32;
+        w[15] = (if s.tabs.len() > MAX_TABS { 0 } else { l.get(FLOW) as u32 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(CURSOR) as u32) << 12 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -668,7 +721,7 @@ impl Fx {
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
-        w[21] = s.tabs.get(s.tab).map_or(0, |t| pair(t.at.name));
+        w[21] = (self.flow / 4.0) as u64 as u32 & 0xff_ffff;
         w[22] = two(win.cols as i32, win.rows as i32);
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };

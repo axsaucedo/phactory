@@ -363,7 +363,7 @@ impl Core {
         let bar = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, emblem: bar.emblem, tab: self.cur, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
             let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();

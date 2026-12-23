@@ -104,11 +104,13 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-For the trial of the emblem, until you have picked one:
+For the trial of the top row and the cursor in Ghostty, until you have picked one of each:
 
 | Keys | What they do |
 |---|---|
-| `C-a e`, `C-a E` | the next emblem, the one before: what stands at the right end of the tab bar in Ghostty and says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
+| `C-a e`, `C-a E` | what moves at the right of the tab bar, the next one and the one before: `waves` (strings that leave the line under the tabs and swing), `aurora` (curtains of light with fine rays), `reeds` (a field of fine upright lines with the wind in it), `liquid` (the colours as a liquid that stands on the line), `off`. It takes the room that the tabs leave, up to 64 columns. It is a little livelier while agents work, and has a warm light in it while one waits for you |
+| `C-a o`, `C-a O` | the same for the light of the name at the left: `neon` (a lit tube with a glow round it), `plate` (white letters on a dark pane with a shining edge), `drift` (white letters on the turning colours), `plain` |
+| `C-a r`, `C-a R` | the same for the light of the cursor: `blaze` (a smear behind it as it moves, and a flare as you type), `smear`, `glow`, `ripple` (a ring runs out at every key), `sparks`, `plain` |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -217,7 +219,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `emblem` | on trial, see the keys above |
+| `logo`, `flow`, `cursor` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 

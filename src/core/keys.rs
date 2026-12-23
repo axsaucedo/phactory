@@ -166,6 +166,7 @@ impl Core {
                 continue; // an ended pane takes no input
             }
             // ADR-003: typing from the owner's own client may go anywhere.
+            self.fx.typed();
             match e {
                 Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
                 Ev::Paste(text) => {
@@ -434,7 +435,7 @@ impl Core {
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
         } else if let Some((i, back)) = trial_key(k) {
-            // TRIAL: the next or the last tab fill or emblem.
+            // TRIAL: the next or the last choice of a setting that has a key.
             let mut look = self.fx.look;
             look.step(i, back);
             self.set_look(look);

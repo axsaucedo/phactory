@@ -5,7 +5,7 @@ and the shader runs on them off screen (OpenGL).
   tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
                                        numbers are missing or do not fit; exit 1 if not
   tools/shadercheck.py draw DIR [SETTINGS...]
-                                       pictures of every trial style, or of one look ("emblem=orbit glow=high")
+                                       pictures of every trial style, or of one look ("flow=liquid glow=high")
 
 Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
 Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
@@ -82,16 +82,17 @@ class Shader:
     def __init__(self):
         self.c = moderngl.create_standalone_context(require=410)
         head = """#version 410 core
-uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
+uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec4 iPreviousCursor; uniform float iTime; uniform float iTimeCursorChange; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
 void mainImage(out vec4 c, in vec2 f);
 void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
 """
         self.p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + (ROOT / "shader/phactory.glsl").read_text())
         self.v = self.c.vertex_array(self.p, self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")), "v")
-    def run(self, im, pal):
+    def run(self, im, pal, now=(0, 0, 0, 0), was=(0, 0, 0, 0), since=0.0):
+        """now, was: the cursor, x and the y of its lower edge, width and height; since: seconds from when it moved."""
         t = self.c.texture(im.size, 3, im.tobytes(), alignment=1); t.use(0)
         f = self.c.simple_framebuffer(im.size, 3); f.use()
-        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=(0, 0, 0, 0), iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
+        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=now, iPreviousCursor=was, iTime=10.0 + since, iTimeCursorChange=10.0, iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
             if k in self.p: self.p[k].value = v
         self.v.render(); out = Image.frombytes("RGB", im.size, f.read(alignment=1)); t.release(); f.release()
         return out
@@ -145,6 +146,43 @@ def marks(d, c, sh):
     def draw(mains, level): p = list(c.pal); p[244] = p[244] & ~255 | mains; p[34] = p[34] & ~255 | level; return np.asarray(sh.run(c.image(), p)).astype(int)[-CH:, -3 * CW:]
     a, b, r = draw(255, 255), draw(0, 255), draw(0, 0)
     return {what: int((np.abs(x - y).max(axis=2) > 40).sum()) for what, x, y in (("it is there", a, a * 0), ("mains is not battery", a, b), ("awake is not at rest", b, r))}
+
+def flows(d, c, sh):
+    """What moves at the right of the tab bar: it is there and moves, keeps off the last tab, leaves the rows under
+    the bar alone, and is gone where the tabs leave it no room. The logo's lights keep to the logo's cells."""
+    im, pal, out = c.image(), list(c.pal), {}
+    n = pal[20] >> 8 & 255; last = (pal[40 + (n - 1) * 4] >> 12) + (pal[40 + (n - 1) * 4] & 0xfff)
+    def draw(p, **k):
+        p = list(p)
+        for i, v in k.items(): p[int(i[1:])] = v
+        p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p)).astype(int)
+    def far(a, b): return np.abs(a - b).max(axis=2)
+    none = draw(pal, _31=pal[31] & 0xfffff)
+    for i, name in enumerate(("waves", "aurora", "reeds", "liquid"), 1):
+        a, b = draw(pal, _31=pal[31] & 0xfffff | i << 20, _37=5000), draw(pal, _31=pal[31] & 0xfffff | i << 20, _37=5250); d_ = far(a, none)
+        out[f"flow={name}: it is there"] = (d_[:CH, (last + 14) * CW:] > 40).sum() > 1500; out[f"flow={name}: it moves"] = (far(a, b)[:CH] > 40).sum() > 400
+        out[f"flow={name}: it keeps off the tabs and the panes"] = d_[:CH, :(last + 1) * CW].max() == 0 and d_[CH + 2:].max() == 0
+        end = pal[40 + (n - 1) * 4]; p = list(pal); p[40 + (n - 1) * 4] = end & ~0xfff | COLS - (end >> 12) - 6
+        out[f"flow={name}: without room it is gone"] = far(draw(p, _31=p[31] & 0xfffff | i << 20), draw(p, _31=p[31] & 0xfffff)).max() == 0
+    plain = draw(pal, _31=pal[31] & ~0xf00)
+    for i, name in enumerate(("neon", "plate", "drift"), 1):
+        d_ = far(draw(pal, _31=pal[31] & ~0xf00 | i << 8), plain); out[f"logo={name}: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
+    return out
+
+def cursors(d, c, sh):
+    """The light of the cursor: only while the daemon says so and only as long as it lasts, near where the cursor went,
+    and no letter it passes over loses its shape or its brightness."""
+    im, out = c.image(), {}; raw = np.asarray(im).astype(int); cell = lambda x, y: (x * CW, (y + 1) * CH, CW, CH)
+    def draw(style, bits, since, was=(30, 4), now=(3, 2)):
+        p = list(c.pal); p[18] = p[18] & ~48 | bits << 4; p[31] = p[31] & ~0xf000 | style << 12; p[35] = now[0] << 12 | now[1]
+        p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p, cell(*now), cell(*was), since)).astype(int)
+    none = draw(0, 0, 0.05); letters = raw[2 * CH:5 * CH, CW:35 * CW].max(axis=2) > 180
+    for i, name in enumerate(("smear", "glow", "blaze", "ripple", "sparks"), 1):
+        a = np.abs(draw(i, 3, 0.05) - none).max(axis=2); over = a[2 * CH:5 * CH, CW:35 * CW]
+        out[f"cursor={name}: it is there"] = (a > 40).sum() > 300; out[f"cursor={name}: letters stay as they are"] = letters.sum() > 100 and over[letters].max() <= 12
+        out[f"cursor={name}: nothing far from it"] = a[8 * CH:].max() == 0 and a[:, 36 * CW:].max() == 0
+        out[f"cursor={name}: nothing once it is over"] = max(np.abs(draw(i, b, t) - none).max() for b, t in ((0, 0.05), (3, 0.46))) == 0
+    return out
 
 def neon(d, c, sh):
     """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
@@ -228,6 +266,12 @@ def check(d, c, sh):
     for what, n in marks(d, c, sh).items():
         print(("ok    " if n > 40 else "FAIL  ") + f"the mark of the power: {what} ({n} pixels)")
         if n <= 40: bad.append(what)
+    for what, ok in flows(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
+    for what, ok in cursors(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
     d.look("colours=active")
     for look in ("pad=0", "pad=1", "pad=2"):
         d.look(look); c.run(0.5); print(look)
@@ -342,7 +386,8 @@ def main():
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
-        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "signal")
+        sheet("logo", "logo", "plain neon plate drift".split(), (0, 0, 20 * CW, CH), "neon")
+        sheet("flow", "flow", "waves aurora reeds liquid".split(), (0, 0, full[2], CH), "waves")
         # The mark of the power, eight times as large: on mains, on its way, on battery, and that at rest.
         d.look("colours=always"); c.run(0.6); ims = []
         for mains, level in ((255, 255), (128, 255), (0, 255), (0, 120), (0, 0)):
