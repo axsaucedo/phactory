@@ -23,7 +23,8 @@
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
-// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code,
+// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.device
+// (`/dev/ttys016`), N.alive, N.code,
 // N.bells (BEL bytes the client wrote), N.title (the last window title),
 // N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
 // client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
@@ -86,17 +87,22 @@ fn open_pty() -> io::Result<(File, File)> {
     // open after it is closed.
     let open = |path: &str, flags| OpenOptions::new().read(true).write(true).custom_flags(libc::O_NOCTTY | flags).open(path);
     let m = open("/dev/ptmx", libc::O_NONBLOCK)?;
-    let mut name = [0u8; 128];
-    // SAFETY: three ioctls on the pty master; the last writes at most 128 bytes.
-    let r = unsafe {
-        let fd = m.as_raw_fd();
-        libc::ioctl(fd, libc::TIOCPTYGRANT as _) | libc::ioctl(fd, libc::TIOCPTYUNLK as _) | libc::ioctl(fd, libc::TIOCPTYGNAME as _, name.as_mut_ptr())
-    };
-    if r != 0 {
+    // SAFETY: two ioctls on the pty master.
+    if unsafe { libc::ioctl(m.as_raw_fd(), libc::TIOCPTYGRANT as _) | libc::ioctl(m.as_raw_fd(), libc::TIOCPTYUNLK as _) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    let s = open(&CStr::from_bytes_until_nul(&name).unwrap_or_default().to_string_lossy(), 0)?;
+    let s = open(&device(&m)?, 0)?;
     Ok((m, s))
+}
+
+/// The name of the program's side of a pty, `/dev/ttys016`.
+fn device(m: &File) -> io::Result<String> {
+    let mut name = [0u8; 128];
+    // SAFETY: writes at most 128 bytes.
+    if unsafe { libc::ioctl(m.as_raw_fd(), libc::TIOCPTYGNAME as _, name.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(CStr::from_bytes_until_nul(&name).unwrap_or_default().to_string_lossy().into_owned())
 }
 
 /// Wait up to `ms` for the pty to be ready.
@@ -427,6 +433,7 @@ impl Term {
         if let Ok(f) = self.master() {
             // SAFETY: tcgetattr fills the termios it is given.
             unsafe { libc::tcgetattr(f.as_raw_fd(), &mut tio) };
+            m.insert(format!("{name}.device"), device(&f).unwrap_or_default());
         }
         let cooked = tio.c_lflag & libc::ICANON != 0 && tio.c_lflag & libc::ECHO != 0;
         m.insert(format!("{name}.tty"), if cooked { "cooked" } else { "raw" }.into());
