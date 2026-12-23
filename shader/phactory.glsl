@@ -513,7 +513,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if ((W(16) & 0x80) != 0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;   // a blank between them
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
         float tool = x - n.x - (i < 9 ? 3.0 : 4.0);                   // after the number
-        if ((s & 8) != 0 && tool >= 0.0 && tool < 2.0) { cov = 0.0; pic = c; }
+        if ((s & 8) != 0 && tool >= 0.0 && tool < 2.0) { cov = 0.0; pic = plain(c) - PAPER; }
         else if (faint) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
         else if (m == 0) {          // a name lights up as the rise comes over it, and changes over to a state's colour
@@ -546,7 +546,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x, ridge, base);
     if (PIECE > 0 && p.x > last) col = piece(col, p, last, base, ridge);
     col = mix(col, text, cov);
-    col = mix(col, pic, smoothstep(0.0, 0.30, inkOf(pic)));
+    col = col * (1.0 - smoothstep(0.0, 0.30, inkOf(pic))) + pic;
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
     return at > 0 ? markOf(col, stateHue(at, 0.0), p - sign_, at) : col;
 }

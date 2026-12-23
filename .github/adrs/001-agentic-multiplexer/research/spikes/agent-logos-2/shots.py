@@ -18,7 +18,7 @@ def run(how):
             f = sh("/bin/sh", "-c", "lsappinfo info -only name $(lsappinfo front)")
             if not fronts or fronts[-1] != f: fronts.append(f)
     w = threading.Thread(target=watch); w.start(); time.sleep(0.3)
-    p = subprocess.Popen([str(HERE / "play.sh"), how], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "PLAY_BACK": "1", "PLAY_COLS": "120", "PLAY_ROWS": "30"})
+    p = subprocess.Popen([str(HERE / "play.sh"), how], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "PLAY_BACK": "pipe", "PLAY_COLS": "120", "PLAY_ROWS": "30"})
     try:
         while (l := p.stdout.readline()) and "close it all" not in l: pass
         gh = sh("pgrep", "-f", f"MacOS/ghostty.*{CFG}").split()[0]; time.sleep(2)
@@ -44,12 +44,12 @@ def sheet():
     places = [("", "With the shader: tab bar, sidebar, titles of the panes"), ("-over", "The overview, over panes out of focus"), ("-cells", "Without the shader, in cells: the line under the tabs goes on under a mark"), ("-cells-over", "The overview in cells: what is under it is dimmed, marks too")]
     for m, out, title in (("own", HERE / "media/contact-sheet.png", "Our own marks"), ("official", TMP / "contact-sheet-official.png", "The official logos. For your eyes only: not in the repository")):
         ims = [Image.open(SHOTS / f"window-{m}{s}.png").convert("RGB") for s, _ in places]; w, h = ims[0].size
-        rows = [("window", 1)]; zw = 1240
+        zw = 1240
         o = Image.new("RGB", (w + zw + 120, 110 + len(ims) * (h // 2 + 330)), (24, 24, 28)); d = ImageDraw.Draw(o); d.text((40, 30), title, font=F(44, 1), fill="white")
         y = 110
         for im, (s, what) in zip(ims, places):
             d.text((40, y), what, font=F(30), fill=(200, 200, 210)); top = im.crop((0, 0, w, h // 2 + 240)); o.paste(top, (40, y + 50))
-            z = [im.crop((150, 0, 460, 36)), im.crop((460, 0, 770, 36)), im.crop((0, 90, 310, 170)), im.crop((0, 170, 310, 250))]; zy = y + 50
+            z = [im.crop((150, 0, 460, 36)), im.crop((460, 0, 770, 36)), im.crop((30, 138, 340, 304))]; zy = y + 50
             for c in z: c = c.resize((c.width * 4, c.height * 4), 0); o.paste(c, (w + 80, zy)); zy += c.height + 12
             y += h // 2 + 330
         o.save(out); print(out, o.size)

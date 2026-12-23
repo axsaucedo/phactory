@@ -123,7 +123,7 @@ fn shape(tool: usize, x: f32, y: f32, r: f32) -> f32 {
     match tool {
         0 => {
             let s = std::f32::consts::FRAC_1_SQRT_2;
-            square((x + y) * s, (y - x) * s, r * 0.80, r * 0.14)
+            square((x + y) * s, (y - x) * s, r * 0.74, r * 0.14)
         }
         1 => (square(x, y, r * 0.86, r * 0.26).abs() - r * 0.10).min(square(x, y, r * 0.36, r * 0.08)),
         2 => [-0.62f32, 0.14].iter().flat_map(|t| [line((-0.78, t + 0.56), (0.0, *t), 0.14), line((0.78, t + 0.56), (0.0, *t), 0.14)]).fold(f32::MAX, f32::min),

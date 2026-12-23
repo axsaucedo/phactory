@@ -16,12 +16,15 @@ for t in claude codex copilot; do cp "$W/target/tools/release/phfake" "$D/bin/$t
 [ -f "$official/claude.pam" ] || echo "no logos in $official (official.sh makes them): official will look like own"
 
 # What everything of ours runs with, and nothing else of your environment.
+ours="env -i HOME=$D/home PATH=$D/bin:/usr/bin:/bin:/usr/sbin:/sbin TERM=xterm-256color LANG=en_US.UTF-8 SHELL=/bin/zsh PS1=zsh: PH_DIR=$D/home/.ph PH_SOCK=$SOCK PH_NOTIFY_DRY=$D/banners"
 daemon= ghostty= saved=
 clean() {
     trap - EXIT INT TERM HUP
     [ -n "$saved" ] && stty "$saved"
     [ -n "$ghostty" ] && kill "$ghostty" 2>/dev/null
+    [ "$how" = tmux ] && env -u TMUX tmux -S "$HOME/.ph-logos2-tmux.sock" kill-server 2>/dev/null
     [ -n "$daemon" ] && kill "$daemon" 2>/dev/null && wait "$daemon" 2>/dev/null
+    rm -f "$SOCK" "$SOCK.lock" "$HOME/.ph-logos2-tmux.sock"; echo "closed"
 }
 trap clean EXIT; trap 'exit 1' INT TERM HUP
 cd "$D/home" || exit 1
@@ -51,8 +54,11 @@ fi
 
 shader=$W/shader/phactory.glsl; id=$(gzip -c "$shader" | tail -c 8 | head -c 4 | od -An -tx4 | tr -d ' ')
 if [ "$how" = tmux ]; then
+    printf 'exec env -u TMUX tmux -S "%s" -f /dev/null -u new-session "%s %s attach" \\; set status off \\; set -s escape-time 0 \\; set -as terminal-features ",*:RGB"\n' "$HOME/.ph-logos2-tmux.sock" "$ours" "$PH" >"$D/run.sh"
 else echo "exec $ours PH_SHADER=$id TERM=\$TERM $PH attach" >"$D/run.sh"; fi
 {
+    if [ -n "$PLAY_BACK" ]; then printf 'font-family = "MesloLGS NF"\nfont-size = 13\nbackground = #000000\nforeground = #bbbbbb\n'   # for the captures: nothing of yours in them
+    fi
     cat <<END
 window-save-state = never
 quit-after-last-window-closed = true
@@ -80,8 +86,10 @@ echo "$KEYS
   here, in this terminal
     p   a pop-up over the panes      q   close it all (closing the window does the same)
 "
+[ "$PLAY_BACK" = pipe ] || { saved=$(stty -g); stty -icanon -echo min 0 time 10; }
 on=on
 while kill -0 "$ghostty" 2>/dev/null; do
+    if [ "$PLAY_BACK" = pipe ]; then read -r k || break; else k=$(dd bs=1 count=1 2>/dev/null); fi
     case $k in
         s) [ $on = on ] && on=off || on=on; look shader=$on; echo "shader $on";;
         p) ask '{"op":"input","data":"AXc="}';;
