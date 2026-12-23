@@ -92,6 +92,10 @@ pub fn icon(agent: &str, ascii: bool) -> &'static str {
 pub struct KeyRow {
     /// As input::named_key reads them, or for a row that only tells, any text.
     pub key: &'static str,
+    /// The same without the prefix, where he has one (`ph keys direct=off` takes
+    /// them all away). ctrl+w is not one: it deletes a word in a shell. Nor is
+    /// ctrl+k, which goes to the pane above.
+    pub direct: &'static str,
     pub does: &'static str,
     pub on: On,
 }
@@ -107,18 +111,22 @@ pub enum On {
 }
 
 const fn k(key: &'static str, on: On, does: &'static str) -> KeyRow {
-    KeyRow { key, does, on }
+    KeyRow { key, direct: "", does, on }
+}
+
+const fn d(key: &'static str, direct: &'static str, on: On, does: &'static str) -> KeyRow {
+    KeyRow { key, direct, does, on }
 }
 
 pub const KEYS: &[KeyRow] = &[
-    k("C-a s", On::Pane, "split right"),
-    k("C-a i", On::Pane, "split below"),
+    d("C-a s", "C-s", On::Pane, "split right"),
+    d("C-a i", "C-i", On::Pane, "split below"),
     k("C-a !", On::Pane, "move it to a new tab"),
     k("C-a K", On::Pane, "move its temporary session to a folder"),
-    k("C-a z", On::Pane, "zoom, and back"),
+    d("C-a z", "C-Enter", On::Pane, "zoom, and back"),
     k("C-a x", On::Pane, "close it"),
     k("C-a ,", On::Pane, "rename the tab"),
-    k("C-a g", On::Pane, "sidebar: open it and go to it, from inside close it"),
+    d("C-a g", "C-m", On::Pane, "sidebar: open it and go to it, from inside close it"),
     k("C-a [", On::Pane, "copy mode"),
     k("C-a PageUp", On::Pane, "copy mode, a page up"),
     k("C-a e", On::Pane, "look: the next thing that moves at the top right (E: the last)"),
@@ -137,13 +145,14 @@ pub const KEYS: &[KeyRow] = &[
     k("C-l", On::Any, "go to the pane on the right"),
     k("C-Backslash", On::Any, "back to the pane you moved from"),
     k("C-a h j k l", On::Read, "resize, the arrows too; again without the prefix"),
-    k("C-a N", On::Any, "go to the next pane that waits for you"),
+    d("C-a N", "C-n", On::Any, "go to the next pane that waits for you"),
     k("C-a w", On::Any, "overview: every pane, who waits first"),
-    k("C-a f", On::Any, "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
+    d("C-a f", "C-p", On::Any, "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
     k("C-a ?", On::Any, "palette, on this list"),
-    k("C-a Space", On::Any, "quick prompt"),
+    d("C-a Space", "C-Space", On::Any, "quick prompt"),
     k("C-a d", On::Any, "detach; everything keeps running"),
     k("C-a C-a", On::Any, "a C-a for the program in front"),
+    k("C-a C-s ..", On::Read, "C-a and then one of the keys without a prefix: that key for the program"),
     k("quick prompt", On::Read, "Tab the next agent, C-o the folder, Enter start, S-Enter a new line"),
     k("quick prompt", On::Read, "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
     k("palette", On::Read, "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),

@@ -105,6 +105,19 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
+Seven of them work without `C-a` as well:
+
+| Key | The same as | What it does |
+|---|---|---|
+| `C-p` | `C-a f` | the palette |
+| `C-Space` | `C-a Space` | the quick prompt |
+| `C-n` | `C-a N` | the next agent that waits for you |
+| `C-s`, `C-i` | `C-a s`, `C-a i` | split right, split below |
+| `C-m` | `C-a g` | the sidebar |
+| `C-Enter` | `C-a z` | zoom |
+
+ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m` and `C-Enter` need a terminal that tells them from Tab and Enter, as Ghostty does; elsewhere Tab and Enter stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
+
 For the trial of the top row and the cursor in Ghostty, until you have picked one of each:
 
 | Keys | What they do |

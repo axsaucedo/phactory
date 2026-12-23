@@ -194,6 +194,7 @@ impl Core {
     /// long as nothing is typed in its line.
     pub(super) fn list_key(&mut self, e: &Ev) -> bool {
         let popup = self.list.is_some();
+        let short = matches!(e, Ev::Key(k) if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some());
         let Some(l) = self.keyed() else { return false };
         match e {
             Ev::Paste(b) => l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
@@ -214,6 +215,8 @@ impl Core {
                 } else if k.key == Key::Enter {
                     let at = self.list_at();
                     self.jump(at);
+                } else if short {
+                    return false; // the same as after C-a
                 } else if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
                     return false; // to another tab, which closes it
                 } else if !popup && k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l') {
