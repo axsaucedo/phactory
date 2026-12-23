@@ -97,6 +97,7 @@ def build3(picture, k):
         im, bright, near, halo, cut = find(picture, k["share"], k["detail"], k["bloom"]); h, w = bright.shape; g, d, parts = field(im, bright, halo, k["bloom"])
         _found[key] = parts, bright.mean(), "\n".join([f"const vec2 SIZE = vec2({w}.0, {h}.0); const ivec2 FN = ivec2({g.shape[1]}, {g.shape[0]});", const("GLOW", (np.round(g * 255).astype(int) @ [1, 256, 65536]).ravel()), const("ALONG", pack(np.round((d + 1) * 127.5).astype(int), 8))])
     eyes, discs, nose = (places(n) if k["marks"] else [] for n in ("eye", "disc", "nose")); b = lambda x: "true" if x else "false"
+    return "\n".join([_found[key][2], f"const float OPACITY = {k['opacity']:.3f}, LIFT = {k['lift']:.2f}, TOP = {k['top']:.3f}, GUARD = {0.97 * k['guard']:.2f};", f"const bool EYES = {b(eyes and k['eyes'])}, BREATH = {b(nose and k['breath'])}; const int DISCS = {len(discs)};",
         vec4s("EYE", eyes), vec4s("DISC", discs), "const vec2 NOSE = vec2({}, {}); const float NOSTRIL = {};".format(*[f"{float(x):.1f}" for x in (nose or [[0, 0, 0]])[0]])])
 
 _found, _glyph = {}, [""]

@@ -51,17 +51,24 @@ float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a
 // One exhale, `t` seconds after it began: out of both nostrils as a jet that slows down, then it spreads, turns, rises and
 // thins. A jet is five parcels let go one after the other. q: a place in the picture's own pixels.
 float puff(vec2 q, float t, float seed, float slow) {
+    float sum = 0.0, w0 = dice(vec2(seed, 3.0)) * 2.0 - 1.0, wind = sign(w0) * (0.35 + 0.65 * abs(w0)) * 11.0, reach = 0.85 + 0.35 * dice(vec2(seed, 9.0));
     // The air it goes into is not still: the same slow eddies for all of it, a little further on every moment.
     vec2 e = vec2(fbm(q / 42.0 + vec2(seed * 7.1, t * 0.22)), fbm(q / 42.0 + vec2(t * 0.19, seed * 5.3 + 40.0))) - 0.5;
+    vec2 at = q + e * (5.0 + min(t, 5.0) * 17.0);
     for (int j = 0; j < 5; j++) {
         float a = t - float(j) * 0.30 * slow; if (a <= 0.0) break;
         float much = (j == 0 ? 0.55 : j == 1 ? 1.0 : j == 2 ? 0.95 : j == 3 ? 0.7 : 0.4) * smoothstep(0.0, 0.35, a) * exp(-a / 2.3);
+        float out_ = 40.0 * reach * (1.0 - exp(-a / 0.8)), r = 4.0 + 13.0 * sqrt(a) + 4.0 * a;
         for (int s = 0; s < 2; s++) {
             float side = s == 0 ? -1.0 : 1.0;
+            vec2 c = NOSE + vec2(side * NOSTRIL, 0.0) + vec2(side * 0.46, 0.89) * out_ + vec2(side * 7.0 * a + wind * a, 3.0 * a - 2.9 * a * a), d = at - c;
             sum += much * exp(-dot(d, d) / (r * r));
         }
     }
     if (sum < 0.004) return 0.0;
+    // Wisps, which grow with it and move with it. It does not fade as a whole: more and more of it has gone, and threads are left.
+    vec2 m = (at - NOSE - vec2(wind * t, 3.0 * t - 2.9 * t * t)) / (11.0 + 4.0 * t); float n = fbm(m * vec2(1.25, 0.85) + seed * 11.7 - vec2(0.0, t * 0.25)), gone = 0.24 + 0.055 * t;
+    return sum * smoothstep(gone, gone + 0.45, n + 0.12 * sum) * (1.0 - smoothstep(5.2, 7.6, t));
 }
 
 void mainImage(out vec4 fragColor, in vec2 p) {
@@ -80,6 +87,10 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     // phactory.glsl reads letters in titles, tabs and the status line by how bright they are. The light goes out over
     // those rows and nowhere else: it goes on from pane to pane, so a pane that moves only uncovers it.
     vec2 g = (p - org) / cell; float room = smoothstep(1.0, 1.8, g.y) * (1.0 - smoothstep(lo12(W(3)) - 1.8, lo12(W(3)) - 1.0, g.y));
+    for (int i = 0; i <= nPanes; i++) {      // the last one is what floats, if anything does
+        bool over = i == nPanes; if (over && (W(238) & 128) == 0) break;
+        int xy = W(over ? 236 : 88 + i * 6), wh = W(over ? 237 : 89 + i * 6); vec2 a = g - vec2(hi12(xy), lo12(xy));
+        if ((over || (wh & 1) == 0) && a.x > 0.0 && a.x < float((wh >> 14) & 0x3ff) && a.y > -0.7) room = min(room, smoothstep(0.5, 1.1, abs(a.y - 0.5)));
     }
 
     // background-image-fit = cover, centred: the same sum as Ghostty's bg_image_vertex.
@@ -135,25 +146,34 @@ void mainImage(out vec4 fragColor, in vec2 p) {
         if ((b >> 6) > 0) fog += puff(u * SIZE, float(b >> 6) / 128.0, float((b >> 1) & 31), (b & 1) != 0 ? 1.9 : 1.0);
     }
     fog = (1.0 - exp(-1.1 * fog)) * full * (1.0 - 0.90 * letters);
+    vec3 mist = mix(glow / max(inkOf(glow), 0.03), vec3(0.80, 0.88, 1.0), 0.55) * 0.064;
+    col = mix(col, mist, fog * 0.58);
 
     // ---- what the factory says: the same light in another colour, gathering where it happened. Red goes before amber and
     // amber before green, each only where it is.
     float amber = byteOf(m1, 2), green = byteOf(m3, 2), red = byteOf(m4, 2), wG = byteOf(m5, 2), wR = byteOf(m5, 1);
     vec2 dA = (here - vec2(byteOf(m1, 1), byteOf(m1, 0))) * vec2(wide, 1.0), dG = (here - vec2(byteOf(m3, 1), byteOf(m3, 0))) * vec2(wide, 1.0), dR = (here - vec2(byteOf(m4, 1), byteOf(m4, 0))) * vec2(wide, 1.0);
     float top = 1.0 - smoothstep(0.0, 0.12, byteOf(m1, 0)), breathes = still ? 1.0 : 0.86 + 0.14 * wave(tide * 18.0);
+    float fA = amber * exp(-dot(dA, dA) / pow(mix(0.50, 0.74, top) * (0.35 + 0.65 * amber), 2.0)) * breathes;
     // Something finished: a soft wave of green goes out once from there. Afterwards a trace stays there until he looks.
     float lG = length(dG), front = wG * 1.9, fG = green * 0.42 * exp(-lG * lG / 0.10) + (wG > 0.0 ? exp(-pow((lG - front) / 0.30, 2.0)) * smoothstep(0.0, 0.12, wG) * pow(1.0 - wG, 1.2) * 1.5 : 0.0);
     // Something failed: one soft swell from there, and then only the edge of the window keeps a dim red on its side.
     vec2 rim = min(here, 1.0 - here) * vec2(wide, 1.0); float edge = exp(-min(rim.x, rim.y) / 0.07);
+    float fR = red * edge * exp(-dot(dR, dR) / 0.9) + (wR > 0.0 ? sin(3.14159 * sqrt(wR)) * exp(-dot(dR, dR) / 0.16) * 0.9 : 0.0);
     fR = min(fR, 1.0); fA *= 1.0 - fR; fG *= (1.0 - min(fA * 1.3, 1.0)) * (1.0 - fR);
     fR *= full; fA *= full; fG *= full;
     vec3 AMBER = vec3(1.0, 0.36, 0.045), DUSK = vec3(0.90, 0.12, 0.62), GREEN = vec3(0.03, 1.0, 0.27), RED = vec3(1.0, 0.045, 0.06);      // in linear light
     // From blue to amber the short way is grey. The picture itself goes from one to the other through pink, and so do we,
     // and what is half way gets its colour back.
     float bright = 0.6 * inkOf(col) + 0.4 * dot(col, vec3(0.23, 0.69, 0.08)) + 0.0006;
+    fG = min(fG, 1.0); col = mix(col, bright * 1.45 * GREEN, fG * 0.85) + GREEN * 0.0022 * fG;
+    col = mix(col, bright * 1.8 * RED, fR * 0.9) + RED * 0.010 * fR;
     float half_ = fA * (1.0 - fA) + fG * (1.0 - fG) + fR * (1.0 - fR), grey = dot(col, vec3(0.23, 0.69, 0.08)); col = max(mix(vec3(grey), col, 1.0 + 2.4 * half_), 0.0);
 
     // ---- under the ceiling: up to what the picture has itself nothing changes, above it the light rolls off
+    // Round letters the colour stays and only the brightness goes back to what the picture has there, so no dark hole follows the text.
+    float have = dot(pic, vec3(0.23, 0.69, 0.08)) + 0.0004, now = dot(col, vec3(0.23, 0.69, 0.08)) + 0.0004;
+    col = enc(col * mix(1.0, min(have / now, 1.0), GUARD * letters));
     float k = inkOf(col), low = OPACITY, high = TOP - OPACITY;
     if (k > low) col *= (low + high * (1.0 - exp(-(k - low) / high))) / k;
     // Two dice make a noise that hides a step completely; it stands still, so it is never seen as noise.

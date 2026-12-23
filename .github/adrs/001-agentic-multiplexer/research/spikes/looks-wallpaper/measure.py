@@ -40,8 +40,10 @@ def cost_():
             w.yours, w.loop = yours, loop
             for light in (False, True):
                 for p in ("a", "b"): d.say(p, "finish")
+                time.sleep(16); cost(w, f"{tag}: at rest"); d.look("colours=always"); time.sleep(1)
                 cost(w, f"{tag}: you are active"); d.look("colours=active")
                 for p in ("a", "b"): d.say(p, "work")
+                time.sleep(12); cost(w, f"{tag}: at rest, 2 agents work")
     finally:
         if w: w.close()
         d.close()
@@ -49,12 +51,14 @@ def load():
     """The window is dark blue until the shader runs, so a shot says whether it does."""
     d = daemon(); w = None
     try:
+        w = Window(d, dict(round=3, treat=4), yours=False, loop="false"); t0 = time.time(); awake(d); d.look("colours=always")
         for i in range(12):
             try: w.shot(TMP / f"born-{i}.png"); print(f"born-{i}.png {time.time() - t0:.1f} s after the window", flush=True)
             except subprocess.CalledProcessError: print(f"no picture yet at {time.time() - t0:.1f} s", flush=True)
             time.sleep(0.4)
         scene(d); time.sleep(2)
         def seen(): w.shot(f := TMP / "load.png"); return np.asarray(Image.open(f).convert("RGB")).astype(float)[1000:1600, 200:1200].mean()
+        for name, k in (("characters to iteration 2", dict(round=3)), ("to iteration 3", {}), ("to iteration 1", dict(iter=1)), ("to iteration 3", {})):
             a = seen(); c = cpu(w.pid); t = time.time(); w.change(**k)
             while abs(seen() - a) < 0.25 and time.time() - t < 20: time.sleep(0.02)
             print(f"{name:28s} {time.time() - t:5.2f} s, {cpu(w.pid) - c:.2f} s of CPU", flush=True); time.sleep(2)
