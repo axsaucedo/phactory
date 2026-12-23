@@ -94,7 +94,7 @@ pub fn upload(id: Id, (cw, ch): (u32, u32), line: Rgb, dir: &str) -> Vec<u8> {
     let (cells, how) = (if id.0 & 8 == 0 { 2 } else { 1 }, id.0 >> 1 & 3);
     let (w, h) = (cw.min(100) as usize * cells, ch.min(200) as usize);
     let own = || draw(w, h, |x, y, r| shape(tool, x, y, r), COLOUR[tool]);
-    let mut px = if id.0 & 1 == 0 { file(&format!("{dir}/marks/{}.pam", TOOLS[tool]), w, h).unwrap_or_else(own) } else { own() };
+    let mut px = if id.0 & 1 == 0 { file(&format!("{dir}/logos/{}.pam", TOOLS[tool]), w, h).unwrap_or_else(own) } else { own() };
     match how {
         0 => px.iter_mut().for_each(|p| (p[0], p[1], p[2]) = (state.0 as f32, state.1 as f32, state.2 as f32)),
         _ if rest => px.iter_mut().for_each(|p| (0..3).for_each(|c| p[c] *= 0.5)),

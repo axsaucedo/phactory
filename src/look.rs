@@ -45,7 +45,7 @@ pub const SETTINGS: [Setting; 13] = [
     set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 1, Some('o')),
     set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1, Some('e')),
     set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 3, Some('r')),
-    set("tools", "an agent's state is on the logo of its tool: the pictures in ~/.ph/marks, or ours; or off", &["off", "on", "own"], 1, None),
+    set("tools", "an agent's state is on the logo of its tool: the pictures in ~/.ph/logos, or ours; or off", &["off", "on", "own"], 1, None),
     set("states", "how a logo says it: in the state's colour, with a dot of it, or by the light of its tab", &["tint", "dot", "glow"], 0, Some('v')),
 ];
 

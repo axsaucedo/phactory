@@ -14,6 +14,8 @@ echo "building..."; make -s -C "$W" build tools >"$W/tmp/play-build.log" 2>&1 ||
 
 rm -rf "$D"; mkdir -p "$D/bin" "$D/home/.ph" "$D/room"
 for t in claude codex copilot; do cp "$W/target/tools/release/phfake" "$D/bin/$t"; done
+# The official logos, where a real build would have them: in the folder logos/ of ph's own folder.
+official=$W/tmp/agent-logos/official; ln -s "$official" "$D/home/.ph/logos"
 [ -f "$official/claude.pam" ] || echo "no logos in $official (official.sh makes them): official will look like own"
 
 # What everything of ours runs with, and nothing else of your environment.

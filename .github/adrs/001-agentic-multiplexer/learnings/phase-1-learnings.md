@@ -161,3 +161,4 @@ Appended as they happen, newest last.
 - 2026-12-23. fzf filters on a thread of its own: an Enter sent in the same moment as the last letter takes the line that was selected before. A workflow waits for the filter first.
 - 2026-12-23. Tool marks (spike). In the kitty protocol's placeholder characters the colour of an underline is read as the number of the picture's placement. A picture that has to stand on a coloured line is placed under the number of that colour.
 - 2026-12-23. Tool marks (spike). A setting's name that was pruned is not free: two workflows and every layout file from before still know `marks` as the style of the state marks.
+- 2026-12-23. Tool logos (spike). The workflow runner counts a combining character as a column when it looks for the corners of the pane in front, so a row with placeholder characters fails its invariant although the screen is right.
