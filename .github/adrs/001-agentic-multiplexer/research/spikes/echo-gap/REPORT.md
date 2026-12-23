@@ -98,7 +98,7 @@ Before the fix was found, the core reading only the client's socket was tried by
 
 We know that the look-up is the cause because switching it off took the slow writes away (p80 of the client's write from 87 to 21 us), and so did moving it. That macOS makes the two wait on the same lock is our reading of it; we did not look inside the kernel.
 
-It passed `make lint`, `make test` (144 of 144) and `make bench` (15 of 15). The battery's result is at the end of this page.
+It passed `make lint`, `make test` (144 of 144), `make bench` (15 of 15) and the full `make battery` (7 of 7).
 
 ## What is a redesign
 
