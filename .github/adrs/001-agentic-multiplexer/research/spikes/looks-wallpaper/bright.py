@@ -8,6 +8,9 @@ The shader works out `bright` itself at full sharpness from the frame, so only h
 Knobs of the finding:  share=0.18    how much of the picture counts as bright. Fewer: only the strongest lines
                        detail=0.025  how far "round it" reaches, in widths of the picture
                        bloom=0.014   how far the halo reaches, in widths of the picture
+Knobs of the light:    opacity=0.14 treat=3 lift=1 guard=1 eyes=0 path=192 (points of `path` across: more is finer, and slower to load)      treat (second iteration): 0 nothing 1 breath 2 embers 3 current 4 characters 5 dots
+The third iteration:   lift, guard, breath=1, top=0.205 (the ceiling: nothing of the picture gets brighter than this, of 1),
+                       marks=0 (1: the muzzle, eyes and records in regions-dj.txt, which belong to one picture only)"""
 import heapq, pathlib, re, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -91,6 +94,7 @@ def field(im, bright, halo, bloom):
     glow = blur(im ** 2.2 * bright[..., None], w * bloom * 1.5) + 0.8 * blur(im ** 2.2 * bright[..., None], w * bloom * 4); glow = np.sqrt(np.clip(glow / np.quantile(glow.max(2), 0.998), 0, 1))
     return small(glow, FIELD, fh), small(d, FIELD, fh), parts
 def places(name): return [l.split()[1:] for l in (HERE / "regions-dj.txt").read_text().splitlines() if l.startswith(name + " ")]
+def vec4s(name, rows): rows = rows + [[0] * 4] * (2 - len(rows)); n = len(rows); return f"const vec4 {name}[{n}] = vec4[{n}]({', '.join('vec4(' + ', '.join(f'{float(x):.1f}' for x in r[:4]) + ')' for r in rows)});"
 def build3(picture, k):
     key = (str(picture), 3)
     if key not in _found:
@@ -120,4 +124,5 @@ def build(picture, **knobs):
 if __name__ == "__main__":
     knobs = dict(a.split("=") for a in sys.argv[1:] if "=" in a); files = [a for a in sys.argv[1:] if "=" not in a]
     if len(files) != 2 or set(knobs) - set(KNOBS): sys.exit(__doc__)
+    t = build(pathlib.Path(files[0]).expanduser(), **{"marks": 0, **knobs}); pathlib.Path(files[1]).write_text(t); parts, much, _ = next(iter(_found.values()))
     print(f"{parts} bright parts, {100 * much:.0f}% of the picture; {len(t) // 1024} kB")

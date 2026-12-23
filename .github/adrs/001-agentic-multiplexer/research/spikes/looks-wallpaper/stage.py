@@ -16,6 +16,7 @@ REGIONS = pathlib.Path(os.environ.get("WP_REGIONS", HERE / "regions-dj.txt"))
 def shader(knobs):
     """The shader for these knobs: iter=1 is the first iteration, round=1 to 3 the second, and without either the third."""
     k = dict(knobs); first = k.pop("iter", 2) == 1
+    return make.build(REGIONS, **{a: b for a, b in k.items() if a in make.KNOBS}) if first else bright.build(PICTURE, **{"marks": int("WP_PICTURE" not in os.environ)}, **{a: b for a, b in k.items() if a in bright.KNOBS or a == "round"})
 
 TALK = """\x1b[1m> move the retry logic out of the client\x1b[0m
 
