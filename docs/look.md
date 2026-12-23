@@ -31,6 +31,7 @@ printf '\e]104\e\\'
 
 ## Neon in a pane
 
+A program that wants the look draws in `draw::NEON` or, for a ground under it, `draw::NEON_DEEP`. The daemon passes those two on and marks the pane; the shader (`neon`) gives every pixel of that hue the colour for its place, two turns over a pane's line's one, and in the pane in front a light round it. In other panes it is at half and still. The daemon halves every other colour that stands in a line with neon there (`draw::Rest`), so the amber and red pieces of a status line rest with it; it leaves out the cells with the deep form, which the shader halves itself. Without the shader it halves the flat purple as well. When the front moves, one pane lets go while the other lights up, over `MOVE` (`lit` in `neon`). `screenshots/neon.png` shows a prompt in front and not, and a program that is no prompt.
 
 How it finds them. The edge of a letter is a mix of the letter and what is behind it, so on black it is the same hue, only darker. The shader measures how far a pixel is from the line between black and the neon colour, for its brightness. Ghostty on macOS hands over the picture in Display P3, or as it was with other settings, so it looks for both forms of the hue. The daemon sees every colour a program uses and moves those off that come within 10 of 255 (`near_neon`; none of xterm's 256 is that close, nor the usual purples of themes), so no text is taken for neon by mistake. It asks for the hue and not for a place, so it goes along with panes that move, and it costs nothing in a pane without neon.
 
@@ -43,6 +44,7 @@ What it cannot do. A program's own ground that is nearly the deep one (within ab
 ## Rest and power
 
 
+The mark at the right end of the status line (`powerMark`) is a battery, as high as the pieces beside it and nearly three cells wide. On mains power a bolt stands in it. On battery there is a light in it in the turning colours, which wanes to a grey crescent moon as they come to rest, so it says that too. The daemon sends one number for it, 0 to 255, already eased. Cells have `ϟ` and `▯`, ASCII `ac` and `bat`. A Mac without a battery shows the bolt.
 
 ## Colours
 

@@ -548,7 +548,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
 }
 
 // ---- the status line ------------------------------------------------------------------------------------------
-// A small battery at the right end says what the machine runs on. On mains power a bolt stands over it. On
+// A small battery at the right end says what the machine runs on. On mains power a bolt stands in it. On
 // battery a light in it, which wanes to a crescent moon and goes grey as the colours come to rest.
 float sdBolt(vec2 v, float s) {
     vec2 a[6] = vec2[6](vec2(0.30, -1.0), vec2(-0.62, 0.16), vec2(-0.06, 0.16), vec2(-0.30, 1.0), vec2(0.62, -0.16), vec2(0.06, -0.16));
@@ -560,16 +560,18 @@ float sdBolt(vec2 v, float s) {
     }
     return d * in_;
 }
-vec3 powerMark(vec3 col, vec2 v, float mains) {
-    float h = floor(CELL.y * 0.19) + 0.5, w = floor(CELL.y * 0.31) + 0.5, awake = clamp((LEVEL - 0.55) / 0.45, 0.0, 1.0), r = h * 0.62;
+// v: from the middle of its three cells; h: half of its height, which is that of the pieces beside it.
+vec3 powerMark(vec3 col, vec2 v, float h, float mains) {
+    float w = CELL.x * 1.5 - 6.0, awake = clamp((LEVEL - 0.55) / 0.45, 0.0, 1.0), r = h * 0.46;
     vec3 quiet = mix(vec3(0.40, 0.38, 0.46), C1, 0.35);
-    float body = min(abs(sdRound(v, vec4(-w, -h, w, h), h * 0.55)), sdSeg(v, vec2(w + 2.6, -h * 0.28), vec2(w + 2.6, h * 0.28)));
-    col = ink(col, quiet, aa(body, HAIR * 0.75));
-    vec2 o = v + vec2(0.0, (1.0 - mains) * h * 0.8);                 // the bolt comes down into it
-    float bolt = sdBolt(o, h * 1.45), moon = max(length(v) - r, r * 0.94 - length(v - vec2(0.62, -0.36) * r * (1.0 + 3.0 * awake)));
+    v.x += 2.0;                                                      // its contact stands out at the right
+    float sd = sdRound(v, vec4(-w, -h, w, h), h * 0.45);
+    col = ink(col, quiet * 0.30, aa(sd, 0.0));
+    col = ink(col, quiet, aa(min(abs(sd + 0.75), sdSeg(v, vec2(w + 3.0, -h * 0.28), vec2(w + 3.0, h * 0.28)) - 0.8), HAIR * 0.75));
+    vec2 o = v + vec2(0.0, (1.0 - mains) * h * 0.6);                 // the bolt comes down into it
+    float bolt = sdBolt(o, h * 0.74), moon = max(length(v) - r, r * 0.94 - length(v - vec2(0.62, -0.36) * r * (1.0 + 3.0 * awake)));
     vec3 lamp = mix(quiet, mix(cycle(DRIFT), vec3(1.0), 0.25), awake);
     col = ink(col, lamp, aa(moon, -0.1) * (1.0 - mains));
-    col = mix(col, PAPER, aa(bolt, 2.2) * mains);                    // it stands clear of the line
     return ink(col, mix(C1, vec3(1.0), 0.40), aa(bolt, 0.0) * mains);
 }
 vec3 segColor(int kind, float u) { return kind == 6 ? cycle(DRIFT) : kind == 1 ? HAZE : stateHue(kind, u); }
@@ -588,8 +590,9 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         float x = ORG.x + at.x * CELL.x, w = at.y * CELL.x, k = kn == 0 ? 1.0 - u : ko == 0 ? u : 1.0;
         if (p.x < x - 14.0 || p.x > x + w + 14.0) continue;
         if (kind == 7) {
-            vec2 mid = floor(vec2(x + w * 0.5, top + CELL.y * 0.5)) + 0.5;
-            if (abs(p.x - mid.x) < CELL.x * 1.5) { cov = 0.0; under = mix(under, powerMark(under, p - mid, float(W(228) & 0xff) / 255.0), k); }
+            // A little to the left: at the very end the round corner of the window would cut it.
+            vec2 mid = vec2(floor(x + w * 0.5 - CELL.x * 0.6) + 0.5, (top + 1.0 + bot + under_) * 0.5);
+            if (abs(p.x - mid.x) < CELL.x * 1.5) { cov = 0.0; under = mix(under, powerMark(under, p - mid, (bot + under_ - top - 1.0) * 0.5, float(W(228) & 0xff) / 255.0), k); }
             continue;
         }
         vec4 e = vec4(x + 1.0, top + 1.0, x + w - 1.0, bot + under_);
