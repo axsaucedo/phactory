@@ -457,6 +457,20 @@ pub fn rss_mb(pid: i32) -> f64 {
     atoi(&ps("rss=", pid)) as f64 / 1024.0
 }
 
+/// The physical footprint in MB, which Activity Monitor shows. Unlike the
+/// resident size it counts what macOS has compressed, so it does not move
+/// with how busy the machine is.
+pub fn footprint_mb(pid: i32) -> f64 {
+    // SAFETY: plain data, filled by a call that writes one of it.
+    unsafe {
+        let mut r: libc::rusage_info_v2 = std::mem::zeroed();
+        if libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V2, (&raw mut r).cast()) != 0 {
+            return 0.0;
+        }
+        r.ri_phys_footprint as f64 / (1 << 20) as f64
+    }
+}
+
 pub fn cpu_pct(pid: i32) -> f64 {
     ps("%cpu=", pid).parse().unwrap_or(0.0)
 }
