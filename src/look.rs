@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 pub struct Setting {
     pub name: &'static str,
     what: &'static str,
-    /// None for WIDTH, which is a number: then the default is that number.
+    /// Empty for WIDTH, which is a number: then the default is that number.
     pub choices: &'static [&'static str],
     default: usize,
 }
