@@ -10,4 +10,4 @@ write own-own/layout.json "{\"tabs\":[{\"root\":{\"Leaf\":1},\"active\":1,\"name
 term T 100 30 @own
 expect@5 T.row.0~=" 1 one" T.row.1~="╭─ "
 phrun L @own look
-expect L.code=0 L.err= L.out~="pad      0 " L.out~="glow     high " L.out~="logo     drift " L.out!~="marks" L.out!~="tabs " L.out!~="emblem" L.out!~="flow " L.out!~="zoom " L.out!~="corners" L.out~="theme    ice "
+expect L.code=0 L.err= L.out~="pad      0 " L.out~="glow     high " L.out!~="marks" L.out!~="tabs " L.out!~="emblem" L.out!~="flow " L.out!~="logo " L.out!~="zoom " L.out!~="corners" L.out~="theme    ice "

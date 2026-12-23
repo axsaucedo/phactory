@@ -37,7 +37,7 @@ bool FOCUSED, STILL;            // the window has the focus; nothing may move by
 bool MORE;                      // there are more tabs than the 16 we are told of; cells draw those
 bool LOGOS;                     // an agent's state is the colour of its tool's logo, a picture in the cells of the marks
 vec3 PAPER, C1, C2, C3, HAZE;
-int PAD, LOGO;
+int PAD;
 float SPAN;                     // how many pixels of a line one turn of the colours takes
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
@@ -359,45 +359,17 @@ float sdWord(vec2 v, float r) {  // "actory", from the middle of the a
     v.x -= 2.12 * r; return min(d, min(sdSeg(v, vec2(-0.86 * r, -r), vec2(0.0, 0.94 * r)), sdSeg(v, vec2(0.86 * r, -r), vec2(-0.40 * r, 1.95 * r))));
 }
 float grain(vec2 p) { return (fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }   // hides the steps of a faint light
-// Now and then, while the colours turn, a soft light passes over the name.
-float sheen(vec2 v, float r) {
-    float go = fract(NOW / 21000.0) * 21.0 / 2.6, near = (v.x + v.y * 0.35) / (r * 5.0) + 1.2 - go * 6.0;
-    return go < 1.0 && FOCUSED && !STILL ? exp(-near * near) * LEVEL * 0.45 : 0.0;
-}
-// logo=neon: a tube of light, with a bloom round it. logo=plate: white letters on a dark pane of the
-// theme's glass, whose edge shines. logo=drift: white letters on the turning colours. logo=plain: only letters.
-// A ground stands on the line under the tabs, as a folder does, so the letters have all of the row.
+// White letters on the turning colours, on a ground that stands on the line under the tabs, as a folder does, so
+// the letters have all of the row.
 vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
     float r = CELL.y * 0.198, w = max(CELL.y * 0.038, 0.8);
     vec2 at = floor(vec2(ORG.x + CELL.x * 0.75 + r, ORG.y + CELL.y * MARKY)) + 0.5, v = p - at;
-    float phi = sdPhi(v, r), word = whole ? sdWord(v - vec2(r * 2.80, 0.0), r) : 1e3, d = min(phi, word), sh = sheen(v, r);
-    if (LOGO == 0) {
-        float light = exp(-dot(v, v) / (r * r * 5.5)) * GLOW * 0.20;     // one even light, behind the phi only
-        col = col + C1 * light * (1.0 + 60.0 * grain(p));
-        col = ink(col, mix(C1 * vec3(0.90, 0.84, 1.0), vec3(1.0), 0.06 + sh), aa(word, w));
-        return ink(col, mix(mix(C1, vec3(1.0), 0.34 - 0.10 * v.y / r), vec3(1.0), sh), aa(phi, w * 1.12));
-    }
-    vec3 c = field(p);
-    if (LOGO == 1) {
-        float g = GLOW * mix(0.75, 1.0, LEVEL);
-        vec3 air = mix(C1, c, 0.35);
-        float ground = sdRound(p, vec4(at.x - r, at.y - r, at.x + r * (whole ? 15.6 : 1.0), at.y + r), r);
-        col = col + air * g * exp(-max(ground, 0.0) / (r * 1.3)) * 0.13 * smoothstep(base, base - 3.0, p.y);
-        col = col + air * g * (exp(-d * d / (r * r * 0.9)) * 0.34 + exp(-d / (r * 1.15)) * 0.20) * smoothstep(base, base - 3.0, p.y) + grain(p) * 2.0;
-        col = ink(col, mix(air, vec3(1.0), 0.18), aa(d, w * 1.55));
-        return ink(col, mix(air, vec3(1.0), 0.86 + sh * 0.3), aa(d, w * 0.72));     // the gas in the tube is nearly white
-    }
+    float d = min(sdPhi(v, r), whole ? sdWord(v - vec2(r * 2.80, 0.0), r) : 1e3);
     vec4 e = vec4(ORG.x + 1.5, ridge, ORG.x + CELL.x * (whole ? 8.0 : 2.6), base + 20.0);
     float sd = sdRound(p, e, CELL.y * 0.24), in_ = aa(sd, 0.0) * step(p.y, base), up = clamp((base - p.y) / (base - ridge), 0.0, 1.0), above = step(p.y, base);
-    if (LOGO == 2) {
-        col = mix(col, mix(PAPER, mix(C1, c, 0.5), 0.10 + 0.20 * up * up), in_);
-        col = stroke(col, mix(C1, c, 0.6), aa(abs(sd), HAIR * 0.8) * above * 0.85, halo(abs(sd)) * 1.3 * above);
-        col = col + C1 * in_ * exp(-d / (r * 0.8)) * 0.24 * GLOW;
-        return ink(col, mix(mix(C1, vec3(1.0), 0.72), vec3(1.0), sh), aa(d, w * 1.06));
-    }
     // Blue at full is too light for white letters, so the ground is deep, and light only at its upper edge.
     vec3 fill = cycle(DRIFT + (p.x * 1.6 + p.y) / SPAN) * mix(0.42, 0.62, up);
-    col = shine(col, c, fall(max(sd, 0.0), 4.0) * (1.0 - in_) * above * 0.28);
+    col = shine(col, field(p), fall(max(sd, 0.0), 4.0) * (1.0 - in_) * above * 0.28);
     col = mix(col, fill + grain(p) * 3.0, in_);
     col = shine(col, vec3(1.0), aa(abs(sd + 1.0), 0.5) * up * up * 0.35 * above);
     return ink(col, vec3(1.0), aa(d, w * 1.10));
@@ -713,7 +685,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    LOGO = (styles >> 8) & 0xf; PAD = (styles >> 16) & 0xf;
+    PAD = (styles >> 16) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13];

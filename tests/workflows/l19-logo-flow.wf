@@ -49,7 +49,7 @@ expect cols=32 T.row.0=" φ   1 shop   2 bakery ››" G.logos.0="other idle na
 termsize G 60 30
 crash
 term H 60 30 +shader
-expect H.fx.style~="logo=3" H.fx.logo=10
+expect H.fx.logo=10
 # Its clock goes, and rests with the colours (on battery, as here: 5 s after his
 # last act), so it costs nothing then.
 expect H.fx.flow.at>=1

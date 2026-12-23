@@ -174,7 +174,7 @@ def marks(d, c, sh):
 
 def flows(d, c, sh):
     """What moves at the right of the tab bar: it is there and moves, keeps off the last tab, leaves the rows under
-    the bar alone, and is gone where the tabs leave it no room. The logo's lights keep to the logo's cells."""
+    the bar alone, and is gone where the tabs leave it no room. The name's ground keeps to the name's cells."""
     im, pal, out = c.image(), list(c.pal), {}
     n = pal[20] >> 8 & 255; last = (pal[40 + (n - 1) * 4] >> 12) + (pal[40 + (n - 1) * 4] & 0xfff)
     def draw(p, **k):
@@ -188,9 +188,8 @@ def flows(d, c, sh):
     out["the strings: they are there"] = (d_[:CH, (last + 14) * CW:] > 40).sum() > 1500; out["the strings: they move"] = (far(a, b)[:CH] > 40).sum() > 400
     out["the strings: they keep off the tabs and the panes"] = far(a, b)[:CH, :(last + 1) * CW].max() == 0 and d_[:CH, :(end >> 12) * CW].max() == 0 and d_[CH + 2:].max() == 0
     out["the strings: without room they are gone"] = far(none, draw(tight, _37=5250)).max() == 0
-    plain = draw(pal, _31=pal[31] & ~0xf00)
-    for i, name in enumerate(("neon", "plate", "drift"), 1):
-        d_ = far(draw(pal, _31=pal[31] & ~0xf00 | i << 8), plain); out[f"logo={name}: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
+    d_ = far(draw(pal), draw(pal, _32=pal[32] & ~127))                    # the same with no cells for the name
+    out["the name: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
     return out
 
 def cursors(d, c, sh):
@@ -416,7 +415,6 @@ def main():
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
-        sheet("logo", "logo", "plain neon plate drift".split(), (0, 0, 20 * CW, CH), "drift")
         # The mark of the power, eight times as large: on mains, on its way, on battery, and that at rest.
         d.look("colours=always"); c.run(0.6); ims = []
         for mains, level in ((255, 255), (128, 255), (0, 255), (0, 120), (0, 0)):
