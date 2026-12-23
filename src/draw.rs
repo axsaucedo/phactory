@@ -355,6 +355,11 @@ pub fn face(st: &str, ascii: bool) -> &'static str {
     }
 }
 
+/// A state in words, as the title of a pane has it.
+pub fn label(st: &str) -> String {
+    format!("{} {} {st}", face(st, false), mark(st, false))
+}
+
 // ---- chrome ----
 
 pub struct TabView {

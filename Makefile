@@ -29,7 +29,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall helper helper-sign tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -64,10 +64,13 @@ $(GHOSTTY_DIR)/VERSION:
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
-install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
+# The app for banners goes with it, so that `ph setup` needs no repository.
+install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for banners to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 	cp $(PH) $(HOME)/.local/bin/ph
+	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
+	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
 
 # A bridge until ph can reload itself: install, then stop the real daemon so the
@@ -76,21 +79,12 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 # The match names the real socket, so test daemons on other sockets are left alone.
 reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
-	@echo "then: ph setup --check says whether anything outside ph needs setting up again"
+	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
-helper: ## Build φactory.app, which shows the banners (target/helper), signed ad hoc
+helper: ## Build φactory.app, which shows the banners (target/helper), signed ad hoc; make install and ph setup do it for you
 	cargo build --release --locked $(HELPER)
 	@helper/bundle.sh target/helper/release/phactory-notify target/helper
-	@echo "next: make helper-sign, then target/release/ph setup --notify"
-
-# Uses the owner's keychain, so only he runs it. macOS may ask for his password.
-helper-sign: ## Sign φactory.app with your Apple Development identity, after saying which
-	@test -d $(APP) || { echo "no $(APP) yet: make helper"; exit 1; }
-	@set -- $$(security find-identity -v -p codesigning | grep '"Apple Development' | head -1); \
-	test -n "$$2" || { echo "no Apple Development identity in your keychain; the ad hoc signature stays, which works on this Mac"; exit 1; }; \
-	id=$$2; shift 2; echo "signing $(APP) with $$* ($$id)"; \
-	echo "macOS may ask whether codesign may use the key: that is this command"; \
-	codesign --force --timestamp=none -s $$id $(APP) && codesign --verify --strict $(APP) && echo "signed. next: target/release/ph setup --notify"
+	@echo "ph setup --notify signs and installs it"
 
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
