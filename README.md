@@ -56,8 +56,6 @@ Your own files are only changed by a word or flag that says so or by your yes. E
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. What Claude Code trusts is its own to forget.
 
-`ph look install` and `ph look uninstall` still work in this version and tell you which `ph setup` they are now.
-
 ## First run
 
 Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end as long as the tabs leave room for it, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
