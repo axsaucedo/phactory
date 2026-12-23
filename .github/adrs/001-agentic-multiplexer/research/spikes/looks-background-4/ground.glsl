@@ -100,7 +100,7 @@ float lettersAt(vec2 s, vec4 text) {        // text: where the pane's letters ar
 vec3 ground(vec3 col, vec2 p, vec2 q, vec2 s, vec4 e, int i, bool act, vec4 win, int nTabs) {
     int w7 = W(7), which = (w7 >> 4) & 0xf, says; if (which == 0) return col;
     if (which == 7) { which = 3; says = 4; } else says = which;       // rise: strings for the work, a tide in the pane that has news
-    float much = (w7 & 0xf) == 0 ? 0.60 : (w7 & 0xf) == 1 ? 1.0 : 1.35, t = float(W(21)) / 250.0;
+    float much = (w7 & 0xf) == 0 ? 0.60 : (w7 & 0xf) == 1 ? 1.0 : 1.2, t = float(W(21)) / 250.0;
     int o = PANES + i * 6, st = (W(o + 4) >> 4) & 0xf, was = W(o + 3) & 0xf;
     float sa = age(W(o + 5) >> 8), in_ = ease(sa, 1200.0), n = float((W(231) >> 14) & 0x3ff) / 64.0;
     vec3 add = vec3(0.0); float news = isNews(st) ? ease(sa, 700.0) : isNews(was) && was != st ? 1.0 - in_ : 0.0;
