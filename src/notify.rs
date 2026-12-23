@@ -190,6 +190,7 @@ pub struct Saved {
     sent: u64,
     /// The panes whose notifications are up, and which share one.
     up: Vec<(PaneId, bool)>,
+    click: String,
 }
 
 /// What `ph reload` hands over: more than a restart keeps, since the agents go
@@ -211,6 +212,8 @@ pub struct Notify {
     sent: u64,
     /// The notifications of the last minute that are still up, for BURST.
     recent: Vec<(PaneId, Instant)>,
+    /// What kept the last click from raising ph's window; empty if nothing did.
+    click: String,
     log: String,
     helper: String,
     sock: String,
@@ -225,7 +228,7 @@ impl Notify {
         let sock = std::path::absolute(sock).map_or(sock.into(), |p| p.to_string_lossy().into_owned());
         let log = dir.as_ref().map(|d| format!("{d}/notify.jsonl")).unwrap_or_default();
         let helper = cli::helper(&dir.unwrap_or_default());
-        Notify { settings: Settings::default(), panes: BTreeMap::new(), day: String::new(), sent: 0, recent: Vec::new(), log, helper, sock, to_helper: None, helping: None }
+        Notify { settings: Settings::default(), panes: BTreeMap::new(), day: String::new(), sent: 0, recent: Vec::new(), click: String::new(), log, helper, sock, to_helper: None, helping: None }
     }
 
     // ---- what the core tells ----
@@ -456,7 +459,13 @@ impl Notify {
         }
         self.settings = new;
         let sent = if self.day == local("%Y-%m-%d") { self.sent } else { 0 };
-        Ok(serde_json::json!({"settings": self.settings.saved(), "sent": sent, "log": self.log}))
+        Ok(serde_json::json!({"settings": self.settings.saved(), "sent": sent, "log": self.log, "click": self.click}))
+    }
+
+    /// The app says how a click went, for `ph notify`: `refused` when macOS does
+    /// not let it control Ghostty, else what Ghostty said.
+    pub fn clicked(&mut self, why: &str) {
+        self.click = one_line(why);
     }
 
     /// Notifications are on and nothing can show them.
@@ -467,14 +476,14 @@ impl Notify {
     pub fn saved(&self) -> Saved {
         let on = self.settings.is(MODE, "on");
         let up = self.panes.iter().filter(|_| on).filter_map(|(id, w)| Some((*id, w.up?))).collect();
-        Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up }
+        Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up, click: self.click.clone() }
     }
 
     /// For `ph reload`, by the rule at the top of core/reload.rs: a new field does
     /// not compile until it is in one of the three groups.
     pub fn hand(&self) -> Handed {
         let Notify {
-            settings: _, day: _, sent: _, // saved
+            settings: _, day: _, sent: _, click: _, // saved
             panes,
             // Lost: which of them share one is judged anew, and the rest is made again.
             recent: _, log: _, helper: _, sock: _, to_helper: _, helping: _,
@@ -493,7 +502,7 @@ impl Notify {
         for (k, v) in &s.settings {
             let _ = self.settings.change(&format!("{k}={v}")); // one that is gone has its default
         }
-        (self.day, self.sent) = (s.day, s.sent);
+        (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
         let up: BTreeMap<PaneId, bool> = s.up.into_iter().collect();
         for (id, pane) in panes {
             self.panes.insert(id, Watch { event: Event { pane, ..Default::default() }, up: up.get(&id).copied(), resumed: true, ..Watch::new() });

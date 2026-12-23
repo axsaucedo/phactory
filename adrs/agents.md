@@ -30,6 +30,7 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 
 ## An app of our own shows the notifications, once per notification
 
+macOS takes notifications only from an app bundle with an identifier. `helper/` is a small Rust program, a crate of its own with its own lock file, that `make helper` wraps into φactory.app (`dev.phiactory.notify`). It decides nothing. The daemon runs it once for each notification to show or take away, from one thread, so that they stay in order and the core never waits. When a notification is clicked macOS starts the app again; it sends `focus` to the socket whose path the notification carries, then has Ghostty raise the window (below). A notification is named after its pane, so the next one of that pane takes its place.
 
 
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.

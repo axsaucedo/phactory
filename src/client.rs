@@ -185,6 +185,13 @@ fn size() -> (u16, u16, u16, u16) {
     (cols, rows, ws.ws_xpixel / cols, ws.ws_ypixel / rows)
 }
 
+/// The device of this terminal, `/dev/ttys016`, empty if it has none.
+fn tty() -> String {
+    // SAFETY: ttyname gives null, or a string that stays until it is called again.
+    let name = unsafe { libc::ttyname(0) };
+    if name.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned() }
+}
+
 /// Which of our shaders the Ghostty that started this terminal runs, if any:
 /// the file `ph setup` writes sets PH_SHADER next to the shader, so a
 /// window has the one only with the other.
@@ -383,7 +390,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));

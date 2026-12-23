@@ -111,6 +111,7 @@ Request fields (all optional except `op`):
 | `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
 | `other_shader` | bool | `ui`: it is Ghostty, but runs the shader of another `ph` (section 10) |
 | `pictures` | bool | `ui`: the client's terminal calls itself Ghostty, so it shows pictures at placeholder characters (kitty graphics, U+10EEEE) and gets the logos of the agents' tools as such |
+| `tty` | string | `ui`: the client's terminal device (`/dev/ttys016`) if that terminal calls itself Ghostty, else empty |
 | `hint` | [string, string] or null | `ui`: something outside `ph` that is not set up, as a word and a sentence; the status line shows it for 10 s |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 | `size`, `at` | string | `popup`: its size, and where the room it leaves goes, in percent of the window: `80x60` |
@@ -124,11 +125,13 @@ Request fields (all optional except `op`):
 |---|---|---|
 | `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
 | `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |
+| `focus` | Focus `pane` and make its tab active. With `from` empty (the owner, or his click on a notification) he gets to see it too: the overview closes, the keys leave the sidebar, and a popup of ph's own closes. A popup he runs something in stays, and the status line says that the pane is under it. | ok, `text` = the terminal device of the Ghostty window that shows the pane, where he was last; empty if none does |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
+| `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
 | `move-focus` | Focus the pane next to `pane` (the asking pane: `ph move` sends its `PH_PANE`) in direction `dir` (`L`, `R`, `U`, `D`), wrapping like the keys, through the sidebar if it is open. An error if there is none. | `text` = the pane now focused, or `overview` for the sidebar |
 
 A request naming a pane that does not exist gets `{"ok":false,"err":"no such pane X"}`. A request that needs a pane when there is none gets an error, never a crash.

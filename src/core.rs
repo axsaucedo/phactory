@@ -533,6 +533,7 @@ impl Core {
         let evs = decode(&mut c.dec);
         // Leaving the window is not doing something in it.
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
+            c.used = Instant::now();
             self.fx.act();
         }
         (self.from, self.typist) = (Some(id), Some(id));

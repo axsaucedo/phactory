@@ -72,6 +72,11 @@ fn show(v: &Value) -> String {
         _ => "would have been sent",
     };
     out.push_str(&format!("\ntoday: {} {verb}\nlog: {log}{since}; ph notify log shows it\n", v["sent"]));
+    out.push_str(&match text(v, "click") {
+        "" => String::new(),
+        "refused" => "click: φactory may not control Ghostty, so a click may leave ph's window behind another. Allow it in System Settings, Privacy & Security, Automation\n".into(),
+        why => format!("click: the last one could not bring ph's window to the front: {why}\n"),
+    });
     let app = helper(&client::dir());
     out + &match Path::new(&app).exists() {
         true => format!("app: installed, and macOS says: {}", permission(&app)),

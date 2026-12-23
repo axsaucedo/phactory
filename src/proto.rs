@@ -186,6 +186,9 @@ pub struct Req {
     pub other_shader: bool,
     /// `ui`: it is Ghostty, which shows pictures in place of characters (marks.rs).
     pub pictures: bool,
+    /// `ui`: the client's terminal device, if that terminal is Ghostty: by it
+    /// a click on a notification finds the window.
+    pub tty: String,
     /// `ui`: what the status line shows first: a word and what it is about.
     pub hint: Option<(String, String)>,
     /// `ui-size` of a client: a cell in pixels, 0 if not known.

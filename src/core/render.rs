@@ -41,6 +41,10 @@ const SYNC: &[u8] = b"\x1b[?2026h";
 /// pane's own output passed straight through, no chrome.
 pub(super) struct Client {
     pub(super) sub: Sub,
+    /// Its terminal device if that is Ghostty, else empty, and when he last did
+    /// something in it or came to it: a click raises the last one.
+    pub(super) tty: String,
+    pub(super) used: Instant,
     pub(super) dec: Decoder,
     pub(super) ascii: bool,
     pub(super) pane: Option<PaneId>,

@@ -137,6 +137,8 @@ struct OfPane {
 struct OfClient {
     id: u64,
     sock: RawFd,
+    tty: String,
+    used: Moment,
     dec: Decoder,
     ascii: bool,
     pane: Option<PaneId>,
@@ -401,11 +403,11 @@ fn hand_pane(p: &mut Pane, whole: bool) -> OfPane {
 
 fn hand_client(c: &Client) -> OfClient {
     let Client {
-        sub, dec, ascii, pane, shader, other_shader, pictures, win,
+        sub, tty, used, dec, ascii, pane, shader, other_shader, pictures, win,
         // Lost: it gets a whole frame.
         prev: _, cursor: _, title: _, logos: _, sent: _,
     } = c;
-    OfClient { id: sub.id, sock: sub.fd(), dec: dec.clone(), ascii: *ascii, pane: *pane, shader: *shader, other_shader: *other_shader, pictures: *pictures, win: (win.cols, win.rows, win.cell) }
+    OfClient { id: sub.id, sock: sub.fd(), tty: tty.clone(), used: Moment(*used), dec: dec.clone(), ascii: *ascii, pane: *pane, shader: *shader, other_shader: *other_shader, pictures: *pictures, win: (win.cols, win.rows, win.cell) }
 }
 
 /// Run the ph at our path in place of this one. It returns only why it cannot.
@@ -509,7 +511,7 @@ impl Core {
                 sub.push(&frame(b'O', fx::RESET));
             }
             let win = Win { cols: c.win.0, rows: c.win.1, cell: c.win.2 };
-            self.ui.push(Client { sub, dec: c.dec, ascii: c.ascii, pane: c.pane, prev: Vec::new(), cursor: None, title: String::new(), shader: ours, other_shader: c.other_shader || c.shader && !ours, pictures: c.pictures, logos: Default::default(), win, sent: Vec::new() });
+            self.ui.push(Client { sub, tty: c.tty, used: c.used.0, dec: c.dec, ascii: c.ascii, pane: c.pane, prev: Vec::new(), cursor: None, title: String::new(), shader: ours, other_shader: c.other_shader || c.shader && !ours, pictures: c.pictures, logos: Default::default(), win, sent: Vec::new() });
         }
         self.logos = marks::Logos::read(&self.dir().unwrap_or_default());
         self.notify.take_over(h.notify);
