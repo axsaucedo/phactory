@@ -85,9 +85,9 @@ def cost():
         t.use(0); fb.use(); best = []
         for k, v in dict(iResolution=(*f.size, 1.0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
             if k in s.p: s.p[k].value = v
-        for _ in range(8):
+        for _ in range(12):
             t1 = time.perf_counter()
-            for _ in range(20): s.v.render()
-            ctx.finish(); best.append((time.perf_counter() - t1) / 20)
+            for _ in range(60): s.v.render()
+            ctx.finish(); best.append((time.perf_counter() - t1) / 60)
         print(f"{name:26s} {1000 * min(best):5.2f} ms a frame", flush=True)
 if __name__ == "__main__": dict(tone=tone, contrast=contrasts, smooth=smooth, steps=steps, cost=cost)[sys.argv[1]]()

@@ -36,6 +36,7 @@ def place():
 def cost_():
     d = daemon(); w = None
     try:
+        w = Window(d, dict(a.split("=") for a in sys.argv[2:]), yours=False, loop="false"); time.sleep(0.5); scene(d); awake(d); d.look("colours=active"); knobs = dict(a.split("=") for a in sys.argv[2:])   # keys sent past a client do not count as his, so colours=always stands for him being active
         for yours, loop in ((False, "false"), (True, "always")):
             w.yours, w.loop = yours, loop
             for light in (False, True):

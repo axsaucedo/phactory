@@ -52,6 +52,7 @@ float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a
 // thins. A jet is five parcels let go one after the other. q: a place in the picture's own pixels.
 float puff(vec2 q, float t, float seed, float slow) {
     float sum = 0.0, w0 = dice(vec2(seed, 3.0)) * 2.0 - 1.0, wind = sign(w0) * (0.35 + 0.65 * abs(w0)) * 11.0, reach = 0.85 + 0.35 * dice(vec2(seed, 9.0));
+    if (length(q - NOSE - vec2(wind * t * 0.8, 20.0 - 1.5 * t * t)) > 42.0 + 26.0 * min(t, 5.0)) return 0.0;       // most of the screen stops here
     // The air it goes into is not still: the same slow eddies for all of it, a little further on every moment.
     vec2 e = vec2(fbm(q / 42.0 + vec2(seed * 7.1, t * 0.22)), fbm(q / 42.0 + vec2(t * 0.19, seed * 5.3 + 40.0))) - 0.5;
     vec2 at = q + e * (5.0 + min(t, 5.0) * 17.0);
@@ -166,6 +167,8 @@ void mainImage(out vec4 fragColor, in vec2 p) {
     // From blue to amber the short way is grey. The picture itself goes from one to the other through pink, and so do we,
     // and what is half way gets its colour back.
     float bright = 0.6 * inkOf(col) + 0.4 * dot(col, vec3(0.23, 0.69, 0.08)) + 0.0006;
+    bright *= 1.3 * bright / (bright + 0.007);      // in one colour all shades lie closer together, so the ground goes a little deeper
+    col = mix(mix(col, bright * 1.35 * DUSK, fA), mix(bright * 1.35 * DUSK, bright * 2.0 * AMBER, smoothstep(0.1, 0.65, fA)), fA) + AMBER * 0.0026 * fA;
     fG = min(fG, 1.0); col = mix(col, bright * 1.45 * GREEN, fG * 0.85) + GREEN * 0.0022 * fG;
     col = mix(col, bright * 1.8 * RED, fR * 0.9) + RED * 0.010 * fR;
     float half_ = fA * (1.0 - fA) + fG * (1.0 - fG) + fR * (1.0 - fR), grey = dot(col, vec3(0.23, 0.69, 0.08)); col = max(mix(vec3(grey), col, 1.0 + 2.4 * half_), 0.0);
