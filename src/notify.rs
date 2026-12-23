@@ -112,6 +112,8 @@ pub struct Event {
     pub pane: String,
     pub tab: String,
     pub agent: String,
+    /// Its folder, if the tab has another pane with the same agent.
+    pub folder: String,
     pub state: String,
     pub kind: String,
     pub msg: String,
@@ -464,9 +466,11 @@ impl Notify {
     }
 }
 
-/// Whose notification it is: the tab, and the agent in it.
+/// Whose notification it is: the tab, the agent in it, and its folder where
+/// that alone would name two panes.
 fn name(e: &Event) -> String {
-    one_line(&format!("{} · {}", e.tab, e.agent))
+    let folder = if e.folder.is_empty() { String::new() } else { format!(" · {}", e.folder) };
+    one_line(&format!("{} · {}{folder}", e.tab, e.agent))
 }
 
 /// A notification's title and text. The text says all there is: hardly anyone

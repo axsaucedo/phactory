@@ -144,6 +144,9 @@ impl Core {
             "focus" => match need(target) {
                 Ok(id) => {
                     self.focus_pane(id);
+                    if r.from.is_empty() {
+                        self.uncover(id); // he asked, not a pane: with a click on a notification
+                    }
                     Reply::ok()
                 }
                 Err(e) => e,

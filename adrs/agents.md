@@ -31,6 +31,7 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 ## An app of our own shows the notifications, once per notification
 
 
+
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.
 
 
