@@ -319,7 +319,7 @@ impl Core {
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
-    /// Change the settings (`ph look`, the trial keys), for everyone at once.
+    /// Change the settings (`ph look`, its keys), for everyone at once.
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {

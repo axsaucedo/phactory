@@ -104,7 +104,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-For the trial of the top row and the cursor in Ghostty, until you have picked one of each:
+For the top row and the cursor in Ghostty:
 
 | Keys | What they do |
 |---|---|
@@ -230,7 +230,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `logo`, `flow`, `cursor` | on trial, see the keys above |
+| `logo`, `flow`, `cursor` | `drift`, `waves` and `sparks`, or another one: see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 

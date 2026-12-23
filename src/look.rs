@@ -9,8 +9,7 @@ pub struct Setting {
     what: &'static str,
     pub choices: &'static [&'static str],
     default: usize,
-    /// TRIAL: C-a and this key goes through the choices. A setting with a key
-    /// is here only until the owner has picked one of its choices.
+    /// C-a and this key goes through the choices, a capital back.
     pub key: Option<char>,
 }
 
@@ -39,10 +38,9 @@ pub const SETTINGS: [Setting; 11] = [
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
     set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0, None),
     set("width", "the columns the sidebar takes", &["26", "30", "34", "40", "48", "56"], 2, None),
-    // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 1, Some('o')),
+    set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 3, Some('o')),
     set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1, Some('e')),
-    set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 3, Some('r')),
+    set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 5, Some('r')),
 ];
 
 /// How long anything takes to get from where it was to where it goes, in ms,
@@ -107,7 +105,7 @@ impl Look {
         Ok(())
     }
 
-    /// TRIAL: the next choice of a setting, or the one before.
+    /// The next choice of a setting, or the one before.
     pub fn step(&mut self, i: usize, back: bool) {
         let n = SETTINGS[i].choices.len();
         self.0[i] = (self.0[i] + if back { n - 1 } else { 1 }) % n;
@@ -117,9 +115,6 @@ impl Look {
     pub fn list(&self, mains: bool) -> String {
         let mut out = String::new();
         for (i, s) in SETTINGS.iter().enumerate() {
-            if s.key.is_some() && SETTINGS[i - 1].key.is_none() {
-                out.push_str("\nfor the trial, until one of each is picked:\n");
-            }
             let key = s.key.map(|k| format!(" (C-a {k})")).unwrap_or_default();
             out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.choice(i), s.what, "", s.choices.join(" ")));
             if i == COLOURS && self.choice(i) == "auto" {

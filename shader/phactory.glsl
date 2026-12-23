@@ -10,9 +10,8 @@
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
 //
-// TRIAL: the grounds of the logo and the pieces at the right of the tab bar are here to be compared. To prune
-// one, delete its block and its line in the switch below it, then the setting in src/look.rs. docs/look.md
-// says how.
+// The light of the logo, the piece at the right of the tab bar and the light of the cursor have a few forms each,
+// which `ph look` chooses from. docs/look.md says how to take one out.
 
 #define VERSION 8
 #define BASE 16
@@ -356,7 +355,7 @@ float sheen(vec2 v, float r) {
     float go = fract(NOW / 21000.0) * 21.0 / 2.6, near = (v.x + v.y * 0.35) / (r * 5.0) + 1.2 - go * 6.0;
     return go < 1.0 && FOCUSED && !STILL ? exp(-near * near) * LEVEL * 0.45 : 0.0;
 }
-// TRIAL, logo=neon: a tube of light, with a bloom round it. logo=plate: white letters on a dark pane of the
+// logo=neon: a tube of light, with a bloom round it. logo=plate: white letters on a dark pane of the
 // theme's glass, whose edge shines. logo=drift: white letters on the turning colours. logo=plain: only letters.
 // A ground stands on the line under the tabs, as a folder does, so the letters have all of the row.
 vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
@@ -396,7 +395,7 @@ vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
 }
 
 // ---- the piece at the right -------------------------------------------------------------------------------------
-// TRIAL: something that only moves, from the last tab to the end of the window. It comes out of the line under
+// Something that only moves, from the last tab to the end of the window. It comes out of the line under
 // the tabs. FLOW is its own clock: the daemon runs it a little faster while agents work, and rests it with the
 // colours. While one of them waits for the owner, a warm light is in it. It is no meter: the marks count.
 const float WIDEST = 64.0;      // of the window's cells at most
@@ -668,7 +667,7 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
 }
 
 // ---- the cursor -------------------------------------------------------------------------------------------------
-// TRIAL. Ghostty says where the cursor is, where it was and when it moved; the daemon, by two bits, for how long
+// Ghostty says where the cursor is, where it was and when it moved; the daemon, by two bits, for how long
 // there is something to draw, or the last frame of a program that prints would keep half a smear. All of it is
 // light behind the letters: they stay as they are.
 const float SMEAR = 0.25, FLARE = 0.45;       // seconds, as in src/fx.rs
