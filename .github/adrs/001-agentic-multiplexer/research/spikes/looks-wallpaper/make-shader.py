@@ -9,7 +9,7 @@ def read(path):
     r = {}
     for n, line in enumerate(pathlib.Path(path).read_text().splitlines(), 1):
         w = line.split("#")[0].split()
-        if not w: continue
+        if not w or w[0] == "nose": continue
         want = 2 if w[0] == "size" else 4
         if w[0] not in ("size", "eye", "disc", "wave", "pads") or len(w) != want + 1: sys.exit(f"{path}:{n}: {line}")
         r.setdefault(w[0], []).append([float(x) for x in w[1:]])

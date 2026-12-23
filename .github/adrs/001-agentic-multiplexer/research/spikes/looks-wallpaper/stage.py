@@ -3,6 +3,7 @@ import importlib.util, json, os, pathlib, subprocess, sys
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(subprocess.check_output(["git", "-C", str(HERE), "rev-parse", "--show-toplevel"], text=True).strip())
 TMP = ROOT / "tmp/wallpaper"; TMP.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault("PH_SHADER_SOCK", "~/.ph-w3")
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(1, str(HERE))
 import bright
@@ -13,6 +14,7 @@ CHROME = eased.parents[2] / "shader/phactory.glsl" if eased.exists() else ROOT /
 REGIONS = pathlib.Path(os.environ.get("WP_REGIONS", HERE / "regions-dj.txt"))
 
 def shader(knobs):
+    """The shader for these knobs: iter=1 is the first iteration, round=1 to 3 the second, and without either the third."""
     k = dict(knobs); first = k.pop("iter", 2) == 1
 
 TALK = """\x1b[1m> move the retry logic out of the client\x1b[0m
@@ -38,6 +40,9 @@ client asks \x1b[34mretry.rs\x1b[0m for it. Nothing else calls the old function.
 
 """
 def daemon():
+    (TMP / "talk.txt").write_text(TALK.replace("\n", "\r\n")); d = sc.Daemon()
+    if eased.exists(): d.look("wallpaper=medium")
+    return d
 def agent(d, op, name, folder="api", lines=99, **k):
     f = d.dir / folder; f.mkdir(exist_ok=True)
     d.do(op, name=name, argv=["/bin/sh", "-c", f"head -n {lines} '{TMP / 'talk.txt'}'; exec '{sc.FAKE}' agent"], cwd=str(f), **k)
