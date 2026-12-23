@@ -855,7 +855,7 @@ impl Core {
         let Some(p) = self.panes.get(&id) else { return };
         let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());
         let agent = self.fg_info(p).prog;
-        let e = notify::Event { pane: p.name.clone(), tab, agent, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), stranger };
+        let e = notify::Event { pane: p.name.clone(), tab, agent, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
         self.notify.changed(id, e);
     }
 

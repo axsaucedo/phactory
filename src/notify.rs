@@ -21,6 +21,12 @@ const MINUTE: Duration = Duration::from_secs(60);
 const SHARED: &str = "+more";
 /// Longest text of a banner, in characters: macOS shows about two lines.
 const TEXT: usize = 120;
+/// The button of a banner, which does what a click does. No "Allow" beside
+/// it: a banner shows a part of a question, and answers are typed in the pane.
+const GO: &str = "Go to it";
+/// How the helper is told what an older one does not know, and leaves out.
+const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
+const BUTTON: &str = "PH_BANNER_BUTTON";
 
 pub struct Setting {
     pub name: &'static str,
@@ -116,6 +122,8 @@ pub struct Event {
     pub state: String,
     pub kind: String,
     pub msg: String,
+    /// Its state as the title of its pane shows it: `(°□°) ▲ blocked`.
+    pub face: String,
     /// It is a program that failed and never was an agent.
     pub stranger: bool,
 }
@@ -187,6 +195,9 @@ pub struct Saved {
     up: Vec<(PaneId, bool)>,
 }
 
+/// What the helper is to do: its arguments, and what else it is told, by name.
+type Job = (Vec<String>, Vec<(&'static str, String)>);
+
 pub struct Notify {
     settings: Settings,
     panes: BTreeMap<PaneId, Watch>,
@@ -199,7 +210,7 @@ pub struct Notify {
     helper: String,
     sock: String,
     /// To the thread that runs the helper, once there is one.
-    to_helper: Option<Sender<Vec<String>>>,
+    to_helper: Option<Sender<Job>>,
     helping: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -321,6 +332,7 @@ impl Notify {
             title = format!("{} more agents want you", sharing.len());
             body = one_line(&sharing.iter().map(|w| name(&w.event)).collect::<Vec<_>>().join(", "));
         }
+        let sharing = sharing.len();
         if self.sent >= self.settings.num(CAP) {
             body.push_str(" (the last banner today)");
         }
@@ -331,7 +343,10 @@ impl Notify {
             let banner = if shared { SHARED } else { &e.pane };
             // This is the place for another way to reach him, his phone for
             // example: the same words, handed to another program.
-            self.run(&["post", banner, &first, &self.sock.clone(), if sound { "sound" } else { "none" }, &title, &body]);
+            // One that stands for many has no face; only a question needs him now.
+            let subtitle = if sharing > 1 { String::new() } else { e.face.clone() };
+            let button = if e.state == "blocked" { GO } else { "" };
+            self.run(&["post", banner, &first, &self.sock.clone(), if sound { "sound" } else { "none" }, &title, &body], vec![(SUBTITLE, subtitle), (BUTTON, button.into())]);
         }
     }
 
@@ -341,7 +356,7 @@ impl Notify {
         let Some(shared) = w.up.take() else { return };
         let banner = if shared { SHARED.into() } else { w.event.pane.clone() };
         if self.settings.is(MODE, "on") && !(shared && self.panes.values().any(|w| w.up == Some(true))) {
-            self.run(&["clear", &banner]);
+            self.run(&["clear", &banner], vec![]);
         }
     }
 
@@ -349,7 +364,7 @@ impl Notify {
     fn clear(&mut self) {
         let any = self.panes.values_mut().filter_map(|w| w.up.take()).count() > 0;
         if any && self.settings.is(MODE, "on") {
-            self.run(&["clear", "all"]);
+            self.run(&["clear", "all"], vec![]);
         }
     }
 
@@ -366,14 +381,14 @@ impl Notify {
     /// Have the helper do something. A thread of its own runs one after the
     /// other, so that a banner and its taking away stay in order and nothing
     /// here waits. What the helper complains about ends up in daemon.log.
-    fn run(&mut self, args: &[&str]) {
+    fn run(&mut self, args: &[&str], more: Vec<(&'static str, String)>) {
         let helper = self.helper.clone();
         let to = self.to_helper.get_or_insert_with(|| {
-            let (tx, rx) = channel::<Vec<String>>();
+            let (tx, rx) = channel::<Job>();
             self.helping = Some(std::thread::spawn(move || {
-                for args in rx {
+                for (args, more) in rx {
                     let mut cmd = std::process::Command::new(&helper);
-                    match cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn() {
+                    match cmd.args(args).envs(more).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn() {
                         // The core may reap it first; then this only says that it is gone.
                         Ok(mut child) => drop(child.wait()),
                         Err(e) => eprintln!("ph: cannot run {helper}: {e}"),
@@ -382,7 +397,7 @@ impl Notify {
             }));
             tx
         });
-        let _ = to.send(args.iter().map(|a| a.to_string()).collect());
+        let _ = to.send((args.iter().map(|a| a.to_string()).collect(), more));
     }
 
     // ---- the log ----
@@ -417,7 +432,7 @@ impl Notify {
         let mut new = self.settings.clone();
         new.change(words)?;
         if new.is(MODE, "on") && !std::path::Path::new(&self.helper).exists() {
-            return Err("the app that shows banners is not installed; run ph setup --notify, or ph notify install".into());
+            return Err("the app that shows banners is not installed; run ph setup --notify (ph notify install is the same)".into());
         }
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
