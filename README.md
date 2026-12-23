@@ -118,7 +118,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
@@ -229,7 +229,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
-| `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
+| `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `logo`, `flow`, `cursor` | `drift`, `waves` and `sparks`, or another one: see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.

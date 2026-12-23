@@ -125,7 +125,14 @@ impl Core {
     /// The columns the sidebar takes from the panes.
     pub(super) fn side_width(&self) -> i32 {
         let on = self.fx.look.on(look::SIDEBAR) && self.ui_cols >= WIDE;
-        if on { self.fx.look.choice(look::WIDTH).parse().unwrap_or(0) } else { 0 }
+        if on { self.fx.look.get(look::WIDTH).min(self.ui_cols as usize / 2) as i32 } else { 0 }
+    }
+
+    /// The sidebar's edge goes to this column, by the mouse or a key.
+    pub(super) fn set_side_width(&mut self, to: i32) {
+        let mut look = self.fx.look;
+        look.set_width(to.clamp(0, self.ui_cols as i32 / 2) as usize);
+        self.set_look(look);
     }
 
     fn side_box(&self) -> Option<Rect> {

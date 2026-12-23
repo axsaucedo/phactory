@@ -1,0 +1,62 @@
+# The sidebar's width is set as a pane's is: with the mouse on its edge, which is its
+# line or that of the pane beside it, and with the resize keys while it has the keys.
+# There it is the only size, so up and down do nothing, and only h and l repeat: j and
+# k go on in the list. A pane with none beside it moves the same edge. From 20 columns
+# to 64, and at most half of the window. It is the setting `width`, so it is kept.
+ref: own
+term T 140 40
+split p1 h A /bin/sh
+phrun L look sidebar=on
+expect side=34 focus=A p1.size=51x36 A.size=51x36
+# By its own line, and by that of p1. The focus stays, and the panes share the rest.
+termraw T "\x1b[<0;34;10M\x1b[<32;44;10M"
+expect side=44 p1.size=46x36
+termraw T "\x1b[<32;50;12M\x1b[<0;50;12m"
+expect side=50 focus=A side_at= p1.size=43x36 A.size=43x36
+termraw T "\x1b[<0;51;10M\x1b[<32;41;10M\x1b[<0;41;10m"
+expect side=40 focus=A
+# Its limits: 20 and 64.
+termraw T "\x1b[<0;40;10M\x1b[<32;3;10M"
+expect side=20
+termraw T "\x1b[<32;130;10M\x1b[<0;130;10m"
+expect side=64 T.row.1~="╭─ overview ─"
+# On the line between the panes the divider moves, and on a row a click still goes there.
+phrun L look width=34
+termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
+expect side=34 p1.size=61x36 A.size=41x36
+termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
+expect focus=p1 side=34
+# The keys, in it: C-a once and then again without it.
+termkeys T C-a g C-a Right
+expect side=39 side_at=p1
+termkeys T l l h
+expect side=44 side_at=p1
+termkeys T C-a l j
+expect side=49 side_at=A
+termkeys T C-a Up C-a j
+expect side=49 side_at=A p1.text!~="l"
+sleep 700
+# Later l is no resize key any more, but none of the list's either.
+termkeys T l
+expect side=49 side_at=A
+# From a pane the keys move the divider beside it; alone in its tab, this edge.
+termkeys T Escape C-a Right
+expect side=49 side_at=
+newtab B /bin/sh
+termkeys T C-a Left
+expect side=44 B.size=94x36
+termkeys T h
+expect side=39 B.size=99x36
+crash
+expect side=39
+# Half of a narrower window, and what was set again in a wide one.
+phrun L look width=64
+expect L.code=0 side=64 L.out~="width    64 " L.out~="20 to 64"
+term U 112 40
+expect side=56 cols=112
+termsize U 140 40
+expect side=64
+phrun L look width=19
+expect L.code=1 L.err~="width is a number from 20 to 64" side=64
+phrun L look width=wide
+expect L.code=1 side=64

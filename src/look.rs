@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 pub struct Setting {
     pub name: &'static str,
     what: &'static str,
+    /// None for WIDTH, which is a number: then the default is that number.
     pub choices: &'static [&'static str],
     default: usize,
     /// C-a and this key goes through the choices, a capital back.
@@ -37,11 +38,15 @@ pub const SETTINGS: [Setting; 11] = [
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
     set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0, None),
-    set("width", "the columns the sidebar takes", &["26", "30", "34", "40", "48", "56"], 2, None),
+    set("width", "the columns the sidebar takes, at most half of the window", &[], 34, None),
     set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 3, Some('o')),
     set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1, Some('e')),
     set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 5, Some('r')),
 ];
+
+/// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader
+/// has 6 bits for the width of what is in it.
+pub const WIDTHS: std::ops::RangeInclusive<usize> = 20..=64;
 
 /// How long anything takes to get from where it was to where it goes, in ms,
 /// and how long the light of a copy takes to run through what was copied.
@@ -80,8 +85,18 @@ impl Look {
         self.0[i]
     }
 
+    /// The choice of a setting that has some.
     pub fn choice(&self, i: usize) -> &'static str {
-        SETTINGS[i].choices[self.0[i]]
+        SETTINGS[i].choices.get(self.0[i]).copied().unwrap_or_default()
+    }
+
+    /// Its value, as he would type it.
+    fn value(&self, i: usize) -> String {
+        if SETTINGS[i].choices.is_empty() { self.0[i].to_string() } else { self.choice(i).into() }
+    }
+
+    pub fn set_width(&mut self, columns: usize) {
+        self.0[WIDTH] = columns.clamp(*WIDTHS.start(), *WIDTHS.end());
     }
 
     pub fn on(&self, i: usize) -> bool {
@@ -99,6 +114,10 @@ impl Look {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("{w:?} is not a setting; say for example glow=high"))?;
             let i = SETTINGS.iter().position(|s| s.name == k).ok_or_else(|| format!("no setting {k:?}; there are {}", SETTINGS.map(|s| s.name).join(", ")))?;
             let c = SETTINGS[i].choices;
+            if c.is_empty() {
+                new.0[i] = v.parse().ok().filter(|n| WIDTHS.contains(n)).ok_or_else(|| format!("{k} is a number from {} to {}", WIDTHS.start(), WIDTHS.end()))?;
+                continue;
+            }
             new.0[i] = c.iter().position(|c| *c == v).ok_or_else(|| format!("{k} is one of {}", c.join(", ")))?;
         }
         *self = new;
@@ -116,7 +135,7 @@ impl Look {
         let mut out = String::new();
         for (i, s) in SETTINGS.iter().enumerate() {
             let key = s.key.map(|k| format!(" (C-a {k})")).unwrap_or_default();
-            out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.choice(i), s.what, "", s.choices.join(" ")));
+            out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.value(i), s.what, "", if s.choices.is_empty() { format!("{} to {}", WIDTHS.start(), WIDTHS.end()) } else { s.choices.join(" ") }));
             if i == COLOURS && self.choice(i) == "auto" {
                 out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so colours keep turning" } else { "battery, so colours rest when you are idle" }));
             }
@@ -125,7 +144,7 @@ impl Look {
     }
 
     pub fn saved(&self) -> BTreeMap<String, String> {
-        SETTINGS.iter().enumerate().map(|(i, s)| (s.name.into(), self.choice(i).into())).collect()
+        SETTINGS.iter().enumerate().map(|(i, s)| (s.name.into(), self.value(i))).collect()
     }
 
     /// From a layout file. A setting or a choice this build does not have (it

@@ -38,8 +38,6 @@ termkeys T C-a z
 expect p1.size=51x36
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
 expect p1.size=61x36 A.size=41x36
-termraw T "\x1b[<0;35;10M\x1b[<32;45;10M\x1b[<0;45;10m"
-expect p1.size=61x36 side=34
 # From the pane beside it C-h goes into it, and C-l back to that pane. From
 # another pane C-h goes to the next pane.
 termkeys T C-h
