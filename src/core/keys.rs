@@ -3,7 +3,7 @@
 // Not here: decoding bytes into keys (input.rs) and what a binding then does
 // to panes and tabs (core.rs).
 use super::Core;
-use super::popup::LIST;
+use super::popup::{Kind, LIST};
 use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
@@ -53,6 +53,12 @@ impl Core {
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
+            if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
+                self.close_popup();
+                if !matches!(&e, Ev::Key(k) if k.is('a', Mods::CTRL)) {
+                    continue; // C-a goes on to what it begins
+                }
+            }
             if only.is_none() && self.rename.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
                 self.rename_key(&e);
                 continue;

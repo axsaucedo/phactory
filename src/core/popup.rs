@@ -11,8 +11,17 @@ pub(super) struct Popup {
     /// What its top edge says in place of its program and folder.
     pub(super) title: String,
     pub(super) shape: Shape,
-    /// One of ph's own, and the key after C-a that opens and closes it.
-    pub(super) key: Option<char>,
+    pub(super) kind: Kind,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Kind {
+    /// `ph popup`.
+    Asked,
+    /// One of ph's own, by the key after C-a that opens and closes it.
+    Own(char),
+    /// Something to read, once: the first key closes it.
+    Note,
 }
 
 /// Where it floats, in percent: its size, of the window between tab bar and status line, and
@@ -51,11 +60,20 @@ impl Shape {
     }
 }
 
+fn ph() -> String {
+    std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned())
+}
+
 impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
-        // The quick prompt keeps its size in cells when the window changes.
-        self.popup.as_ref().map(|p| (p.id, if p.key == Some(' ') { self.quick_shape() } else { p.shape }.rect(self.area_all())))
+        // Some keep their size in cells when the window changes.
+        let shape = |p: &Popup| match p.kind {
+            Kind::Own(' ') => self.quick_shape(),
+            Kind::Note => self.cells(56, 12),
+            _ => p.shape,
+        };
+        self.popup.as_ref().map(|p| (p.id, shape(p).rect(self.area_all())))
     }
 
     /// The box of a zoomed pane.
@@ -94,22 +112,21 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
-        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, key: None });
+        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked });
         Ok(id)
     }
 
     /// `C-a f`: a command of ph's own in a popup, or away with it. It is told
     /// the pane in front, since what is picked in it opens next to that.
     pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
-        let had = self.popup.as_ref().and_then(|p| p.key);
+        let again = self.popup.as_ref().is_some_and(|p| p.kind == Kind::Own(key));
         self.close_popup();
-        if had == Some(key) {
+        if again {
             return;
         }
-        let ph = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
         let front = self.front().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
-        match self.open_popup(vec![ph, command.into(), "--pane".into(), front], "", title, shape) {
-            Ok(_) => self.popup.iter_mut().for_each(|p| p.key = Some(key)),
+        match self.open_popup(vec![ph(), command.into(), "--pane".into(), front], "", title, shape) {
+            Ok(_) => self.popup.iter_mut().for_each(|p| p.kind = Kind::Own(key)),
             Err(e) => self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e),
         }
     }
@@ -117,9 +134,25 @@ impl Core {
     /// The quick prompt is a box to type in: about 84 by 18 cells whatever the
     /// window, a little above the middle.
     pub(super) fn quick_shape(&self) -> Shape {
+        self.cells(84, 18)
+    }
+
+    fn cells(&self, w: i32, h: i32) -> Shape {
         let a = self.area_all();
         let part = |want: i32, all: i32| (want * 100 / all.max(1)).clamp(1, 100);
-        Shape { size: (part(84, a.w).min(94), part(18, a.h).min(94)), at: (50, 40) }
+        Shape { size: (part(w, a.w).min(94), part(h, a.h).min(94)), at: (50, 40) }
+    }
+
+    /// He attached with a window that has the shader of another ph. The line at
+    /// the bottom that says so went unseen.
+    pub(super) fn shader_note(&mut self) {
+        if self.popup.is_none()
+            && self.list.is_none()
+            && self.open_popup(vec![ph(), "shader-note".into()], "", "shader", self.cells(56, 12)).is_ok()
+            && let Some(p) = &mut self.popup
+        {
+            p.kind = Kind::Note;
+        }
     }
 
     /// Whatever floats goes, and the keys leave the sidebar.

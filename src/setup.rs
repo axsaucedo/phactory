@@ -1522,6 +1522,16 @@ pub fn notify_install(app: Option<&String>) -> i32 {
     0
 }
 
+/// `ph shader-note`, in the popup that a window with the shader of another ph
+/// gets when he attaches. It stays until that is closed.
+pub fn shader_note() -> i32 {
+    let first = if look(Shader).is_ok_and(|s| s.0 == Done) { "" } else { "\n   Run ph setup first." };
+    print!("\x1b[?25l\n   This window has the shader of another ph, most\n   often an older one, so ph draws plainly here.\n{first}\n   Reload Ghostty's config (cmd+shift+,), open a new\n   window (cmd+n) and run ph there.\n   Your sessions keep running.\n\n   \x1b[2mAny key closes this.\x1b[0m");
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+    0
+}
+
 /// What to tell him on the status line when he attaches: something ph has is
 /// not set up, so that it does not stay unseen. `other`: this window has the
 /// shader of another ph.

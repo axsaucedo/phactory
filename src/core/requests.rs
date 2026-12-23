@@ -2,6 +2,7 @@
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
 use super::pane::{Fg, Pane};
+use super::popup::Kind;
 use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
@@ -242,7 +243,7 @@ impl Core {
                         "temporary": p.temp.as_ref().map(|t| &t.key), "room": self.room(p.id),
                     })
                 };
-                let own = self.popup.as_ref().filter(|p| p.key.is_some()).map(|p| p.id);
+                let own = self.popup.as_ref().filter(|p| p.kind != Kind::Asked).map(|p| p.id);
                 Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
             }
             "subscribe" => {
@@ -298,6 +299,9 @@ impl Core {
                 let app = || self.notify.no_app().then(|| ("banners".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
                 if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
+                }
+                if r.other_shader && pane.is_none() {
+                    self.shader_note();
                 }
                 self.term_focus = true;
                 self.check_power();
