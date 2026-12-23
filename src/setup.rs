@@ -221,7 +221,9 @@ fn delete(path: &str) -> Result<String, String> {
 /// Change the lines of `text`. A file that ended without a newline ends
 /// without one after it too: by that alone it can be given back as it was.
 fn edit(text: &str, change: impl FnOnce(&mut Vec<String>)) -> String {
-    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    // Not lines(), which would drop the \r of a file that has them.
+    let whole = text.strip_suffix('\n').unwrap_or(text);
+    let mut lines: Vec<String> = if text.is_empty() { Vec::new() } else { whole.split('\n').map(str::to_string).collect() };
     change(&mut lines);
     let end = if lines.is_empty() || !(text.is_empty() || text.ends_with('\n')) { "" } else { "\n" };
     lines.join("\n") + end
