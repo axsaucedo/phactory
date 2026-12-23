@@ -21,7 +21,7 @@ say C finish
 expect C.state=done C.unseen=true
 termkeys T C-a w
 expect list_at=B T.screen~="╭─ overview ─" T.screen~="permission: edit main.go" T.screen~="Allow edit?" T.screen~=" 1 shop " T.screen~=" 2 docs " T.screen~=" 3 notes " focus=p1 A.size=68x17
-expect T.row.8~="▌ ▲ phfake" T.row.9~="▌   permission: edit" T.cursor=11,5
+expect T.row.8~="▌ › phfake" T.sgr.11.8~="38;2;251;183;41" T.row.9~="▌   permission: edit" T.cursor=11,5
 # Down is the next in the list, not the next to wait.
 termkeys T Down
 expect list_at=p1 T.row.10~="▌   phfake"
@@ -31,7 +31,7 @@ termkeys T C-k C-k C-k C-k
 expect list_at=B
 # Alive: another one asks, and moves up in its tab, under the selection.
 say A ask
-expect T.row.10~="  ▲ phfake" T.row.11~="permission: edit" list_at=B
+expect T.row.10~="  › phfake" T.row.11~="permission: edit" list_at=B
 termkeys T d o c s
 termkeys T C-l M-x
 expect T.row.7~="│ 2 docs " T.screen~="› docs" T.screen~="all done" p1.text!~="docs" list_at=C

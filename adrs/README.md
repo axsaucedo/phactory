@@ -44,14 +44,15 @@ flowchart TD
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
-  core --> agents & copy & draw & fx & input & layout & look & notify & proc & proto & pty & rows & screen & stream & temp & vt
-  draw --> fx & layout & look & pty & screen & vt
+  core --> agents & copy & draw & fx & input & layout & look & marks & notify & proc & proto & pty & rows & screen & stream & temp & vt
+  draw --> fx & layout & look & marks & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> draw & layout & look
   index --> agents & client & temp
   input --> vt
   layout
   look
+  marks --> look
   notify --> client & layout
   proc
   proto
@@ -77,6 +78,7 @@ flowchart TD
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys.
 - `index`: the index of past agent sessions, made from the agents' own files.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
+- `marks`: the logos of the agents' tools: the official ones he has and ours, as pictures for the terminal, and the number that says what one shows.
 - `setup`: `ph setup`: everything ph needs outside itself, by flags or by asking, and back.
 - `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.
 - `notify`: when an agent is worth a notification, the log of that, and `ph notify`.

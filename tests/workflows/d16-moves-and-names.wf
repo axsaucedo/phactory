@@ -24,4 +24,4 @@ expect p1.cwd=/usr T.row.1~=" · usr " tab.1.name~="d16-moves" T.row.0~=" 1 d16-
 focus C
 expect tab.1.name~="d16-moves" T.row.0~=" 1 d16-moves"
 newtab X fake:claude.exe keys
-expect X.text~="keys ready" X.shown=unknown T.screen~="? unknown · claude · " T.screen!~="claude.exe"
+expect X.text~="keys ready" X.shown=unknown T.screen~="✻ unknown · claude · " T.screen!~="claude.exe"

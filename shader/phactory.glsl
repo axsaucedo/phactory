@@ -13,7 +13,7 @@
 // The light of the logo, the piece at the right of the tab bar and the light of the cursor have a few forms each,
 // which `ph look` chooses from. docs/look.md says how to take one out.
 
-#define VERSION 8
+#define VERSION 9
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -34,6 +34,7 @@ vec4 rectOf(int a, int b) { return vec4(hi12(a), lo12(a), float((b >> 14) & 0x3f
 float NOW, DRIFT;               // the daemon's clock, ms; where the colours are in their turn
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
+bool LOGOS;                     // an agent's state is the colour of its tool's logo, a picture in the cells of the marks
 vec3 PAPER, C1, C2, C3, HAZE;
 int PAD, LOGO, PIECE;
 float SPAN;                     // how many pixels of a line one turn of the colours takes
@@ -254,6 +255,13 @@ vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
     col = ink(col, c, aa(abs(length(v) - r), 1.3) * (0.22 + 0.78 * t * t));
     vec2 h = mid + r * vec2(cos(turn * TAU), sin(turn * TAU));
     return shine(ink(col, mix(c, vec3(1.0), 0.6), aa(length(p - h), 1.6)), BLUE, exp(-length(p - h) / 1.8) * 0.45);
+}
+// A logo, which is a picture: it stays as it is, but for a light that runs over the one of a working agent.
+// u: 0 to 1 over its cells.
+vec3 logoOf(vec3 pic, float u, int st) {
+    if (st != 2 || STILL) return pic;
+    float d = (u - fract(NOW / 1500.0) * 2.4 + 0.7) * 3.2;
+    return min(pic * 0.70 + smoothstep(0.0, 0.30, inkOf(pic)) * mix(BLUE, vec3(1.0), 0.6) * exp(-d * d) * 0.75 * inkOf(pic), vec3(1.0));
 }
 // Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
 // has the line there: he mostly watches the one agent he is with.
@@ -482,6 +490,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
     vec3 col = PAPER, text = vec3(0.0), newsC = vec3(0.0);
     float cov = 0.0, newsW = 0.0, last = 0.0;
+    vec3 pic = vec3(0.0);                                             // of a logo
     vec2 sign_ = vec2(0.0); int at = 0;                               // the mark that is here, and its state
     // Which tab is here, and the colour under every tab with news.
     for (int i = 0; i < 16; i++) {
@@ -508,16 +517,18 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         float x = (q.x - ORG.x) / CELL.x;
         bool faint = inkOf(c - PAPER) < FAINT;                        // a picture behind the text keeps its colours
         float from = n.x + n.y - 2.0 - floor(x);                      // cells from the last mark
-        if ((W(16) & 0x80) != 0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;   // a blank between them
+        float wide = (W(16) & 0x80) != 0 ? 2.0 : 1.0;                 // a blank between them; a logo has both cells
+        if (LOGOS) from = floor(from / wide); else if (wide > 1.0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
-        if (faint) {}
+        if (LOGOS && m > 0) { cov = 0.0; pic = logoOf(plain(c) - PAPER, (x - n.x - n.y + 1.0) / wide + from + 1.0, m); }
+        else if (faint) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
         else if (m == 0) {          // a name lights up as the rise comes over it, and changes over to a state's colour
             float over = front == 255 ? 0.0 : smoothstep(a.x - 6.0, a.x + 10.0, p.x) * (1.0 - smoothstep(a.z - 10.0, a.z + 6.0, p.x));
             if (news && i != front) text = mix(vec3(0.69), stateHue(st, (x - n.x) / 14.0), ease(sa, MOVE));
             text = mix(i == front ? vec3(0.69) : text, mix(field(p), vec3(1.0), 0.62), i == front || !news ? over : 0.0);
         }
-        if (m > 0 && m < 6) { cov = 0.0; at = m; sign_ = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, floor(top + CELL.y * MARKY) + 0.5); }
+        if (!LOGOS && m > 0 && m < 6) { cov = 0.0; at = m; sign_ = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, floor(top + CELL.y * MARKY) + 0.5); }
     }
     float word = ORG.x + float(W(16) & 0x7f) * CELL.x;
     if (nTabs == 16 && p.x >= last && PIECE == 0) return raw;             // the tabs past the 16th
@@ -542,6 +553,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x, ridge, base);
     if (PIECE > 0 && p.x > last) col = piece(col, p, last, base, ridge);
     col = mix(col, text, cov);
+    col = col * (1.0 - smoothstep(0.0, 0.30, inkOf(pic))) + pic;
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
     return at > 0 ? markOf(col, stateHue(at, 0.0), p - sign_, at) : col;
 }
@@ -737,7 +749,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (spare.x < -0.4 * iResolution.x || spare.y < -0.4 * iResolution.y || spare.x > 200.0 + CELL.x || spare.y > 200.0 + CELL.y) return;
     spare = max(spare, vec2(0.0));   // a window just made smaller still shows the old layout, cut off, until ph draws again
 
-    STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
+    LOGOS = (hdr & 64) != 0; STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
@@ -836,8 +848,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 float sa = age(sv >> 8);
                 if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(mix(behind(col), vec3(1.0), letter(col)), col, ease(sa, MOVE));   // a new state flares up
                 float word = st == 4 ? 15.0 : st == 5 ? 16.0 : 18.0;  // face, mark and word, in the state's own hues
-                if (isNews(st) && c.x >= 3.0 && c.x < word) col = mix(behind(col), stateHue(st, at.x / 14.0), letter(col));
-                if (c.x == 9.0 && st < 6) {                              // its mark, as on the tab
+                bool logo = LOGOS && (c.x == 9.0 || c.x == 10.0);
+                if (logo) col = PAPER + logoOf(col - PAPER, (at.x - 9.0) * 0.5, st);
+                else if (isNews(st) && c.x >= 3.0 && c.x < word) col = mix(behind(col), stateHue(st, at.x / 14.0), letter(col));
+                if (!LOGOS && c.x == 9.0 && st < 6) {                              // its mark, as on the tab
                     vec2 v = s - fin.xy - floor(vec2(9.5, MARKY) * CELL) - 0.5;
                     col = st == 2 ? markRing(PAPER, BLUE, v, vec2(0.0), CELL.x * 0.34) : markOf(PAPER, stateHue(st, at.x / 14.0), v, st);
                 }

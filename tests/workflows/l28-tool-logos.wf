@@ -1,0 +1,64 @@
+# In Ghostty an agent is the logo of its tool, in the colour of its state: a
+# picture, sent once and then named by two placeholder characters in a row. A tab
+# has one for each agent, in the order of the panes, a title and the sidebar have
+# it too, and a shell has none. The official logo is taken from logos/ in ph's
+# folder if it is there, tool by tool, else ph has a mark of its own. Here that of
+# codex is there, all of it covered, and that of claude is no picture at all. The
+# runner checks at every step that no logo is shown whose picture was not sent.
+ref: own
+newtab S /bin/sh
+say S mkdir logos; echo made-$((1+1))
+expect S.text~="made-2"
+write logos/codex.pam "P7\nWIDTH 4\nHEIGHT 4\nDEPTH 2\nMAXVAL 255\nTUPLTYPE GRAYSCALE_ALPHA\nENDHDR\n\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
+write logos/claude.pam "not a picture"
+term G 160 40 +shader
+expect clients=1 tabs=1 G.fx=on G.pictures= G.logos.0= G.logos.1=
+split S h A fake:claude agent
+split A v B fake:codex agent
+split B h C fake:copilot agent
+expect G.logos.0="claude idle, codex idle, copilot idle" G.fx.logos=1 G.row.0!~="○"
+# 22 of 32 columns and 23 of 33 rows: the square of the file. Ours is a figure.
+expect G.pictures~="codex idle 32x33:47%" G.pictures~="claude idle rest 32x33:" G.pictures!~="claude idle rest 32x33:47%"
+# The colour is the state's, for each on its own.
+say A ask
+say B work
+say C fail
+expect G.logos.0="claude blocked, codex working, copilot error" G.screen~="(°□°) " G.screen~="permission: edit main.go"
+newtab D /bin/sh
+expect G.logos.0="claude blocked, codex working, copilot error" G.logos.1=
+say B finish
+expect B.unseen=true G.logos.0="claude blocked, codex done, copilot error"
+focus B
+expect B.unseen=false G.logos.0="claude blocked, codex idle, copilot error"
+# In the title of the pane in front it is bright, in the others dimmer.
+focus A
+expect G.logos.1="claude blocked"
+focus S
+expect G.logos.1="claude blocked rest"
+# Known, and it never said how it is.
+newtab U fake:claude keys
+expect U.shown=unknown G.logos.0~="copilot error, claude unknown"
+kill U
+tab 1
+# What was sent is not sent again, whatever is drawn.
+expect G.pictures.again=0
+# The sidebar has it in place of the mark and the character.
+phrun L look sidebar=on
+expect G.screen!~="✻" G.row.4!~="▲" G.logos.4="claude blocked"
+phrun L look sidebar=off
+# A cell of another size takes other pictures, at that size.
+termsize G 160 40 20 41
+expect G.fx.cell=20x41 G.pictures~="claude blocked 40x41:" G.pictures~="codex idle 40x41:"
+# The same in Ghostty without the shader, where the picture of a working one steps.
+term H 160 40 +ghostty
+say A y
+expect clients=2 A.state=working H.logos.0~="claude working" H.pictures~="claude working 32x33:"
+expect H.pictures~="claude working darker 32x33:" H.pictures~="claude working darkest 32x33:" G.pictures!~="darker"
+# A terminal that shows none, tmux here, has a character in the same colour.
+term T 160 40 +tmux
+expect clients=3 T.pictures= T.logos.0= T.row.0~=" ✻ ⬢ ∞"
+# Off: a shape for each state, as it was before there were logos.
+phrun L look tools=off
+expect L.code=0 G.logos.0= G.logos.1= G.fx.logos=0 T.row.0~=" ◐ ○ ✕" G.row.0~=" ◐ ○ ✕"
+phrun L look tools=on
+expect G.logos.0="claude working, codex idle, copilot error"

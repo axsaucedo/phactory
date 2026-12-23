@@ -21,13 +21,13 @@ expect side=34 side_at= focus=p1 unhandled=1
 expect T.row.1~="╭─ overview ─" T.row.3~="│ 1 shop " T.row.7~="│ 2 docs "
 # It says what happens as it happens, also in another tab, and nothing is typed.
 say B ask
-expect T.row.8~="  ▲ phfake" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
+expect T.row.8~="  › phfake" T.sgr.4.8~="38;2;251;183;41" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
 say A work
 expect A.state=working T.row.5~="phfake"
 termkeys T e c h o Space h i Enter
 expect p1.text~="hi" side_at=
 tab 2
-expect T.row.3~="│ 1 shop " T.row.8~="▲ phfake" B.pos=35,2
+expect T.row.3~="│ 1 shop " T.row.8~="› phfake" B.pos=35,2
 tab 1
 # Splits, zoom and a divider keep to their part of the window.
 termkeys T C-a z
@@ -80,7 +80,7 @@ focus p1
 termkeys T C-a g
 expect side=34 side_at=p1 focus=p1
 termkeys T j j
-expect side_at=B p1.text!~="jj" T.row.8~="▌ ▲ phfake"
+expect side_at=B p1.text!~="jj" T.row.8~="▌ › phfake"
 termkeys T k
 expect side_at=A
 termkeys T Escape

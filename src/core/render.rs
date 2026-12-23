@@ -10,6 +10,7 @@ use crate::fx::{self, SIDE};
 use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::look;
+use crate::marks::Mark;
 use crate::proto::frame;
 use crate::stream::Sub;
 use std::time::{Duration, Instant};
@@ -51,6 +52,10 @@ pub(super) struct Client {
     pub(super) shader: bool,
     /// It has the shader of another ph, so it is drawn in cells.
     pub(super) other_shader: bool,
+    /// It shows pictures, and the logos it has, for which size of a cell and
+    /// which colour of the line under the tabs.
+    pub(super) pictures: bool,
+    pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -137,6 +142,7 @@ impl Core {
             }
             let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
+            let lead = self.fx.look.theme()[0];
             let cl = &mut self.ui[i];
             let fitted;
             let own = (cl.win.cols, cl.win.rows);
@@ -146,13 +152,26 @@ impl Core {
                 fitted = draw::fit(g, own.0, own.1);
                 &fitted
             };
-            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, self.fx.look.theme()[0]);
+            let mut logos = Vec::new();
+            let pictures = cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0;
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, lead, pictures.then_some(&mut logos));
             let cells = !bytes.is_empty();
             let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
             if !numbers.is_empty() {
                 // In the same synchronised update, so cells and numbers land together.
                 let end = if cells { bytes.split_off(SYNC.len()) } else { b"\x1b[?2026l".to_vec() };
                 bytes = [SYNC, &numbers, &end].concat();
+            }
+            // A logo goes out once, before the first frame that shows it.
+            let line = draw::quiet(lead);
+            if (cl.logos.0, cl.logos.1) != (cl.win.cell, line) {
+                cl.logos = (cl.win.cell, line, Vec::new());
+            }
+            for m in logos {
+                if !cl.logos.2.contains(&m) {
+                    bytes = [self.logos.upload(m, draw::logo_ink(m), cl.win.cell, line), bytes].concat();
+                    cl.logos.2.push(m);
+                }
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
@@ -345,27 +364,32 @@ impl Core {
         let mut top = draw::grid(cols, 1);
         let mut tabs = Vec::new();
         let unknown = Fg::default(); // never drawn: render() looked every pane up
-        let mut counts = [("blocked", 0), ("error", 0), ("done", 0)];
+        let mut counts = [("blocked", 0), ("error", 0), ("done", 0), ("working", 0)];
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
-            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).collect();
+            let fgs = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| (p, p.fg.as_ref().unwrap_or(&unknown)));
+            let marks: Vec<draw::Agent> = fgs.map(|(p, fg)| (Self::shown(p, fg), agent_of(fg))).filter(|m| m.0 != "none").collect();
             for m in &marks {
-                if let Some(c) = counts.iter_mut().find(|c| c.0 == *m) {
+                if let Some(c) = counts.iter_mut().find(|c| c.0 == m.0) {
                     c.1 += 1;
                 }
             }
-            tabs.push(draw::TabView { name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
+            let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
+            tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
+        let [counts @ .., (_, working)] = counts;
+        self.working = working > 0;
         let bar = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, tab: self.cur, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
-            let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
-            let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
+            let state = v.marks.iter().map(|m| m.0).max_by_key(|s| draw::rank(s)).unwrap_or("none");
+            // The two columns of `+3` have the place of one logo or of two.
+            let more = if v.more == 0 { 0 } else if bar.apart { 1 } else { 2 };
+            let marks = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n("none", more)).collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
         // What has the light: the list, the sidebar, or the pane with the keys.
@@ -383,7 +407,7 @@ impl Core {
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row)) = self.side_cells(&brush) {
             scene.row = row;
             let focused = focus == Some(SIDE);
@@ -457,7 +481,7 @@ impl Core {
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
                 // The shader puts it to rest with the window too.
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
-                views.push(draw::PaneView { bx, focused, lit, awake, state, prog, folder, msg, mode, exit, matches, picked });
+                views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
                 ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
@@ -545,6 +569,10 @@ impl Core {
         }
         (g, cursor)
     }
+}
+
+fn agent_of(fg: &Fg) -> &'static str {
+    fg.agent.map_or("", |a| a.1)
 }
 
 /// The clients that see the same frame, so it is made once.

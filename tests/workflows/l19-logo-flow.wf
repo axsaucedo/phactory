@@ -13,7 +13,7 @@ expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.flow=1 G.fx.tab.1=10,8
 # In cells alone nothing stands at the right. A click on the logo is no tab.
 newtab B fake agent
 phrun R rename-tab 2 bakery
-expect active=2 G.fx.tab.2=19,12
+expect active=2 G.fx.tab.2=19,13
 termraw T "\x1b[<0;3;1M\x1b[<0;3;1m"
 expect active=2
 termraw T "\x1b[<0;13;1M\x1b[<0;13;1m"
@@ -29,23 +29,23 @@ say B finish
 focus B
 expect G.fx.counts="0 0" B.shown=idle
 tab 1
-# Tabs of 9 and 13 cells: 32 hold the logo too, 31 not the whole name, 25 not
+# Tabs of 9 and 14 cells: 33 hold the name too, 31 not the whole of it, 25 not
 # even its letter.
-termsize G 32 30
-termsize T 32 30
-expect cols=32 G.fx.logo=10 G.row.0~=" φactory   1 shop"
+termsize G 33 30
+termsize T 33 30
+expect cols=33 G.fx.logo=10 G.row.0~=" φactory   1 shop"
 termsize G 31 30
-expect cols=31 G.fx.logo=4 G.fx.tab.1=4,8 G.row.0~=" φ   1 shop   2 bakery ○"
+expect cols=31 G.fx.logo=4 G.fx.tab.1=4,8 G.row.0~=" φ   1 shop   2 bakery " G.logos.0="other idle narrow"
 termsize G 25 30
-expect cols=25 G.fx.logo=0 G.fx.tab.1=0,8 G.row.0~="1 shop   2 bakery ○"
-# The marks of several agents stand apart as long as the whole logo has room.
+expect cols=25 G.fx.logo=0 G.fx.tab.1=0,8 G.row.0~="1 shop   2 bakery " G.logos.0="other idle narrow"
+# The logos of the agents have two cells each as long as the whole name has room.
 termsize G 60 30
 termsize T 60 30
 split B h C fake agent
-expect G.row.0~=" φactory   1 shop   2 bakery ○ ○" G.fx.apart=1 G.fx.tab.2=19,14
+expect T.row.0=" φactory   1 shop   2 bakery › ›" G.logos.0="other idle, other idle" G.fx.apart=1 G.fx.tab.2=19,15
 termsize G 32 30
 termsize T 32 30
-expect cols=32 G.row.0~=" φ   1 shop   2 bakery ○○" G.fx.apart=0 G.fx.logo=4
+expect cols=32 T.row.0=" φ   1 shop   2 bakery ››" G.logos.0="other idle narrow, other idle narrow" G.fx.apart=0 G.fx.logo=4
 termsize G 60 30
 phrun L look flow=liquid logo=drift
 crash

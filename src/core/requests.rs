@@ -11,6 +11,7 @@ use crate::fx::Win;
 use crate::input::{self, Decoder};
 use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
+use crate::marks;
 use crate::proto::{self, Reply, Req, frame};
 use crate::pty;
 use crate::screen;
@@ -290,13 +291,14 @@ impl Core {
                         self.apply_facts(id);
                     }
                 }
+                self.logos = marks::Logos::read(&self.dir().unwrap_or_default()); // he may have put them there since
                 let dec = Decoder::new(r.kitty);
                 if r.shader && !self.ui.iter().any(|c| c.shader) {
                     self.new_scene();
                 }
                 let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, win, sent: Vec::new() });
+                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
