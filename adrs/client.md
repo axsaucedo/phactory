@@ -41,8 +41,9 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 **The chrome is to look like a good web page.** That is the owner's bar for it, in his words "the quality of a html dashboard". So the shader draws shapes over the cells and does not colour characters: hairlines of two whole pixels, one radius for corners, one centre line for logo and marks, motion that is eased and never jumps. `docs/look.md` ("The tab bar") has the rules, and what a terminal keeps us from.
 
+**The tabs are folders on one line** that rises over the one in front, without a fill. The colour is in the lines and not in a fill, which is what he had asked for. One that needs the owner has its name and its part of the line in its state's colour. In cells the tab in front is a filled tile.
 
-
+**One line round a pane, and a light that runs round it while its agent works.** The line is whole and thin. The running light is drawn over them, since the agent he watches is mostly the one in front, and one runs over the agent's logo on the tab too.
 
 
 **Five strings swing at the right of the tab bar**, out of the line under the tabs. He wanted something there that "just moves", so it is no gauge, only livelier while agents work and warmer while one waits. It is the shader's alone and takes no cell from anything.
@@ -117,6 +118,7 @@ Why: the owner wants a selection to copy and nothing else, as in a plain termina
 
 
 
+## Zoom is a field of the tab, and floats
 
 
 A popup can open over it. The shader is told of one floating box, so then the zoomed pane is a pane that covers others to it, and is the floating one again when the popup goes.

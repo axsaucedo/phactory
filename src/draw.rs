@@ -717,10 +717,11 @@ fn tab_name(t: &TabView) -> String {
     t.name.chars().take(20).collect()
 }
 
-/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane: the logo of its tool, in two cells or in one. The name of
-/// the tab in front is bold in the turning colours, and its state stays on
-/// the marks; any other tab that needs the owner has its name in that colour.
-/// Marks of several agents stand apart if that leaves room for the logo.
+/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number
+/// and name and one mark per agent pane: the logo of its tool, in two cells or in
+/// one. The name of the tab in front is bold in the turning colours, and its state
+/// stays on the marks; any other tab that needs the owner has its name in that
+/// colour. Marks of several agents stand apart if that leaves room for the logo.
 pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
@@ -963,11 +964,10 @@ pub struct Seg {
 const PREFIX: usize = fx::MAX_SEGS - 5;
 
 /// The last row in segments, mostly empty. On the right the prefix while it is
-/// pressed, how many agents need the owner, by state, and at the end whether the machine is on `mains`
-/// power, if it says that and there is room. The left is only for
-/// what he is asked or told for a moment, on caps: naming who waits there, with
-/// its words, said a lot and told him nothing (his words, 2026-12-22). Returns where the segments are and the cursor's column in
-/// the question.
+/// pressed, how many agents need the owner, by state, and at the end whether the
+/// machine is on `mains` power, if it says that and there is room. The left is
+/// only for what he is asked or told for a moment, on caps. Returns where the
+/// segments are and the cursor's column in the question.
 pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
