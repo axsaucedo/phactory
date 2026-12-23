@@ -65,20 +65,23 @@ build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
 # The app for notifications goes with it, so that `ph setup` needs no repository.
+# ph is moved into place, never written over: a daemon runs from the old file, and
+# macOS kills a program whose file has changed under it.
 install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
-	cp $(PH) $(HOME)/.local/bin/ph
+	cp $(PH) $(HOME)/.local/bin/ph.new && mv -f $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
-	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
+	@echo "installed $(HOME)/.local/bin/ph. A daemon that runs goes on as it was: ph reload puts the new ph in its place."
 
-# A bridge until ph can reload itself: install, then stop the real daemon so the
-# next `ph` starts the new build. SIGTERM keeps the layout, so tabs and splits
-# come back and agents are resumed; running programs and scrollback are lost.
-# The match names the real socket, so test daemons on other sockets are left alone.
-reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
-	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
+# ph reload keeps everything running. Where it cannot (a daemon from before it, or two
+# builds that do not get along) the daemon is stopped instead, as ever: SIGTERM keeps
+# the layout, so tabs and splits come back and agents are resumed, and running
+# programs and scrollback are lost. The socket is named, so test daemons are left alone.
+reinstall: install ## Install, then have the running daemon reload; if it cannot, stop it (layout kept) and run ph again
+	@PH_SOCK=$(HOME)/.ph/ph.sock $(HOME)/.local/bin/ph reload || { \
+		pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"; }
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
 helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
