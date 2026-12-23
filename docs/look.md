@@ -14,6 +14,7 @@ To try a change to this, set `HOME` to a throwaway folder and `XDG_CONFIG_HOME` 
 - `src/look.rs`: the settings, the themes, and the timing and curve of everything that moves.
 - `src/draw.rs`: the look in cells, for iTerm2, tmux and a Ghostty without the shader. It is complete by itself.
 
+`make shader-check` runs the shader off screen. It fails if the shader does not compile, or hides a pane when its numbers are missing or do not fit. `tmp/venv/bin/python tools/shadercheck.py draw tmp/shots` draws the look, and its paddings, themes and glows, without opening a window. After a change, `ph setup --shader` and a reload of Ghostty's config (cmd+shift+,) show it live, with ph still attached.
 
 ## Motion
 
@@ -65,18 +66,25 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 - `rise` is the line under the tabs: two quarter circles up, two down, and the true distance to them, so that it has the same weight everywhere.
 - The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
 - The logo of an agent's tool is a picture and no shape of the shader's. The shader takes it out of its two cells, or one, and puts it back over what it draws there. Only over a working one it lets a light run (`logoOf`). "Logos" below says the rest.
+- The strings at the right (`strings`, placed by `piece`) start at the last tab and take the rest of the row, at most 64 cells. They are anchored in cells from their start, so when a tab opens they are pushed aside with the same ease as the tabs, and under 12 cells they fade out before they are a stub. They get two numbers, how many agents work and how many wait, already on their way from what they were (`Fx::counted`), so nothing jumps. Those make them a little livelier and warmer and nobody can read them off the strings: the logos on the tabs count.
+- Their clock (`FLOW`) is made by the daemon: it adds up the time, slower as the colours come to rest and faster while agents work. A speed that is multiplied with a clock in the shader would make everything jump when it changes.
+- The ground of the logo stands on the line under the tabs, as a folder does. The row is one cell high and the y reaches down to that line, so a ground with a bottom edge of its own would cut through it.
 - A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
 
 What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.
 
 ## The line round a pane, and a working agent
 
+Every pane has one thin line all the way round, which gives way to its title. It has the turning colours: at half for a pane that has nothing to say, in full with a faint light for the pane in front, where the light flies to when he moves. A pane that needs him has it in the colour of its state. 
 
 
 ## The cursor
 
+`cursorLight` draws a smear behind the cursor as it moves, and a glow with nine sparks as he types, with the place of the cursor, the one before and the time of the change that Ghostty hands to every shader (`iCurrentCursor`, `iPreviousCursor`, `iTimeCursorChange`). In cells there is nothing.
 
+- The daemon says by two bits for how long there is something to draw, 250 ms for the smear and 450 for the glow and the sparks, and sends the clock for that long, or no new picture would come. It starts them in the frame that shows the cursor at its new place (`Fx::cursor_moved`), so nothing is sent ahead of an echo. Measured with a client that has the shader: 0.16 ms for a key with the light and 0.17 without.
 - Only what the owner did lights it: a key, a click, a change of pane less than a second before. Without that rule a program that prints would keep the clock going, and its last frame would leave half a smear standing.
+- The smear is the shape that the cursor's box covers on its way. The cursor is at its new place at once, as Ghostty draws it, and the tail comes after it. All of it is light behind the letters: a pixel takes as much of it as it has no letter in it.
 
 ## Space
 
@@ -110,10 +118,6 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 | | 3 by 2 | 78x27, 58x27 | 76x26, 56x26 | 76x25, 56x25 |
 
 How it looks, drawn off screen by `tools/shadercheck.py draw`: `screenshots/pad-0.png`, `pad-1.png`, `pad-2.png`.
-
-
-
-
 
 ## The overview
 
