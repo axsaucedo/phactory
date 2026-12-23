@@ -18,6 +18,8 @@
 //   termsize N COLS ROWS [CW CH]   resize the pty (the client gets SIGWINCH), with a cell of CW x CH pixels
 //   termkill N SIG                 signal the client process
 //   termclose N                    close the terminal (the client's session gets SIGHUP)
+//   termwait N SECS                wait up to SECS for client N to end by itself, asking the
+//                                  daemon nothing meanwhile (a request could make it draw again)
 //   samescreen N M                 the two clients' drawn screens are identical, cell for cell
 //   phrun NAME [@own|@N] args...   run `ph args` and wait; NAME.out NAME.err NAME.code
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
@@ -683,6 +685,10 @@ impl Daemon {
                 Ok(())
             }
             "termkill" => t.proc.signal(st.num(2) as i32),
+            "termwait" => {
+                let secs = st.num(2).max(1) as u64;
+                if t.proc.wait(Duration::from_secs(secs)) { Ok(()) } else { Err(format!("client {} still runs after {secs} s", st.arg(1))) }
+            }
             _ => {
                 // termclose: the reader lets go within 20 ms, and that closes the pty.
                 t.master.lock().unwrap().take();

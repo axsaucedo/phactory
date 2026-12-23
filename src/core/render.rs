@@ -25,6 +25,11 @@ pub(super) const FRAME: Duration = Duration::from_millis(8);
 const SPIN: Duration = Duration::from_millis(200);
 /// How often the power source is looked at.
 const POWER: Duration = Duration::from_secs(30);
+/// How often the panes on screen are looked at again for what runs in front.
+/// A program that comes later than ph looks after output (LEARN_AFTER), and
+/// prints nothing, is seen this way. Not the job's process group, which an
+/// exec keeps: `sh later.sh` that execs tail is the same job.
+const FRONT: Duration = Duration::from_secs(1);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
@@ -292,6 +297,18 @@ impl Core {
     /// a window attaches, when the owner comes back to one, and this often while
     /// he is in it: macOS can tell us of a change only through a run loop, which
     /// the daemon does not have.
+    pub(super) fn front_due(&self) -> Option<Instant> {
+        self.ui.iter().any(|c| c.pane.is_none()).then(|| self.front_seen + FRONT)
+    }
+
+    /// Look at the panes on screen again; a frame follows only if one changed.
+    pub(super) fn check_front(&mut self) {
+        self.front_seen = Instant::now();
+        let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
+        front.extend(self.popup_box());
+        self.dirty |= self.look_up(|p| p.pid > 0 && front.contains_key(&p.id));
+    }
+
     pub(super) fn power_due(&self) -> Option<Instant> {
         (self.term_focus && self.ui.iter().any(|c| c.pane.is_none())).then(|| self.power_seen + POWER)
     }

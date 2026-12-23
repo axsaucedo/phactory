@@ -178,6 +178,7 @@ pub struct Core {
     look_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
+    front_seen: Instant,
     /// The pane that floats over the tab in front.
     popup: Option<Popup>,
     /// The overview while it is open as a popup, and while the sidebar has the
@@ -234,6 +235,7 @@ impl Core {
             logos: Logos::default(),
             look_due: None,
             power_seen: Instant::now(),
+            front_seen: Instant::now(),
             working: false,
             spun: (0, Instant::now()),
             front: (None, (0, 0)),
@@ -430,7 +432,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -474,6 +476,9 @@ impl Core {
         }
         if self.power_due().is_some_and(|t| now >= t) {
             self.check_power();
+        }
+        if self.front_due().is_some_and(|t| now >= t) {
+            self.check_front();
         }
         self.dirty |= self.ages_due().is_some_and(|t| now >= t);
         if self.step_due().is_some_and(|t| now >= t) {

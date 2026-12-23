@@ -558,7 +558,7 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
             }
             Ok(())
         }
-        "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termclose" | "phrun" | "phbg" => d.term_step(st),
+        "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termwait" | "termclose" | "phrun" | "phbg" => d.term_step(st),
         "tmuxcopy" => d.tmux_copy(&a1, n2, st.num(3), &st.arg(4), &st.args(5)),
         "sleep" => {
             sleep_ms(n1.max(0) as u64);
