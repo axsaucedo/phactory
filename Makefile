@@ -29,7 +29,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -80,6 +80,11 @@ install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your P
 reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
+
+dev-reinstall: build ## Put this build beside ph as ph-dev and stop the staging copy; ph --dev starts it, next to the real ph
+	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
+	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
+	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
 helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
 	cargo build --release --locked $(HELPER)
