@@ -5,7 +5,7 @@ and the shader runs on them off screen (OpenGL).
   tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
                                        numbers are missing or do not fit; exit 1 if not
   tools/shadercheck.py draw DIR [SETTINGS...]
-                                       pictures of every trial style, or of one look ("flow=liquid glow=high")
+                                       pictures of every form, or of one look ("flow=liquid glow=high")
 
 Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
 Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
@@ -386,7 +386,7 @@ def main():
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
-        sheet("logo", "logo", "plain neon plate drift".split(), (0, 0, 20 * CW, CH), "neon")
+        sheet("logo", "logo", "plain neon plate drift".split(), (0, 0, 20 * CW, CH), "drift")
         sheet("flow", "flow", "waves aurora reeds liquid".split(), (0, 0, full[2], CH), "waves")
         # The mark of the power, eight times as large: on mains, on its way, on battery, and that at rest.
         d.look("colours=always"); c.run(0.6); ims = []

@@ -14,6 +14,8 @@ use crate::rows::{self, Filter, KEYS, On, Row};
 use crate::temp;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Write;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -336,7 +338,6 @@ pub fn find(a: &[String]) -> i32 {
         hits.iter().map(|h| format!("{}\t{}", h.id, h.line)).collect::<Vec<_>>().join("\n")
     };
     if !text.is_empty() {
-        use std::io::Write;
         let _ = writeln!(std::io::stdout(), "{text}"); // fzf stops reading when he types on
     }
     0
@@ -803,21 +804,28 @@ fn fzf(theme: &str, args: &[&str]) -> Result<Command, String> {
 /// Run fzf: the key that ended it ("" for Enter) and the id of the line, or
 /// None if he left without one.
 fn pick(cmd: Command, input: &str) -> Result<Option<(String, String)>, String> {
-    let mut cmd = cmd;
+    let input = input.to_string();
+    pick_from(cmd, move |w| {
+        let _ = w.write_all(input.as_bytes());
+    })
+}
+
+/// The same over lines that `input` writes while fzf is up already.
+fn pick_from(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String)>, String> {
     cmd.arg("--print-query");
     Ok(picked(cmd, input)?.filter(|p| !p.2.is_empty()).map(|p| (p.1, p.2)))
 }
 
 /// The same, with --print-query: what was typed, the key, and the id, which is
 /// empty if there was no line.
-fn picked(mut cmd: Command, input: &str) -> Result<Option<(String, String, String)>, String> {
+fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String, String)>, String> {
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => "the finder needs fzf: brew install fzf".to_string(),
         _ => format!("cannot run fzf: {e}"),
     })?;
     if let Some(mut i) = child.stdin.take() {
-        use std::io::Write;
-        let _ = i.write_all(input.as_bytes());
+        // Nobody waits for the rest of the lines once he has picked one.
+        std::thread::spawn(move || input(&mut i));
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -891,7 +899,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         ])?;
         let mut cmd = cmd;
         cmd.arg("--print-query");
-        let Some((typed, key, mut id)) = picked(cmd, "")? else { return Ok(()) };
+        let Some((typed, key, mut id)) = picked(cmd, |_| ())? else { return Ok(()) };
         // The list follows what he types a moment later, and he may be faster:
         // then the line under the cursor is not one he asked for, and the first
         // of those that he did is. The projects are searched by fzf at once.
@@ -924,13 +932,33 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
     }
 }
 
-/// fzf over the projects: the key that ended it and the project's folder.
-fn projects_in_fzf(index: &Index, header: &str, args: &[&str]) -> Result<Option<(String, String)>, String> {
+/// fzf over the projects: the key that ended it and the project's folder. The
+/// first is the folder that all of them are in, and it is there at once, so
+/// that Enter goes there. The rest follows when the index is read, as it is: it
+/// is brought up to date meanwhile, for the next time.
+fn projects_in_fzf(header: &str, args: &[&str]) -> Result<Option<(String, String)>, String> {
     let theme = theme();
-    let q = Query { projects: true, theme: Some(theme.clone()), ..Default::default() };
-    let list: String = hits(&q, index).iter().map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
     let mut cmd = fzf(&theme, &["--prompt=projects> ", &format!("--header={header}"), &format!("--preview={} show {{1}} --for-finder {theme}", exe())])?;
-    pick({ cmd.args(args); cmd }, &list)
+    pick_from({ cmd.args(args); cmd }, move |w| {
+        let paint = Paint::new(Some(&theme));
+        let row = |root: &str| if root.is_empty() { String::new() } else { format!("{root}\t     {} {} {}\n", paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(root))), short(root)) };
+        let mut root = index::root();
+        let _ = w.write_all(row(&root).as_bytes());
+        let mut index = index::load();
+        if index.sessions.is_empty() {
+            index = index::update(false).unwrap_or(index);
+        } else if let Ok(exe) = std::env::current_exe() {
+            let _ = Command::new(exe).arg("index").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
+        }
+        let mut first = String::new();
+        if root.is_empty() {
+            root = index::root_of(&index);
+            first = row(&root);
+        }
+        let q = Query { projects: true, theme: Some(theme), ..Default::default() };
+        let list: String = hits(&q, &index).iter().filter(|h| h.id != root).map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
+        let _ = w.write_all((first + &list).as_bytes());
+    })
 }
 
 /// The folders a quick prompt can go to, with fzf: `first`, then the folder of
@@ -975,12 +1003,11 @@ pub fn move_to(a: &[String]) -> Result<String, String> {
 /// to go there; the finder's other keys open it, and ctrl-t in a new tab.
 pub fn project() -> i32 {
     let run = || -> Result<Option<String>, String> {
-        let index = index::update(false)?;
-        let Some((key, id)) = projects_in_fzf(&index, "enter go there · ^t tab · ^s right · ^i below", &["--height=60%", "--expect=ctrl-t,ctrl-s,tab"])? else { return Ok(None) };
+        let Some((key, id)) = projects_in_fzf("enter go there · ^t tab · ^s right · ^i below", &["--height=60%", "--expect=ctrl-t,ctrl-s,tab"])? else { return Ok(None) };
         if key.is_empty() {
             return Ok(Some(id));
         }
-        open_at(&index, &id, place(&key), &client::my_pane(), "").map(|_| None)
+        open_at(&index::load(), &id, place(&key), &client::my_pane(), "").map(|_| None)
     };
     match run() {
         Ok(Some(folder)) => {

@@ -29,6 +29,8 @@ pub(super) enum Drag {
     Select { pane: PaneId, x: u16, y: u32, on: bool, live: bool },
     /// Moving the divider whose second box starts at `at`, crossing `cross`.
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
+    /// Moving the sidebar's edge, held this many cells right of it.
+    Side { grab: i32 },
 }
 
 impl Core {
@@ -72,6 +74,10 @@ impl Core {
                     self.repeat = None;
                     continue;
                 }
+                // In the sidebar j and k move again at once: only its width repeats.
+                if only.is_none() && self.side_keys.is_some() && matches!(resize_dir(k), Some(b'L' | b'R')) && self.repeated(k) {
+                    continue;
+                }
                 if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
                     continue;
                 }
@@ -97,7 +103,9 @@ impl Core {
             }
             if let Ev::Focus(on) = e {
                 self.term_focus = on;
-                if on {
+                if !on {
+                    self.came_to = None;
+                } else {
                     self.check_power();
                     self.mark_seen();
                 }
@@ -164,6 +172,7 @@ impl Core {
             }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
+            self.notify.seen(p.id);
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
@@ -344,6 +353,15 @@ impl Core {
         self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
     }
 
+    fn resize_side(&mut self, d: u8) {
+        let now = self.side_width();
+        match d {
+            b'L' if now > 0 => self.set_side_width(now - RESIZE_STEP),
+            b'R' if now > 0 => self.set_side_width(now + RESIZE_STEP),
+            _ => {}
+        }
+    }
+
     fn binding(&mut self, e: &Ev) {
         let Ev::Key(k) = e else {
             self.unhandled += 1;
@@ -366,8 +384,14 @@ impl Core {
         if ["s", "i", "c", ",", "z", "!", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
+        // In the sidebar the resize keys are about its width, the one size it has.
+        if self.side_keys.is_some() && self.list.is_none() && let Some(d) = resize_dir(k) {
+            self.resize_side(d);
+            self.repeat = Some(Instant::now() + REPEAT_TIME);
+            return;
+        }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) && look_key(k).is_none() {
             self.close_popup();
             return;
         }
@@ -383,7 +407,9 @@ impl Core {
                     _ => (Dir::V, 1),
                 };
                 let boxes = self.tab_boxes(ti);
-                self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes);
+                if !self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes) {
+                    self.resize_side(d); // no pane beside it: its one edge that can move
+                }
                 self.relayout();
             }
             self.repeat = Some(Instant::now() + REPEAT_TIME);
@@ -452,8 +478,8 @@ impl Core {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
-        } else if let Some((i, back)) = trial_key(k) {
-            // TRIAL: the next or the last choice of a setting that has a key.
+        } else if let Some((i, back)) = look_key(k) {
+            // The next choice, or the one before, of a setting that has a key.
             let mut look = self.fx.look;
             look.step(i, back);
             self.set_look(look);
@@ -492,6 +518,13 @@ impl Core {
                 self.drag_end(d);
                 return;
             }
+        }
+        // The sidebar's edge is its line and that of the pane beside it, as between
+        // two panes, but not under something that floats there.
+        let edge = self.area().x;
+        if click && left && edge > 0 && self.popup.is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
+            self.drag = Some(Drag::Side { grab: m.x - edge });
+            return;
         }
         // A click outside the popup closes it, and one on a tab goes there
         // too. Nothing else that is done outside of it does anything.
@@ -625,6 +658,7 @@ impl Core {
     /// The pointer moved with the button held.
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
+            Drag::Side { grab } => self.set_side_width(m.x - grab),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };
@@ -711,8 +745,8 @@ fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
 }
 
-/// TRIAL: C-a and the key of a trial setting, a capital to go back.
-fn trial_key(k: &KeyEv) -> Option<(usize, bool)> {
+/// C-a and the key of a setting of the look, a capital to go back.
+fn look_key(k: &KeyEv) -> Option<(usize, bool)> {
     let c = k.text.chars().next().filter(|_| k.mods.is_empty() || k.mods == Mods::SHIFT)?;
     let i = look::SETTINGS.iter().position(|s| s.key == Some(c.to_ascii_lowercase()))?;
     Some((i, c.is_uppercase() || k.mods == Mods::SHIFT))

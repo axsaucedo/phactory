@@ -1,5 +1,5 @@
 #!/bin/sh
-# Make φactory.app around the built helper. macOS shows banners only for a
+# Make φactory.app around the built helper. macOS shows notifications only for a
 # bundle, and takes their name from the folder's, their icon and their entry
 # in System Settings from what is in it.
 #   bundle.sh BINARY OUT-FOLDER [ID NAME]    ID and NAME only for trying things out

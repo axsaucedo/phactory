@@ -319,7 +319,7 @@ impl Core {
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
-    /// Change the settings (`ph look`, the trial keys), for everyone at once.
+    /// Change the settings (`ph look`, its keys), for everyone at once.
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {
@@ -361,7 +361,7 @@ impl Core {
         self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
         let bar = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
-        let dragging = matches!(self.drag, Some(Drag::Border { .. }));
+        let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
@@ -383,7 +383,7 @@ impl Core {
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row)) = self.side_cells(&brush) {
             scene.row = row;
             let focused = focus == Some(SIDE);
@@ -455,7 +455,9 @@ impl Core {
                 };
                 // Scrolled back, the rows are history and all of them show.
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
-                views.push(draw::PaneView { bx, focused, lit, state, prog, folder, msg, mode, exit, matches, picked });
+                // The shader puts it to rest with the window too.
+                let awake = if shader && !self.term_focus { 0.0 } else { lit };
+                views.push(draw::PaneView { bx, focused, lit, awake, state, prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
                 ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {

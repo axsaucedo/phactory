@@ -11,7 +11,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
-make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for banners to ~/.local/share/ph
+make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications to ~/.local/share/ph
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
@@ -34,7 +34,7 @@ ph setup check      # how each piece stands and what would put it right; changes
 |---|---|
 | `minimal` | only files in ph's own folder: the shader and the prompt's colours. Nothing loads them until you add a line yourself, or go on to `standard` |
 | `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc` and the keys for Neovim |
-| `full` | `standard`, the app for banners, signed with your Apple Development identity if you have exactly one, banners switched on, one line in a Claude Code hook of yours that shows banners too, and Claude Code's trust |
+| `full` | `standard`, the app for notifications, signed with your Apple Development identity if you have exactly one, notifications switched on, one line in a Claude Code hook of yours that shows notifications too, and Claude Code's trust |
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
@@ -47,8 +47,8 @@ A profile is only a name for flags. You can use those too, alone or after a prof
 | `--prompt` | writes the colours for a powerlevel10k prompt | `~/.ph/prompt.zsh` |
 | `--zshrc` | adds the line that loads those colours, after powerlevel10k, which sets its own; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too. One of the three: `--zshrc-prompt`, `--zshrc-cdp`, `--zshrc-tmux` | your `.zshrc` |
 | `--neovim` | lets `C-h/j/k/l` leave Neovim at its edge, unless your config does already | `after/plugin/ph.lua` in your Neovim config, a file of its own |
-| `--notify` | installs the app that shows banners and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--banners` switches banners on | `~/.ph/φactory.app` |
-| `--hook` | if a Claude Code hook of yours shows banners too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
+| `--notify` | installs the app that shows notifications and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--notifications` switches notifications on | `~/.ph/φactory.app` |
+| `--hook` | if a Claude Code hook of yours shows notifications too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
 | `--all` | all of these; it signs nothing and switches nothing on unless you say so | |
 
@@ -101,7 +101,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
-| `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
+| `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
@@ -118,7 +118,7 @@ Seven of them work without `C-a` as well:
 
 ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m` and `C-Enter` need a terminal that tells them from Tab and Enter, as Ghostty does; elsewhere Tab and Enter stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
 
-For the trial of the top row and the cursor in Ghostty, until you have picked one of each:
+For the top row and the cursor in Ghostty:
 
 | Keys | What they do |
 |---|---|
@@ -132,7 +132,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane, and any other letter searches. Escape or `C-l` leads back to the pane you were in and leaves it open. `C-h` from the pane beside it, or `C-a g` from anywhere, goes into it again, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane, and any other letter searches. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
@@ -214,6 +214,8 @@ unalias cdp 2>/dev/null; function cdp { local d; d=$(ph project) && cd "$d"; }
 
 If you write one yourself under a name that is an alias already, say `function name`, as here: `name()` is then a syntax error, and zsh reads no further.
 
+The first line is the folder that most of your projects are in, `~/Programming` for example, and it is there before the rest of the list, so Enter twice goes there. ph works out which one that is, there is nothing to set.
+
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
 The index behind all this is in `~/.ph/index/`. It holds your prompts, so only you can read it, and it stays on this machine. You can delete it at any time; the next search makes it again, in about 5 seconds for 7,000 sessions.
@@ -251,8 +253,8 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
-| `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `logo`, `flow`, `cursor` | on trial, see the keys above |
+| `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
+| `logo`, `flow`, `cursor` | `drift`, `waves` and `sparks`, or another one: see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
@@ -281,7 +283,7 @@ ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/ke
 ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
-ph notify                         # banners: what is set (see Banners)
+ph notify                         # notifications: what is set (see Notifications)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands
@@ -309,9 +311,9 @@ session: 2 tabs, 3 panes (attached)
 
 The skill lives in `skills/ph/` as a normal skill folder; install it the way your agent harness installs skills, or point the agent at `ph --skill`.
 
-## Banners when an agent needs you
+## Notifications when an agent needs you
 
-ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work, unless you are looking at its pane. That you are in ph on another tab or pane makes no difference. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished after at least 2 minutes of work. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -330,27 +332,27 @@ finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=30
 To have them for real, once:
 
 ```sh
-ph setup --notify --banners    # or as a part of ph setup, or of ph setup full
-ph notify test                 # one banner; click it from another app
+ph setup --notify --notifications    # or as a part of ph setup, or of ph setup full
+ph notify test                 # one notification; click it from another app
 ```
 
 It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Two things on the screen need you:
 
 - **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
-- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the banners stay until you close them.
+- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
 
-**If a Claude Code hook of yours shows banners too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own banners are off, because then nothing would tell you.
+**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 
-A banner has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a banner cannot have ph's colours, fonts or glow. You cannot answer an agent from a banner. It shows only a part of the question, which may have changed since.
+A notification has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 
 | Setting | What it does |
 |---|---|
 | `mode` | `log`: only write down. `on`: send. `off`: neither |
 | `sound` | `none`, `blocked`, `all` |
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
-| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), banners a day (25) |
+| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), notifications a day (25) |
 
-A click brings Ghostty forward with the pane in front. A banner goes away by itself when you look at the pane or the agent goes on. When many agents want you within a minute, the first 3 have a banner each and the rest share one.
+A click brings Ghostty forward with the pane in front. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
 
 ## What comes back after a crash or a reboot
 
@@ -406,7 +408,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
-make helper         # φactory.app, which shows the banners
+make helper         # φactory.app, which shows the notifications
 make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak

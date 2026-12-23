@@ -7,7 +7,7 @@
 #
 # HOME is a folder of the test, as in s02: S is a shell that has it.
 ref: own
-size 120 70
+size 140 70
 newtab S /bin/sh
 write rc "source ~/.aliases\n[[ -z $TMUX ]] && { tmux attach || tmux new; }\n"
 write fresh.sh "rm -rf home; mkdir -p home/.config/ghostty home/.config/nvim bin; cp rc home/.zshrc; echo 'font-size = 14' > home/.config/ghostty/config\necho 'alias cdp=\"cd ~/code\"' > home/.aliases; echo '{}' > home/.claude.json\nprintf '#!/bin/sh\\npwd > %s/ran\\necho \"{\\\\\"projects\\\\\":{\\\\\"$(pwd -P)\\\\\":{\\\\\"hasTrustDialogAccepted\\\\\":true}}}\" > ~/.claude.json\\n' $PWD > bin/claude; printf '#!/bin/sh\\necho \"  1) ABC \\\\\"Apple Development: Ada Example (T1)\\\\\"\"\\n' > bin/security; printf '#!/bin/sh\\nfor a; do :; done; [ $1 = -dv ] && [ ! -e \"$a/signed\" ] && echo Signature=adhoc >&2; [ $1 = --force ] && touch \"$a/signed\"; true\\n' > bin/codesign; chmod +x bin/*\nb=target/helper/φactory.app/Contents/MacOS; mkdir -p $b; cp $PH_NOTIFY_HELPER $b/phactory-notify; cp -Rp home/ was"
@@ -61,18 +61,18 @@ expect@5 S.text~="notify: "
 type S "y\r"
 expect@5 S.text~="  Apple Development: Ada Example (T1)" S.text~="codesign wants to sign" S.text~="sign it with that? [y/N]"
 type S "y\r"
-expect@5 S.text~="signed as Apple Development: Ada Example (T1)" S.text~="turn banners on now?"
+expect@5 S.text~="signed as Apple Development: Ada Example (T1)" S.text~="turn notifications on now?"
 type S "y\r"
-expect@5 S.text~="banners are on (ph notify mode=on)" S.text~="hook: one banner, not two" S.text~="trust: "
+expect@5 S.text~="notifications are on (ph notify mode=on)" S.text~="hook: one notification, not two" S.text~="trust: "
 type S "y\r"
-expect@5 S.text~="~/.ph is trusted now" S.text~="done now: ghostty, zshrc prompt, zshrc cdp, zshrc tmux, neovim, notify, trust\n" S.text!~="skipped" S.text~="--zshrc-cdp --zshrc-tmux --neovim --notify --sign --banners --trust" S.text~="remember it"
+expect@5 S.text~="~/.ph is trusted now" S.text~="done now: ghostty, zshrc prompt, zshrc cdp, zshrc tmux, neovim, notify, trust\n" S.text!~="skipped" S.text~="--zshrc-cdp --zshrc-tmux --neovim --notify --sign --notifications --trust" S.text~="remember it"
 type S "\r"
 expect@5 S.text~="remembered in ~/.ph/setup.conf"
 say S clear; lines; basename $(cat ran); $PH_BIN setup
 expect@5 S.text~="8 3 .ph\n" S.text~="done now: nothing" S.text!~="do it?" S.text!~="remember it"
-# A hook of his own that shows banners too: two ways out, or leave it.
+# A hook of his own that shows notifications too: two ways out, or leave it.
 say S clear; mkdir -p home/.claude; cp n.sh home; cp hooks home/.claude/settings.json; $PH_BIN setup
-expect@5 S.text~="now: ~/n.sh shows a banner too" S.text~="line: near the top of ~/n.sh, add" S.text~="skip: ph notify hook=skip" S.text~="which one? [line/skip/NO]"
+expect@5 S.text~="now: ~/n.sh shows a notification too" S.text~="line: near the top of ~/n.sh, add" S.text~="skip: ph notify hook=skip" S.text~="which one? [line/skip/NO]"
 type S "both\r"
 expect@5 S.text~="  line, skip, no\n"
 type S "line\r"

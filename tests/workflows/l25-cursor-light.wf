@@ -6,7 +6,7 @@
 # through the choices and the choice is kept.
 ref: own
 term G 100 30 +shader
-expect clients=1 tabs=1 G.fx.cursor=3 G.fx.cursor.moves=0
+expect clients=1 tabs=1 G.fx.cursor=5 G.fx.cursor.moves=0
 split p1 h B /bin/sh
 expect G.fx.moving=0
 # Typing: the flare and the smear, and both over by themselves.
@@ -23,9 +23,9 @@ expect@5 B.text~="over-2" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 termkeys G C-h
 expect@1 focus=p1 G.fx.cursor.moves=1 G.fx.cursor.typed=0
 expect@3 G.fx.cursor.moves=0
-termkeys G C-a r
+termkeys G C-a R
 expect G.fx.cursor=4 G.row.29~=" cursor ripple (5 of 6)"
-termkeys G C-a R C-a R
+termkeys G C-a r C-a r C-a r C-a r
 expect G.fx.cursor=2 G.row.29~=" cursor glow (3 of 6)" unhandled=0
 # Without a smear it only flares, and plain does nothing at all.
 termkeys G y

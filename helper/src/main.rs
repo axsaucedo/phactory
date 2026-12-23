@@ -1,19 +1,19 @@
-// phactory-notify: the little app that shows ph's banners. macOS lets only an
-// app bundle with an identifier of its own post them, and names the banners
+// phactory-notify: the little app that shows ph's notifications. macOS lets only an
+// app bundle with an identifier of its own post them, and names the notifications
 // and their entry in System Settings after it, so ph cannot do it itself.
 //
 // It decides nothing: the daemon says what to show (src/notify.rs in ph). It
-// runs once per banner and leaves. When a banner is clicked macOS starts it
+// runs once per notification and leaves. When a notification is clicked macOS starts it
 // again, with no arguments, and it asks the daemon to focus the pane and
 // brings Ghostty forward. So nothing has to stay running, and a click works
 // after the daemon was restarted.
 //
-//   phactory-notify post ID PANE SOCK SOUND TITLE BODY   show a banner, in place of the last with this ID
-//   phactory-notify clear ID...          take those banners away; `all` for every one
+//   phactory-notify post ID PANE SOCK SOUND TITLE BODY   show a notification, in place of the last with this ID
+//   phactory-notify clear ID...          take those notifications away; `all` for every one
 //   phactory-notify ask                  have macOS ask the owner for permission, and wait for the answer
 //   phactory-notify status               the permission, without asking
-//   phactory-notify list                 the banners in Notification Centre now
-//   phactory-notify click TARGET         what a click on a banner does; TARGET is PANE@SOCK
+//   phactory-notify list                 the notifications in Notification Centre now
+//   phactory-notify click TARGET         what a click on a notification does; TARGET is PANE@SOCK
 //   phactory-notify                      started by macOS for a click
 //
 // Two more things for `post` come in the environment, so that a ph and an app
@@ -39,9 +39,9 @@ use std::time::{Duration, Instant};
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {}
 
-/// The key under which a banner carries PANE@SOCK for its click.
+/// The key under which a notification carries PANE@SOCK for its click.
 const TARGET: &str = "target";
-/// The kind of banner that has a button. macOS wants the kinds named first.
+/// The kind of notification that has a button. macOS wants the kinds named first.
 const KIND: &str = "button";
 const GHOSTTY: &str = "com.mitchellh.ghostty";
 /// Longest any one call to macOS may take.
@@ -85,7 +85,7 @@ fn dry(line: &str) -> bool {
     true
 }
 
-/// What the environment says of a banner, empty if nothing.
+/// What the environment says of a notification, empty if nothing.
 fn extra(what: &str) -> String {
     std::env::var(format!("PH_BANNER_{what}")).unwrap_or_default()
 }
@@ -107,7 +107,7 @@ fn status() -> Result<(bool, String), String> {
             UNAuthorizationStatus::Denied => "denied",
             UNAuthorizationStatus::Provisional => "allowed, but only in Notification Centre",
             _ if s.alertSetting() == UNNotificationSetting::Enabled => "allowed",
-            _ => "allowed, but banners are off",
+            _ => "allowed, but notifications are off",
         };
         let _ = tx.send((ok, word.to_string()));
     });
@@ -118,7 +118,7 @@ fn status() -> Result<(bool, String), String> {
 /// Ask, and wait for the owner. The first answer macOS gives can be a "no"
 /// while its question is still on the screen, so the settings decide.
 fn ask() -> Result<(), String> {
-    let quiet = std::env::var_os("PH_NOTIFY_QUIET").is_some(); // no question, no banners: for trying things out
+    let quiet = std::env::var_os("PH_NOTIFY_QUIET").is_some(); // no question, no notifications: for trying things out
     let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | if quiet { UNAuthorizationOptions::Provisional } else { UNAuthorizationOptions(0) };
     let (tx, rx) = channel();
     let answered = RcBlock::new(move |_: Bool, e: *mut NSError| {
@@ -195,7 +195,7 @@ fn clear(ids: &[&str]) -> Result<(), String> {
     delivered().map(|_| ())
 }
 
-/// What a banner carries for its click, empty if it has none.
+/// What a notification carries for its click, empty if it has none.
 fn target(c: &UNNotificationContent) -> String {
     let t = c.userInfo().objectForKey(&NSString::from_str(TARGET));
     t.and_then(|t| t.downcast::<NSString>().ok()).map(|t| t.to_string()).unwrap_or_default()
@@ -237,7 +237,7 @@ fn click(target: &str) {
 }
 
 /// One request to the daemon (docs/protocol.md section 2). It says no
-/// protocol version, so a banner from before an upgrade still works.
+/// protocol version, so a notification from before an upgrade still works.
 fn focus(pane: &str, sock: &str) -> std::io::Result<()> {
     let name: String = pane.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
     let req = format!(r#"{{"op":"focus","pane":"{name}"}}"#);

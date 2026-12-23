@@ -2,7 +2,7 @@
 # --again for what he chose before. A profile is only a name for flags, so flags
 # go with it. What is remembered is a few flags in ~/.ph/setup.conf.
 #
-# The app for banners is a part of it: found beside ph as make install puts it,
+# The app for notifications is a part of it: found beside ph as make install puts it,
 # or built when ph runs in its own repository, signed with his identity if there
 # is exactly one, and he is told which before it is used. security and codesign
 # are stand-ins that only write down what they were asked: no test touches a
@@ -10,7 +10,7 @@
 #
 #   minimal   only files in ph's folder; it is remembered, --again does the same
 #   standard  the Ghostty line, .zshrc and Neovim as well; no app
-#   full      all of it: the app, signed, banners on, the hook's line, trust said;
+#   full      all of it: the app, signed, notifications on, the hook's line, trust said;
 #             the second time nothing changes and nothing is signed again
 #   upgrade   with a new app, --again brings that and signs it without a question
 #   flags     a flag after the profile wins; both are remembered; what he chose

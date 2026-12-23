@@ -57,15 +57,15 @@ impl Session {
 
     /// What to type to have it back: resumed, or begun again if there is
     /// nothing to resume, under the same id where the agent takes one, so that
-    /// what ph noted of it still holds.
+    /// what ph noted of it still holds. Copilot does take one, but was seen to
+    /// refuse it for a session that has a folder and nothing in it.
     pub fn back(&self) -> String {
         if !self.transcripts().is_empty() {
             return self.resume.clone();
         }
         let id = &self.id;
         let new = match self.agent.as_str() {
-            "codex" => String::new(),
-            "copilot" => format!("--session-id={id}"),
+            "codex" | "copilot" => String::new(),
             _ => format!("--session-id {id}"),
         };
         [format!("--resume {id}"), format!("--resume={id}"), format!("-r {id}"), format!("resume {id}")].iter().fold(self.resume.clone(), |c, old| c.replace(old, &new)).trim().into()
@@ -90,13 +90,14 @@ pub fn installed() -> Vec<&'static str> {
     if on.is_empty() { ALL.into() } else { on }
 }
 
-/// The session of agent process `pid`, which is a `kind` (one of ALL).
-pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
+/// The session of agent process `pid`, which is a `kind` (one of ALL). `last`
+/// is the one its pane had when we last looked.
+pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<Session> {
     let store = folder(pid, kind);
     let (id, name) = match kind {
         "claude" => claude_id(pid)?,
         "codex" => codex_id(pid).map(|id| (id.clone(), codex_name(&store, &id)))?,
-        "copilot" => copilot_id(pid).map(|id| (id.clone(), copilot_name(&store, &id)))?,
+        "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
     let resume = resume_command(conf, kind, &id, &proc::args(pid));
@@ -178,10 +179,16 @@ fn codex_id(pid: i32) -> Option<String> {
 }
 
 /// Copilot has a folder for each session, `<home>/session-state/<id>/`, with an
-/// empty file in it named after the process that has it open.
-fn copilot_id(pid: i32) -> Option<String> {
-    let all = walk(&format!("{}/session-state", folder(pid, "copilot")), 1);
-    all.iter().find(|d| std::path::Path::new(d).join(format!("inuse.{pid}.lock")).exists()).and_then(|d| Some(d.rsplit_once('/')?.1.to_string()))
+/// empty file in it named after the process that has it open. There can be
+/// thousands of folders, some 30 ms to look through, and the daemon does nothing
+/// else meanwhile: so first the one we know.
+fn copilot_id(pid: i32, last: Option<&Session>) -> Option<String> {
+    let all = format!("{}/session-state", folder(pid, "copilot"));
+    let open = |id: &String| std::path::Path::new(&all).join(id).join(format!("inuse.{pid}.lock")).exists();
+    if let Some(s) = last.filter(|s| s.agent == "copilot" && open(&s.id)) {
+        return Some(s.id.clone());
+    }
+    std::fs::read_dir(&all).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(open)
 }
 
 /// Folders `depth` levels below `root`.

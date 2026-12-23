@@ -114,6 +114,8 @@ pub struct Core {
     ui: Vec<Client>,
     /// Whether the client's own terminal window has focus (focus events).
     term_focus: bool,
+    /// The pane he came to last. None since he left the window.
+    came_to: Option<PaneId>,
     /// Something may look different: draw for the clients.
     dirty: bool,
     /// The panes as last drawn, for each kind of client.
@@ -137,7 +139,7 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, Instant)>,
-    /// When to interrupt him with a banner.
+    /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
     notice: Option<(String, String, Instant)>,
@@ -209,6 +211,7 @@ impl Core {
             buffer: String::new(),
             ui: Vec::new(),
             term_focus: true,
+            came_to: None,
             dirty: false,
             kept: Default::default(),
             over: Default::default(),
@@ -448,11 +451,11 @@ impl Core {
             self.dirty |= self.look_up(|p| p.fg_old);
         }
         let ripe = self.notify.ripe();
-        if !ripe.is_empty() {
+        if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id, self.visible(id));
+                self.notify.judge(id);
             }
-            self.save(); // which banners are up
+            self.save(); // which notifications are up
         }
         if self.leave.is_some_and(|l| now >= l.1) {
             self.end_flash();
@@ -698,7 +701,7 @@ impl Core {
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
-        // Not when ph stops: the pane comes back, and its banner still leads to it.
+        // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.notify.closed(id);
         }
@@ -864,7 +867,7 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
-    /// Say what a pane's agent wants now to what decides about banners.
+    /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
         let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());
@@ -928,7 +931,9 @@ impl Core {
             && let Some(p) = self.panes.get_mut(&id)
         {
             p.unseen = false;
-            self.notify.seen(id);
+            if self.came_to.replace(id) != Some(id) {
+                self.notify.seen(id);
+            }
         }
     }
 
@@ -1074,30 +1079,32 @@ impl Core {
     }
 
     /// The pane next to the focused one in direction L, R, U or D: the one
-    /// whose box touches that side and overlaps it most.
+    /// whose box touches that side and overlaps it most. At the window's edge
+    /// it wraps to the far side, as tmux does.
     fn neighbour(&self, from: PaneId, d: u8) -> Option<PaneId> {
+        self.next_to(from, d, false).or_else(|| self.next_to(from, d, true))
+    }
+
+    /// The same without wrapping, or only by wrapping.
+    fn next_to(&self, from: PaneId, d: u8, wrap: bool) -> Option<PaneId> {
         let boxes = self.tab_boxes(self.tab_of(from)?);
         let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
-        // At the window's edge it wraps to the far side, as tmux does.
         let (x0, x1, y0, y1) = (boxes.values().map(|b| b.x).min()?, boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
-        let pick = |wrap: bool| {
-            boxes
-                .iter()
-                .filter(|(id, _)| **id != from)
-                .filter_map(|(id, b)| {
-                    let (touch, ov) = match d {
-                        b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                        _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                    };
-                    (touch && ov > 0).then_some((*id, ov))
-                })
-                .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
-                .map(|(id, _)| id)
-        };
-        pick(false).or_else(|| pick(true))
+        boxes
+            .iter()
+            .filter(|(id, _)| **id != from)
+            .filter_map(|(id, b)| {
+                let (touch, ov) = match d {
+                    b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                    _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                };
+                (touch && ov > 0).then_some((*id, ov))
+            })
+            .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
+            .map(|(id, _)| id)
     }
 
     fn client_gone(&mut self, id: u64) {
@@ -1105,6 +1112,7 @@ impl Core {
             self.log(serde_json::json!({"op": "detach", "client": id}));
             self.ui.remove(i).sub.close();
             self.clients = (self.clients - 1).max(0);
+            self.came_to.take_if(|_| self.clients == 0);
         }
     }
 }

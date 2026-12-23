@@ -1,7 +1,7 @@
-# Many agents at once: three banners of their own in a minute, and from then on
+# Many agents at once: three notifications of their own in a minute, and from then on
 # one that they share, which counts once. A click on it leads to the one that
 # has waited longest. It goes with the last of them. After the cap of the day
-# there is none, and the last banner says so.
+# there is none, and the last notification says so.
 ref: own
 size 120 40
 newtab A fake:claude agent
@@ -28,11 +28,11 @@ expect D.state=working
 sleep 200
 expect banners.lines=5
 say E work
-expect banners.lines=6 banners.last="clear	+more"
+expect@8 banners.lines=6 banners.last="clear	+more"
 say F fail
-expect banners.lines=7 banners.last~="post	+more	F	" banners.last~="(the last banner today)"
+expect banners.lines=7 banners.last~="post	+more	F	" banners.last~="(the last notification today)"
 say F work
-expect banners.lines=8
+expect@8 banners.lines=8
 say F fail
-expect notify.jsonl.last~="enough banners today"
+expect notify.jsonl.last~="enough notifications today"
 expect banners.lines=8
