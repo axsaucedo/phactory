@@ -60,7 +60,14 @@ termkeys T b s k t
 expect@20 p8.text~="> /bskt" p8.text!~=".gitignore" p8.text~="fn main() { basket(); }"
 termkeys T C-o
 expect@20 popup= focus=S S.text~="src/basket.rs"
-termkeys T C-u C-a f / b s k t
-expect@20 p9.text~="fn main() { basket(); }"
+# C-i is below, from a terminal that tells it from Tab too.
+termkeys T C-u C-a f s e e d s
+expect@20 T.row.10~="count the seeds"
+termkeys T C-i
+expect@20 popup= tab.2.panes=S,p10,p7 focus=p10 p10.text~="codex resume 11111111"
+kill p10
+focus S
+termkeys T C-a f / b s k t
+expect@20 p11.text~="fn main() { basket(); }"
 termkeys T Enter
-expect@20 popup= tabs=5 focus=p10 p10.cwd~="/shop" p10.text~="${VISUAL:-${EDITOR:-vi}} src/basket.rs"
+expect@20 popup= tabs=5 focus=p12 p12.cwd~="/shop" p12.text~="${VISUAL:-${EDITOR:-vi}} src/basket.rs"

@@ -164,7 +164,11 @@ impl Core {
             }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
+            // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
+            // what a terminal that tells them apart sends.
+            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
             match e {
+                Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
