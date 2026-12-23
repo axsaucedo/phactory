@@ -244,13 +244,14 @@ impl Core {
         let began = Instant::now();
         self.log(serde_json::json!({"op": "reload"}));
         self.save(); // a restart after all would read this
-        if let Some(r) = &self.reload {
-            let _ = r.asked.send(Some(Reply { ok: true, id: self.reloads + 1, ..Default::default() }));
-        }
         // Every thread that reads stops before its next read. What they have read
         // and the requests that are in are still dealt with.
         pty::stop_reading();
         self.panes.values().for_each(|p| pty::interrupt(p.master.as_raw_fd(), &p.reader));
+        // Only now: ph reload then asks who is there, and this one must not answer.
+        if let Some(r) = &self.reload {
+            let _ = r.asked.send(Some(Reply { ok: true, id: self.reloads + 1, ..Default::default() }));
+        }
         let mut out = BTreeMap::new();
         loop {
             let last = pty::reading() == 0 || began.elapsed() > DRAIN;
