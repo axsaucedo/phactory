@@ -12,7 +12,7 @@ vec2 gSwell(vec2 q, vec2 size, float tall, float n, int kind, float t) {      //
     float a = 0.0, high = size.y * tall, big = min(high * 0.30, 0.6 + 0.9 * min(n, 3.0) / 3.0);
     for (int i = 0; i < 3; i++) {
         float k = float(i), y = high * (1.0 - 0.27 * k) + big * hump(q.x, t, k), s = big * (hump(q.x + 0.1, t, k) - hump(q.x, t, k)) / 0.1, d = (y - q.y) / sqrt(1.0 + s * s);
-        a += (d > 0.0 ? exp(-d / (0.7 + 0.30 * high)) * 0.42 : 0.0) * smoothstep(0.0, 0.10, d) + exp(-abs(d) / 0.22) * 0.16 + aa(abs(d) * CELL.y, 0.6) * (0.42 - 0.10 * k);
+        a += (d > 0.0 ? exp(-d / (1.0 + 0.45 * high)) * 0.46 : 0.0) * smoothstep(0.0, 0.10, d) + exp(-abs(d) / 0.30) * 0.14 + aa(abs(d) * CELL.y, 0.6) * (0.22 - 0.05 * k);
     }
     return vec2(a, q.x / 46.0 + q.y / 30.0);
 }
@@ -20,7 +20,7 @@ vec2 gAurora(vec2 q, vec2 size, float tall, float n, int kind, float t) {     //
     float a = 0.0;
     for (int i = 0; i < 2; i++) {
         float k = float(i), x = q.x + 1.6 * sin(q.y / 5.0 + t * 0.25 + k * 2.0), top = size.y * tall * (0.45 + 0.95 * noise(x / 5.5 - t * (0.13 - 0.22 * k) + k * 31.0)) + 0.3;
-        float ray = 0.40 + 0.60 * noise(x * 1.25 + t * (0.55 - 1.0 * k) + k * 17.0), u = q.y / top;
+        float ray = 0.55 + 0.45 * noise(x * 1.25 + t * (0.55 - 1.0 * k) + k * 17.0), u = q.y / top;
         a += exp(-u * u * 1.6) * ray * (0.72 - 0.22 * k);
     }
     return vec2(a, q.x / 52.0 + q.y / 24.0);
@@ -36,12 +36,12 @@ vec2 gStrings(vec2 q, vec2 size, float tall, float n, int kind, float t) {
     for (int i = 0; i < 5; i++) {
         float k = float(i), on = kind > 0 ? 0.9 - 0.15 * k : i == 0 ? 0.45 + 0.55 * min(n, 1.0) : clamp(n - k, 0.0, 1.0) * (1.0 - 0.08 * k) + 0.10; 
         float y = climb(q.x, size, tall, k, t, n), s = (climb(q.x + 0.1, size, tall, k, t, n) - y) / 0.1, d = abs(q.y - y) / sqrt(1.0 + s * s) * CELL.y;
-        a += on * (aa(d, 0.8) * 0.95 + exp(-d / 6.0) * 0.30 + exp(-d / 26.0) * 0.16);
+        a += on * (aa(d, 0.8) * 0.42 + exp(-d / 8.0) * 0.22 + exp(-d / 50.0) * 0.26);
     }
     return vec2(a, q.x / 40.0 + q.y / 40.0);
 }
 vec2 gTide(vec2 q, vec2 size, float tall, float n, int kind, float t) {       // light that climbs the sides of a pane from its foot
-    float side = min(q.x, size.x - q.x), level = size.y * tall, d = min(side, q.y);
+    q = clamp(q, vec2(0.0), size); float side = min(q.x, size.x - q.x), level = size.y * tall, d = min(side, q.y);
     float up = level < 0.05 ? 0.0 : 1.0 - smoothstep(level * 0.55, level + 0.2, q.y + 0.35 * sin(t * 0.9 + q.x));
     float near = exp(-side / 0.55) * 0.75 + exp(-side / 2.2) * 0.45, foot = (exp(-q.y / 0.55) * 0.75 + exp(-q.y / 2.2) * 0.45) * min(0.25 + tall * 2.0, 1.0);
     float crest = exp(-pow((q.y - level) / 0.5, 2.0)) * exp(-side / 0.8) * 0.9 * min(tall * 4.0, 1.0);
@@ -69,46 +69,50 @@ vec2 gDots(vec2 p, vec2 q, vec2 size, float tall, float n, int kind, float t) { 
     float l = length(v);
     return vec2(a * (aa(l, 0.7 + 1.1 * a) * 1.7 + exp(-l / 4.0) * 0.30), m.x / 50.0 + m.y / 26.0);
 }
+// So that every idea has the same contrast over a picture, by check.py tone.
+const float GAIN[7] = float[7](0.0, 0.80, 0.85, 0.80, 1.9, 0.85, 1.10);
 vec2 idea(int which, vec2 p, vec2 q, vec2 size, float tall, float n, int kind, float t) {
-    if (which == 1) return gSwell(q, size, tall, n, kind, t);
-    if (which == 2) return gAurora(q, size, tall, n, kind, t);
-    if (which == 3) return gStrings(q, size, tall, n, kind, t);
-    if (which == 4) return gTide(q, size, tall, n, kind, t);
-    if (which == 5) return gContours(q, size, tall, n, kind, t);
-    return gDots(p, q, size, tall, n, kind, t);
+    vec2 l = which == 1 ? gSwell(q, size, tall, n, kind, t) : which == 2 ? gAurora(q, size, tall, n, kind, t) : which == 3 ? gStrings(q, size, tall, n, kind, t)
+        : which == 4 ? gTide(q, size, tall, n, kind, t) : which == 5 ? gContours(q, size, tall, n, kind, t) : gDots(p, q, size, tall, n, kind, t);
+    // One wide soft light under all of them. The eye reads a state from it at once, and it has no edge, so it adds no contrast.
+    float u = q.y / (size.y * tall * 0.9 + 1.0);
+    l.x = l.x * GAIN[which] + exp(-u * u) * (kind > 0 ? 0.50 : which == 3 || which > 4 ? 0.20 * min(n, 1.0) : 0.0);
+    return l;
 }
 // How high the light of a state stands, and how strong it is, `a` ms after it came. Waiting comes up and holds. Done goes
 // up once, drains and leaves a trace until he has been there. Failed is there at once and sinks to a third.
 vec2 stand(int st, float a) {
     if (st == 3) return vec2(0.60 * ease(a, 900.0), 1.0) * vec2(1.0, 0.75 + 0.25 * breathe(a));
-    if (st == 4) { float d = smoothstep(450.0, 1600.0, a); return vec2(mix(0.95 * ease(a, 550.0), 0.10, d), mix(1.0, 0.60, d)); }
-    float d = smoothstep(350.0, 1000.0, a); return vec2(mix(0.95 * ease(a, 200.0), 0.26, d), mix(1.25, 0.95, d));
+    if (st == 4) { float d = smoothstep(450.0, 1600.0, a); return vec2(mix(0.95 * ease(a, 550.0), 0.10, d), mix(0.85, 0.60, d)); }
+    float d = smoothstep(350.0, 1000.0, a); return vec2(mix(0.95 * ease(a, 200.0), 0.26, d), mix(1.05, 0.95, d));
 }
 // How much letter is round here, asked at two points of 15 cells and drawn as one soft shape.
-float lettersAt(vec2 s) {
+float lettersAt(vec2 s, vec4 text) {        // text: where the pane's letters are. Outside it the cells draw a line, which ours replaces.
     vec2 g = (s - ORG) / CELL, c0 = floor(g); float sum = 0.0;
     for (int y = -1; y <= 1; y++) for (int x = -2; x <= 2; x++) {
         vec2 c = c0 + vec2(x, y), d = max(1.0 - abs(g - c - 0.5) / vec2(2.5, 1.5), 0.0); d = d * d * (3.0 - 2.0 * d);
-        vec2 o = ORG + c * CELL; sum += d.x * d.y * max(letter(src(o + CELL * vec2(0.36, 0.56))), letter(src(o + CELL * vec2(0.62, 0.44))));
+        vec2 o = ORG + c * CELL; if (!inside(o + 1.0, text)) continue;
+        sum += d.x * d.y * max(letter(src(o + CELL * vec2(0.36, 0.56))), letter(src(o + CELL * vec2(0.62, 0.44))));
     }
     return smoothstep(0.0, 1.1, sum);
 }
 // p: the pixel; q: the same in a pane that slides; s: in the pane where it will stand, for its letters; e: the pane.
 vec3 ground(vec3 col, vec2 p, vec2 q, vec2 s, vec4 e, int i, bool act, vec4 win, int nTabs) {
-    int w7 = W(7), which = (w7 >> 4) & 0xf; if (which == 0) return col;
-    float much = (w7 & 0xf) == 0 ? 0.55 : (w7 & 0xf) == 1 ? 1.0 : 1.6, t = float(W(21)) / 250.0;
+    int w7 = W(7), which = (w7 >> 4) & 0xf, says; if (which == 0) return col;
+    if (which == 7) { which = 3; says = 4; } else says = which;       // rise: strings for the work, a tide in the pane that has news
+    float much = (w7 & 0xf) == 0 ? 0.60 : (w7 & 0xf) == 1 ? 1.0 : 1.35, t = float(W(21)) / 250.0;
     int o = PANES + i * 6, st = (W(o + 4) >> 4) & 0xf, was = W(o + 3) & 0xf;
     float sa = age(W(o + 5) >> 8), in_ = ease(sa, 1200.0), n = float((W(231) >> 14) & 0x3ff) / 64.0;
     vec3 add = vec3(0.0); float news = isNews(st) ? ease(sa, 700.0) : isNews(was) && was != st ? 1.0 - in_ : 0.0;
     // Work: from the foot of the window, higher with every agent. The tide is the pane's own.
     vec4 b = which == 4 ? lineOf(e) : win; vec2 at = which == 4 ? q : p;
-    float here = st == 2 ? in_ : was == 2 ? 1.0 - in_ : 0.0, tall = which == 4 ? here * (0.62 + 0.13 * sin(t * 0.55 + float(i) * 1.9)) : 0.05 + 0.80 * (1.0 - exp(-0.50 * n));
+    float here = st == 2 ? in_ : was == 2 ? 1.0 - in_ : 0.0, tall = which == 4 ? here * (0.62 + 0.13 * sin(t * 0.55 + float(i) * 1.9)) : which == 3 ? 0.05 + 0.97 * (1.0 - exp(-0.95 * n)) : 0.05 + 0.80 * (1.0 - exp(-0.50 * n));
     vec2 l = idea(which, p, vec2(at.x - b.x, b.w - at.y) / CELL.y, (b.zw - b.xy) / CELL.y, tall, which == 4 ? here : n, 0, t);
-    add += mix(cycle(DRIFT + l.y), vec3(1.0), 0.08) * l.x * mix(0.50, 1.0, min(which == 4 ? here : n, 1.0)) * (1.0 - news) * mix(0.75, 1.0, LEVEL);
+    add += mix(cycle(DRIFT + l.y), vec3(1.0), 0.08) * l.x * mix(0.65, 1.0, min(which == 4 ? here : n, 1.0)) * (1.0 - news) * mix(0.75, 1.0, LEVEL);
     if (news > 0.0) {
         int k = isNews(st) ? st : was; vec2 h = isNews(st) ? stand(st, sa) : stand(was, 1e6) * vec2(1.0 - in_, 1.0);
-        b = lineOf(e); l = idea(which, p, vec2(q.x - b.x, b.w - q.y) / CELL.y, (b.zw - b.xy) / CELL.y, h.x, 1.0, k, t * (k == 3 ? 0.7 : 0.5));
-        add += stateHue(k, l.y) * l.x * h.y * news * 1.15 * (act ? 0.75 : 1.0);
+        b = lineOf(e); l = idea(says, p, vec2(q.x - b.x, b.w - q.y) / CELL.y, (b.zw - b.xy) / CELL.y, h.x, 1.0, k, t * (k == 3 ? 0.7 : 0.5));
+        add += stateHue(k, l.y) * l.x * h.y * news * 1.15 * (act ? 0.75 : 1.0) * exp(-max(sdRound(q, b, CELL.x * 0.8), 0.0) / 2.0);     // it stays in its pane
     }
     // News in another tab hangs down from that tab.
     float down = (p.y - win.y) / CELL.y; int front = W(10) & 0xff;
@@ -116,11 +120,11 @@ vec3 ground(vec3 col, vec2 p, vec2 q, vec2 s, vec4 e, int i, bool act, vec4 win,
         if (j >= nTabs) break;
         int f = W(TABS + j * 4), v = W(TABS + j * 4 + 2), ts = (v >> 4) & 0xf; if (j == front || !isNews(ts)) continue;
         float ta = age(v >> 8), wide = max(lo12(f) * CELL.x / CELL.y * 0.75, 4.0), x = (p.x - ORG.x - (hi12(f) + lo12(f) * 0.5) * CELL.x) / CELL.y, side = exp(-x * x / (wide * wide)); if (side < 0.01) continue;
-        vec2 h = stand(ts, ta); h.x = max(h.x, 0.22); vec2 size = vec2(wide * 4.0, 7.0); l = idea(which, p, vec2(which == 4 ? size.x * 0.5 : x + size.x * 0.5, down), size, h.x, 1.0, ts, t * 0.6);
-        add = add * (1.0 - side * 0.8) + stateHue(ts, l.y) * l.x * h.y * side * (1.0 - smoothstep(8.0, 11.0, down));
+        vec2 h = stand(ts, ta); h.x = max(h.x, 0.5); vec2 size = vec2(wide * 4.0, 7.0); l = idea(says, p, vec2(says == 4 ? size.x * 0.5 : x + size.x * 0.5, down), size, h.x, 1.0, ts, t * 0.6);
+        add = add * (1.0 - side * 0.8) + stateHue(ts, l.y) * l.x * h.y * side * 1.4 * (1.0 - smoothstep(8.0, 11.0, down));
     }
     add *= much * 0.085;
     if (inkOf(add) < 0.002) return col;
-    add *= (1.0 - 0.75 * lettersAt(s)) * (1.0 - letter(col));
+    add *= (1.0 - 0.75 * lettersAt(s, textOf(e + (s - q).xyxy))) * (1.0 - letter(col));
     return col + add * (1.0 - col * 0.7) + grain(p) * 2.0 * min(inkOf(add) * 60.0, 1.0);
 }

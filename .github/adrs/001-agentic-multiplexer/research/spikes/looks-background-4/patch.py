@@ -8,7 +8,7 @@ def sub(f,*prs):
     (P/f).write_text(t)
 sub("src/look.rs",
 ("pub const CURSOR: usize = 10;\npub const SETTINGS: [Setting; 11]","pub const CURSOR: usize = 10;\npub const GROUND: usize = 11;\npub const LEVEL: usize = 12;\npub const SETTINGS: [Setting; 13]"),
-('"ripple", "sparks"], 3, Some(\'r\')),\n','"ripple", "sparks"], 3, Some(\'r\')),\n    set("ground", "what the agents do, as light behind the panes", &["off", "swell", "aurora", "strings", "tide", "contours", "dots"], 0, Some(\'u\')),\n    set("level", "how strong that light is", &["low", "medium", "high"], 1, Some(\'i\')),\n'))
+('"ripple", "sparks"], 3, Some(\'r\')),\n','"ripple", "sparks"], 3, Some(\'r\')),\n    set("ground", "what the agents do, as light behind the panes", &["off", "swell", "aurora", "strings", "tide", "contours", "dots", "rise"], 0, Some(\'u\')),\n    set("level", "how strong that light is", &["low", "medium", "high"], 1, Some(\'i\')),\n'))
 sub("src/fx.rs",
 ("use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, LOGO,","use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, GROUND, LEVEL, LOGO,"),
 ("const COUNT: u32 = 350;","const COUNT: u32 = 350;\n/// How long the light behind the panes takes to rise or to sink: a small line may be quick, half a window may not.\nconst CALM: u32 = 1200;"),
