@@ -871,8 +871,12 @@ impl Core {
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
         let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());
-        let agent = self.fg_info(p).prog;
-        let e = notify::Event { pane: p.name.clone(), tab, agent, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
+        let fg = self.fg_info(p);
+        // Two of the same agent in one tab are told apart by their folders, as
+        // the titles of their panes do it.
+        let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
+        let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
         self.notify.changed(id, e);
     }
 

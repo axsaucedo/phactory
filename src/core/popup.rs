@@ -247,6 +247,22 @@ impl Core {
         }
     }
 
+    /// He asked from outside ph for this pane, and wants to see it: the overview
+    /// goes, the keys leave the sidebar, and so does a popup of ph's own. What he
+    /// runs in a popup stays, since closing it would end it, and the status line
+    /// says where the pane is.
+    pub(super) fn uncover(&mut self, id: PaneId) {
+        if self.list.take().is_some() | self.side_keys.take().is_some() {
+            self.mark_seen();
+        }
+        if self.popup.as_ref().is_some_and(|p| p.id != id && matches!(p.kind, Kind::Own(_) | Kind::Note)) {
+            self.close_top();
+        }
+        if self.popup.as_ref().is_some_and(|p| p.id != id) {
+            self.say("popup", "the pane you asked for is under it".into());
+        }
+    }
+
     /// Escape closes it, unless its program has a use for the key: one that
     /// drew itself a screen of its own (an editor, fzf) or that asked for keys
     /// by name (an agent). One that has ended has no use for any.

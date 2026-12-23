@@ -313,20 +313,18 @@ The skill lives in `skills/ph/` as a normal skill folder; install it the way you
 
 ## Notifications when an agent needs you
 
-ph can show a macOS notification when an agent waits for you, failed, or finished after at least 2 minutes of work. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
-ph notify work=300       # only the ends of long work; ph notify lists what else there is
+ph notify wait=30        # a question may wait half a minute first; ph notify lists what else there is
 ```
 
 ```
 2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
   10:14  shop · claude: asks for permission: edit main.go
   11:52  api · codex: finished after 14 min
-  not sent: 31 done, worked too short; 6 blocked, answered in time
-
-finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=300: 1, work=600: 1
+  not sent: 6 blocked, answered in time; 2 done, went on by itself
 ```
 
 To have them for real, once:
@@ -343,16 +341,16 @@ It installs φactory.app, the small app that shows them, in `~/.ph/`. `make inst
 
 **If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 
-A notification has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
+A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 
 | Setting | What it does |
 |---|---|
 | `mode` | `log`: only write down. `on`: send. `off`: neither |
 | `sound` | `none`, `blocked`, `all` |
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
-| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), notifications a day (25) |
+| `wait` | seconds a blocked agent waits for you first (6) |
 
-A click brings Ghostty forward with the pane in front. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
+A click brings Ghostty forward with the pane in front. If you have several Ghostty windows, the one with ph does not come up by itself yet. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
 
 ## What comes back after a crash or a reboot
 

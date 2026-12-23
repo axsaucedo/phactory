@@ -144,6 +144,9 @@ impl Core {
             "focus" => match need(target) {
                 Ok(id) => {
                     self.focus_pane(id);
+                    if r.from.is_empty() {
+                        self.uncover(id); // he asked, not a pane: with a click on a notification
+                    }
                     Reply::ok()
                 }
                 Err(e) => e,
@@ -380,7 +383,7 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
-            // `ph notify`: what is set about notifications (`text`: mode=on work=60
+            // `ph notify`: what is set about notifications (`text`: mode=on wait=10
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {
                 Ok(v) => Reply::text(v.to_string()),
