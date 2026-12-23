@@ -164,3 +164,4 @@ Appended as they happen, newest last.
 - 2026-12-23. Claude Code's `sessions/<pid>.json` has the session's `name` and `nameSource`: `user` after `/rename`, `auto` or `derived` otherwise.
 - 2026-12-23. Names. ph read a new name a second after `/rename` but drew the lists again only when something else happened. A workflow that renames one agent and then does nothing else showed it; one that went on typing did not.
 - 2026-12-23. Copilot refuses `--session-id <id>` for a session that has a folder but no `events.jsonl` ("has no saved events to resume"), so one in which nothing was said cannot be begun again under its id, as `Session::back` tries.
+- 2026-12-23: Playwright's `fill` in Firefox does nothing, and says nothing, in a page that is behind another tab and was not typed in before. A two-tab test must type once before it opens the second tab (`tools/pages/test.py`).
