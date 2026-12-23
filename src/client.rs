@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
@@ -54,7 +55,6 @@ pub fn ensure_daemon() -> Result<(), String> {
         .stdin(std::process::Stdio::null())
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);
-    use std::os::unix::process::CommandExt;
     // SAFETY: setsid is async-signal-safe.
     unsafe {
         cmd.pre_exec(|| {
@@ -104,7 +104,7 @@ pub fn check_version() -> Result<(), String> {
 pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     req["from"] = json!(from);
     req["v"] = json!(proto::PROTO);
-    if req["op"] != "kill-server" {
+    if !proto::any_version(req["op"].as_str().unwrap_or_default()) {
         check_version()?;
     }
     let reply = raw(&sock(), &req.to_string());
@@ -390,12 +390,40 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let mut req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "shader_id": fx::shader_id(), "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let why = pump(&mut s, fds[0]);
+    let mut why = pump(&mut s, fds[0]);
+    drop(s); // by which the daemon knows that it has all that was typed
+    // `ph reload`: the picture stays, and so does what is typed, in the terminal,
+    // until the new daemon draws. One that had to restart takes a moment longer.
+    let mut until = Instant::now() + RETURNS;
+    while matches!(&why, Ok(m) if m == RELOAD || m == NO_ANSWER) && Instant::now() < until {
+        if why.as_deref() == Ok(RELOAD) {
+            until = Instant::now() + RETURNS;
+        }
+        why = Ok(NO_ANSWER.into());
+        let Ok(mut s) = UnixStream::connect(&sock) else {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        };
+        if pane.is_some() {
+            let _ = out.write_all(b"\x1b[0m\x1b[H\x1b[2J"); // it gets its pane whole, for a blank terminal
+        }
+        let (cols, rows, ..) = size();
+        (req["cols"], req["rows"]) = (cols.into(), rows.into());
+        let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
+        why = pump(&mut s, fds[0]);
+        if why.is_err() {
+            // It speaks another protocol: go on as the ph that is installed now.
+            restore();
+            let exe = std::env::current_exe().unwrap_or_default();
+            why = Err(std::process::Command::new(exe).args(std::env::args_os().skip(1)).exec().to_string());
+            break;
+        }
+    }
     restore();
     match why {
         Ok(msg) => {
@@ -408,6 +436,12 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
         }
     }
 }
+
+/// How long a client waits for a daemon that reloads.
+const RETURNS: Duration = Duration::from_secs(5);
+/// Why `pump` ended: the daemon is about to reload, or it closed without a word.
+const RELOAD: &str = "[the daemon reloads]";
+const NO_ANSWER: &str = "[no answer from the daemon]";
 
 /// Copy bytes both ways until the daemon closes (a detach) or a signal.
 fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
@@ -452,7 +486,7 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
         }
         if p[1].revents != 0 {
             let n = match s.read(&mut b) {
-                Ok(0) | Err(_) => return Ok("[detached]".into()),
+                Ok(0) | Err(_) => return Ok(if first { NO_ANSWER } else { "[detached]" }.into()),
                 Ok(n) => n,
             };
             inb.extend_from_slice(&b[..n]);
@@ -469,6 +503,7 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                     b'O' | b'R' => {
                         let _ = out.write_all(payload);
                     }
+                    b'J' if !first && payload.starts_with(b"{\"reload\"") => return Ok(RELOAD.into()),
                     b'J' if first => {
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {

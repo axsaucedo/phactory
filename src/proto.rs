@@ -15,9 +15,15 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// which reads as 1.
 pub const PROTO: u32 = 3;
 
+/// Requests that every build takes from every other, or an old daemon could not
+/// be stopped or reloaded. What they mean never changes.
+pub fn any_version(op: &str) -> bool {
+    matches!(op, "kill-server" | "reload")
+}
+
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
-    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). Stop it with `ph kill-server` (forgets the layout), or with `pkill -TERM -f \"ph daemon\"` to keep the layout for the next start, then run ph again.")
+    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). `ph reload` puts this one in its place and keeps everything running, if the two get along. Else stop it with `ph kill-server` (forgets the layout), or with `pkill -TERM -f \"ph daemon\"` to keep the layout for the next start, then run ph again.")
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -62,7 +68,9 @@ fn read_full(s: &mut UnixStream, mut b: &mut [u8], deadline: Instant) -> Result<
         }
         // A deadline days away means none (an attached client may be quiet for days).
         let t = if left > Duration::from_secs(86400) { None } else { Some(left.max(Duration::from_millis(1))) };
-        s.set_read_timeout(t).map_err(|_| ReadErr::Gone)?;
+        // macOS refuses it once the other side has closed. What that one sent before
+        // is still there to be read, and such a socket never waits.
+        let _ = s.set_read_timeout(t);
         match s.read(b) {
             Ok(0) => return Err(ReadErr::Gone),
             Ok(n) => b = &mut b[n..],
@@ -135,6 +143,8 @@ pub struct Req {
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.
     pub shader: bool,
+    /// `ui`: the shader that the client's build ships, which `shader` means.
+    pub shader_id: String,
     /// `ui`: it is Ghostty, but with the shader of another ph.
     pub other_shader: bool,
     /// `ui`: it is Ghostty, which shows pictures in place of characters (marks.rs).

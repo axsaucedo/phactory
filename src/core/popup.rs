@@ -113,7 +113,7 @@ impl Core {
         let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
         let (id, name) = self.fresh("");
         let r = layout::inner(shape.rect(self.area_all()), self.pad());
-        self.start_pane(id, name, argv.clone(), argv, cwd, size(r))?;
+        self.start_pane(id, name, argv.clone(), argv, cwd, size(r), None)?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }

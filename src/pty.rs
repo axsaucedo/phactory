@@ -6,6 +6,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
 
 pub struct Spawned {
     pub master: OwnedFd,
@@ -36,6 +37,48 @@ pub fn raise_file_limit() {
         if libc::setrlimit(libc::RLIMIT_NOFILE, &l) != 0 {
             eprintln!("ph: cannot raise the open-file limit: {}", io::Error::last_os_error());
         }
+    }
+}
+
+/// Back to that limit: the next ph raises it again (core/reload.rs).
+pub fn lower_file_limit() {
+    if let Some(l) = FILE_LIMIT.get() {
+        // SAFETY: setrlimit reads a struct.
+        unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, l) };
+    }
+}
+
+/// Whether programs started from here on inherit a descriptor, and an exec keeps it.
+pub fn inherit(fd: RawFd, yes: bool) {
+    // SAFETY: plain fcntl; a descriptor that is not open is an error, not a harm.
+    unsafe { libc::fcntl(fd, libc::F_SETFD, if yes { 0 } else { libc::FD_CLOEXEC }) };
+}
+
+/// Whether a read, write or accept waits, for every thread that shares the descriptor.
+pub fn waits(fd: RawFd, yes: bool) {
+    // SAFETY: plain fcntl on an fd the caller owns.
+    unsafe { libc::fcntl(fd, libc::F_SETFL, libc::O_RDWR | if yes { 0 } else { libc::O_NONBLOCK }) };
+}
+
+/// The daemon hands over to a new build: threads that wait on what it hands
+/// over stop, and what they have not read stays in the kernel.
+pub static STOPPING: AtomicBool = AtomicBool::new(false);
+
+/// Get a thread out of the read or accept it waits in; STOPPING came first. To ask
+/// before every read whether there is something would do without this, and make a
+/// program that prints a lot a third slower.
+pub fn interrupt(fd: RawFd, t: &std::thread::JoinHandle<()>) {
+    use std::os::unix::thread::JoinHandleExt;
+    extern "C" fn nothing(_: libc::c_int) {}
+    waits(fd, false); // the call it may be about to make
+    // SAFETY: a handler that does nothing, and no SA_RESTART, so the call ends; the
+    // thread's id is good while its handle is there. SIGURG is ignored by a program
+    // without a handler, such as the one after an exec.
+    unsafe {
+        let mut a: libc::sigaction = std::mem::zeroed();
+        a.sa_sigaction = nothing as *const () as libc::sighandler_t;
+        libc::sigaction(libc::SIGURG, &a, std::ptr::null_mut());
+        libc::pthread_kill(t.as_pthread_t(), libc::SIGURG);
     }
 }
 

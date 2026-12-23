@@ -276,6 +276,7 @@ pub struct Mode(u16);
 impl Mode {
     pub const BRACKETED_PASTE: Mode = Mode(2004);
     pub const FOCUS_EVENTS: Mode = Mode(1004);
+    pub const WRAP: Mode = Mode(7);
     pub const MOUSE_SGR: Mode = Mode(1006);
     pub const ALT_SCROLL: Mode = Mode(1007);
     pub const MOUSE_BUTTON: Mode = Mode(1002);

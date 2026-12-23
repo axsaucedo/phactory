@@ -9,14 +9,16 @@ use crate::layout::PaneId;
 use crate::look::Look;
 use crate::notify;
 use crate::proto::Facts;
+use super::reload::Handover;
 use crate::proc;
 use crate::pty;
 use crate::temp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::os::fd::{FromRawFd, OwnedFd};
 
 #[derive(Serialize, Deserialize, Default)]
-struct Saved {
+pub(super) struct Saved {
     tabs: Vec<Tab>,
     cur: usize,
     next_id: PaneId,
@@ -41,7 +43,7 @@ struct Saved {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct SavedPane {
+pub(super) struct SavedPane {
     name: String,
     argv: Vec<String>,
     #[serde(default)]
@@ -62,7 +64,7 @@ struct SavedPane {
 impl Core {
     // ---- save and restore ----
 
-    fn saved(&self) -> Saved {
+    pub(super) fn saved(&self) -> Saved {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
@@ -128,16 +130,20 @@ impl Core {
         }
     }
 
-    pub fn restore(&mut self) {
+    /// Everything as it was saved. After a `ph reload` the panes in `h` have their
+    /// programs still, and only what is round them is made again.
+    pub fn restore(&mut self, h: Option<Handover>) {
+        self.reloaded = h.is_some();
+        let (handed, mut h) = h.map_or_else(Default::default, |h| (Some(h.saved), h.panes));
         let path = &self.cfg.state_path;
         let read = std::fs::read(path);
-        if let Err(e) = &read
+        if let (Err(e), None) = (&read, &handed)
             && e.kind() == std::io::ErrorKind::NotFound
         {
             eprintln!("ph: nothing to restore: {e}");
             return;
         }
-        let s: Saved = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
+        let s: Saved = match handed.map_or_else(|| read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())), Ok) {
             Ok(s) => s,
             Err(e) => {
                 // The next save would write over it, and it may be all there
@@ -179,6 +185,7 @@ impl Core {
             eprintln!("ph: {e}");
         }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
+        let mut said = Vec::new();
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
             self.tabs[ti].root.leaves(&mut ids);
@@ -186,6 +193,17 @@ impl Core {
             for id in ids {
                 let sp = s.panes[&id].clone();
                 let r = rs.get(&id).copied().unwrap_or_default();
+                if let Some(o) = h.remove(&id) {
+                    // SAFETY: the old build left it open for us alone.
+                    let known = (unsafe { OwnedFd::from_raw_fd(o.master) }, sp.pid, sp.start);
+                    self.start_pane(id, sp.name, sp.argv, Vec::new(), sp.cwd, size(r), Some(known)).expect("a terminal for a program that runs");
+                    let p = self.panes.get_mut(&id).expect("just made");
+                    (p.explicit, p.agent, p.temp, p.parent, p.exit) = (sp.explicit, sp.agent, sp.temp, sp.parent, o.exit);
+                    p.term.vt_write(&o.screen);
+                    p.seen.borrow_mut().status.clear();
+                    said.push((id, o.said));
+                    continue;
+                }
                 // A folder that is gone: the home folder, and say so in the pane.
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
                 let gone = !sp.cwd.is_empty() && !std::path::Path::new(&sp.cwd).is_dir();
@@ -202,7 +220,7 @@ impl Core {
                     let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
-                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
+                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r), None) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
                     continue;
                 }
@@ -225,13 +243,16 @@ impl Core {
                 }
             }
         }
-        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())));
+        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone(), said.iter().all(|s| s.0 != p.id))));
         // Panes that failed to start leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
         for id in gone {
             self.remove_from_layout(id);
         }
         self.relayout();
+        for (id, b) in said {
+            self.pane_output(id, &b, 0); // as if they said it again now
+        }
         self.save();
     }
 }

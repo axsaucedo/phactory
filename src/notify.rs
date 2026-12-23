@@ -250,7 +250,10 @@ impl Notify {
         }
         // Only new work makes old news of it: an agent that goes from done to idle
         // has not been looked at yet. After a restart the one that asked is gone.
-        let w = &self.panes[&id];
+        let w = self.panes.get_mut(&id).expect("just entered");
+        if was.state.is_empty() && w.up.is_some() && !w.resumed {
+            w.due = None; // said again after a `ph reload`, and its notification is up
+        }
         if w.event.state == "working" || w.resumed {
             self.seen(id);
         }
@@ -457,16 +460,16 @@ impl Notify {
         Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up, click: self.click.clone() }
     }
 
-    /// After a restart: the notifications that were up are still there, and every
-    /// pane's agent is only resumed. `panes` are the ids and names.
-    pub fn restore(&mut self, s: Saved, panes: impl Iterator<Item = (PaneId, String)>) {
+    /// After a restart: the notifications that were up are still there. `panes` are
+    /// the ids, the names, and whether the agent is only resumed.
+    pub fn restore(&mut self, s: Saved, panes: impl Iterator<Item = (PaneId, String, bool)>) {
         for (k, v) in &s.settings {
             let _ = self.settings.change(&format!("{k}={v}")); // one that is gone has its default
         }
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
         let up: BTreeMap<PaneId, bool> = s.up.into_iter().collect();
-        for (id, pane) in panes {
-            self.panes.insert(id, Watch { event: Event { pane, ..Default::default() }, up: up.get(&id).copied(), resumed: true, ..Watch::new() });
+        for (id, pane, resumed) in panes {
+            self.panes.insert(id, Watch { event: Event { pane, ..Default::default() }, up: up.get(&id).copied(), resumed, ..Watch::new() });
         }
     }
 }

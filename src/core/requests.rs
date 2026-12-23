@@ -7,7 +7,7 @@ use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::draw;
-use crate::fx::Win;
+use crate::fx::{self, Win};
 use crate::input::{self, Decoder};
 use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
@@ -298,12 +298,18 @@ impl Core {
                 }
                 self.logos = marks::Logos::read(&self.dir().unwrap_or_default()); // he may have put them there since
                 let dec = Decoder::new(r.kitty);
-                if r.shader && !self.ui.iter().any(|c| c.shader) {
+                // A client from before a reload may be of a build with another shader.
+                let ours = r.shader && r.shader_id == fx::shader_id();
+                let other = r.other_shader || r.shader && !ours;
+                if r.shader && !ours {
+                    sub.push(&frame(b'O', fx::RESET));
+                }
+                if ours && !self.ui.iter().any(|c| c.shader) {
                     self.new_scene();
                 }
                 let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new() });
+                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: ours, other_shader: other, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -313,7 +319,7 @@ impl Core {
                 if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
                 }
-                if r.other_shader && pane.is_none() {
+                if other && pane.is_none() {
                     self.shader_note();
                 }
                 self.term_focus = true;
@@ -397,7 +403,8 @@ impl Core {
                 self.notify.clicked(&r.text);
                 Reply::ok()
             }
-            "version" => Reply::ok(),
+            // `id` 1: this daemon came by `ph reload`, and has the panes of the last.
+            "version" => Reply { ok: true, id: self.reloaded as u32, ..Default::default() },
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.

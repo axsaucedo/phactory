@@ -1,0 +1,27 @@
+# Notifications go on where they were: one that is up stays up and goes when its agent
+# works again, one that is due comes, once, and an agent that finishes later is news,
+# which after a restart it is not.
+ref: own
+size 120 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id a1
+newtab B fake:claude agent --session-id b1
+phrun N notify mode=on wait=2
+say B work
+say B fail
+expect banners.lines=1 banners.last~="post	B	B	"
+say A work
+say A ask
+expect A.state=blocked
+reload
+expect@5 banners.lines=2 banners.last~="post	A	A	" banners.last~="asks for permission"
+say A y
+say B work
+expect@8 banners.lines=4 banners~="clear	A" banners~="clear	B"
+reload
+say A finish
+expect@5 banners.lines=5 banners.last~="finished after" notify.jsonl!~="has not worked since"
+sleep 300
+expect banners.lines=5
+phrun M notify
+expect M.out~="mode     on" M.out~="today: 3 sent"

@@ -96,6 +96,10 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               what was sent or would have been, and what not and why
   ph notify install [APP]     is ph setup --notify; with APP, the app from there
   ph notify test              one notification now
+  ph reload                   put the ph that is installed now in the place of the one
+                              that runs; panes, their programs and scrollback stay.
+                              Lost: popups and lists of ph's own, copy mode, what was
+                              copied. If the new one cannot take over, nothing changes
   ph kill-server              stop the daemon and every pane, forget the layout
   ph setup                    set up everything ph needs outside itself: asks for
                               each piece, says first what it would change, and can
@@ -130,6 +134,7 @@ fn main() {
             let restore = a.iter().skip(3).any(|x| x == "restore");
             server::run(server::Args { sock: arg(1), state: arg(2), log: a.get(3).filter(|l| *l != "restore").cloned().unwrap_or_default(), restore })
         }
+        "handover-check" => server::handover_check(),
         "do" => {
             println!("{}", client::raw(&arg(1), &arg(2)));
             0
@@ -245,6 +250,7 @@ fn main() {
             ("clean", rest) => say(find::tmp_clean(rest)),
             _ => fail("ph tmp list [--json], ph tmp restore [NAME], or ph tmp clean [--older-than 7d]"),
         },
+        "reload" => reload(),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
             print!("{}", include_str!("../skills/ph/SKILL.md"));
@@ -280,6 +286,25 @@ fn say(r: Result<String, String>) -> i32 {
         }
         Err(e) => fail(&e),
     }
+}
+
+/// `ph reload`. The old build answers just before it goes. That the new one has
+/// the panes, and has not started afresh, is asked here.
+fn reload() -> i32 {
+    match call(json!({"op": "reload"})) {
+        Ok(v) if v["ok"] != true => return fail(v["err"].as_str().unwrap_or("failed")),
+        Err(e) => return fail(&e),
+        _ => {}
+    }
+    for _ in 0..200 {
+        let v: Value = serde_json::from_str(&client::raw(&client::sock(), r#"{"op":"version"}"#)).unwrap_or_default();
+        if v["ok"] == true {
+            println!("{}", if v["id"] == 1 { "reloaded: the new ph runs, and nothing was stopped" } else { "the new ph could not take over and has restarted: the layout is back, what ran in the panes is not (see daemon.log)" });
+            return 0;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    fail("the new ph did not come up; run ph, which brings the layout back (see daemon.log)")
 }
 
 /// "3" means pane p3.
