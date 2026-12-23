@@ -532,7 +532,7 @@ impl Fx {
 
     fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let geo = Ev { t: now, dur: MOVE };
-        let mut moved = false;
+        let (mut moved, mut news) = (false, 0);
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
         let gone: Vec<PaneId> = self.panes.iter().filter(|(id, p)| !p.ghost && !s.panes.iter().any(|q| q.id == **id)).map(|(id, _)| *id).collect();
@@ -565,9 +565,7 @@ impl Fx {
                 }
                 if !still && (p.state != sn || (back && sn == 3)) {
                     p.st = Ev { t: now, dur: state_ms(sn) };
-                    self.until = self.until.max(now + p.st.dur);
-                    self.fine = self.fine.max(now + p.st.dur);
-                    self.settled = false;
+                    news = news.max(p.st.dur);
                 }
                 (p.state, p.title, p.neon) = (sn, q.title, q.neon);
                 continue;
@@ -582,8 +580,8 @@ impl Fx {
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
         }
-        if moved {
-            self.start(MOVE);
+        if moved || news > 0 {
+            self.start(news.max(MOVE));
         }
         if let Some((id, cells)) = note {
             self.note = (id, cells, self.start(MOVE));
@@ -594,7 +592,7 @@ impl Fx {
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let at = self.tabs_ev.at(now);
         let cur = |t: &TabFx| span(t.old, t.new, at);
-        let mut moved = false;
+        let (mut moved, mut news) = (false, 0);
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
             (self.gone, moved) = (cur(t), true);
         } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
@@ -615,12 +613,10 @@ impl Fx {
                     if n.state != sn {
                         // A tab shows its most urgent pane. When that calms
                         // down, what is left is not news.
-                        let news = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
-                        n.st = if news { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
+                        let more = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
+                        n.st = if more { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
-                        self.until = self.until.max(now + n.st.dur);
-                        self.fine = self.fine.max(now + n.st.dur);
-                        self.settled = false;
+                        news = news.max(n.st.dur);
                     }
                     n
                 }
@@ -636,6 +632,9 @@ impl Fx {
             }
         }
         self.tabs = next;
+        if news > 0 {
+            self.start(news);
+        }
         if let Some(t) = s.tabs.get(s.tab) {
             let to = (t.at.from, t.at.to - t.at.from);
             if to != self.tab.0 {
