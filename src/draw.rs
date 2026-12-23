@@ -433,7 +433,7 @@ fn logo_in(c: &Cell) -> Option<Mark> {
 /// Its colour. A grey logo is lighter than a grey word: it has less to show.
 pub fn logo_ink(m: Mark) -> Rgb {
     let state = STATES[m.state];
-    let light = [1.0, 0.8, 0.6][m.turn] * if m.rest { 0.6 } else { 1.0 } * if m.under { 0.45 } else { 1.0 };
+    let light = [1.0, 0.8, 0.6][m.turn] * if m.rest { 0.72 } else { 1.0 } * if m.under { 0.45 } else { 1.0 };
     mix((0, 0, 0), if state == "idle" { (150, 150, 162) } else { state_color(state) }, light)
 }
 
@@ -595,15 +595,13 @@ impl Over {
 /// A cell under the popup: half as bright. Colours that only the terminal
 /// knows are left to it (faint).
 fn dimmed(c: &Cell) -> Cell {
-    if let Some(m) = logo_in(c) {
-        return Cell { st: Style { fg_color: rgb(Mark { under: true, ..m }.number()), ..c.st }, ..c.clone() };
-    }
     let half = |c: StyleColor| match c {
         StyleColor::Rgb(r, g, b) => rgb(mix((0, 0, 0), (r, g, b), 0.45)),
         StyleColor::Palette(i) if i >= 16 => rgb(mix((0, 0, 0), fx::xterm(i), 0.45)),
         c => c,
     };
-    let (fg_color, bg_color) = (half(c.st.fg_color), half(c.st.bg_color));
+    let fg_color = logo_in(c).map_or_else(|| half(c.st.fg_color), |m| rgb(Mark { under: true, ..m }.number()));
+    let bg_color = half(c.st.bg_color);
     let faint = c.st.faint || !matches!(fg_color, StyleColor::Rgb(..));
     Cell { st: Style { fg_color, bg_color, faint, ..c.st }, ..c.clone() }
 }
