@@ -57,6 +57,8 @@ pub struct Term {
 struct Seen {
     out: Vec<u8>,
     last: Instant,
+    /// The longest it wrote nothing, since someone asked.
+    worst: Duration,
     cols: i64,
     rows: i64,
 }
@@ -320,6 +322,7 @@ fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
         {
             let mut s = t.seen.lock().unwrap();
             s.out.extend_from_slice(q);
+            s.worst = s.worst.max(s.last.elapsed());
             s.last = Instant::now();
         }
         answer_as(&m, q, &kind);
@@ -368,6 +371,20 @@ pub fn spawn_in_pty(mut cmd: Command, cols: i64, rows: i64) -> Result<(File, Arc
 }
 
 impl Term {
+    pub fn alive(&self) -> bool {
+        self.proc.alive()
+    }
+
+    pub fn write(&self, b: &[u8]) -> Result<(), String> {
+        write_all(&*self.master()?, b)
+    }
+
+    /// All the client has written, and the longest it wrote nothing since the last call.
+    pub fn written(&self) -> (Vec<u8>, Duration) {
+        let mut s = self.seen.lock().unwrap();
+        (s.out.clone(), std::mem::take(&mut s.worst))
+    }
+
     fn master(&self) -> Result<Arc<File>, String> {
         self.master.lock().unwrap().clone().ok_or_else(|| "the terminal is closed".into())
     }
@@ -499,7 +516,7 @@ impl Daemon {
         text.lines().find_map(|l| l.strip_prefix("env = PH_SHADER=")).map(String::from).ok_or_else(|| format!("no PH_SHADER in {conf}"))
     }
 
-    fn start_term(&self, name: &str, cols: i64, rows: i64, args: &[String]) -> Result<(), String> {
+    pub fn start_term(&self, name: &str, cols: i64, rows: i64, args: &[String]) -> Result<(), String> {
         let (kind, args) = match args.first() {
             Some(k) if k.starts_with('+') => (k.clone(), &args[1..]),
             _ => (String::new(), args),
@@ -518,7 +535,7 @@ impl Daemon {
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), worst: Duration::ZERO, cols, rows }),
             composed: args.is_empty(),
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
@@ -537,7 +554,7 @@ impl Daemon {
         Ok(())
     }
 
-    fn term(&self, name: &str) -> Result<Arc<Term>, String> {
+    pub fn term(&self, name: &str) -> Result<Arc<Term>, String> {
         self.terms.lock().unwrap().get(name).cloned().ok_or_else(|| format!("no client {name}"))
     }
 
