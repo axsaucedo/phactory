@@ -1,6 +1,6 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
-// and the lines in .zshrc, Neovim's keys, the app that shows banners, his own
+// and the lines in .zshrc, Neovim's keys, the app that shows notifications, his own
 // Claude Code hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
@@ -29,7 +29,7 @@ const NVIM: &str = include_str!("../shell/nvim.lua");
 const PROMPT: &str = include_str!("../shell/prompt.zsh");
 const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --again] [FLAG...]
   FLAG: --shader --ghostty --prompt --zshrc --neovim --notify --hook --trust, or --all of them
-        --sign or --ad-hoc, --banners (with --notify), --hook=line or --hook=skip
+        --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
 ph setup --undo [shader ghostty prompt zshrc neovim notify hook]";
 /// A word for some flags. What is in none of them: a cdp of his own is
@@ -37,7 +37,7 @@ ph setup --undo [shader ghostty prompt zshrc neovim notify hook]";
 const PROFILES: [(&str, &str); 3] = [
     ("minimal", "--shader --prompt"),
     ("standard", "--shader --ghostty --prompt --zshrc --neovim"),
-    ("full", "--shader --ghostty --prompt --zshrc --neovim --notify --sign --banners --hook=line --trust"),
+    ("full", "--shader --ghostty --prompt --zshrc --neovim --notify --sign --notifications --hook=line --trust"),
 ];
 /// Near the top of his own hook script: in a pane of ph it says nothing.
 const GUARD: &str = "[ -n \"$PH_PANE\" ] && exit 0";
@@ -67,7 +67,7 @@ const ALL: [Piece; 10] = [Shader, Ghostty, Prompt, Colours, Cdp, Tmux, Neovim, N
 /// How to do a piece, where there is more than one way.
 #[derive(Default)]
 struct How {
-    /// Sign the app for banners with his identity. None: ask, if we can.
+    /// Sign the app for notifications with his identity. None: ask, if we can.
     sign: Option<bool>,
     banners: bool,
     /// `line` or `skip`. None: ask, if we can.
@@ -122,8 +122,8 @@ impl Piece {
             Cdp => "cdp goes to a project that you pick",
             Tmux => "a shell in a pane of ph does not attach to tmux",
             Neovim => "C-h/j/k/l leave Neovim at its edge into the next pane",
-            Notify => "the app that shows a banner when an agent needs you",
-            Hook => "one banner, not two, when Claude Code needs you and a hook of yours says so as well",
+            Notify => "the app that shows a notification when an agent needs you",
+            Hook => "one notification, not two, when Claude Code needs you and a hook of yours says so as well",
             Trust => "Claude Code trusts the new folders of the quick prompt (C-a Space)",
         }
     }
@@ -675,7 +675,7 @@ fn trusted() -> Option<String> {
     dir.ancestors().take(top.saturating_add(1)).map(|d| d.to_string_lossy().into_owned()).find(|d| known["projects"][d]["hasTrustDialogAccepted"] == true)
 }
 
-/// What shows him a banner when Claude Code waits or has finished.
+/// What shows him a notification when Claude Code waits or has finished.
 #[derive(Default)]
 struct Own {
     /// Shell scripts, where a line can stop it.
@@ -731,20 +731,20 @@ fn hook_state() -> (State, String) {
     let (own, on, skip) = (own_hooks(), notify::cli::setting("mode") == "on", notify::cli::setting("hook") == "skip");
     let names = own.names();
     match (on, own.silent(), skip) {
-        _ if names.is_empty() => (NotApplicable, "no hook of yours for Claude Code shows a banner".into()),
-        (true, true, false) => (Done, format!("{names} says nothing in ph, so ph's banner is the only one")),
+        _ if names.is_empty() => (NotApplicable, "no hook of yours for Claude Code shows a notification".into()),
+        (true, true, false) => (Done, format!("{names} says nothing in ph, so ph's notification is the only one")),
         (true, false, true) => (Done, format!("ph leaves Claude Code's questions and ends to {names} (ph notify hook=skip)")),
-        (true, false, false) => (Missing, format!("{names} shows a banner too, so in ph you get two for one event")),
+        (true, false, false) => (Missing, format!("{names} shows a notification too, so in ph you get two for one event")),
         (true, true, true) => (Differs, format!("{names} says nothing in ph, and ph leaves it to that script (ph notify hook=skip): nothing tells you that Claude Code waits")),
-        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own banners are not on: nothing tells you that Claude Code waits. Turn them on, ph notify mode=on, or take the line out")),
-        (false, false, _) => (NotApplicable, format!("ph's banners are not on, so {names} is the only one that tells you")),
+        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own notifications are not on: nothing tells you that Claude Code waits. Turn them on, ph notify mode=on, or take the line out")),
+        (false, false, _) => (NotApplicable, format!("ph's notifications are not on, so {names} is the only one that tells you")),
     }
 }
 
 /// The two ways out, and exactly what each changes.
 fn hook_plan(own: &Own) -> String {
     let line = match own.others.is_empty() {
-        true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's banner comes, which leads to the pane. Elsewhere it stays as it is.\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and ")),
+        true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's notification comes, which leads to the pane. Elsewhere it stays as it is.\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and ")),
         false => format!("not possible here: {} is no shell script where a line could go\n", own.others[0]),
     };
     format!("one of the two has to stop, in one of two ways:\n\nline: {line}\nskip: ph notify hook=skip. No file changes. ph leaves those two to your hook, and still tells you of\n      errors, of logins and of other agents.\n")
@@ -761,7 +761,7 @@ fn hook(how: &How) -> Result<String, String> {
                 return Err(format!("{} is no shell script where a line could go. ph setup --hook=skip is the other way", own.others[0]));
             }
             if notify::cli::setting("mode") != "on" {
-                return Err(format!("not changed: ph's banners are not on, so without {} nothing would tell you that Claude Code waits.\nFirst turn them on: ph notify mode=on, or ph setup --notify --banners", own.names()));
+                return Err(format!("not changed: ph's notifications are not on, so without {} nothing would tell you that Claude Code waits.\nFirst turn them on: ph notify mode=on, or ph setup --notify --notifications", own.names()));
             }
             let mut said = String::new();
             for f in &own.scripts {
@@ -804,7 +804,7 @@ fn undo_hook() -> Result<String, String> {
     Ok(said)
 }
 
-// ---- banners ----
+// ---- notifications ----
 
 /// The identity to sign with, if he wants that. Names it first, and what will
 /// happen: it is his keychain.
@@ -851,7 +851,7 @@ fn banners(how: &mut How) -> Result<String, String> {
     };
     if how.banners && cli::setting("mode") != "on" {
         cli::change("mode=on")?;
-        said += "banners are on (ph notify mode=on); ph notify mode=log only writes them down\n";
+        said += "notifications are on (ph notify mode=on); ph notify mode=log only writes them down\n";
     }
     Ok(said)
 }
@@ -940,7 +940,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
                 (Some(true), mode) => match (notify::cli::refused(), mode) {
                     (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
                     (_, "on") => (Done, app),
-                    _ => (Done, format!("{app}\nBanners are only written down, not sent, until you say ph notify mode=on")),
+                    _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph notify mode=on")),
                 },
                 _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
                 _ if notify::cli::repository() => (Missing, "not built yet".into()),
@@ -1093,12 +1093,12 @@ fn undo(p: Piece) -> Result<String, String> {
             Ok(said)
         }
         Notify => {
-            // Without ph's banners his own hook has to tell him again.
+            // Without ph's notifications his own hook has to tell him again.
             let mut said = undo_hook()?;
             let app = notify::cli::app();
             if Path::new(&app).exists() && notify::cli::setting("mode") == "on" {
                 notify::cli::change("mode=log")?;
-                said += "banners are only written down again (ph notify mode=log)\n";
+                said += "notifications are only written down again (ph notify mode=log)\n";
             }
             match fs::remove_dir_all(&app) {
                 Ok(()) => Ok(said + &format!("deleted {}\n", short(&app))),
@@ -1300,7 +1300,7 @@ fn walk() -> i32 {
             f => failed.extend(f),
         }
         if p == Notify && !stopped() && !failed.contains(&p) && notify::cli::setting("mode") != "on" {
-            how.banners = choose("  turn banners on now? Until then ph only writes them down (ph notify log). [y/N] ", &["yes", "no"], "no").as_deref() == Some("yes");
+            how.banners = choose("  turn notifications on now? Until then ph only writes them down (ph notify log). [y/N] ", &["yes", "no"], "no").as_deref() == Some("yes");
             if how.banners {
                 println!();
                 failed.extend(run(&[p], true, &mut how));
@@ -1341,7 +1341,7 @@ fn chosen(failed: &[Piece], how: &How) -> Vec<String> {
         flags.push(if p == Hook { format!("{flag}={}", if own_hooks().silent() { "line" } else { "skip" }) } else { flag });
         if p == Notify {
             flags.push(if how.sign.unwrap_or_else(|| !notify::cli::ad_hoc(&notify::cli::app())) { "--sign" } else { "--ad-hoc" }.into());
-            flags.extend((notify::cli::setting("mode") == "on").then(|| "--banners".into()));
+            flags.extend((notify::cli::setting("mode") == "on").then(|| "--notifications".into()));
         }
     }
     flags
@@ -1441,10 +1441,11 @@ pub fn main(a: &[String]) -> i32 {
     for w in &flags {
         match *w {
             "--all" => pieces.extend(ALL),
-            "--sign" | "--ad-hoc" | "--banners" => {
+            "--sign" | "--ad-hoc" | "--notifications" | "--banners" => {
                 pieces.push(Notify);
                 match *w {
-                    "--banners" => how.banners = true,
+                    // --banners is what a setup.conf from before 2026-12-23 may say.
+                    "--notifications" | "--banners" => how.banners = true,
                     _ => how.sign = Some(*w == "--sign"),
                 }
             }

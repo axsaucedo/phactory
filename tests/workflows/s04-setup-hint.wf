@@ -1,6 +1,6 @@
 # What ph needs and does not have must not stay unseen: when he attaches, the
 # status line says for 10 s to run ph setup. For the prompt's colours that no
-# .zshrc loads, and for banners that are on without the app that shows them;
+# .zshrc loads, and for notifications that are on without the app that shows them;
 # l16 has the shader of another ph. With all in place it says nothing.
 ref: own
 size 120 40
@@ -17,7 +17,7 @@ expect@8 S.text~="prompt your .zshrc does not load its colours; run ph setup"
 type S "\x01d"
 expect@5 S.text~="[detached]"
 say S clear; $PH_BIN setup --zshrc; $PH_BIN notify mode=on > on; stop; rm helper; start; clear; $PH_BIN
-expect@8 S.text~="banners they are on, but the app that shows them is missing; run ph setup"
+expect@8 S.text~="notifications they are on, but the app that shows them is missing; run ph setup"
 type S "\x01d"
 expect@5 S.text~="[detached]"
 say S clear; $PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo all go''ne

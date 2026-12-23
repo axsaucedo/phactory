@@ -82,14 +82,14 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
   ph notify [mode=on work=60 ...]
-                              banners when an agent needs you: what is set, or
+                              notifications when an agent needs you: what is set, or
                               change it. mode=log, the default, only writes down
                               what it would send; mode=off does neither. Where
                               you are and what you look at makes no difference
   ph notify log [--since 7d] [--json]
                               what was sent or would have been, and what not and why
   ph notify install [APP]     is ph setup --notify; with APP, the app from there
-  ph notify test              one banner now
+  ph notify test              one notification now
   ph kill-server              stop the daemon and every pane, forget the layout
   ph setup                    set up everything ph needs outside itself: asks for
                               each piece, says first what it would change, and can

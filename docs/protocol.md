@@ -12,6 +12,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Socket | `~/.ph/ph.sock` | Short and fixed, so every client and agent finds it without asking. macOS caps socket paths at 104 bytes; with a home of `/Users/<name>` this stays far under it. |
 | Lock | `~/.ph/ph.sock.lock` | Held by the daemon that owns the socket. |
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
+| Notification decisions | `~/.ph/notify.jsonl` | One JSON line for each time ph decided whether to interrupt the owner (section 11). Written next to the `{state}` file. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
@@ -295,6 +296,7 @@ A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bit
 
 A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab, where nothing slides either. The version goes up with every change of this table, and the shader checks it. A changed shader is also told apart by `PH_SHADER`, above.
 
+## 11. Notifications
 
 
 
@@ -303,4 +305,5 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 |---|---|
 
 
+**The log.** `notify.jsonl` has one line for each decision: `t` (ms), `time` (local), `pane`, `tab`, `agent`, `state`, `kind`, `worked` (seconds), `decision` (`sent`, `log` for one that would have been sent, `nothing`) and `why`; `title` and `body` only for the first two. Nothing is written in `mode=off`.
 

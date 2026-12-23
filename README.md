@@ -11,7 +11,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
-make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for banners to ~/.local/share/ph
+make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications to ~/.local/share/ph
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
@@ -34,7 +34,7 @@ ph setup check      # how each piece stands and what would put it right; changes
 |---|---|
 | `minimal` | only files in ph's own folder: the shader and the prompt's colours. Nothing loads them until you add a line yourself, or go on to `standard` |
 | `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc` and the keys for Neovim |
-| `full` | `standard`, the app for banners, signed with your Apple Development identity if you have exactly one, banners switched on, one line in a Claude Code hook of yours that shows banners too, and Claude Code's trust |
+| `full` | `standard`, the app for notifications, signed with your Apple Development identity if you have exactly one, notifications switched on, one line in a Claude Code hook of yours that shows notifications too, and Claude Code's trust |
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
@@ -47,8 +47,8 @@ A profile is only a name for flags. You can use those too, alone or after a prof
 | `--prompt` | writes the colours for a powerlevel10k prompt | `~/.ph/prompt.zsh` |
 | `--zshrc` | adds the line that loads those colours, after powerlevel10k, which sets its own; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too. One of the three: `--zshrc-prompt`, `--zshrc-cdp`, `--zshrc-tmux` | your `.zshrc` |
 | `--neovim` | lets `C-h/j/k/l` leave Neovim at its edge, unless your config does already | `after/plugin/ph.lua` in your Neovim config, a file of its own |
-| `--notify` | installs the app that shows banners and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--banners` switches banners on | `~/.ph/φactory.app` |
-| `--hook` | if a Claude Code hook of yours shows banners too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
+| `--notify` | installs the app that shows notifications and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--notifications` switches notifications on | `~/.ph/φactory.app` |
+| `--hook` | if a Claude Code hook of yours shows notifications too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
 | `--all` | all of these; it signs nothing and switches nothing on unless you say so | |
 
@@ -259,7 +259,7 @@ ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/ke
 ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
-ph notify                         # banners: what is set (see Banners)
+ph notify                         # notifications: what is set (see Notifications)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands
@@ -287,9 +287,9 @@ session: 2 tabs, 3 panes (attached)
 
 The skill lives in `skills/ph/` as a normal skill folder; install it the way your agent harness installs skills, or point the agent at `ph --skill`.
 
-## Banners when an agent needs you
+## Notifications when an agent needs you
 
-ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished after at least 2 minutes of work. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -308,27 +308,27 @@ finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=30
 To have them for real, once:
 
 ```sh
-ph setup --notify --banners    # or as a part of ph setup, or of ph setup full
-ph notify test                 # one banner; click it from another app
+ph setup --notify --notifications    # or as a part of ph setup, or of ph setup full
+ph notify test                 # one notification; click it from another app
 ```
 
 It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Two things on the screen need you:
 
 - **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
-- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the banners stay until you close them.
+- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
 
-**If a Claude Code hook of yours shows banners too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own banners are off, because then nothing would tell you.
+**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 
-A banner has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a banner cannot have ph's colours, fonts or glow. You cannot answer an agent from a banner. It shows only a part of the question, which may have changed since.
+A notification has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 
 | Setting | What it does |
 |---|---|
 | `mode` | `log`: only write down. `on`: send. `off`: neither |
 | `sound` | `none`, `blocked`, `all` |
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
-| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), banners a day (25) |
+| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), notifications a day (25) |
 
-A click brings Ghostty forward with the pane in front. A banner goes away by itself when you come to the pane or the agent goes on. When many agents want you within a minute, the first 3 have a banner each and the rest share one.
+A click brings Ghostty forward with the pane in front. A notification goes away by itself when you come to the pane or the agent goes on. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
 
 ## What comes back after a crash or a reboot
 
@@ -384,7 +384,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
-make helper         # φactory.app, which shows the banners
+make helper         # φactory.app, which shows the notifications
 make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak

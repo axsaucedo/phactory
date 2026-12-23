@@ -1,7 +1,7 @@
-# With mode=on the helper is told to show a banner when an agent waits for him
+# With mode=on the helper is told to show a notification when an agent waits for him
 # wherever he is, also at its pane, and to take it away once the agent goes on or
 # he comes to the pane. A
-# second question takes the place of the first. Under its title a banner has the face and the mark of the pane, and a question has a button.
+# second question takes the place of the first. Under its title a notification has the face and the mark of the pane, and a question has a button.
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -13,13 +13,13 @@ expect N.code=0
 phrun R rename-tab 2 shop
 say A work
 say A ask
-expect@5 banners.lines=1 banners.last~="post	A	A	" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=1 banners.last~="post	A	A	" notify.jsonl.last~="\"decision\":\"sent\""
 say A y
 expect banners.lines=2 banners.last="clear	A"
 termraw T "\x1b[O"
 expect looking=false
 say A ask
-expect@5 banners.lines=3 banners.last~="post	A	A	" banners.last~="sound	shop · claude	asks for permission: edit main.go" banners.last~="	(°□°) ▲ blocked	Go to it" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=3 banners.last~="post	A	A	" banners.last~="sound	shop · claude	asks for permission: edit main.go" banners.last~="	(°□°) ▲ blocked	Go to it" notify.jsonl.last~="\"decision\":\"sent\""
 say A y
 expect banners.lines=4 banners.last="clear	A"
 # Another program that reports: two questions, one after the other.
@@ -30,7 +30,7 @@ expect@5 banners.lines=6 banners.last~="post	S	S	" banners.last~="has a question
 # He comes back to the window, which has S in front.
 termraw T "\x1b[I"
 expect banners.lines=7 banners.last="clear	S"
-# He is in ph again, on S, and A asks. He looks: the banner goes.
+# He is in ph again, on S, and A asks. He looks: the notification goes.
 say A ask
 expect@5 banners.lines=8 banners.last~="post	A	A	"
 focus A
@@ -41,10 +41,10 @@ focus S
 say A y
 say A ask
 focus A
-expect@5 banners.lines=10 banners.last~="post	A	A	" banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=10 banners.last~="post	A	A	" banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"sent\""
 say A y
 expect banners.lines=11 banners.last="clear	A"
-# What is up goes when its pane closes, and when banners are switched off.
+# What is up goes when its pane closes, and when notifications are switched off.
 termraw T "\x1b[O"
 say A fail
 expect banners.lines=12 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
@@ -55,9 +55,9 @@ say B fail
 expect banners.lines=14
 phrun N notify mode=log
 expect banners.lines=15 banners.last="clear	all"
-# A popup is in front while it is open: what runs in it has its banner too.
+# A popup is in front while it is open: what runs in it has its notification too.
 termraw T "\x1b[I"
 phrun N notify mode=on
 expect looking=true
 phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
-expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"banner\"" banners.lines=16 banners.last~="popup"
+expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=16 banners.last~="popup"

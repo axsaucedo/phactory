@@ -11,7 +11,7 @@ PH := target/release/ph
 RUNNER := target/tools/release/runner
 # The test tools are a crate of their own that shares nothing with ph.
 TOOLS := --manifest-path tools/runner/Cargo.toml
-# And so is the app that shows banners, the only thing here with other people's
+# And so is the app that shows notifications, the only thing here with other people's
 # macOS bindings in it.
 HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
 APP := target/helper/φactory.app
@@ -64,8 +64,8 @@ $(GHOSTTY_DIR)/VERSION:
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
-# The app for banners goes with it, so that `ph setup` needs no repository.
-install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for banners to ~/.local/share/ph
+# The app for notifications goes with it, so that `ph setup` needs no repository.
+install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 	cp $(PH) $(HOME)/.local/bin/ph
@@ -81,7 +81,7 @@ reinstall: install ## Install, then stop the running daemon (layout kept); run p
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
-helper: ## Build φactory.app, which shows the banners (target/helper), signed ad hoc; make install and ph setup do it for you
+helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
 	cargo build --release --locked $(HELPER)
 	@helper/bundle.sh target/helper/release/phactory-notify target/helper
 	@echo "ph setup --notify signs and installs it"

@@ -20,19 +20,24 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 
 
 
+## Notifications begin as a log
 
 
 
+## One notification per event, also with a hook of his own
 
 
 
+## An app of our own shows the notifications, once per notification
 
 
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.
 
 
 
+**No answering from a notification.** A button "Allow" or a text field could send keys to the pane. It is not built: a notification shows a part of the question, the pane may show another by the time he clicks, and nothing types into an agent's permission prompt unless he does it there.
 
+Why once per notification and not one process with a pipe: nothing has to be kept alive, and a click works whether or not the daemon was restarted in between. Showing one takes 30 ms. Why not `terminal-notifier`: he wants notifications with our own name, icon and entry in the settings.
 
 **Not built: reaching him away from the desk.** The one place for it is in `Notify::send`, marked by a comment, where a decision has become a title and a text: another program would be run with the same words. It would need a rule for "away" (his keyboard idle, or the screen locked), which focus events do not tell, a service with its secret in a file of his, and a setting. For Claude Code its own push to the phone exists already.
 

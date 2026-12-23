@@ -1,6 +1,6 @@
 // When to interrupt the owner, and the log of every decision. The core says
-// what each agent does; the rule here says whether that is worth a banner. A
-// small app of ours shows it (helper/), because macOS takes banners only from
+// what each agent does; the rule here says whether that is worth a notification. A
+// small app of ours shows it (helper/), because macOS takes notifications only from
 // an app. In notify/cli.rs: `ph notify`. Not
 // here: the marks on tabs and panes, which show every state all the time.
 pub mod cli;
@@ -14,15 +14,15 @@ use std::time::{Duration, Instant};
 
 /// A finished agent often goes on by itself at once: only then is it done.
 const SETTLE: Duration = Duration::from_secs(2);
-/// With this many banners up from the last minute the next ones share one.
+/// With this many notifications up from the last minute the next ones share one.
 const BURST: usize = 3;
 const MINUTE: Duration = Duration::from_secs(60);
-/// The shared banner's name. A pane's own banner has the pane's.
+/// The shared notification's name. A pane's own notification has the pane's.
 const SHARED: &str = "+more";
-/// Longest text of a banner, in characters: macOS shows about two lines.
+/// Longest text of a notification, in characters: macOS shows about two lines.
 const TEXT: usize = 120;
-/// The button of a banner, which does what a click does. No "Allow" beside
-/// it: a banner shows a part of a question, and answers are typed in the pane.
+/// The button of a notification, which does what a click does. No "Allow" beside
+/// it: a notification shows a part of a question, and answers are typed in the pane.
 const GO: &str = "Go to it";
 /// How the helper is told what an older one does not know, and leaves out.
 const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
@@ -48,11 +48,11 @@ const WAIT: usize = 4;
 const CAP: usize = 5;
 pub const SETTINGS: [Setting; 6] = [
     set("mode", "log: only write down what it would send; on: send it; off: neither", &["log", "on", "off"], "log"),
-    set("sound", "which banners make a sound", &["none", "blocked", "all"], "none"),
+    set("sound", "which notifications make a sound", &["none", "blocked", "all"], "none"),
     set("hook", "what a Claude Code hook of your own announces too (Claude waits or has finished): send it as well, or skip it", &["send", "skip"], "send"),
     set("work", "seconds an agent must have worked for its end to be news", &[], "120"),
-    set("wait", "seconds a blocked agent waits for you before the banner", &[], "6"),
-    set("cap", "banners a day, at most", &[], "25"),
+    set("wait", "seconds a blocked agent waits for you before the notification", &[], "6"),
+    set("cap", "notifications a day, at most", &[], "25"),
 ];
 
 /// The settings, each as the word he would type.
@@ -80,7 +80,7 @@ impl Settings {
         for w in words.split_whitespace() {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("{w:?} is not a setting; say for example mode=on"))?;
             if k == "inside" {
-                return Err("the setting inside is gone: ph sends a banner wherever you are".into());
+                return Err("the setting inside is gone: ph sends a notification wherever you are".into());
             }
             let i = SETTINGS.iter().position(|s| s.name == k).ok_or_else(|| format!("no setting {k:?}; there are {}", SETTINGS.map(|s| s.name).join(", ")))?;
             let c = SETTINGS[i].choices;
@@ -116,7 +116,7 @@ pub struct Event {
     pub stranger: bool,
 }
 
-/// The rule: a reason to send a banner, or (Err) a reason not to. Where the owner
+/// The rule: a reason to send a notification, or (Err) a reason not to. Where the owner
 /// is, in ph or at that very pane, is no part of it (his decision). The reasons
 /// are fixed texts, so the log can count them. What only time can tell, a
 /// blocked agent answered within the wait, has been settled before this.
@@ -136,7 +136,7 @@ fn decide(s: &Settings, e: &Event, worked: u64, resumed: bool, sent: u64) -> Res
         return Err("worked too short");
     }
     if sent >= s.num(CAP) {
-        return Err("enough banners today");
+        return Err("enough notifications today");
     }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
@@ -155,7 +155,7 @@ struct Watch {
     worked: Duration,
     /// When to decide, while it is not settled.
     due: Option<Instant>,
-    /// Its banner is up (or would be), and whether that is the shared one.
+    /// Its notification is up (or would be), and whether that is the shared one.
     up: Option<bool>,
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
@@ -175,7 +175,7 @@ pub struct Saved {
     settings: BTreeMap<String, String>,
     day: String,
     sent: u64,
-    /// The panes whose banners are up, and which share one.
+    /// The panes whose notifications are up, and which share one.
     up: Vec<(PaneId, bool)>,
 }
 
@@ -185,10 +185,10 @@ type Job = (Vec<String>, Vec<(&'static str, String)>);
 pub struct Notify {
     settings: Settings,
     panes: BTreeMap<PaneId, Watch>,
-    /// How many banners today, and which day that is.
+    /// How many notifications today, and which day that is.
     day: String,
     sent: u64,
-    /// The banners of the last minute that are still up, for BURST.
+    /// The notifications of the last minute that are still up, for BURST.
     recent: Vec<(PaneId, Instant)>,
     log: String,
     helper: String,
@@ -285,12 +285,12 @@ impl Notify {
         }
     }
 
-    // ---- banners ----
+    // ---- notifications ----
 
     fn send(&mut self, id: PaneId, e: &Event, why: &str) {
         let now = Instant::now();
         self.recent.retain(|(p, t)| *p != id && now - *t < MINUTE && self.panes.get(p).is_some_and(|w| w.up == Some(false)));
-        // A pane that has a banner of its own gets the next in its place.
+        // A pane that has a notification of its own gets the next in its place.
         let shared = self.recent.len() >= BURST && self.panes[&id].up != Some(false);
         let another = shared && self.panes.values().any(|w| w.up == Some(true));
         if !shared {
@@ -313,10 +313,10 @@ impl Notify {
         }
         let sharing = sharing.len();
         if self.sent >= self.settings.num(CAP) {
-            body.push_str(" (the last banner today)");
+            body.push_str(" (the last notification today)");
         }
         let on = self.settings.is(MODE, "on");
-        self.write(e, if on { "banner" } else { "log" }, why, Some((&title, &body)), id);
+        self.write(e, if on { "sent" } else { "log" }, why, Some((&title, &body)), id);
         if on {
             let sound = self.settings.is(SOUND, "all") || (self.settings.is(SOUND, "blocked") && e.state == "blocked");
             let banner = if shared { SHARED } else { &e.pane };
@@ -329,7 +329,7 @@ impl Notify {
         }
     }
 
-    /// Take a pane's banner away. The shared one goes with the last pane in it.
+    /// Take a pane's notification away. The shared one goes with the last pane in it.
     fn take_down(&mut self, id: PaneId) {
         let Some(w) = self.panes.get_mut(&id) else { return };
         let Some(shared) = w.up.take() else { return };
@@ -339,7 +339,7 @@ impl Notify {
         }
     }
 
-    /// Take every banner away.
+    /// Take every notification away.
     fn clear(&mut self) {
         let any = self.panes.values_mut().filter_map(|w| w.up.take()).count() > 0;
         if any && self.settings.is(MODE, "on") {
@@ -348,7 +348,7 @@ impl Notify {
     }
 
     /// The layout is about to be forgotten, and the next panes get the same
-    /// names: a banner left behind would lead to a wrong one.
+    /// names: a notification left behind would lead to a wrong one.
     pub fn forget(&mut self) {
         self.clear();
         self.to_helper = None;
@@ -358,7 +358,7 @@ impl Notify {
     }
 
     /// Have the helper do something. A thread of its own runs one after the
-    /// other, so that a banner and its taking away stay in order and nothing
+    /// other, so that a notification and its taking away stay in order and nothing
     /// here waits. What the helper complains about ends up in daemon.log.
     fn run(&mut self, args: &[&str], more: Vec<(&'static str, String)>) {
         let helper = self.helper.clone();
@@ -381,8 +381,8 @@ impl Notify {
 
     // ---- the log ----
 
-    /// One line for each decision, with the banner's words only if there is
-    /// (or would be) a banner.
+    /// One line for each decision, with the notification's words only if there is
+    /// (or would be) a notification.
     fn write(&self, e: &Event, decision: &str, why: &str, banner: Option<(&str, &str)>, id: PaneId) {
         if self.settings.is(MODE, "off") || self.log.is_empty() {
             return;
@@ -411,7 +411,7 @@ impl Notify {
         let mut new = self.settings.clone();
         new.change(words)?;
         if new.is(MODE, "on") && !std::path::Path::new(&self.helper).exists() {
-            return Err("the app that shows banners is not installed; run ph setup --notify (ph notify install is the same)".into());
+            return Err("the app that shows notifications is not installed; run ph setup --notify (ph notify install is the same)".into());
         }
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
@@ -422,7 +422,7 @@ impl Notify {
         Ok(serde_json::json!({"settings": self.settings.saved(), "sent": sent, "log": self.log}))
     }
 
-    /// Banners are on and nothing can show them.
+    /// Notifications are on and nothing can show them.
     pub fn no_app(&self) -> bool {
         self.settings.is(MODE, "on") && !std::path::Path::new(&self.helper).exists()
     }
@@ -433,7 +433,7 @@ impl Notify {
         Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up }
     }
 
-    /// After a restart: the banners that were up are still there, and every
+    /// After a restart: the notifications that were up are still there, and every
     /// pane's agent is only resumed. `panes` are the ids and names.
     pub fn restore(&mut self, s: Saved, panes: impl Iterator<Item = (PaneId, String)>) {
         for (k, v) in &s.settings {
@@ -447,13 +447,13 @@ impl Notify {
     }
 }
 
-/// Whose banner it is: the tab, and the agent in it.
+/// Whose notification it is: the tab, and the agent in it.
 fn name(e: &Event) -> String {
     one_line(&format!("{} · {}", e.tab, e.agent))
 }
 
-/// A banner's title and text. The text says all there is: hardly anyone
-/// clicks a banner.
+/// A notification's title and text. The text says all there is: hardly anyone
+/// clicks a notification.
 fn words(e: &Event, worked: Duration) -> (String, String) {
     let mins = worked.as_secs().div_ceil(60);
     let what = match (e.state.as_str(), e.kind.as_str()) {
@@ -496,7 +496,7 @@ fn local(format: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Settings, agent, state, kind, seconds worked, banners today, and the answer.
+    /// Settings, agent, state, kind, seconds worked, notifications today, and the answer.
     type Case = (&'static str, &'static str, &'static str, &'static str, u64, u64, Result<&'static str, &'static str>);
 
     /// A unit test on purpose, where this project has workflows: the rule is a
@@ -525,8 +525,8 @@ mod tests {
             ("hook=skip",   "codex",  "blocked", "permission", 5,   0,  Ok("waits for you")),
             // The cap of the day holds for all of them.
             (day,           "claude", "blocked", "permission", 5,   24, Ok("waits for you")),
-            (day,           "claude", "blocked", "permission", 5,   25, Err("enough banners today")),
-            ("cap=0",       "codex",  "error",   "",           5,   0,  Err("enough banners today")),
+            (day,           "claude", "blocked", "permission", 5,   25, Err("enough notifications today")),
+            ("cap=0",       "codex",  "error",   "",           5,   0,  Err("enough notifications today")),
             ("work=20",     "claude", "done",    "",           30,  0,  Ok("finished after long work")),
         ];
         for (set, agent, state, kind, worked, sent, want) in table {

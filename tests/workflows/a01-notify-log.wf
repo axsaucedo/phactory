@@ -1,7 +1,7 @@
-# At first ph only writes down what banners it would send: one line for each
+# At first ph only writes down what notifications it would send: one line for each
 # decision, with the reason, and nothing reaches the screen. An agent that is
-# answered within the wait, or finishes after short work, is nothing. The log has the banner's words only where there would
-# be a banner. ph notify log reads it back for him, or for an agent as JSON.
+# answered within the wait, or finishes after short work, is nothing. The log has the notification's words only where there would
+# be a notification. ph notify log reads it back for him, or for an agent as JSON.
 ref: own
 size 120 40
 newtab S
@@ -27,7 +27,7 @@ expect@5 notify.jsonl.lines=4 notify.jsonl.last~="worked too short"
 say A fail
 expect notify.jsonl.lines=5 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="failed"
 # He looks at it now. Then he is in ph on another tab. Neither is a reason to
-# hold a banner back.
+# hold a notification back.
 term T 120 40
 focus A
 say A work

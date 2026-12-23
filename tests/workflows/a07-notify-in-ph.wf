@@ -1,4 +1,4 @@
-# Whether a banner is sent depends on banners being on, never on whether he is
+# Whether a notification is sent depends on notifications being on, never on whether he is
 # in ph or what he looks at: an agent that finishes in another tab while he is
 # attached, with the window in front, has one, and so has one in the pane that he
 # is looking at, for every kind of news. The setting `inside` that held it back is gone:
@@ -13,19 +13,19 @@ phrun N notify mode=on work=0
 expect N.code=0 N.out!~="\ninside"
 say A work
 say A finish
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" notify.jsonl.last~="\"decision\":\"sent\""
 focus A
 expect looking=true focus=A banners.lines=2 banners.last="clear	A"
 say A work
 say A finish
-expect@5 banners.lines=3 banners.last~="finished after" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=3 banners.last~="finished after" notify.jsonl.last~="\"decision\":\"sent\""
 say A fail
 expect banners.lines=4 banners.last~="	failed"
 say A work
 expect banners.lines=5 banners.last="clear	A"
 phrun N notify wait=1
 say A ask
-expect@5 banners.lines=6 banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=6 banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"sent\""
 phrun G notify inside=on
 expect G.code=1 G.err~="the setting inside is gone" G.err~="wherever you are"
 # A daemon of its own, whose saved settings are then given the old one.

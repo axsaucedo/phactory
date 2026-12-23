@@ -296,7 +296,7 @@ impl Core {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
                 }
                 // What is not set up outside ph (setup.rs) must not stay unseen.
-                let app = || self.notify.no_app().then(|| ("banners".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
+                let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
                 if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
                 }
@@ -374,7 +374,7 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
-            // `ph notify`: what is set about banners (`text`: mode=on work=60
+            // `ph notify`: what is set about notifications (`text`: mode=on work=60
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {
                 Ok(v) => Reply::text(v.to_string()),

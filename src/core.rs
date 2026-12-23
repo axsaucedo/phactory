@@ -135,7 +135,7 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, Instant)>,
-    /// When to interrupt him with a banner.
+    /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
     notice: Option<(String, String, Instant)>,
@@ -449,7 +449,7 @@ impl Core {
             for id in ripe {
                 self.notify.judge(id);
             }
-            self.save(); // which banners are up
+            self.save(); // which notifications are up
         }
         if self.leave.is_some_and(|l| now >= l.1) {
             self.end_flash();
@@ -695,7 +695,7 @@ impl Core {
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
-        // Not when ph stops: the pane comes back, and its banner still leads to it.
+        // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.notify.closed(id);
         }
@@ -861,7 +861,7 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
-    /// Say what a pane's agent wants now to what decides about banners.
+    /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
         let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());

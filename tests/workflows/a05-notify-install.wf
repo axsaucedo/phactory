@@ -1,5 +1,5 @@
 # ph notify install copies the app into ph's folder, in place of an older one,
-# and has it ask macOS for permission. Without the app banners cannot be
+# and has it ask macOS for permission. Without the app notifications cannot be
 # switched on, and ph says what to do. ph notify test sends one at once,
 # whatever the mode is. In a test the app only writes down what it is told.
 ref: own

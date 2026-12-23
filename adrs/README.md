@@ -77,7 +77,7 @@ flowchart TD
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `setup`: `ph setup`: everything ph needs outside itself, by flags or by asking, and back.
 - `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.
-- `notify`: when an agent is worth a banner, the log of that, and `ph notify`.
+- `notify`: when an agent is worth a notification, the log of that, and `ph notify`.
 - `layout`: a tab's tree of splits and the arithmetic of its boxes.
 - `stream`: the queue to one attached client, with its byte budget.
 - `screen`: a terminal as text, as redraw bytes, or as a dump to compare.
@@ -92,8 +92,8 @@ flowchart TD
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin
-make test           # every workflow in tests/workflows, plus the binding's test and the table of the banner rule
-make helper         # φactory.app, which shows the banners; make helper-sign signs it (only the owner)
+make test           # every workflow in tests/workflows, plus the binding's test and the table of the notification rule
+make helper         # φactory.app, which shows the notifications; make helper-sign signs it (only the owner)
 make lint           # clippy with warnings as errors, and the module graph above against src/
 make modgraph       # write that graph again after a change to who uses whom
 make battery-quick  # a shortened robustness battery, a couple of minutes
@@ -115,7 +115,7 @@ make clean          # remove build output and test leftovers
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). |
-| `helper/` | φactory.app, which shows the banners: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
+| `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph setup --ghostty` writes it out and sets Ghostty up to load it. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
