@@ -1,8 +1,8 @@
 """Puts the light behind the panes into the copy of ph in tmp/bg4/ph-src (play.sh makes it): ground.glsl into the shader, two settings, and slower eases."""
-import pathlib
+import pathlib, subprocess
 B=pathlib.Path(__file__).resolve().parents[6]; P=B/"tmp/bg4/ph-src"
 def sub(f,*prs):
-    t=(B/f).read_text()
+    t=subprocess.check_output(["git","-C",str(B),"show",f"eb214c9:{f}"],text=True)
     for a,b in prs:
         assert t.count(a)==1,(f,a,t.count(a)); t=t.replace(a,b)
     (P/f).write_text(t)
