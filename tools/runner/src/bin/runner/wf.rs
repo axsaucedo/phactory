@@ -12,7 +12,7 @@
 //   move A 2 [h|v]           move pane A into tab 2 (0 = a new tab at the end)
 //   movetab 3 1              move tab 3 to position 1
 //   stream N A delay-ms|stall  a client on pane A's output; keys N.*
-//   expect@20 ...            expect with 20 s of patience instead of 2 s
+//   expect@20 ...            expect with 20 s of patience instead of 5 s
 //   responsive MS            for 1 s, every state call must answer within MS
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners and notify.jsonl need no step: every expect that names
@@ -397,9 +397,16 @@ fn flat(d: &Daemon, s: &Snap) -> Keys {
     m
 }
 
-/// Check the state until nothing is wrong, or say what still is after 2 s.
+/// How long an expect, and the invariants after a step, wait for the state.
+/// It costs a passing workflow nothing, since a check ends as soon as it
+/// holds. 2 s was too little with five programs waiting for each processor
+/// (a setup script of phfake calls took longer, n03 and others failed).
+/// Speed is the bench's to judge.
+pub const PATIENCE: Duration = Duration::from_secs(5);
+
+/// Check the state until nothing is wrong, or say what still is after PATIENCE.
 pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
-    settle_for(d, Duration::from_secs(2), check)
+    settle_for(d, PATIENCE, check)
 }
 
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
@@ -581,7 +588,7 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
 
 fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
-    let patience = Duration::from_secs(if secs > 0 { secs as u64 } else { 2 });
+    let patience = if secs > 0 { Duration::from_secs(secs as u64) } else { PATIENCE };
     let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
