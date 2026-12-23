@@ -7,6 +7,7 @@
 Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$XDG_CONFIG_HOME/ghostty/` (`~/.config/ghostty/` if that is not set), then the same two names in `~/Library/Application Support/com.mitchellh.ghostty/`. It skips a missing or empty one. The line goes into the last that it reads, or into a new `~/.config/ghostty/config` if there is none. Files named with `config-file` are read after all of these, in the order of their lines, so ours runs after the owner's own shaders.
 
 
+To try a change to this, set `HOME` to a throwaway folder and `XDG_CONFIG_HOME` and `PH_DIR` to nothing, as `s02` does. Every place above follows from those.
 
 ## Three places
 
@@ -37,6 +38,7 @@ How it finds them. The edge of a letter is a mix of the letter and what is behin
 
 What it cannot do. A program's own ground that is nearly the deep one (within about 0.1 in green, a little more above it in red and blue) in a pane with neon is taken for it. A picture, or the blend of two other colours at the edge of a letter, can hit the hue for a pixel. Neon letters on a ground that is neither black nor the deep one keep a purple fringe, since their edges are a mix with that. Another shader that tints bright letters before ours takes them off the hue, and they are the plain purple there. Dark backgrounds only, as everything here.
 
+`shell/prompt.zsh`, which `ph setup --prompt` writes out, uses it for powerlevel10k. It sets colours by the names of segments and their states and nothing else. To try a change without touching a real `.zshrc`, give zsh a `ZDOTDIR` with a `.zshrc` that loads powerlevel10k and then this file.
 
 ## Rest and power
 

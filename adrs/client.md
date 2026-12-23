@@ -38,6 +38,12 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 Why: a setting costs a line in a table and a number to the shader; a style costs a block of shader for as long as it stays.
 
+## What ph needs outside itself: `ph setup`
+
+
+
+
+
 ## "Attach to one pane" exists alongside the full screen
 
 `ph attach <pane>` is a `ui` connection with a pane: that pane's redraw bytes, then its raw output, passed straight through with no chrome. Only `C-a d` and `C-a C-a` are bound there. The client ends when its pane closes (`Core::close_pane`), as a whole-screen client does when the last pane closes.

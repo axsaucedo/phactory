@@ -548,7 +548,7 @@ USES = {a: b.split(" & ") if b else [] for a, _, b in (l.strip().partition(" -->
 BOXES = {  # where each module is drawn, and its job in 3 words
     "main": (500, 36, "commands"), "client": (420, 118, "in your terminal"), "server": (700, 118, "socket"),
     "proto": (80, 210, "frames, requests"), "core": (500, 210, "all state, 1 thread"),
-    "install": (180, 118, "Ghostty set-up"), "fx": (250, 210, "shader's numbers"), "look": (356, 400, "settings, curve"),
+    "setup": (180, 118, "outside ph"), "fx": (250, 210, "shader's numbers"), "look": (356, 400, "settings, curve"),
     "agents": (80, 305, "session ids"), "stream": (212, 305, "client queues"), "draw": (344, 305, "grid, diff"),
     "copy": (476, 305, "copy mode"), "input": (740, 305, "bytes and keys"),
     "proc": (80, 400, "look at processes"), "layout": (220, 400, "split tree"), "pty": (608, 400, "start programs"), "screen": (900, 400, "terminal as text"),

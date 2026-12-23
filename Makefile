@@ -76,11 +76,12 @@ install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
 # The match names the real socket, so test daemons on other sockets are left alone.
 reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
+	@echo "then: ph setup --check says whether anything outside ph needs setting up again"
 
 helper: ## Build φactory.app, which shows the banners (target/helper), signed ad hoc
 	cargo build --release --locked $(HELPER)
 	@helper/bundle.sh target/helper/release/phactory-notify target/helper
-	@echo "next: make helper-sign, then target/release/ph notify install"
+	@echo "next: make helper-sign, then target/release/ph setup --notify"
 
 # Uses the owner's keychain, so only he runs it. macOS may ask for his password.
 helper-sign: ## Sign φactory.app with your Apple Development identity, after saying which
@@ -89,7 +90,7 @@ helper-sign: ## Sign φactory.app with your Apple Development identity, after sa
 	test -n "$$2" || { echo "no Apple Development identity in your keychain; the ad hoc signature stays, which works on this Mac"; exit 1; }; \
 	id=$$2; shift 2; echo "signing $(APP) with $$* ($$id)"; \
 	echo "macOS may ask whether codesign may use the key: that is this command"; \
-	codesign --force --timestamp=none -s $$id $(APP) && codesign --verify --strict $(APP) && echo "signed. next: target/release/ph notify install"
+	codesign --force --timestamp=none -s $$id $(APP) && codesign --verify --strict $(APP) && echo "signed. next: target/release/ph setup --notify"
 
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools

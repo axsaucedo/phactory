@@ -52,9 +52,9 @@ def ph(*args, cwd=None):
 
 
 def shader_id():
-    """What `ph look install` tells a window about its shader, from a folder of our own."""
+    """What `ph setup` tells a window about its shader, from a folder of our own."""
     d = os.path.join(WALK, "look")
-    subprocess.run([PH, "look", "install", "--no-config"], env={**env(), "PH_DIR": d}, capture_output=True, check=True)
+    subprocess.run([PH, "setup", "--shader"], env={**env(), "PH_DIR": d}, capture_output=True, check=True)
     with open(os.path.join(d, "ghostty.conf")) as f:
         return re.search(r"PH_SHADER=(\w+)", f.read()).group(1)
 

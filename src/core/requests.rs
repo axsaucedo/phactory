@@ -294,9 +294,10 @@ impl Core {
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
                 }
-                if r.other_shader && pane.is_none() {
-                    // Or he would only see that the look has gone.
-                    self.notice = Some(("shader".into(), "this window has that of another ph; ph look says what to do".into(), Instant::now() + Duration::from_secs(10)));
+                // What is not set up outside ph (setup.rs) must not stay unseen.
+                let app = || self.notify.no_app().then(|| ("banners".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
+                if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
+                    self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
                 }
                 self.term_focus = true;
                 self.check_power();
@@ -354,14 +355,14 @@ impl Core {
                         self.set_look(look);
                         self.check_power();
                         let other = self.ui.iter().any(|c| c.other_shader);
-                        const FIX: &str = "Run ph look install, reload Ghostty's config (cmd+shift+,) and open a new window";
+                        const FIX: &str = "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window";
                         let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
                             _ if self.ui.is_empty() => "no window is attached",
                             (true, true) if other => &format!("Ghostty's shader draws it, but not in every window: one has the shader of another ph. {FIX}"),
                             (true, true) => "Ghostty's shader draws it",
                             (true, false) => "cells draw it: the shader is off",
                             _ if other => &format!("cells draw it: this window has the shader of another ph. {FIX}"),
-                            _ => "cells draw it: the shader is not loaded in this terminal (ph look install)",
+                            _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
                         };
                         Reply::text(format!("{}\nnow: {by}", look.list(self.fx.mains)))
                     }

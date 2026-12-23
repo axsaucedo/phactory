@@ -186,7 +186,7 @@ fn size() -> (u16, u16, u16, u16) {
 }
 
 /// Which of our shaders the Ghostty that started this terminal runs, if any:
-/// the file `ph look install` writes sets PH_SHADER next to the shader, so a
+/// the file `ph setup` writes sets PH_SHADER next to the shader, so a
 /// window has the one only with the other.
 fn has_shader() -> Option<String> {
     std::env::var("PH_SHADER").ok().filter(|v| !v.is_empty())
@@ -319,8 +319,10 @@ fn find_reply(b: &[u8], f: u8) -> Option<(usize, usize)> {
 }
 
 /// Attach to the daemon: the whole screen, or with `pane` that one pane
-/// passed straight through. Returns the exit code.
-pub fn attach(pane: Option<&str>) -> i32 {
+/// passed straight through. `hint` is what the status line should tell him
+/// first, given whether this window has the shader of another ph. Returns the
+/// exit code.
+pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'static str)>) -> i32 {
     if let Err(e) = check_version() {
         eprintln!("ph: {e}");
         return 1;
@@ -369,6 +371,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
     let loaded = has_shader().filter(|_| ghostty && pane.is_none());
     let shader = loaded.as_ref().is_some_and(|v| *v == fx::shader_id());
     let _ = SHADER.set(shader);
+    let other = loaded.is_some() && !shader;
     let keys = if kitty { "\x1b[>1u" } else { "\x1b[>4;2m" };
     let mut out = std::io::stdout();
     let _ = out.write_all(format!("{SETUP}{keys}").as_bytes());
@@ -381,7 +384,7 @@ pub fn attach(pane: Option<&str>) -> i32 {
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": loaded.is_some() && !shader, "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));

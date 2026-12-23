@@ -424,16 +424,16 @@ impl Daemon {
     }
 
     /// PH_SHADER in a window that runs the shader of this ph: what the file
-    /// that `ph look install` writes says, read from it as Ghostty does. HOME
-    /// and --no-config keep it away from the owner's own files.
+    /// that `ph setup` writes says, read from it as Ghostty does. HOME
+    /// and the flag keep it away from the owner's own files.
     fn shader_id(&self) -> Result<String, String> {
         let dir = format!("{}/look-install", self.dir);
         let conf = format!("{dir}/ghostty.conf");
         if !std::path::Path::new(&conf).exists() {
-            let args = ["look", "install", "--no-config"].map(String::from);
+            let args = ["setup", "--shader"].map(String::from);
             let o = self.ph_command("", &args).env("PH_DIR", &dir).env("HOME", &dir).output().map_err(|e| e.to_string())?;
             if !o.status.success() {
-                return Err(format!("ph look install: {}", lossy(&o.stderr)));
+                return Err(format!("ph setup --shader: {}", lossy(&o.stderr)));
             }
         }
         let text = std::fs::read_to_string(&conf).map_err(|e| format!("{conf}: {e}"))?;

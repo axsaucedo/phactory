@@ -417,7 +417,7 @@ impl Notify {
         let mut new = self.settings.clone();
         new.change(words)?;
         if new.is(MODE, "on") && !std::path::Path::new(&self.helper).exists() {
-            return Err("the app that shows banners is not installed; `ph notify install` does that".into());
+            return Err("the app that shows banners is not installed; run ph setup --notify, or ph notify install".into());
         }
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
@@ -426,6 +426,11 @@ impl Notify {
         self.settings = new;
         let sent = if self.day == local("%Y-%m-%d") { self.sent } else { 0 };
         Ok(serde_json::json!({"settings": self.settings.saved(), "sent": sent, "log": self.log}))
+    }
+
+    /// Banners are on and nothing can show them.
+    pub fn no_app(&self) -> bool {
+        self.settings.is(MODE, "on") && !std::path::Path::new(&self.helper).exists()
     }
 
     pub fn saved(&self) -> Saved {

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 const APP: &str = "φactory.app";
 /// Where `make helper` puts it, from the repository.
-const BUILT: &str = "target/helper/φactory.app";
+pub const BUILT: &str = "target/helper/φactory.app";
 /// How long `install` waits for his answer to macOS's question.
 const ANSWER: Duration = Duration::from_secs(120);
 
@@ -27,8 +27,8 @@ pub fn run(a: &[String]) -> Result<String, String> {
     let words: Vec<&str> = a.iter().map(String::as_str).collect();
     match words[..] {
         ["log", ref rest @ ..] => log(rest),
-        ["install"] => install(BUILT),
-        ["install", app] => install(app),
+        ["install"] => install(BUILT, || false),
+        ["install", app] => install(app, || false),
         ["test"] => test(),
         ["--json"] => ask("").map(|v| v.to_string()),
         _ => ask(&words.join(" ")).map(|v| show(&v)),
@@ -61,7 +61,7 @@ fn show(v: &Value) -> String {
     let app = helper(&client::dir());
     out + &match std::path::Path::new(&app).exists() {
         true => format!("app: installed, and macOS says: {}", permission(&app)),
-        false => "app: not installed (ph notify install), so nothing can be shown yet".into(),
+        false => "app: not installed (ph setup --notify), so nothing can be shown yet".into(),
     }
 }
 
@@ -151,11 +151,29 @@ fn log(a: &[&str]) -> Result<String, String> {
 
 // ---- the app ----
 
-fn install(from: &str) -> Result<String, String> {
+/// Where the app is once it is installed.
+pub fn app() -> String {
+    format!("{}/{APP}", client::dir())
+}
+
+/// Whether the app was built, and we are in the repository where.
+pub fn built() -> bool {
+    std::path::Path::new(&in_app(BUILT)).exists()
+}
+
+/// Whether the app is installed, and is the one that was built, as far as
+/// that can be seen from here.
+pub fn installed() -> Option<bool> {
+    let here = std::fs::read(in_app(&app())).ok()?;
+    Some(std::fs::read(in_app(BUILT)).map_or(true, |b| b == here))
+}
+
+/// `stop` ends the wait for his answer.
+pub fn install(from: &str, stop: fn() -> bool) -> Result<String, String> {
     if !std::path::Path::new(&in_app(from)).exists() {
         return Err(format!("there is no app at {from}. In the repository, `make helper` builds it; then run this there, or say where it is"));
     }
-    let (dir, app) = (client::dir(), format!("{}/{APP}", client::dir()));
+    let (dir, app) = (client::dir(), app());
     let tmp = format!("{dir}/.{APP}.new");
     let fail = |e: std::io::Error| format!("cannot write {app}: {e}");
     std::fs::create_dir_all(&dir).map_err(fail)?;
@@ -186,6 +204,9 @@ fn install(from: &str) -> Result<String, String> {
     loop {
         std::thread::sleep(Duration::from_secs(1));
         let word = permission(&bin);
+        if stop() {
+            return Ok("installed. ph no longer waits for your answer to macOS; ph notify says how it stands".into());
+        }
         if word.starts_with("allowed") {
             return Ok(format!("{word}. `ph notify test` shows one banner; `ph notify mode=on` sends them for real."));
         }
@@ -211,6 +232,6 @@ fn test() -> Result<String, String> {
     match o {
         Ok(o) if o.status.success() => Ok("sent. Go to another tab and click the banner: Ghostty comes forward and this pane is in front.".into()),
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("phactory-notify: ").into()),
-        Err(_) => Err("the app that shows banners is not installed; `ph notify install` does that".into()),
+        Err(_) => Err("the app that shows banners is not installed; ph setup --notify does that".into()),
     }
 }

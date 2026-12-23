@@ -1,6 +1,6 @@
-# phactory's colours for a powerlevel10k prompt. `ph look install` writes this file to ~/.ph.
+# phactory's colours for a powerlevel10k prompt. `ph setup` writes this file to ~/.ph.
 #
-# Source it at the end of ~/.zshrc:   [[ -n $PH_PANE ]] && source ~/.ph/prompt.zsh
+# `ph setup --zshrc` loads it at the end of ~/.zshrc:   [[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh
 #
 # Outside a ph pane it does nothing. It sets only colours: which segments there are, and what they say, stays
 # yours. Two colours mean neon to ph (docs/look.md): in a Ghostty with ph's shader they turn and glow in the
