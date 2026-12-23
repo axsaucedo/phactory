@@ -400,7 +400,7 @@ impl Core {
             glide = self.glide((focus, span)).filter(|_| !shader);
             let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
             let from = glide.map_or(span, |g| g.1);
-            draw::tab_cells(&mut top, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
+            draw::front_tab(&mut top, (to(from.0, span.0), to(from.1, span.1)), &brush);
         }
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
