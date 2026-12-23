@@ -365,7 +365,7 @@ impl Core {
                             _ if other => &format!("cells draw it: this window has the shader of another ph. {FIX}"),
                             _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
                         };
-                        Reply::text(format!("{}\nnow: {by}", look.list(self.fx.mains)))
+                        Reply::text(format!("{}\nnow: {by}", look.list(self.fx.power() == Some(true))))
                     }
                     Err(e) => Reply::err(e),
                 }

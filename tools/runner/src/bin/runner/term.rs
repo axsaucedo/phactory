@@ -231,6 +231,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".segs".into(), segs(&w[208..218]));
     key(".segs.from".into(), segs(&w[218..228]));
     key(".segs.box".into(), when(w[228]));
+    key(".power".into(), (w[228] & 0xff).to_string());
     key(".noted".into(), format!("{} {} {}", when(w[230]), (w[230] & 0xff) + 1, (w[231] & 15) * 2));
     let pick = ["none", "selecting", "copied", "dropped"][(w[235] & 3) as usize];
     let end = if w[235] & 16 != 0 { "start" } else { "end" };

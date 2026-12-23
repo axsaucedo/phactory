@@ -187,8 +187,9 @@ enum Pick {
 
 pub struct Fx {
     pub look: Look,
-    /// The machine runs on mains power, as `Core::check_power` saw it last.
-    pub mains: bool,
+    /// Whether the machine runs on mains power, as `Core::check_power` saw it last,
+    /// and where the mark that says so comes from (0 battery, 1 mains), since when.
+    power: (Option<bool>, f64, Ev),
     /// When the owner last did something, and how fast the colours turn now, 0 to 1.
     acted: u32,
     pace: f64,
@@ -262,10 +263,10 @@ impl Ev {
 }
 
 impl Fx {
-    pub fn new(look: Look, mains: bool) -> Fx {
+    pub fn new(look: Look, power: Option<bool>) -> Fx {
         Fx {
             look,
-            mains,
+            power: (power, 0.0, Ev::default()),
             acted: 1000,
             pace: 0.0,
             phase: 0.0,
@@ -291,6 +292,22 @@ impl Fx {
         }
     }
 
+    pub fn power(&self) -> Option<bool> {
+        self.power.0
+    }
+
+    pub fn set_power(&mut self, power: Option<bool>) {
+        let from = self.power_at(self.now());
+        let since = if self.power.0.is_none() || !self.look.on(MOTION) { Ev::default() } else { self.start(COUNT) };
+        self.power = (power, from, since);
+    }
+
+    /// The mark on its way from battery, 0, to mains, 1.
+    fn power_at(&self, now: u32) -> f64 {
+        let to = (self.power.0 == Some(true)) as u8 as f64;
+        self.power.1 + (to - self.power.1) * self.power.2.at(now)
+    }
+
     pub fn settled(&self) -> bool {
         self.settled
     }
@@ -313,7 +330,7 @@ impl Fx {
         self.look.on(MOTION)
             && match self.look.choice(COLOURS) {
                 "always" => true,
-                "auto" if self.mains => true,
+                "auto" if self.power.0 == Some(true) => true,
                 "active" | "auto" => self.now() < self.acted + SETTLE_AFTER,
                 _ => false,
             }
@@ -335,7 +352,7 @@ impl Fx {
         }
         let working = self.last.tabs.iter().any(|t| t.marks.contains(&"working"));
         let every = match working {
-            true if self.mains && self.look.on(COLOURS) => SMOOTH,
+            true if self.power.0 == Some(true) && self.look.on(COLOURS) => SMOOTH,
             _ if self.look.on(COLOURS) => SLOW,
             _ => SLOWEST,
         };
@@ -593,7 +610,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.counts.2, &mut self.popup.2, &mut self.row.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
                 e.t = 0;
             }
         }
@@ -672,7 +689,7 @@ impl Fx {
         for i in 0..MAX_SEGS {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
-        w[SEG_AT] = self.segs.2.stamp(now) << 8;
+        w[SEG_AT] = self.segs.2.stamp(now) << 8 | (self.power_at(now) * 255.0).round() as u32;
         w[PREFIX] = self.prefix.stamp(now) << 8 | SPAN;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
         (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {

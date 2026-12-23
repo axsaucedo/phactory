@@ -202,7 +202,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 |---|---|
 | `shader` | `on`, `off`: back to cells while everything runs |
 | `glow` | `off`, `low`, `medium`, `high` |
-| `colours` | `auto`: `always` on mains power, `active` on battery; `ph look` says which it is now. `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
+| `colours` | `auto`: `always` on mains power, `active` on battery; the battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the colours rest. `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |

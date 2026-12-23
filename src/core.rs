@@ -223,7 +223,7 @@ impl Core {
             notify: Notify::new(None, ""),
             notice: None,
             facts: Facts::default(),
-            fx: Fx::new(Look::default(), false),
+            fx: Fx::new(Look::default(), None),
             power_seen: Instant::now(),
             working: false,
             spun: (0, Instant::now()),

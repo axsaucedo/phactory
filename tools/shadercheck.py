@@ -28,8 +28,10 @@ class Daemon:
         self.sock = os.path.expanduser(f"{os.environ.get('PH_SHADER_SOCK', '~/.ph-shader-check')}-{os.getpid()}.sock")
         self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
-        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh"}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power")}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        self.power("mains")
         while not os.path.exists(self.sock): time.sleep(0.01)
+    def power(self, on): (self.dir / "power").write_text(on)
     def do(self, op, **k):
         if "data" in k: k["data"] = base64.b64encode(k["data"].encode()).decode()
         r = json.loads(subprocess.run([PH, "do", self.sock, json.dumps({"op": op, **k})], capture_output=True, text=True).stdout)
@@ -137,6 +139,13 @@ def works(d, c, sh):
     d.do("focus", pane="a"); c.run(0.5)
     return n
 
+def marks(d, c, sh):
+    """How many pixels of the mark at the right end of the status line tell mains power, battery and the colours
+    at rest from each other."""
+    def draw(mains, level): p = list(c.pal); p[244] = p[244] & ~255 | mains; p[34] = p[34] & ~255 | level; return np.asarray(sh.run(c.image(), p)).astype(int)[-CH:, -3 * CW:]
+    a, b, r = draw(255, 255), draw(0, 255), draw(0, 0)
+    return {what: int((np.abs(x - y).max(axis=2) > 40).sum()) for what, x, y in (("it is there", a, a * 0), ("mains is not battery", a, b), ("awake is not at rest", b, r))}
+
 def neon(d, c, sh):
     """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
     front, dimmer and still behind, also when Ghostty hands over the picture in Display P3; a purple beside it,
@@ -216,6 +225,9 @@ def check(d, c, sh):
     for what, (ok, got) in rests(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
         if not ok: bad.append(what)
+    for what, n in marks(d, c, sh).items():
+        print(("ok    " if n > 40 else "FAIL  ") + f"the mark of the power: {what} ({n} pixels)")
+        if n <= 40: bad.append(what)
     d.look("colours=active")
     for look in ("pad=0", "pad=1", "pad=2"):
         d.look(look); c.run(0.5); print(look)
@@ -331,6 +343,14 @@ def main():
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
         sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "signal")
+        # The mark of the power, eight times as large: on mains, on its way, on battery, and that at rest.
+        d.look("colours=always"); c.run(0.6); ims = []
+        for mains, level in ((255, 255), (128, 255), (0, 255), (0, 120), (0, 0)):
+            p = list(c.pal); p[244] = p[244] & ~255 | mains; p[34] = p[34] & ~255 | level
+            ims.append(sh.run(c.image(), p).crop((full[2] - 18 * CW, full[3] - CH, *full[2:])).resize((18 * CW * 4, CH * 4), Image.NEAREST))
+        o = Image.new("RGB", (ims[0].width, sum(i.height + 12 for i in ims)), "#333333")
+        for i, im in enumerate(ims): o.paste(im, (0, i * (im.height + 12)))
+        o.save(out / "all-power.png"); d.look("colours=auto")
         sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
         # The popup, open, on its way in, and closing.
