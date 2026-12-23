@@ -740,7 +740,21 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
             "after the fuzz, typing did not reach the pane until a paste-end sequence was sent: an unterminated paste start swallows all later keys".into()
         } else {
             let s = d.snap().unwrap_or_default();
-            format!("after the fuzz, typing never reached the pane again: input decoder stuck, or the keys are elsewhere (focus {:?}, sidebar {:?})", s.focus, s.side_at)
+            // Where the view and the keys were, so a failure seen once at night
+            // can be told apart: a held view, copy mode, a popup, a decoder.
+            let m = flatten(&s);
+            let k = |key: &str| m.get(key).cloned().unwrap_or_default();
+            format!(
+                "after the fuzz, typing never reached the pane again: input decoder stuck, or the keys are elsewhere (focus {:?}, sidebar {:?}, popup {}, unhandled {}, K.scroll {:?}, K.mode {:?}, K.cursor {:?}, K.text ends {})",
+                s.focus,
+                s.side_at,
+                s.popup.is_some(),
+                s.unhandled,
+                k("K.scroll"),
+                k("K.mode"),
+                k("K.cursor"),
+                quote_max(&last_lines(&k("K.text"), 3), 160)
+            )
         });
     }
     p.number("typing_after", got);
