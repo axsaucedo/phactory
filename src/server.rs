@@ -162,9 +162,6 @@ fn accept_loop(l: &UnixListener, tx: Sender<Msg>) {
             std::thread::sleep(Duration::from_millis(10)); // EMFILE and friends
             continue;
         };
-        if pty::STOPPING.load(Ordering::SeqCst) {
-            break; // it came as the reload began: closed, and a client tries again
-        }
         let _ = s.set_nonblocking(false); // one that came during a reload is not
         if live.load(Ordering::SeqCst) >= MAX_CONNS {
             continue; // dropped: closes it

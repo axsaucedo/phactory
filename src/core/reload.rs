@@ -161,20 +161,20 @@ impl Core {
         pty::STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
         self.accepting.iter().for_each(|a| pty::interrupt(self.cfg.own.1, a));
         self.panes.values().for_each(|p| pty::interrupt(p.master.as_raw_fd(), &p.reader));
-        let (until, mut out, mut told) = (Instant::now() + DRAIN, BTreeMap::new(), false);
+        let _ = self.reload.take().map(|r| r.0.send(Some(Reply::ok())));
+        let (until, mut out, mut told) = (Instant::now() + DRAIN, BTreeMap::new(), Vec::new());
         loop {
-            // A client that came back before the old build stopped accepting would be lost.
-            if !told && (self.accepting.as_ref().is_none_or(|a| a.is_finished()) || Instant::now() + DRAIN / 2 > until) {
-                self.ui.iter().for_each(|c| _ = c.sub.push(&frame(b'J', br#"{"reload":true}"#)));
-                let _ = self.reload.take().map(|r| r.0.send(Some(Reply::ok())));
-                told = true;
+            // Each client is told once, also one that came as the reload began.
+            for c in self.ui.iter().filter(|c| !told.contains(&c.sub.id)).collect::<Vec<_>>() {
+                c.sub.push(&frame(b'J', br#"{"reload":true}"#));
+                told.push(c.sub.id);
             }
-            let done = told && self.ui.is_empty() && self.panes.values().all(|p| p.input.empty() && p.reader.is_finished());
+            let done = self.ui.is_empty() && self.accepting.as_ref().is_none_or(|a| a.is_finished()) && self.panes.values().all(|p| p.input.empty() && p.reader.is_finished());
             while let Ok(m) = rx.try_recv() {
                 self.take_in(m, &mut out);
             }
             self.flush_output(&mut out);
-            if done || told && Instant::now() > until {
+            if done || Instant::now() > until {
                 break;
             }
             std::thread::sleep(Duration::from_micros(200));
