@@ -13,7 +13,7 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// an upgrade says so instead of misbehaving. Change it whenever requests,
 /// replies or frames change meaning. Daemons from before it say nothing,
 /// which reads as 1.
-pub const PROTO: u32 = 2;
+pub const PROTO: u32 = 3;
 
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
@@ -131,8 +131,6 @@ pub struct Req {
     /// it was started from.
     pub temporary: String,
     pub parent: String,
-    /// `kill`: the files a temporary pane made may go too.
-    pub discard: bool,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.

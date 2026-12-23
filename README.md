@@ -84,7 +84,7 @@ Your tmux keys, with `C-a` as the prefix:
 |---|---|
 | `C-a s`, `C-a i` | split right, split below, in the folder the pane's program is in now |
 | `C-a c` | a new tab there |
-| `C-a x` | close the pane. A temporary one asks first if its folder has files |
+| `C-a x` | close the pane. A temporary one is discarded, and can be brought back for a day |
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
 | `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
@@ -93,8 +93,8 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
-| `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent (below). Again, or Escape, closes it |
-| `C-a K` | keep the temporary pane you are in: give it a name on the bottom row |
+| `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, which then runs in the popup (below) |
+| `C-a K` | move the temporary session you are in to a folder you pick (`C-o` while it is in the popup) |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
@@ -133,25 +133,34 @@ ph popup --at 100x0 htop                             # in the top right corner
 
 ## Temporary work
 
-`C-a Space` opens a box over what you are doing. Type a prompt and say where it runs: it starts Claude Code with that prompt in a throwaway pane, in a new empty folder. The box says how much room each place has.
+`C-a Space` opens a box over what you are doing. Type a prompt and press Enter: the agent starts right there, in the popup, in a new empty folder. Under the prompt the box says which agent it goes to and in which folder.
 
-| Key | What it does |
+| Key in the box | What it does |
 |---|---|
-| Enter | run it to the right of the pane you came from. If that leaves fewer than 60 columns it runs below, and with fewer than 8 rows there in a new tab; the box says which |
-| `C-x`, `C-t` | run it below, in a new tab |
-| Tab | in the folder of the pane you came from instead of a new one, and back |
-| `C-p` | in a project you pick from a list |
-| `C-o` | with Codex instead of Claude Code, and back |
+| Enter | start |
+| Tab | the next agent: Claude Code, Codex, Copilot, as far as they are installed. The box remembers the last one you took |
+| `C-o` | drops down the folders: a temporary one first, then the folder you came from, then those of your open sessions, then all projects. Type to search |
 | shift-enter | a new line. Pasting, the arrows, `M-b`, `M-f`, `C-w`, `C-u`, `C-k` and `C-e` work as in a shell |
 | Escape | leave; nothing is left behind |
 
-The agent is started by typing its name into your shell, so your `claude` function and its profile apply, and if that asks you something, it asks in the new pane.
+The agent is started by typing its name into your shell, so your `claude` function and its profile apply. ph asks for no profile.
 
-A temporary pane says `temporary` on its border, and `ph ls`, `ph find` and the finder say so too (type `temporary` in the finder to see only those). It comes back after a restart like any agent. **Close it and it is gone:** its folder is removed and the finder hides the conversation. If there are files in the folder you are asked first: `k` keeps them, `d` discards them, Escape leaves the pane open. Files in a project are never touched, and the agent's own record of the conversation stays where the agent keeps it (`ph find --discarded` finds it).
+While the agent runs in the popup, the keys that make a split or a tab take it out, and it is a pane like any other from then on:
 
-**Keep a good one** with `C-a K`, or `ph keep p5 --name lamp`. It gets a name and is a session like any other. Its folder moves to `~/.ph/kept/<name>`, or to where you say: `ph keep p5 --name lamp --to ~/code` moves it to `~/code/lamp`. You can do that while the agent works. A link stays at the old place, so it goes on. Claude Code may then ask once before it writes in the new place; `/cd` with the new folder, typed in it, settles that, and so does closing and opening it again.
+| Key | What it does |
+|---|---|
+| `C-a s`, `C-a i` | it goes to the right of the pane you came from, or below it |
+| `C-a c`, `C-a !` | it goes to a tab of its own |
+| `C-o` | move it, with its files, to a folder you pick from the same list. In a pane this is `C-a K` |
+| `C-a x`, or a click outside | close it |
 
-If a temporary pane's shell ends by itself, or the daemon was stopped with `ph kill-server`, a folder with files stays. `ph tmp list` shows what is left, `ph keep <session>` still keeps it, and `ph tmp clean` removes what is older than a week (`--older-than 1d`), after asking if there are files. Nothing is ever removed on a timer.
+A temporary session says `temporary` on its border, and `ph ls`, `ph find` and the finder say so too (type `temporary` in the finder to see only those). It comes back after a restart like any agent, but not in the popup.
+
+**Close it and it is gone from every list.** Its folder and the agent's own record of the conversation go to `~/.ph/held` and are deleted for good after 24 hours. Until then `ph tmp restore` brings back the last one, resumed in a new tab, and `ph tmp restore <name>` another; `ph tmp list` shows them. What you start in a real folder is not temporary: closing it ends the agent, and `ph find` finds the conversation as usual.
+
+**Keep a good one** by moving it: `C-o` or `C-a K`, or `ph keep p5 --name lamp`. The first line of the list is `~/.ph/kept`, for work that belongs to no project; `ph keep p5 --name lamp --to ~/code` moves it to `~/code/lamp`. You can do that while the agent works. A link stays at the old place, so it goes on. Claude Code may then ask once before it writes in the new place; `/cd` with the new folder, typed in it, settles that, and so does closing and opening it again.
+
+If the daemon was stopped with `ph kill-server`, the folders of what was open are left behind. `ph tmp list` shows them, `ph keep <session>` still keeps one, and `ph tmp clean` discards those older than a week (`--older-than 1d`).
 
 **Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
 
@@ -243,16 +252,16 @@ ph show <id>                      # what that session was about
 ph open <id> --right              # resume it (or --tab, --below, --here)
 ph project                        # pick a project, print its folder
 ph quick "why is it slow"         # a throwaway agent with this prompt, in a new tab
-ph quick --right -c . --codex "count the tests"   # Codex, in this folder, beside this pane
+ph quick --right -c . --agent codex "count the tests"   # Codex, in this folder, beside this pane
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
-ph tmp list                       # what is temporary; ph tmp clean removes old leftovers
+ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # banners: what is set (see Banners)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands
-ph close p3                       # --discard: a temporary one with the files in its folder
+ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)

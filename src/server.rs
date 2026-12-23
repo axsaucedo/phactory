@@ -115,6 +115,7 @@ pub fn run(a: Args) -> i32 {
         core.restore();
     }
     core.index();
+    core.drop_held();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));
     eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);

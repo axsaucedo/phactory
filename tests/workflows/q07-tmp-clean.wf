@@ -1,27 +1,30 @@
-# ph tmp list shows what is temporary: open, or left behind with files in it. ph
-# tmp clean removes what was left behind and is old, never what is open, and
-# files only with --yes or an answer. One that was left can be opened again, and
-# is temporary again, or be kept.
+# ph tmp list shows what is temporary: open, left behind by a daemon that was
+# stopped for good, or held. ph tmp clean discards what was left behind and is old,
+# never what is open. One that was left can be opened again, and is temporary again,
+# or be kept.
 ref: own
 size 160 40
 attach
 newtab S /bin/sh
 write put.sh "for d in tmp/*-$1-*/; do shift; for f in \"$@\"; do mkdir -p \"$(dirname \"$d$f\")\"; echo note > \"$d$f\"; done; done; echo pu''t"
 phrun L tmp list
-expect L.out="nothing temporary is open or left behind"
+expect L.out="nothing temporary is open, left behind or held"
 say S for i in 1 2 3 4; do $PH_BIN quick "piece $i id=tmp-$i"; done
 expect@5 p2.session=tmp-1 p3.session=tmp-2 p4.session=tmp-3 p5.session=tmp-4
 say S clear; for i in 1 2 3; do sh put.sh piece-$i x; done; echo ma''de
 expect S.text~="made"
-say p2 quit
-say p2 exit
-say p3 quit
-say p3 exit
-say p4 quit
-say p4 exit
-expect tabs=2
+# Its layout is lost, as with ph kill-server, but for the last one.
+phrun X find piece
+say S clear; mkdir away; mv tmp/*piece-[123]* away; echo mo''ved
+expect S.text~="moved"
+kill p2
+kill p3
+kill p4
+sleep 500
+say S clear; mv away/* tmp; for i in 1 2 3; do mv held/*piece-$i*/0 claude/projects/tmp-$i.jsonl; mkdir -p claude/projects/x$i; mv claude/projects/tmp-$i.jsonl claude/projects/x$i/; done; rm -r held sessions.json; echo ba''ck
+expect S.text~="back"
 phrun L tmp
-expect L.out~="left  piece-1-id-tmp-1" L.out~="1 file" L.out~="p5    piece-4-id-tmp-4" L.out~="0 files"
+expect L.out~="left  piece-1-id-tmp-1" L.out~="1 file" L.out~="p5    piece-4-id-tmp-4" L.out~="0 files" L.out!~="held"
 phrun J tmp list --json
 expect J.out~="\"pane\":\"p5\"" J.out~="\"session\":\"tmp-1\"" J.out~="\"files\":1"
 phrun O open tmp-1
@@ -31,18 +34,16 @@ expect K.code=0 K.out~="kept/second"
 phrun F find second
 expect F.out~="tmp-2" F.out!~="[temporary]"
 phrun C tmp clean
-expect C.code=0 C.out="removed 0 temporary folders"
+expect C.code=0 C.out="discarded 0 folders, held for a day"
 phrun C tmp clean --older-than 0d
-expect C.code=1 C.err~="-piece-3-id-tmp-3  1 file" C.err!~="piece-1" C.err~="nothing was removed"
-say S clear; $PH_BIN tmp clean --older-than 0d
-expect S.text~="Remove them for good? [y/N]"
-type S "n\r"
-expect S.text~="nothing was removed"
-phrun C tmp clean --older-than 0d --yes
-expect C.code=0 C.out="removed 1 temporary folder"
+expect C.code=0 C.out="discarded 1 folder, held for a day"
 say S clear; ls -F tmp | grep -v prompt
 expect S.text~="-piece-1-id-tmp-1/" S.text~="-piece-2-id-tmp-2@" S.text~="-piece-4-id-tmp-4/" S.text!~="piece-3"
-phrun F find --discarded
-expect F.out~="tmp-3" F.out!~="tmp-1" F.out!~="tmp-2"
+phrun L tmp list --json
+expect L.out~="\"session\":\"tmp-3\"" L.out~="\"held\":86"
+phrun F find piece
+expect F.out!~="tmp-3"
+phrun R tmp restore piece-3-id-tmp-3
+expect@5 R.out=p7 p7.session=tmp-3 p7.cwd~="piece-3"
 phrun C tmp clean --older-than soon
 expect C.code=1 C.err~="is not an age"

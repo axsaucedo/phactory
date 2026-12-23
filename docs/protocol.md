@@ -16,6 +16,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
+| Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
 | Kept work | `~/.ph/kept/` (0700) | `<name>/`, folders of temporary sessions that were kept. |
 
 
@@ -119,6 +120,7 @@ Request fields (all optional except `op`):
 | op | What it does | Reply |
 |---|---|---|
 | `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
+| `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
@@ -198,11 +200,13 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `c` | new tab, default program, in that folder |
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
+| `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
 | `1`..`9` | tab by number |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
+
 
 
 
@@ -241,6 +245,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 The look setting `pad` adds blank cells inside the boxes, which are the same at every level. At 0, the default, there are none. From 1 a pane's terminal starts one row lower if its box has at least 8 rows, and has one column less on each side if its box has at least 20 columns. At 2 it also ends one row earlier (at least 8 rows). The snapshot says where the boxes are: `area` is the first row of the boxes and the row after their last, and every pane has its `box`. The numbers in this section and in the examples are those of `pad=0`.
 
 
+**The popup.** At most one pane floats over the tab in front, whichever that is. It is in no tab, and nothing under it is resized or told: no size, no focus event. Its box is `size` percent of the window between tab bar and status line (80 by 80 if not said, at least 20 columns by 5 rows if the window has them, never more than the area). `at` says where the room that is left goes: `50x50`, the default, centres it, `0x0` is the top left, `100x100` the bottom right. Its terminal is the box less border and padding, like any pane's, and follows the window's size. It is drawn last, with what is under it dimmed, but for a sidebar that it does not touch. It ends like any pane: with its program (one started by name that fails stays, section 9), with `kill`, and when the last tab goes. Requests from elsewhere change the tabs under it and leave it open. When a window attaches with the shader of another ph (`other_shader`), ph opens one of its own that says what to do, if nothing floats there yet; the first key closes it and goes nowhere, except that `C-a` begins what it always does. An agent under it that finishes is not seen until it is gone. It is not saved: after a restart it is gone, and what a daemon that died left running in it is ended.
 
 
 ## 9. The five features the language experiment added

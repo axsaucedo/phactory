@@ -84,16 +84,16 @@ ph close "$P"
 
 ## A throwaway agent for a side task
 
-Start an agent with a prompt when a question would take you off your task. It runs in a new tab, in a new empty folder, and is wiped when its pane is closed:
+Start an agent with a prompt when a question would take you off your task. It runs in a new tab, in a new empty folder, and is discarded when its pane is closed:
 
 ```sh
 A=$(ph quick "which of these three regexes is fastest, and why? ...")
-A=$(ph quick -c "$PWD" "count the tests in this repository")     # in this folder; --codex for Codex
+A=$(ph quick -c "$PWD" "count the tests in this repository")     # in this folder; --agent codex or copilot
 ph wait "$A" --state done,blocked,error --timeout 900
 ph read "$A" --history
 ```
 
-It does not know what you know: put all it needs into the prompt. When you have the answer, close it: `ph close "$A"`. If that says its folder has files, look at them first. Then either discard them, `ph close "$A" --discard`, or keep it, which gives the session a name and moves its folder to `~/.ph/kept` (or to `--to DIR`), and tell the owner where it is:
+It does not know what you know: put all it needs into the prompt. When you have the answer, close it: `ph close "$A"`. Its folder and its conversation are then deleted after a day; `ph tmp restore` brings them back before that. If it made files worth keeping, keep it first, which gives the session a name and moves its folder to `~/.ph/kept` (or to `--to DIR`), and tell the owner where it is:
 
 ```sh
 ph keep "$A" --name "regex timings"

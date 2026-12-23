@@ -11,7 +11,10 @@
 //!                   fail, quit, die. --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
-//!                   the prompt is its session id.
+//!                   the prompt is its session id. As claude it refuses to resume
+//!                   a session without a transcript, as the real one does. One is
+//!                   there from the start, as if something had been said, but for
+//!                   an id that starts with "unsaid": that waits for a first line.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -129,6 +132,8 @@ fn write_session(id: &str, prompt: &str) {
             let _ = write_file(&format!("{dir}/sessions/{pid}.json"), s.as_bytes(), 0o600);
             if !prompt.is_empty() {
                 transcript(&["claude", &id, &cwd, "cli", "0m", prompt].map(String::from), &dir);
+            } else if !id.starts_with("unsaid") && !has_transcript(&dir, &id) {
+                transcript(&["claude", &id, &cwd, "cli", "0m"].map(String::from), &dir);
             }
         }
         "codex" => {
@@ -142,8 +147,20 @@ fn write_session(id: &str, prompt: &str) {
             }
             let _ = write_file(&format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S")), s.as_bytes(), 0o600);
         }
+        "copilot" => {
+            let Some(dir) = dir_of("COPILOT_HOME") else { return };
+            let own = format!("{dir}/session-state/{id}");
+            mkdir_all(&own, 0o700);
+            let _ = write_file(&format!("{own}/inuse.{pid}.lock"), b"", 0o600);
+            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes()));
+            let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
+        }
         _ => {}
     }
+}
+
+fn has_transcript(store: &str, id: &str) -> bool {
+    std::fs::read_dir(format!("{store}/projects")).into_iter().flatten().flatten().any(|d| d.path().join(format!("{id}.jsonl")).exists())
 }
 
 fn codex_prompt(time: &str, prompt: &str) -> String {
@@ -253,7 +270,7 @@ impl FakeProg {
                 b'\r' | b'\n' => {
                     echo.extend_from_slice(b"\r\n");
                     let line = lossy(&std::mem::take(&mut self.line));
-                    if !self.agent && (line.starts_with("claude") || line.starts_with("codex")) {
+                    if !self.agent && ["claude", "codex", "copilot"].iter().any(|a| line.starts_with(a)) {
                         out(std::mem::take(&mut echo)); // what comes next is another program's
                     }
                     let (s, exit) = self.run(&line);
@@ -303,7 +320,7 @@ impl FakeProg {
                     }
                     b + "END\r\n"
                 }
-                ["claude" | "codex", ..] => {
+                ["claude" | "codex" | "copilot", ..] => {
                     use std::os::unix::process::CommandExt;
                     let me = std::env::current_exe().unwrap_or_default();
                     let e = Command::new("/bin/sh").args(["-c", &format!("{line}\nexec '{}' sh", me.display())]).exec();
@@ -338,7 +355,12 @@ impl FakeProg {
                 self.agent = false;
                 return (format!("^C\r\n{PROMPT}"), self.kind == "agent");
             }
-            _ => format!("said: {line}\r\n> "),
+            _ => {
+                if self.session.starts_with("unsaid") {
+                    write_session(&self.session, line);
+                }
+                format!("said: {line}\r\n> ")
+            }
         };
         (s, false)
     }
@@ -516,21 +538,36 @@ fn main() {
     // Started under an agent's name with no mode (`claude --resume S`, as a
     // shell would after a restore): be the agent.
     let name = my_name();
-    if (name == "claude" || name == "codex") && argv.get(1).is_none_or(|a| a.starts_with('-')) {
+    let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
+    if agent && argv.get(1).is_none_or(|a| a.starts_with('-')) {
         f.kind = "agent".into();
+    }
+    if name == "copilot" && argv.len() > 2 && argv[1] == "-i" {
+        argv.remove(1); // what follows is the prompt; without -i it is a command
+        f.kind = argv[1].clone();
+    }
+    if let Some(id) = argv.iter().find_map(|a| a.strip_prefix("--resume=")) {
+        (f.session, f.resumed) = (id.into(), true);
     }
     if name == "codex" && argv.len() > 2 && argv[1] == "resume" {
         // codex resume ID
         (f.kind, f.session, f.resumed) = ("agent".into(), argv[2].clone(), true);
     }
     const KINDS: [&str; 12] = ["sh", "agent", "keys", "keylog", "mouse", "query", "hupless", "colours", "editor", "soak", "hostile", "scribble"];
-    if (name == "claude" || name == "codex") && f.kind != "agent" && !KINDS.contains(&f.kind.as_str()) {
+    if agent && f.kind != "agent" && !KINDS.contains(&f.kind.as_str()) {
         (f.kind, f.prompt) = ("agent".into(), argv[1].clone());
         f.session = f.prompt.split_whitespace().find_map(|w| w.strip_prefix("id=")).unwrap_or("").into();
     }
     for w in argv.windows(2).skip(1) {
         if w[0] == "--session-id" || w[0] == "--resume" {
             f.session = w[1].clone();
+        }
+    }
+    if name == "claude" && argv.iter().any(|a| a == "--resume") {
+        let store = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
+        if !store.is_empty() && !has_transcript(&store, &f.session) {
+            println!("No conversation found with session ID: {}", f.session);
+            std::process::exit(1);
         }
     }
     raw_mode();

@@ -2,6 +2,7 @@
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
 use super::pane::{Fg, Pane};
+use super::popup::Kind;
 use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
@@ -14,7 +15,6 @@ use crate::proto::{self, Reply, Req, frame};
 use crate::pty;
 use crate::screen;
 use crate::stream;
-use crate::temp;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
@@ -124,14 +124,15 @@ impl Core {
                 Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
                 Err(e) => Reply::err(e),
             },
+            "quick" => match self.request_quick(&r) {
+                Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
+                Err(e) => Reply::err(e),
+            },
             "kill" => match need(target) {
-                Ok(id) => match self.files(id) {
-                    n if n > 0 && !r.discard => Reply::err(format!("{} is temporary and its folder has {}: ph keep {0}, or ph close {0} --discard", self.panes[&id].name, temp::count(n))),
-                    _ => {
-                        self.discard(id, r.discard);
-                        Reply::ok()
-                    }
-                },
+                Ok(id) => {
+                    self.discard(id);
+                    Reply::ok()
+                }
                 Err(e) => e,
             },
             "keep" => match need(target) {
@@ -237,12 +238,12 @@ impl Core {
                     let shell = pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv);
                     let a = p.agent.as_ref();
                     serde_json::json!({
-                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.front() == Some(p.id), "state": Self::shown(p, &fg),
+                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.running().or(self.front()) == Some(p.id), "state": Self::shown(p, &fg),
                         "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
-                        "temporary": p.temp.as_ref().map(|t| &t.key), "room": self.room(p.id),
+                        "temporary": p.temp.as_ref().map(|t| &t.key),
                     })
                 };
-                let own = self.popup.as_ref().filter(|p| p.key.is_some()).map(|p| p.id);
+                let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick)).map(|p| p.id);
                 Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
             }
             "subscribe" => {
@@ -298,6 +299,9 @@ impl Core {
                 let app = || self.notify.no_app().then(|| ("banners".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
                 if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
+                }
+                if r.other_shader && pane.is_none() {
+                    self.shader_note();
                 }
                 self.term_focus = true;
                 self.check_power();

@@ -38,6 +38,7 @@ It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: on
 
 ## A known agent is a process name in the pane's foreground job
 
+`Core::fg_agent` lists the whole foreground process group on the pane's pty (`pty::foreground`, `proc::group`) and looks for a process named `claude`, `claude.exe`, `codex` or `copilot` (`agents::kind`). The program shown for the pane is that agent's name if one is found, else the job leader's.
 
 Why: the owner starts agents through shell functions and wrappers, so the leader of the job is often not the agent; macOS names a process after the binary, not the command typed.
 
@@ -47,6 +48,7 @@ Why: the owner starts agents through shell functions and wrappers, so the leader
 Why: the owner starts agents by hand, with his own profiles, and the session must be found without changing how he starts them; a polling timer would keep an idle daemon awake.
 
 ## Agents come back by typing their resume command into a shell
+
 
 
 Why: typing the command into the owner's own shell resumes the agent through his functions and profiles, exactly as if he had typed it.
@@ -77,6 +79,9 @@ Why: two agents on one transcript lose messages, and there is one set of rules f
 
 
 
+## A quick prompt runs in the popup, and he takes it out
+
+
 
 
 
@@ -88,9 +93,14 @@ A temporary pane marks the first session seen in it and those that the same proc
 
 Why a file of its own: the index can be deleted and is made again from the transcripts, and these things are in no transcript.
 
+## Closing a temporary pane discards it, and a day later it is deleted
+
+However it goes, by a key, a click outside the popup, `ph close` or its program ending, `Core::discard` notes its sessions as discarded and, when its programs have ended, `temp::hold` renames its folder and what the agents kept of its sessions (`agents::Session::records`) into `~/.ph/held/<key>/`. So no finder shows it, ours or the agent's own. `ph tmp restore` puts all of it back where it was and resumes the session. After `temp::HELD`, 24 hours, it is deleted. The daemon looks when it starts and every hour (`Core::drop_held`), on a thread of its own.
 
 
 
+
+## Moving one to a folder leaves a link
 
 
 | | Claude Code 2.1.356 | Codex 0.177.3 |

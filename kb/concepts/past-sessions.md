@@ -7,6 +7,7 @@ What agents keep of a session, and what it takes to find and resume one. Last re
 - **Claude Code:** `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<folder>/<id>.jsonl`. `<folder>` is the working folder with everything but letters and digits replaced by `-`. Subagents are in `<id>/subagents/` beside it. `sessions/<pid>.json` names the session of each running process; one that was killed leaves its file behind. `[run]`
 - **Codex:** `<CODEX_HOME or ~/.codex>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`. Names the owner gave are in `session_index.jsonl`. A table of threads is in a SQLite file whose name and columns change between versions. `[run]`
 
+
 Neither format is documented for others to read, so skip every line that does not parse. `[study]`
 
 ## What is in a transcript
@@ -19,11 +20,14 @@ Neither format is documented for others to read, so skip every line that does no
 
 ## Resuming
 
+- **Nothing said, nothing kept:** the transcript is made with the first prompt. Before that `claude --resume <id>` says "No conversation found with session ID" and ends with 1, though `sessions/<pid>.json` has the id, and `codex resume <id>` says "No saved session found with ID". Claude Code takes the same id again with `--session-id`. `[run]`
 - `claude --resume <id>` works from any folder. `codex resume <id>` too, but it goes on in the old folder, even if that is gone, unless told `-C <folder>`. `[study]`
 - **A folder that moved:** both resume by id from the new folder and work there. Claude Code goes on writing the transcript under the old folder's name. A running one keeps the old path in its head: if that is gone its commands fail, and if it is a link, it asks before it writes, because the link leads outside its folder. `[run]`
 - **Trust:** Claude Code asks once per folder, with "No, exit" selected; a folder below a trusted one is trusted, and inside a repository the repository counts. A prompt given as an argument is kept while it asks. Codex did not ask in a folder outside a repository. `[run]`
 - **A prompt as an argument** (`claude "..."`, `codex "..."`) starts the normal window with it. A single word can be a subcommand; a blank in front prevents that. `[run]`
 - Two processes on one transcript lose messages. `[study]`
+
+- **To take a session out of an agent's list,** move its transcript away and put it back later under the same path. Each also has files it shares between sessions, with lines about this one: a SQLite file for Codex and Copilot, `history.jsonl` for Claude Code. We leave those alone. Codex 0.177.3 does not list a session whose rollout is gone, and both Claude Code 2.1.357 and Codex resume by id once the file is back. `[run]`
 
 ## What phactory does
 

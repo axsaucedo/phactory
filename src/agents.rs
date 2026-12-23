@@ -1,5 +1,6 @@
 // Which agent session runs in a pane, and what to type to resume it after a
-// restart. Read-only: we read the agents' own files, never write them.
+// restart. Read-only: we read the agents' own files here. Only
+// temp.rs moves any, those of a session that is discarded.
 use crate::proc;
 use serde::{Deserialize, Serialize};
 
@@ -10,41 +11,105 @@ pub struct Session {
     pub id: String,
     /// The command typed into the pane's shell on restore.
     pub resume: String,
+    /// The agent's own folder; empty in a layout from before it was saved.
+    #[serde(default)]
+    pub store: String,
 }
 
-/// Which agent a process is, by its name: Claude Code's binary is
-/// `claude` (`claude.exe` in some releases), Codex's is `codex`.
-pub fn kind(name: &str) -> Option<&'static str> {
-    match name.strip_suffix(".exe").unwrap_or(name) {
-        "claude" => Some("claude"),
-        "codex" => Some("codex"),
-        _ => None,
+/// Where an agent says its own folder is, and that folder under home.
+fn home_of(kind: &str) -> (&'static str, &'static str) {
+    match kind {
+        "codex" => ("CODEX_HOME", ".codex"),
+        "copilot" => ("COPILOT_HOME", ".copilot"),
+        _ => ("CLAUDE_CONFIG_DIR", ".claude"),
     }
 }
 
-/// The session of agent process `pid` (`kind` is "claude" or "codex").
+impl Session {
+    /// The transcripts of the session. None yet if nothing was said in it: the
+    /// agents write the first line with the first prompt, and refuse to
+    /// resume a session that has no transcript.
+    pub fn transcripts(&self) -> Vec<String> {
+        let store = if self.store.is_empty() { folder(0, &self.agent) } else { self.store.clone() };
+        let (top, depth, end) = match self.agent.as_str() {
+            "codex" => ("sessions", 3, format!("-{}.jsonl", self.id)),
+            "copilot" => ("session-state", 1, format!("/{}/events.jsonl", self.id)),
+            _ => ("projects", 1, format!("/{}.jsonl", self.id)),
+        };
+        let folders = walk(&format!("{store}/{top}"), depth);
+        folders.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.path().to_string_lossy().into_owned()).filter(|p| p.ends_with(&end)).collect()
+    }
+
+    /// All that the agent keeps of this one session and of no other, but for
+    /// lines in files it shares between sessions.
+    pub fn records(&self) -> Vec<String> {
+        let mut all = self.transcripts();
+        match self.agent.as_str() {
+            "claude" => all.extend(all.clone().iter().filter_map(|p| p.strip_suffix(".jsonl")).map(String::from).filter(|d| std::path::Path::new(d).is_dir())),
+            "copilot" => all.iter_mut().for_each(|p| p.truncate(p.len() - "/events.jsonl".len())),
+            _ => {}
+        }
+        all
+    }
+
+    /// What to type to have it back: resumed, or begun again if there is
+    /// nothing to resume, under the same id where the agent takes one, so that
+    /// what ph noted of it still holds.
+    pub fn back(&self) -> String {
+        if !self.transcripts().is_empty() {
+            return self.resume.clone();
+        }
+        let id = &self.id;
+        let new = match self.agent.as_str() {
+            "codex" => String::new(),
+            "copilot" => format!("--session-id={id}"),
+            _ => format!("--session-id {id}"),
+        };
+        [format!("--resume {id}"), format!("--resume={id}"), format!("-r {id}"), format!("resume {id}")].iter().fold(self.resume.clone(), |c, old| c.replace(old, &new)).trim().into()
+    }
+}
+
+/// The agents ph knows, by the name of their program.
+pub const ALL: [&str; 3] = ["claude", "codex", "copilot"];
+
+/// Which agent a process is, by its name (`claude.exe` in some releases).
+pub fn kind(name: &str) -> Option<&'static str> {
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    ALL.into_iter().find(|a| *a == name)
+}
+
+/// Those that are installed, or all if none is on our PATH: his shell may know
+/// better.
+pub fn installed() -> Vec<&'static str> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<_> = std::env::split_paths(&path).collect();
+    let on: Vec<_> = ALL.into_iter().filter(|a| dirs.iter().any(|d| d.join(a).is_file())).collect();
+    if on.is_empty() { ALL.into() } else { on }
+}
+
+/// The session of agent process `pid`, which is a `kind` (one of ALL).
 pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
     let id = match kind {
         "claude" => claude_id(pid)?,
         "codex" => codex_id(pid)?,
+        "copilot" => copilot_id(pid)?,
         _ => return None,
     };
     let resume = resume_command(conf, kind, &id, &proc::args(pid));
-    Some(Session { agent: kind.into(), id, resume })
+    Some(Session { agent: kind.into(), id, resume, store: folder(pid, kind) })
 }
 
-/// Where an agent keeps its files: what `var` says in its own environment (a
-/// profile may set it in one pane only), else in ours, else under home.
-fn folder(pid: i32, var: &str, default: &str) -> String {
-    proc::env(pid, var)
-        .or_else(|| std::env::var(var).ok().filter(|d| !d.is_empty()))
-        .unwrap_or_else(|| format!("{}/{default}", std::env::var("HOME").unwrap_or_default()))
+/// Where an agent keeps its files: what its own environment says (a profile
+/// may set it in one pane only), else ours, else where it is usually.
+fn folder(pid: i32, kind: &str) -> String {
+    let var = home_of(kind).0;
+    proc::env(pid, var).or_else(|| std::env::var(var).ok().filter(|d| !d.is_empty())).unwrap_or_else(|| usual_store(kind))
 }
 
 /// Claude Code writes `<config>/sessions/<pid>.json` for every running
 /// session, with the session id in it.
 fn claude_id(pid: i32) -> Option<String> {
-    let dir = folder(pid, "CLAUDE_CONFIG_DIR", ".claude");
+    let dir = folder(pid, "claude");
     let b = std::fs::read(format!("{dir}/sessions/{pid}.json")).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
     (v["pid"].as_i64() == Some(pid as i64)).then(|| v["sessionId"].as_str().map(String::from)).flatten().filter(|s| !s.is_empty())
@@ -65,7 +130,7 @@ fn codex_id(pid: i32) -> Option<String> {
     {
         return Some(id.to_string());
     }
-    let home = folder(pid, "CODEX_HOME", ".codex");
+    let home = folder(pid, "codex");
     let cwd = proc::cwd(pid)?;
     let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(proc::start_time(pid)?);
     let mut best: Option<(std::time::SystemTime, String)> = None;
@@ -90,6 +155,13 @@ fn codex_id(pid: i32) -> Option<String> {
         }
     }
     best.map(|b| b.1)
+}
+
+/// Copilot has a folder for each session, `<home>/session-state/<id>/`, with an
+/// empty file in it named after the process that has it open.
+fn copilot_id(pid: i32) -> Option<String> {
+    let all = walk(&format!("{}/session-state", folder(pid, "copilot")), 1);
+    all.iter().find(|d| std::path::Path::new(d).join(format!("inuse.{pid}.lock")).exists()).and_then(|d| Some(d.rsplit_once('/')?.1.to_string()))
 }
 
 /// Folders `depth` levels below `root`.
@@ -118,13 +190,17 @@ pub fn resume_unseen(conf: &str, kind: &str, id: &str, store: &str) -> String {
         Some(d) => d == store,
         None => m == "*" && store == usual,
     });
-    let var = if kind == "codex" { "CODEX_HOME" } else { "CLAUDE_CONFIG_DIR" };
-    let own = if store == usual { default(kind) } else { format!("{var}={} {}", quoted(store), default(kind)) };
+    let own = if store == usual { default(kind) } else { format!("{}={} {}", home_of(kind).0, quoted(store), default(kind)) };
     rule.map_or(own, |r| r.1).replace("{id}", id)
 }
 
 fn default(kind: &str) -> String {
-    if kind == "codex" { "codex resume {id}" } else { "claude --resume {id}" }.into()
+    match kind {
+        "codex" => "codex resume {id}",
+        "copilot" => "copilot --resume={id}",
+        _ => "claude --resume {id}",
+    }
+    .into()
 }
 
 /// The lines of `resume.conf` for this agent: match and command.

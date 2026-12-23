@@ -4,13 +4,14 @@
 use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
-use crate::agents::Session;
+use crate::agents::{self, Session};
 use crate::layout::PaneId;
 use crate::look::Look;
 use crate::notify;
 use crate::proto::Facts;
 use crate::proc;
 use crate::pty;
+use crate::temp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -34,6 +35,9 @@ struct Saved {
     /// back, but must not outlive a daemon that died.
     #[serde(default)]
     popup: Option<(i32, u64)>,
+    /// And if that is temporary, it is discarded then.
+    #[serde(default)]
+    popup_temp: Option<Temp>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -59,9 +63,10 @@ impl Core {
     // ---- save and restore ----
 
     fn saved(&self) -> Saved {
-        let popup = self.popup.as_ref().map(|p| p.id);
+        let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
+            popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
             tabs: self.tabs.clone(),
             cur: self.cur,
             next_id: self.next_id,
@@ -73,7 +78,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
-                .filter(|p| popup != Some(p.id))
+                .filter(|p| self.tab_of(p.id).is_some())
                 .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone() }))
                 .collect(),
         }
@@ -167,6 +172,12 @@ impl Core {
             let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
             self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom });
         }
+        let dir = self.dir();
+        if let Some((t, d)) = s.popup_temp.zip(dir.as_ref())
+            && let Err(e) = temp::hold(d, &t.key, t.seen)
+        {
+            eprintln!("ph: {e}");
+        }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
@@ -183,12 +194,13 @@ impl Core {
                 // program. Anything else comes back as a shell (the pane's own
                 // if it was one), with the agent session that ran in it, if
                 // any, resumed by typing its resume command.
-                let resumed = resume_argv(&sp.argv);
-                let (argv, run, typed) = if resumed != sp.argv {
+                // One in which nothing was said yet is begun again instead.
+                let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
+                let (argv, run, typed) = if let Some(resumed) = resumed {
                     (sp.argv.clone(), resumed, None)
                 } else {
                     let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
-                    (shell.clone(), shell, sp.agent.as_ref().map(|a| a.resume.clone()).filter(|c| !c.is_empty()))
+                    (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
@@ -197,7 +209,10 @@ impl Core {
                 let Some(p) = self.panes.get_mut(&id) else { continue };
                 // A program that came back as the default shell is a shell now.
                 p.explicit = sp.explicit && p.argv == sp.argv;
-                (p.temp, p.parent) = (sp.temp.clone(), sp.parent.clone());
+                // One from an older ph can be temporary in a project, without
+                // a folder of its own.
+                p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
+                p.parent = sp.parent.clone();
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.
@@ -227,7 +242,15 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
     matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
 }
 
-/// An agent started with --session-id X comes back with --resume X.
-fn resume_argv(argv: &[String]) -> Vec<String> {
-    argv.iter().map(|a| if a == "--session-id" { "--resume".to_string() } else { a.clone() }).collect()
+/// An agent started with --session-id X comes back with --resume X, or as it
+/// was started if we know that it has no transcript. None for anything else.
+fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
+    let i = argv.iter().position(|a| a == "--session-id")?;
+    let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
+    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default() });
+    let mut out = argv.to_vec();
+    if known.is_none_or(|s| !s.transcripts().is_empty()) {
+        out[i] = "--resume".into();
+    }
+    Some(out)
 }

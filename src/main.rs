@@ -47,20 +47,23 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               shows them (working blocked done idle error unknown
                               none), or until TEXT is on the pane's screen; exit 1
                               on timeout
-  ph close <pane> [--discard] close a pane and end its program (--discard: with the
-                              files in the folder of a temporary one)
-  ph quick [--right | --below | --tab] [--codex] [-c DIR] [PROMPT]
-                              start a temporary session with PROMPT: Claude Code in
-                              a new folder (or DIR), in a new tab; prints the pane's
-                              name. Without PROMPT, a box to type it in (C-a Space)
+  ph close <pane>             close a pane and end its program; a temporary one is
+                              discarded, and held for a day
+  ph quick [--right | --below | --tab] [--agent claude|codex|copilot] [-c DIR] [PROMPT]
+                              start an agent with PROMPT in a new tab: Claude Code in
+                              a temporary folder (or in DIR); prints the pane's name.
+                              Without PROMPT, a box to type it in (C-a Space)
   ph keep [<pane or session>] [--name NAME] [--to DIR]
                               a temporary session stays: it gets a name, and its
                               folder moves to ~/.ph/kept, or to DIR
-  ph tmp list [--json]        temporary work that is open or was left behind
-  ph tmp clean [--older-than 7d] [--yes]
-                              remove what was left behind; asks before files go
+  ph tmp list [--json]        temporary work that is open, was left behind, or was
+                              discarded and is still held
+  ph tmp restore [NAME]       what was discarded comes back in a new tab (without
+                              NAME, the latest); after a day it is deleted
+  ph tmp clean [--older-than 7d]
+                              discard what was left behind
   ph find [words] [--sessions | --projects] [--agent A] [--project DIR]
-          [--live] [--temporary] [--discarded] [--all] [--json]
+          [--live] [--temporary] [--all] [--json]
                               agent sessions, past and running, and projects that
                               have all the words, one a line, its id first. Looks in
                               titles, folders and all you typed (--all: also what
@@ -199,6 +202,7 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => say(find::open(&a[1..])),
         "finder" => find::finder(&a[1..]),
+        "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(),
         "quick" => match quick::quick(&a[1..]) {
             Ok(pane) if pane.is_empty() => 0,
@@ -220,16 +224,18 @@ fn main() {
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
         "look" if matches!(arg(1).as_str(), "install" | "uninstall") => setup::old(&a[1..]),
+        "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
-        "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1)), "discard": flag("--discard")})), false, |_| String::new()),
+        "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
         "keep" => say(find::keep(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
             ("" | "list", rest) => say(find::tmp_list(rest)),
+            ("restore", rest) => say(find::tmp_restore(rest)),
             ("clean", rest) => say(find::tmp_clean(rest)),
-            _ => fail("ph tmp list [--json], or ph tmp clean [--older-than 7d] [--yes]"),
+            _ => fail("ph tmp list [--json], ph tmp restore [NAME], or ph tmp clean [--older-than 7d]"),
         },
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {

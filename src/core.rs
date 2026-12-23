@@ -30,7 +30,7 @@ use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
 use crate::pty;
-use keys::{Drag, Naming};
+use keys::Drag;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
@@ -102,12 +102,9 @@ pub struct Core {
     /// For the raw `input` request; each client has its own.
     dec: Decoder,
     prefix: bool,
-    /// A name being typed, for this pane or the tab it is in. None while
+    /// A name being typed for the tab this pane is in. None while
     /// nothing was typed: the name it has is only shown.
-    rename: Option<(PaneId, Option<String>, Naming)>,
-    /// `C-a x` on a temporary pane whose folder has this many files: he is
-    /// asked first.
-    wipe: Option<(PaneId, usize)>,
+    rename: Option<(PaneId, Option<String>)>,
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
@@ -202,7 +199,6 @@ impl Core {
             dec: Decoder::default(),
             prefix: false,
             rename: None,
-            wipe: None,
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
@@ -678,6 +674,18 @@ impl Core {
         std::thread::spawn(move || cmd.spawn());
     }
 
+    /// What was discarded is deleted when its day is over. Looked at now and once
+    /// an hour, on a thread of its own, since there can be many files.
+    pub fn drop_held(&self) {
+        let Some(dir) = self.dir() else { return };
+        std::thread::spawn(move || {
+            loop {
+                crate::temp::drop_held(&dir);
+                std::thread::sleep(Duration::from_secs(3600));
+            }
+        });
+    }
+
     /// The folder ph keeps everything in: the one the layout file is in.
     fn dir(&self) -> Option<String> {
         let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
@@ -705,7 +713,12 @@ impl Core {
         for s in self.subs.extract_if(.., |s| s.pane == Some(id)) {
             s.end();
         }
-        if self.popup.take_if(|p| p.id == id).is_some() {
+        if let Some(p) = &mut self.popup {
+            p.under.take_if(|u| u.id == id);
+        }
+        if let Some(p) = self.popup.take_if(|p| p.id == id) {
+            self.popup = p.under.map(|u| *u);
+            self.relayout(); // the window may have changed meanwhile
             self.mark_seen(); // he looks at what was under it again
             return;
         }
@@ -745,7 +758,7 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
-            self.close_ended(id);
+            self.discard(id);
         } else {
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
@@ -802,7 +815,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.pane_folder(id), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -830,13 +843,14 @@ impl Core {
     /// in the window title; an empty name takes its first pane's folder.
     fn rename_tab(&mut self, ti: usize, name: &str) {
         let name: String = name.chars().filter(|c| !c.is_control()).collect();
-        let name = if name.trim().is_empty() { self.pane_folder(self.tabs[ti].root.first()) } else { name.trim().to_string() };
+        let name = if name.trim().is_empty() { self.tab_name_of(self.tabs[ti].root.first()) } else { name.trim().to_string() };
         self.tabs[ti].name = name;
     }
 
-    /// The name of the folder a pane's program is in now.
-    fn pane_folder(&self, id: PaneId) -> String {
-        self.panes.get(&id).map(|p| folder_name(&self.fg_info(p).cwd)).unwrap_or_default()
+    /// What a tab is called after a pane: the folder its program is in now, or
+    /// the words of a temporary one's prompt.
+    fn tab_name_of(&self, id: PaneId) -> String {
+        self.panes.get(&id).map(|p| p.temp.as_ref().map_or_else(|| folder_name(&self.fg_info(p).cwd), |t| t.name().into())).unwrap_or_default()
     }
 
     // ---- attention ----
@@ -1024,18 +1038,6 @@ impl Core {
             r.insert(z, layout::inner(self.zoom_box(), self.pad()));
         }
         r
-    }
-
-    /// What a pane split off this one would get: columns to the right of it,
-    /// rows below it.
-    fn room(&self, id: PaneId) -> (i32, i32) {
-        let Some(ti) = self.tab_of(id) else { return (0, 0) };
-        let new = |dir| {
-            let mut root = self.tabs[ti].root.clone();
-            root.split(id, PaneId::MAX, dir);
-            layout::tab_rects(&root, self.area(), self.pad()).get(&PaneId::MAX).copied().unwrap_or_default()
-        };
-        (new(Dir::H).w, new(Dir::V).h)
     }
 
     /// The boxes of every pane in a tab, as if it was not zoomed.

@@ -1,26 +1,22 @@
-// The quick prompt (`C-a Space`): a box in the popup to type a prompt in, and
-// where to run it. It draws itself in the pane it is started in and ends when
-// it has run or he leaves. Not here: what running it does (temp.rs) and the
-// popup (core/popup.rs).
+// The quick prompt (`C-a Space`): a box in the popup to type a prompt in, with
+// the agent and the folder it goes to. It draws itself in the pane it is started
+// in; what it starts takes its place in the popup. Not here: starting it
+// (temp.rs) and the popup (core/popup.rs).
+use crate::agents;
 use crate::client;
 use crate::find;
 use crate::input::{Decoder, Ev, KeyEv};
 use crate::look::{Look, Rgb, mix};
 use crate::temp;
 use crate::vt::{Key, Mods, char_width};
-use serde_json::Value;
 use std::io::Write;
 use std::time::Instant;
 
-const USAGE: &str = "ph quick [--right | --below | --tab] [--codex] [-c DIR] [PROMPT]";
-/// Fewer columns than this are too few to read an agent's answer in: Enter
-/// then runs it below, and with fewer rows than that too in a tab.
-const COLUMNS: i64 = 60;
-const ROWS: i64 = 8;
+const USAGE: &str = "ph quick [--right | --below | --tab] [--agent claude|codex|copilot] [-c DIR] [PROMPT]";
 
 /// `ph quick`: with a prompt it runs at once, without one it is the box.
 pub fn quick(a: &[String]) -> Result<String, String> {
-    let (mut at, mut place, mut project, mut agent) = (client::my_pane(), "", String::new(), "claude");
+    let (mut at, mut place, mut project, mut agent) = (client::my_pane(), "", String::new(), "");
     let mut it = a.iter().peekable();
     while let Some(o) = it.next_if(|o| o.starts_with("--") || *o == "-c") {
         let mut value = || it.next().cloned().ok_or(format!("{o} needs a value"));
@@ -29,6 +25,10 @@ pub fn quick(a: &[String]) -> Result<String, String> {
             "--below" => place = "--below",
             "--tab" => place = "--tab",
             "--codex" => agent = "codex",
+            "--agent" => {
+                let a = value()?;
+                agent = agents::kind(&a).ok_or(format!("{a:?} is not one of {}", agents::ALL.join(", ")))?;
+            }
             "--pane" => at = value()?,
             "-c" => {
                 let d = value()?;
@@ -43,6 +43,7 @@ pub fn quick(a: &[String]) -> Result<String, String> {
         // Like ph new: beside its work, and he is not taken there.
         let place = if place.is_empty() { "--tab" } else { place };
         let project = Some(project.as_str()).filter(|p| !p.is_empty());
+        let agent = if agent.is_empty() { "claude" } else { agent };
         return temp::start(&temp::Start { agent, prompt: &prompt, project, place, at: &at, from: &client::my_pane() });
     }
     // SAFETY: isatty on fd 0.
@@ -50,19 +51,31 @@ pub fn quick(a: &[String]) -> Result<String, String> {
         return Err(format!("no prompt\n{USAGE}"));
     }
     let tty = Raw::enter();
-    let mut b = Box { at, codex: agent == "codex", project: Some(project).filter(|p| !p.is_empty()), ..Box::default() };
-    b.look();
+    let mut l = Look::default();
+    let _ = l.change(&format!("theme={}", find::theme()));
+    let mut agents = agents::installed();
+    // The one he took last, unless he said which.
+    let last = std::fs::read_to_string(last()).unwrap_or_default();
+    let first = agents.iter().position(|a| if agent.is_empty() { *a == last } else { *a == agent }).unwrap_or(0);
+    agents.rotate_left(first);
+    let mut b = Box { at, agents, colours: l.theme(), project: Some(project).filter(|p| !p.is_empty()), ..Box::default() };
     let done = b.run();
     drop(tty);
     done
+}
+
+/// The file with the agent he took last.
+fn last() -> String {
+    format!("{}/last-agent", client::dir())
 }
 
 /// The terminal as the box needs it, until it is dropped.
 struct Raw(libc::termios);
 
 /// Keys by name, so that shift-enter is not enter, and pastes in one piece.
-const SETUP: &[u8] = b"\x1b[>1u\x1b[?2004h\x1b[2J";
-const TEARDOWN: &[u8] = b"\x1b[<u\x1b[?2004l\x1b[0m\x1b[0 q\x1b[?25h\x1b[2J\x1b[H";
+const SETUP: &[u8] = b"\x1b[>1u\x1b[?2004h";
+const TEARDOWN: &[u8] = b"\x1b[<u\x1b[?2004l\x1b[0m\x1b[0 q\x1b[?25h";
+const CLEAR: &[u8] = b"\x1b[2J\x1b[H";
 
 fn out(b: &[u8]) {
     let mut o = std::io::stdout();
@@ -80,6 +93,7 @@ impl Raw {
             libc::tcsetattr(0, libc::TCSANOW, &t);
             was
         };
+        out(CLEAR);
         out(SETUP);
         Raw(was)
     }
@@ -88,6 +102,7 @@ impl Raw {
 impl Drop for Raw {
     fn drop(&mut self) {
         out(TEARDOWN);
+        out(CLEAR);
         // SAFETY: the termios read when it was entered.
         unsafe { libc::tcsetattr(0, libc::TCSANOW, &self.0) };
     }
@@ -102,48 +117,22 @@ fn size() -> (usize, usize) {
 
 #[derive(Default)]
 struct Box {
-    /// The pane he came from, its folder, and what a split of it would get.
+    /// The pane he came from.
     at: String,
-    here: String,
-    room: (i64, i64),
     colours: [Rgb; 3],
     text: String,
     /// Where the cursor is in the text, in bytes.
     cur: usize,
     /// The first row of the text shown.
     top: usize,
-    codex: bool,
-    /// The project it runs in, or none for a new folder.
+    /// The first is the one it goes to.
+    agents: Vec<&'static str>,
+    /// The folder it runs in, or none for a temporary one of its own.
     project: Option<String>,
     error: String,
 }
 
 impl Box {
-    /// What the daemon knows: the colours that are set, and the room.
-    fn look(&mut self) {
-        let mut l = Look::default();
-        let _ = l.change(&format!("theme={}", find::theme()));
-        self.colours = l.theme();
-        self.measure();
-    }
-
-    fn measure(&mut self) {
-        if let Some(p) = client::panes().iter().find(|p| p["pane"] == self.at.as_str()) {
-            let n = |v: &Value| v.as_i64().unwrap_or(0);
-            self.room = (n(&p["room"][0]), n(&p["room"][1]));
-            self.here = p["folder"].as_str().unwrap_or("").into();
-        }
-    }
-
-    /// Where Enter runs it.
-    fn best(&self) -> &'static str {
-        match self.room {
-            (w, _) if w >= COLUMNS => "--right",
-            (_, h) if h >= ROWS => "--below",
-            _ => "--tab",
-        }
-    }
-
     fn run(&mut self) -> Result<String, String> {
         let mut keys = Decoder::new(true);
         let mut had = size();
@@ -164,15 +153,13 @@ impl Box {
                 evs.extend(keys.feed(&b[..n as usize]));
             }
             let now = size();
-            if now != had {
-                had = now;
-                self.measure();
-            } else if evs.is_empty() {
+            if now == had && evs.is_empty() {
                 continue;
             }
+            had = now;
             for e in evs {
                 self.error.clear();
-                let place = match e {
+                match e {
                     Ev::Paste(b) => {
                         let t = String::from_utf8_lossy(&b).replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
                         self.insert(&t.chars().filter(|c| *c == '\n' || !c.is_control()).collect::<String>());
@@ -182,9 +169,12 @@ impl Box {
                         Did::Nothing | Did::Edited => continue,
                         Did::Leave => return Ok(String::new()),
                         Did::Pick => {
+                            // It drops down under what he typed.
                             out(TEARDOWN);
-                            match find::pick_project("enter run the prompt there") {
-                                Ok(Some(p)) => self.project = Some(p),
+                            let from = (2 + self.rows(had.0).len()).min(had.1.saturating_sub(8)) + 1;
+                            out(format!("\x1b[{from};1H\x1b[J").as_bytes());
+                            match find::pick_folder(&self.at, ("temporary", "a new folder, discarded when you close it"), &[&format!("--height={}", (had.1 + 1).saturating_sub(from).max(4))]) {
+                                Ok(Some(p)) => self.project = Some(p).filter(|p| !p.is_empty()),
                                 Ok(None) => {}
                                 Err(e) => self.error = e,
                             }
@@ -192,16 +182,17 @@ impl Box {
                             out(SETUP);
                             continue;
                         }
-                        Did::Run(place) => place,
+                        Did::Run => {}
                     },
                     _ => continue,
-                };
+                }
                 if self.text.trim().is_empty() {
                     self.error = "write a prompt first".into();
                     continue;
                 }
-                let agent = if self.codex { "codex" } else { "claude" };
-                match temp::start(&temp::Start { agent, prompt: &self.text, project: self.project.as_deref(), place, at: &self.at, from: "" }) {
+                let agent = self.agents[0];
+                let _ = std::fs::write(last(), agent); // before, since the box may be gone after
+                match temp::start(&temp::Start { agent, prompt: &self.text, project: self.project.as_deref(), place: "--popup", at: &self.at, from: "" }) {
                     Ok(_) => return Ok(String::new()),
                     Err(e) => self.error = e,
                 }
@@ -251,9 +242,9 @@ impl Box {
         let (ctrl, alt) = (k.mods == Mods::CTRL, k.mods == Mods::ALT);
         match k.key {
             Key::Escape => return Did::Leave,
-            Key::Enter if k.mods.is_empty() => return Did::Run(self.best()),
+            Key::Enter if k.mods.is_empty() => return Did::Run,
             Key::Enter => self.insert("\n"),
-            Key::Tab => self.project = if self.project.is_some() { None } else { Some(self.here.clone()).filter(|h| !h.is_empty()) },
+            Key::Tab => self.agents.rotate_left(1),
             Key::Backspace => self.cut(if alt || ctrl { self.word(true) } else { self.by(-1) }),
             Key::Delete => self.cut(self.by(1)),
             Key::ArrowLeft => self.cur = if alt || ctrl { self.word(true) } else { self.by(-1) },
@@ -263,10 +254,7 @@ impl Box {
             Key::Home => self.cur = line,
             Key::End => self.cur = end,
             _ if ctrl => match k.cp {
-                'x' => return Did::Run("--below"),
-                't' => return Did::Run("--tab"),
-                'p' => return Did::Pick,
-                'o' => self.codex = !self.codex,
+                'o' => return Did::Pick,
                 'c' => return Did::Leave,
                 'j' => self.insert("\n"),
                 'a' => self.cur = line,
@@ -337,7 +325,7 @@ impl Box {
 
     fn draw(&mut self, (cols, height): (usize, usize)) {
         let [lead, blue, pink] = self.colours;
-        let (bright, plain, faint) = ((236, 234, 244), (168, 164, 184), (112, 108, 130));
+        let (bright, plain, faint): (Rgb, Rgb, Rgb) = ((236, 234, 244), (168, 164, 184), (112, 108, 130));
         // Pieces of one row in their colours, cut at the edge.
         let row = |y: usize, x: usize, parts: &[(Rgb, bool, &str)]| {
             let mut s = format!("\x1b[{};1H\x1b[0m\x1b[K\x1b[{};{}H", y + 1, y + 1, x + 1);
@@ -352,8 +340,8 @@ impl Box {
             s
         };
         let mut o = String::from("\x1b[?2026h\x1b[?25l");
-        // At the bottom a line, where it goes, and the keys in two rows.
-        let room = height.saturating_sub(6).max(1);
+        // At the bottom a line, where it goes, and the keys.
+        let room = height.saturating_sub(5).max(1);
         let rows = self.rows(cols);
         let (y, x) = self.place(&rows);
         self.top = self.top.min(y).max((y + 1).saturating_sub(room)).min(rows.len().saturating_sub(room));
@@ -365,7 +353,6 @@ impl Box {
             let (c, t) = if self.text.is_empty() && i == 0 { (faint, "ask something, or say what to do") } else { (bright, text) };
             o += &row(1 + i, 3, &[(lead, true, more), (c, false, t)]);
         }
-        let (w, h) = self.room;
         // Of a long path the end says more.
         let folder = self.project.as_deref().map(find::short).map(|f| match f.chars().count() {
             n if n > 34 => format!("…{}", f.chars().skip(n - 33).collect::<String>()),
@@ -373,25 +360,16 @@ impl Box {
         });
         let line: String = "─".repeat(cols.saturating_sub(6));
         o += &row(room + 1, 3, &[(mix((30, 28, 40), lead, 0.35), false, &line)]);
-        let mut says = vec![(blue, true, if self.codex { "codex" } else { "claude" }), (plain, false, "  in ")];
+        let mut says = vec![(blue, true, self.agents[0]), (plain, false, "  in ")];
         match &folder {
-            Some(f) => says.extend([(bright, false, f.as_str()), (faint, false, "  temporary: its files stay")]),
-            None => says.extend([(bright, false, "a new folder"), (faint, false, "  temporary: wiped on closing, unless you keep it")]),
+            Some(f) => says.push((bright, false, f.as_str())),
+            None => says.extend([(bright, false, "temporary"), (faint, false, "  a new folder, discarded when you close it")]),
         }
         if !self.error.is_empty() {
             says = vec![((255, 107, 107), true, "! "), (bright, false, &self.error)];
         }
         o += &row(room + 2, 3, &says);
-        let (right, below) = (format!("{w} columns"), format!("{h} rows"));
-        let thin = format!("right has only {w} columns  ");
-        o += &row(room + 3, 3, &match self.best() {
-            "--right" => vec![(pink, true, "enter"), (bright, false, " right "), (faint, false, &right), (pink, true, "   ^x"), (bright, false, " below "), (faint, false, &below), (pink, true, "   ^t"), (bright, false, " new tab")],
-            "--below" => vec![(pink, true, "enter"), (bright, false, " below "), (faint, false, &below), (pink, true, "   ^t"), (bright, false, " new tab   "), (faint, false, &thin)],
-            _ => vec![(pink, true, "enter"), (bright, false, " new tab   "), (faint, false, "no room beside or below  "), (pink, true, " ^x"), (bright, false, " below "), (faint, false, &below)],
-        });
-        let other = if self.codex { " claude" } else { " codex" };
-        let tab = if self.project.is_some() { " new folder" } else { " this folder" };
-        o += &row(room + 4, 3, &[(pink, true, "tab"), (plain, false, tab), (pink, true, "   ^p"), (plain, false, " project"), (pink, true, "   ^o"), (plain, false, other), (pink, true, "   shift-enter"), (plain, false, " new line"), (pink, true, "   esc"), (plain, false, " leave")]);
+        o += &row(room + 3, 3, &[(pink, true, "enter"), (plain, false, " start"), (pink, true, "   tab"), (plain, false, " agent"), (pink, true, "   ^o"), (plain, false, " folder"), (pink, true, "   shift-enter"), (plain, false, " new line"), (pink, true, "   esc"), (plain, false, " leave")]);
         o += "\x1b[0m\x1b[J";
         o += &format!("\x1b[{};{}H\x1b[6 q\x1b[?25h\x1b[?2026l", 2 + y - self.top, 6 + x);
         out(o.as_bytes());
@@ -404,5 +382,5 @@ enum Did {
     Edited,
     Leave,
     Pick,
-    Run(&'static str),
+    Run,
 }
