@@ -43,7 +43,7 @@ If you know what you want, say it with flags and nothing is asked. A flag does i
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
 | `--all` | all of these | |
 
-Your own files are only changed by the flags that say so or by your yes. Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), and your own spelling of a line counts. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag. Signing the app for banners is a step of its own, because it uses your keychain: `make helper-sign`.
+Your own files are only changed by the flags that say so or by your yes. Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), a new `.zshrc` is first tried in a shell of its own and not written if zsh does not get to its end, and your own spelling of a line counts. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag. Signing the app for banners is a step of its own, because it uses your keychain: `make helper-sign`.
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. What Claude Code trusts is its own to forget.
 

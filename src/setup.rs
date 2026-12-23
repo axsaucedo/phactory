@@ -12,8 +12,9 @@ use serde_json::Value;
 use std::fs;
 use std::io::{IsTerminal, Write};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 const COMMENT: &str = "# Added by `ph setup`. `ph setup --undo` takes it out again.";
 /// What ph wrote before there was `ph setup`.
@@ -179,13 +180,21 @@ fn delete(path: &str) -> Result<String, String> {
     }
 }
 
-/// Our comment and `line` at the end of a file of his. A file that ends
+/// `text` with our comment and `line` at its end. A file that ends
 /// without a newline ends without one after it too: by that `take` knows to
 /// give it back as it was.
-fn append(file: &str, line: &str) -> Result<String, String> {
-    let text = read(file)?;
+fn with_line(text: &str, line: &str) -> String {
     let block = format!("{COMMENT}\n{line}");
-    write(file, &if text.is_empty() || text.ends_with('\n') { format!("{text}{block}\n") } else { format!("{text}\n{block}") })?;
+    if text.is_empty() || text.ends_with('\n') { format!("{text}{block}\n") } else { format!("{text}\n{block}") }
+}
+
+/// Add our comment and `line` to the end of a file of his.
+fn append(file: &str, line: &str) -> Result<String, String> {
+    let new = with_line(&read(file)?, line);
+    if file == rc() {
+        reaches_end(&new)?;
+    }
+    write(file, &new)?;
     Ok(format!("added to the end of {}:\n\n  {COMMENT}\n  {line}\n\n", told(file)))
 }
 
@@ -288,6 +297,63 @@ fn comment(line: &str) -> bool {
 fn words(line: &str) -> impl Iterator<Item = String> {
     line.split(|c: char| c.is_whitespace() || "\"';()".contains(c)).map(|w| ["~/", "$HOME/", "${HOME}/"].iter().find_map(|h| w.strip_prefix(h)).map_or(w.into(), |r| format!("{}/{r}", home())))
 }
+
+/// Whether zsh can parse this .zshrc and reads it to its end, tried in a shell
+/// of its own before anything is written. What it cannot parse, an alias in the
+/// place of a function's name say, ends the file there and then, and with it
+/// all he has below. The shell has no terminal, and is told that it is in tmux
+/// and in a pane, so that the file does not start tmux.
+fn reaches_end(text: &str) -> Result<(), String> {
+    let (try_it, end) = (ours(&format!(".zshrc-try-{}", std::process::id())), ours(&format!(".zshrc-end-{}", std::process::id())));
+    let run = || -> Result<(), String> {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::process::CommandExt;
+        let fail = |e: std::io::Error| format!("cannot try the new .zshrc: {e}");
+        fs::create_dir_all(client::dir()).map_err(fail)?;
+        // His .zshrc may have secrets: only he can read the copy.
+        let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&try_it).map_err(fail)?;
+        f.write_all(format!("{text}\nprint -r yes >| \"$PH_SETUP_END\"\n").as_bytes()).map_err(fail)?;
+        let zsh = |args: &[&str]| {
+            let mut c = Command::new("zsh");
+            c.args(args).arg(&try_it).env("PH_SETUP_END", &end).env("PH_PANE", "setup").env("TMUX", "ph-setup,0,0");
+            c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            // SAFETY: setsid is async-signal-safe.
+            unsafe {
+                c.pre_exec(|| {
+                    libc::setsid();
+                    Ok(())
+                })
+            };
+            c
+        };
+        if !zsh(&["-fn"]).status().map_err(fail)?.success() {
+            return Err(format!("not written: zsh cannot parse {} with the new line in it. zsh -n {} says where", short(&rc()), short(&rc())));
+        }
+        let mut child = zsh(&["-fic", "source \"$0\""]).spawn().map_err(fail)?;
+        let until = Instant::now() + TRY;
+        while child.try_wait().map_err(fail)?.is_none() {
+            if stopped() || Instant::now() > until {
+                // SAFETY: a signal to the group of our child, which is not reaped yet.
+                unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+                let _ = child.wait();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        match Path::new(&end).exists() {
+            true => Ok(()),
+            false if stopped() => Err("stopped; not written".into()),
+            false => Err(format!("not written: zsh stops before the end of {}, so what is added there would not count. Open a new shell and see what it says", short(&rc()))),
+        }
+    };
+    let done = run();
+    let _ = fs::remove_file(&try_it);
+    let _ = fs::remove_file(&end);
+    done
+}
+
+/// How long his .zshrc may take, once.
+const TRY: Duration = Duration::from_secs(20);
 
 /// Whether a line of a .zshrc sources our colours, however it is written.
 fn sources(line: &str) -> bool {
@@ -574,6 +640,9 @@ fn apply(p: Piece, asked: bool) -> Result<String, String> {
     if state == NotApplicable {
         return Ok(format!("nothing to do: {about}\n"));
     }
+    if p.flag() == "zshrc" {
+        read(&rc())?; // what cannot be read cannot be judged
+    }
     let there = |f: &str| format!("already there, not changed: {}\n", told(f));
     match p {
         Shader => {
@@ -596,7 +665,7 @@ fn apply(p: Piece, asked: bool) -> Result<String, String> {
             Done => Ok(there(&rc())),
             Differs => match take(&rc(), &source_line())? {
                 said if said.is_empty() => Err(format!("{about}. That line is your own: move it to the end")),
-                said => Ok(said + &append(&rc(), &source_line())?),
+                said => append(&rc(), &source_line()).map(|a| said.clone() + &a).map_err(|e| said + &e),
             },
             _ => append(&rc(), &source_line()),
         },
@@ -609,7 +678,9 @@ fn apply(p: Piece, asked: bool) -> Result<String, String> {
             let text = read(&rc())?;
             let Attaches::Change(c) = attaches(&text) else { return if state == Done { Ok(there(&rc())) } else { Err(about) } };
             let new = |(i, l): (usize, &str)| c.iter().find(|c| c.0 == i).map_or(l.to_string(), |c| format!("{CHANGED}\n{}{}", c.1, if l.ends_with('\n') { "\n" } else { "" }));
-            write(&rc(), &text.split_inclusive('\n').enumerate().map(new).collect::<String>())?;
+            let changed = text.split_inclusive('\n').enumerate().map(new).collect::<String>();
+            reaches_end(&changed)?;
+            write(&rc(), &changed)?;
             Ok(format!("changed in {}:\n\n{}\n", told(&rc()), c.iter().map(|(_, l)| format!("  {CHANGED}\n  {}\n", l.trim())).collect::<String>()))
         }
         Neovim => {
