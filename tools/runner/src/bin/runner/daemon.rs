@@ -110,6 +110,12 @@ impl Proc {
         kill(self.pid, sig)
     }
 
+    /// How it ended, "exit N" or "signal N", or empty while it runs.
+    pub fn how(&self) -> String {
+        use std::os::unix::process::ExitStatusExt;
+        self.status.lock().unwrap().map_or(String::new(), |s| s.code().map_or(format!("signal {}", s.signal().unwrap_or(0)), |c| format!("exit {c}")))
+    }
+
     /// The exit code, -1 for a signal, or empty while it runs.
     pub fn code(&self) -> String {
         self.status.lock().unwrap().map_or(String::new(), |s| s.code().unwrap_or(-1).to_string())

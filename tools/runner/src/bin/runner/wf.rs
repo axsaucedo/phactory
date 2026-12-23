@@ -384,7 +384,7 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     }
     if !d.alive() {
         res.crashed = true;
-        res.stderr = d.stderr(2000);
+        res.stderr = format!("{}\n[the daemon ended: {}]", d.stderr(2000), d.proc().how());
     }
     res.ms = ms_since(start);
     res
