@@ -313,20 +313,18 @@ The skill lives in `skills/ph/` as a normal skill folder; install it the way you
 
 ## Notifications when an agent needs you
 
-ph can show a macOS notification when an agent waits for you, failed, or finished after at least 2 minutes of work. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
-ph notify work=300       # only the ends of long work; ph notify lists what else there is
+ph notify wait=30        # a question may wait half a minute first; ph notify lists what else there is
 ```
 
 ```
 2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
   10:14  shop · claude: asks for permission: edit main.go
   11:52  api · codex: finished after 14 min
-  not sent: 31 done, worked too short; 6 blocked, answered in time
-
-finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=300: 1, work=600: 1
+  not sent: 6 blocked, answered in time; 2 done, went on by itself
 ```
 
 To have them for real, once:

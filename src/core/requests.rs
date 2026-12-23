@@ -380,7 +380,7 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
-            // `ph notify`: what is set about notifications (`text`: mode=on work=60
+            // `ph notify`: what is set about notifications (`text`: mode=on wait=10
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {
                 Ok(v) => Reply::text(v.to_string()),

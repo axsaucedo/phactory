@@ -1,13 +1,16 @@
 # At first ph only writes down what notifications it would send: one line for each
 # decision, with the reason, and nothing reaches the screen. An agent that is
-# answered within the wait, or finishes after short work, is nothing. The log has the notification's words only where there would
+# answered within the wait is nothing; one that finishes is news, however short it
+# worked, and a setting from before that said otherwise is gone. The log has the notification's words only where there would
 # be a notification. ph notify log reads it back for him, or for an agent as JSON.
 ref: own
 size 120 40
 newtab S
 newtab A fake:claude agent
-phrun N notify wait=2 work=2
-expect N.code=0 N.out~="mode     log" N.out~="work     2" N.out~="cap      25"
+phrun W notify work=2
+expect W.code=1 W.err~="the setting work is gone" notify.jsonl.lines=0
+phrun N notify wait=2
+expect N.code=0 N.out~="mode     log" N.out!~="work " N.out~="cap      25"
 # Nobody is attached: blocked and answered at once, then not.
 say A work
 say A ask
@@ -23,7 +26,7 @@ say A finish
 expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 2 s"
 say A work
 say A finish
-expect@5 notify.jsonl.lines=4 notify.jsonl.last~="worked too short"
+expect@5 notify.jsonl.lines=4 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 1 s"
 say A fail
 expect notify.jsonl.lines=5 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="failed"
 # He looks at it now. Then he is in ph on another tab. Neither is a reason to
@@ -43,7 +46,7 @@ say X exit 3
 expect X.exit=3 notify.jsonl.lines=8 notify.jsonl.last~="not an agent"
 expect banners.lines=0
 phrun L notify log
-expect L.code=0 L.out~="5 would have been sent: 2 blocked, 2 failed, 1 finished" L.out~="claude: asks for permission: edit main.go" L.out~="1 done, worked too short" L.out~="1 blocked, answered in time"
+expect L.code=0 L.out~="6 would have been sent: 2 blocked, 2 failed, 2 finished" L.out~="claude: asks for permission: edit main.go" L.out!~="too short" L.out!~="work=" L.out~="1 blocked, answered in time"
 phrun J notify log --since 1h --json
 expect J.code=0 J.out~="[{" J.out~="\"decision\":\"log\""
 phrun O notify mode=off

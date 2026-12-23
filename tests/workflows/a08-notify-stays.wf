@@ -9,7 +9,7 @@ newtab S /bin/sh
 newtab A fake:claude agent
 term T 120 40
 focus A
-phrun N notify mode=on work=0 wait=1
+phrun N notify mode=on wait=1
 expect N.code=0 looking=true focus=A
 say A work
 say A finish
