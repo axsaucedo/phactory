@@ -450,7 +450,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id, self.eyes(id));
+                self.notify.judge(id, self.visible(id));
             }
             self.save(); // which banners are up
         }
@@ -862,16 +862,6 @@ impl Core {
     /// has focus, and the pane is the focused one of the tab in front.
     fn visible(&self, id: PaneId) -> bool {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
-    }
-
-    /// Where he is looking, seen from this pane.
-    fn eyes(&self, id: PaneId) -> notify::Eyes {
-        match () {
-            _ if self.clients == 0 => notify::Eyes::Detached,
-            _ if !self.term_focus => notify::Eyes::Away,
-            _ if self.visible(id) => notify::Eyes::Pane,
-            _ => notify::Eyes::Inside,
-        }
     }
 
     /// Say what a pane's agent wants now to what decides about banners.
