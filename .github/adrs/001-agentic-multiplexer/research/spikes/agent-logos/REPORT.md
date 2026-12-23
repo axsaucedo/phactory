@@ -29,6 +29,7 @@ The files in `tmp/` go when the worktree is removed.
 | 1. Font glyph | Crisp, but thin and small. Only Copilot has one (U+F4B8, and U+EC1E). A star and a hexagon stand in for the others | None | The same in Ghostty, which carries an icon font of its own. Your Meslo has no Copilot glyph, so other terminals may show a box | Low |
 | 2. Cells, blocks or braille | 4 by 3 or 4 by 4 dots. The tools can be told apart by colour, hardly by shape | None | The same | Low |
 | **3. Picture** | As sharp as the letters when it is sent at the exact size | 5.9 KB for 8 pictures at attach, compressed. Then about 40 bytes in a row that is drawn again. Nothing per frame | **As sharp in any Ghostty.** Elsewhere it needs a fallback | Medium: see below |
+| 4. Shader | The same as 3 | GPU time of a frame goes from 0.056 to 0.065 ms in one run and from 0.062 to 0.074 in another, off screen, 120 by 32 cells | None | Medium: a key colour, and a shape in GLSL for every tool |
 
 The sizes and the GPU times are **measured**, the 40 bytes are **reasoned** from the characters. The GPU difference is about 0.01 ms, near the noise.
 
