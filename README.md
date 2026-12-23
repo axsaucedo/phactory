@@ -190,6 +190,8 @@ unalias cdp 2>/dev/null; function cdp { local d; d=$(ph project) && cd "$d"; }
 
 If you write one yourself under a name that is an alias already, say `function name`, as here: `name()` is then a syntax error, and zsh reads no further.
 
+The first line is the folder that most of your projects are in, `~/Programming` for example, and it is there before the rest of the list, so Enter twice goes there. ph works out which one that is, there is nothing to set.
+
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
 The index behind all this is in `~/.ph/index/`. It holds your prompts, so only you can read it, and it stays on this machine. You can delete it at any time; the next search makes it again, in about 5 seconds for 7,000 sessions.

@@ -9,7 +9,7 @@ use crate::temp::{self, Note};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{BufRead, BufReader, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
@@ -32,6 +32,9 @@ struct Head {
     version: u32,
     /// Folders panes were seen in, and when last (seconds since 1970).
     folders: BTreeMap<String, i64>,
+    /// See `root`.
+    #[serde(default)]
+    root: String,
 }
 
 /// One transcript.
@@ -122,6 +125,25 @@ fn noted(mut index: Index) -> Index {
     index
 }
 
+/// The folder his projects are in: the one in his home
+/// folder that most of them are under. It is in the first line of the file,
+/// because reading all of it takes a tenth of a second. Empty if nobody knows.
+pub fn root() -> String {
+    let mut line = String::new();
+    let _ = fs::File::open(file()).map(|f| BufReader::new(f).read_line(&mut line));
+    serde_json::from_str::<Head>(&line).map(|h| h.root).unwrap_or_default()
+}
+
+pub fn root_of(index: &Index) -> String {
+    let home = home();
+    let all: BTreeSet<&String> = index.sessions.iter().filter(|s| s.held).map(|s| &s.project).chain(index.folders.keys()).collect();
+    let mut under: BTreeMap<&str, usize> = BTreeMap::new();
+    for (top, _) in all.iter().filter_map(|p| p.strip_prefix(&home)?.strip_prefix('/')?.split_once('/')).filter(|p| !p.0.starts_with('.')) {
+        *under.entry(top).or_default() += 1;
+    }
+    under.iter().max_by_key(|u| u.1).map(|u| format!("{home}/{}", u.0)).filter(|d| Path::new(d).is_dir()).unwrap_or_default()
+}
+
 fn on_disk() -> Index {
     let text = fs::read(file()).unwrap_or_default();
     let mut lines = text.split(|b| *b == b'\n');
@@ -182,11 +204,11 @@ fn refresh(aside: bool) -> Result<Index, String> {
         index.folders.insert(project_of(&text("folder")), now() / 3600 * 3600);
     }
     index.folders.remove("");
-    if changed || index.folders != before || !Path::new(&path).exists() {
+    if changed || index.folders != before || root() != root_of(&index) || !Path::new(&path).exists() {
         let put = || {
             let tmp = format!("{path}.tmp");
             let mut out = std::io::BufWriter::new(fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp)?);
-            serde_json::to_writer(&mut out, &Head { version: VERSION, folders: index.folders.clone() })?;
+            serde_json::to_writer(&mut out, &Head { version: VERSION, folders: index.folders.clone(), root: root_of(&index) })?;
             for s in &index.sessions {
                 out.write_all(b"\n")?;
                 serde_json::to_writer(&mut out, s)?;
