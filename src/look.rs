@@ -10,12 +10,10 @@ pub struct Setting {
     /// None for WIDTH, which is a number: then the default is that number.
     pub choices: &'static [&'static str],
     default: usize,
-    /// C-a and this key goes through the choices, a capital back.
-    pub key: Option<char>,
 }
 
-const fn set(name: &'static str, what: &'static str, choices: &'static [&'static str], default: usize, key: Option<char>) -> Setting {
-    Setting { name, what, choices, default, key }
+const fn set(name: &'static str, what: &'static str, choices: &'static [&'static str], default: usize) -> Setting {
+    Setting { name, what, choices, default }
 }
 
 // The shader knows a choice by its place in the list, counted from 0.
@@ -33,19 +31,19 @@ pub const FLOW: usize = 10;
 pub const CURSOR: usize = 11;
 pub const TOOLS: usize = 12;
 pub const SETTINGS: [Setting; 13] = [
-    set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
-    set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
-    set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
-    set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
-    set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
-    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
-    set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0, None),
-    set("width", "the columns the sidebar takes, at most half of the window", &[], 34, None),
-    set("direct", "the keys without C-a, like ctrl+p (C-a ? lists them)", &["off", "on"], 1, None),
-    set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 3, Some('o')),
-    set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1, Some('e')),
-    set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 5, Some('r')),
-    set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1, None),
+    set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
+    set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
+    set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3),
+    set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0),
+    set("motion", "whether anything moves by itself", &["off", "on"], 1),
+    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0),
+    set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0),
+    set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
+    set("direct", "the keys without C-a, like ctrl+p (C-a ? lists them)", &["off", "on"], 1),
+    set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 3),
+    set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1),
+    set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 5),
+    set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader
@@ -128,18 +126,11 @@ impl Look {
         Ok(())
     }
 
-    /// The next choice of a setting, or the one before.
-    pub fn step(&mut self, i: usize, back: bool) {
-        let n = SETTINGS[i].choices.len();
-        self.0[i] = (self.0[i] + if back { n - 1 } else { 1 }) % n;
-    }
-
     /// What `ph look` prints: every setting, its value, its choices.
     pub fn list(&self, mains: bool) -> String {
         let mut out = String::new();
         for (i, s) in SETTINGS.iter().enumerate() {
-            let key = s.key.map(|k| format!(" (C-a {k})")).unwrap_or_default();
-            out.push_str(&format!("{:<8} {:<10} {}{key}\n{:20}{}\n", s.name, self.value(i), s.what, "", if s.choices.is_empty() { format!("{} to {}", WIDTHS.start(), WIDTHS.end()) } else { s.choices.join(" ") }));
+            out.push_str(&format!("{:<8} {:<10} {}\n{:20}{}\n", s.name, self.value(i), s.what, "", if s.choices.is_empty() { format!("{} to {}", WIDTHS.start(), WIDTHS.end()) } else { s.choices.join(" ") }));
             if i == COLOURS && self.choice(i) == "auto" {
                 out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so colours keep turning" } else { "battery, so colours rest when you are idle" }));
             }

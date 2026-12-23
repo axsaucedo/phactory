@@ -102,7 +102,7 @@ pub struct KeyRow {
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum On {
-    /// The pane in front, or the tab or the look round it: a command.
+    /// The pane in front, or the tab round it: a command.
     Pane,
     /// Anything else that a key alone does.
     Any,
@@ -129,9 +129,6 @@ pub const KEYS: &[KeyRow] = &[
     d("C-a g", "C-m", On::Pane, "sidebar: open it and go to it, from inside close it"),
     k("C-a [", On::Pane, "copy mode"),
     k("C-a PageUp", On::Pane, "copy mode, a page up"),
-    k("C-a e", On::Pane, "look: the next thing that moves at the top right (E: the last)"),
-    k("C-a o", On::Pane, "look: the next light of the logo (O: the last)"),
-    k("C-a r", On::Pane, "look: the next light of the cursor (R: the last)"),
     k("C-a c", On::Any, "new tab"),
     k("C-a n", On::Any, "next tab"),
     k("C-a p", On::Any, "previous tab"),

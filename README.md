@@ -118,14 +118,6 @@ Seven of them work without `C-a` as well:
 
 ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m` and `C-Enter` need a terminal that tells them from Tab and Enter, as Ghostty does; elsewhere Tab and Enter stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
 
-For the top row and the cursor in Ghostty:
-
-| Keys | What they do |
-|---|---|
-| `C-a e`, `C-a E` | what moves at the right of the tab bar, the next one and the one before: `waves` (strings that leave the line under the tabs and swing), `aurora` (curtains of light with fine rays), `reeds` (a field of fine upright lines with the wind in it), `liquid` (the colours as a liquid that stands on the line), `off`. It takes the room that the tabs leave, up to 64 columns. It is a little livelier while agents work, and has a warm light in it while one waits for you |
-| `C-a o`, `C-a O` | the same for the light of the name at the left: `neon` (a lit tube with a glow round it), `plate` (white letters on a dark pane with a shining edge), `drift` (white letters on the turning colours), `plain` |
-| `C-a r`, `C-a R` | the same for the light of the cursor: `blaze` (a smear behind it as it moves, and a flare as you type), `smear`, `glow`, `ripple` (a ring runs out at every key), `sparks`, `plain` |
-
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
 ## Who is waiting
