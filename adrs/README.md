@@ -44,14 +44,15 @@ flowchart TD
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
-  core --> agents & copy & draw & fx & input & layout & look & notify & proc & proto & pty & screen & stream & temp & vt
-  draw --> fx & layout & look & pty & screen & vt
+  core --> agents & copy & draw & fx & input & layout & look & marks & notify & proc & proto & pty & screen & stream & temp & vt
+  draw --> fx & layout & look & marks & pty & screen & vt
   find --> agents & client & index & look & proc & temp
   fx --> draw & layout & look
   index --> agents & client & temp
   input --> vt
   layout
   look
+  marks --> draw & look & vt
   notify --> client & layout
   proc
   proto
