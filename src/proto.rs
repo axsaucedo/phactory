@@ -139,6 +139,8 @@ pub struct Req {
     pub shader: bool,
     /// `ui`: it is Ghostty, but with the shader of another ph.
     pub other_shader: bool,
+    /// `ui`: what the status line shows first: a word and what it is about.
+    pub hint: Option<(String, String)>,
     /// `ui-size` of a client: a cell in pixels, 0 if not known.
     pub cell_w: u32,
     pub cell_h: u32,

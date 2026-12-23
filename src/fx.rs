@@ -10,7 +10,7 @@ use crate::look::{COLOURS, COPY, EMBLEM, GLOW, LOGO, Look, MOTION, MOVE, PAD, SP
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-/// The shader this ph ships, which `ph look install` writes out.
+/// The shader this ph ships, which `ph setup` writes out.
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.

@@ -9,7 +9,6 @@ mod find;
 mod fx;
 mod index;
 mod input;
-mod install;
 mod layout;
 mod look;
 mod notify;
@@ -19,6 +18,7 @@ mod pty;
 mod quick;
 mod screen;
 mod server;
+mod setup;
 mod stream;
 mod temp;
 mod vt;
@@ -78,21 +78,23 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
   ph look [glow=high pad=2 ...]
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
-  ph look install [--no-config | --zshrc]
-                              the shader for Ghostty and colours for a zsh prompt:
-                              write them to ~/.ph and add the line that loads the
-                              shader to your Ghostty config (--no-config: only say
-                              which line; --zshrc: your .zshrc gets its line too)
-  ph look uninstall           take those lines and files away again
   ph notify [mode=on work=60 ...]
                               banners when an agent needs you: what is set, or
                               change it. mode=log, the default, only writes down
                               what it would send; mode=off does neither
   ph notify log [--since 7d] [--json]
                               what was sent or would have been, and what not and why
-  ph notify install [APP]     set up the app that shows them (from make helper)
+  ph notify install [APP]     as ph setup --notify, from another folder (APP)
   ph notify test              one banner now
   ph kill-server              stop the daemon and every pane, forget the layout
+  ph setup                    set up everything ph needs outside itself: asks for
+                              each piece, and says first what it would change
+  ph setup --check            how each piece stands, and what would put it right;
+                              after an upgrade this is the one thing to run
+  ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --trust
+                              do these at once. --ghostty and --zshrc add lines to
+                              your own configs, --neovim a file to yours
+  ph setup --undo [PIECE...]  take out what ph setup put in (PIECE: shader ...)
   ph --skill                  print the skill that teaches an agent to use ph
 
 Panes are named p1, p2, ... (a bare number works too). Inside a pane,
@@ -126,9 +128,9 @@ fn main() {
             },
             _ => fail("usage: ph screen-text COLS ROWS < bytes"),
         },
-        "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1)))),
+        "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1))), |_| None),
         "" | "attach" => match client::ensure_daemon() {
-            Ok(()) => client::attach(None),
+            Ok(()) => client::attach(None, setup::hint),
             Err(e) => fail(&e),
         },
         "ls" => ls(flag("--json")),
@@ -211,13 +213,8 @@ fn main() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
-        "look" if matches!(arg(1).as_str(), "install" | "uninstall") => match (arg(1).as_str(), arg(2).as_str(), a.len()) {
-            ("install", "", _) => say(install::install(true, false)),
-            ("install", "--no-config", 3) => say(install::install(false, false)),
-            ("install", "--zshrc", 3) => say(install::install(true, true)),
-            ("uninstall", "", _) => say(install::uninstall()),
-            _ => fail("ph look install [--no-config | --zshrc], or ph look uninstall"),
-        },
+        "look" if matches!(arg(1).as_str(), "install" | "uninstall") => setup::old(&a[1..]),
+        "setup" => setup::main(&a[1..]),
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1)), "discard": flag("--discard")})), false, |_| String::new()),
