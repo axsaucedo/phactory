@@ -8,7 +8,7 @@
 //!                   A line that starts with claude or codex is run by /bin/sh, as
 //!                   the owner's shell would, and then it is a line shell again.
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
-//!                   fail, quit, die. --session-id S / --resume S. Started as claude
+//!                   fail, quit, die, rename NAME. --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. As claude it refuses to resume
@@ -157,6 +157,15 @@ fn write_session(id: &str, prompt: &str) {
         }
         _ => {}
     }
+}
+
+/// Claude Code's /rename: in the file of the running session, and a line in the
+/// transcript.
+fn write_name(id: &str, name: &str) {
+    let dir = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
+    let pid = std::process::id();
+    let s = format!(r#"{{"pid":{pid},"sessionId":{},"name":{},"nameSource":"user"}}"#, quote(id.as_bytes()), quote(name.as_bytes()));
+    let _ = write_file(&format!("{dir}/sessions/{pid}.json"), s.as_bytes(), 0o600);
 }
 
 fn has_transcript(store: &str, id: &str) -> bool {
@@ -347,6 +356,10 @@ impl FakeProg {
             "y" => osc7501("working", "") + "approved\r\n",
             "finish" => osc7501("done", "") + "all done\r\n> ",
             "fail" => osc7501("error", "") + "failed\r\n> ",
+            _ if line.starts_with("rename ") && my_name() == "claude" => {
+                write_name(&self.session, &line[7..]);
+                format!("renamed {}\r\n> ", &line[7..])
+            }
             "quit" => {
                 self.agent = false;
                 return (osc7501("clear", "") + "bye\r\n" + PROMPT, self.kind == "agent");

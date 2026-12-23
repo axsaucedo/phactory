@@ -527,7 +527,8 @@ impl Core {
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
-            let new = agent.is_some() && agent != p.agent;
+            let id_of = |a: &Option<agents::Session>| a.as_ref().map(|a| a.id.clone());
+            let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
                 p.agent = agent;

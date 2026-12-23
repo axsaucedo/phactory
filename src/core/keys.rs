@@ -293,6 +293,28 @@ impl Core {
         false
     }
 
+    /// A key of ph's by its name ("C-a s", "C-l"), as if he had pressed it on
+    /// what was in front before the palette he picked it in.
+    pub(super) fn press(&mut self, spec: &str) -> bool {
+        let keys: Option<Vec<KeyEv>> = spec.split(' ').map(input::named_key).collect();
+        let Some(keys) = keys else { return false };
+        if self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own('f' | '?'))) {
+            self.close_top();
+        }
+        self.from = self.typist;
+        let was = self.unhandled;
+        let known = match &keys[..] {
+            [a, k] if a.is('a', Mods::CTRL) => {
+                self.binding(&Ev::Key(k.clone()));
+                self.unhandled == was
+            }
+            [k] => self.root_binding(k),
+            _ => false,
+        };
+        self.from = None;
+        known
+    }
+
     /// After C-a and a resize key, more resize keys within a moment resize
     /// again without the prefix, as tmux's `bind -r`.
     fn repeated(&mut self, k: &KeyEv) -> bool {
@@ -331,7 +353,7 @@ impl Core {
             self.close_popup();
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
             self.close_popup();
             return;
         }
@@ -398,6 +420,8 @@ impl Core {
             }
         } else if k.is('f', none) {
             self.toggle_popup('f', "finder", "find", LIST);
+        } else if k.text == "?" {
+            self.toggle_popup('?', "keys", "keys", LIST);
         } else if k.is(' ', none) {
             if self.running().is_some() {
                 self.close_popup();

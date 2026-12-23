@@ -14,6 +14,9 @@ pub struct Session {
     /// The agent's own folder; empty in a layout from before it was saved.
     #[serde(default)]
     pub store: String,
+    /// What the owner called it (`/rename`), if he did.
+    #[serde(default)]
+    pub name: String,
 }
 
 /// Where an agent says its own folder is, and that folder under home.
@@ -89,14 +92,15 @@ pub fn installed() -> Vec<&'static str> {
 
 /// The session of agent process `pid`, which is a `kind` (one of ALL).
 pub fn find(pid: i32, kind: &str, conf: &str) -> Option<Session> {
-    let id = match kind {
+    let store = folder(pid, kind);
+    let (id, name) = match kind {
         "claude" => claude_id(pid)?,
-        "codex" => codex_id(pid)?,
-        "copilot" => copilot_id(pid)?,
+        "codex" => codex_id(pid).map(|id| (id.clone(), codex_name(&store, &id)))?,
+        "copilot" => copilot_id(pid).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
     let resume = resume_command(conf, kind, &id, &proc::args(pid));
-    Some(Session { agent: kind.into(), id, resume, store: folder(pid, kind) })
+    Some(Session { agent: kind.into(), id, resume, store, name: name.chars().filter(|c| !c.is_control()).collect() })
 }
 
 /// Where an agent keeps its files: what its own environment says (a profile
@@ -107,12 +111,28 @@ fn folder(pid: i32, kind: &str) -> String {
 }
 
 /// Claude Code writes `<config>/sessions/<pid>.json` for every running
-/// session, with the session id in it.
-fn claude_id(pid: i32) -> Option<String> {
+/// session, with the session id in it, and its name and who gave it that.
+fn claude_id(pid: i32) -> Option<(String, String)> {
     let dir = folder(pid, "claude");
     let b = std::fs::read(format!("{dir}/sessions/{pid}.json")).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
-    (v["pid"].as_i64() == Some(pid as i64)).then(|| v["sessionId"].as_str().map(String::from)).flatten().filter(|s| !s.is_empty())
+    let id = v["sessionId"].as_str().filter(|s| v["pid"].as_i64() == Some(pid as i64) && !s.is_empty())?;
+    let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
+    Some((id.into(), name.into()))
+}
+
+/// Codex adds a line to one small file whenever a session gets a name.
+fn codex_name(store: &str, id: &str) -> String {
+    let all = std::fs::read_to_string(format!("{store}/session_index.jsonl")).unwrap_or_default();
+    let last = all.lines().rev().filter(|l| l.contains(id)).find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
+    last.and_then(|v| v["thread_name"].as_str().map(String::from)).unwrap_or_default()
+}
+
+/// Copilot has it in the session's folder, with whether he gave it.
+fn copilot_name(store: &str, id: &str) -> String {
+    let all = std::fs::read_to_string(format!("{store}/session-state/{id}/workspace.yaml")).unwrap_or_default();
+    let of = |k: &str| all.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().trim_matches(['"', '\'']);
+    if of("user_named:") == "true" { of("name:").into() } else { String::new() }
 }
 
 /// Codex keeps no file per process. Its sessions are

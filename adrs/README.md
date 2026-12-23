@@ -44,9 +44,9 @@ flowchart TD
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
-  core --> agents & copy & draw & fx & input & layout & look & notify & proc & proto & pty & screen & stream & temp & vt
+  core --> agents & copy & draw & fx & input & layout & look & notify & proc & proto & pty & rows & screen & stream & temp & vt
   draw --> fx & layout & look & pty & screen & vt
-  find --> agents & client & index & look & proc & temp
+  find --> agents & client & draw & index & look & proc & rows & temp
   fx --> draw & layout & look
   index --> agents & client & temp
   input --> vt
@@ -57,6 +57,7 @@ flowchart TD
   proto
   pty
   quick --> agents & client & find & input & look & temp & vt
+  rows --> layout
   screen --> vt
   server --> core & proto & pty
   setup --> client & fx & notify
@@ -72,7 +73,8 @@ flowchart TD
 - `core`: every pane, tab and client, on one thread, and everything that changes them.
 - `agents`: which agent session runs in a process, and the command that resumes it.
 - `copy`: copy mode's cursor, selection, search and vi keys.
-- `find`: `ph find`, `ph show`, `ph open`, and the finder and project picker, which are fzf over them.
+- `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
+- `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys.
 - `index`: the index of past agent sessions, made from the agents' own files.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `setup`: `ph setup`: everything ph needs outside itself, by flags or by asking, and back.
