@@ -29,7 +29,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough review review-test start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -113,6 +113,15 @@ modgraph: ## Write the module graph in adrs/README.md again from src/ (say why i
 
 walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
 	python3 docs/walkthrough-src/build.py
+
+review: ## Build and open the page of what waits on the owner (docs/review.html) from docs/review-src/review.md
+	uv run -q --script tools/pages/build.py docs/review-src/review.md docs/review.html
+	open docs/review.html
+
+# In a browser of its own, so his answers are never touched. Fetches Firefox for Playwright the first time.
+review-test: ## Drive the review page in Firefox: his answers survive every change of its content (after a change in tools/pages/)
+	uv run -q --with playwright==1.65.2 playwright install firefox
+	uv run -q --script tools/pages/test.py
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

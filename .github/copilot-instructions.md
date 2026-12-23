@@ -23,6 +23,8 @@ Run everything through `make`; `make` alone lists the targets.
 - `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
 - `make walkthrough`: rebuild `docs/walkthrough.html`, the guided tour of the code, from `docs/walkthrough-src/`.
+- `make review`: build and open `docs/review.html`, the page of what waits on the owner, from `docs/review-src/review.md`. An agent only writes that Markdown file, whose top says how, and never touches `tools/pages/` for a change of content. Never edit the page, and never change an item's `id` or the page's `key`: his answers hang on them. The build stops at a mistake in the content, so a content change needs no browser.
+- `make review-test`: drive the page in Firefox (about 10 seconds), after a change in `tools/pages/`.
 - `make ffi`: regenerate `src/vt/ffi.rs` after moving to a new libghostty-vt release; read the diff.
 - `make clean`: remove build output and test leftovers.
 
