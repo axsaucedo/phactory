@@ -91,8 +91,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
-| `C-a W` | the same list all the time, in a sidebar, and away with it |
-| `C-a g` | go to the sidebar; Enter goes to the selected pane, Escape back |
+| `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent (below). Again, or Escape, closes it |
 | `C-a K` | keep the temporary pane you are in: give it a name on the bottom row |
@@ -100,18 +99,16 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
-| `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too. `ph look zoom=fill` fills the whole tab instead, as tmux does (on trial: tell which you like) |
+| `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
 | `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-For the trial of the looks, until you have picked one of each:
+For the trial of the emblem, until you have picked one:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next tab bar, the one before: `wave` (one line under all tabs that rises over the one in front), `card` (a line round every tab, as round a pane), `bare` (only the names, and a short line above the one in front) |
-| `C-a o`, `C-a O` | the same for the logo: `word` (the name drawn as a word mark), `badge` (the φ on a small tile, the rest beside it), `type` (in your terminal's font) |
-| `C-a e`, `C-a E` | the same for the emblem at the right end of the tab bar in Ghostty, which says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
+| `C-a e`, `C-a E` | the next emblem, the one before: what stands at the right end of the tab bar in Ghostty and says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -119,7 +116,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a W` keeps the same list in view, in a sidebar at the left. The panes make room for it and get it back when you press `C-a W` again. `ph look width=40` makes it wider. `C-a g` moves the keys to it: `j` and `k` or the arrows move, Enter goes to the pane, Escape leads back. In a window under 110 columns there is no room for it, and `C-a W` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape or `C-l` leads back to the pane you were in and leaves it open. `C-h` from the pane beside it, or `C-a g` from anywhere, goes into it again, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
@@ -214,14 +211,13 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 |---|---|
 | `shader` | `on`, `off`: back to cells while everything runs |
 | `glow` | `off`, `low`, `medium`, `high` |
-| `colours` | `auto`: `always` on mains power, `active` on battery; `ph look` says which it is now. `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
+| `colours` | `auto`: `always` on mains power, `active` on battery; the battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the colours rest. `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
-| `sidebar` | `off`, `on`: the overview always in view (`C-a W`) |
-| `zoom` | `float` (the default) or `fill`, for `C-a z`. On trial |
+| `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `tabs`, `logo`, `emblem` | on trial, see the keys above |
+| `emblem` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
@@ -249,7 +245,7 @@ ph quick --right -c . --codex "count the tests"   # Codex, in this folder, besid
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
 ph tmp list                       # what is temporary; ph tmp clean removes old leftovers
 ph look                           # how ph looks: what is set, and what there is to choose from
-ph look glow=high tabs=card       # change some of it at once; it is kept
+ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # banners: what is set (see Banners)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)

@@ -71,7 +71,7 @@ pub struct Tab {
     /// Empty only in a layout from before tabs had names.
     #[serde(default)]
     pub name: String,
-    /// The pane filling the tab (`C-a z`). Saved with the layout, so a
+    /// The pane that floats over the tab (`C-a z`). Saved with the layout, so a
     /// zoomed tab comes back zoomed.
     #[serde(default)]
     pub zoom: Option<PaneId>,
@@ -223,7 +223,7 @@ impl Core {
             notify: Notify::new(None, ""),
             notice: None,
             facts: Facts::default(),
-            fx: Fx::new(Look::default(), false),
+            fx: Fx::new(Look::default(), None),
             power_seen: Instant::now(),
             working: false,
             spun: (0, Instant::now()),
@@ -1036,14 +1036,9 @@ impl Core {
         layout::tab_boxes(&self.tabs[ti].root, self.area())
     }
 
-    /// The boxes drawn in a tab: only the zoomed pane's when that fills it. One
-    /// that floats lies over the others.
+    /// The boxes drawn in a tab: a zoomed pane's lies over the others.
     fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        match self.tabs[ti].zoom {
-            Some(z) if !self.fx.look.on(crate::look::ZOOM) => BTreeMap::from([(z, self.area())]),
-            Some(z) => self.tab_boxes(ti).into_iter().chain([(z, self.zoom_box())]).collect(),
-            None => self.tab_boxes(ti),
-        }
+        self.tab_boxes(ti).into_iter().chain(self.tabs[ti].zoom.map(|z| (z, self.zoom_box()))).collect()
     }
 
     fn relayout(&mut self) {

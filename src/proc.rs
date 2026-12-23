@@ -88,12 +88,12 @@ pub fn cwd(pid: i32) -> Option<String> {
     Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty())
 }
 
-/// Whether the machine runs on its battery. One without a battery never does.
-/// PH_POWER_FILE names a file that says `mains` or `battery` instead, for the
-/// tests; there no file is battery.
-pub fn on_battery() -> bool {
+/// Whether the machine runs on mains power, if it can be told. One without a
+/// battery always does. PH_POWER_FILE names a file that says `mains` or `battery`
+/// instead, for the tests; there no file is a machine that cannot tell.
+pub fn mains() -> Option<bool> {
     if let Some(f) = std::env::var_os("PH_POWER_FILE") {
-        return std::fs::read_to_string(f).map_or(true, |t| t.trim() != "mains");
+        return std::fs::read_to_string(f).ok().map(|t| t.trim() == "mains");
     }
     // Loaded here and not linked: linked, it costs every ph command a
     // millisecond at its start, and only the daemon ever asks.
@@ -102,6 +102,6 @@ pub fn on_battery() -> bool {
     unsafe {
         let kit = libc::dlopen(c"/System/Library/Frameworks/IOKit.framework/IOKit".as_ptr(), libc::RTLD_LAZY);
         let ask = if kit.is_null() { kit } else { libc::dlsym(kit, c"IOPSGetTimeRemainingEstimate".as_ptr()) };
-        !ask.is_null() && std::mem::transmute::<*mut libc::c_void, extern "C" fn() -> f64>(ask)() != -2.0
+        (!ask.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, extern "C" fn() -> f64>(ask)() == -2.0)
     }
 }

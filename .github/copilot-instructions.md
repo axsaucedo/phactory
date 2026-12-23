@@ -32,7 +32,6 @@ Run everything through `make`; `make` alone lists the targets.
 - A change that alters a decision updates its file in `adrs/` in the same pull request, and the description names the file and decision.
 - If `adrs/` disagrees with the code, the code wins: fix the file in the same change.
 - A change that adds, removes or changes a feature updates `adrs/features.md` in the same change. A change to the module graph regenerates it with `make modgraph`, and the commit says why.
-- `docs/walkthrough.html` quotes the code by name and text. A change that breaks `make walkthrough` (a quoted function renamed, a noted line gone) fixes the anchor in `docs/walkthrough-src/chunks/` in the same change.
 - `.github/adrs/001-agentic-multiplexer/` is the design record of how decisions were reached. Do not rewrite it to match the code.
 
 ## Agent instruction files

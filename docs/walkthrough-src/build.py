@@ -730,6 +730,7 @@ body = "".join(
     for c in chunks)
 
 page = f"""<!DOCTYPE html>
+<!-- Last built from 35ac0e2 (2026-12-23). Not kept current: the code has moved on, and make walkthrough stops at the first quote that is gone. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">

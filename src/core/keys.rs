@@ -295,6 +295,9 @@ impl Core {
             if self.panes.get(&f).is_some_and(|p| self.fg_job(p).iter().any(|(_, n)| is_vim(n))) {
                 return false;
             }
+            if self.move_to_side(f, d) {
+                return true;
+            }
             let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
             if let Some(id) = to {
                 self.focus_pane(id);
@@ -343,7 +346,7 @@ impl Core {
             self.close_popup();
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "W", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
             self.close_popup();
             return;
         }
@@ -407,7 +410,7 @@ impl Core {
         } else if k.is(',', none) && f.is_some() {
             self.rename = f.map(|id| (id, None, Naming::Tab));
         } else if k.is('z', none) && f.is_some() {
-            // C-a z: the focused pane fills the tab, and again back.
+            // C-a z: the focused pane floats over the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {
                 t.zoom = if t.zoom.is_some() { None } else { Some(t.active) };
             }
@@ -422,10 +425,8 @@ impl Core {
             self.toggle_popup(' ', "quick", "quick prompt", self.quick_shape());
         } else if k.is('w', none) {
             self.toggle_list();
-        } else if k.text == "W" {
-            self.toggle_side();
         } else if k.is('g', none) {
-            self.focus_side();
+            self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {
@@ -487,7 +488,7 @@ impl Core {
             self.close_popup();
         }
         let area = self.area();
-        let over = self.popup_box().or(self.zoom_floats());
+        let over = self.popup_box().or(self.zoomed());
         let mut closed = listed;
         if over.is_some_and(|(_, b)| !b.has(m.x, m.y)) {
             if !click {
@@ -497,7 +498,7 @@ impl Core {
                 self.close_popup();
                 closed = true;
             } else if area.has(m.x, m.y) {
-                // Beside a zoomed pane that floats: it goes back to its place.
+                // Beside a zoomed pane: it goes back to its place.
                 self.tabs[self.cur].zoom = None;
                 self.relayout();
                 return;

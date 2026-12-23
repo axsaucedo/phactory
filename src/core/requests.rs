@@ -317,6 +317,7 @@ impl Core {
             "move-focus" => match need(target) {
                 // `ph move left` from an editor at its edge: focus the pane
                 // next to the asking one, wrapping as the keys do.
+                Ok(id) if r.dir.starts_with(['l', 'L']) && self.focus() == Some(id) && self.move_to_side(id, b'L') => Reply::text("overview".into()),
                 Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
                     Some(to) => {
                         self.focus_pane(to);
@@ -346,7 +347,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
-            // `ph look`: change some settings (`text`: glow=high tabs=wave),
+            // `ph look`: change some settings (`text`: glow=high pad=1),
             // or with none only say what they are.
             "look" => {
                 let mut look = self.fx.look;
@@ -364,7 +365,7 @@ impl Core {
                             _ if other => &format!("cells draw it: this window has the shader of another ph. {FIX}"),
                             _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
                         };
-                        Reply::text(format!("{}\nnow: {by}", look.list(self.fx.mains)))
+                        Reply::text(format!("{}\nnow: {by}", look.list(self.fx.power() == Some(true))))
                     }
                     Err(e) => Reply::err(e),
                 }
@@ -452,7 +453,7 @@ impl Core {
                 panes.push(of(p, r, b, &fg, shown));
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "floats": t.zoom.is_some() && self.fx.look.on(look::ZOOM)}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
         }
         let area = self.area();
         let mut s = json!({

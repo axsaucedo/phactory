@@ -36,6 +36,7 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+
 Why: a setting costs a line in a table and a number to the shader; a style costs a block of shader for as long as it stays.
 
 ## What ph needs outside itself: `ph setup`
