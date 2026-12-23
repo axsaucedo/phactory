@@ -27,9 +27,18 @@ Read in the source of Ghostty 1.4.0 and tried on macOS 27.2, 2026-12-23. `open -
 | Command line, link or key binding from outside | no: no such command on macOS, and no link scheme. A global key would need Accessibility for Ghostty and a made-up key press `[src]` | |
 | The window server's private `_SLPSSetFrontProcessWithOptions` with a window's number | no: the app becomes the active one and its windows stay where they are, three times of three, also with the key event yabai adds `[run]` | |
 | Ghostty's own notification (OSC 9, OSC 777) | yes, a click focuses the very split `[src]` | our icon, title of two parts and button; one notification per pane (they pile up, none can be replaced or taken back); none is kept while that window is in front; and nothing tells ph which one was clicked, so not the pane |
+| Ghostty's scripting interface: `focus` on the terminal with our tty (1.4 tells a terminal's `tty`) | should, window, tab and split; built, a real click not yet tried `[src]` | macOS asks once whether φactory may control Ghostty |
 | A Shortcut that he makes, with Ghostty's Focus Terminal action, run by `shortcuts run` | should; not tried `[src]` | made by hand on each Mac, and Ghostty asks once |
 | The Accessibility interface (raise a window) | should; not tried | φactory may then read and control every app; the window has to be found by its title |
 | ph in a Ghostty of its own (`open -n`) | the app is then the window; not tried | a second Ghostty in the Dock, and another way to start ph |
+
+**What Ghostty 1.4's dictionary has for it** (`sdef /Applications/Ghostty.app`, `macos/Sources/Features/AppleScript/ScriptTerminal.swift` in 1.4.0): the application's `terminals`, each with `id`, `name`, `working directory`, `pid` and `tty` (`/dev/ttys016`), and the command `focus`, which moves the focus to that split, orders its window to the front and activates Ghostty if it is not. `macos-applescript = false` in Ghostty's config switches all of it off. `[src]`
+
+- An event reaches an application by its bundle identifier: with two Ghosttys running (`open -n`) nobody says which one gets it, so never try a script on a machine where someone works in Ghostty.
+- An app without the hardened runtime needs only `NSAppleEventsUsageDescription`; with it also the entitlement `com.apple.security.automation.apple-events`. `[docs]`
+- A refusal is error -1743, and macOS does not ask again; the switch is in System Settings, Privacy & Security, Automation. `[docs]`
+- A program started by a terminal asks in the terminal's name, so only the app that macOS started itself can ask, or be told how it stands. That is why the click reports to the daemon. `[docs]`
+- `NSAppleScript` returns nil after an error, though its header says it never does. A binding made from the header crashes on it. `[docs]`
 
 ## How others keep the number down
 

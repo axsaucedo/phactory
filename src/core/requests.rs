@@ -148,7 +148,9 @@ impl Core {
                     if r.from.is_empty() {
                         self.uncover(id); // he asked, not a pane: with a click on a notification
                     }
-                    Reply::ok()
+                    // Where he sees it, for the click to raise: the window he was in last.
+                    let shows = self.ui.iter().filter(|c| !c.tty.is_empty() && c.pane.is_none_or(|p| p == id));
+                    Reply::text(shows.max_by_key(|c| c.used).map(|c| c.tty.clone()).unwrap_or_default())
                 }
                 Err(e) => e,
             },
@@ -301,7 +303,7 @@ impl Core {
                 }
                 let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new() });
+                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new() });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -391,6 +393,10 @@ impl Core {
                 Ok(v) => Reply::text(v.to_string()),
                 Err(e) => Reply::err(e),
             },
+            "clicked" => {
+                self.notify.clicked(&r.text);
+                Reply::ok()
+            }
             "version" => Reply::ok(),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
