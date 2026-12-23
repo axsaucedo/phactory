@@ -160,3 +160,5 @@ Appended as they happen, newest last.
 - 2026-12-23. Copilot 1.0.130 keeps a session in `session-state/<id>/`, with an `inuse.<pid>.lock` for the process that has it open from the start, and `events.jsonl` only after the first prompt was accepted. It takes a first prompt with `-i`; a bare word is a command.
 - 2026-12-23. fzf filters on a thread of its own: an Enter sent in the same moment as the last letter takes the line that was selected before. A workflow waits for the filter first.
 - 2026-12-23: Playwright's `fill` in Firefox does nothing, and says nothing, in a page that is behind another tab and was not typed in before. A two-tab test must type once before it opens the second tab (`tools/pages/test.py`).
+- 2026-12-23. Neon at rest is made by the shader and every other colour by the daemon. A cell that has the deep neon in it is the shader's alone: when both halved it, the arrow before an amber piece came out as a dark olive triangle. Only a real window showed it.
+- 2026-12-23. What stands in the last cells of the bottom row is cut by the round corner of a macOS window that has no padding. Off screen it looks right.
