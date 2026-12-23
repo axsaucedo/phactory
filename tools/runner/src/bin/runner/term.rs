@@ -233,6 +233,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         key(format!(".{n}"), (w[2] >> i & 1).to_string());
     }
     key(".logos".into(), (w[2] >> 6 & 1).to_string());
+    key(".tabs.more".into(), (w[2] >> 7 & 1).to_string());
     key(".grid".into(), pair(w[3]));
     key(".window".into(), pair(w[22]));
     key(".ring".into(), format!("{} {}", when(w[7]), bx(w[5], w[6])));
@@ -246,7 +247,6 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".cursor".into(), (w[15] >> 12 & 15).to_string());
     key(".cursor.typed".into(), (w[2] >> 4 & 1).to_string());
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());
-    key(".flow".into(), (w[15] >> 20).to_string());
     key(".row".into(), if w[23] >> 5 & 127 == 0 { "none".into() } else { format!("{} {}+{}x{}{}", if w[23] & 1 == 1 { "popup" } else { "sidebar" }, (w[23] >> 12) as f64 / 16.0, (w[23] >> 5 & 127) as f64 / 16.0, w[17] >> 2 & 63, if w[23] & 2 == 2 { " selected" } else { "" }) });
     key(".popup.works".into(), (w[23] >> 2 & 1).to_string());
     key(".logo".into(), (w[16] & 0x7f).to_string());

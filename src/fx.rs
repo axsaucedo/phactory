@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, ease};
+use crate::look::{COLOURS, COPY, CURSOR, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -700,7 +700,7 @@ impl Fx {
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
         w[1] = now & 0xff_ffff;
-        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6;
+        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6 | ((s.tabs.len() > MAX_TABS) as u32) << 7;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
@@ -710,7 +710,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.tabs.len() > MAX_TABS { 0 } else { l.get(FLOW) as u32 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(CURSOR) as u32) << 12 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
+        w[15] = (l.get(PAD) as u32) << 16 | (l.get(CURSOR) as u32) << 12 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {

@@ -27,10 +27,9 @@ pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
 pub const DIRECT: usize = 8;
 pub const LOGO: usize = 9;
-pub const FLOW: usize = 10;
-pub const CURSOR: usize = 11;
-pub const TOOLS: usize = 12;
-pub const SETTINGS: [Setting; 13] = [
+pub const CURSOR: usize = 10;
+pub const TOOLS: usize = 11;
+pub const SETTINGS: [Setting; 12] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3),
@@ -41,7 +40,6 @@ pub const SETTINGS: [Setting; 13] = [
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("direct", "the keys without C-a, like ctrl+p (C-a ? lists them)", &["off", "on"], 1),
     set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 3),
-    set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1),
     set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 5),
     set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),
 ];

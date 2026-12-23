@@ -45,6 +45,9 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 
 
+**Five strings swing at the right of the tab bar**, out of the line under the tabs. He wanted something there that "just moves", so it is no gauge, only livelier while agents work and warmer while one waits. It is the shader's alone and takes no cell from anything.
+
+
 
 
 

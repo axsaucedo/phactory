@@ -1,7 +1,7 @@
 # The name stands at the far left of the tab bar, in the theme's purple. It takes
 # only room that the tabs leave: then it is its first letter alone, then nothing,
 # and no tab is cut for it. What moves at the far right is the shader's: it takes
-# what the last tab leaves of the row, so it needs no number but its style and
+# what the last tab leaves of the row, so it needs no number but
 # its own clock, which goes with the colours and faster while an agent works.
 ref: own
 term G 60 30 +shader
@@ -9,7 +9,7 @@ term T 60 30
 expect clients=2 tabs=1
 phrun R rename-tab 1 shop
 expect T.row.0=" φactory   1 shop" T.sgr.1.0="\x1b[0;1;4;38;2;168;112;255m" T.sgr.2.0="\x1b[0;4;38;2;134;90;204m"
-expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.flow=1 G.fx.tab.1=10,8
+expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.tab.1=10,8
 # In cells alone nothing stands at the right. A click on the logo is no tab.
 newtab B fake agent
 phrun R rename-tab 2 bakery
@@ -47,15 +47,14 @@ termsize G 32 30
 termsize T 32 30
 expect cols=32 T.row.0=" φ   1 shop   2 bakery ››" G.logos.0="other idle narrow, other idle narrow" G.fx.apart=0 G.fx.logo=4
 termsize G 60 30
-phrun L look flow=liquid logo=drift
 crash
 term H 60 30 +shader
-expect H.fx.flow=4 H.fx.style~="logo=3" H.fx.logo=10
+expect H.fx.style~="logo=3" H.fx.logo=10
 # Its clock goes, and rests with the colours (on battery, as here: 5 s after his
 # last act), so it costs nothing then.
 expect H.fx.flow.at>=1
 expect@15 H.fx.level=0 H.quiet>=600
-# With more tabs than the shader is told of, cells draw the bar and nothing is there.
+# With more tabs than the shader is told of, cells draw those and nothing is there.
 termsize H 480 30
 newtab X1 fake sh
 newtab X2 fake sh
@@ -71,6 +70,6 @@ newtab Y2 fake sh
 newtab Y3 fake sh
 newtab Y4 fake sh
 newtab Y5 fake sh
-expect tabs=16 H.fx.flow=4
+expect tabs=16 H.fx.tabs.more=0
 newtab Y6 fake sh
-expect tabs=17 H.fx.flow=0
+expect tabs=17 H.fx.tabs=16 H.fx.tabs.more=1
