@@ -261,16 +261,27 @@ impl Core {
         if (0..self.ui.len()).any(|i| self.ui[i].draws(true) && self.shader_on(i)) { self.fx.due() } else { None }
     }
 
-    /// With `colours=auto` the power decides whether they rest. It is asked when
+    /// The status line shows the power, and with `colours=auto` it decides
+    /// whether they rest. It is asked when
     /// a window attaches, when the owner comes back to one, and this often while
     /// he is in it: macOS can tell us of a change only through a run loop, which
     /// the daemon does not have.
     pub(super) fn power_due(&self) -> Option<Instant> {
-        (self.term_focus && self.fx.look.choice(look::COLOURS) == "auto" && self.ui.iter().any(|c| c.draws(true))).then(|| self.power_seen + POWER)
+        (self.term_focus && self.ui.iter().any(|c| c.pane.is_none())).then(|| self.power_seen + POWER)
     }
 
     pub(super) fn check_power(&mut self) {
-        (self.fx.mains, self.power_seen) = (!crate::proc::on_battery(), Instant::now());
+        let (was, now) = (self.fx.power(), crate::proc::mains());
+        self.power_seen = Instant::now();
+        if was == now {
+            return;
+        }
+        self.fx.set_power(now);
+        self.dirty = true;
+        if was.is_some() && self.notice.is_none() && self.fx.look.choice(look::COLOURS) == "auto" {
+            let (key, text) = if now == Some(true) { ("plugged in", "colours keep turning") } else { ("on battery", "colours rest while you are idle") };
+            self.say(key, text.into());
+        }
     }
 
     /// When the working mark of the clients drawn in cells turns on.
@@ -301,7 +312,7 @@ impl Core {
 
     /// Start the shader's scene afresh: nothing it shows was there before.
     pub(super) fn new_scene(&mut self) {
-        self.fx = fx::Fx::new(self.fx.look, self.fx.mains);
+        self.fx = fx::Fx::new(self.fx.look, self.fx.power());
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
@@ -320,7 +331,7 @@ impl Core {
         if was.theme() != look.theme() {
             self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
         }
-        if [look::PAD, look::SIDEBAR, look::WIDTH, look::ZOOM].iter().any(|i| was.get(*i) != look.get(*i)) {
+        if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
         }
     }
@@ -367,7 +378,7 @@ impl Core {
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
-        let (float, over) = (self.zoom_floats(), self.popup_box());
+        let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row)) = self.side_cells(&brush) {
@@ -508,7 +519,7 @@ impl Core {
         if let Some((_, n)) = &self.wipe {
             now = format!("its folder has {}", temp::count(*n));
             ask = draw::Ask { what: "close temporary pane", text: &now, typed: true };
-            scene.segs = draw::status_line(&mut bottom, &counts, self.prefix, &draw::WIPE_HINTS, Some(&ask), &brush).0;
+            scene.segs = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, &draw::WIPE_HINTS, Some(&ask), &brush).0;
             cursor.visible = false;
         } else if let Some((id, name, what)) = &self.rename {
             let tab = *what == Naming::Tab;
@@ -517,10 +528,10 @@ impl Core {
             let hints = if tab { &draw::RENAME_HINTS[..] } else { &draw::KEEP_HINTS };
             says = if name.is_some() { &hints[hints.len() - 2..] } else { hints };
             let x;
-            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.prefix, says, Some(&ask), &brush);
+            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            scene.segs = draw::status_line(&mut bottom, &counts, self.prefix, says, None, &brush).0;
+            scene.segs = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, None, &brush).0;
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));

@@ -4,7 +4,6 @@
 // keys and clicks close it (keys.rs).
 use super::{Core, size};
 use crate::layout::{self, PaneId, Rect};
-use crate::look;
 use crate::proto::Req;
 
 pub(super) struct Popup {
@@ -61,13 +60,13 @@ impl Core {
 
     /// The box of a zoomed pane.
     pub(super) fn zoom_box(&self) -> Rect {
-        if self.fx.look.on(look::ZOOM) { ZOOMED.rect(self.area()) } else { self.area() }
+        ZOOMED.rect(self.area())
     }
 
-    /// The zoomed pane of the tab in front, if it floats over its tab. It is
-    /// the same pane, so its program is told the size; the others keep theirs.
-    pub(super) fn zoom_floats(&self) -> Option<(PaneId, Rect)> {
-        let z = self.tabs.get(self.cur)?.zoom.filter(|_| self.fx.look.on(look::ZOOM))?;
+    /// The zoomed pane of the tab in front, which floats over its tab. It is the
+    /// same pane, so its program is told the size; the others keep theirs.
+    pub(super) fn zoomed(&self) -> Option<(PaneId, Rect)> {
+        let z = self.tabs.get(self.cur)?.zoom?;
         Some((z, self.zoom_box()))
     }
 

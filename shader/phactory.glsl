@@ -10,10 +10,10 @@
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
 //
-// TRIAL: tab bars, logos and emblems are here to be compared. To prune one, delete its block and
-// its line in the switch below it, then the setting in src/look.rs. docs/look.md says how.
+// TRIAL: the emblems are here to be compared. To prune one, delete its block and its line in the switch
+// below it, then the setting in src/look.rs. docs/look.md says how.
 
-#define VERSION 6
+#define VERSION 7
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -35,7 +35,7 @@ float NOW, DRIFT;               // the daemon's clock, ms; where the colours are
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, HAZE;
-int PAD, TABBAR, LOGO, EMBLEM;
+int PAD, EMBLEM;
 float SPAN;                     // how many pixels of a line one turn of the colours takes
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
@@ -355,22 +355,9 @@ float sheen(vec2 v, float r) {
     float go = fract(NOW / 21000.0) * 21.0 / 2.6, near = (v.x + v.y * 0.35) / (r * 5.0) + 1.2 - go * 6.0;
     return go < 1.0 && FOCUSED && !STILL ? exp(-near * near) * LEVEL * 0.45 : 0.0;
 }
-// TRIAL, logo=word: the name as a word mark. logo=badge: the phi in white on a small tile, the rest beside it
-// in a quiet white. logo=type: the daemon's own letters, in the font of everything else.
-vec3 logo(vec3 col, vec3 raw, vec2 p, bool whole) {
+vec3 logo(vec3 col, vec2 p, bool whole) {
     float r = CELL.y * 0.198, w = max(CELL.y * 0.038, 0.8);
     vec2 at = floor(vec2(ORG.x + CELL.x * 0.75 + r, ORG.y + CELL.y * MARKY)) + 0.5, v = p - at;
-    vec3 white = mix(C1, vec3(1.0), 0.80);
-    if (LOGO == 2) return ink(col, mix(p.x < ORG.x + 2.0 * CELL.x ? mix(C1, vec3(1.0), 0.15) : white * 0.86, vec3(1.0), sheen(v, r)), letter(raw));
-    if (LOGO == 1) {
-        float s = floor(CELL.y * 0.36);                               // half the tile
-        vec2 mid = floor(vec2(ORG.x + CELL.x * 0.70 + s, ORG.y + CELL.y * 0.48)), q = p - mid;
-        float sd = sdRound(q, vec4(-s, -s, s, s), s * 0.52), y = clamp(0.5 + 0.5 * q.y / s, 0.0, 1.0);
-        col = ink(col, mix(mix(C1, vec3(1.0), 0.10), C1 * vec3(0.50, 0.42, 0.74), y) + sheen(v, r) * 0.35 + grain(p) * 2.0, aa(sd, -0.5));
-        col = ink(col, vec3(1.0), aa(abs(sd + 1.0), 0.5) * (1.0 - y) * 0.30);   // the edge that the light falls on
-        col = ink(col, vec3(1.0), aa(sdPhi(q - vec2(0.0, -s * 0.16), s * 0.42), w * 0.98));
-        return whole ? ink(col, mix(white * 0.90, vec3(1.0), sheen(v, r)), aa(sdWord(p - vec2(mid.x + s + r * 1.75, at.y), r), w * 0.92)) : col;
-    }
     float light = exp(-dot(v, v) / (r * r * 5.5)) * GLOW * 0.20, sh = sheen(v, r);     // one even light, behind the phi only
     col = col + C1 * light * (1.0 + 60.0 * grain(p));
     if (whole) col = ink(col, mix(C1 * vec3(0.90, 0.84, 1.0), vec3(1.0), 0.06 + sh), aa(sdWord(v - vec2(r * 2.80, 0.0), r), w));
@@ -442,9 +429,6 @@ vec3 emblem(vec3 col, vec2 p, float right, float mid) {
     return col;
 }
 
-const float CARD = 7.0;         // the corners of a card
-vec4 cardOf(vec4 t) { return floor(vec4(t.x + 1.0, ORG.y + 1.5 - min(ORG.y, 2.0), t.z - 1.0, ORG.y + CELL.y - 2.5) + 0.5); }
-
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float top = ORG.y, bot = ORG.y + CELL.y;
     // What the window has to spare above is used for the folder's top.
@@ -478,13 +462,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
             bool old = isNews(was) && was != st && sa < MOVE;
             float w = smoothstep(t.x - 4.0, t.x + 6.0, p.x) * (1.0 - smoothstep(t.z - 6.0, t.z + 4.0, p.x)) * (news ? k * g : old ? 0.9 * (1.0 - g) : 0.0);
             newsW += w; newsC += stateHue(news ? st : was, u * 0.8) * w;
-            if (TABBAR == 1) {      // tabs=card: every tab has a line of its own, as a pane has
-                float sd = sdRound(p, cardOf(t), CARD);
-                vec3 c = news ? stateHue(st, u * 0.8) * k : field(p) * DIMMED * 0.75;
-                col = ink(col, old ? mix(stateHue(was, u * 0.8), c, g) : c, aa(abs(sd), HAIR * 0.75));
-            }
         }
-        if (TABBAR == 2 && i + 1 < nTabs) col = ink(col, vec3(0.24, 0.23, 0.29), aa(abs(p.x - floor(t.z + CELL.x * 0.5) - 0.5), 0.5) * step(abs(p.y - ORG.y - CELL.y * MARKY), CELL.y * 0.20));   // tabs=bare
         if (!inside(p, t)) continue;
         vec2 q = vec2(p.x - t.x + ORG.x + n.x * CELL.x, p.y);         // this tab's letters, moving with it
         vec3 c = src(q);
@@ -516,13 +494,6 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float on = front == 255 ? 0.0 : FOCUSED ? 1.0 : 0.55, in_, tall = front == 255 ? 0.0 : high * (1.0 - sm * 0.25);
     float d = rise(p, a, base, tall, in_), nw = clamp(newsW, 0.0, 1.0);
     vec3 c = field(p), state = newsC / max(newsW, 0.01);
-    if (TABBAR == 1) {              // the card in front, in full colour
-        float sd = sdRound(p, cardOf(a), CARD);
-        col = stroke(col, c, aa(abs(sd), HAIR) * on, halo(abs(sd)) * on);
-    } else if (TABBAR == 2) {       // a short line on the upper edge, over the name in front
-        float sd = sdSeg(p, vec2(a.x + CELL.x, ridge + 0.5), vec2(a.z - CELL.x, ridge + 0.5));
-        col = stroke(col, c, aa(sd, HAIR) * on, halo(sd) * on);
-    } else {
     // What is under the rise hardly has a fill, only a breath of the line's light at its top. A tab with news
     // has the same over the line under it.
     float up = clamp((base - p.y) / high, 0.0, 1.0);
@@ -532,8 +503,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float near = exp(-max(abs(p.x - (a.x + a.z) * 0.5) - (a.z - a.x) * 0.5, 0.0) / 40.0) * on, low = step(base - 2.0, p.y);
     vec3 lc = mix(c * mix(DIMMED, 1.0, near), state, nw * (1.0 - in_));
     col = stroke(col, lc, aa(d, HAIR), halo(d) * max(near, nw));
-    }
-    if (p.x < word) col = logo(col, raw, p, word - ORG.x > 5.0 * CELL.x);
+    if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x);
     if (there) col = emblem(col, p, ORG.x + GRID.x * CELL.x, floor(ORG.y + CELL.y * MARKY) + 0.5);
     col = mix(col, text, cov);
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
@@ -541,6 +511,30 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
 }
 
 // ---- the status line ------------------------------------------------------------------------------------------
+// A small battery at the right end says what the machine runs on. On mains power a bolt stands over it. On
+// battery a light in it, which wanes to a crescent moon and goes grey as the colours come to rest.
+float sdBolt(vec2 v, float s) {
+    vec2 a[6] = vec2[6](vec2(0.30, -1.0), vec2(-0.62, 0.16), vec2(-0.06, 0.16), vec2(-0.30, 1.0), vec2(0.62, -0.16), vec2(0.06, -0.16));
+    float d = 1e6, in_ = 1.0;
+    for (int i = 0, j = 5; i < 6; j = i++) {
+        vec2 p = a[i] * s, q = a[j] * s;
+        d = min(d, sdSeg(v, p, q));
+        if ((p.y > v.y) != (q.y > v.y) && v.x < (q.x - p.x) * (v.y - p.y) / (q.y - p.y) + p.x) in_ = -in_;
+    }
+    return d * in_;
+}
+vec3 powerMark(vec3 col, vec2 v, float mains) {
+    float h = floor(CELL.y * 0.19) + 0.5, w = floor(CELL.y * 0.31) + 0.5, awake = clamp((LEVEL - 0.55) / 0.45, 0.0, 1.0), r = h * 0.62;
+    vec3 quiet = mix(vec3(0.40, 0.38, 0.46), C1, 0.35);
+    float body = min(abs(sdRound(v, vec4(-w, -h, w, h), h * 0.55)), sdSeg(v, vec2(w + 2.6, -h * 0.28), vec2(w + 2.6, h * 0.28)));
+    col = ink(col, quiet, aa(body, HAIR * 0.75));
+    vec2 o = v + vec2(0.0, (1.0 - mains) * h * 0.8);                 // the bolt comes down into it
+    float bolt = sdBolt(o, h * 1.45), moon = max(length(v) - r, r * 0.94 - length(v - vec2(0.62, -0.36) * r * (1.0 + 3.0 * awake)));
+    vec3 lamp = mix(quiet, mix(cycle(DRIFT), vec3(1.0), 0.25), awake);
+    col = ink(col, lamp, aa(moon, -0.1) * (1.0 - mains));
+    col = mix(col, PAPER, aa(bolt, 2.2) * mains);                    // it stands clear of the line
+    return ink(col, mix(C1, vec3(1.0), 0.40), aa(bolt, 0.0) * mains);
+}
 vec3 segColor(int kind, float u) { return kind == 6 ? cycle(DRIFT) : kind == 1 ? HAZE : stateHue(kind, u); }
 vec3 statusBar(vec3 raw, vec2 p, float top) {
     // The capsules reach out of the row below, into what the window has to spare.
@@ -556,6 +550,11 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         int kind = kn == 0 ? ko : kn;
         float x = ORG.x + at.x * CELL.x, w = at.y * CELL.x, k = kn == 0 ? 1.0 - u : ko == 0 ? u : 1.0;
         if (p.x < x - 14.0 || p.x > x + w + 14.0) continue;
+        if (kind == 7) {
+            vec2 mid = floor(vec2(x + w * 0.5, top + CELL.y * 0.5)) + 0.5;
+            if (abs(p.x - mid.x) < CELL.x * 1.5) { cov = 0.0; under = mix(under, powerMark(under, p - mid, float(W(228) & 0xff) / 255.0), k); }
+            continue;
+        }
         vec4 e = vec4(x + 1.0, top + 1.0, x + w - 1.0, bot + under_);
         float sd = sdRound(p, e, kind == 1 ? 7.0 : 40.0);
         if (kind == 1) {        // a key cap: lit from above, a lip below
@@ -651,7 +650,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    EMBLEM = (styles >> 20) & 0xf; PAD = (styles >> 16) & 0xf; TABBAR = (styles >> 12) & 0xf; LOGO = (styles >> 8) & 0xf;
+    EMBLEM = (styles >> 20) & 0xf; PAD = (styles >> 16) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13];

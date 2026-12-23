@@ -594,7 +594,6 @@ fn tab_name(t: &TabView) -> String {
 /// the tab in front is bold in the turning colours, and its state stays on
 /// the marks; any other tab that needs the owner has its name in that colour.
 /// Marks of several agents stand apart if that leaves room for the logo.
-/// Every tab style takes the same columns.
 pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
@@ -667,9 +666,8 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
     };
     for x in from..to {
         let Some(cell) = cell(g, x, 0) else { return };
-        let tile = front && b.look.choice(look::TABS) != "bare";
-        cell.st.underline = !tile;
-        if tile {
+        cell.st.underline = !front;
+        if front {
             cell.st.bg_color = at(x).1;
         }
         if !front && cell.blank() {
@@ -825,9 +823,10 @@ fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
 }
 
 /// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
-/// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix. A
+/// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix, 7 the
+/// power. A
 /// segment keeps its `slot` while it is there, so the shader can move it: keys
-/// from the first on, the prefix and each state always in the same one.
+/// from the first on, the prefix, the power and each state always in the same one.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Seg {
     pub slot: usize,
@@ -836,28 +835,41 @@ pub struct Seg {
     pub kind: u32,
 }
 
-/// The slot after those for keys: the prefix. Then the three states.
-const PREFIX: usize = fx::MAX_SEGS - 4;
+/// The slot after those for keys: the prefix. Then the power and the three states.
+const PREFIX: usize = fx::MAX_SEGS - 5;
 
 /// The last row in segments, mostly empty. On the right the prefix while it is
-/// pressed, and how many agents need the owner, by state. The left is only for
+/// pressed, how many agents need the owner, by state, and at the end whether the machine is on `mains`
+/// power, if it says that and there is room. The left is only for
 /// what he is asked or told for a moment, on caps: naming who waits there, with
 /// its words, said a lot and told him nothing (his words, 2026-12-22). Returns where the segments are and the cursor's column in
 /// the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let lead = b.look.theme()[0];
     let key_bg = mix((16, 16, 20), lead, 0.18);
+    let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
+    let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
+    let power = match (mains, b.ascii) {
+        (None, _) => "",
+        (Some(on), false) => if on { " ϟ " } else { " ▯ " },
+        (Some(on), true) => if on { " ac " } else { " bat " },
+    };
+    let full = needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
+    let end = w - columns(power);
+    let power = if full <= end { power } else { "" };
     let mut segs = Vec::new();
+    if !power.is_empty() {
+        put(g, end, y, power, fg(mix(GREY, lead, 0.35)), w);
+        segs.push(Seg { slot: PREFIX + 1, from: end, width: w - end, kind: 7 });
+    }
     let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, slot: usize, kind: u32, bg: Rgb| {
         let to = put(g, x, y, text, if b.shader { st } else { Style { bg_color: rgb(bg), ..st } }, w);
         segs.push(Seg { slot, from: x, width: to - x, kind });
         to
     };
-    let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
-    let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
-    let mut x = (w - needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() - 6 * prefix as i32).max(0);
+    let mut x = (w - columns(power) - full).max(0);
     let right = x;
     if prefix {
         x = seg(g, x, " C-a ", Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
