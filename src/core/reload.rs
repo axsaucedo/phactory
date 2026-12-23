@@ -250,6 +250,7 @@ impl Core {
         // Every thread that reads stops before its next read. What they have read
         // and the requests that are in are still dealt with.
         pty::stop_reading();
+        self.panes.values().for_each(|p| pty::interrupt(p.master.as_raw_fd(), &p.reader));
         let mut out = BTreeMap::new();
         loop {
             let last = pty::reading() == 0 || began.elapsed() > DRAIN;
@@ -364,7 +365,7 @@ fn hand_pane(p: &mut Pane, whole: bool) -> OfPane {
         // Lost: copy mode and a selection. The view stays where it is.
         copy: _, sel: _, hold: _, held_alt: _,
         // Lost: made again, or looked up again.
-        seen: _, credit: _, drawn: _, stale: _, fg: _, fg_old: _, learn_due: _,
+        seen: _, credit: _, reader: _, drawn: _, stale: _, fg: _, fg_old: _, learn_due: _,
     } = p;
     OfPane {
         id: *id,

@@ -136,21 +136,37 @@ impl InputQ {
     /// The writer: the only place that waits for the program to read.
     fn write_out(q: &(Mutex<Queue>, Condvar), mut pty: std::fs::File) {
         use std::io::Write;
+        let fd = pty.as_raw_fd();
+        let mut waits = true;
         loop {
             let mut g = q.0.lock().unwrap_or_else(|e| e.into_inner());
+            if g.bytes.is_empty() && !waits {
+                // Its reader goes back to waiting in the read itself, which is
+                // faster, but not when a reload wants it to stop.
+                pty::waits(fd, true);
+                if pty::stopping() {
+                    pty::waits(fd, false);
+                }
+                waits = true;
+            }
             while g.bytes.is_empty() && !g.closed {
                 g = q.1.wait(g).unwrap_or_else(|e| e.into_inner());
             }
             if g.closed {
                 return;
             }
-            // Written under the lock, which takes no time: the pty never waits.
+            // Written under the lock, which takes no time, since it takes what
+            // fits and does not wait: so what is left is known to the byte.
+            if waits {
+                pty::waits(fd, false);
+                waits = false;
+            }
             match pty.write(g.bytes.as_slices().0) {
                 Ok(n) => drop(g.bytes.drain(..n)),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     drop(g);
-                    let mut p = libc::pollfd { fd: pty.as_raw_fd(), events: libc::POLLOUT, revents: 0 };
+                    let mut p = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
                     // SAFETY: one valid pollfd.
                     unsafe { libc::poll(&mut p, 1, -1) };
                 }
@@ -208,6 +224,8 @@ pub struct Pane {
     pub(super) start: u64,
     pub(super) input: InputQ,
     pub(super) credit: Arc<Credit>,
+    /// The thread that reads its pty.
+    pub(super) reader: std::thread::JoinHandle<()>,
     pub cols: u16,
     pub rows: u16,
     pub state: String,
@@ -436,16 +454,22 @@ impl Core {
         let mut rf = std::fs::File::from(master.try_clone().map_err(fail)?);
         let (rtx, rcredit) = (self.tx.clone(), credit.clone());
         let reading = pty::Reading::start(); // before the thread runs, so a reload waits for it
-        std::thread::Builder::new()
+        pty::waits(master.as_raw_fd(), true); // the ph before this one may have left it otherwise
+        let reader = std::thread::Builder::new()
             .name(format!("pane-{id}-out"))
             .spawn(move || {
                 use std::io::Read;
                 let _reading = reading;
                 let mut buf = [0u8; 4 << 10]; // macOS gives at most 1 KiB of a pty at once
                 let mut ready = Some(ready_tx);
-                while pty::readable(rf.as_raw_fd(), -1) {
+                while !pty::stopping() {
                     let n = match rf.read(&mut buf) {
-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        // Something is being typed that does not all fit.
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            pty::readable(rf.as_raw_fd(), -1);
+                            continue;
+                        }
                         Ok(0) | Err(_) => return,
                         Ok(n) => n,
                     };
@@ -474,6 +498,7 @@ impl Core {
                 pid,
                 start,
                 input,
+                reader,
                 credit,
                 cols,
                 rows,
