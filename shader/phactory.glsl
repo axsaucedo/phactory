@@ -483,11 +483,12 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
     vec3 col = PAPER, text = vec3(0.0), newsC = vec3(0.0);
     float cov = 0.0, newsW = 0.0, last = 0.0;
+    vec3 pic = vec3(0.0);                                             // of the mark of a tool, which is a picture
     vec2 sign_ = vec2(0.0); int at = 0;                               // the mark that is here, and its state
     // Which tab is here, and the colour under every tab with news.
     for (int i = 0; i < 16; i++) {
         if (i >= nTabs) break;
-        int nw = W(TABS + i * 4), ow = W(TABS + i * 4 + 1), s = W(TABS + i * 4 + 2), marks = W(TABS + i * 4 + 3), st = (s >> 4) & 0xf, was = s & 0xf;
+        int nw = W(TABS + i * 4), ow = W(TABS + i * 4 + 1), s = W(TABS + i * 4 + 2), marks = W(TABS + i * 4 + 3), st = (s >> 4) & 0xf, was = s & 7;
         vec2 n = vec2(hi12(nw), lo12(nw)), r = ga < MOVE ? mix(vec2(hi12(ow), lo12(ow)), n, gu) : n;
         if (n.y < 1.0 || n.x + n.y > GRID.x + 0.5) return raw;                    // not a tab of this window
         vec4 t = vec4(ORG.x + r.x * CELL.x, top, ORG.x + (r.x + r.y) * CELL.x, bot);
@@ -511,7 +512,9 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         float from = n.x + n.y - 2.0 - floor(x);                      // cells from the last mark
         if ((W(16) & 0x80) != 0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;   // a blank between them
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
-        if (faint) {}
+        float tool = x - n.x - (i < 9 ? 3.0 : 4.0);                   // after the number
+        if ((s & 8) != 0 && tool >= 0.0 && tool < 2.0) { cov = 0.0; pic = c; }
+        else if (faint) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
         else if (m == 0) {          // a name lights up as the rise comes over it, and changes over to a state's colour
             float over = front == 255 ? 0.0 : smoothstep(a.x - 6.0, a.x + 10.0, p.x) * (1.0 - smoothstep(a.z - 10.0, a.z + 6.0, p.x));
@@ -543,6 +546,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x, ridge, base);
     if (PIECE > 0 && p.x > last) col = piece(col, p, last, base, ridge);
     col = mix(col, text, cov);
+    col = mix(col, pic, smoothstep(0.0, 0.30, inkOf(pic)));
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
     return at > 0 ? markOf(col, stateHue(at, 0.0), p - sign_, at) : col;
 }

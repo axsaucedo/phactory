@@ -13,6 +13,7 @@
 use crate::fx;
 use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
+use crate::marks;
 use std::rc::Rc;
 use crate::screen::sgr;
 use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
@@ -363,6 +364,8 @@ pub fn label(st: &str) -> String {
 // ---- chrome ----
 
 pub struct TabView {
+    /// Whose mark is before the name (marks.rs).
+    pub tool: usize,
     pub name: String,
     pub marks: Vec<&'static str>, // shown state of each pane
     pub active: bool,
@@ -372,6 +375,8 @@ pub struct TabView {
 
 #[derive(PartialEq)]
 pub struct PaneView {
+    /// Whose mark is before the program; none on a box that is no session.
+    pub tool: Option<usize>,
     pub bx: Rect, // the box, border included
     pub focused: bool,
     /// How much of the light round the pane in front it has, 0 to 1: in cells
@@ -487,6 +492,9 @@ impl Over {
 /// A cell under the popup: half as bright. Colours that only the terminal
 /// knows are left to it (faint).
 fn dimmed(c: &Cell) -> Cell {
+    if let Some(c) = marks::under(c) {
+        return c;
+    }
     let half = |c: StyleColor| match c {
         StyleColor::Rgb(r, g, b) => rgb(mix((0, 0, 0), (r, g, b), 0.45)),
         StyleColor::Palette(i) if i >= 16 => rgb(mix((0, 0, 0), fx::xterm(i), 0.45)),
@@ -582,10 +590,10 @@ fn logos(ascii: bool) -> [&'static str; 3] {
 
 /// The columns of a tab, the blank after it included, as `tab_bar` draws it,
 /// with a blank between its marks or without.
-fn tab_width(i: usize, t: &TabView, apart: bool) -> i32 {
+fn tab_width(i: usize, t: &TabView, apart: bool, mark: i32) -> i32 {
     let marks = t.marks.iter().filter(|m| **m != "none").count() as i32;
     let marks = if apart { 2 * marks } else { marks + (marks > 0) as i32 };
-    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
+    mark + columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
 }
 
 fn tab_name(t: &TabView) -> String {
@@ -600,7 +608,8 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart)).sum::<i32>();
+    let mark = 3 * b.look.on(look::MARKS) as i32;
+    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, mark)).sum::<i32>();
     let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
     let need = need(apart);
     let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
@@ -620,9 +629,13 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         // The number is there to be found, the name to be read.
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
         x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
-        x = put(g, x, 0, &tab_name(t), of(NAME), w);
+        let m0 = x;
+        x = put(g, x + mark, 0, &tab_name(t), of(NAME), w);
         if t.active {
             b.colour(g, n0, x, 0);
+        }
+        if let Some((m, st)) = marks::text(t.tool, t.active, b) {
+            put(g, m0, 0, &m, st, w);
         }
         if t.zoom {
             x = put(g, x, 0, " Z", fg(MODE), w);
@@ -674,9 +687,13 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
     }
 }
 
+pub fn quiet(lead: Rgb) -> Rgb {
+    mix(GREY, lead, 0.3)
+}
+
 /// One quiet line under the whole bar.
 fn tab_wave(g: &mut Grid, b: &Brush) {
-    let quiet = rgb(mix(GREY, b.look.theme()[0], 0.3));
+    let quiet = rgb(quiet(b.look.theme()[0]));
     for c in row_mut(g, 0).into_iter().flatten() {
         c.st.underline = true;
         if c.blank() {
@@ -732,6 +749,10 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         x = put(g, x, b.y, face(p.state, ascii), st, end);
         x = put(g, x, b.y, &format!(" {} {}", brush.mark(p.state), p.state), st, end);
         x = put(g, x, b.y, sep, text, end);
+    }
+    if let Some((m, st)) = p.tool.filter(|_| x + 3 < end).and_then(|t| marks::text(t, p.focused, brush)) {
+        x = put(g, x, b.y, &m, st, end);
+        x = put(g, x, b.y, " ", text, end);
     }
     let n0 = x;
     let name: Vec<&str> = [&p.prog, &p.msg, &p.folder].into_iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
@@ -914,7 +935,8 @@ pub struct Cursor {
 /// never tears. Empty when nothing changed. With `numbers` the client's
 /// palette entries from 16 on are the shader's, so a program's use of one goes
 /// out as the true colour it stands for. Without, neon is the theme's `lead`.
-pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb) -> Vec<u8> {
+/// Without `pictures` the mark of a tool is a character.
+pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, pictures: bool, lead: Rgb) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
         c if !numbers && is_neon(c) => rgb(if c == rgb(NEON) { lead } else { mix((0, 0, 0), lead, 0.3) }),
         StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
@@ -933,8 +955,15 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 skip = false;
                 continue;
             }
+            let (mark, char) = (marks::is(cell), marks::plain(cell).filter(|_| !pictures));
+            let cell = char.as_ref().unwrap_or(cell);
             if cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
+                if mark && pictures && cell.st.underline {
+                    // Else it has the colour of the letters, which is a number here.
+                    let (r, g, b) = quiet(lead);
+                    out.extend_from_slice(format!("\x1b[58;2;{r};{g};{b}m").as_bytes());
+                }
                 cur = Some(cell.st);
             }
             if cell.blank() {

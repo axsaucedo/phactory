@@ -1,0 +1,25 @@
+# SPIKE agent-logos-2: the mark of the tool that runs in a pane is before its
+# name in the tab, the title of the pane and the sidebar: a picture in Ghostty,
+# which is two placeholder characters to ph, a character in tmux and a letter
+# where there is no Unicode. C-a v goes through the choices, `ph look marks=`
+# takes one, and it is kept. Off, which is how it starts, nothing is different.
+ref: own
+term G 140 30 +ghostty
+expect clients=1 tabs=1 p1.state=none
+phrun R rename-tab 1 shop
+expect G.row.0~=" 1 shop"
+newtab A /bin/sh
+phrun R rename-tab 2 docs
+say A claude --session-id S1
+expect A.text~="agent S1 ready" G.row.0~="2 docs"
+termkeys G C-a v
+expect G.row.0~="1 􎻮̅̅􎻮̅̍ shop" G.row.0~="2 􎻮̅̅􎻮̅̍ docs" G.row.29~=" marks own (2 of 3)" unhandled=0
+phrun R look marks=official
+expect R.code=0 G.row.0~="2 􎻮̅̅􎻮̅̍ docs"
+phrun R look marks=tiny
+expect R.code=1 R.err~="marks is one of off, own, official"
+restart
+term T 140 30 +tmux
+expect T.row.0~="1 ›  shop"
+phrun R look marks=off
+expect T.row.0~=" 1 shop"

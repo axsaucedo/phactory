@@ -11,6 +11,7 @@ use crate::fx;
 use crate::input::{self, Ev, KeyEv, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
+use crate::marks;
 use crate::vt::{Key, Mods, Style};
 use std::time::{Duration, Instant};
 
@@ -39,6 +40,8 @@ struct Row {
     /// In front in its tab, and that tab in front.
     front: bool,
     program: String,
+    /// Its tool, for the mark (marks.rs).
+    tool: usize,
     folder: String,
     temporary: bool,
     state: &'static str,
@@ -109,6 +112,7 @@ impl Core {
                     waits: p.waits(),
                     says: says(p, state),
                     age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
+                    tool: marks::of(fg.agent.map(|a| a.1)),
                     program: fg.prog,
                 };
                 let all = format!("{} {} {} {} {} {} {}", row.tab_name, p.name, row.program, row.folder, row.state, row.says, if row.temporary { "temporary" } else { "" }).to_lowercase();
@@ -377,7 +381,8 @@ impl Core {
         }
         let fg = p.fg.clone().unwrap_or_default();
         let state = Self::shown(p, &fg);
-        let x = draw::put(&mut g, right.x, 0, &fg.prog, Style { bold: true, ..draw::fg(draw::BRIGHT) }, r.w);
+        let x = marks::text(marks::of(fg.agent.map(|a| a.1)), true, brush).map_or(right.x, |(m, st)| draw::put(&mut g, right.x, 0, &m, st, r.w) + 1);
+        let x = draw::put(&mut g, x, 0, &fg.prog, Style { bold: true, ..draw::fg(draw::BRIGHT) }, r.w);
         let home = std::env::var("HOME").unwrap_or_default();
         let folder = fg.cwd.strip_prefix(&home).filter(|_| !home.is_empty()).map_or(fg.cwd.clone(), |f| format!("~{f}"));
         // Its end says more than its start.
@@ -446,14 +451,16 @@ fn lines(rows: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
         }
         let wash = if r.pane == at { 2 } else { r.front as u8 };
         let mark = if r.state == "none" { " " } else { b.mark(r.state) };
-        let name = plain(if r.front || r.waits || r.pane == at { draw::BRIGHT } else { draw::DIM });
+        let near = r.front || r.waits || r.pane == at;
+        let name = plain(if near { draw::BRIGHT } else { draw::DIM });
+        let tool = marks::text(r.tool, near, b).map(|(m, st)| [(m, st), (" ".into(), name)]);
         let folder = if r.folder == r.tab_name { String::new() } else { format!("{}{}", if b.ascii { " - " } else { " · " }, r.folder) };
         let folder = if r.temporary { format!("{}temporary{folder}", if b.ascii { " - " } else { " · " }) } else { folder };
         let state = b.state(r.state);
         out.push(Line {
             tab,
             pane: Some(r.pane),
-            text: vec![(format!("  {mark} "), state), (r.program.clone(), name), (folder, plain(draw::DIM))],
+            text: [(format!("  {mark} "), state)].into_iter().chain(tool.into_iter().flatten()).chain([(r.program.clone(), name), (folder, plain(draw::DIM))]).collect(),
             right: (r.age.clone(), if r.waits { state } else { plain(draw::GREY) }),
             wash,
         });

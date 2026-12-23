@@ -11,6 +11,7 @@ mod index;
 mod input;
 mod layout;
 mod look;
+mod marks;
 mod notify;
 mod proc;
 mod proto;
