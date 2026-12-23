@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 #[derive(Default, Serialize)]
 struct Part {
     name: String,
+    seed: u64,
     pass: bool,
     rule: String,
     numbers: Map<String, Value>,
@@ -49,6 +50,10 @@ pub struct Opts {
     pub soak_seconds: u64,
     pub scale: f64, // multiplies the iteration counts
     pub seed: u64,  // shifts every random source in the battery, so two runs can differ
+    // With more than 0, the chosen parts run again and again, one more seed a
+    // round and each on a fresh daemon, until this many seconds have passed:
+    // the overnight soak's long fuzz. A finding names the seed that reproduces it.
+    pub for_seconds: u64,
 }
 
 impl Opts {
@@ -79,12 +84,24 @@ fn run_fake() -> String {
 pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     let mut sum = BatterySummary::default();
     let fake = run_fake();
+    let began = Instant::now();
+    let mut opts = Opts { ..*opts };
+    loop {
+        round(cmd, only, &opts, &fake, &mut sum);
+        if began.elapsed() >= Duration::from_secs(opts.for_seconds) {
+            return sum;
+        }
+        opts.seed += 1;
+    }
+}
+
+fn round(cmd: &str, only: &str, opts: &Opts, fake: &str, sum: &mut BatterySummary) {
     for (name, part) in ALL_PARTS.iter().filter(|(name, _)| chosen(only, name)) {
         let dir = make_temp(&format!("battery-{name}-"));
-        let mut p = Part { name: name.to_string(), ..Default::default() };
+        let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
         let start = Instant::now();
         println!("battery {name} ...");
-        let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, &fake, Duration::from_secs(2)));
+        let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, fake, Duration::from_secs(2)));
         match d.start(false) {
             Err(e) => p.find(format!("daemon did not start: {e}")),
             Ok(()) => {
@@ -106,13 +123,12 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
         } else {
             sum.failed += 1;
         }
-        println!("battery {name} pass={} {}", p.pass, Value::Object(p.numbers.clone()));
+        println!("battery {name} seed={} pass={} {}", opts.seed, p.pass, Value::Object(p.numbers.clone()));
         for f in p.findings.iter().flatten() {
             println!("  finding: {f}");
         }
         sum.parts.push(p);
     }
-    sum
 }
 
 /// Kill a daemon that passes 3 GB resident, to protect the machine. Returns
@@ -513,11 +529,15 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         let _ = c.s.shutdown(Shutdown::Write); // we are done sending; silence is tested in faults
         match read_frame(&mut c) {
             Ok(_) => replies += 1,
-            Err(e) if is_timeout(&e) => *hangs.entry(kind.clone()).or_default() += 1,
+            Err(e) if is_timeout(&e) => {
+                *hangs.entry(kind.clone()).or_default() += 1;
+                keep_request(d, p, i, "hang", &b);
+            }
             Err(_) => closes += 1,
         }
         drop(c);
         if !d.alive() {
+            keep_request(d, p, i, "crash", &b);
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
             continue;
@@ -543,6 +563,15 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         p.find(format!("{v} requests of kind {k:?} got neither a reply nor a close within 2 s"));
     }
     p.pass = crashes.is_empty() && hangs.is_empty() && works && rss < 500.0;
+}
+
+/// Keep the bytes of a request that hung or killed the daemon, so it can be
+/// sent again by hand and reduced.
+fn keep_request(d: &Daemon, p: &mut Part, i: usize, what: &str, b: &[u8]) {
+    let path = format!("{}/{what}-{i}.bin", d.dir);
+    if write_file(&path, b, 0o600).is_ok() {
+        p.find(format!("request {i} ({what}) kept in {path}"));
+    }
 }
 
 /// The i-th odd request: what is odd about it, and its bytes.
@@ -605,9 +634,11 @@ fn start_over(d: &Daemon, kind: &str, first: &mut BTreeMap<String, String>) {
 fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "alive; after hostile output and a reset each pane shows exactly the known screen; RSS < 500 MB".into();
     d.ok(ui_size(160, 50));
-    d.open(newtab("h1"), &["hostile", "1"]);
-    for (before, name, seed) in [("h1", "h2", "2"), ("h2", "h3", "3"), ("h3", "h4", "4")] {
-        d.open(split(before, name, "v"), &["hostile", seed]);
+    // Seed 0 keeps the hostile seeds 1 to 4 the battery always had.
+    let hseed = |k: u64| (o.seed * 4 + k).to_string();
+    d.open(newtab("h1"), &["hostile", &hseed(1)]);
+    for (before, name, k) in [("h1", "h2", 2), ("h2", "h3", 3), ("h3", "h4", 4)] {
+        d.open(split(before, name, "v"), &["hostile", &hseed(k)]);
     }
     let want = "KNOWN 1\nKNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE";
     let mut r = Rng(3 + o.seed);
