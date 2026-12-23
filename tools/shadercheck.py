@@ -5,7 +5,7 @@ and the shader runs on them off screen (OpenGL).
   tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
                                        numbers are missing or do not fit; exit 1 if not
   tools/shadercheck.py draw DIR [SETTINGS...]
-                                       pictures of every trial style, or of one look ("emblem=orbit glow=high")
+                                       pictures of every trial style, or of one look ("flow=liquid glow=high")
 
 Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
 Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
@@ -146,6 +146,28 @@ def marks(d, c, sh):
     a, b, r = draw(255, 255), draw(0, 255), draw(0, 0)
     return {what: int((np.abs(x - y).max(axis=2) > 40).sum()) for what, x, y in (("it is there", a, a * 0), ("mains is not battery", a, b), ("awake is not at rest", b, r))}
 
+def flows(d, c, sh):
+    """What moves at the right of the tab bar: it is there and moves, keeps off the last tab, leaves the rows under
+    the bar alone, and is gone where the tabs leave it no room. The logo's lights keep to the logo's cells."""
+    im, pal, out = c.image(), list(c.pal), {}
+    n = pal[20] >> 8 & 255; last = (pal[40 + (n - 1) * 4] >> 12) + (pal[40 + (n - 1) * 4] & 0xfff)
+    def draw(p, **k):
+        p = list(p)
+        for i, v in k.items(): p[int(i[1:])] = v
+        p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p)).astype(int)
+    def far(a, b): return np.abs(a - b).max(axis=2)
+    none = draw(pal, _31=pal[31] & 0xfffff)
+    for i, name in enumerate(("waves", "aurora", "reeds", "liquid"), 1):
+        a, b = draw(pal, _31=pal[31] & 0xfffff | i << 20, _37=5000), draw(pal, _31=pal[31] & 0xfffff | i << 20, _37=5250); d_ = far(a, none)
+        out[f"flow={name}: it is there"] = (d_[:CH, (last + 14) * CW:] > 40).sum() > 1500; out[f"flow={name}: it moves"] = (far(a, b)[:CH] > 40).sum() > 400
+        out[f"flow={name}: it keeps off the tabs and the panes"] = d_[:CH, :(last + 1) * CW].max() == 0 and d_[CH + 2:].max() == 0
+        end = pal[40 + (n - 1) * 4]; p = list(pal); p[40 + (n - 1) * 4] = end & ~0xfff | COLS - (end >> 12) - 6
+        out[f"flow={name}: without room it is gone"] = far(draw(p, _31=p[31] & 0xfffff | i << 20), draw(p, _31=p[31] & 0xfffff)).max() == 0
+    plain = draw(pal, _31=pal[31] & ~0xf00)
+    for i, name in enumerate(("neon", "plate", "drift"), 1):
+        d_ = far(draw(pal, _31=pal[31] & ~0xf00 | i << 8), plain); out[f"logo={name}: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
+    return out
+
 def neon(d, c, sh):
     """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
     front, dimmer and still behind, also when Ghostty hands over the picture in Display P3; a purple beside it,
@@ -228,6 +250,9 @@ def check(d, c, sh):
     for what, n in marks(d, c, sh).items():
         print(("ok    " if n > 40 else "FAIL  ") + f"the mark of the power: {what} ({n} pixels)")
         if n <= 40: bad.append(what)
+    for what, ok in flows(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
     d.look("colours=active")
     for look in ("pad=0", "pad=1", "pad=2"):
         d.look(look); c.run(0.5); print(look)
@@ -342,7 +367,8 @@ def main():
         c.type(b"\x1b[<0;3;4M\x1b[<32;22;6M"); c.run(0.4); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "selecting.png")
         c.type(b"\x1b[<0;22;6m"); c.run(0.09); sh.run(c.image(), c.pal).crop((0, 0, 960, 330)).save(out / "copied.png"); c.run(0.4)
         sheet("pad", "pad", "0 1 2".split(), (0, 0, full[2], 20 * CH), "0")
-        sheet("emblem", "emblem", re.search(r'set\("emblem", "[^"]*", &\[(.*?)\]', (ROOT / "src/look.rs").read_text())[1].replace('"', "").split(", "), (0, 0, full[2], CH), "signal")
+        sheet("logo", "logo", "plain neon plate drift".split(), (0, 0, 20 * CW, CH), "neon")
+        sheet("flow", "flow", "waves aurora reeds liquid".split(), (0, 0, full[2], CH), "waves")
         # The mark of the power, eight times as large: on mains, on its way, on battery, and that at rest.
         d.look("colours=always"); c.run(0.6); ims = []
         for mains, level in ((255, 255), (128, 255), (0, 255), (0, 120), (0, 0)):

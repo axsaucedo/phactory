@@ -29,6 +29,7 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+**The chrome is to look like a good web page.** That is the owner's bar for it, in his words "the quality of a html dashboard". So the shader draws shapes over the cells and does not colour characters: hairlines of two whole pixels, one radius for corners, one centre line for logo and marks, motion that is eased and never jumps. `docs/look.md` ("The tab bar") has the rules, and what a terminal keeps us from.
 
 
 

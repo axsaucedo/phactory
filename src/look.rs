@@ -27,8 +27,9 @@ pub const MOTION: usize = 4;
 pub const PAD: usize = 5;
 pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
-pub const EMBLEM: usize = 8;
-pub const SETTINGS: [Setting; 9] = [
+pub const LOGO: usize = 8;
+pub const FLOW: usize = 9;
+pub const SETTINGS: [Setting; 10] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
@@ -38,7 +39,8 @@ pub const SETTINGS: [Setting; 9] = [
     set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0, None),
     set("width", "the columns the sidebar takes", &["26", "30", "34", "40", "48", "56"], 2, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("emblem", "how busy the agents are, at the far right of the tab bar", &["off", "signal", "orbit"], 1, Some('e')),
+    set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 1, Some('o')),
+    set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1, Some('e')),
 ];
 
 /// How long anything takes to get from where it was to where it goes, in ms,

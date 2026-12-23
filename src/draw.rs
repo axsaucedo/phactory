@@ -554,22 +554,19 @@ fn cell(g: &mut Grid, x: i32, y: i32) -> Option<&mut Cell> {
     row_mut(g, y)?.get_mut(usize::try_from(x).ok()?)
 }
 
-/// The columns of a tab, and those of its number and name.
+/// The columns of a tab.
 #[derive(Clone, Copy)]
 pub struct TabCols {
     pub from: i32,
     pub to: i32,
-    pub name: (i32, i32),
 }
 
-/// Where the tab bar has what: the tabs, how many columns the logo has, whether
-/// there is a blank between the marks of a tab, and whether the emblem has room
-/// at the right end, where only the shader draws it.
+/// Where the tab bar has what: the tabs, how many columns the logo has, and
+/// whether there is a blank between the marks of a tab.
 pub struct Bar {
     pub tabs: Vec<TabCols>,
     pub logo: i32,
     pub apart: bool,
-    pub emblem: bool,
 }
 
 /// The logo in the widths it comes in: whole, the letter alone, nothing. The
@@ -619,7 +616,6 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
         x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
         x = put(g, x, 0, &tab_name(t), of(NAME), w);
-        let name = (n0, x);
         if t.active {
             b.colour(g, n0, x, 0);
         }
@@ -636,7 +632,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
             lit.push(((from, x), roll));
         }
-        out.push(TabCols { from, to: x, name });
+        out.push(TabCols { from, to: x });
         x += 1;
         if x >= w {
             break;
@@ -648,11 +644,8 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     for (span, state) in lit {
         tab_cells(g, span, Some(state), b);
     }
-    Bar { tabs: out, logo, apart, emblem: logo + need + EMBLEM <= w }
+    Bar { tabs: out, logo, apart }
 }
-
-/// The columns of the emblem at the right end of the tab bar, as in the shader.
-const EMBLEM: i32 = 7;
 
 /// A tab in cells alone, on the line which `tab_wave` drew under all of them.
 /// The one in front stands out of it, filled with the turning colours; one with

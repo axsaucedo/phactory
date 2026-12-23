@@ -10,10 +10,11 @@
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
 //
-// TRIAL: the emblems are here to be compared. To prune one, delete its block and its line in the switch
-// below it, then the setting in src/look.rs. docs/look.md says how.
+// TRIAL: the grounds of the logo and the pieces at the right of the tab bar are here to be compared. To prune
+// one, delete its block and its line in the switch below it, then the setting in src/look.rs. docs/look.md
+// says how.
 
-#define VERSION 7
+#define VERSION 8
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -35,7 +36,7 @@ float NOW, DRIFT;               // the daemon's clock, ms; where the colours are
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 vec3 PAPER, C1, C2, C3, HAZE;
-int PAD, EMBLEM;
+int PAD, LOGO, PIECE;
 float SPAN;                     // how many pixels of a line one turn of the colours takes
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
@@ -237,7 +238,7 @@ vec3 pane(vec2 s, bool glows, float lit) {
 // ---- a working agent -----------------------------------------------------------------------------------------
 // The marks of the other states, as shapes of one size on one line, where a font has them in five sizes: an
 // open ring for idle, a triangle for blocked, a disc for done, a cross for error. Unknown keeps its letter.
-const float MARKY = 0.545;      // the middle of a small letter, in cells from its top: marks, logo and emblem sit on it
+const float MARKY = 0.545;      // the middle of a small letter, in cells from its top: marks and logo sit on it
 vec3 markOf(vec3 col, vec3 c, vec2 v, int st) {
     float r = CELL.x * 0.31;
     if (st == 1) return ink(col, c, aa(abs(length(v) - r), 0.75));
@@ -355,78 +356,115 @@ float sheen(vec2 v, float r) {
     float go = fract(NOW / 21000.0) * 21.0 / 2.6, near = (v.x + v.y * 0.35) / (r * 5.0) + 1.2 - go * 6.0;
     return go < 1.0 && FOCUSED && !STILL ? exp(-near * near) * LEVEL * 0.45 : 0.0;
 }
-vec3 logo(vec3 col, vec2 p, bool whole) {
+// TRIAL, logo=neon: a tube of light, with a bloom round it. logo=plate: white letters on a dark pane of the
+// theme's glass, whose edge shines. logo=drift: white letters on the turning colours. logo=plain: only letters.
+// A ground stands on the line under the tabs, as a folder does, so the letters have all of the row.
+vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
     float r = CELL.y * 0.198, w = max(CELL.y * 0.038, 0.8);
     vec2 at = floor(vec2(ORG.x + CELL.x * 0.75 + r, ORG.y + CELL.y * MARKY)) + 0.5, v = p - at;
-    float light = exp(-dot(v, v) / (r * r * 5.5)) * GLOW * 0.20, sh = sheen(v, r);     // one even light, behind the phi only
-    col = col + C1 * light * (1.0 + 60.0 * grain(p));
-    if (whole) col = ink(col, mix(C1 * vec3(0.90, 0.84, 1.0), vec3(1.0), 0.06 + sh), aa(sdWord(v - vec2(r * 2.80, 0.0), r), w));
-    return ink(col, mix(mix(C1, vec3(1.0), 0.34 - 0.10 * v.y / r), vec3(1.0), sh), aa(sdPhi(v, r), w * 1.12));
+    float phi = sdPhi(v, r), word = whole ? sdWord(v - vec2(r * 2.80, 0.0), r) : 1e3, d = min(phi, word), sh = sheen(v, r);
+    if (LOGO == 0) {
+        float light = exp(-dot(v, v) / (r * r * 5.5)) * GLOW * 0.20;     // one even light, behind the phi only
+        col = col + C1 * light * (1.0 + 60.0 * grain(p));
+        col = ink(col, mix(C1 * vec3(0.90, 0.84, 1.0), vec3(1.0), 0.06 + sh), aa(word, w));
+        return ink(col, mix(mix(C1, vec3(1.0), 0.34 - 0.10 * v.y / r), vec3(1.0), sh), aa(phi, w * 1.12));
+    }
+    vec3 c = field(p);
+    if (LOGO == 1) {
+        float g = GLOW * mix(0.75, 1.0, LEVEL);
+        vec3 air = mix(C1, c, 0.35);
+        float ground = sdRound(p, vec4(at.x - r, at.y - r, at.x + r * (whole ? 15.6 : 1.0), at.y + r), r);
+        col = col + air * g * exp(-max(ground, 0.0) / (r * 1.3)) * 0.13 * smoothstep(base, base - 3.0, p.y);
+        col = col + air * g * (exp(-d * d / (r * r * 0.9)) * 0.34 + exp(-d / (r * 1.15)) * 0.20) * smoothstep(base, base - 3.0, p.y) + grain(p) * 2.0;
+        col = ink(col, mix(air, vec3(1.0), 0.18), aa(d, w * 1.55));
+        return ink(col, mix(air, vec3(1.0), 0.86 + sh * 0.3), aa(d, w * 0.72));     // the gas in the tube is nearly white
+    }
+    vec4 e = vec4(ORG.x + 1.5, ridge, ORG.x + CELL.x * (whole ? 8.0 : 2.6), base + 20.0);
+    float sd = sdRound(p, e, CELL.y * 0.24), in_ = aa(sd, 0.0) * step(p.y, base), up = clamp((base - p.y) / (base - ridge), 0.0, 1.0), above = step(p.y, base);
+    if (LOGO == 2) {
+        col = mix(col, mix(PAPER, mix(C1, c, 0.5), 0.10 + 0.20 * up * up), in_);
+        col = stroke(col, mix(C1, c, 0.6), aa(abs(sd), HAIR * 0.8) * above * 0.85, halo(abs(sd)) * 1.3 * above);
+        col = col + C1 * in_ * exp(-d / (r * 0.8)) * 0.24 * GLOW;
+        return ink(col, mix(mix(C1, vec3(1.0), 0.72), vec3(1.0), sh), aa(d, w * 1.06));
+    }
+    // Blue at full is too light for white letters, so the ground is deep, and light only at its upper edge.
+    vec3 fill = cycle(DRIFT + (p.x * 1.6 + p.y) / SPAN) * mix(0.42, 0.62, up);
+    col = shine(col, c, fall(max(sd, 0.0), 4.0) * (1.0 - in_) * above * 0.28);
+    col = mix(col, fill + grain(p) * 3.0, in_);
+    col = shine(col, vec3(1.0), aa(abs(sd + 1.0), 0.5) * up * up * 0.35 * above);
+    return ink(col, vec3(1.0), aa(d, w * 1.10));
 }
 
-// ---- the emblem -------------------------------------------------------------------------------------------------
-// TRIAL: what stands at the right end of the tab bar. Each shows how many agents work and how many wait for the
-// owner. Both numbers come eased from the daemon, with fractions, so nothing here ever jumps: one more agent
-// fades in while the others make room. What shows work moves by the clock at one steady speed; the rest goes
-// with the colours and rests with them.
-const float EMBLEMS = 7.0;      // its cells, as in src/draw.rs
-vec3 calm() { return mix(vec3(0.21, 0.18, 0.28), C1, 0.30); }
-// emblem=orbit: a thin ring. An arc with a soft tail runs round it for every agent at work; an amber one holds
-// at the top for those that wait.
-vec3 emblemOrbit(vec3 col, vec2 p, float right, float mid, float busy, float asks) {
-    float r = CELL.y * 0.315, w = max(CELL.y * 0.031, 0.8);
-    vec2 v = p - vec2(floor(right - CELL.x * 1.0 - r) + 0.5, mid);
-    float l = length(v), d = abs(l - r), turn = atan(v.x, -v.y) / TAU;                   // 0 at the top, clockwise
-    if (l > r * 2.2) return col;
-    float hold = asks <= 0.0 ? 0.0 : 0.09 * min(asks, 1.0) + 0.035 * clamp(asks - 1.0, 0.0, 4.0);     // half the amber arc, in turns
-    float drift = STILL ? 0.0 : 0.5 + 0.5 * cos((turn - DRIFT) * TAU);
-    col = ink(col, calm() * (0.80 + 0.45 * drift * (1.0 - min(busy, 1.0))), aa(d, w * 0.80));
-    float head = STILL ? 0.0 : NOW / 2800.0, run = 0.0, tip = 0.0;
-    for (int i = 0; i < 5; i++) {
-        float on = clamp(busy - float(i), 0.0, 1.0);
-        if (on <= 0.0) break;
-        float back = fract(head + float(i) / max(min(busy, 5.0), 1.0) - turn), len = 0.62 / max(min(busy, 5.0), 1.6);   // how far behind its head, in turns
-        float soft = smoothstep(0.0, 0.8 / (TAU * r), min(back, 1.0 - back) + (back < 0.5 ? 0.4 / (TAU * r) : -0.4 / (TAU * r)));
-        run = max(run, pow(max(1.0 - back / len, 0.0), 1.6) * soft * on);
-        tip = max(tip, exp(-pow(min(back, 1.0 - back) * TAU * r / 4.5, 2.0)) * on);
-    }
-    float clear_ = asks <= 0.0 ? 1.0 : smoothstep(hold, hold + 0.05, abs(turn));
-    run *= clear_; tip *= clear_;
-    vec3 c = mix(C1, vec3(1.0), 0.15 + 0.60 * tip);
-    col = ink(col, c, aa(d, w) * min(run * 1.15, 1.0));
-    col = col + C1 * GLOW * run * exp(-d * d / 10.0) * 0.16 * (1.0 - aa(d, w)) * (1.0 + 60.0 * grain(p));
-    if (hold > 0.0) {
-        float a = sdArc(v, r, vec2(0.0, -1.0), hold * TAU);
-        vec3 amber = stateHue(3, 0.0);
-        col = ink(col, amber, aa(a, w * 1.15) * min(asks, 1.0));
-        col = col + amber * GLOW * exp(-a * a / 14.0) * 0.16 * (1.0 - aa(a, w * 1.15)) * min(asks, 1.0) * (1.0 + 60.0 * grain(p));
+// ---- the piece at the right -------------------------------------------------------------------------------------
+// TRIAL: something that only moves, from the last tab to the end of the window. It comes out of the line under
+// the tabs. FLOW is its own clock: the daemon runs it a little faster while agents work, and rests it with the
+// colours. While one of them waits for the owner, a warm light is in it. It is no meter: the marks count.
+const float WIDEST = 64.0;      // of the window's cells at most
+float FLOW, BUSY, ASKS;         // seconds; how many work and wait, 0 to 1, on their way
+float hash(float n) { n = fract(n * 0.1031); n *= n + 33.33; return fract(n * (n + n)); }
+float noise(float x) { float i = floor(x), f = x - i; return mix(hash(i + 500.0), hash(i + 501.0), f * f * (3.0 - 2.0 * f)); }
+vec3 warm(vec3 c, float x, float much) { return mix(c, stateHue(3, x / (CELL.x * 20.0)), ASKS * much); }
+// flow=waves: five strings that leave the line, swing, and share the colours of every other line.
+float string_(float x, float i, float base, float high) {
+    float on = smoothstep(2.0, 16.0, x), k = i * 0.62;
+    float swing = 0.60 * sin(x / 5.6 - FLOW * 0.60 + k) + 0.40 * sin(x / 2.7 + FLOW * 0.38 + k * 1.9);
+    return base - on * high * (0.53 - (0.30 + 0.05 * BUSY + 0.11 * sin(x / 15.0 - FLOW * 0.21 + i)) * swing);
+}
+vec3 pieceWaves(vec3 col, vec2 p, float x, float base, float high) {
+    for (int n = 4; n >= 0; n--) {
+        float i = float(n), y = string_(x, i, base, high), s = (string_(x + 0.1, i, base, high) - y) / (0.1 * CELL.x);
+        float d = abs(p.y - y) / sqrt(1.0 + s * s), k = (n == 0 ? 1.0 : 0.62 - 0.10 * i) * (0.80 + 0.20 * BUSY);
+        vec3 c = warm(field(p + vec2(i * CELL.x * 5.0, 0.0)), x, n == 0 ? 0.9 : 0.15);
+        col = stroke(col, c, aa(d, 0.80) * k, (exp(-d / (4.0 * REACH)) * 0.26 + exp(-d / (11.0 * REACH)) * 0.08) * GLOW * k);
     }
     return col;
 }
-// emblem=signal: a row of fine strokes, flat when all is calm. A swell runs through it for every agent at work;
-// the last strokes stand in amber, one for each that waits.
-vec3 emblemSignal(vec3 col, vec2 p, float right, float mid, float busy, float asks) {
-    const float N = 15.0;
-    float pitch = max(floor(CELL.x * 0.31 + 0.5), 3.0), x = p.x - (floor(right - CELL.x) - (N - 0.5) * pitch), k = floor(x / pitch);
-    if (k < 0.0 || k >= N) return col;
-    float at = (k + 0.5) / N, up = 0.0;
-    for (int i = 0; i < 4; i++) {
-        float on = clamp(busy - float(i), 0.0, 1.0), go = STILL ? 0.5 : fract(NOW / 3600.0 + float(i) / max(min(busy, 4.0), 1.0)) * 1.5 - 0.25;
-        up = max(up, on * exp(-pow((at - go) / 0.105, 2.0)));
+// flow=aurora: two curtains of light that hang over the line, with fine rays in them.
+vec3 pieceAurora(vec3 col, vec2 p, float x, float base, float high) {
+    float on = smoothstep(0.0, 12.0, x);
+    for (int n = 0; n < 2; n++) {
+        float i = float(n), foot = base - high * (0.10 + 0.13 * i + 0.09 * sin(x / 6.5 + FLOW * (0.30 - 0.5 * i) + i * 2.0)), up = (foot - p.y) / high;
+        float tall = 0.30 + 0.55 * noise(x / 4.2 - FLOW * (0.16 + 0.10 * i) + i * 31.0), ray = 0.50 + 0.50 * noise(x * 1.7 + FLOW * (0.9 - 1.6 * i) + i * 17.0);
+        float light = smoothstep(-0.16, 0.06, up) * exp(-max(up, 0.0) * max(up, 0.0) / (tall * tall)) * ray * (0.66 + 0.18 * BUSY - 0.20 * i) * on;
+        vec3 c = warm(cycle(DRIFT + x / 40.0 + up * 0.30 + i * 0.33), x, 0.45 * noise(x / 7.0 + FLOW * 0.1 + 90.0) + 0.10);
+        col = col + c * light * (1.0 - col * 0.7) + grain(p) * 2.0 * light;
     }
-    float rest = STILL ? 0.0 : 0.5 + 0.5 * cos((at - DRIFT) * TAU), mine = clamp(asks - (N - 1.0 - k), 0.0, 1.0);
-    float tall = mix(CELL.y * (0.035 + 0.24 * up), CELL.y * 0.17, mine), w = max(CELL.x * 0.058, 0.7);
-    vec2 v = vec2(x - (k + 0.5) * pitch, p.y - mid);
+    return col;
+}
+// flow=reeds: a field of fine upright lines; two slow winds go through it.
+vec3 pieceReeds(vec3 col, vec2 p, float x, float base, float high, float right) {
+    float pitch = max(floor(CELL.x * 0.375 + 0.5), 4.0), k = floor((right - p.x) / pitch), mid = right - (k + 0.5) * pitch;
+    float at = x + (mid - p.x) / CELL.x, on = smoothstep(0.0, 12.0, at);
+    float wind = 0.5 + 0.5 * sin(at / 4.4 - FLOW * 0.85) * cos(at / 11.0 + FLOW * 0.27), tall = high * (0.07 + (0.30 + 0.08 * BUSY) * wind * wind) * on;
+    vec2 v = p - vec2(floor(mid) + 0.5, base - high * 0.52);
     float d = sdSeg(v, vec2(0.0, -tall), vec2(0.0, tall));
-    vec3 c = mix(mix(calm() * (1.0 + 0.5 * rest), mix(C1, vec3(1.0), 0.45 * up), smoothstep(0.0, 0.5, up)), stateHue(3, 0.0), mine);
-    return ink(col, c, aa(d, w));
+    vec3 c = warm(field(vec2(mid, p.y)), at, wind * wind * 0.8);
+    return stroke(col, mix(c, vec3(1.0), 0.25 * wind * wind), aa(d, 0.72) * mix(0.34, 1.0, wind) * on, exp(-d / 3.5) * 0.22 * GLOW * wind * on);
 }
-vec3 emblem(vec3 col, vec2 p, float right, float mid) {
-    int n = W(231);
-    float busy = float((n >> 14) & 0x3ff) / 64.0, asks = float((n >> 4) & 0x3ff) / 64.0;
-    if (EMBLEM == 1) return emblemSignal(col, p, right, mid, busy, asks);
-    if (EMBLEM == 2) return emblemOrbit(col, p, right, mid, busy, asks);
+// flow=liquid: the colours as a liquid that stands on the line, with a second surface behind the first.
+vec3 pieceLiquid(vec3 col, vec2 p, float x, float base, float high) {
+    float on = smoothstep(0.0, 14.0, x);
+    for (int n = 1; n >= 0; n--) {
+        float i = float(n), a = x / 7.5 - FLOW * (0.42 - 0.75 * i) + i * 2.0, b = x / 3.1 + FLOW * 0.33 + i;
+        float level = on * high * (0.50 + 0.14 * i + (0.24 + 0.05 * BUSY) * sin(a) + 0.07 * sin(b)), s = on * high * (0.24 * cos(a) / 7.5 + 0.07 * cos(b) / 3.1) / CELL.x;
+        float sd = (base - level - p.y) / sqrt(1.0 + s * s), deep = clamp((p.y - base + level) / max(level, 1.0), 0.0, 1.0);
+        float bend = sin(x / 5.0 + FLOW * 0.25 + 1.6 * sin(p.y / high * 2.4 - FLOW * 0.4 + x / 9.0));
+        vec3 c = warm(cycle(DRIFT + x / 34.0 + 0.16 * bend + i * 0.3), x, 0.18 + 0.30 * bend * bend);
+        col = mix(col, c * mix(0.72, 0.16, deep) * (1.0 - 0.45 * i) + grain(p) * 2.0, aa(sd, 0.0) * on);
+        col = stroke(col, mix(c, vec3(1.0), 0.20), aa(abs(sd), 0.75) * on * (1.0 - 0.5 * i), exp(-abs(sd) / 4.0) * 0.20 * GLOW * on * (1.0 - 0.5 * i));
+    }
     return col;
+}
+vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
+    float right = ORG.x + GRID.x * CELL.x, from = max(left + CELL.x * 2.0, right - WIDEST * CELL.x), room = (right - from) / CELL.x, x = (p.x - from) / CELL.x;
+    if (x <= 0.0 || p.y > base + 1.0 || room < 6.0) return col;
+    int n = W(231);
+    BUSY = min(float((n >> 14) & 0x3ff) / 64.0, 1.0); ASKS = min(float((n >> 4) & 0x3ff) / 64.0, 1.0);
+    FLOW = float(W(21)) / 250.0;
+    float high = base - ridge;
+    vec3 c = PIECE == 1 ? pieceWaves(col, p, x, base, high) : PIECE == 2 ? pieceAurora(col, p, x, base, high)
+        : PIECE == 3 ? pieceReeds(col, p, x, base, high, right) : PIECE == 4 ? pieceLiquid(col, p, x, base, high) : col;
+    return mix(col, c, smoothstep(6.0, 12.0, room) * smoothstep(0.0, 6.0, x) * mix(0.72, 1.0, LEVEL) * (FOCUSED ? 1.0 : 0.6));   // it goes before it is a stub
 }
 
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
@@ -482,9 +520,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         }
         if (m > 0 && m < 6) { cov = 0.0; at = m; sign_ = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, floor(top + CELL.y * MARKY) + 0.5); }
     }
-    float word = ORG.x + float(W(16) & 0x7f) * CELL.x, badgeAt = ORG.x + (GRID.x - EMBLEMS) * CELL.x;
-    bool there = EMBLEM > 0 && p.x >= badgeAt;
-    if (nTabs == 16 && p.x >= last && !there) return raw;             // the tabs past the 16th
+    float word = ORG.x + float(W(16) & 0x7f) * CELL.x;
+    if (nTabs == 16 && p.x >= last && PIECE == 0) return raw;             // the tabs past the 16th
     int gw = W(20);
     if (gw != 0) {              // a tab that closed: its light goes out while the others move up
         vec4 t = vec4(ORG.x + hi12(gw) * CELL.x, top, 0.0, bot); t.z = t.x + lo12(gw) * CELL.x * (1.0 - gu);
@@ -503,8 +540,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float near = exp(-max(abs(p.x - (a.x + a.z) * 0.5) - (a.z - a.x) * 0.5, 0.0) / 40.0) * on, low = step(base - 2.0, p.y);
     vec3 lc = mix(c * mix(DIMMED, 1.0, near), state, nw * (1.0 - in_));
     col = stroke(col, lc, aa(d, HAIR), halo(d) * max(near, nw));
-    if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x);
-    if (there) col = emblem(col, p, ORG.x + GRID.x * CELL.x, floor(ORG.y + CELL.y * MARKY) + 0.5);
+    if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x, ridge, base);
+    if (PIECE > 0 && p.x > last) col = piece(col, p, last, base, ridge);
     col = mix(col, text, cov);
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
     return at > 0 ? markOf(col, stateHue(at, 0.0), p - sign_, at) : col;
@@ -650,7 +687,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    EMBLEM = (styles >> 20) & 0xf; PAD = (styles >> 16) & 0xf;
+    PIECE = (styles >> 20) & 0xf; LOGO = (styles >> 8) & 0xf; PAD = (styles >> 16) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13];

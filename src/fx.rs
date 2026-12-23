@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, EMBLEM, GLOW, Look, MOTION, MOVE, PAD, SPAN, ease};
+use crate::look::{COLOURS, COPY, FLOW, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -28,7 +28,7 @@ const TICK: u32 = 8;
 /// The working lights travel a long way, and at 30 a second one sees the steps.
 /// On battery they make do with that.
 const SMOOTH: u32 = 16;
-/// How long one more agent at work or waiting takes to show in the emblem.
+/// How long one more agent at work or waiting takes to show at the right of the tab bar.
 const COUNT: u32 = 350;
 /// Slow turning: colours, and a working agent's mark. 30 a second is enough.
 const SLOW: u32 = 33;
@@ -129,7 +129,6 @@ pub struct Scene {
     /// Of the tab bar, as `draw::Bar`.
     pub logo: i32,
     pub apart: bool,
-    pub emblem: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
     pub panes: Vec<PaneAt>,
@@ -194,6 +193,9 @@ pub struct Fx {
     acted: u32,
     pace: f64,
     phase: f64,
+    /// The clock of what moves at the right of the tab bar, in ms: it goes with
+    /// the colours, and faster while agents work.
+    flow: f64,
     t0: Instant,
     last: Scene,
     panes: BTreeMap<PaneId, PaneFx>,
@@ -270,6 +272,7 @@ impl Fx {
             acted: 1000,
             pace: 0.0,
             phase: 0.0,
+            flow: 0.0,
             t0: Instant::now(),
             last: Scene::default(),
             panes: BTreeMap::new(),
@@ -434,7 +437,7 @@ impl Fx {
         [0, 1].map(|i| self.row.1[i] + (to[i] - self.row.1[i]) * u)
     }
 
-    /// The two counts on their way from what they were, so that the emblem never jumps.
+    /// The two counts on their way from what they were, so that nothing jumps.
     fn counted(&self, now: u32) -> [f64; 2] {
         let u = self.counts.2.at(now);
         [0, 1].map(|i| self.counts.0[i] + (self.counts.1[i] - self.counts.0[i]) * u)
@@ -617,7 +620,9 @@ impl Fx {
         let dt = now.saturating_sub(self.ticked).min(250) as f64;
         self.ticked = now;
         self.pace = if self.turning() { (self.pace + dt / WAKE).min(1.0) } else { (self.pace - dt / REST).max(0.0) };
-        self.phase += dt / TURN * self.pace * self.pace * (3.0 - 2.0 * self.pace);
+        let went = dt * self.pace * self.pace * (3.0 - 2.0 * self.pace);
+        self.phase += went / TURN;
+        self.flow += went * (1.0 + 0.6 * self.counted(now)[0].min(1.0));
         self.panes.retain(|_, p| !p.ghost || p.geo.stamp(now) > 0);
         now
     }
@@ -654,7 +659,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.emblem { l.get(EMBLEM) as u32 } else { 0 }) << 20 | (l.get(PAD) as u32) << 16 | l.get(GLOW) as u32;
+        w[15] = (if s.tabs.len() > MAX_TABS { 0 } else { l.get(FLOW) as u32 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -668,7 +673,7 @@ impl Fx {
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
-        w[21] = s.tabs.get(s.tab).map_or(0, |t| pair(t.at.name));
+        w[21] = (self.flow / 4.0) as u64 as u32 & 0xff_ffff;
         w[22] = two(win.cols as i32, win.rows as i32);
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };
