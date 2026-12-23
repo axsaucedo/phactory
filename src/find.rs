@@ -228,8 +228,13 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let mark = if temporary { mark + &paint.theme(2, "[temporary] ") } else { mark };
             let title = title(s);
             let found = if q.words.iter().all(|w| title.to_lowercase().contains(w.as_str())) { String::new() } else { excerpt(s, &q.words) };
-            let agent = if q.theme.is_some() { paint.theme(0, &format!(" {}", rows::icon(&s.agent, false))) } else { format!("{:<6}", s.agent) };
-            let line = format!("{} {agent} {} {mark}{title}{}", paint.dim(&format!("{:>4}", age(s.changed))), paint.theme(0, &format!("{:<18}", one_line(base(&s.project), 18))), if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) });
+            let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
+            let line = if q.theme.is_some() {
+                // For the palette: what it is called, and all else after that.
+                format!("  {} {title} {mark}{}{found_there}", paint.theme(0, rows::icon(&s.agent, false)), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
+            } else {
+                format!("{:>4} {:<6} {:<18} {mark}{title}{found_there}", age(s.changed), s.agent, one_line(base(&s.project), 18))
+            };
             let json = json!({
                 "kind": "session", "id": s.id, "agent": s.agent, "project": s.project, "folder": s.folder, "title": title,
                 "started": s.started, "changed": s.changed, "turns": s.prompts.len(), "last_prompt": one_line(s.prompts.last().map_or("", String::as_str), 300),
@@ -369,7 +374,7 @@ fn palette(q: &Query) -> Vec<Hit> {
             for p in client::panes() {
                 let Ok(r) = serde_json::from_value::<Row>(p["row"].clone()) else { continue };
                 let here = q.project.is_empty() || index::project_of(p["folder"].as_str().unwrap_or("")) == q.project;
-                if here && (r.is(&filter) || said.contains(r.pane.as_str())) {
+                if here && (r.is(&filter) || filter.fits(&r.agent, &r.path) && said.contains(r.pane.as_str())) {
                     live.push(r);
                 }
             }
@@ -377,13 +382,13 @@ fn palette(q: &Query) -> Vec<Hit> {
             let row = |r: &Row| {
                 let mark = if r.state == "none" { " " } else { draw::mark(&r.state, false) };
                 let mark = if r.waits { paint.theme(1, mark) } else { mark.into() };
-                let tab = if r.tab == usize::MAX { "popup".into() } else { format!("{} {}", r.tab + 1, r.tab_name) };
+                let tab = if r.tab == usize::MAX { "in the popup".into() } else { format!("tab {}", r.tab + 1) };
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
-                let says = if r.says.is_empty() { &r.folder } else { &r.says };
-                format!("{} {mark}{} {}{temporary} {}", paint.dim(&format!("{:>4}", r.age)), paint.theme(0, &format!("{:1}", rows::icon(&r.agent, false))), paint.theme(1, &format!("{:<18}", one_line(&r.name, 18))), paint.dim(&format!("tab {tab} · {}", one_line(says, 80))))
+                let more: Vec<&str> = [&r.folder, &tab, &r.says, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
+                format!("{mark} {} {}{temporary}  {}", paint.theme(0, &format!("{:1}", rows::icon(&r.agent, false))), paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
             };
             let live: Vec<Hit> = live.iter().map(|r| hit(format!("pane:{}", r.pane), row(r))).collect();
-            live.into_iter().chain(past.into_iter().filter(|h| h.json["pane"].is_null())).collect()
+            live.into_iter().chain(past.into_iter().filter(|h| h.json["pane"].is_null() && filter.fits(h.json["agent"].as_str().unwrap_or(""), &format!("{} {}", h.json["project"], h.json["folder"])))).collect()
         }
     }
 }
@@ -868,7 +873,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             "--disabled",
             "--prompt=find> ",
             &format!("--query={typed}"),
-            "--header=first type @ agents · / files · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
+            "--header=first type @ agents (project=… harness=…) · / files · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
             "--expect=ctrl-s,tab,ctrl-o",
             &format!("--preview={ph} show {{1}} --for-finder {theme} -- {{q}}"),
             "--bind", &if typed.is_empty() { format!("start:reload:{ph} index > /dev/null; {list}") } else { format!("start:hide-preview+reload:{list}") },

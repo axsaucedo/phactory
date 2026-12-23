@@ -99,6 +99,18 @@ Sessions are searched in all the prompts, the few projects by fzf, which forgive
 
 
 
+**Where the name is,** seen with the real agents on 2026-12-23. All three write it at once, so `Core::learn` has it a second after the agent said so, and the lists are drawn again:
+
+| Agent | Where |
+|---|---|
+| Claude Code 2.1.357 | `sessions/<pid>.json`: `name`, his if `nameSource` is `user`; it is there again after `--resume`. Also a `custom-title` line in the transcript |
+| Codex 0.180.0 | a line in `session_index.jsonl` with the session's id |
+| Copilot 1.0.130 | `session-state/<id>/workspace.yaml`: `name`, his if `user_named` is `true` |
+
+The terminal's title has the name too, but each adds something else to it, and any program can set it.
+
+**One small parser** for what is typed (`Filter::new`): words, all of which must be there, an `@` before them for agents only, and after that also `project=<part of a path>` and `harness=<agent>`, or `tool=`.
+
 ## A quick prompt runs in the popup, and he takes it out
 
 

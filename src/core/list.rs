@@ -103,6 +103,7 @@ impl Core {
             agent,
             name,
             folder,
+            path: fg.cwd,
             temporary: p.temp.is_some(),
             state: state.into(),
             waits: p.waits(),

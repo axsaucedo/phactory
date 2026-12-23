@@ -22,6 +22,8 @@ pub struct Row {
     pub name: String,
     pub program: String,
     pub folder: String,
+    /// All of that folder's path.
+    pub path: String,
     pub temporary: bool,
     pub state: String,
     pub waits: bool,
@@ -32,24 +34,42 @@ pub struct Row {
 }
 
 impl Row {
-    /// Whether it has every word, and an agent if only those are asked for.
+    /// Whether it is of the kind asked for and has every word.
     pub fn is(&self, f: &Filter) -> bool {
         let temporary = if self.temporary { "temporary" } else { "" };
         let all = [&self.name, &self.tab_name, &self.pane, &self.program, &self.folder, &self.state, &self.says, temporary].join(" ").to_lowercase();
-        (!f.agents || !self.agent.is_empty()) && f.words.iter().all(|w| all.contains(w.as_str()))
+        f.fits(&self.agent, &self.path) && f.words.iter().all(|w| all.contains(w.as_str()))
     }
 }
 
-/// What is typed over a list: words, and before them `@` for agents only.
+/// What is typed over a list: words, and before them `@` for agents only. After
+/// that `project=` and `harness=` (or `tool=`) pick too, among the words.
+#[derive(Default)]
 pub struct Filter {
     pub agents: bool,
+    pub project: String,
+    pub harness: String,
     pub words: Vec<String>,
 }
 
 impl Filter {
     pub fn new(typed: &str) -> Filter {
         let rest = typed.trim_start().strip_prefix('@');
-        Filter { agents: rest.is_some(), words: rest.unwrap_or(typed).split_whitespace().map(str::to_lowercase).collect() }
+        let mut f = Filter { agents: rest.is_some(), ..Default::default() };
+        for w in rest.unwrap_or(typed).split_whitespace().map(str::to_lowercase) {
+            match w.split_once('=').filter(|_| f.agents) {
+                Some(("project", p)) => f.project = p.into(),
+                Some(("harness" | "tool", h)) => f.harness = h.into(),
+                _ => f.words.push(w),
+            }
+        }
+        f
+    }
+
+    /// Whether an agent in a folder is one asked for, whatever the words. A
+    /// part is enough, so that the list follows while he types.
+    pub fn fits(&self, agent: &str, path: &str) -> bool {
+        !self.agents || !agent.is_empty() && agent.starts_with(&self.harness) && path.to_lowercase().contains(&self.project)
     }
 }
 
@@ -119,7 +139,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a h j k l", On::Read, "resize, the arrows too; again without the prefix"),
     k("C-a N", On::Any, "go to the next pane that waits for you"),
     k("C-a w", On::Any, "overview: every pane, who waits first"),
-    k("C-a f", On::Any, "palette: panes and sessions, @ agents, / files, > commands, ? keys"),
+    k("C-a f", On::Any, "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
     k("C-a ?", On::Any, "palette, on this list"),
     k("C-a Space", On::Any, "quick prompt"),
     k("C-a d", On::Any, "detach; everything keeps running"),

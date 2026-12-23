@@ -172,12 +172,12 @@ If the daemon was stopped with `ph kill-server`, the folders of what was open ar
 | Type | You get |
 |---|---|
 | words | your panes, those that wait for you first, and then every session of Claude Code and Codex on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
-| `@` | the same, agents only |
+| `@` | the same, agents only. `@project=shop` leaves those in a folder with `shop` in its path, `@harness=codex` (or `tool=`) those of one agent, and both go with words: `@harness=claude basket` |
 | `/` | the files under the folder of the pane you came from (what git would take). Enter opens one in your editor, `C-o` types its name into the pane you came from |
 | `>` | commands on the pane you came from, each with its key |
 | `?` | all keys, as `C-a ?` |
 
-An agent has an icon (`✻` Claude Code, `⬢` Codex, `∞` Copilot) and the name you gave it with `/rename`, else that of its tab, else its folder. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
+A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The icon before it says which agent it is (`✻` Claude Code, `⬢` Codex, `∞` Copilot), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
 
 | Key | What it does |
 |---|---|

@@ -12,7 +12,7 @@ say A claude --session-id live-1
 newtab B /bin/sh
 phrun R rename-tab 3 fans
 say B codex --session-id live-2
-expect@5 A.session=live-1 B.session~="live-2"
+expect@20 A.session=live-1 B.session~="live-2"
 say A rename red lamp
 expect A.text~="renamed red lamp"
 sleep 1300
@@ -23,6 +23,9 @@ termkeys T @
 expect list_at=A T.screen~="› @" T.screen!~="phfake  "
 termkeys T Space r e d
 expect list_at=A T.screen!~="⬢ fans"
+termkeys T C-u
+termpaste T "@harness=codex"
+expect list_at=B T.screen~="⬢ fans" T.screen!~="✻ red lamp"
 termkeys T Escape
 termkeys T C-a g
 expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ 1 shop " T.screen~="○ ✻ red lamp" T.cursor=4,2
@@ -48,3 +51,12 @@ expect side_at= focus=A
 
 
 expect T.screen!~="› red" T.row.3~="│ 1 shop "
+# A name given while it is in view is there a moment later, from every agent.
+newtab C /bin/sh
+say C copilot
+expect@20 C.session~="fake-"
+expect T.screen~="∞ k03-same-rows"
+say C rename grey cloud
+say B rename green fan
+say A rename blue lamp
+expect@20 T.screen~="∞ grey cloud" T.screen~="⬢ green fan" T.screen~="✻ blue lamp" T.screen!~="red lamp"

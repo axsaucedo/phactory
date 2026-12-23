@@ -162,3 +162,5 @@ Appended as they happen, newest last.
 - 2026-12-23. Palette. With `--disabled` and `change:reload` fzf's list is some 50 ms behind the typing, and Enter takes what is under the cursor then. With commands in the list that could close a pane he did not mean. A workflow that types and presses Enter at once showed it by splitting a pane instead of moving the focus.
 - 2026-12-23. Palette. A second `--bind start:...` replaces the first; several actions for one event go into one, with `reload:` last, since it takes the rest of the text.
 - 2026-12-23. Claude Code's `sessions/<pid>.json` has the session's `name` and `nameSource`: `user` after `/rename`, `auto` or `derived` otherwise.
+- 2026-12-23. Names. ph read a new name a second after `/rename` but drew the lists again only when something else happened. A workflow that renames one agent and then does nothing else showed it; one that went on typing did not.
+- 2026-12-23. Copilot refuses `--session-id <id>` for a session that has a folder but no `events.jsonl` ("has no saved events to resume"), so one in which nothing was said cannot be begun again under its id, as `Session::back` tries.

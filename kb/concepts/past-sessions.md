@@ -8,6 +8,8 @@ What agents keep of a session, and what it takes to find and resume one. Last re
 - **Codex:** `<CODEX_HOME or ~/.codex>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`. Names the owner gave are in `session_index.jsonl`. A table of threads is in a SQLite file whose name and columns change between versions. `[run]`
 
 
+- **A name given with `/rename`:** Claude Code has it in `sessions/<pid>.json` (`name`, with `nameSource` `user`) and as `custom-title` in the transcript, Codex as a line in `session_index.jsonl`, Copilot in the session's `workspace.yaml` (`name`, with `user_named: true`). All three write it at once. `[run]`
+
 Neither format is documented for others to read, so skip every line that does not parse. `[study]`
 
 ## What is in a transcript

@@ -531,6 +531,7 @@ impl Core {
             let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);
             if agent.is_some() || !p.resuming {
                 p.resuming = false;
+                self.dirty |= p.agent != agent; // a list may show its new name
                 p.agent = agent;
             }
             if let Some(pid) = pid {
