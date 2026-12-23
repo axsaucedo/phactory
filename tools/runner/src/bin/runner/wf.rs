@@ -372,7 +372,8 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
         });
         if let Err(msg) = done {
             let mut m = d.snap().map_or(Keys::new(), |s| flat(d, &s));
-            d.term_keys(&st.text, &mut m);
+            // And the screen of the client a term step names (`termkeys T ...`).
+            d.term_keys(&format!("{} {}.", st.text, st.arg(1)), &mut m);
             (res.ok, res.line, res.step, res.msg) = (false, Some(st.line), st.text.clone(), msg.clone());
             res.state = relevant(m, st);
             let trail = trail.split_off(trail.len().saturating_sub(6));
