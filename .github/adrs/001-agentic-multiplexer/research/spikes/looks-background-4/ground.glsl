@@ -102,8 +102,8 @@ vec3 ground(vec3 col, vec2 p, vec2 q, vec2 s, vec4 e, int i, bool act, vec4 win,
     if (which == 7) { which = 3; says = 4; } else says = which;       // rise: strings for the work, a tide in the pane that has news
     float much = (w7 & 0xf) == 0 ? 0.60 : (w7 & 0xf) == 1 ? 1.0 : 1.2, t = float(W(21)) / 250.0;
     int o = PANES + i * 6, st = (W(o + 4) >> 4) & 0xf, was = W(o + 3) & 0xf;
-    float sa = age(W(o + 5) >> 8), in_ = ease(sa, 1200.0), n = float((W(231) >> 14) & 0x3ff) / 64.0;
-    vec3 add = vec3(0.0); float news = isNews(st) ? ease(sa, 700.0) : isNews(was) && was != st ? 1.0 - in_ : 0.0;
+    float sa = age(W(o + 5) >> 8), in_ = smoothstep(0.0, 1200.0, sa), n = float((W(231) >> 14) & 0x3ff) / 64.0;
+    vec3 add = vec3(0.0); float news = isNews(st) ? smoothstep(0.0, 350.0, sa) : isNews(was) && was != st ? 1.0 - in_ : 0.0;
     // Work: from the foot of the window, higher with every agent. The tide is the pane's own.
     vec4 b = which == 4 ? lineOf(e) : win; vec2 at = which == 4 ? q : p;
     float here = st == 2 ? in_ : was == 2 ? 1.0 - in_ : 0.0, tall = which == 4 ? here * (0.62 + 0.13 * sin(t * 0.55 + float(i) * 1.9)) : which == 3 ? 0.05 + 0.97 * (1.0 - exp(-0.95 * n)) : 0.05 + 0.80 * (1.0 - exp(-0.50 * n));
@@ -121,7 +121,7 @@ vec3 ground(vec3 col, vec2 p, vec2 q, vec2 s, vec4 e, int i, bool act, vec4 win,
         int f = W(TABS + j * 4), v = W(TABS + j * 4 + 2), ts = (v >> 4) & 0xf; if (j == front || !isNews(ts)) continue;
         float ta = age(v >> 8), wide = max(lo12(f) * CELL.x / CELL.y * 0.75, 4.0), x = (p.x - ORG.x - (hi12(f) + lo12(f) * 0.5) * CELL.x) / CELL.y, side = exp(-x * x / (wide * wide)); if (side < 0.01) continue;
         vec2 h = stand(ts, ta); h.x = max(h.x, 0.5); vec2 size = vec2(wide * 4.0, 7.0); l = idea(says, p, vec2(says == 4 ? size.x * 0.5 : x + size.x * 0.5, down), size, h.x, 1.0, ts, t * 0.6);
-        add = add * (1.0 - side * 0.8) + stateHue(ts, l.y) * l.x * h.y * side * 1.4 * (1.0 - smoothstep(8.0, 11.0, down));
+        add = add * (1.0 - side * 0.8) + stateHue(ts, l.y) * l.x * h.y * side * 1.4 * smoothstep(0.0, 350.0, ta) * (1.0 - smoothstep(8.0, 11.0, down));
     }
     add *= much * 0.085;
     if (inkOf(add) < 0.002) return col;
