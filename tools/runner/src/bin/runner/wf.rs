@@ -19,6 +19,9 @@
 //                            them reads what the helper was told and what was decided;
 //                            .lines and .last are how many lines and the last of them)
 //   restart                  stop the daemon with SIGTERM and start it with restore
+//   reload [N]               `ph reload`, N times: the same programs, the same layout
+//   install FILE             put a script of the run's folder at the path the daemon was
+//                            started from, or ph again (install ph)
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder)
 //   sleep MS                 only for fault timing, never to wait for state
 //   term, termkeys, ...      the real client in a pty: see term.rs
@@ -171,6 +174,7 @@ pub fn flatten(s: &Snap) -> Keys {
     set("unhandled".into(), s.unhandled.to_string());
     set("drops".into(), s.drops.to_string());
     set("active".into(), String::new());
+    set("reloads".into(), s.reloads.to_string());
     set("cols".into(), s.cols.to_string());
     set("rows".into(), s.rows.to_string());
     set("looking".into(), s.looking.to_string());
@@ -487,6 +491,12 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         "type" => send(d, Req { pane: &a1, data: st.raw(2).into(), ..op("send") }),
         "restart" => same_after(d, Daemon::restart, "a clean stop"),
         "crash" => same_after(d, Daemon::crash, "crash"),
+        "reload" => (0..n1.max(1)).try_for_each(|_| {
+            let before = d.snap()?;
+            d.reload()?;
+            settle(d, |s| same_layout(&before, s)).map_err(|bad| format!("after a reload the layout differs: {bad}"))
+        }),
+        "install" => d.install(&a1),
         "write" => write_file(&format!("{}/{a1}", d.dir), &[st.raw(2), b"\n"].concat(), 0o600).map_err(|e| e.to_string()),
         "client" => d.client(&a1),
         "signal" => {
