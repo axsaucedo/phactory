@@ -190,8 +190,12 @@ impl Core {
         self.drop_subs(dropped);
         // Asking the system about a pane's processes takes longer than the
         // rest of an echo, and hardly ever says anything new. So the frame
-        // goes out first, and another one follows if it did.
-        self.dirty |= self.look_up(|p| p.fg_old);
+        // goes out first, and another one follows if it did. Not at once:
+        // while we ask, the client's write to its terminal is held up, often
+        // by 0.1 ms.
+        if self.panes.values().any(|p| p.fg_old) {
+            self.look_due.get_or_insert(Instant::now() + FRAME);
+        }
     }
 
     /// Read what changed in the panes on screen. Those of other tabs keep
@@ -216,7 +220,7 @@ impl Core {
 
     /// Look up what runs in front in some panes; whether it is news. Only
     /// panes that printed are asked, since 22 of them cost more than a frame.
-    fn look_up(&mut self, which: impl Fn(&Pane) -> bool) -> bool {
+    pub(super) fn look_up(&mut self, which: impl Fn(&Pane) -> bool) -> bool {
         let found: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| which(p)).map(|p| (p.id, self.fg_info(p))).collect();
         let mut news = false;
         for (id, fg) in found {

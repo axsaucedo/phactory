@@ -1,7 +1,8 @@
 # With mode=on the helper is told to show a banner when an agent waits for him
 # while his terminal window is not in front, and to take it away once the agent
 # goes on or he looks at the pane. A second question takes the place of the
-# first. In ph on another tab there is none, unless he wants it.
+# first. In ph on another tab there is none, unless he wants it. Under its title
+# a banner has the face and the mark of the pane, and a question has a button.
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -18,7 +19,7 @@ say A y
 termraw T "\x1b[O"
 expect looking=false
 say A ask
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="sound	shop · claude	asks for permission: edit main.go" notify.jsonl.last~="\"decision\":\"banner\""
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="sound	shop · claude	asks for permission: edit main.go" banners.last~="	(°□°) ▲ blocked	Go to it" notify.jsonl.last~="\"decision\":\"banner\""
 say A y
 expect banners.lines=2 banners.last="clear	A"
 # Another program that reports: two questions, one after the other.
@@ -47,7 +48,7 @@ expect banners.lines=7
 termraw T "\x1b[O"
 say A y
 say A fail
-expect banners.lines=8 banners.last~="none	shop · claude	failed"
+expect banners.lines=8 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
 kill A
 expect banners.lines=9 banners.last="clear	A"
 newtab B fake:codex agent

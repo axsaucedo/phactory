@@ -84,14 +84,20 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               what it would send; mode=off does neither
   ph notify log [--since 7d] [--json]
                               what was sent or would have been, and what not and why
-  ph notify install [APP]     as ph setup --notify, from another folder (APP)
+  ph notify install [APP]     is ph setup --notify; with APP, the app from there
   ph notify test              one banner now
   ph kill-server              stop the daemon and every pane, forget the layout
   ph setup                    set up everything ph needs outside itself: asks for
-                              each piece, and says first what it would change
+                              each piece, says first what it would change, and can
+                              remember your answers
+  ph setup minimal|standard|full
+                              the same without questions: only files in ~/.ph; with
+                              your Ghostty, zsh and Neovim configs; all there is
+  ph setup --again            once more what you chose before, for after an upgrade
   ph setup --check            how each piece stands, and what would put it right;
-                              after an upgrade this is the one thing to run
-  ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --trust
+                              changes nothing
+  ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --hook
+           --trust
                               do these at once. --ghostty and --zshrc add lines to
                               your own configs, --neovim a file to yours
   ph setup --undo [PIECE...]  take out what ph setup put in (PIECE: shader ...)
@@ -216,6 +222,7 @@ fn main() {
         "look" if matches!(arg(1).as_str(), "install" | "uninstall") => setup::old(&a[1..]),
         "setup" => setup::main(&a[1..]),
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
+        "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1)), "discard": flag("--discard")})), false, |_| String::new()),
         "keep" => say(find::keep(&a[1..])),

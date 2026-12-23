@@ -16,13 +16,17 @@
 //   phactory-notify click TARGET         what a click on a banner does; TARGET is PANE@SOCK
 //   phactory-notify                      started by macOS for a click
 //
+// Two more things for `post` come in the environment, so that a ph and an app
+// of different versions still understand each other: PH_BANNER_SUBTITLE, and
+// PH_BANNER_BUTTON, the words of a button that does what a click does.
+//
 // With PH_NOTIFY_DRY=FILE it writes a line to FILE instead of asking macOS
 // for anything: the tests run on the owner's machine while he works.
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AllocAnyThread, class, define_class, msg_send};
-use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSError, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSError, NSSet, NSString};
 use objc2_user_notifications::*;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -37,6 +41,8 @@ unsafe extern "C" {}
 
 /// The key under which a banner carries PANE@SOCK for its click.
 const TARGET: &str = "target";
+/// The kind of banner that has a button. macOS wants the kinds named first.
+const KIND: &str = "button";
 const GHOSTTY: &str = "com.mitchellh.ghostty";
 /// Longest any one call to macOS may take.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -73,9 +79,15 @@ fn main() {
 fn dry(line: &str) -> bool {
     let Some(file) = std::env::var_os("PH_NOTIFY_DRY") else { return false };
     let f = std::fs::OpenOptions::new().create(true).append(true).open(file);
+    let more: String = [extra("SUBTITLE"), extra("BUTTON")].iter().filter(|w| !w.is_empty()).map(|w| format!("\t{w}")).collect();
     // One write for the line, so two of us at once do not mix theirs.
-    let _ = f.and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()));
+    let _ = f.and_then(|mut f| f.write_all(format!("{line}{more}\n").as_bytes()));
     true
+}
+
+/// What the environment says of a banner, empty if nothing.
+fn extra(what: &str) -> String {
+    std::env::var(format!("PH_BANNER_{what}")).unwrap_or_default()
 }
 
 fn centre() -> Retained<UNUserNotificationCenter> {
@@ -141,7 +153,16 @@ fn post(id: &str, target: &str, sound: bool, title: &str, body: &str) -> Result<
     }
     let c = UNMutableNotificationContent::new();
     c.setTitle(&NSString::from_str(title));
+    c.setSubtitle(&NSString::from_str(&extra("SUBTITLE")));
     c.setBody(&NSString::from_str(body));
+    let button = extra("BUTTON");
+    if !button.is_empty() {
+        // In front, as a click is: then macOS lets us bring Ghostty forward.
+        let go = UNNotificationAction::actionWithIdentifier_title_options(&NSString::from_str("go"), &NSString::from_str(&button), UNNotificationActionOptions::Foreground);
+        let kind = UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(&NSString::from_str(KIND), &NSArray::from_retained_slice(&[go]), &NSArray::new(), UNNotificationCategoryOptions::empty());
+        centre().setNotificationCategories(&NSSet::from_retained_slice(&[kind]));
+        c.setCategoryIdentifier(&NSString::from_str(KIND));
+    }
     let info = NSDictionary::from_slices(&[&*NSString::from_str(TARGET)], &[&*NSString::from_str(target)]);
     // SAFETY: a dictionary of strings, which is one of the kinds allowed.
     unsafe { c.setUserInfo(info.cast_unchecked()) };

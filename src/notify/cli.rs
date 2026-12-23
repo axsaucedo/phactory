@@ -1,15 +1,17 @@
-// `ph notify`: the settings, a review of the log, and setting up the app that
-// shows the banners. All of it runs in the command, not in the daemon.
+// `ph notify`: the settings, a review of the log, and the app that shows the
+// banners: where it is, signing it and asking for permission, which `ph setup`
+// calls. All of it runs in the command, not in the daemon.
 use super::SETTINGS;
 use crate::client;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const APP: &str = "φactory.app";
 /// Where `make helper` puts it, from the repository.
-pub const BUILT: &str = "target/helper/φactory.app";
+const BUILT: &str = "target/helper/φactory.app";
 /// How long `install` waits for his answer to macOS's question.
 const ANSWER: Duration = Duration::from_secs(120);
 
@@ -27,8 +29,6 @@ pub fn run(a: &[String]) -> Result<String, String> {
     let words: Vec<&str> = a.iter().map(String::as_str).collect();
     match words[..] {
         ["log", ref rest @ ..] => log(rest),
-        ["install"] => install(BUILT, || false),
-        ["install", app] => install(app, || false),
         ["test"] => test(),
         ["--json"] => ask("").map(|v| v.to_string()),
         _ => ask(&words.join(" ")).map(|v| show(&v)),
@@ -42,6 +42,20 @@ fn ask(words: &str) -> Result<Value, String> {
         return Err(r["err"].as_str().unwrap_or("failed").into());
     }
     serde_json::from_str(r["text"].as_str().unwrap_or_default()).map_err(|e| e.to_string())
+}
+
+/// Change settings, in a daemon that is started if there is none.
+pub fn change(words: &str) -> Result<(), String> {
+    client::ensure_daemon()?;
+    ask(words).map(|_| ())
+}
+
+/// One setting: from the daemon, else as the last one left it in the layout.
+pub fn setting(name: &str) -> String {
+    let left = || serde_json::from_str::<Value>(&std::fs::read_to_string(format!("{}/layout.json", client::dir())).ok()?).ok().map(|v| v["notify"].clone());
+    let v = ask("").ok().or_else(left).unwrap_or_default();
+    let default = SETTINGS.iter().find(|s| s.name == name).map_or("", |s| s.default);
+    v["settings"][name].as_str().unwrap_or(default).into()
 }
 
 fn show(v: &Value) -> String {
@@ -59,7 +73,7 @@ fn show(v: &Value) -> String {
     };
     out.push_str(&format!("\ntoday: {} {verb}\nlog: {log}{since}; ph notify log shows it\n", v["sent"]));
     let app = helper(&client::dir());
-    out + &match std::path::Path::new(&app).exists() {
+    out + &match Path::new(&app).exists() {
         true => format!("app: installed, and macOS says: {}", permission(&app)),
         false => "app: not installed (ph setup --notify), so nothing can be shown yet".into(),
     }
@@ -68,6 +82,12 @@ fn show(v: &Value) -> String {
 fn permission(app: &str) -> String {
     let o = Command::new(app).arg("status").stdin(Stdio::null()).output();
     o.map_or_else(|e| e.to_string(), |o| String::from_utf8_lossy(if o.stdout.is_empty() { &o.stderr } else { &o.stdout }).trim().into())
+}
+
+/// What macOS says that keeps the installed app from showing anything.
+pub fn refused() -> Option<String> {
+    let word = if std::env::var_os("PH_NOTIFY_DRY").is_some() { String::new() } else { permission(&in_app(&app())) };
+    matches!(word.as_str(), "denied" | "not asked yet").then_some(word)
 }
 
 // ---- the log ----
@@ -156,39 +176,107 @@ pub fn app() -> String {
     format!("{}/{APP}", client::dir())
 }
 
-/// Whether the app was built, and we are in the repository where.
-pub fn built() -> bool {
-    std::path::Path::new(&in_app(BUILT)).exists()
+/// The app to install: the one that `make install` put beside ph (ph in
+/// `bin/`, the app in `share/ph/`), else the one built in this folder. In
+/// this order, so that a folder he happens to be in cannot offer another.
+pub fn source() -> Option<String> {
+    let exe = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_default();
+    let beside = exe.ancestors().nth(2).map(|d| d.join("share/ph").join(APP).to_string_lossy().into_owned());
+    beside.into_iter().chain([BUILT.into()]).find(|a| Path::new(&in_app(a)).exists())
 }
 
-/// Whether the app is installed, and is the one that was built, as far as
-/// that can be seen from here.
+/// Whether the app can be built here: this is the repository that this very
+/// ph was built in.
+pub fn repository() -> bool {
+    let here = std::env::current_dir().and_then(std::fs::canonicalize).unwrap_or_default();
+    let exe = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_default();
+    exe.starts_with(here.join("target")) && here.join("helper/bundle.sh").exists()
+}
+
+pub fn build() -> Result<(), String> {
+    match Command::new("make").arg("helper").status() {
+        Ok(s) if s.success() && source().is_some() => Ok(()),
+        Ok(_) => Err("make helper did not build the app; it says why above".into()),
+        Err(e) => Err(format!("cannot run make helper: {e}")),
+    }
+}
+
+/// Whether the app is installed, and is the one to install. Signing changes
+/// the program, so the sum in Info.plist (bundle.sh) says which it is.
 pub fn installed() -> Option<bool> {
     let here = std::fs::read(in_app(&app())).ok()?;
-    Some(std::fs::read(in_app(BUILT)).map_or(true, |b| b == here))
+    let Some(from) = source() else { return Some(true) };
+    let plist = |app: &str| std::fs::read(format!("{app}/Contents/Info.plist")).ok();
+    Some(match plist(&from) {
+        Some(p) => plist(&app()) == Some(p),
+        None => std::fs::read(in_app(&from)).is_ok_and(|b| b == here),
+    })
 }
 
-/// `stop` ends the wait for his answer.
-pub fn install(from: &str, stop: fn() -> bool) -> Result<String, String> {
-    if !std::path::Path::new(&in_app(from)).exists() {
-        return Err(format!("there is no app at {from}. In the repository, `make helper` builds it; then run this there, or say where it is"));
+/// An identity in his keychain that can sign.
+pub struct Identity {
+    id: String,
+    pub name: String,
+}
+
+/// His Apple Development identity, if there is exactly one, or why not. This
+/// only reads names: no key is used, and macOS asks nothing.
+pub fn identity() -> Result<Identity, String> {
+    let o = Command::new("security").args(["find-identity", "-v", "-p", "codesigning"]).stdin(Stdio::null()).output();
+    let text = o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).map_err(|e| format!("cannot ask your keychain: {e}"))?;
+    let mut all: Vec<Identity> = text.lines().filter_map(|l| {
+        let (before, name) = l.trim_end().strip_suffix('"')?.split_once('"')?;
+        name.starts_with("Apple Development").then(|| Identity { id: before.split_whitespace().last().unwrap_or("").into(), name: name.into() })
+    }).collect();
+    match all.len() {
+        1 => Ok(all.remove(0)),
+        0 => Err("your keychain has no Apple Development identity".into()),
+        n => Err(format!("your keychain has {n} Apple Development identities, and ph does not choose between them")),
+    }
+}
+
+/// Whether nobody's name is in the app's signature.
+pub fn ad_hoc(app: &str) -> bool {
+    let o = Command::new("codesign").args(["-dv", app]).output();
+    o.is_ok_and(|o| String::from_utf8_lossy(&o.stderr).contains("Signature=adhoc"))
+}
+
+fn sign(app: &str, id: &Identity) -> bool {
+    let run = |args: &[&str]| Command::new("codesign").args(args).arg(app).status().is_ok_and(|s| s.success());
+    run(&["--force", "--timestamp=none", "-s", &id.id]) && run(&["--verify", "--strict"])
+}
+
+/// Copy the app into ph's folder, sign it there if there is an identity to do
+/// it with, and have macOS ask him. `stop` ends the wait for his answer.
+pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<String, String> {
+    if !Path::new(&in_app(from)).exists() {
+        return Err(format!("there is no app at {from}. In ph's repository, `make helper` builds it"));
     }
     let (dir, app) = (client::dir(), app());
     let tmp = format!("{dir}/.{APP}.new");
     let fail = |e: std::io::Error| format!("cannot write {app}: {e}");
     std::fs::create_dir_all(&dir).map_err(fail)?;
-    let _ = std::fs::remove_dir_all(&tmp);
-    if !Command::new("/usr/bin/ditto").args([from, &tmp]).status().map_err(fail)?.success() {
-        return Err(format!("cannot copy {from}"));
+    let copy = || {
+        let _ = std::fs::remove_dir_all(&tmp);
+        match Command::new("/usr/bin/ditto").args([from, &tmp]).status().map_err(fail)?.success() {
+            true => Ok(()),
+            false => Err(format!("cannot copy {from}")),
+        }
+    };
+    copy()?;
+    if let Some(id) = id {
+        if sign(&tmp, id) {
+            println!("signed as {}", id.name);
+        } else {
+            copy()?; // as it was, whatever codesign left
+            println!("codesign did not sign it, so it stays signed ad hoc. ph setup --notify --sign tries again.");
+        }
     }
-    if std::path::Path::new(&app).exists() {
+    if Path::new(&app).exists() {
         std::fs::remove_dir_all(&app).map_err(fail)?;
     }
     std::fs::rename(&tmp, &app).map_err(fail)?;
     println!("installed {app}");
-    if signed_ad_hoc(&app) {
-        println!("It is signed ad hoc, which works on this Mac. `make helper-sign` signs it with your Apple Development identity; do that first if you can, and run this again.");
-    }
     let bin = in_app(&app);
     if std::env::var_os("PH_NOTIFY_DRY").is_some() {
         let _ = Command::new(&bin).arg("ask").status();
@@ -199,8 +287,7 @@ pub fn install(from: &str, stop: fn() -> bool) -> Result<String, String> {
     if !Command::new("/usr/bin/open").args(["-g", "-n", &app, "--args", "ask"]).status().map_err(fail)?.success() {
         return Err(format!("macOS does not start {app}"));
     }
-    println!("macOS now asks at the top right of the screen whether φactory may send notifications.\nPoint at the question and click Allow, which only shows while you point (it may be under\nOptions). Do not close it: that counts as a no.\nwaiting for your answer...");
-    let until = Instant::now() + ANSWER;
+    let (until, mut told) = (Instant::now() + ANSWER, false);
     loop {
         std::thread::sleep(Duration::from_secs(1));
         let word = permission(&bin);
@@ -208,18 +295,24 @@ pub fn install(from: &str, stop: fn() -> bool) -> Result<String, String> {
             return Ok("installed. ph no longer waits for your answer to macOS; ph notify says how it stands".into());
         }
         if word.starts_with("allowed") {
-            return Ok(format!("{word}. `ph notify test` shows one banner; `ph notify mode=on` sends them for real."));
+            return Ok(format!("macOS says: {word}. `ph notify test` shows one banner"));
         }
         if word == "denied" || Instant::now() > until {
-            return Err(format!("macOS says: {word}. Allow it in System Settings, Notifications, φactory; `ph notify` says how it stands"));
+            return Err(format!("macOS says: {word}. Open System Settings, Notifications, φactory, switch on Allow notifications, and run this again"));
+        }
+        if !told {
+            told = true;
+            println!("{QUESTION}");
         }
     }
 }
 
-fn signed_ad_hoc(app: &str) -> bool {
-    let o = Command::new("/usr/bin/codesign").args(["-dv", app]).output();
-    o.is_ok_and(|o| String::from_utf8_lossy(&o.stderr).contains("Signature=adhoc"))
-}
+/// What he sees and has to click, once.
+const QUESTION: &str = "
+At the top right of your screen macOS now asks: \"φactory\" Notifications. Rest the pointer on
+it, and click Allow (or Options, and then Allow). Do not close it with the x: macOS takes
+that for a no, and does not ask again.
+waiting for your answer, up to 2 minutes...";
 
 /// One banner now, whatever the mode is, that leads to this pane.
 fn test() -> Result<String, String> {
@@ -228,7 +321,7 @@ fn test() -> Result<String, String> {
     let pane = if here.is_empty() { panes.iter().find(|p| p["focused"] == true).map(|p| text(p, "pane").to_string()).unwrap_or_default() } else { here };
     let app = helper(&client::dir());
     let sock = std::path::absolute(client::sock()).map_or(client::sock(), |p| p.to_string_lossy().into_owned());
-    let o = Command::new(&app).args(["post", "+test", &pane, &sock, "none", "φactory test", &format!("a click brings Ghostty forward, at pane {pane}")]).output();
+    let o = Command::new(&app).args(["post", "+test", &pane, &sock, "none", "φactory test", &format!("Click it, or the button: Ghostty comes forward at pane {pane}.")]).envs([(super::SUBTITLE, "(•ᴗ•) hello"), (super::BUTTON, super::GO)]).output();
     match o {
         Ok(o) if o.status.success() => Ok("sent. Go to another tab and click the banner: Ghostty comes forward and this pane is in front.".into()),
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("phactory-notify: ").into()),

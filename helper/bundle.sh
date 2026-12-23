@@ -3,8 +3,8 @@
 # bundle, and takes their name from the folder's, their icon and their entry
 # in System Settings from what is in it.
 #   bundle.sh BINARY OUT-FOLDER [ID NAME]    ID and NAME only for trying things out
-# Signed ad hoc, which works on the Mac it was made on. `make helper-sign`
-# signs it again with a real identity.
+# Signed ad hoc, which works on the Mac it was made on. `ph setup
+# --notify --sign` signs it again with a real identity.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 bin=$1; out=$2; id=${3:-dev.phiactory.notify}; name=${4:-φactory}
@@ -19,6 +19,8 @@ for n in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$app/Contents/Resources/icon.icns" "$out/icon.iconset"
 rm -rf "$out/icon.iconset" "$out/icon.log"
+# Signing changes the program. By this sum ph still knows which one it was.
+sum=$(cat "$bin" "$here/icon.svg" "$here/bundle.sh" | shasum | cut -c1-16)
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -32,6 +34,7 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>PhBuild</key><string>$sum</string>
   <key>LSUIElement</key><true/>
 </dict></plist>
 EOF

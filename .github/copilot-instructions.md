@@ -18,7 +18,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
 - `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
 - `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
-- `make helper`: `φactory.app`, which shows the banners, from the crate in `helper/`. `make helper-sign` uses the owner's keychain, so only he runs it. Banners never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
+- `make helper`: `φactory.app`, which shows the banners, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Banners never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.

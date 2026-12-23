@@ -11,7 +11,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
-make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH
+make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for banners to ~/.local/share/ph
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
@@ -21,29 +21,38 @@ After an upgrade, a daemon from the older build keeps running. `ph` refuses to t
 
 ## Setting up
 
-Everything `ph` needs outside itself is set up by one command:
+Everything `ph` needs outside itself is set up by one command. It can ask, or take one word:
 
 ```sh
-ph setup           # asks for each piece, and shows the exact file and lines before you say yes
-ph setup --check   # how each piece stands and what would put it right; changes nothing
+ph setup            # asks for each piece, and shows the exact file and lines before you say yes
+ph setup standard   # no questions: a profile, from the table below
+ph setup --again    # once more what you chose before: for after an upgrade
+ph setup check      # how each piece stands and what would put it right; changes nothing
 ```
 
-After an upgrade, `ph setup --check` is the one thing to run. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
+| Profile | What it does |
+|---|---|
+| `minimal` | only files in ph's own folder: the shader and the prompt's colours. Nothing loads them until you add a line yourself, or go on to `standard` |
+| `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc` and the keys for Neovim |
+| `full` | `standard`, the app for banners, signed with your Apple Development identity if you have exactly one, banners switched on, one line in a Claude Code hook of yours that shows banners too, and Claude Code's trust |
 
-If you know what you want, say it with flags and nothing is asked. A flag does its piece once: run again, it changes nothing.
+What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
+
+A profile is only a name for flags. You can use those too, alone or after a profile (`ph setup full --ad-hoc`); the last one wins. A flag does its piece once: run again, it changes nothing.
 
 | Flag | What it does | Where |
 |---|---|---|
 | `--shader` | writes ph's shader and a small file that loads it | `~/.ph/` |
 | `--ghostty` | adds the line that loads that file, after your own shaders; does `--shader` too | your Ghostty config, the last one that Ghostty reads |
 | `--prompt` | writes the colours for a powerlevel10k prompt | `~/.ph/prompt.zsh` |
-| `--zshrc` | adds the line that loads those colours, at the end, because powerlevel10k sets its own when it is loaded; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too | your `.zshrc` |
+| `--zshrc` | adds the line that loads those colours, after powerlevel10k, which sets its own; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too. One of the three: `--zshrc-prompt`, `--zshrc-cdp`, `--zshrc-tmux` | your `.zshrc` |
 | `--neovim` | lets `C-h/j/k/l` leave Neovim at its edge, unless your config does already | `after/plugin/ph.lua` in your Neovim config, a file of its own |
-| `--notify` | copies the app that shows banners and has macOS ask you about it. Needs `make helper` first, and runs in this repository | `~/.ph/φactory.app` |
+| `--notify` | installs the app that shows banners and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--banners` switches banners on | `~/.ph/φactory.app` |
+| `--hook` | if a Claude Code hook of yours shows banners too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
-| `--all` | all of these | |
+| `--all` | all of these; it signs nothing and switches nothing on unless you say so | |
 
-Your own files are only changed by the flags that say so or by your yes. Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), a new `.zshrc` is first tried in a shell of its own and not written if zsh does not get to its end, and your own spelling of a line counts. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag. Signing the app for banners is a step of its own, because it uses your keychain: `make helper-sign`.
+Your own files are only changed by a word or flag that says so or by your yes. Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), and your own spelling of a line counts, also in a file that your `.zshrc` sources. In a `.zshrc` with sections, ph's lines are in one section of their own whose header looks like the others. They always come before a last line that starts tmux, or a last section called "Wrap Up". A new `.zshrc` is first tried in a shell of its own and not written if zsh does not get to its end. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag.
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. What Claude Code trusts is its own to forget.
 
@@ -285,17 +294,21 @@ ph notify work=300       # only the ends of long work; ph notify lists what else
 finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=300: 1, work=600: 1
 ```
 
-To have them for real, once, in the repository:
+To have them for real, once:
 
 ```sh
-make helper              # build φactory.app, the small app that shows them
-make helper-sign         # sign it with your Apple Development identity (it says which; macOS may ask for your password)
-ph setup --notify        # copy it to ~/.ph/ and have macOS ask you
-ph notify test           # one banner; click it from another app
-ph notify mode=on
+ph setup --notify --banners    # or as a part of ph setup, or of ph setup full
+ph notify test                 # one banner; click it from another app
 ```
 
-Then macOS asks at the top right of the screen whether φactory may send notifications. Point at the question and click Allow, which only shows while you point (it may be under Options). Closing it counts as a no; then allow it in System Settings, Notifications, φactory. There you can also have the banners stay until you close them.
+It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Two things on the screen need you:
+
+- **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
+- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the banners stay until you close them.
+
+**If a Claude Code hook of yours shows banners too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own banners are off, because then nothing would tell you.
+
+A banner has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a banner cannot have ph's colours, fonts or glow. You cannot answer an agent from a banner. It shows only a part of the question, which may have changed since.
 
 | Setting | What it does |
 |---|---|
