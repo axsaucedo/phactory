@@ -31,7 +31,7 @@
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
+use crate::daemon::{Daemon, Keys, Proc, SOCK_N, run_dir, sleep_ms};
 use crate::proto::Snap;
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
@@ -469,7 +469,7 @@ impl Daemon {
             let mut owns = self.owns.lock().unwrap();
             let n = owns.len() + SOCK_N.load(Ordering::SeqCst) * 10;
             let o = owns.entry(target.into()).or_insert_with(|| Own {
-                sock: format!("{}/.{}-{}-own{n}.sock", env_or("HOME", ""), sock_prefix(), std::process::id()),
+                sock: format!("{}/own{n}.sock", run_dir()),
                 dir: format!("{}/own-{}", self.dir, target.trim_start_matches('@')),
             });
             (sock, dir) = (o.sock.clone(), o.dir.clone());
@@ -484,6 +484,7 @@ impl Daemon {
         cmd.args(args).current_dir(&self.dir).env("PH_SOCK", sock).env("PH_DIR", dir).env("PH_STORES", &self.dir);
         cmd.env("PH_DEFAULT_CMD", format!("{} sh", self.fake)).env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
+        cmd.env("PH_RUN_DIR", run_dir());
         cmd
     }
 

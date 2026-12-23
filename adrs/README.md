@@ -27,7 +27,7 @@ The design record in `.github/adrs/001-agentic-multiplexer/` is how the decision
 | `ph ls`, `ph new`, `ph send`, ... | One request each on its own connection, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. |
-| `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
+| `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on sockets in `~/.ph-run-<pid>/` and their files under `tmp/runner`. |
 
 Everything the daemon keeps is in `~/.ph/` (mode 0700): the socket, the layout, the log, the daemon's stderr, the index of sessions and the owner's optional `resume.conf`. `PH_DIR` and `PH_SOCK` move it. `docs/protocol.md` lists every path and every request.
 

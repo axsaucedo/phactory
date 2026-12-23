@@ -1,11 +1,11 @@
 # The staging copy: `ph --dev` runs the build that `make dev-reinstall` put beside
 # ph as ph-dev, on the folder ~/.ph-dev, next to the real ph and apart from it. A
 # `ph` typed in one of its panes (PH_DIR is that folder) means that build too.
-# HOME is a folder of the test, in the real home because a socket's path is short.
+# HOME is a folder of the test in the run's own folder, which is in the real home because a socket's path is short.
 ref: own
 size 140 40
 newtab S /bin/sh
-write try.sh "H=$HOME/.ph-test-dev-$$; E=\"env -u PH_DIR -u PH_SOCK -u PH_PANE HOME=$H\"; mkdir -p $H/bin $H/only $H/.ph-dev; cp $PH_BIN $H/bin/ph; cp $PH_BIN $H/bin/ph-dev; cp $PH_BIN $H/only/ph\necho A; $E $H/only/ph --dev ls 2>&1 | sed \"s#$H#H#g\"\necho B; $E $H/bin/ph --dev ls 2>&1 | sed \"s#$H#H#g\"\n(env -u PH_PANE -u PH_SOCK HOME=$H PH_DIR=$H/.ph-dev $H/bin/ph-dev daemon $H/.ph-dev/ph.sock $H/.ph-dev/layout.json $H/.ph-dev/log.jsonl >/dev/null 2>&1 &); sleep 2\necho C; $E $H/bin/ph --dev ls 2>&1\necho D; env -u PH_SOCK -u PH_PANE HOME=$H PH_DIR=$H/.ph-dev $H/bin/ph ls 2>&1\necho E; $E $H/bin/ph ls 2>&1 | sed \"s#$H#H#g\"\n$E $H/bin/ph --dev kill-server >/dev/null 2>&1; sleep 1; rm -rf $H; echo done\n"
+write try.sh "H=$PH_RUN_DIR/dev-$$; E=\"env -u PH_DIR -u PH_SOCK -u PH_PANE HOME=$H\"; mkdir -p $H/bin $H/only $H/.ph-dev; cp $PH_BIN $H/bin/ph; cp $PH_BIN $H/bin/ph-dev; cp $PH_BIN $H/only/ph\necho A; $E $H/only/ph --dev ls 2>&1 | sed \"s#$H#H#g\"\necho B; $E $H/bin/ph --dev ls 2>&1 | sed \"s#$H#H#g\"\n(env -u PH_PANE -u PH_SOCK HOME=$H PH_DIR=$H/.ph-dev $H/bin/ph-dev daemon $H/.ph-dev/ph.sock $H/.ph-dev/layout.json $H/.ph-dev/log.jsonl >/dev/null 2>&1 &); sleep 2\necho C; $E $H/bin/ph --dev ls 2>&1\necho D; env -u PH_SOCK -u PH_PANE HOME=$H PH_DIR=$H/.ph-dev $H/bin/ph ls 2>&1\necho E; $E $H/bin/ph ls 2>&1 | sed \"s#$H#H#g\"\n$E $H/bin/ph --dev kill-server >/dev/null 2>&1; sleep 1; rm -rf $H; echo done\n"
 say S clear; sh try.sh
 expect@20 S.text~="done"
 # without ph-dev beside it, it says how to get one

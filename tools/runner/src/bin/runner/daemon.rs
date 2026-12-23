@@ -10,8 +10,9 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, Once};
+use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::Duration;
 
 pub type Keys = BTreeMap<String, String>;
@@ -26,6 +27,45 @@ pub fn env_or(name: &str, default: &str) -> String {
     std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.into())
 }
 
+/// Every child of the runner that has not ended yet, so that a runner
+/// stopped by a signal can stop them too.
+static LIVE: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+
+/// This run's own folder, `~/.ph-run-<pid>`. Every socket and lock the run
+/// makes goes in it (macOS caps a socket's path at 104 bytes, so they cannot
+/// live in the worktree), workflows find it as PH_RUN_DIR, and the runner
+/// removes it whole when it ends, also on a signal. So no run can touch
+/// another's files, and none is left in the home. `make clean` removes the
+/// folders of runs that died without that.
+pub fn run_dir() -> &'static str {
+    static DIR: OnceLock<String> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let d = format!("{}/.ph-run-{}", env_or("HOME", ""), std::process::id());
+        mkdir_all(&d, 0o700);
+        d
+    })
+}
+
+/// Stop every child still running (SIGTERM, then SIGKILL after half a
+/// second) and remove the run's folder.
+pub fn end_run() {
+    let live: Vec<i32> = LIVE.lock().unwrap().iter().copied().collect();
+    for pid in &live {
+        let _ = kill(*pid, libc::SIGTERM);
+    }
+    for _ in 0..50 {
+        if LIVE.lock().unwrap().is_empty() {
+            break;
+        }
+        sleep_ms(10);
+    }
+    for pid in LIVE.lock().unwrap().iter() {
+        let _ = kill(*pid, libc::SIGKILL);
+    }
+    crate::tmuxref::end_tmux();
+    let _ = std::fs::remove_dir_all(run_dir());
+}
+
 /// A child process that a thread of its own waits for.
 pub struct Proc {
     pub pid: i32,
@@ -37,8 +77,10 @@ impl Proc {
     pub fn watch(mut child: Child) -> Arc<Proc> {
         let p = Arc::new(Proc { pid: child.id() as i32, status: Mutex::new(None), ended: Condvar::new() });
         let q = p.clone();
+        LIVE.lock().unwrap().insert(p.pid);
         std::thread::spawn(move || {
             let status = child.wait().ok();
+            LIVE.lock().unwrap().remove(&q.pid);
             *q.status.lock().unwrap() = status;
             q.ended.notify_all();
         });
@@ -103,7 +145,7 @@ pub struct Daemon {
 
 pub fn new_sock() -> String {
     let n = SOCK_N.fetch_add(1, Ordering::SeqCst) + 1;
-    format!("{}/.{}-{}-{n}.sock", env_or("HOME", ""), sock_prefix(), std::process::id())
+    format!("{}/{n}.sock", run_dir())
 }
 
 impl Daemon {
@@ -162,6 +204,8 @@ impl Daemon {
             .env("PH_DIR", &self.dir)
             // Banners go to a file, never to the owner's screen.
             .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
+            // Where a workflow puts a socket of its own.
+            .env("PH_RUN_DIR", run_dir())
             // What a daemon started from inside a tmux would inherit;
             // no pane may see it.
             .env("TMUX", "/tmp/tmux-501/default,1,0")
@@ -463,10 +507,4 @@ pub fn fake_bin(fake: &str) -> String {
         }
     });
     dir
-}
-
-/// Names the sockets under $HOME; PH_SOCK_PREFIX lets two people running the
-/// runner on one machine tell their sockets apart.
-pub fn sock_prefix() -> String {
-    env_or("PH_SOCK_PREFIX", "ph-test")
 }

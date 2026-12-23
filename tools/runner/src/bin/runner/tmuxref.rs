@@ -9,15 +9,39 @@
 // the key NAME, with one trailing newline dropped as the owner's copy
 // binding does. An expect can then compare: `expect buffer=$NAME`. A search
 // is one token, /text or ?text, where ours types `/ t e x t Enter`.
-use crate::daemon::{Daemon, sleep_ms};
+use crate::daemon::{Daemon, run_dir, sleep_ms};
 use ph_tools::lossy;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// tmux on the private server, never the owner's.
+/// Which server is the current one. Each new server has a socket of its own,
+/// because one started right after `kill-server` on the same socket can
+/// reach the old one while it is still going ("server exited unexpectedly").
+static SERVER: AtomicUsize = AtomicUsize::new(0);
+
+fn server_sock() -> String {
+    format!("{}/tmux-{}", run_dir(), SERVER.load(Ordering::SeqCst))
+}
+
+/// Stop the current server, and use a new one from now on.
+pub fn kill_server() {
+    let _ = tmux(&["kill-server"]);
+    SERVER.fetch_add(1, Ordering::SeqCst);
+}
+
+/// At the end of a run: a tmux server outlives its socket file, so it is
+/// stopped first.
+pub fn end_tmux() {
+    if std::path::Path::new(&server_sock()).exists() {
+        kill_server();
+    }
+}
+
+/// tmux on a private server in the run's folder, never the owner's.
 pub fn tmux_command(args: &[&str]) -> Command {
     let mut cmd = Command::new("tmux");
-    cmd.args(["-L", &format!("ph-ref-{}", std::process::id()), "-f", "/dev/null"]).args(args).stdin(Stdio::null());
+    cmd.args(["-S", &server_sock(), "-f", "/dev/null"]).args(args).stdin(Stdio::null());
     for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("TMUX")) {
         cmd.env_remove(k);
     }
@@ -34,7 +58,7 @@ pub fn tmux(args: &[&str]) -> Result<String, String> {
 impl Daemon {
     pub fn tmux_copy(&self, name: &str, cols: i64, rows: i64, file: &str, keys: &[String]) -> Result<(), String> {
         let r = self.tmux_copied(cols, rows, file, keys);
-        let _ = tmux(&["kill-server"]);
+        kill_server();
         self.extra.lock().unwrap().insert(name.into(), r?);
         Ok(())
     }

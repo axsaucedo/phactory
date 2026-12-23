@@ -2,7 +2,7 @@
 // through the socket and looks at it only from outside (ps, lsof), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
-use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, kill, new_sock, rss_mb, sleep_ms, sock_prefix, thread_count};
+use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, kill, new_sock, rss_mb, run_dir, sleep_ms, thread_count};
 use crate::proto::{Conn, Req, call, frame_bytes, hang_up, is_timeout, op, read_frame};
 use crate::wf::{flatten, last_lines, quote_max, same_layout, settle};
 use crate::{chosen, fake_path, make_temp};
@@ -469,7 +469,7 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
         d2.proc().end();
     }
     // 7. a stale socket file left by a dead daemon
-    let stale = format!("{}/.{}-stale-{}.sock", std::env::var("HOME").unwrap_or_default(), sock_prefix(), std::process::id());
+    let stale = format!("{}/stale.sock", run_dir());
     drop(UnixListener::bind(&stale)); // closing it leaves the file
     let d3 = another("third", stale);
     match d3.start(false) {
