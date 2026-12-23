@@ -82,16 +82,17 @@ class Shader:
     def __init__(self):
         self.c = moderngl.create_standalone_context(require=410)
         head = """#version 410 core
-uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
+uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec4 iPreviousCursor; uniform float iTime; uniform float iTimeCursorChange; uniform vec3 iBackgroundColor; uniform vec3 iPalette[256]; uniform sampler2D iChannel0; out vec4 o_;
 void mainImage(out vec4 c, in vec2 f);
 void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
 """
         self.p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + (ROOT / "shader/phactory.glsl").read_text())
         self.v = self.c.vertex_array(self.p, self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")), "v")
-    def run(self, im, pal):
+    def run(self, im, pal, now=(0, 0, 0, 0), was=(0, 0, 0, 0), since=0.0):
+        """now, was: the cursor, x and the y of its lower edge, width and height; since: seconds from when it moved."""
         t = self.c.texture(im.size, 3, im.tobytes(), alignment=1); t.use(0)
         f = self.c.simple_framebuffer(im.size, 3); f.use()
-        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=(0, 0, 0, 0), iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
+        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=now, iPreviousCursor=was, iTime=10.0 + since, iTimeCursorChange=10.0, iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
             if k in self.p: self.p[k].value = v
         self.v.render(); out = Image.frombytes("RGB", im.size, f.read(alignment=1)); t.release(); f.release()
         return out
@@ -166,6 +167,21 @@ def flows(d, c, sh):
     plain = draw(pal, _31=pal[31] & ~0xf00)
     for i, name in enumerate(("neon", "plate", "drift"), 1):
         d_ = far(draw(pal, _31=pal[31] & ~0xf00 | i << 8), plain); out[f"logo={name}: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
+    return out
+
+def cursors(d, c, sh):
+    """The light of the cursor: only while the daemon says so and only as long as it lasts, near where the cursor went,
+    and no letter it passes over loses its shape or its brightness."""
+    im, out = c.image(), {}; raw = np.asarray(im).astype(int); cell = lambda x, y: (x * CW, (y + 1) * CH, CW, CH)
+    def draw(style, bits, since, was=(30, 4), now=(3, 2)):
+        p = list(c.pal); p[18] = p[18] & ~48 | bits << 4; p[31] = p[31] & ~0xf000 | style << 12; p[35] = now[0] << 12 | now[1]
+        p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p, cell(*now), cell(*was), since)).astype(int)
+    none = draw(0, 0, 0.05); letters = raw[2 * CH:5 * CH, CW:35 * CW].max(axis=2) > 180
+    for i, name in enumerate(("smear", "glow", "blaze", "ripple", "sparks"), 1):
+        a = np.abs(draw(i, 3, 0.05) - none).max(axis=2); over = a[2 * CH:5 * CH, CW:35 * CW]
+        out[f"cursor={name}: it is there"] = (a > 40).sum() > 300; out[f"cursor={name}: letters stay as they are"] = letters.sum() > 100 and over[letters].max() <= 12
+        out[f"cursor={name}: nothing far from it"] = a[8 * CH:].max() == 0 and a[:, 36 * CW:].max() == 0
+        out[f"cursor={name}: nothing once it is over"] = max(np.abs(draw(i, b, t) - none).max() for b, t in ((0, 0.05), (3, 0.46))) == 0
     return out
 
 def neon(d, c, sh):
@@ -251,6 +267,9 @@ def check(d, c, sh):
         print(("ok    " if n > 40 else "FAIL  ") + f"the mark of the power: {what} ({n} pixels)")
         if n <= 40: bad.append(what)
     for what, ok in flows(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
+    for what, ok in cursors(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")

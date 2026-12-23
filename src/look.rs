@@ -29,7 +29,8 @@ pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
 pub const LOGO: usize = 8;
 pub const FLOW: usize = 9;
-pub const SETTINGS: [Setting; 10] = [
+pub const CURSOR: usize = 10;
+pub const SETTINGS: [Setting; 11] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
@@ -41,6 +42,7 @@ pub const SETTINGS: [Setting; 10] = [
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("logo", "the light and the ground of the name in the tab bar", &["plain", "neon", "plate", "drift"], 1, Some('o')),
     set("flow", "what moves at the right of the tab bar", &["off", "waves", "aurora", "reeds", "liquid"], 1, Some('e')),
+    set("cursor", "a smear behind the cursor, a flare as you type, both, or more", &["plain", "smear", "glow", "blaze", "ripple", "sparks"], 3, Some('r')),
 ];
 
 /// How long anything takes to get from where it was to where it goes, in ms,

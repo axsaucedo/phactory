@@ -166,6 +166,7 @@ impl Core {
                 continue; // an ended pane takes no input
             }
             // ADR-003: typing from the owner's own client may go anywhere.
+            self.fx.typed();
             match e {
                 Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
                 Ev::Paste(text) => {

@@ -63,6 +63,11 @@ What a web page has and this cannot: names and titles are in the terminal's font
 
 
 
+## The cursor
+
+
+- Only what the owner did lights it: a key, a click, a change of pane less than a second before. Without that rule a program that prints would keep the clock going, and its last frame would leave half a smear standing.
+
 ## Space
 
 The size of the letters is the terminal's, so room comes from two places.
