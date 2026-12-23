@@ -1,0 +1,90 @@
+#!/bin/sh
+#   ./play.sh         in Ghostty, with our shader (the key s switches it off)
+#   ./play.sh tmux    the same window with a tmux of its own in it, which shows the characters instead of pictures
+#   ./play.sh here    no window: in the terminal you are in, for example iTerm2
+# It builds this branch's ph into this worktree's target/, and runs it with a home, a folder and a socket of its own.
+# Your ~/.ph, your daemon, your tmux and your configs are not touched. Your Ghostty font and theme are read.
+how=${1:-window}
+case $how in window|tmux|here) ;; *) echo "usage: $0 [tmux|here]" >&2; exit 1;; esac
+[ -n "$PLAY_BACK" ] || { [ -t 0 ] && [ -t 1 ]; } || { echo "run this yourself, in a terminal: it opens a window in front of you" >&2; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd -P); W=$(git -C "$here" rev-parse --show-toplevel); D=$W/tmp/play; SOCK=$HOME/.ph-logos2.sock; PH=$W/target/release/ph
+[ -e "$SOCK" ] && { echo "$SOCK is there already: is another play.sh open?" >&2; exit 1; }
+echo "building..."; make -s -C "$W" build tools >"$W/tmp/play-build.log" 2>&1 || { tail -20 "$W/tmp/play-build.log"; exit 1; }
+
+rm -rf "$D"; mkdir -p "$D/bin" "$D/home/.ph" "$D/room"
+for t in claude codex copilot; do cp "$W/target/tools/release/phfake" "$D/bin/$t"; done
+[ -f "$official/claude.pam" ] || echo "no logos in $official (official.sh makes them): official will look like own"
+
+# What everything of ours runs with, and nothing else of your environment.
+daemon= ghostty= saved=
+clean() {
+    trap - EXIT INT TERM HUP
+    [ -n "$saved" ] && stty "$saved"
+    [ -n "$ghostty" ] && kill "$ghostty" 2>/dev/null
+    [ -n "$daemon" ] && kill "$daemon" 2>/dev/null && wait "$daemon" 2>/dev/null
+}
+trap clean EXIT; trap 'exit 1' INT TERM HUP
+cd "$D/home" || exit 1
+$ours PH_DEFAULT_CMD="/bin/zsh -f" "$PH" daemon "$SOCK" "$D/home/.ph/layout.json" "$D/home/.ph/log.jsonl" 2>"$D/daemon.log" &
+daemon=$!
+n=0; until [ -S "$SOCK" ]; do sleep 0.1; n=$((n+1)); [ $n -lt 50 ] || { cat "$D/daemon.log"; exit 1; }; done
+
+ask() { $ours "$PH" do "$SOCK" "$1" >/dev/null; }
+open_() {   # open_ OP NAME PROGRAM FOLDER [PANE v|h]
+    mkdir -p "$D/home/$4"
+    if [ "$3" = zsh ]; then argv='"/bin/zsh","-f"'; else argv="\"$D/bin/$3\",\"agent\""; fi
+    ask "{\"op\":\"$1\",\"name\":\"$2\",\"argv\":[$argv],\"cwd\":\"$D/home/$4\",\"pane\":\"$5\",\"data\":\"$(printf %s "$6" | base64)\"}"
+}
+say() { ask "{\"op\":\"send\",\"pane\":\"$1\",\"data\":\"$(printf '%s\r' "$2" | base64)\"}"; }
+look() { $ours "$PH" look "$@" >/dev/null; }
+open_ newtab a claude api; open_ split b codex api a h; open_ split c copilot api b v; open_ split s zsh api a v
+
+KEYS="
+  in the window
+    Cmd + and Cmd -            another font size: the pictures are sent again
+    claude, codex, copilot     typed in a shell, start a fake one: work, ask, finish, fail, y are what it knows"
+if [ "$how" = here ]; then
+    printf '%s\n    C-a d   leave, and close it all\n\nEnter to start ' "$KEYS"; read -r _
+    # The terminal's own name and size are what ph asks for, so only its variables for Ghostty stay out.
+    $ours TERM="$TERM" "$PH" attach; exit 0
+fi
+
+shader=$W/shader/phactory.glsl; id=$(gzip -c "$shader" | tail -c 8 | head -c 4 | od -An -tx4 | tr -d ' ')
+if [ "$how" = tmux ]; then
+else echo "exec $ours PH_SHADER=$id TERM=\$TERM $PH attach" >"$D/run.sh"; fi
+{
+    cat <<END
+window-save-state = never
+quit-after-last-window-closed = true
+confirm-close-surface = false
+auto-update = off
+macos-titlebar-style = hidden
+window-padding-x = 0
+window-padding-y = 0
+window-padding-balance = true
+cursor-style-blink = false
+shell-integration = none
+window-width = ${PLAY_COLS:-140}
+window-height = ${PLAY_ROWS:-36}
+custom-shader-animation = true
+custom-shader = $shader
+command = direct:/bin/bash $D/run.sh
+$PLAY_CONFIG
+END
+} >"$cfg"
+[ "$how" = tmux ] && sed -i '' '/^custom-shader/d' "$cfg"
+open ${PLAY_BACK:+-g} -n -a Ghostty "$D/room" --args --config-default-files=false "--config-file=$cfg"
+n=0; until ghostty=$(pgrep -f "MacOS/ghostty.*$cfg" | head -1); [ -n "$ghostty" ]; do sleep 0.1; n=$((n+1)); [ $n -lt 100 ] || { echo "Ghostty did not start" >&2; exit 1; }; done
+
+echo "$KEYS
+  here, in this terminal
+    p   a pop-up over the panes      q   close it all (closing the window does the same)
+"
+on=on
+while kill -0 "$ghostty" 2>/dev/null; do
+    case $k in
+        s) [ $on = on ] && on=off || on=on; look shader=$on; echo "shader $on";;
+        p) ask '{"op":"input","data":"AXc="}';;
+        q) break;;
+    esac
+done
