@@ -17,6 +17,20 @@
 - A click starts the app again if it is not running. `[study]`
 - How long a banner stays is the owner's setting for the app, not the app's. `[src]`
 
+## Bringing one Ghostty window to the front after a click
+
+Read in the source of Ghostty 1.4.0 and tried on macOS 27.2, 2026-12-23. `open -b com.mitchellh.ghostty` activates the app and leaves its windows in their order, so with Ghostty in front already it does nothing. `[run]`
+
+| Way | Works | Costs |
+|---|---|---|
+| Escape sequence from the program inside (`CSI 5 t`, OSC 99) | no: 1.4 knows only 8, 14, 16, 18, 19, 21, 22 and 23 of `CSI t`, and reads OSC 99 without acting on it `[src]` | |
+| Command line, link or key binding from outside | no: no such command on macOS, and no link scheme. A global key would need Accessibility for Ghostty and a made-up key press `[src]` | |
+| The window server's private `_SLPSSetFrontProcessWithOptions` with a window's number | no: the app becomes the active one and its windows stay where they are, three times of three, also with the key event yabai adds `[run]` | |
+| Ghostty's own notification (OSC 9, OSC 777) | yes, a click focuses the very split `[src]` | our icon, title of two parts and button; one notification per pane (they pile up, none can be replaced or taken back); none is kept while that window is in front; and nothing tells ph which one was clicked, so not the pane |
+| A Shortcut that he makes, with Ghostty's Focus Terminal action, run by `shortcuts run` | should; not tried `[src]` | made by hand on each Mac, and Ghostty asks once |
+| The Accessibility interface (raise a window) | should; not tried | φactory may then read and control every app; the window has to be found by its title |
+| ph in a Ghostty of its own (`open -n`) | the app is then the window; not tried | a second Ghostty in the Dock, and another way to start ph |
+
 ## How others keep the number down
 
 - **cmux** shows none for the pane in front, and has an option for none while its app is in front at all. It takes a banner away when its pane is looked at. For text from other machines it strips control and direction characters, allows a burst of 5 and then 1 a second, and drops the same text within 5 seconds. `[src]`

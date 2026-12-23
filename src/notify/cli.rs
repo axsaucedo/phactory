@@ -112,7 +112,7 @@ fn span(s: &str) -> Result<u64, String> {
 }
 
 /// `ph notify log`: day by day what was sent or would have been, and why the
-/// rest was not. At the end, what other values of `work` would have given.
+/// rest was not.
 fn log(a: &[&str]) -> Result<String, String> {
     let (mut since, mut as_json) = ("7d", false);
     let mut words = a.iter();
@@ -158,14 +158,6 @@ fn log(a: &[&str]) -> Result<String, String> {
             out.push_str(&format!("  not sent: {}\n", why.iter().map(|(w, n)| format!("{n} {w}")).collect::<Vec<_>>().join("; ")));
         }
     }
-    // The ends that only `work` held back would have been sent with a lower
-    // one, so both together are what any value gives.
-    let ends: Vec<u64> = lines.iter().filter(|l| text(l, "state") == "done" && (sent(&l) || text(l, "why") == "worked too short")).filter_map(|l| l["worked"].as_u64()).collect();
-    if ends.is_empty() {
-        return Ok(out);
-    }
-    let with = |s: u64| format!("work={s}: {}", ends.iter().filter(|w| **w >= s).count());
-    out.push_str(&format!("\nfinished agents in all of it, with {}", [30, 60, 120, 300, 600].map(with).join(", ")));
     Ok(out)
 }
 

@@ -87,7 +87,7 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
   ph look [glow=high pad=2 ...]
                               how ph looks: what is set and what there is to choose
                               from, or change some of it at once, kept for next time
-  ph notify [mode=on work=60 ...]
+  ph notify [mode=on wait=10 ...]
                               notifications when an agent needs you: what is set, or
                               change it. mode=log, the default, only writes down
                               what it would send; mode=off does neither. Where
