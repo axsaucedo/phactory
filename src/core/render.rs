@@ -52,10 +52,10 @@ pub(super) struct Client {
     pub(super) shader: bool,
     /// It has the shader of another ph, so it is drawn in cells.
     pub(super) other_shader: bool,
-    /// It shows pictures; and those it has: the set, for which size of a cell,
-    /// and the colour of the line under the tabs.
+    /// It shows pictures; and those it has, for which size of a cell and which
+    /// colour of the line under the tabs.
     pub(super) pictures: bool,
-    pub(super) marks: Option<(usize, (u32, u32), look::Rgb)>,
+    pub(super) marks: (((u32, u32), look::Rgb), Vec<marks::Id>),
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -143,7 +143,7 @@ impl Core {
             let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
             let dir = self.dir().unwrap_or_default();
-            let (set, lead) = (self.fx.look.get(look::MARKS), self.fx.look.theme()[0]);
+            let lead = self.fx.look.theme()[0];
             let cl = &mut self.ui[i];
             let fitted;
             let own = (cl.win.cols, cl.win.rows);
@@ -153,8 +153,8 @@ impl Core {
                 fitted = draw::fit(g, own.0, own.1);
                 &fitted
             };
-            let pictures = cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0;
-            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, pictures, lead);
+            let (pictures, mut seen) = (cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0, Vec::new());
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, pictures.then_some(&mut seen), lead);
             let cells = !bytes.is_empty();
             let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
             if !numbers.is_empty() {
@@ -162,10 +162,15 @@ impl Core {
                 let end = if cells { bytes.split_off(SYNC.len()) } else { b"\x1b[?2026l".to_vec() };
                 bytes = [SYNC, &numbers, &end].concat();
             }
-            let marks = (set > 0 && pictures).then_some((set, cl.win.cell, lead));
-            if marks.is_some() && cl.marks != marks {
-                bytes = [marks::upload(set, cl.win.cell, draw::quiet(lead), &dir), bytes].concat();
-                cl.marks = marks;
+            // A picture goes out once, with the first frame that shows it.
+            if cl.marks.0 != (cl.win.cell, lead) {
+                cl.marks = ((cl.win.cell, lead), Vec::new());
+            }
+            for id in seen {
+                if !cl.marks.1.contains(&id) {
+                    bytes = [marks::upload(id, cl.win.cell, draw::quiet(lead), &dir), bytes].concat();
+                    cl.marks.1.push(id);
+                }
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
@@ -362,27 +367,28 @@ impl Core {
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
-            let marks: Vec<&'static str> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).collect();
+            let shown = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| (p.fg.as_ref().unwrap_or(&unknown), p));
+            let (marks, tools): (Vec<&'static str>, Vec<usize>) = shown.map(|(fg, p)| (Self::shown(p, fg), marks::of(fg.agent.map(|a| a.1)))).unzip();
             for m in &marks {
                 if let Some(c) = counts.iter_mut().find(|c| c.0 == *m) {
                     c.1 += 1;
                 }
             }
-            // Of the pane in front, or else of the first agent in it.
-            let tool = |id: &PaneId| self.panes.get(id).and_then(|p| p.fg.as_ref()?.agent).map(|a| a.1);
-            let tool = marks::of(tool(&t.active).or_else(|| ids.iter().find_map(tool)));
-            tabs.push(draw::TabView { tool, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
+            let (marks, more) = if brush.logos() { marks::few(marks.into_iter().zip(tools).filter(|m| m.0 != "none").collect()) } else { (marks.into_iter().zip(tools).collect(), 0) };
+            tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        self.working = tabs.iter().any(|t| t.marks.contains(&"working"));
+        self.working = tabs.iter().any(|t| t.marks.iter().any(|m| m.0 == "working"));
         let bar = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
-            let state = v.marks.iter().copied().max_by_key(|s| draw::rank(s)).unwrap_or("none");
-            let marks = v.marks.iter().copied().filter(|m| *m != "none").collect();
-            scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks, tool: self.fx.look.on(look::MARKS) });
+            let state = v.marks.iter().map(|m| m.0).max_by_key(|s| draw::rank(s)).unwrap_or("none");
+            // What stands after the logos, `+3`, has the place of one or two of them.
+            let more = if v.more == 0 { 0 } else if bar.apart { 1 } else { 2 };
+            let marks = v.marks.iter().map(|m| m.0).filter(|m| *m != "none").chain(std::iter::repeat_n("none", more)).collect();
+            scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
         // What has the light: the list, the sidebar, or the pane with the keys.
         let focus = if self.list.is_some() { None } else if self.side_keys.is_some() { Some(SIDE) } else { self.focus() };
@@ -399,7 +405,7 @@ impl Core {
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { tool: None, bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        let named = |bx, focused, lit| draw::PaneView { tool: 0, bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row)) = self.side_cells(&brush) {
             scene.row = row;
             let focused = focus == Some(SIDE);
@@ -447,7 +453,7 @@ impl Core {
                 }
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
                 let title = self.popup.as_ref().filter(|p| p.id == id).map_or("", |p| &p.title);
-                let tool = title.is_empty().then(|| marks::of(fg.agent.map(|a| a.1)));
+                let tool = marks::of(fg.agent.map(|a| a.1));
                 let (prog, folder) = if title.is_empty() { (fg.prog.clone(), folder_name(&fg.cwd)) } else { (title.into(), String::new()) };
                 // First, so that a long message does not push it off the edge.
                 let (prog, folder) = match &p.temp {

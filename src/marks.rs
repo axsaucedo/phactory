@@ -1,105 +1,149 @@
-// The mark of the tool that runs in a pane, before a session's name: a small
-// picture in two cells. It goes to the terminal once, through the kitty
-// graphics protocol, and two placeholder characters in a row say where it is.
-// So to the rest of ph a mark is text. SPIKE agent-logos-2.
-// Not here: where marks stand (draw.rs, core/list.rs), and what the shader does
-// with those in the tab bar.
-use crate::draw::{Brush, Cell, fg};
-use crate::look::{MARKS, Rgb, mix};
+// The logo of the tool that runs in a pane, which says the pane's state where a
+// small mark did: a picture in two cells, or in one where there is no room. It
+// goes to the terminal once, through the kitty graphics protocol, and placeholder
+// characters in a row say where it is. So to the rest of ph a logo is text.
+// SPIKE agent-logos-2. Not here: where logos stand (draw.rs, core/list.rs), and
+// the light that runs over the one of a working agent (the shader).
+use crate::draw::{self, Brush, Cell, STATES, fg, state_color};
+use crate::look::{self, Rgb, mix};
 use crate::vt::{Style, StyleColor};
 use std::fmt::Write;
 
-/// By number: these three, and anything else, which has the neutral one.
-const TOOLS: [&str; 4] = ["claude", "codex", "copilot", "shell"];
-const COLOUR: [Rgb; 4] = [(236, 122, 84), (214, 224, 244), (158, 128, 255), (138, 138, 150)];
-/// For a terminal that has no pictures, and for one that has no Unicode.
+/// By number: these three, and any other program that tells ph its state.
+const TOOLS: [&str; 4] = ["claude", "codex", "copilot", "other"];
+const COLOUR: [Rgb; 4] = [(236, 122, 84), (214, 224, 244), (158, 128, 255), (170, 170, 180)];
+/// For a terminal that has no pictures.
 const CHARS: [char; 4] = ['◆', '▣', '⇑', '›'];
-const ASCII: [char; 4] = ['C', 'X', 'P', '$'];
-/// How bright: in front, not in front, under a popup drawn in cells.
-const LEVEL: [f32; 3] = [1.0, 0.55, 0.3];
-
 const PLACE: char = '\u{10EEEE}';
-/// The number of a picture is the colour of its characters: these two, and
-/// which it is.
-const ID: (u8, u8) = (80, 72);
+/// More agents than this in a tab, and those that need the owner least are a number.
+const MOST: usize = 6;
+
+/// The number of a picture is the colour of its characters: red says that it is
+/// one of ours, green and blue which.
+/// Green: 64, narrow 8, how the state is shown 2 bits, our own shape 1.
+/// Blue: under a popup 128, the turn of a working one 2 bits, state 3, tool 2.
+pub type Id = (u8, u8);
+const OURS: u8 = 80;
 
 pub fn of(agent: Option<&str>) -> usize {
     TOOLS[..3].iter().position(|t| Some(*t) == agent).unwrap_or(3)
 }
 
-/// The two cells of a mark, or nothing if marks are off.
-pub fn text(tool: usize, front: bool, b: &Brush) -> Option<(String, Style)> {
-    let set = b.look.get(MARKS) as u8;
-    let level = !front as usize;
-    match set {
-        0 => None,
-        _ if b.ascii => Some((format!("{} ", ASCII[tool]), fg(mix((0, 0, 0), COLOUR[tool], LEVEL[level])))),
-        // The marks on the characters count: the first row, column 0 and 1.
-        _ => Some((format!("{PLACE}\u{305}\u{305}{PLACE}\u{305}\u{30D}"), fg((ID.0, ID.1, set << 4 | (tool as u8) << 2 | level as u8)))),
+/// The mark of an agent's state and the blank after it, as wide as a logo; not
+/// `wide`, one cell.
+pub fn text(b: &Brush, tool: usize, state: &str, wide: bool) -> (String, Style) {
+    if !b.logos() {
+        return (format!("{}{}", b.mark(state), if wide { " " } else { "" }), b.state(state));
     }
+    let n = STATES.iter().position(|s| *s == state).unwrap_or(0);
+    let turn = if state == "working" { [0, 1, 2, 1][b.spin % 4] } else { 0 };
+    let green = 64 | (!wide as usize) << 3 | b.look.get(look::STATES) << 1 | (b.look.choice(look::TOOLS) == "own") as usize;
+    // The marks on the characters count: the first row, column 0 and 1.
+    let chars = format!("{PLACE}\u{305}\u{305}{}", if wide { format!("{PLACE}\u{305}\u{30D}") } else { String::new() });
+    (chars, fg((OURS, green as u8, (turn << 5 | n << 2 | tool) as u8)))
 }
 
-/// The number of the picture that a cell is part of.
-fn number(c: &Cell) -> Option<u8> {
+/// Of many agents in a tab those that need the owner most, in the order of the
+/// panes, and how many more there are.
+pub fn few(all: Vec<(&'static str, usize)>) -> (Vec<(&'static str, usize)>, usize) {
+    let more = if all.len() > MOST { all.len() - MOST } else { 0 };
+    let mut at: Vec<usize> = (0..all.len()).collect();
+    at.sort_by_key(|i| std::cmp::Reverse(draw::rank(all[*i].0)));
+    at.truncate(MOST);
+    at.sort();
+    (at.into_iter().map(|i| all[i]).collect(), more)
+}
+
+/// The picture that a cell is part of.
+pub fn id(c: &Cell) -> Option<Id> {
     match c.st.fg_color {
-        StyleColor::Rgb(r, g, n) if c.ch == PLACE && (r, g) == ID => Some(n),
+        StyleColor::Rgb(OURS, g, b) if c.ch == PLACE && g & 0xf0 == 64 => Some((g, b)),
         _ => None,
     }
 }
 
-pub fn is(c: &Cell) -> bool {
-    number(c).is_some()
-}
-
 /// The cell as it is under a popup drawn in cells.
 pub fn under(c: &Cell) -> Option<Cell> {
-    let n = number(c)?;
-    Some(Cell { st: Style { fg_color: StyleColor::Rgb(ID.0, ID.1, n & !3 | 2), ..c.st }, ..c.clone() })
+    let (g, b) = id(c)?;
+    Some(Cell { st: Style { fg_color: StyleColor::Rgb(OURS, g, b | 128), ..c.st }, ..c.clone() })
 }
 
-/// The cell for a terminal without pictures: a character, then a blank.
-pub fn plain(c: &Cell) -> Option<Cell> {
-    let n = number(c)? as usize;
+/// What a picture shows: its tool, the colour of its state, whether that is one
+/// at rest, and how bright it is.
+fn parts((_, b): Id) -> (usize, Rgb, bool, f32) {
+    let state = STATES[(b >> 2 & 7).min(6) as usize];
+    let light = [1.0, 0.8, 0.6, 0.8][(b >> 5 & 3) as usize] * if b & 128 != 0 { 0.4 } else { 1.0 };
+    (b as usize & 3, if state == "idle" { (150, 150, 162) } else { state_color(state) }, state == "idle", light)
+}
+
+/// The cell for a terminal without pictures: a character in the state's colour,
+/// then a blank.
+pub fn plain(c: &Cell, id: Id) -> Cell {
+    let (tool, colour, _, light) = parts(id);
     let first = c.more.as_deref() == Some("\u{305}\u{305}");
-    let colour = mix((0, 0, 0), COLOUR[n >> 2 & 3], LEVEL[(n & 3).min(2)]);
-    Some(Cell { ch: if first { CHARS[n >> 2 & 3] } else { '\0' }, more: None, st: Style { fg_color: fg(colour).fg_color, ..c.st }, wide: false })
+    Cell { ch: if first { CHARS[tool] } else { '\0' }, more: None, st: Style { fg_color: draw::rgb(mix((0, 0, 0), colour, light)), ..c.st }, wide: false }
 }
 
-/// A set of pictures at the exact size of two cells, which is what makes them
-/// as sharp as the letters. A picture is put in place under the number
-/// `line`: that is the colour of the line under a tab in cells, and in these
-/// characters the colour of an underline is read as that number.
-pub fn upload(set: usize, (cw, ch): (u32, u32), line: Rgb, dir: &str) -> Vec<u8> {
+/// A picture at the exact size of its cells, which is what makes it as sharp as
+/// the letters. It is put in place under the number `line`: that is the colour
+/// of the line under a tab in cells, and in these characters the colour of an
+/// underline is read as that number.
+pub fn upload(id: Id, (cw, ch): (u32, u32), line: Rgb, dir: &str) -> Vec<u8> {
     use base64::Engine;
-    let (w, h) = (cw.min(100) as usize * 2, ch.min(200) as usize);
-    let mut out = String::new();
-    for (tool, name) in TOOLS.iter().enumerate() {
-        let own = || draw(w, h, |x, y, r| shape(tool, x, y, r), COLOUR[tool]);
-        let px = if set == 2 { file(&format!("{dir}/marks/{name}.pam"), w, h).unwrap_or_else(own) } else { own() };
-        for (level, k) in LEVEL.iter().enumerate() {
-            let id = (ID.0 as u32) << 16 | (ID.1 as u32) << 8 | (set << 4 | tool << 2 | level) as u32;
-            let bytes: Vec<u8> = px.iter().flat_map(|p| [p[0] * k, p[1] * k, p[2] * k, p[3]]).map(|v| v.round() as u8).collect();
-            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-            let mut head = format!("a=t,i={id},f=32,s={w},v={h},");
-            let mut rest = data.as_str();
-            while !rest.is_empty() {
-                let (part, next) = rest.split_at(rest.len().min(4096));
-                let _ = write!(out, "\x1b_G{head}q=2,m={};{part}\x1b\\", !next.is_empty() as u8);
-                (head, rest) = (String::new(), next);
+    let (tool, state, rest, light) = parts(id);
+    let (cells, how) = (if id.0 & 8 == 0 { 2 } else { 1 }, id.0 >> 1 & 3);
+    let (w, h) = (cw.min(100) as usize * cells, ch.min(200) as usize);
+    let own = || draw(w, h, |x, y, r| shape(tool, x, y, r), COLOUR[tool]);
+    let mut px = if id.0 & 1 == 0 { file(&format!("{dir}/marks/{}.pam", TOOLS[tool]), w, h).unwrap_or_else(own) } else { own() };
+    match how {
+        0 => px.iter_mut().for_each(|p| (p[0], p[1], p[2]) = (state.0 as f32, state.1 as f32, state.2 as f32)),
+        _ if rest => px.iter_mut().for_each(|p| (0..3).for_each(|c| p[c] *= 0.5)),
+        1 => {
+            // A dot at the lower right, clear of the logo.
+            let r = (h as f32 * 0.115).max(2.0);
+            let half = size(w, h) / 2.0;
+            let mid = ((LEFT + half * 2.0 - r * 0.5).min(w as f32 - r), (h as f32 * MIDDLE).floor() + half - r * 0.5);
+            for (i, p) in px.iter_mut().enumerate() {
+                let d = ((i % w) as f32 + 0.5 - mid.0).hypot((i / w) as f32 + 0.5 - mid.1) - r;
+                p[3] *= (d - r * 0.55 + 0.5).clamp(0.0, 1.0);
+                if d < 0.5 {
+                    *p = [state.0 as f32, state.1 as f32, state.2 as f32, (0.5 - d).clamp(0.0, 1.0) * 255.0];
+                }
             }
-            let _ = write!(out, "\x1b_Ga=p,U=1,q=2,i={id},p={},c=2,r=1\x1b\\", (line.0 as u32) << 16 | (line.1 as u32) << 8 | line.2 as u32);
         }
+        _ => {}
     }
+    let bytes: Vec<u8> = px.iter().flat_map(|p| [p[0] * light, p[1] * light, p[2] * light, p[3]]).map(|v| v.round() as u8).collect();
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let n = (OURS as u32) << 16 | (id.0 as u32) << 8 | id.1 as u32;
+    let mut out = String::new();
+    let mut head = format!("a=t,i={n},f=32,s={w},v={h},");
+    let mut rest = data.as_str();
+    while !rest.is_empty() {
+        let (part, next) = rest.split_at(rest.len().min(4096));
+        let _ = write!(out, "\x1b_G{head}q=2,m={};{part}\x1b\\", !next.is_empty() as u8);
+        (head, rest) = (String::new(), next);
+    }
+    let _ = write!(out, "\x1b_Ga=p,U=1,q=2,i={n},p={},c={cells},r=1\x1b\\", (line.0 as u32) << 16 | (line.1 as u32) << 8 | line.2 as u32);
     out.into_bytes()
 }
+
+/// How large a logo is in its cells, in pixels.
+fn size(w: usize, h: usize) -> f32 {
+    (h as f32 * 0.70).min(w as f32 - LEFT)
+}
+
+/// It stands at the left of its cells: what they have to spare is the blank
+/// between it and the word after it.
+const LEFT: f32 = 1.0;
 
 /// The middle of a small letter, in cells from the top: as MARKY in the shader.
 const MIDDLE: f32 = 0.545;
 
 /// One of our own marks: `shape` says how far a pixel is outside of it.
 fn draw(w: usize, h: usize, shape: impl Fn(f32, f32, f32) -> f32, c: Rgb) -> Vec<[f32; 4]> {
-    let r = (h as f32 * 0.33).min(w as f32 * 0.42);
-    let mid = (w as f32 / 2.0, (h as f32 * MIDDLE).floor());
+    let r = size(w, h) * 0.5;
+    let mid = (LEFT + r, (h as f32 * MIDDLE).floor());
     let at = |i: usize| ((i % w) as f32 + 0.5 - mid.0, (i / w) as f32 + 0.5 - mid.1);
     (0..w * h).map(at).map(|(x, y)| {
         let light = mix(c, (255, 255, 255), (0.12 - y / r * 0.12).clamp(0.0, 0.3)); // a little lighter at the top
@@ -142,9 +186,8 @@ fn file(path: &str, w: usize, h: usize) -> Option<Vec<[f32; 4]>> {
     if word("DEPTH")? != 4 || word("MAXVAL")? != 255 || px.len() < fw * fh * 4 {
         return None;
     }
-    let size = (h as f32 * 0.74).min(w as f32 * 0.9);
-    let step = fw.max(fh) as f32 / size;
-    let (left, top) = ((w as f32 - fw as f32 / step) / 2.0, (h as f32 * MIDDLE).floor() - fh as f32 / step / 2.0);
+    let step = fw.max(fh) as f32 / size(w, h);
+    let (left, top) = (LEFT + (size(w, h) - fw as f32 / step) / 2.0, (h as f32 * MIDDLE).floor() - fh as f32 / step / 2.0);
     let span = |i: usize, from: f32, n: usize| {
         let at = |v: f32| ((v - from) * step).round().clamp(0.0, n as f32) as usize;
         at(i as f32)..at(i as f32 + 1.0)

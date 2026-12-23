@@ -1,4 +1,5 @@
 #!/bin/sh
+# An agent's state on the logo of its tool, live. Run it yourself in a terminal: it opens ONE Ghostty window in front of you.
 #   ./play.sh         in Ghostty, with our shader (the key s switches it off)
 #   ./play.sh tmux    the same window with a tmux of its own in it, which shows the characters instead of pictures
 #   ./play.sh here    no window: in the terminal you are in, for example iTerm2
@@ -40,10 +41,20 @@ open_() {   # open_ OP NAME PROGRAM FOLDER [PANE v|h]
 }
 say() { ask "{\"op\":\"send\",\"pane\":\"$1\",\"data\":\"$(printf '%s\r' "$2" | base64)\"}"; }
 look() { $ours "$PH" look "$@" >/dev/null; }
+# One tab with all three tools, each in another state, one with 8 agents, and the rest with one or two.
 open_ newtab a claude api; open_ split b codex api a h; open_ split c copilot api b v; open_ split s zsh api a v
+open_ newtab t2 codex docs; open_ split t2b claude docs t2 h
+open_ newtab t3 copilot deploy
+open_ newtab t4 zsh notes
+open_ newtab m1 claude many; open_ split m2 codex many m1 h; open_ split m3 claude many m1 h; open_ split m4 copilot many m2 h
+open_ split m5 codex many m1 v; open_ split m6 claude many m2 v; open_ split m7 copilot many m3 v; open_ split m8 claude many m4 v
+ask '{"op":"focus","pane":"a"}'; look tools=on states=tint sidebar=on colours=always
+say b work; say c ask; say t2 finish; say t2b work; say t3 fail; say m2 work; say m3 ask; say m5 finish; say m8 work
 
 KEYS="
   in the window
+    C-a v   how a logo says the state: tint, dot, glow (C-a V goes back)
+    C-a w   the overview       C-a g   the sidebar       C-a 1 to 5   the tabs       C-a h j k l   the panes
     Cmd + and Cmd -            another font size: the pictures are sent again
     claude, codex, copilot     typed in a shell, start a fake one: work, ask, finish, fail, y are what it knows"
 if [ "$how" = here ]; then
@@ -84,6 +95,11 @@ n=0; until ghostty=$(pgrep -f "MacOS/ghostty.*$cfg" | head -1); [ -n "$ghostty" 
 
 echo "$KEYS
   here, in this terminal
+    a   tint: the logo in the colour of the state
+    b   dot: its own colours, and a dot for the state
+    c   glow: its own colours, and the light of the tab for the state
+    o our own logos      f the official ones      n off: the small marks of today
+    s   our shader on or off (off: the look in cells)
     p   a pop-up over the panes      q   close it all (closing the window does the same)
 "
 [ "$PLAY_BACK" = pipe ] || { saved=$(stty -g); stty -icanon -echo min 0 time 10; }
@@ -91,6 +107,8 @@ on=on
 while kill -0 "$ghostty" 2>/dev/null; do
     if [ "$PLAY_BACK" = pipe ]; then read -r k || break; else k=$(dd bs=1 count=1 2>/dev/null); fi
     case $k in
+        a) look states=tint; echo "tint";; b) look states=dot; echo "dot";; c) look states=glow; echo "glow";;
+        o) look tools=own; echo "own";; f) look tools=on; echo "official";; n) look tools=off; echo "off";;
         s) [ $on = on ] && on=off || on=on; look shader=$on; echo "shader $on";;
         p) ask '{"op":"input","data":"AXc="}';;
         q) break;;

@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, TOOLS, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -85,8 +85,6 @@ pub struct TabAt {
     pub state: &'static str,
     /// The marks at its right end, one per agent pane.
     pub marks: Vec<&'static str>,
-    /// It has the mark of a tool before its name.
-    pub tool: bool,
 }
 
 pub struct PaneAt {
@@ -699,7 +697,7 @@ impl Fx {
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
         w[1] = now & 0xff_ffff;
-        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5;
+        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (self.look.on(TOOLS) as u32) << 6;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
@@ -729,7 +727,7 @@ impl Fx {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;
             (w[o], w[o + 1]) = (pair(t.new), pair(t.old));
-            w[o + 2] = t.st.stamp(now) << 8 | t.state << 4 | (q.tool as u32) << 3 | t.was;
+            w[o + 2] = t.st.stamp(now) << 8 | t.state << 4 | t.was;
             w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | state_no(m) << (3 * j)); // from the right end
         }
         for (i, (id, p)) in order.iter().enumerate() {

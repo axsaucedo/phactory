@@ -1,8 +1,9 @@
-# SPIKE agent-logos-2: the mark of the tool that runs in a pane is before its
-# name in the tab, the title of the pane and the sidebar: a picture in Ghostty,
-# which is two placeholder characters to ph, a character in tmux and a letter
-# where there is no Unicode. C-a v goes through the choices, `ph look marks=`
-# takes one, and it is kept. Off, which is how it starts, nothing is different.
+# SPIKE agent-logos-2: an agent's state is on the logo of its tool, where a small
+# mark was: in the tab, the title of its pane and the sidebar. In Ghostty that
+# is a picture, which is two placeholder characters to ph; elsewhere it is a
+# character in the state's colour. A shell has none. Of more than 6 agents in a
+# tab the last is a number. C-a v goes through how a logo says the state, and
+# ph look tools=off brings the small marks back.
 ref: own
 term G 140 30 +ghostty
 expect clients=1 tabs=1 p1.state=none
@@ -11,15 +12,24 @@ expect G.row.0~=" 1 shop"
 newtab A /bin/sh
 phrun R rename-tab 2 docs
 say A claude --session-id S1
-expect A.text~="agent S1 ready" G.row.0~="2 docs"
+expect A.text~="agent S1 ready" G.row.0~="2 docs 􎻮̅̅􎻮̅̍" G.row.1~=") 􎻮̅̅􎻮̅̍idle" G.row.0!~="shop 􎻮̅̅􎻮̅̍"
+say A ask
+expect A.state=blocked G.row.0~="2 docs 􎻮̅̅􎻮̅̍" G.row.1~=") 􎻮̅̅􎻮̅̍blocked"
 termkeys G C-a v
-expect G.row.0~="1 􎻮̅̅􎻮̅̍ shop" G.row.0~="2 􎻮̅̅􎻮̅̍ docs" G.row.29~=" marks own (2 of 3)" unhandled=0
-phrun R look marks=official
-expect R.code=0 G.row.0~="2 􎻮̅̅􎻮̅̍ docs"
-phrun R look marks=tiny
-expect R.code=1 R.err~="marks is one of off, own, official"
+expect G.row.29~=" states dot (2 of 3)" G.row.0~="2 docs 􎻮̅̅􎻮̅̍" unhandled=0
+phrun R look tools=off
+expect R.code=0 G.row.0~="2 docs ▲" G.row.1~=") ▲ blocked"
+phrun R look tools=on
 restart
 term T 140 30 +tmux
-expect T.row.0~="1 ›  shop"
-phrun R look marks=off
 expect T.row.0~=" 1 shop"
+newtab B fake agent
+phrun R rename-tab 3 many
+expect T.row.0~="3 many ›"
+split B h C fake agent
+split C h D fake agent
+split B v E fake agent
+split C v F fake agent
+split D v G2 fake agent
+split G2 h H fake agent
+expect T.row.0~="+1"

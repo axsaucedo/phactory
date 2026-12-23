@@ -364,10 +364,11 @@ pub fn label(st: &str) -> String {
 // ---- chrome ----
 
 pub struct TabView {
-    /// Whose mark is before the name (marks.rs).
-    pub tool: usize,
     pub name: String,
-    pub marks: Vec<&'static str>, // shown state of each pane
+    /// The shown state of each pane, and its tool (marks.rs).
+    pub marks: Vec<(&'static str, usize)>,
+    /// How many more there are than have a logo.
+    pub more: usize,
     pub active: bool,
     /// A pane fills the tab (`C-a z`): a Z after the name, as tmux.
     pub zoom: bool,
@@ -375,8 +376,8 @@ pub struct TabView {
 
 #[derive(PartialEq)]
 pub struct PaneView {
-    /// Whose mark is before the program; none on a box that is no session.
-    pub tool: Option<usize>,
+    /// Whose logo says its state (marks.rs).
+    pub tool: usize,
     pub bx: Rect, // the box, border included
     pub focused: bool,
     /// How much of the light round the pane in front it has, 0 to 1: in cells
@@ -530,6 +531,11 @@ pub struct Picked {
 }
 
 impl Brush {
+    /// Whether states are on the logos of the tools.
+    pub fn logos(&self) -> bool {
+        !self.ascii && self.look.on(look::TOOLS)
+    }
+
     /// The mark for a state. In cells the half circle of a working agent
     /// turns; with the shader it stands still, since the shader moves.
     pub fn mark(&self, st: &str) -> &'static str {
@@ -590,10 +596,11 @@ fn logos(ascii: bool) -> [&'static str; 3] {
 
 /// The columns of a tab, the blank after it included, as `tab_bar` draws it,
 /// with a blank between its marks or without.
-fn tab_width(i: usize, t: &TabView, apart: bool, mark: i32) -> i32 {
-    let marks = t.marks.iter().filter(|m| **m != "none").count() as i32;
-    let marks = if apart { 2 * marks } else { marks + (marks > 0) as i32 };
-    mark + columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
+fn tab_width(i: usize, t: &TabView, apart: bool, logos: bool) -> i32 {
+    let marks = t.marks.iter().filter(|m| m.0 != "none").count() as i32;
+    let more = 2 * (t.more > 0) as i32 + (logos && apart && marks > 0) as i32;
+    let marks = more + if apart { 2 * marks } else { marks + (marks > 0) as i32 };
+    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
 }
 
 fn tab_name(t: &TabView) -> String {
@@ -608,8 +615,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let mark = 3 * b.look.on(look::MARKS) as i32;
-    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, mark)).sum::<i32>();
+    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, b.logos())).sum::<i32>();
     let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
     let need = need(apart);
     let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
@@ -620,7 +626,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
     }
     for (i, t) in tabs.iter().enumerate() {
-        let roll = t.marks.iter().copied().max_by_key(|s| rank(s)).unwrap_or("none");
+        let roll = t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none");
         let news = matches!(roll, "blocked" | "error" | "done");
         let base = fg(if t.active { BRIGHT } else { DIM });
         let from = x;
@@ -629,22 +635,26 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         // The number is there to be found, the name to be read.
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
         x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
-        let m0 = x;
-        x = put(g, x + mark, 0, &tab_name(t), of(NAME), w);
+        x = put(g, x, 0, &tab_name(t), of(NAME), w);
         if t.active {
             b.colour(g, n0, x, 0);
-        }
-        if let Some((m, st)) = marks::text(t.tool, t.active, b) {
-            put(g, m0, 0, &m, st, w);
         }
         if t.zoom {
             x = put(g, x, 0, " Z", fg(MODE), w);
         }
-        if t.marks.iter().any(|m| *m != "none") {
+        if t.marks.iter().any(|m| m.0 != "none") {
             x = put(g, x, 0, " ", base, w);
         }
-        for (i, m) in t.marks.iter().filter(|m| **m != "none").enumerate() {
-            x = put(g, x + (apart && i > 0) as i32, 0, b.mark(m), b.state(m), w);
+        for (i, (m, tool)) in t.marks.iter().filter(|m| m.0 != "none").enumerate() {
+            if b.logos() {
+                let (logo, st) = marks::text(b, *tool, m, apart);
+                x = put(g, x, 0, &logo, st, w);
+            } else {
+                x = put(g, x + (apart && i > 0) as i32, 0, b.mark(m), b.state(m), w);
+            }
+        }
+        if t.more > 0 {
+            x = put(g, x, 0, &format!("+{}", t.more.min(9)), fg(NUMBER), w);
         }
         x = put(g, x, 0, " ", base, w);
         if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
@@ -747,12 +757,11 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let mut x = put(g, b.x + 2, b.y, " ", text, end);
     if p.state != "none" {
         x = put(g, x, b.y, face(p.state, ascii), st, end);
-        x = put(g, x, b.y, &format!(" {} {}", brush.mark(p.state), p.state), st, end);
+        let (mark, own) = marks::text(brush, p.tool, p.state, true);
+        x = put(g, x, b.y, " ", st, end);
+        x = put(g, x, b.y, &mark, own, end);
+        x = put(g, x, b.y, p.state, st, end);
         x = put(g, x, b.y, sep, text, end);
-    }
-    if let Some((m, st)) = p.tool.filter(|_| x + 3 < end).and_then(|t| marks::text(t, p.focused, brush)) {
-        x = put(g, x, b.y, &m, st, end);
-        x = put(g, x, b.y, " ", text, end);
     }
     let n0 = x;
     let name: Vec<&str> = [&p.prog, &p.msg, &p.folder].into_iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
@@ -935,8 +944,8 @@ pub struct Cursor {
 /// never tears. Empty when nothing changed. With `numbers` the client's
 /// palette entries from 16 on are the shader's, so a program's use of one goes
 /// out as the true colour it stands for. Without, neon is the theme's `lead`.
-/// Without `pictures` the mark of a tool is a character.
-pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, pictures: bool, lead: Rgb) -> Vec<u8> {
+/// The pictures it shows are added to `seen`; without that a logo is a character.
+pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, mut seen: Option<&mut Vec<marks::Id>>, lead: Rgb) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
         c if !numbers && is_neon(c) => rgb(if c == rgb(NEON) { lead } else { mix((0, 0, 0), lead, 0.3) }),
         StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
@@ -955,11 +964,16 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 skip = false;
                 continue;
             }
-            let (mark, char) = (marks::is(cell), marks::plain(cell).filter(|_| !pictures));
+            let id = marks::id(cell);
+            let char = id.filter(|_| seen.is_none()).map(|id| marks::plain(cell, id));
             let cell = char.as_ref().unwrap_or(cell);
+            let id = id.filter(|_| char.is_none());
+            if let (Some(seen), Some(id)) = (&mut seen, id) {
+                seen.push(id);
+            }
             if cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
-                if mark && pictures && cell.st.underline {
+                if id.is_some() && cell.st.underline {
                     // Else it has the colour of the letters, which is a number here.
                     let (r, g, b) = quiet(lead);
                     out.extend_from_slice(format!("\x1b[58;2;{r};{g};{b}m").as_bytes());
