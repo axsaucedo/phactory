@@ -1071,30 +1071,32 @@ impl Core {
     }
 
     /// The pane next to the focused one in direction L, R, U or D: the one
-    /// whose box touches that side and overlaps it most.
+    /// whose box touches that side and overlaps it most. At the window's edge
+    /// it wraps to the far side, as tmux does.
     fn neighbour(&self, from: PaneId, d: u8) -> Option<PaneId> {
+        self.next_to(from, d, false).or_else(|| self.next_to(from, d, true))
+    }
+
+    /// The same without wrapping, or only by wrapping.
+    fn next_to(&self, from: PaneId, d: u8, wrap: bool) -> Option<PaneId> {
         let boxes = self.tab_boxes(self.tab_of(from)?);
         let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
-        // At the window's edge it wraps to the far side, as tmux does.
         let (x0, x1, y0, y1) = (boxes.values().map(|b| b.x).min()?, boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
-        let pick = |wrap: bool| {
-            boxes
-                .iter()
-                .filter(|(id, _)| **id != from)
-                .filter_map(|(id, b)| {
-                    let (touch, ov) = match d {
-                        b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                        _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                    };
-                    (touch && ov > 0).then_some((*id, ov))
-                })
-                .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
-                .map(|(id, _)| id)
-        };
-        pick(false).or_else(|| pick(true))
+        boxes
+            .iter()
+            .filter(|(id, _)| **id != from)
+            .filter_map(|(id, b)| {
+                let (touch, ov) = match d {
+                    b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                    _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                };
+                (touch && ov > 0).then_some((*id, ov))
+            })
+            .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
+            .map(|(id, _)| id)
     }
 
     fn client_gone(&mut self, id: u64) {

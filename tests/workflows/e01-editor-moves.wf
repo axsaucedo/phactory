@@ -30,7 +30,8 @@ newtab J /bin/sh -c "nvim editor; true"
 expect focus=J J.text~="editor ready split=left"
 termkeys T C-l
 expect focus=J J.text~="split=right"
-# At its left edge with the sidebar beside it: into that, as from any pane.
+# At its edge with the sidebar open: into that, as from any pane, at the left and,
+# round, at the right.
 phrun S look sidebar=on
 termkeys T C-h
 expect focus=J J.text~="split=left" side_at=
@@ -38,6 +39,10 @@ termkeys T C-h
 expect focus=J side_at=J J.text~="edge left, ph move: <nil>"
 termkeys T C-l
 expect focus=J side_at= J.text~="split=left"
+termkeys T C-l C-l
+expect focus=J side_at=J J.text~="edge right, ph move: <nil>"
+termkeys T C-h
+expect focus=J side_at=
 phrun S look sidebar=off
 # ph move from a shell, the way an editor calls it.
 phrun M move left

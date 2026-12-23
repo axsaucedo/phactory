@@ -321,7 +321,7 @@ impl Core {
             "move-focus" => match need(target) {
                 // `ph move left` from an editor at its edge: focus the pane
                 // next to the asking one, wrapping as the keys do.
-                Ok(id) if r.dir.starts_with(['l', 'L']) && self.focus() == Some(id) && self.move_to_side(id, b'L') => Reply::text("overview".into()),
+                Ok(id) if self.focus() == Some(id) && r.dir.bytes().next().is_some_and(|d| self.move_to_side(id, d.to_ascii_uppercase())) => Reply::text("overview".into()),
                 Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
                     Some(to) => {
                         self.focus_pane(to);

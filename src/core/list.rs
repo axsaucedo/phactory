@@ -173,14 +173,24 @@ impl Core {
         self.side_keys = self.front().map(|at| List { at, ..Default::default() });
     }
 
-    /// C-h in the pane beside the sidebar goes into it, as to a pane.
+    /// The sidebar is in the round of C-h and C-l like one more pane at the
+    /// left: C-h from the leftmost pane and C-l from the rightmost go into it.
     pub(super) fn move_to_side(&mut self, from: PaneId, dir: u8) -> bool {
-        let beside = || self.tab_boxes(self.cur).get(&from).is_some_and(|b| b.x == self.area().x);
-        let goes = dir == b'L' && self.side_width() > 0 && beside();
+        let goes = matches!(dir, b'L' | b'R') && self.side_width() > 0 && self.next_to(from, dir, false).is_none();
         if goes {
             self.enter_side();
         }
         goes
+    }
+
+    /// And out of it: C-l to the leftmost pane, C-h round to the rightmost. If
+    /// there are some above each other, to the one level with the pane in front.
+    fn leave_side(&mut self, dir: u8) {
+        let Some(front) = self.front() else { return };
+        let back = if dir == b'L' { b'R' } else { b'L' };
+        let there = self.next_to(front, back, false).is_none(); // in front is the one at that edge
+        let to = if there { None } else { self.next_to(front, dir, true) };
+        self.jump(to.or(Some(front)));
     }
 
     /// The list that takes the keys now.
@@ -223,7 +233,7 @@ impl Core {
                 } else if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
                     return false; // to another tab, which closes it
                 } else if !popup && k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l') {
-                    self.side_keys = None; // off the sidebar, as off a pane
+                    self.leave_side(if k.cp == 'h' { b'L' } else { b'R' });
                 } else if popup {
                     self.list_filter(k);
                 }

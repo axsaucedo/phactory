@@ -100,7 +100,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
-| `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
+| `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
@@ -118,7 +118,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape or `C-l` leads back to the pane you were in and leaves it open. `C-h` from the pane beside it, or `C-a g` from anywhere, goes into it again, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
