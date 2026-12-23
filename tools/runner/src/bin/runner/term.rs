@@ -191,7 +191,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".theme".into(), format!("{:06x} {:06x} {:06x}", w[11], w[12], w[13]));
     key(".name".into(), pair(w[14]));
     key(".tabname".into(), pair(w[21]));
-    key(".style".into(), format!("pad={} tabs={} logo={} glow={}", w[15] >> 16 & 15, w[15] >> 12 & 15, w[15] >> 8 & 15, w[15] & 15));
+    key(".style".into(), format!("pad={} glow={}", w[15] >> 16 & 15, w[15] & 15));
     key(".emblem".into(), (w[15] >> 20).to_string());
     key(".row".into(), if w[23] >> 5 & 127 == 0 { "none".into() } else { format!("{} {}+{}x{}{}", if w[23] & 1 == 1 { "popup" } else { "sidebar" }, (w[23] >> 12) as f64 / 16.0, (w[23] >> 5 & 127) as f64 / 16.0, w[17] >> 2 & 63, if w[23] & 2 == 2 { " selected" } else { "" }) });
     key(".popup.works".into(), (w[23] >> 2 & 1).to_string());

@@ -200,7 +200,7 @@ def rests(d, c, sh):
     return out
 
 def check(d, c, sh):
-    """All of it, for every tab bar and at every padding."""
+    """All of it, at every padding."""
     bad = []
     d.look("colours=always"); c.run(7)                               # past the breaths of a blocked one
     for what, far in drifts(c, sh, c.pal).items():
@@ -217,7 +217,7 @@ def check(d, c, sh):
         print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
         if not ok: bad.append(what)
     d.look("colours=active")
-    for look in ("tabs=card pad=0", "tabs=bare pad=0", "tabs=wave pad=0", "tabs=wave pad=1", "tabs=wave pad=2"):
+    for look in ("pad=0", "pad=1", "pad=2"):
         d.look(look); c.run(0.5); print(look)
         bad += check_one(c, sh)
     print("a popup"); d.look("pad=0")

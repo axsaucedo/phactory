@@ -594,7 +594,6 @@ fn tab_name(t: &TabView) -> String {
 /// the tab in front is bold in the turning colours, and its state stays on
 /// the marks; any other tab that needs the owner has its name in that colour.
 /// Marks of several agents stand apart if that leaves room for the logo.
-/// Every tab style takes the same columns.
 pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
@@ -667,9 +666,8 @@ pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &B
     };
     for x in from..to {
         let Some(cell) = cell(g, x, 0) else { return };
-        let tile = front && b.look.choice(look::TABS) != "bare";
-        cell.st.underline = !tile;
-        if tile {
+        cell.st.underline = !front;
+        if front {
             cell.st.bg_color = at(x).1;
         }
         if !front && cell.blank() {

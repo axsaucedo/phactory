@@ -96,13 +96,11 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-For the trial of the looks, until you have picked one of each:
+For the trial of the emblem, until you have picked one:
 
 | Keys | What they do |
 |---|---|
-| `C-a t`, `C-a T` | the next tab bar, the one before: `wave` (one line under all tabs that rises over the one in front), `card` (a line round every tab, as round a pane), `bare` (only the names, and a short line above the one in front) |
-| `C-a o`, `C-a O` | the same for the logo: `word` (the name drawn as a word mark), `badge` (the φ on a small tile, the rest beside it), `type` (in your terminal's font) |
-| `C-a e`, `C-a E` | the same for the emblem at the right end of the tab bar in Ghostty, which says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
+| `C-a e`, `C-a E` | the next emblem, the one before: what stands at the right end of the tab bar in Ghostty and says how busy the agents are: `signal` (a row of fine strokes; a swell runs through it for every agent at work, and one stroke at the end stands in amber for each that waits), `orbit` (a thin ring with an arc for each agent at work, and an amber one that holds at the top), `off` |
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -212,7 +210,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `sidebar` | `off`, `on`: the overview always in view (`C-a W`) |
 | `zoom` | `float` (the default) or `fill`, for `C-a z`. On trial |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `tabs`, `logo`, `emblem` | on trial, see the keys above |
+| `emblem` | on trial, see the keys above |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
@@ -240,7 +238,7 @@ ph quick --right -c . --codex "count the tests"   # Codex, in this folder, besid
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
 ph tmp list                       # what is temporary; ph tmp clean removes old leftovers
 ph look                           # how ph looks: what is set, and what there is to choose from
-ph look glow=high tabs=card       # change some of it at once; it is kept
+ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # banners: what is set (see Banners)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)

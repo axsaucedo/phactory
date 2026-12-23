@@ -52,6 +52,7 @@ What it cannot do. A program's own ground that is nearly the deep one (within ab
 
 What is drawn there is shapes, not characters, as on a web page: whole pixels for lines, exact curves with soft edges, one centre line. The daemon's letters stay under them for every other terminal.
 
+- `rise` is the line under the tabs: two quarter circles up, two down, and the true distance to them, so that it has the same weight everywhere.
 - The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
 - A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
 

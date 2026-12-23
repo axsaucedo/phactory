@@ -28,10 +28,8 @@ pub const PAD: usize = 5;
 pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
 pub const ZOOM: usize = 8;
-pub const TABS: usize = 9;
-pub const LOGO: usize = 10;
-pub const EMBLEM: usize = 11;
-pub const SETTINGS: [Setting; 12] = [
+pub const EMBLEM: usize = 9;
+pub const SETTINGS: [Setting; 10] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
@@ -43,8 +41,6 @@ pub const SETTINGS: [Setting; 12] = [
     // TRIAL, to be pruned to one as well, but no key goes through it.
     set("zoom", "C-a z: the pane fills the tab, or floats over it", &["fill", "float"], 1, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
-    set("tabs", "how the tab in front is told from the others", &["wave", "card", "bare"], 0, Some('t')),
-    set("logo", "how the name at the left of the tab bar is drawn", &["word", "badge", "type"], 0, Some('o')),
     set("emblem", "how busy the agents are, at the far right of the tab bar", &["off", "signal", "orbit"], 1, Some('e')),
 ];
 

@@ -346,7 +346,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
-            // `ph look`: change some settings (`text`: glow=high tabs=wave),
+            // `ph look`: change some settings (`text`: glow=high pad=1),
             // or with none only say what they are.
             "look" => {
                 let mut look = self.fx.look;
