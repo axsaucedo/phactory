@@ -15,17 +15,39 @@ make install    # copy it to ~/.local/bin, if that folder exists and is on your 
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
+Then see "Setting up".
+
 After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.
 
-## Before the first run: one line in `.zshrc`
+## Setting up
 
-Your shell attaches to tmux whenever `TMUX` is unset, and a shell in a ph pane has no `TMUX`. Every pane has `PH_PANE` set, so add it to the condition on the last line of `~/.zshrc`:
+Everything `ph` needs outside itself is set up by one command:
 
 ```sh
-[[ -z $TMUX && -z $PH_PANE ]] && { tmux attach 2>/dev/null || tmux new -c ~; }
+ph setup           # asks for each piece, and shows the exact file and lines before you say yes
+ph setup --check   # how each piece stands and what would put it right; changes nothing
 ```
 
-Until you do, a new ph pane opens your tmux inside it.
+After an upgrade, `ph setup --check` is the one thing to run. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
+
+If you know what you want, say it with flags and nothing is asked. A flag does its piece once: run again, it changes nothing.
+
+| Flag | What it does | Where |
+|---|---|---|
+| `--shader` | writes ph's shader and a small file that loads it | `~/.ph/` |
+| `--ghostty` | adds the line that loads that file, after your own shaders; does `--shader` too | your Ghostty config, the last one that Ghostty reads |
+| `--prompt` | writes the colours for a powerlevel10k prompt | `~/.ph/prompt.zsh` |
+| `--zshrc` | adds the line that loads those colours, at the end, because powerlevel10k sets its own when it is loaded; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too | your `.zshrc` |
+| `--neovim` | lets `C-h/j/k/l` leave Neovim at its edge, unless your config does already | `after/plugin/ph.lua` in your Neovim config, a file of its own |
+| `--notify` | copies the app that shows banners and has macOS ask you about it. Needs `make helper` first, and runs in this repository | `~/.ph/φactory.app` |
+| `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
+| `--all` | all of these | |
+
+Your own files are only changed by the flags that say so or by your yes. Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), and your own spelling of a line counts. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag. Signing the app for banners is a step of its own, because it uses your keychain: `make helper-sign`.
+
+`ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. What Claude Code trusts is its own to forget.
+
+`ph look install` and `ph look uninstall` still work in this version and tell you which `ph setup` they are now.
 
 ## First run
 
@@ -123,7 +145,7 @@ A temporary pane says `temporary` on its border, and `ph ls`, `ph find` and the 
 
 If a temporary pane's shell ends by itself, or the daemon was stopped with `ph kill-server`, a folder with files stays. `ph tmp list` shows what is left, `ph keep <session>` still keeps it, and `ph tmp clean` removes what is older than a week (`--older-than 1d`), after asking if there are files. Nothing is ever removed on a timer.
 
-**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. Run `claude` once in `~/.ph` and say yes there: that counts for every folder below it.
+**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
 
 ## Finding a session or a project
 
@@ -143,13 +165,13 @@ Opening a session resumes it in a shell in its folder, with the command that a r
 
 The projects are the repositories that your sessions and panes were in, and other folders where you talked to an agent. A worktree counts as its repository. There is no list to keep.
 
-**`ph project`** picks a project in any shell and prints its folder. To go there with one word, put this in your `.zshrc`, under the name you like:
+**`ph project`** picks a project in any shell and prints its folder. To go there with one word, `ph setup --zshrc` adds a function `cdp` to your `.zshrc`:
 
 ```sh
-cdp() {
-  local d; d=$(ph project) && cd "$d"
-}
+unalias cdp 2>/dev/null; function cdp { local d; d=$(ph project) && cd "$d"; }
 ```
+
+If you write one yourself under a name that is an alias already, say `function name`, as here: `name()` is then a syntax error, and zsh reads no further.
 
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
@@ -160,20 +182,12 @@ The index behind all this is in `~/.ph/index/`. It holds your prompts, so only y
 In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In Ghostty it can do much more with a shader: thin glowing lines, colours that turn, light that flies to the pane you go to. To turn it on:
 
 ```sh
-ph look install
+ph setup --ghostty
 ```
 
-It writes the shader and a small file that loads it to `~/.ph/`, and adds one line to the end of your Ghostty config, with a comment above it: `config-file = ?~/.ph/ghostty.conf`. It says exactly what it wrote and where, touches no other line, and changes nothing if the line is there already. Your `.zshrc` is only changed if you ask for it (see below). The config is the last file that Ghostty itself reads, which is `~/.config/ghostty/config` unless you use another; if that is a link, the file it leads to is written and the link stays.
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph, `ph setup --check` says whether the shader changed; if so, do the same again: `ph setup --shader`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
 
-Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph do the same three things again: `ph look install`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
-
-`ph look uninstall` takes the line and every file it wrote away again. `ph look install --no-config` leaves your config alone and only says which line to add.
-
-**Your prompt in the same colours.** `ph look install` also writes `~/.ph/prompt.zsh`, colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others. Load it at the end of your `.zshrc`, by hand or with `ph look install --zshrc`:
-
-```sh
-[[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh
-```
+**Your prompt in the same colours.** `ph setup --zshrc` loads colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others.
 
 Outside a ph pane it does nothing. A clean git branch is neon, one with changes amber, with only new files pink, and an error stays red. In iTerm2, tmux or a Ghostty without the shader the neon is a flat purple. New shells have it; `exec zsh` in an old one.
 
@@ -229,8 +243,8 @@ ph look                           # how ph looks: what is set, and what there is
 ph look glow=high tabs=card       # change some of it at once; it is kept
 ph notify                         # banners: what is set (see Banners)
 ph notify log                     # what was sent or would have been, and why the rest was not
-ph look install                   # the shader for Ghostty, set up (see The look)
-ph look uninstall                 # and taken away again
+ph setup                          # set up what ph needs outside itself (see Setting up)
+ph setup --check                  # how that stands
 ph close p3                       # --discard: a temporary one with the files in its folder
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
@@ -278,12 +292,12 @@ To have them for real, once, in the repository:
 ```sh
 make helper              # build φactory.app, the small app that shows them
 make helper-sign         # sign it with your Apple Development identity (it says which; macOS may ask for your password)
-ph notify install        # copy it to ~/.ph/ and have macOS ask you
+ph setup --notify        # copy it to ~/.ph/ and have macOS ask you
 ph notify test           # one banner; click it from another app
 ph notify mode=on
 ```
 
-At `install` macOS asks at the top right of the screen whether φactory may send notifications. Point at the question and click Allow, which only shows while you point (it may be under Options). Closing it counts as a no; then allow it in System Settings, Notifications, φactory. There you can also have the banners stay until you close them.
+Then macOS asks at the top right of the screen whether φactory may send notifications. Point at the question and click Allow, which only shows while you point (it may be under Options). Closing it counts as a no; then allow it in System Settings, Notifications, φactory. There you can also have the banners stay until you close them.
 
 | Setting | What it does |
 |---|---|
@@ -319,20 +333,7 @@ codex    *                    codex resume {id}
 
 ## Neovim
 
-`C-h/j/k/l` and `C-\` go to Vim or Neovim when it is anywhere in the pane's foreground job, even when another program started it (a notes app, for example), so it moves between its own splits. To leave Neovim at its edge into the next pane, it needs to ask ph to move. vim-tmux-navigator only does that inside tmux, so add these lines to `~/.config/nvim/after/plugin/ph.lua` (after plugins load, so they win over vim-tmux-navigator's own mappings):
-
-```lua
--- In a phactory pane, C-h/j/k/l leave Neovim at its edge into the next pane.
-if vim.env.PH_PANE then
-  for key, dir in pairs({ h = 'left', j = 'down', k = 'up', l = 'right' }) do
-    vim.keymap.set('n', '<C-' .. key .. '>', function()
-      local win = vim.fn.winnr()
-      vim.cmd('wincmd ' .. key)
-      if vim.fn.winnr() == win then vim.fn.system({ 'ph', 'move', dir }) end
-    end)
-  end
-end
-```
+`C-h/j/k/l` and `C-\` go to Vim or Neovim when it is anywhere in the pane's foreground job, even when another program started it (a notes app, for example), so it moves between its own splits. To leave Neovim at its edge into the next pane, it needs to ask ph to move. vim-tmux-navigator only does that inside tmux. `ph setup --neovim` writes the lines that do (`shell/nvim.lua` in this repository) to `~/.config/nvim/after/plugin/ph.lua`, which is read after plugins, so they win over vim-tmux-navigator's own keys. If your config asks `ph` to move already, it changes nothing.
 
 ## Scrolling, copying and zoom
 
