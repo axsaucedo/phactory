@@ -15,7 +15,7 @@ expect B.text~="hello"
 kill B
 gone B
 # A handover that is cut short, after the check has read a whole one.
-write short "#!/bin/sh\ncase $1 in handover-check) ;; *) if test -n \"$PH_HANDOVER\"; then exec 9<state.json; export PH_HANDOVER=9; fi;; esac\nexec \"$PH_BIN\" \"$@\""
+write short "#!/bin/sh\ncase $1 in handover-check) ;; *) if test -n \"$PH_HANDOVER\"; then exec 200<state.json; export PH_HANDOVER=200; fi;; esac\nexec \"$PH_BIN\" \"$@\""
 # (What the script started runs from ph's own path.)
 install ph
 crash
