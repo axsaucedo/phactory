@@ -159,3 +159,4 @@ Appended as they happen, newest last.
 - 2026-12-23. Quick prompt. fzf with `--height` stays on the normal screen, so our rule "Escape closes a popup unless its program fills the screen" closed the whole box instead of the dropdown. What ph itself runs in a popup now always gets Escape.
 - 2026-12-23. Copilot 1.0.130 keeps a session in `session-state/<id>/`, with an `inuse.<pid>.lock` for the process that has it open from the start, and `events.jsonl` only after the first prompt was accepted. It takes a first prompt with `-i`; a bare word is a command.
 - 2026-12-23. fzf filters on a thread of its own: an Enter sent in the same moment as the last letter takes the line that was selected before. A workflow waits for the filter first.
+- 2026-12-23: Playwright's `fill` in Firefox does nothing, and says nothing, in a page that is behind another tab and was not typed in before. A two-tab test must type once before it opens the second tab (`tools/pages/test.py`).
