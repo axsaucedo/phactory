@@ -4,15 +4,23 @@
 //
 //   echo [-n KEYS] [-r] [-b PANES] [-q MS] [-T TRACE.dylib -o OUT.tsv] NAME=PH_BINARY... tmux=TMUX_BINARY
 //
+// -t reads the client's pty in a thread of its own, as Ghostty does. Without it
+// one thread writes the key and reads the echo, as in `make bench`: that thread
+// has just run, so it wakes up fast and meets the client still writing.
 // -r types into a program in raw mode that echoes by itself, as a shell's line
 // editor or an agent does; without it the pane runs cat and the kernel echoes.
 // -b opens that many more tabs first. -q is the quiet time before each key.
 // VAR=... of the caller's environment reach every daemon and client.
+// The order is drawn anew for each round: a build that always comes after
+// itself, or after tmux, is 10 to 25 us faster or slower for it. "gain" is the
+// median of the first one less this one's, with a 90% bootstrap interval.
 // Run from the worktree root: everything it writes goes under ./tmp.
 #include "trace.h"
+#include <dispatch/dispatch.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +49,7 @@ static void env(struct mux *m, const char *role) {
     char b[1300];
     unsetenv("TMUX"), unsetenv("TMUX_PANE"), unsetenv("PH_PANE"), unsetenv("PH_SHADER");
     setenv("PH_SOCK", m->sock, 1), setenv("PH_DIR", m->dir, 1), setenv("PH_STORES", m->dir, 1);
+    setenv("PH_EG", m->name, 1); // the trial build switches on what its name says
     setenv("PH_DEFAULT_CMD", "/bin/cat", 1), setenv("TERM", "xterm-256color", 1), setenv("LANG", "en_US.UTF-8", 1);
     snprintf(b, sizeof b, "%s/banners", m->dir), setenv("PH_NOTIFY_DRY", b, 1);
     setenv("CLAUDE_CONFIG_DIR", m->dir, 1), setenv("CODEX_HOME", m->dir, 1);
@@ -87,9 +96,33 @@ static int until(struct mux *m, const char *want, int t) {
         if (n > sizeof b / 2) n = 0;
     }
 }
+static dispatch_semaphore_t seen;
+static _Atomic uint64_t seen_at, last_byte;
+static void *terminal(void *x) { // a terminal's reading thread
+    struct mux *m = x; char b[65536];
+    for (;;) {
+        struct pollfd p = {m->pty, POLLIN, 0}; poll(&p, 1, -1);
+        ssize_t r = read(m->pty, b, sizeof b);
+        uint64_t t = now();
+        if (r <= 0) return 0;
+        atomic_store(&last_byte, t);
+        if (memchr(b, '%', r)) { atomic_store(&seen_at, t); dispatch_semaphore_signal(seen); }
+    }
+}
 static int cmp(const void *a, const void *b) { double x = *(double *)a, y = *(double *)b; return (x > y) - (x < y); }
 static double at(double *v, int n, double p) { return v[(int)((n - 1) * p + .5)]; }
 
+static void gain(double *a, double *b, int n) {
+    double d[1000], *x = malloc(n * sizeof *x), *y = malloc(n * sizeof *y);
+    for (int k = 0; k < 1000; k++) {
+        for (int i = 0; i < n; i++) x[i] = a[arc4random_uniform(n)], y[i] = b[arc4random_uniform(n)];
+        qsort(x, n, sizeof *x, cmp), qsort(y, n, sizeof *y, cmp);
+        d[k] = at(x, n, .5) - at(y, n, .5);
+    }
+    qsort(d, 1000, sizeof *d, cmp);
+    printf("   %4.0f (%.0f to %.0f)", at(a, n, .5) - at(b, n, .5), d[50], d[949]);
+    free(x), free(y);
+}
 static int raw(void) { // the raw program
     struct termios t; tcgetattr(0, &t); cfmakeraw(&t); tcsetattr(0, TCSANOW, &t);
     write(1, "READY\r\n", 7);
@@ -99,10 +132,11 @@ static int raw(void) { // the raw program
 }
 int main(int c, char **v) {
     if (c > 1 && !strcmp(v[1], "rawcat")) return raw();
-    int n = 200, israw = 0, more = 0, o; char *out = 0;
-    while ((o = getopt(c, v, "n:rb:q:T:o:")) != -1) {
+    int n = 200, israw = 0, more = 0, own = 0, o; char *out = 0;
+    while ((o = getopt(c, v, "n:rtb:q:T:o:")) != -1) {
         if (o == 'n') n = atoi(optarg);
         if (o == 'r') israw = 1;
+        if (o == 't') own = 1;
         if (o == 'b') more = atoi(optarg);
         if (o == 'q') quiet = atoi(optarg);
         if (o == 'T') dylib = realpath(optarg, 0);
@@ -149,15 +183,22 @@ int main(int c, char **v) {
     }
     ms(1300); // past the daemon's look at what runs in new panes
     FILE *f = out ? fopen(out, "w") : 0;
+    seen = dispatch_semaphore_create(0);
+    pthread_t th;
+    for (int i = 0; own && i < nm; i++) pthread_create(&th, 0, terminal, &M[i]);
     double l0[3]; getloadavg(l0, 3);
+    int ord[MAXM];
+    for (int i = 0; i < nm; i++) ord[i] = i;
     for (int k = 0; k < n; k++) for (int j = 0; j < nm; j++) {
-        struct mux *m = &M[(j + k) % nm];
-        until(m, 0, quiet);
+        if (!j) for (int i = nm - 1; i > 0; i--) { int r = arc4random_uniform(i + 1), t = ord[i]; ord[i] = ord[r], ord[r] = t; }
+        struct mux *m = &M[ord[j]];
+        if (own) { do ms(quiet); while (now() - atomic_load(&last_byte) < quiet * 1000000ull); }
+        else until(m, 0, quiet);
         if (T) atomic_store(&T->n, 0), atomic_store(&T->on, 1);
         uint64_t a = now();
         write(m->pty, "%", 1);
-        if (!until(m, "%", 3000)) die("no echo in 3 s");
-        uint64_t b = now();
+        if (own ? dispatch_semaphore_wait(seen, dispatch_time(DISPATCH_TIME_NOW, 3000000000ll)) != 0 : !until(m, "%", 3000)) die("no echo in 3 s");
+        uint64_t b = own ? atomic_load(&seen_at) : now();
         m->v[k] = (b - a) / 1000.;
         if (T) {
             ms(3); atomic_store(&T->on, 0);
@@ -169,11 +210,13 @@ int main(int c, char **v) {
         write(m->pty, "\x7f", 1);
     }
     double l1[3]; getloadavg(l1, 3);
-    printf("%d keys each, %s, %d more tabs, quiet %d ms, load %.1f to %.1f\n", n, israw ? "raw program" : "cat", more, quiet, l0[0], l1[0]);
-    printf("%-16s %7s %7s %7s %7s %7s   us\n", "", "p10", "p25", "p50", "p75", "p95");
+    printf("%d keys each, %s, %d more tabs, quiet %d ms%s, load %.1f to %.1f\n", n, israw ? "raw program" : "cat", more, quiet, own ? ", a reading thread" : "", l0[0], l1[0]);
+    printf("%-26s %7s %7s %7s %7s %7s   %s\n", "", "p10", "p25", "p50", "p75", "p95", "us   gain at p50");
     for (int i = 0; i < nm; i++) {
         double *x = M[i].v; qsort(x, n, sizeof *x, cmp);
-        printf("%-16s %7.0f %7.0f %7.0f %7.0f %7.0f\n", M[i].name, at(x, n, .1), at(x, n, .25), at(x, n, .5), at(x, n, .75), at(x, n, .95));
+        printf("%-26s %7.0f %7.0f %7.0f %7.0f %7.0f", M[i].name, at(x, n, .1), at(x, n, .25), at(x, n, .5), at(x, n, .75), at(x, n, .95));
+        if (i) gain(M[0].v, x, n);
+        puts("");
     }
     return 0;
 }
