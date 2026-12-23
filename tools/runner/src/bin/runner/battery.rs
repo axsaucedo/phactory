@@ -690,7 +690,16 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     // takes (ctrl+p), and one left open at the end would have the keys. The
     // prefix is left out below for the same reason.
     d.ok(Req { text: "direct=off", ..op("look") });
-    sleep_ms(300);
+    // Begin only once the program has put its terminal in raw mode, which it
+    // does before it says "keys ready". On a busy machine a new process can
+    // take longer than the daemon holds early input (READY_WAIT, 500 ms); the
+    // fuzz then reaches a cooked terminal, where a ^Z or ^C stops or kills
+    // the program and typing never shows again (overnight soak, 2026-12-23).
+    let ready = |s: &crate::proto::Snap| flatten(s).get("K.text").is_some_and(|t| t.contains("keys ready"));
+    let start = Instant::now();
+    while !d.snap().is_ok_and(|s| ready(&s)) && start.elapsed() < Duration::from_secs(10) {
+        sleep_ms(20);
+    }
     let mut r = Rng(9 + o.seed);
     let frags = ["\x1b", "\x1b[", "\x1b[1;", "\x1b[13;2", "\x1b[200~", "\x1b[201~", "\x1bO", "\x1b[<0;1;", "\x1b[?1;", "\x1b]11;rgb:", "\x1b[27u"];
     let n = o.times(5000.0, 100);
