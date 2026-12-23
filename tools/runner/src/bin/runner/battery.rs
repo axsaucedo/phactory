@@ -2,7 +2,7 @@
 // through the socket and looks at it only from outside (ps, lsof), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
-use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, kill, new_sock, rss_mb, sleep_ms, sock_prefix, thread_count};
+use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, flood_lines, kill, new_sock, rss_mb, sleep_ms, sock_prefix, thread_count};
 use crate::proto::{Conn, Req, call, frame_bytes, hang_up, is_timeout, op, read_frame};
 use crate::wf::{flatten, last_lines, quote_max, same_layout, settle};
 use crate::{chosen, fake_path, make_temp};
@@ -66,6 +66,7 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("termfuzz", term_fuzz),
     ("inputfuzz", input_fuzz),
     ("restart", restart_loop),
+    ("reload", reload_loop),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -714,6 +715,103 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     p.number("typing_after", got);
     p.pass = got && d.alive();
+}
+
+/// Reload: the daemon replaces itself again and again under 20 panes with full
+/// scrollbacks. One prints all the time, another one each time a burst, while the owner types and two clients are attached.
+/// Rule: every reload keeps every program, the layout and both clients; no line of the
+/// output and no letter typed is lost, doubled or out of order; the window is never
+/// without a frame for a second; from the first tenth to the end resident memory grows
+/// less than max(20 MB, 20 %), fds by at most 2, threads by at most 4; no zombies.
+fn reload_loop(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "every reload: same programs, layout and clients; output and typing whole and in order; no frame missing for 1 s; from 10% to end: RSS growth < max(20 MB, 20%), fds +2, threads +4; 0 zombies".into();
+    if let Err(e) = d.start_term("T", 200, 60, &[]) {
+        return p.find(e);
+    }
+    let burst = |i: usize, n: usize| d.ok(Req { pane: &format!("s{}", i % 17), data: format!("flood {n}\r").into(), ..op("send") });
+    let sh = |r: Req, script: &str| d.ok(Req { argv: ["/bin/sh", "-c", script].map(String::from).into(), ..r });
+    sh(newtab("F"), "stty raw -echo; i=0; while :; do j=0; while [ $j -lt 40 ]; do printf 'line %06d\\r\\n' $i; i=$((i+1)); j=$((j+1)); done; sleep 0.002; done");
+    sh(split("F", "typed", "h"), "stty raw -echo; echo go; exec cat > typed");
+    for i in 0..17 {
+        let (name, before) = (format!("s{i}"), format!("s{}", i - i.min(1)));
+        d.open(if i % 3 == 0 { newtab(&name) } else { split(&before, &name, if i % 3 == 2 { "v" } else { "h" }) }, &["sh"]);
+        burst(i, 20000); // its scrollback is full from the start, or memory would grow by that
+    }
+    d.ok(Req { pane: "typed", ..op("focus") });
+    if let Err(e) = d.start_term("O", 80, 24, &["attach".into(), "F".into()]) {
+        return p.find(e);
+    }
+    sleep_ms(3000);
+    let (Ok(t), Ok(out)) = (d.term("T"), d.term("O")) else { return };
+    let n = o.times(200.0, 20);
+    let (stop, stopped) = channel::<()>();
+    let typist = t.clone();
+    let hand = std::thread::spawn(move || {
+        let mut sent = String::new();
+        for i in 0.. {
+            if stopped.recv_timeout(Duration::from_millis(2)) != Err(RecvTimeoutError::Timeout) {
+                break;
+            }
+            let word = format!("{i:05} ");
+            let _ = typist.write(word.as_bytes());
+            sent += &word;
+        }
+        sent
+    });
+    let (mut took, mut gaps, mut first, mut good) = (Vec::new(), Vec::new(), None, 0);
+    for i in 1..=n {
+        let before = d.snap().unwrap_or_default();
+        t.written();
+        burst(i, 500);
+        let t0 = Instant::now();
+        let done = d.reload();
+        took.push(t0.elapsed().as_secs_f64() * 1000.0);
+        sleep_ms(50);
+        gaps.push(t.written().1.as_secs_f64() * 1000.0);
+        let bad = done.and_then(|()| settle(d, |s| same_layout(&before, s)));
+        if let Some(bad) = bad.err().or((!t.alive() || !out.alive()).then(|| "a client left".into())) {
+            p.find(format!("reload {i}: {bad}"));
+            break;
+        }
+        good += 1;
+        if i == (n / 10).max(1) {
+            first = Some(take(d, Instant::now()));
+        }
+    }
+    drop(stop);
+    let sent = hand.join().unwrap_or_default();
+    let file = format!("{}/typed", d.dir);
+    let until = Instant::now() + Duration::from_secs(3);
+    while std::fs::metadata(&file).map_or(0, |m| m.len()) < sent.len() as u64 && Instant::now() < until {
+        sleep_ms(10);
+    }
+    let typed = std::fs::read_to_string(&file).unwrap_or_default();
+    let lines = flood_lines(&String::from_utf8_lossy(&out.written().0));
+    took.sort_by(f64::total_cmp);
+    gaps.sort_by(f64::total_cmp);
+    let spread = |v: &[f64]| [v.first(), v.get(v.len() / 2), v.last()].map(|x| x.map_or(0, |x| x.round() as i64));
+    p.number("reloads", [good, n]);
+    p.number("command_ms_min_median_max", spread(&took));
+    p.number("window_still_ms_min_median_max", spread(&gaps));
+    p.number("letters_typed_arrived", [sent.len(), typed.len()]);
+    // The client of one pane gets its scrollback again each time it comes back.
+    let again = lines.gaps - lines.lost - good as i64;
+    p.number("lines_read_lost_doubled", [lines.lines, lines.lost, again]);
+    if typed != sent {
+        p.find(format!("what was typed did not arrive as it was: {} of {} bytes, the same up to {}", typed.len(), sent.len(), typed.bytes().zip(sent.bytes()).take_while(|(a, b)| a == b).count()));
+    }
+    if lines.lost != 0 || again > 0 {
+        p.find(format!("the output of a program has {} gaps, and goes back {again} times more often than it was reloaded", lines.lost));
+    }
+    let Some(a) = first.filter(|_| !d.crash_note(p, "reload")) else { return };
+    let z = take(d, Instant::now());
+    let zombies = children(d.pid()).1;
+    p.number("rss_mb_start_end", [a.rss.round(), z.rss.round()]);
+    p.number("fds_start_end", [a.fds, z.fds]);
+    p.number("threads_start_end", [a.threads, z.threads]);
+    p.number("zombies", zombies);
+    let steady = z.rss - a.rss < f64::max(20.0, a.rss * 0.2) && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
+    p.pass = good == n && typed == sent && lines.lost == 0 && again <= 0 && gaps.last().is_some_and(|g| *g < 1000.0) && steady && zombies == 0;
 }
 
 /// Restart loop.
