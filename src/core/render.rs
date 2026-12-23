@@ -320,7 +320,7 @@ impl Core {
         if was.theme() != look.theme() {
             self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
         }
-        if [look::PAD, look::SIDEBAR, look::WIDTH, look::ZOOM].iter().any(|i| was.get(*i) != look.get(*i)) {
+        if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
         }
     }
@@ -367,7 +367,7 @@ impl Core {
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         let mut says: &[(&str, &str)] = &[];
         let mut prompt: Option<(String, String)> = None;
-        let (float, over) = (self.zoom_floats(), self.popup_box());
+        let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row)) = self.side_cells(&brush) {

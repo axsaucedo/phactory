@@ -99,8 +99,7 @@ pub struct STab {
     pub mark: String,
     pub shown: String,
     pub name: String,
-    pub zoom: String, // the pane filling the tab
-    pub floats: bool, // or floating over it
+    pub zoom: String, // the pane floating over the tab
     pub panes: Vec<SPane>,
 }
 

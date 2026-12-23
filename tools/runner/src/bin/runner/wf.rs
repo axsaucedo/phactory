@@ -240,11 +240,8 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if s.looking && *name == s.focus && p.unseen {
                 bad.push(format!("pane {name} is in front of the owner but still marked unseen {}", p.state));
             }
-            // In a zoomed tab only the zoomed pane is drawn; the others keep
-            // their sizes hidden.
-            if !t.zoom.is_empty() && *name != t.zoom {
-                continue;
-            }
+            // The zoomed pane floats over the others, which keep their places.
+            let floats = *name == t.zoom;
             // The terminal is inside its box: at least a border on all four
             // sides, and as wide a margin on the left as on the right.
             let (bx, by, bw, bh) = p.bx;
@@ -259,16 +256,16 @@ pub fn invariants(s: &Snap) -> Vec<String> {
                         break 'cells;
                     }
                     let cell = &mut grid[y as usize][x as usize];
-                    if *cell {
+                    if *cell && !floats {
                         bad.push(format!("tab {n}: pane {name} overlaps another at {x},{y}"));
                         break 'cells;
                     }
-                    *cell = true;
+                    *cell |= !floats;
                 }
             }
         }
         for y in s.area.0..s.area.1 {
-            if !bad.is_empty() || t.panes.is_empty() || t.floats {
+            if !bad.is_empty() || t.panes.is_empty() || !t.zoom.is_empty() {
                 break;
             }
             if let Some(x) = grid[y as usize].iter().skip(s.side as usize).position(|c| !c) {

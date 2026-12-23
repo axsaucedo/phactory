@@ -407,7 +407,7 @@ impl Core {
         } else if k.is(',', none) && f.is_some() {
             self.rename = f.map(|id| (id, None, Naming::Tab));
         } else if k.is('z', none) && f.is_some() {
-            // C-a z: the focused pane fills the tab, and again back.
+            // C-a z: the focused pane floats over the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {
                 t.zoom = if t.zoom.is_some() { None } else { Some(t.active) };
             }
@@ -487,7 +487,7 @@ impl Core {
             self.close_popup();
         }
         let area = self.area();
-        let over = self.popup_box().or(self.zoom_floats());
+        let over = self.popup_box().or(self.zoomed());
         let mut closed = listed;
         if over.is_some_and(|(_, b)| !b.has(m.x, m.y)) {
             if !click {
@@ -497,7 +497,7 @@ impl Core {
                 self.close_popup();
                 closed = true;
             } else if area.has(m.x, m.y) {
-                // Beside a zoomed pane that floats: it goes back to its place.
+                // Beside a zoomed pane: it goes back to its place.
                 self.tabs[self.cur].zoom = None;
                 self.relayout();
                 return;

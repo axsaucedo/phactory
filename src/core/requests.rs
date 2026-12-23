@@ -452,7 +452,7 @@ impl Core {
                 panes.push(of(p, r, b, &fg, shown));
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "floats": t.zoom.is_some() && self.fx.look.on(look::ZOOM)}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
         }
         let area = self.area();
         let mut s = json!({

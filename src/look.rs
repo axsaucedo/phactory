@@ -27,9 +27,8 @@ pub const MOTION: usize = 4;
 pub const PAD: usize = 5;
 pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
-pub const ZOOM: usize = 8;
-pub const EMBLEM: usize = 9;
-pub const SETTINGS: [Setting; 10] = [
+pub const EMBLEM: usize = 8;
+pub const SETTINGS: [Setting; 9] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1, None),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2, None),
     set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3, None),
@@ -38,8 +37,6 @@ pub const SETTINGS: [Setting; 10] = [
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
     set("sidebar", "every tab and pane at the left, who waits first (C-a W)", &["off", "on"], 0, None),
     set("width", "the columns the sidebar takes", &["26", "30", "34", "40", "48", "56"], 2, None),
-    // TRIAL, to be pruned to one as well, but no key goes through it.
-    set("zoom", "C-a z: the pane fills the tab, or floats over it", &["fill", "float"], 1, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("emblem", "how busy the agents are, at the far right of the tab bar", &["off", "signal", "orbit"], 1, Some('e')),
 ];
