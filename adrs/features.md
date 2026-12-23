@@ -58,6 +58,10 @@
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
 
 
+| What you can do, and why | How | Proof |
+|---|---|---|
+
+
 
 | What you or an agent can do, and why | How | Proof |
 |---|---|---|

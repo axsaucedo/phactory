@@ -12,12 +12,12 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
 make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications to ~/.local/share/ph
-make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
+make reinstall  # after an upgrade: install, then ph reload; if that cannot be, stop the daemon (the layout is kept)
 ```
 
 Then see "Setting up".
 
-After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.
+After an upgrade, a daemon from the older build keeps running. `ph reload` puts the new one in its place: the programs in your panes run on, with their scrollback, and your window comes back by itself after about a tenth of a second. ph's own popups and lists close, and copy mode and a selection end. If the new ph cannot take over, `ph reload` says why and nothing changes; then `pkill -TERM -f "ph daemon"` stops the old one and keeps your layout for the next start (`ph kill-server` forgets it).
 
 ## Setting up
 
@@ -284,6 +284,7 @@ ph close p3
 ph attach                         # the same as ph: the whole window, where you left it
 ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)
+ph reload                         # put a newly installed ph in the place of the one that runs
 ph kill-server                    # stop everything and forget the layout
 ph --skill                        # the skill that teaches an agent all this
 ```

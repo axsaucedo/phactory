@@ -7,6 +7,7 @@
 - **Never weaken, skip or delete a workflow to make it pass.** If you think one is wrong, say so and leave it.
 - **Commit eagerly.** One logical change per commit, as soon as it works and its checks pass. Conventional subject (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `build:`) and a body that says why and how it was verified.
 - **Checks before a commit:** `make test` and `make lint` (clippy with warnings as errors). Before a change is merged: `make battery` (about 11 minutes; `make battery-quick` while developing) and `make bench` (about a minute).
+- **A pane's state has three bins.** Every field of `Pane` is saved with the layout, handed over by `ph reload`, or lost on reload on purpose. A new one does not compile until it is named in `hand_pane` (`src/core/reload.rs`); raise `HANDOVER` when a handed-over field changes its meaning. The rest of the daemon is rebuilt by restore and needs no rule.
 - **Learnings.** Append what surprised you, broke, or would change a decision to the current phase's file in `.github/adrs/001-agentic-multiplexer/learnings/` (now `phase-1-learnings.md`), one dated line each. If a finding invalidates an ADR or the plan, stop and say so.
 - **Machine safety.** Temp files go in `./tmp` (gitignored). Test sockets live at `~/.ph-*` because of the 104-byte socket path limit; remove them and stop every process you start. Never touch the owner's tmux, terminal, shell rc or agent settings.
 - **Writing.** No hard-wrapped Markdown, short plain sentences, no em-dashes, straight quotes. Code comments say why, not what.
@@ -16,7 +17,7 @@
 Run everything through `make`; `make` alone lists the targets.
 
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
-- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
+- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also reloads the owner's running daemon, or stops it if it cannot, so only he runs it.
 - `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
 - `make helper`: `φactory.app`, which shows the notifications, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Notifications never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
