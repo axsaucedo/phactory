@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, GLOW, Look, MOTION, MOVE, PAD, SPAN, ease};
+use crate::look::{COLOURS, COPY, CURSOR, GLOW, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -707,7 +707,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.get(PAD) as u32) << 16 | l.get(GLOW) as u32;
+        w[15] = (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -743,7 +743,7 @@ impl Fx {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
         w[SEG_AT] = self.segs.2.stamp(now) << 8 | (self.power_at(now) * 255.0).round() as u32;
-        w[PREFIX] = self.prefix.stamp(now) << 8 | SPAN;
+        w[PREFIX] = self.prefix.stamp(now) << 8;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
         (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {
             let [busy, asks] = self.counted(now).map(|n| (n * 64.0).round() as u32);

@@ -1,4 +1,4 @@
-// phactory's chrome, drawn by stock Ghostty. `ph look install` writes this file to ~/.ph.
+// phactory's chrome, drawn by stock Ghostty. `ph setup --shader` writes this file to ~/.ph.
 //
 // The daemon writes numbers into the palette entries 16 to 255: the box of every pane now and before,
 // its state, the tabs, the status line, the selection, and when each of them changed. Ghostty hands the
@@ -9,11 +9,8 @@
 //
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
-//
-// The light of the logo, the piece at the right of the tab bar and the light of the cursor have a few forms each,
-// which `ph look` chooses from. docs/look.md says how to take one out.
 
-#define VERSION 9
+#define VERSION 10
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -24,6 +21,7 @@
 #define PICK 232
 #define POPUP 236
 const float MOVE = 200.0, COPY = 300.0;     // ms, as in src/look.rs
+const float TURN = 56.0;                    // cells that one turn of the colours takes along a line: SPAN there
 const float TAU = 6.28318;
 
 int W(int i) { vec3 c = floor(iPalette[BASE + i] * 255.0 + 0.5); return (int(c.r) << 16) | (int(c.g) << 8) | int(c.b); }
@@ -678,11 +676,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    PAD = (styles >> 16) & 0xf;
+    PAD = (styles >> 4) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13];
-    SPAN = max(float(W(229) & 0xff), 8.0) * CELL.x;
+    SPAN = TURN * CELL.x;
     HAZE = mix(vec3(0.8, 0.85, 1.0), C1, 0.45);
     float pu = ease(age(W(229) >> 8), MOVE), prefix = (hdr & 4) != 0 ? pu : 1.0 - pu;   // C-a pressed: the ring wakes up
     // Where cell 0,0 starts: the window's spare pixels, exact from the cursor when it is a full cell.

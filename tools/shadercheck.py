@@ -359,7 +359,7 @@ def check_one(c, sh):
     expect("the inside of every pane stays as it is", covered(pal) == 0, f"{covered(pal)} pixels")
     def lit(p):
         """Pixels where a pane has text (its box less border and padding, as layout::inner) that are not as they were."""
-        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 16 & 15
+        out, n, pad = np.abs(np.asarray(sh.run(im, p)).astype(int) - raw).max(axis=2) > 1, 0, p[31] >> 4 & 15
         for o in range(16 + 88, 16 + 88 + 6 * (p[20] >> 16), 6):
             (x, y), (w, h) = (p[o] >> 12, p[o] & 0xfff), (p[o + 1] >> 14, p[o + 1] >> 4 & 0x3ff)
             side, top, low = 1 + (pad > 0 and w >= 20), 1 + (pad > 0 and h >= 8), 1 + (pad > 1 and h >= 8)
