@@ -46,6 +46,11 @@ expect G.pictures.again=0
 phrun L look sidebar=on
 expect G.screen!~="✻" G.row.4!~="▲" G.logos.4="claude blocked"
 phrun L look sidebar=off
+# In the palette, which is fzf in a popup, it is the same picture.
+termkeys G C-a f
+expect@20 G.logos.10~="claude blocked" G.screen!~="✻" G.screen~="permission: edit main.go"
+termkeys G Escape
+expect@10 popup=
 # A cell of another size takes other pictures, at that size.
 termsize G 160 40 20 41
 expect G.fx.cell=20x41 G.pictures~="claude blocked 40x41:" G.pictures~="codex idle 40x41:"
