@@ -168,7 +168,7 @@ vec3 selection(vec3 raw, vec2 s) {
 // ---- neon -----------------------------------------------------------------------------------------------
 // What a program draws in draw::NEON. The daemon keeps every other colour of a program off this hue, so a
 // pixel of it, however dark, is neon or the edge of a neon letter. Two hues, since Ghostty on macOS hands us
-// the picture in Display P3 or as it was. A pixel that something else tinted stays the purple it is.
+// the picture in Display P3 or as it was. A letter that something else tinted stays the purple it is.
 const vec3 NEON = vec3(184.0, 44.0, 255.0) / 255.0, NEON_P3 = vec3(170.0, 56.0, 246.0) / 255.0;
 // How bright it is, 1 for all of it, and whether it is neon: how far off the hue, for its brightness.
 vec2 neonBy(vec3 v, vec3 k) {
@@ -177,31 +177,61 @@ vec2 neonBy(vec3 v, vec3 k) {
     return vec2(t, (1.0 - smoothstep(0.016, 0.032, length(v - t * k) / max(t, 0.35))) * smoothstep(0.14, 0.22, t));
 }
 vec2 neonOf(vec3 c) { vec2 a = neonBy(c - PAPER, NEON), b = neonBy(c - PAPER, NEON_P3); return a.y > b.y ? a : b; }
-// In the pane in front it turns and has a light round it; elsewhere it is dimmer and still.
-vec3 neon(vec3 c, vec2 s, bool act) {
+// Its deep form, a ground under letters. Another shader before ours may light it up round every letter, for a
+// second or two after the cursor moves, and that takes it off the hue. A ground fills whole cells, so the
+// sides of the cell still say what it is, also of one that a separator shares with the next segment.
+const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0;
+const float DEEP_PART = 0.30;   // of NEON
+bool onDeep(vec2 s) {
+    vec2 at = ORG + floor((s - ORG) / CELL) * CELL;
+    bool found = false;
+    for (int i = 0; i < 6; i++) {                             // three down each side
+        vec3 v = src(at + vec2((i & 1) == 0 ? 1.5 : CELL.x - 1.5, mix(1.5, CELL.y - 1.5, float(i / 2) * 0.5))), d = v - DEEP;
+        if (inkOf(v) < 0.2) return false;                     // the plain ground, or a picture on it
+        if (d.r > -0.03 && d.r < 0.25 && abs(d.g) < 0.12 && d.b > -0.04 && d.b < 0.30) found = true;
+    }
+    return found;
+}
+// lit: 1 in the pane in front, where it turns and has a light round it; 0 elsewhere, where it is dimmer and
+// still; on its way between them while the front moves.
+vec3 neon(vec3 c, vec2 s, float lit) {
     vec2 n = neonOf(c);
-    float x = (s.x + s.y) / SPAN * 2.0;
-    vec3 hue = mix(cycle(act ? x + DRIFT : x), vec3(1.0), 0.15);
-    if (n.y > 0.0) c = mix(c, PAPER + (hue - PAPER) * min(n.x, 1.0) * (act ? 1.0 : 0.50), n.y);
-    if (!act || GLOW <= 0.0 || n.x * n.y > 0.8) return c;
-    float halo = 0.0;
+    float x = (s.x + s.y) / SPAN * 2.0, light = 0.0, spill = 0.0;
+    vec3 hue = mix(cycle(x + DRIFT), vec3(1.0), 0.15), rest = mix(cycle(x), vec3(1.0), 0.15);
+    // A resting ground is pale: a coloured one is darker than a wallpaper in the channels it lacks, and shows as a dark box.
+    vec3 ground = mix(mix(rest, vec3(1.0), 0.50) * 0.16, hue * DEEP_PART, lit), letters = mix(rest * 0.50, hue, lit);
+    vec3 is = n.x < DEEP_PART ? ground * n.x / DEEP_PART : mix(ground, letters, min((n.x - DEEP_PART) / (1.0 - DEEP_PART), 1.0));
+    bool deep = n.y < 1.0 && inkOf(c) > 0.25 && onDeep(s);
+    if (deep) {                                               // letters of any colour on it, their edges, and light on it
+        float part = 1.0 - clamp(inkOf(c - DEEP) / 0.70, 0.0, 1.0);
+        float wrote = smoothstep(0.20, 0.38, dot(c, vec3(0.30, 0.59, 0.11)));    // that light is dark to the eye, a letter is not
+        c = max(c - DEEP * part, vec3(0.0)) * wrote * mix(0.50, 1.0, lit) + ground * mix(1.0, part, wrote);
+    } else spill = max(min(c.r / NEON.r, c.b) - c.g - 0.12, 0.0) * (1.0 - smoothstep(0.40, 0.55, inkOf(c)));   // more purple than a picture has
+    c = mix(c, PAPER + is - PAPER * n.x, n.y);
+    bool shines = lit > 0.0 && GLOW > 0.0 && n.x * n.y < 0.2 && !deep;    // no light on a deep ground: it stains it
+    spill *= 1.0 - n.y;
+    if (!shines && spill <= 0.0) return c;
     for (int i = 0; i < 12; i++) {
         float a = float(i) * 0.5236, r = (i & 1) == 0 ? 2.5 : 6.0;
         vec2 m = neonOf(src(s + vec2(cos(a), sin(a)) * r * REACH));
-        halo += smoothstep(0.45, 0.9, m.x) * m.y * ((i & 1) == 0 ? 0.10 : 0.05);   // letters shine, their ground does not
+        light += smoothstep(0.45, 0.9, m.x) * m.y * ((i & 1) == 0 ? 0.10 : 0.05);   // letters shine, their ground does not
     }
-    halo *= 1.0 - smoothstep(0.40, 0.65, halo);       // neon all round: a dark letter on a neon ground, which must stay dark
-    return shine(c, hue, halo * GLOW * mix(0.7, 1.0, LEVEL));
+    // Another shader's light round it has the colour it was sent in, and has taken the green out of what is behind.
+    float off = min(light * 20.0, 1.0);
+    c = max(c - NEON * spill * off, vec3(0.0));
+    c.g = max(c.g, 0.7 * min(c.r, c.b) * min(spill * 12.0, 1.0) * off);
+    light *= 1.0 - smoothstep(0.40, 0.65, light);     // neon all round: a dark letter on a neon ground, which must stay dark
+    return shines ? shine(c, hue, light * GLOW * mix(0.7, 1.0, LEVEL) * lit) : c;
 }
 
 // A pixel of a pane: the picture, the name in front in the turning colours, and the selection.
-vec3 pane(vec2 s, bool glows, bool act) {
+vec3 pane(vec2 s, bool glows, float lit) {
     vec3 c = src(s);
     if (inside(s, NAME)) {
         float on = smoothstep(0.0, 60.0, ease(NAMEAGE, MOVE) * (NAME.z - NAME.x + 60.0) - (s.x - NAME.x));   // it lights up from the left
         return mix(behind(c), mix(vec3(0.72), mix(field(s), vec3(1.0), 0.25), on), letter(c));
     }
-    return selection(glows ? neon(c, s, act) : c, s);
+    return selection(glows ? neon(c, s, lit) : c, s);
 }
 
 // ---- a working agent -----------------------------------------------------------------------------------------
@@ -587,8 +617,8 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     col = mix(col, PAPER, (0.50 + 0.30 * exp(-max(sdRound(p - vec2(0.0, CELL.y * 0.6), e, CELL.x), 0.0) / (CELL.y * 0.9))) * lift);   // dimmed, and its shadow
     vec2 c = floor((s - box.xy) / CELL), n = floor((box.zw - box.xy) / CELL + 0.5);
     bool lab = open && c.y == 0.0 && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + float(label)) || c.x >= n.x - 2.0 - note);
-    if (lab) col = mix(PAPER, plain(pane(s, false, false)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
-    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(pane(s, true, FOCUSED), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
+    if (lab) col = mix(PAPER, plain(pane(s, false, 0.0)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
+    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(pane(s, true, float(FOCUSED)), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
     else if (open && inside(p, box)) col = PAPER;                               // what it covers is not in the picture
     if (lab) d = max(d, smoothstep(0.80, 1.0, lift) * (c.x < 2.0 + float(label) ? min(s.x - box.x - 2.0 * CELL.x, box.x + (2.0 + float(label)) * CELL.x - s.x) : min(s.x - box.z + (2.0 + note) * CELL.x, box.z - 2.0 * CELL.x - s.x)));
     // The same line as round a pane in front, and a soft light outside that lifts it off the rest.
@@ -705,9 +735,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             bool top = c.y < 0.5, rim = top || c.y > n.y - 1.5 || c.x < 0.5 || c.x > n.x - 1.5;
             bool lab = top && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + label) || at.x >= n.x - 2.0 - note);
             if (!shown || (rim && !lab)) col = PAPER;                 // the cell-drawn line gives way to ours
-            else if (lift > 0.0) col = neon(soft(s, fin, pop, popOpen, lift), s, false);
-            else if (lab) col = plain(pane(s, false, false));
-            else col = pane(s, (W(o + 1) & 4) != 0 && inside(s, textOf(fin)), hit == actI && FOCUSED);
+            else if (lift > 0.0) col = neon(soft(s, fin, pop, popOpen, lift), s, 0.0);
+            else if (lab) col = plain(pane(s, false, 0.0));
+            else {
+                float turn = ease(age(W(7) >> 8), MOVE), lit = !FOCUSED ? 0.0 : hit == actI ? turn : swA >= MOVE && fin == px(rectOf(W(5), W(6))) ? 1.0 - turn : 0.0;   // the pane that was in front lets go as the next one lights up
+                col = pane(s, (W(o + 1) & 4) != 0 && inside(s, textOf(fin)), lit);
+            }
             if (shown && !lab && hit == 0 && side) col = litRow(col, s, textOf(fin), false);
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
                 float sa = age(sv >> 8);

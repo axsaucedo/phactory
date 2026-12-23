@@ -162,6 +162,43 @@ def neon(d, c, sh):
     d.do("focus", pane="a"); c.run(0.4)
     return out
 
+def rests(d, c, sh):
+    """A prompt's segments over a picture behind the text, as with a wallpaper: the pane that was in front
+    and the one that is now, at rest and on the way between. No pixel in a segment or round it looks darker than the
+    picture there, a segment goes evenly from one state to the other, and light that another shader put round the
+    letters before ours leaves no patch on the ground."""
+    deep, on = "\\033[48;2;55;13;77m", "\\033[38;2;184;44;255m"
+    lines = f"clear; printf '\\n\\n\\n  {deep}{on} main \\033[38;2;74;163;255m 6.5s \\033[0m\\n\\n\\n  \\033[48;2;184;44;255m      \\033[0m\\n'; sleep 1000"
+    d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
+    d.look("colours=always"); d.do("focus", pane="f"); c.run(1); d.do("focus", pane="g"); c.run(0.05); ring = list(c.pal[21:23]); c.run(1.2)
+    raw, half = np.asarray(c.image()).astype(int), COLS // 2 * CW
+    ground, block = (raw == (55, 13, 77)).all(axis=2), (raw == (184, 44, 255)).all(axis=2); filled = np.zeros(ground.shape, bool)
+    for y in range(ROWS):
+        for x in range(COLS): filled[y * CH:(y + 1) * CH, x * CW:(x + 1) * CW] = c.screen.buffer[y][x].bg != "default"
+    dark = np.array([0.30, 0.59, 0.11]); wall = np.full(raw.shape, 36.0); wall[:, :, 1] -= np.arange(wall.shape[1]) // CW % 4 * 3   # a pale one is the hardest
+    def blur(a, n=8): return sum(np.roll(a, (y, x), (0, 1)) for y in range(-n, n + 1, 4) for x in range(-n, n + 1, 4)) / (n // 2 + 1) ** 2
+    base = np.where(filled[..., None], raw, np.maximum(raw, wall)); lit = np.minimum(base + np.where(base.max(axis=2, keepdims=True) < 90, blur(np.where(ground[..., None] | (raw.max(axis=2, keepdims=True) < 90), 0, raw)) * (0.25, 0.10, 0.45), 0), 255)   # little green, as such a light has
+    def draw(im, ms):
+        p = list(c.pal); p[34] = 255
+        if ms: p[21:24] = ring + [((p[17] - ms) // 4 & 0xffff) << 8]
+        return np.asarray(sh.run(Image.fromarray(im.astype("uint8")), p)).astype(int)
+    row = slice(int(np.argmax(filled[:, :half].any(axis=1))) - CH // 2, int(np.argmax(filled[:, :half].any(axis=1))) + CH * 5)
+    seg = {"the pane left": np.s_[row, CW:CW * 18], "the one in front": np.s_[row, half + CW:half + CW * 18]}
+    out, at = {}, {}
+    for ms in (8, 24, 60, 120, 0):
+        a, b = draw(base, ms), draw(lit, ms)
+        for name, s in seg.items():
+            when = f"{name}, " + (f"{ms} ms after" if ms else "at rest")
+            g = ground[s]; at[name, ms] = float((a[s] @ dark)[block[s]].mean())
+            low = float(((wall[s] - a[s]) @ dark).max()); out[f"neon, {when}: nothing darker than the picture"] = (low < 5, low)
+            patch = float(np.abs(a[s] - b[s])[g].max()); out[f"neon, {when}: no patch where another shader's light is"] = (patch < 12, patch)
+    for name in seg:
+        v = [at[name, ms] for ms in (8, 24, 60, 120, 0)]; steps = np.diff(v) * (1 if name == "the one in front" else -1)
+        out[f"neon, {name}: it goes evenly from one to the other"] = (steps.min() > -0.5 and abs(v[-1] - v[0]) > 40, [round(x, 1) for x in v])
+    for p in "fg": d.do("kill", pane=p)
+    d.do("focus", pane="a"); c.run(0.4)
+    return out
+
 def check(d, c, sh):
     """All of it, for every tab bar and at every padding."""
     bad = []
@@ -175,6 +212,9 @@ def check(d, c, sh):
         if n <= least: bad.append(what)
     for what, ok in neon(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
+    for what, (ok, got) in rests(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
         if not ok: bad.append(what)
     d.look("colours=active")
     for look in ("tabs=card pad=0", "tabs=bare pad=0", "tabs=wave pad=0", "tabs=wave pad=1", "tabs=wave pad=2"):

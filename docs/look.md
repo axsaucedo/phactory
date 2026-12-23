@@ -35,6 +35,9 @@ How it finds them. The edge of a letter is a mix of the letter and what is behin
 
 
 
+What it cannot do. A program's own ground that is nearly the deep one (within about 0.1 in green, a little more above it in red and blue) in a pane with neon is taken for it. A picture, or the blend of two other colours at the edge of a letter, can hit the hue for a pixel. Neon letters on a ground that is neither black nor the deep one keep a purple fringe, since their edges are a mix with that. Another shader that tints bright letters before ours takes them off the hue, and they are the plain purple there. Dark backgrounds only, as everything here.
+
+
 ## Rest and power
 
 
