@@ -16,19 +16,19 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Serialize, Deserialize, Default)]
-struct Saved {
-    tabs: Vec<Tab>,
-    cur: usize,
-    next_id: PaneId,
+pub(super) struct Saved {
+    pub(super) tabs: Vec<Tab>,
+    pub(super) cur: usize,
+    pub(super) next_id: PaneId,
     #[serde(default)]
-    cols: u16,
+    pub(super) cols: u16,
     #[serde(default)]
-    rows: u16,
+    pub(super) rows: u16,
     panes: BTreeMap<PaneId, SavedPane>,
     #[serde(default)]
-    facts: Facts,
+    pub(super) facts: Facts,
     #[serde(default)]
-    look: BTreeMap<String, String>,
+    pub(super) look: BTreeMap<String, String>,
     #[serde(default)]
     notify: notify::Saved,
     /// The pid and start time of what runs in the popup. It does not come
@@ -41,7 +41,7 @@ struct Saved {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct SavedPane {
+pub(super) struct SavedPane {
     name: String,
     argv: Vec<String>,
     #[serde(default)]
@@ -62,7 +62,7 @@ struct SavedPane {
 impl Core {
     // ---- save and restore ----
 
-    fn saved(&self) -> Saved {
+    pub(super) fn saved(&self) -> Saved {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),

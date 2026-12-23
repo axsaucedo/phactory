@@ -1,0 +1,21 @@
+# The window with the shader and the logos: after a reload it has all its numbers again,
+# in the place they had, and the logos, whose pictures are sent again before they are
+# shown. Nothing plays as if it had just come. A window in cells and one with the shader
+# stay what they are, and each is drawn once, whole.
+ref: own
+term G 120 40 +shader
+expect clients=1 G.fx=on
+phrun L look colours=off
+split p1 h A fake:claude agent --session-id S1
+say A work
+say A ask
+expect G.logos.0~="claude blocked" G.fx.pane.2.state=blocked G.fx.tab.1.state=blocked
+term C 120 40
+expect clients=2 C.fx=off
+reload
+expect clients=2 G.fx=on G.fx.set=240 G.fx.panes=2 G.fx.pane.2.state=blocked G.fx.pane.2.box=rest G.fx.switch=rest G.fx.popup=none G.logos.0~="claude blocked" C.fx=off G.fx.active=2
+expect G.pictures~="claude blocked 32x33:27%, claude blocked"
+reload 2
+expect G.fx=on G.fx.set=240 G.logos.0~="claude blocked"
+termkeys G C-a d
+expect G.alive=false G.fx=off G.fx.set=0 G.tty=cooked G.modes="alt=0 mouse=0 paste=0 focus=0 kitty=0" C.alive=true

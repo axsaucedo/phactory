@@ -6,6 +6,7 @@
 pub mod cli;
 
 use crate::layout::PaneId;
+use crate::proto::clock;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -109,7 +110,7 @@ impl Settings {
 }
 
 /// What an agent wants, and whose it is.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Event {
     pub pane: String,
     pub tab: String,
@@ -150,19 +151,24 @@ fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'stat
 }
 
 /// What we know of one pane.
+#[derive(Clone, Serialize, Deserialize)]
 struct Watch {
     event: Event,
     /// Since when it is in this state.
+    #[serde(with = "clock")]
     since: Instant,
     /// Working time of this run. A question in the middle is part of the run,
     /// but not of the time.
     worked: Duration,
     /// When to decide, while it is not settled.
+    #[serde(with = "clock::opt")]
     due: Option<Instant>,
     /// Its notification is up (or would be), and whether that is the shared one.
     up: Option<bool>,
     /// When it was sent, and when it is to go, once something has said so.
+    #[serde(with = "clock::opt")]
     sent: Option<Instant>,
+    #[serde(with = "clock::opt")]
     goes: Option<Instant>,
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
@@ -184,6 +190,14 @@ pub struct Saved {
     sent: u64,
     /// The panes whose notifications are up, and which share one.
     up: Vec<(PaneId, bool)>,
+}
+
+/// What `ph reload` hands over: more than a restart keeps, since the agents go
+/// on and what they say is news.
+#[derive(Serialize, Deserialize)]
+pub struct Handed {
+    saved: Saved,
+    panes: BTreeMap<PaneId, Watch>,
 }
 
 /// What the helper is to do: its arguments, and what else it is told, by name.
@@ -366,10 +380,18 @@ impl Notify {
     /// names: a notification left behind would lead to a wrong one.
     pub fn forget(&mut self) {
         self.clear();
+        self.finish();
+    }
+
+    /// Wait until the helper has been told everything: this process ends next.
+    /// It takes under a second, and one that hangs is not waited for.
+    pub fn finish(&mut self) {
         self.to_helper = None;
-        if let Some(t) = self.helping.take() {
-            let _ = t.join(); // the daemon ends next: only here it waits, under a second
+        let until = Instant::now() + SETTLE;
+        while self.helping.as_ref().is_some_and(|t| !t.is_finished()) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
         }
+        self.helping = None;
     }
 
     /// Have the helper do something. A thread of its own runs one after the
@@ -446,6 +468,23 @@ impl Notify {
         let on = self.settings.is(MODE, "on");
         let up = self.panes.iter().filter(|_| on).filter_map(|(id, w)| Some((*id, w.up?))).collect();
         Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up }
+    }
+
+    /// For `ph reload`, by the rule at the top of core/reload.rs: a new field does
+    /// not compile until it is in one of the three groups.
+    pub fn hand(&self) -> Handed {
+        let Notify {
+            settings: _, day: _, sent: _, // saved
+            panes,
+            // Lost: which of them share one is judged anew, and the rest is made again.
+            recent: _, log: _, helper: _, sock: _, to_helper: _, helping: _,
+        } = self;
+        Handed { saved: self.saved(), panes: panes.clone() }
+    }
+
+    pub fn take_over(&mut self, h: Handed) {
+        self.restore(h.saved, std::iter::empty());
+        self.panes = h.panes;
     }
 
     /// After a restart: the notifications that were up are still there, and every

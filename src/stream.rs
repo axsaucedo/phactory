@@ -99,6 +99,10 @@ impl Sub {
         f.len() <= ROOM && unsafe { libc::poll(&mut p, 1, 0) } == 1 && p.revents == libc::POLLOUT && (&self.sock).write_all(f).is_ok()
     }
 
+    pub fn fd(&self) -> std::os::fd::RawFd {
+        self.sock.as_raw_fd()
+    }
+
     /// Bytes queued and not yet written to the client.
     pub fn queued(&self) -> usize {
         self.q.0.lock().unwrap_or_else(|e| e.into_inner()).bytes

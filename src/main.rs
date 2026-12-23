@@ -96,6 +96,10 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
                               what was sent or would have been, and what not and why
   ph notify install [APP]     is ph setup --notify; with APP, the app from there
   ph notify test              one notification now
+  ph reload                   put the ph that is installed now in the place of the one
+                              that runs; panes, their programs and scrollback, and
+                              your window stay. Lost: copy mode, a selection, a drag.
+                              If the new one cannot take over, nothing changes
   ph kill-server              stop the daemon and every pane, forget the layout
   ph setup                    set up everything ph needs outside itself: asks for
                               each piece, says first what it would change, and can
@@ -130,6 +134,7 @@ fn main() {
             let restore = a.iter().skip(3).any(|x| x == "restore");
             server::run(server::Args { sock: arg(1), state: arg(2), log: a.get(3).filter(|l| *l != "restore").cloned().unwrap_or_default(), restore })
         }
+        "handover-check" => server::handover_check(),
         "do" => {
             println!("{}", client::raw(&arg(1), &arg(2)));
             0
@@ -202,7 +207,15 @@ fn main() {
         "read" if a.len() > 1 => done(call(json!({"op": "read", "pane": pane(&arg(1)), "history": flag("--history")})), flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string()),
         "wait" if a.len() > 1 => {
             let secs: f64 = opt("--timeout").and_then(|t| t.parse().ok()).unwrap_or(0.0);
-            let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "text": opt("--text").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
+            let began = std::time::Instant::now();
+            let r = loop {
+                // A reload of the daemon ends the wait there, not here.
+                let left = if secs > 0.0 { (secs - began.elapsed().as_secs_f64()).max(0.001) } else { 0.0 };
+                let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "text": opt("--text").unwrap_or_default(), "timeout_ms": (left * 1000.0) as i64}));
+                if !r.as_ref().is_ok_and(|v| v["err"] == proto::RELOADED) {
+                    break r;
+                }
+            };
             done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
         }
         "find" => find::find(&a[1..]),
@@ -246,6 +259,7 @@ fn main() {
             ("clean", rest) => say(find::tmp_clean(rest)),
             _ => fail("ph tmp list [--json], ph tmp restore [NAME], or ph tmp clean [--older-than 7d]"),
         },
+        "reload" => reload(),
         "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
         "--skill" | "skill" => {
             print!("{}", include_str!("../skills/ph/SKILL.md"));
@@ -281,6 +295,36 @@ fn say(r: Result<String, String>) -> i32 {
         }
         Err(e) => fail(&e),
     }
+}
+
+/// `ph reload`. The old build says yes and is then replaced; that the new one
+/// answers, and has not started afresh, is asked here.
+fn reload() -> i32 {
+    let n = match call(json!({"op": "reload"})) {
+        Ok(v) if v["ok"] == true => v["id"].as_u64(),
+        Ok(v) => {
+            let e = v["err"].as_str().unwrap_or("failed");
+            return fail(if e.starts_with("unknown op") { "the daemon that runs is from before ph reload: it has to be stopped this once" } else { e });
+        }
+        Err(e) => return fail(&e),
+    };
+    // Asked again for a while: one that has to restart is not there at once.
+    let ask = || serde_json::from_str(&client::raw(&client::sock(), r#"{"op":"version"}"#)).unwrap_or_default();
+    let began = std::time::Instant::now();
+    let mut v: Value = ask();
+    while v["ok"] != true && began.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        v = ask();
+    }
+    if v["ok"] != true {
+        return fail("the new ph did not come up; run ph, which brings the layout back (what ran in the panes is gone; see daemon.log)");
+    }
+    if v["id"].as_u64() == n {
+        println!("reloaded: the new ph runs, and nothing was stopped");
+    } else {
+        println!("the new ph could not take over and has restarted: the layout is back, what ran in the panes is not (see daemon.log)");
+    }
+    0
 }
 
 /// "3" means pane p3.

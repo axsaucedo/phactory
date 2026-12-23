@@ -1,0 +1,27 @@
+# The new ph says that it can take over and then cannot. It starts as after any stop:
+# the layout is back, agents are resumed and other programs are not. What ran before is
+# gone, not left behind, and ph reload says so.
+ref: own
+size 120 40
+newtab A fake:claude agent --session-id S1
+split A h B fake hupless
+expect A.text~="agent S1 ready" B.text~="hupless ready"
+write broken "#!/bin/sh\ncase $1 in handover-check) ;; *) test -n \"$PH_HANDOVER\" && export PH_HANDOVER=999;; esac\nexec \"$PH_BIN\" \"$@\""
+install broken
+phrun R reload
+expect@5 R.code=0 R.out~="could not take over and has restarted" reloads=0 tabs=1 tab.1.panes=A,B A.text~="resumed S1" B.text!~="hupless ready"
+say B echo hello
+expect B.text~="hello"
+kill B
+gone B
+# A handover that is cut short, after the check has read a whole one.
+write short "#!/bin/sh\ncase $1 in handover-check) ;; *) if test -n \"$PH_HANDOVER\"; then exec 9<state.json; export PH_HANDOVER=9; fi;; esac\nexec \"$PH_BIN\" \"$@\""
+# (What the script started runs from ph's own path.)
+install ph
+crash
+install short
+phrun R reload
+expect@5 R.code=0 R.out~="has restarted" reloads=0 tabs=1 A.text~="resumed S1"
+install ph
+reload
+expect reloads=1 A.text~="resumed S1"

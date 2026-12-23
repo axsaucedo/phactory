@@ -391,7 +391,9 @@ impl Core {
                 Ok(v) => Reply::text(v.to_string()),
                 Err(e) => Reply::err(e),
             },
-            "version" => Reply::ok(),
+            // `id`: how many reloads this daemon has been through, by which `ph
+            // reload` knows that the last one went well.
+            "version" => Reply { ok: true, id: self.reloads, ..Default::default() },
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.
@@ -473,7 +475,7 @@ impl Core {
         let area = self.area();
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients,
-            "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
+            "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "reloads": self.reloads, "tabs": tabs,
             "looking": self.clients > 0 && self.term_focus,
         });
         // The overview: the columns of the sidebar, and what is selected in it

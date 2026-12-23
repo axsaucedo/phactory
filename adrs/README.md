@@ -40,7 +40,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> client & find & notify & quick & screen & server & setup
+  main --> client & find & notify & proto & quick & screen & server & setup
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
@@ -49,11 +49,11 @@ flowchart TD
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> draw & layout & look
   index --> agents & client & temp
-  input --> vt
+  input --> proto & vt
   layout
   look
   marks --> look
-  notify --> client & layout
+  notify --> client & layout & proto
   proc
   proto
   pty

@@ -15,9 +15,19 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// which reads as 1.
 pub const PROTO: u32 = 3;
 
+/// Requests that every build takes from every other, or an old daemon could not
+/// be stopped or reloaded. What they mean never changes.
+pub fn any_version(op: &str) -> bool {
+    matches!(op, "kill-server" | "reload")
+}
+
+/// What `ph wait` is told when the daemon hands over to a new build while it
+/// waits. It asks again.
+pub const RELOADED: &str = "ph was reloaded meanwhile: ask again";
+
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
-    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). Stop it with `ph kill-server` (forgets the layout), or with `pkill -TERM -f \"ph daemon\"` to keep the layout for the next start, then run ph again.")
+    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). `ph reload` puts this one in its place and keeps everything running, if the two get along. Else stop it with `ph kill-server` (forgets the layout), or with `pkill -TERM -f \"ph daemon\"` to keep the layout for the next start, then run ph again.")
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -92,6 +102,43 @@ pub mod b64 {
         match s {
             None => Ok(Vec::new()),
             Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+/// A moment as its distance from now in microseconds, for what one build hands
+/// to the next (core/reload.rs): an Instant means nothing outside its process.
+pub mod clock {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+
+    fn from_now(t: &Instant) -> i64 {
+        let now = Instant::now();
+        if *t > now { (*t - now).as_micros() as i64 } else { -((now - *t).as_micros() as i64) }
+    }
+
+    fn at(us: i64) -> Instant {
+        let (now, d) = (Instant::now(), Duration::from_micros(us.unsigned_abs()));
+        if us > 0 { now + d } else { now.checked_sub(d).unwrap_or(now) }
+    }
+
+    pub fn serialize<S: Serializer>(t: &Instant, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_i64(from_now(t))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Instant, D::Error> {
+        i64::deserialize(d).map(at)
+    }
+
+    pub mod opt {
+        use super::*;
+
+        pub fn serialize<S: Serializer>(t: &Option<Instant>, s: S) -> Result<S::Ok, S::Error> {
+            t.as_ref().map(from_now).serialize(s)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Instant>, D::Error> {
+            Option::<i64>::deserialize(d).map(|t| t.map(at))
         }
     }
 }

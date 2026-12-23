@@ -13,6 +13,7 @@ use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
 use crate::rows::{self, Filter, Row};
 use crate::vt::{Key, Mods, Style};
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// In a narrower window there is no sidebar: two panes beside it would each
@@ -24,7 +25,7 @@ const AGES: Duration = Duration::from_secs(20);
 const BOTH: i32 = 70;
 
 /// The list that has the keys, in the popup or in the sidebar.
-#[derive(Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct List {
     /// The pane selected.
     pub(super) at: PaneId,

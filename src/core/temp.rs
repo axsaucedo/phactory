@@ -106,7 +106,8 @@ impl Core {
         // Its programs may still write on their way out, so not before they
         // have ended, and not on this thread.
         let left: Vec<_> = [pid, t.pid].into_iter().filter(|p| *p > 0).filter_map(|p| Some((p, proc::start_time(p)?))).collect();
-        std::thread::spawn(move || {
+        // A reload waits for it.
+        self.holding.push(std::thread::spawn(move || {
             let until = Instant::now() + KILL_GRACE * 3;
             while left.iter().any(|(p, start)| proc::start_time(*p) == Some(*start)) && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(20));
@@ -114,7 +115,7 @@ impl Core {
             if let Err(e) = temp::hold(&dir, &t.key, t.seen) {
                 eprintln!("ph: {e}");
             }
-        });
+        }));
     }
 
     /// Keep a temporary pane: its session gets a name, and its folder moves to

@@ -313,6 +313,15 @@ impl Fx {
         }
     }
 
+    /// Where the colours and what moves with them are in their turn, for a reload.
+    pub fn turn(&self) -> (f64, f64) {
+        (self.phase, self.flow)
+    }
+
+    pub fn set_turn(&mut self, (phase, flow): (f64, f64)) {
+        (self.phase, self.flow) = (phase, flow);
+    }
+
     pub fn power(&self) -> Option<bool> {
         self.power.0
     }

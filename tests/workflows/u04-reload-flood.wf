@@ -1,0 +1,44 @@
+# Programs print and are typed to while ph is reloaded again and again. Every line of
+# output is there once, and every letter arrives in its order: those the daemon had
+# read, those that waited in its queue for a program that reads nothing, and those
+# typed while there was no daemon to read them. A paste that is half there goes on.
+ref: own
+term T 100 30
+expect clients=1
+newtab A /bin/sh -c "stty raw -echo; echo go; exec cat"
+expect A.text~="go"
+split p1 v F fake sh
+say F flood 60000
+focus A
+phbg R reload
+termraw T "abcdefghij"
+termraw T "klmnopqrst"
+expect@5 reloads=1 R.code=0
+phbg R reload
+termraw T "0123456789"
+sleep 10
+termraw T "ABCDEFGHIJ"
+sleep 10
+termraw T "KLMNOPQRST"
+expect@5 reloads=2 A.text~="abcdefghijklmnopqrst0123456789ABCDEFGHIJKLMNOPQRST"
+reload 3
+expect@20 F.text~="line 059999"
+history F
+expect F.hist.gaps=0 F.hist.last=59999
+termraw T "\x1b[200~one half"
+expect T.alive=true A.text!~="one half"
+reload
+termraw T " and the other\x1b[201~"
+expect A.text~="one half and the other"
+# 100 kB typed for a program that reads nothing until long after two reloads.
+newtab P /bin/sh -c "stty raw -echo; echo ready; while [ ! -f go ]; do sleep 0.05; done; test \"$(head -c 100000 | cksum)\" = \"$(seq -w 0 19999 | tr -d '\\n' | cksum)\" && echo all of it; exec cat"
+expect P.text~="ready"
+newtab Q /bin/sh -c "$PH_BIN send P \"$(seq -w 0 19999 | tr -d '\\n')\" && echo sent; exec cat"
+expect Q.text~="sent"
+reload 2
+expect P.text!~="all of it"
+newtab G /bin/sh -c ": > go; exec cat"
+expect@5 P.text~="all of it"
+focus P
+termraw T "typed on"
+expect P.text~="typed on"

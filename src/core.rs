@@ -8,13 +8,14 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: pane.rs,
-// keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
+// keys.rs, list.rs, popup.rs, reload.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod keys;
 mod list;
 mod pane;
 mod popup;
+pub mod reload;
 mod render;
 mod requests;
 mod saved;
@@ -35,11 +36,12 @@ use keys::Drag;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
+use reload::Reload;
 use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
@@ -61,6 +63,8 @@ pub enum Msg {
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
+    /// Whether the ph at our path can take over, or why not (reload.rs).
+    Checked(Result<(), String>),
     Shutdown,
 }
 
@@ -78,6 +82,7 @@ pub struct Tab {
     pub zoom: Option<PaneId>,
 }
 
+#[derive(Clone)]
 pub struct Config {
     pub state_path: String,
     pub log_path: String,
@@ -86,8 +91,11 @@ pub struct Config {
     pub default_argv: Vec<String>,
     pub scrollback_bytes: usize,
     pub client_buffer: usize,
+    /// The lock and the listening socket, which a reload hands over.
+    pub fds: (RawFd, RawFd),
 }
 
+/// A new field also goes into one of the three bins at the top of reload.rs.
 pub struct Core {
     cfg: Config,
     tx: Sender<Msg>,
@@ -186,6 +194,11 @@ pub struct Core {
     side_keys: Option<List>,
     side: Side,
     aged: Instant,
+    /// A `ph reload` under way, how many there were, and the threads it waits for,
+    /// which move away what was discarded.
+    reload: Option<Reload>,
+    reloads: u32,
+    holding: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Core {
@@ -244,6 +257,9 @@ impl Core {
             side_keys: None,
             side: Side::default(),
             aged: Instant::now(),
+            reload: None,
+            reloads: 0,
+            holding: Vec::new(),
             bell: false,
             clip: None,
             drag: None,
@@ -312,21 +328,14 @@ impl Core {
             // with requests or exits.
             let mut out: BTreeMap<PaneId, (Vec<u8>, i32)> = BTreeMap::new();
             for m in batch {
-                match m {
-                    Msg::PtyOut(id, b) => {
-                        let e = out.entry(id).or_default();
-                        e.0.extend_from_slice(&b);
-                        e.1 += 1;
-                    }
-                    other => {
-                        self.flush_output(&mut out);
-                        self.guard("a message", |c| c.handle(other));
-                    }
-                }
+                self.take_in(m, &mut out);
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
             self.guard("a frame", Self::render);
+            if self.reload_due() && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.hand_over(&rx))).is_err() {
+                reload::restart(&self.cfg);
+            }
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
@@ -336,6 +345,20 @@ impl Core {
                 let _ = std::fs::remove_file(sock_path);
                 eprintln!("ph: stopped");
                 std::process::exit(0);
+            }
+        }
+    }
+
+    fn take_in(&mut self, m: Msg, out: &mut BTreeMap<PaneId, (Vec<u8>, i32)>) {
+        match m {
+            Msg::PtyOut(id, b) => {
+                let e = out.entry(id).or_default();
+                e.0.extend_from_slice(&b);
+                e.1 += 1;
+            }
+            other => {
+                self.flush_output(out);
+                self.guard("a message", |c| c.handle(other));
             }
         }
     }
@@ -374,6 +397,8 @@ impl Core {
                 self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": r.pane, "state": r.state, "len": r.text.len()}));
                 self.wait(&r, reply)
             }
+            Msg::Req(r, _, reply) if r.op == "reload" => self.ask_reload(reply),
+            Msg::Checked(r) => self.checked(r),
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
                 let mut entry = (!matches!(op.as_str(), "state" | "panes" | "redraw")).then(|| {
@@ -432,7 +457,7 @@ impl Core {
         let now = Instant::now();
         let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
-        if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
+        if self.shutting.is_some() || !self.dying.is_empty() || self.reload_waits() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
         }
         // A change waiting for its frame. (With a client behind, the 20 ms

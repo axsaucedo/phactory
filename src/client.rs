@@ -104,7 +104,7 @@ pub fn check_version() -> Result<(), String> {
 pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     req["from"] = json!(from);
     req["v"] = json!(proto::PROTO);
-    if req["op"] != "kill-server" {
+    if !proto::any_version(req["op"].as_str().unwrap_or_default()) {
         check_version()?;
     }
     let reply = raw(&sock(), &req.to_string());
