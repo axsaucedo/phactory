@@ -64,6 +64,7 @@ Why: it is the hook for the terminal's own tabs or a native window later, withou
 Why: shift-enter and pastes must reach Claude Code in a split exactly as they would in a bare terminal, and each program in a split may want a different encoding.
 
 
+The bindings are code, not configuration: the prefix keys in `Core::binding` (split, new tab, close, detach, resize with a short repeat window, next and previous tab, tab by number, next-needs-me, copy mode, zoom, the quick prompt, moving a temporary session, the keys that go through the forms of the look, a literal `C-a`, rename the tab (`Core::rename_key`, typed on the status line, where the name it has is only shown until Tab takes it: he mostly types a new one), move the pane to a new tab) and the keys without a prefix in `Core::root_binding_do` (`C-h/j/k/l` to move with wrapping at the window's edge, `C-\` back to the last pane, `M-1..9` and `C-PageUp/PageDown` for tabs). When Vim or Neovim is anywhere in the focused pane's foreground job (`is_vim` over `Core::fg_job`), the five movement keys go to it instead, and at its own edge it calls `ph move` (`agents.md`). Splits and new tabs open in the folder the focused pane's program is in now. The README lists every key.
 
 
 ## Focus follows the owner, and programs hear about it
