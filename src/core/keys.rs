@@ -96,7 +96,9 @@ impl Core {
             }
             if let Ev::Focus(on) = e {
                 self.term_focus = on;
-                if on {
+                if !on {
+                    self.came_to = None;
+                } else {
                     self.check_power();
                     self.mark_seen();
                 }
@@ -163,6 +165,7 @@ impl Core {
             }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
+            self.notify.seen(p.id);
             match e {
                 Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
                 Ev::Paste(text) => {

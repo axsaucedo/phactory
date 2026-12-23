@@ -28,11 +28,11 @@ expect D.state=working
 sleep 200
 expect banners.lines=5
 say E work
-expect banners.lines=6 banners.last="clear	+more"
+expect@8 banners.lines=6 banners.last="clear	+more"
 say F fail
 expect banners.lines=7 banners.last~="post	+more	F	" banners.last~="(the last notification today)"
 say F work
-expect banners.lines=8
+expect@8 banners.lines=8
 say F fail
 expect notify.jsonl.last~="enough notifications today"
 expect banners.lines=8

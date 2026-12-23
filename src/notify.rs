@@ -14,6 +14,10 @@ use std::time::{Duration, Instant};
 
 /// A finished agent often goes on by itself at once: only then is it done.
 const SETTLE: Duration = Duration::from_secs(2);
+/// Once sent, a notification is left alone for this long, whatever he does: one
+/// that is cleared before macOS has shown it is never shown, and macOS took 3.6 s
+/// to look at one on his machine (2026-12-23).
+const SHOWN: Duration = Duration::from_secs(5);
 /// With this many notifications up from the last minute the next ones share one.
 const BURST: usize = 3;
 const MINUTE: Duration = Duration::from_secs(60);
@@ -141,7 +145,7 @@ fn decide(s: &Settings, e: &Event, worked: u64, resumed: bool, sent: u64) -> Res
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
         "error" => "failed",
-        _ => "finished after long work",
+        _ => "finished",
     })
 }
 
@@ -157,6 +161,9 @@ struct Watch {
     due: Option<Instant>,
     /// Its notification is up (or would be), and whether that is the shared one.
     up: Option<bool>,
+    /// When it was sent, and when it is to go, once something has said so.
+    sent: Option<Instant>,
+    goes: Option<Instant>,
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
     resumed: bool,
@@ -164,7 +171,7 @@ struct Watch {
 
 impl Watch {
     fn new() -> Self {
-        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, resumed: false }
+        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, sent: None, goes: None, resumed: false }
     }
 }
 
@@ -238,15 +245,20 @@ impl Notify {
         } else if due.is_some() {
             self.write(&was, "nothing", if was.state == "blocked" { "answered in time" } else { "went on by itself" }, None, id);
         }
-        if self.panes[&id].due.is_none() {
-            self.take_down(id);
+        // Only new work makes old news of it: an agent that goes from done to idle
+        // has not been looked at yet. After a restart the one that asked is gone.
+        let w = &self.panes[&id];
+        if w.event.state == "working" || w.resumed {
+            self.seen(id);
         }
     }
 
-    /// The owner comes to this pane: what is up has done its work. One that is
-    /// still to be decided is sent all the same.
+    /// The owner came to this pane from elsewhere, or typed in it: what is up has
+    /// done its work. That he was there already when it came says nothing. One
+    /// that is still to be decided is sent all the same.
     pub fn seen(&mut self, id: PaneId) {
-        self.take_down(id);
+        let Some(w) = self.panes.get_mut(&id).filter(|w| w.up.is_some() && w.goes.is_none()) else { return };
+        w.goes = Some(w.sent.map_or_else(Instant::now, |t| t + SHOWN));
     }
 
     pub fn closed(&mut self, id: PaneId) {
@@ -259,13 +271,21 @@ impl Notify {
 
     /// When something is to be decided next.
     pub fn due(&self) -> Option<Instant> {
-        self.panes.values().filter_map(|w| w.due).min()
+        self.panes.values().flat_map(|w| [w.due, w.goes]).flatten().min()
     }
 
     /// The panes to decide about now.
     pub fn ripe(&self) -> Vec<PaneId> {
         let now = Instant::now();
         self.panes.iter().filter(|(_, w)| w.due.is_some_and(|t| now >= t)).map(|(id, _)| *id).collect()
+    }
+
+    /// Take down what is to go now. Whether anything was.
+    pub fn tidy(&mut self) -> bool {
+        let now = Instant::now();
+        let go: Vec<PaneId> = self.panes.iter().filter(|(_, w)| w.goes.is_some_and(|t| now >= t)).map(|(id, _)| *id).collect();
+        go.iter().for_each(|id| self.take_down(*id));
+        !go.is_empty()
     }
 
     pub fn judge(&mut self, id: PaneId) {
@@ -277,10 +297,7 @@ impl Notify {
         w.due = None;
         let e = w.event.clone();
         match decide(&self.settings, &e, w.worked.as_secs(), w.resumed, self.sent) {
-            Err(why) => {
-                self.write(&e, "nothing", why, None, id);
-                self.take_down(id); // what it showed is no longer so
-            }
+            Err(why) => self.write(&e, "nothing", why, None, id),
             Ok(why) => self.send(id, &e, why),
         }
     }
@@ -301,7 +318,7 @@ impl Notify {
             self.take_down(id);
         }
         let Some(w) = self.panes.get_mut(&id) else { return };
-        w.up = Some(shared);
+        (w.up, w.sent, w.goes) = (Some(shared), Some(now), None);
         let (mut title, mut body) = words(e, w.worked);
         let mut first = e.pane.clone();
         let mut sharing: Vec<&Watch> = self.panes.values().filter(|w| w.up == Some(true)).collect();
@@ -332,6 +349,7 @@ impl Notify {
     /// Take a pane's notification away. The shared one goes with the last pane in it.
     fn take_down(&mut self, id: PaneId) {
         let Some(w) = self.panes.get_mut(&id) else { return };
+        w.goes = None;
         let Some(shared) = w.up.take() else { return };
         let banner = if shared { SHARED.into() } else { w.event.pane.clone() };
         if self.settings.is(MODE, "on") && !(shared && self.panes.values().any(|w| w.up == Some(true))) {
@@ -455,14 +473,17 @@ fn name(e: &Event) -> String {
 /// A notification's title and text. The text says all there is: hardly anyone
 /// clicks a notification.
 fn words(e: &Event, worked: Duration) -> (String, String) {
-    let mins = worked.as_secs().div_ceil(60);
+    let worked = match worked.as_secs() {
+        s @ 0..60 => format!("{} s", s.max(1)),
+        s => format!("{} min", (s + 30) / 60),
+    };
     let what = match (e.state.as_str(), e.kind.as_str()) {
         ("blocked", "permission") => "asks for permission".into(),
         ("blocked", "question") => "has a question".into(),
         ("blocked", "auth") => "needs a login".into(),
         ("blocked", _) => "waits for you".into(),
         ("error", _) => "failed".into(),
-        _ => format!("finished after {mins} min"),
+        _ => format!("finished after {worked}"),
     };
     let msg = if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
     (name(e), one_line(&msg))
@@ -514,8 +535,8 @@ mod tests {
             (day,           "codex",  "error",   "",           5,   0,  Ok("failed")),
             (day,           "claude", "done",    "",           30,  0,  Err("worked too short")),
             (day,           "claude", "done",    "",           119, 0,  Err("worked too short")),
-            (day,           "claude", "done",    "",           120, 0,  Ok("finished after long work")),
-            (day,           "claude", "done",    "",           180, 0,  Ok("finished after long work")),
+            (day,           "claude", "done",    "",           120, 0,  Ok("finished")),
+            (day,           "claude", "done",    "",           180, 0,  Ok("finished")),
             // His own hook, if he leaves Claude's prompts and ends to it.
             ("hook=skip",   "claude", "blocked", "permission", 5,   0,  Err("your own hook announces it")),
             ("hook=skip",   "claude", "blocked", "question",   5,   0,  Err("your own hook announces it")),
@@ -527,7 +548,7 @@ mod tests {
             (day,           "claude", "blocked", "permission", 5,   24, Ok("waits for you")),
             (day,           "claude", "blocked", "permission", 5,   25, Err("enough notifications today")),
             ("cap=0",       "codex",  "error",   "",           5,   0,  Err("enough notifications today")),
-            ("work=20",     "claude", "done",    "",           30,  0,  Ok("finished after long work")),
+            ("work=20",     "claude", "done",    "",           30,  0,  Ok("finished")),
         ];
         for (set, agent, state, kind, worked, sent, want) in table {
             let mut s = Settings::default();

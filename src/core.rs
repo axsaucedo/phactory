@@ -114,6 +114,8 @@ pub struct Core {
     ui: Vec<Client>,
     /// Whether the client's own terminal window has focus (focus events).
     term_focus: bool,
+    /// The pane he came to last. None since he left the window.
+    came_to: Option<PaneId>,
     /// Something may look different: draw for the clients.
     dirty: bool,
     /// The panes as last drawn, for each kind of client.
@@ -207,6 +209,7 @@ impl Core {
             buffer: String::new(),
             ui: Vec::new(),
             term_focus: true,
+            came_to: None,
             dirty: false,
             kept: Default::default(),
             over: Default::default(),
@@ -445,7 +448,7 @@ impl Core {
             self.dirty |= self.look_up(|p| p.fg_old);
         }
         let ripe = self.notify.ripe();
-        if !ripe.is_empty() {
+        if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
                 self.notify.judge(id);
             }
@@ -925,7 +928,9 @@ impl Core {
             && let Some(p) = self.panes.get_mut(&id)
         {
             p.unseen = false;
-            self.notify.seen(id);
+            if self.came_to.replace(id) != Some(id) {
+                self.notify.seen(id);
+            }
         }
     }
 
@@ -1104,6 +1109,7 @@ impl Core {
             self.log(serde_json::json!({"op": "detach", "client": id}));
             self.ui.remove(i).sub.close();
             self.clients = (self.clients - 1).max(0);
+            self.came_to.take_if(|_| self.clients == 0);
         }
     }
 }

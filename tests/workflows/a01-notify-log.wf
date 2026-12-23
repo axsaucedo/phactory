@@ -20,7 +20,7 @@ say A y
 expect A.state=working
 sleep 2100
 say A finish
-expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 1 min"
+expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 2 s"
 say A work
 say A finish
 expect@5 notify.jsonl.lines=4 notify.jsonl.last~="worked too short"

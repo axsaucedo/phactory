@@ -15,13 +15,13 @@ say A work
 say A ask
 expect@5 banners.lines=1 banners.last~="post	A	A	" notify.jsonl.last~="\"decision\":\"sent\""
 say A y
-expect banners.lines=2 banners.last="clear	A"
+expect@8 banners.lines=2 banners.last="clear	A"
 termraw T "\x1b[O"
 expect looking=false
 say A ask
 expect@5 banners.lines=3 banners.last~="post	A	A	" banners.last~="sound	shop · claude	asks for permission: edit main.go" banners.last~="	(°□°) ▲ blocked	Go to it" notify.jsonl.last~="\"decision\":\"sent\""
 say A y
-expect banners.lines=4 banners.last="clear	A"
+expect@8 banners.lines=4 banners.last="clear	A"
 # Another program that reports: two questions, one after the other.
 say S printf '\033]7501;state=blocked:kind=question:msg=V2hpY2ggZGF0YWJhc2U/\033\\'; read x; printf '\033]7501;state=blocked:kind=question:msg=QW5kIHdoaWNoIHBvcnQ/\033\\'; read x
 expect@5 banners.lines=5 banners.last~="has a question: Which database?"
@@ -29,12 +29,12 @@ say S go
 expect@5 banners.lines=6 banners.last~="post	S	S	" banners.last~="has a question: And which port?"
 # He comes back to the window, which has S in front.
 termraw T "\x1b[I"
-expect banners.lines=7 banners.last="clear	S"
+expect@8 banners.lines=7 banners.last="clear	S"
 # He is in ph again, on S, and A asks. He looks: the notification goes.
 say A ask
 expect@5 banners.lines=8 banners.last~="post	A	A	"
 focus A
-expect banners.lines=9 banners.last="clear	A"
+expect@8 banners.lines=9 banners.last="clear	A"
 # Blocked again while he looks away. He looks before the wait is over, and is
 # told all the same: it is up in front of him until the agent goes on.
 focus S
@@ -43,18 +43,18 @@ say A ask
 focus A
 expect@5 banners.lines=10 banners.last~="post	A	A	" banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"sent\""
 say A y
-expect banners.lines=11 banners.last="clear	A"
+expect@8 banners.lines=11 banners.last="clear	A"
 # What is up goes when its pane closes, and when notifications are switched off.
 termraw T "\x1b[O"
 say A fail
 expect banners.lines=12 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
 kill A
-expect banners.lines=13 banners.last="clear	A"
+expect@8 banners.lines=13 banners.last="clear	A"
 newtab B fake:codex agent
 say B fail
 expect banners.lines=14
 phrun N notify mode=log
-expect banners.lines=15 banners.last="clear	all"
+expect@8 banners.lines=15 banners.last="clear	all"
 # A popup is in front while it is open: what runs in it has its notification too.
 termraw T "\x1b[I"
 phrun N notify mode=on

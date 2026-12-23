@@ -328,7 +328,7 @@ A notification has φ as its icon, the tab and the agent as its title, the face 
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
 | `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), notifications a day (25) |
 
-A click brings Ghostty forward with the pane in front. A notification goes away by itself when you come to the pane or the agent goes on. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
+A click brings Ghostty forward with the pane in front. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
 
 ## What comes back after a crash or a reboot
 

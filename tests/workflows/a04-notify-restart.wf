@@ -15,7 +15,7 @@ say B ask
 expect@5 banners.lines=1 banners.last~="post	B	B	"
 crash
 expect B.state=idle
-expect banners.lines=2 banners.last="clear	B"
+expect@8 banners.lines=2 banners.last="clear	B"
 say A fail
 say B ask
 expect@5 A.state=error B.state=blocked notify.jsonl~="has not worked since ph was restarted" notify.jsonl.last~="has not worked since ph was restarted" banners.lines=2
@@ -29,13 +29,13 @@ focus S
 say S printf '\033]7501;state=working\033\\\033]7501;state=error\033\\'; cat
 expect banners.lines=4 banners.last~="post	S	S	"
 restart
-expect banners.lines=5 banners.last="clear	A"
+expect@8 banners.lines=5 banners.last="clear	A"
 focus A
 expect focus=A
 say S eval "$(tail -2 banners | head -1 | cut -f 3,4 | (read p s; echo $PH_NOTIFY_HELPER click $p@$s))"; echo clicked
 expect@5 S.text~="clicked" focus=S banners.lines=6 banners.last="open	com.mitchellh.ghostty"
 attach
-expect banners.lines=7 banners.last="clear	S"
+expect@8 banners.lines=7 banners.last="clear	S"
 detach
 say A work
 say A fail
