@@ -82,8 +82,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
-| `C-a W` | the same list all the time, in a sidebar, and away with it |
-| `C-a g` | go to the sidebar; Enter goes to the selected pane, Escape back |
+| `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent (below). Again, or Escape, closes it |
 | `C-a K` | keep the temporary pane you are in: give it a name on the bottom row |
@@ -108,7 +107,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a W` keeps the same list in view, in a sidebar at the left. The panes make room for it and get it back when you press `C-a W` again. `ph look width=40` makes it wider. `C-a g` moves the keys to it: `j` and `k` or the arrows move, Enter goes to the pane, Escape leads back. In a window under 110 columns there is no room for it, and `C-a W` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape or `C-l` leads back to the pane you were in and leaves it open. `C-h` from the pane beside it, or `C-a g` from anywhere, goes into it again, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
@@ -207,7 +206,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
-| `sidebar` | `off`, `on`: the overview always in view (`C-a W`) |
+| `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
 | `emblem` | on trial, see the keys above |
 

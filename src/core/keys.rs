@@ -295,6 +295,9 @@ impl Core {
             if self.panes.get(&f).is_some_and(|p| self.fg_job(p).iter().any(|(_, n)| is_vim(n))) {
                 return false;
             }
+            if self.move_to_side(f, d) {
+                return true;
+            }
             let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
             if let Some(id) = to {
                 self.focus_pane(id);
@@ -343,7 +346,7 @@ impl Core {
             self.close_popup();
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "W", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
             self.close_popup();
             return;
         }
@@ -422,10 +425,8 @@ impl Core {
             self.toggle_popup(' ', "quick", "quick prompt", self.quick_shape());
         } else if k.is('w', none) {
             self.toggle_list();
-        } else if k.text == "W" {
-            self.toggle_side();
         } else if k.is('g', none) {
-            self.focus_side();
+            self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {

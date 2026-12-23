@@ -1,7 +1,8 @@
-# The sidebar has the same rows all the time, at the left. C-a W puts it there
-# and takes it away: the panes give it the columns and get them back. It is
-# kept over a restart, its width can be set, and a window under 110 columns has
-# none: there C-a W opens the popup.
+# The sidebar has the same rows all the time, at the left. C-a g opens it and
+# goes to it, and from inside it closes it: the panes give it the columns and
+# get them back. C-h from the pane beside it goes into it and C-l out again, as
+# between panes. It is kept over a restart, its width can be set, and a window
+# under 110 columns has none: there C-a g opens the popup.
 ref: own
 term T 140 40
 expect clients=1 tabs=1 side=0
@@ -11,8 +12,11 @@ newtab B fake agent
 phrun R rename-tab 2 docs
 focus p1
 expect p1.size=68x36 A.size=68x36 A.state=idle
-termkeys T C-a W
-expect side=34 p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x36 B.size=104x36 focus=p1
+termkeys T C-a g
+expect side=34 side_at=p1 p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x36 B.size=104x36 focus=p1
+# Escape goes back to the pane and leaves it open. C-a W is no key any more.
+termkeys T Escape C-a W
+expect side=34 side_at= focus=p1 unhandled=1
 expect T.row.1~="╭─ overview ─" T.row.3~="│ 1 shop " T.row.7~="│ 2 docs "
 # It says what happens as it happens, also in another tab, and nothing is typed.
 say B ask
@@ -35,13 +39,21 @@ termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
 expect p1.size=61x36 A.size=41x36
 termraw T "\x1b[<0;35;10M\x1b[<32;45;10M\x1b[<0;45;10m"
 expect p1.size=61x36 side=34
+# From the pane beside it C-h goes into it, and C-l back to that pane. From
+# another pane C-h goes to the next pane, and C-l wraps past it.
 termkeys T C-h
-expect focus=A
-termkeys T C-h
-expect focus=p1
-# The keys go to it with C-a g, and Enter or Escape leads out of it again.
-termkeys T C-a g
 expect side_at=p1 focus=p1
+termkeys T C-l
+expect side_at= focus=p1
+termkeys T C-l
+expect side_at= focus=A
+termkeys T C-h
+expect side_at= focus=p1
+termkeys T C-l C-l
+expect side_at= focus=p1
+# C-a g goes to it when it is open, and Enter or Escape leads out of it again.
+termkeys T C-a g
+expect side=34 side_at=p1 focus=p1
 termkeys T j j
 expect side_at=B p1.text!~="jj" T.row.8~="▌ ▲ phfake"
 termkeys T k
@@ -66,10 +78,16 @@ expect list_at=B T.row.4~="overview"
 termkeys T Escape
 phrun L look width=48
 expect side=48 B.size=90x36
-termkeys T C-a W
-expect side=0 B.size=138x36 T.row.1!~="overview"
+# From inside it C-a g closes it, and the keys are the pane's again.
 termkeys T C-a g
 expect side=48 side_at=B
+termkeys T C-a g
+expect side=0 side_at= focus=B B.size=138x36 T.row.1!~="overview"
+# With the overview or a popup open it closes that and goes to the sidebar.
+termkeys T C-a w
+expect list_at=B
+termkeys T C-a g
+expect list_at= side=48 side_at=B
 termkeys T Escape
 crash
 expect side=48 B.size=90x36
@@ -77,8 +95,11 @@ term U 140 40
 expect U.row.1~="╭─ overview ─" U.row.3~="│ 1 shop "
 termsize U 109 40
 expect side=0 B.size=107x36 U.row.1!~="overview"
-termkeys U C-a W
+termkeys U C-a g
 expect list_at=B side=0
-termkeys U Escape
+termkeys U C-a g
+expect list_at= side=0
+termkeys U C-h
+expect list_at= side_at= focus=B
 termsize U 110 40
 expect side=48 B.size=60x36

@@ -35,7 +35,7 @@ pub const SETTINGS: [Setting; 9] = [
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0, None),
     set("motion", "whether anything moves by itself", &["off", "on"], 1, None),
     set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0, None),
-    set("sidebar", "every tab and pane at the left, who waits first (C-a W)", &["off", "on"], 0, None),
+    set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0, None),
     set("width", "the columns the sidebar takes", &["26", "30", "34", "40", "48", "56"], 2, None),
     // TRIAL from here on: to be pruned to one choice each, and then removed.
     set("emblem", "how busy the agents are, at the far right of the tab bar", &["off", "signal", "orbit"], 1, Some('e')),

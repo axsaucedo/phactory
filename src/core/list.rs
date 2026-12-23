@@ -1,6 +1,6 @@
 // The overview: every tab with its panes, who waits for the owner first. One
 // list of rows, shown on demand in a popup (C-a w) with the end of the selected
-// pane's screen beside it, or all the time in the sidebar (C-a W). Not here:
+// pane's screen beside it, or all the time in the sidebar (C-a g). Not here:
 // where the two are in the window (core.rs) and in the frame (render.rs).
 use super::pane::Pane;
 use super::popup::LIST;
@@ -149,27 +149,38 @@ impl Core {
         }
     }
 
-    /// C-a W: the sidebar on or off. Where there is no room for it, the popup.
-    pub(super) fn toggle_side(&mut self) {
-        if self.ui_cols < WIDE {
-            return self.toggle_list();
-        }
-        self.set_side(!self.fx.look.on(look::SIDEBAR));
-    }
-
     fn set_side(&mut self, on: bool) {
         let mut look = self.fx.look;
         let _ = look.change(if on { "sidebar=on" } else { "sidebar=off" });
         self.set_look(look);
     }
 
-    /// C-a g: the keys go to the sidebar, which comes if it is not there.
-    pub(super) fn focus_side(&mut self) {
+    /// C-a g: to the sidebar, which comes if it is not there, and from inside it
+    /// away with it. Where there is no room for one, the popup.
+    pub(super) fn toggle_side(&mut self) {
         if self.ui_cols < WIDE {
             return self.toggle_list();
         }
-        self.set_side(true);
+        let inside = self.side_keys.is_some() && self.list.is_none();
+        self.close_popup();
+        self.set_side(!inside);
+        if !inside {
+            self.enter_side();
+        }
+    }
+
+    fn enter_side(&mut self) {
         self.side_keys = self.front().map(|at| List { at, ..Default::default() });
+    }
+
+    /// C-h in the pane beside the sidebar goes into it, as to a pane.
+    pub(super) fn move_to_side(&mut self, from: PaneId, dir: u8) -> bool {
+        let beside = || self.tab_boxes(self.cur).get(&from).is_some_and(|b| b.x == self.area().x);
+        let goes = dir == b'L' && self.side_width() > 0 && beside();
+        if goes {
+            self.enter_side();
+        }
+        goes
     }
 
     /// The list that takes the keys now.
