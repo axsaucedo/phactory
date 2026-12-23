@@ -40,6 +40,7 @@
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Undo that for 24 hours. | `ph tmp restore` | `q06`, `q07`. Real: as above, both resumed. |
 
 ## The look
 
