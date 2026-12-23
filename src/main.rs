@@ -119,10 +119,41 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
 
 Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
-State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).";
+State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
+ph --dev ... is the staging copy: the build from make dev-reinstall, in ~/.ph-dev, beside this one.";
+
+/// The staging copy: `ph --dev` is the build that `make dev-reinstall` put beside
+/// ph as `ph-dev`, on a folder of its own, so it runs next to the real one and
+/// can be broken freely. A `ph` typed in one of its panes means that build too.
+fn dev(a: &mut Vec<String>) {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let folder = format!("{home}/.ph-dev");
+    let asked = a.first().is_some_and(|x| x == "--dev");
+    if asked {
+        a.remove(0);
+    }
+    if !asked && std::env::var("PH_DIR").ok().as_deref() != Some(&folder) {
+        return;
+    }
+    let Ok(me) = std::env::current_exe() else { return };
+    if me.file_name().is_some_and(|n| n == "ph-dev") {
+        return;
+    }
+    // SAFETY: nothing else runs yet.
+    unsafe { std::env::set_var("PH_DIR", &folder) };
+    if asked {
+        // SAFETY: as above. A socket named for the real one would win over the folder.
+        unsafe { std::env::remove_var("PH_SOCK") };
+    }
+    use std::os::unix::process::CommandExt;
+    let e = std::process::Command::new(me.with_file_name("ph-dev")).args(a.iter()).exec();
+    eprintln!("ph: no ph-dev beside ph ({e}); make dev-reinstall builds it");
+    std::process::exit(1);
+}
 
 fn main() {
-    let a: Vec<String> = std::env::args().skip(1).collect();
+    let mut a: Vec<String> = std::env::args().skip(1).collect();
+    dev(&mut a);
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
     let opt = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)).cloned();
