@@ -1,0 +1,100 @@
+# Some of ph's keys work without C-a too: ctrl+p the palette, ctrl+Space the quick
+# prompt, ctrl+n the next agent that waits, ctrl+s and ctrl+i a split, ctrl+m the
+# sidebar, ctrl+enter zoom. ph takes them before the program does. A terminal that
+# cannot tell ctrl+i and ctrl+m from Tab and Enter sends just those, and they are
+# always the program's. C-a and then such a key gives it to the program, and one
+# setting gives all of them back.
+ref: own
+term T 160 40
+expect clients=1 tabs=1
+newtab A fake agent
+newtab K fake keys
+expect K.text~="keys ready"
+# Tab and Enter, from any terminal, and what ph has no use for.
+termkeys T Tab
+expect K.text~="got \\t"
+termkeys T Enter
+expect K.text~="got \\r"
+termkeys T C-w
+expect K.text~="got \\x1b[119;5u" tab.3.panes=K
+term G 160 40 +ghostty
+termkeys G Tab
+expect K.text~="119;5u\ngot \\t"
+termkeys G x
+expect K.text~="got \\t\ngot x"
+termkeys G Enter
+expect K.text~="got x\ngot \\r" tab.3.panes=K
+termkeys G C-a d
+expect clients=1
+termkeys T C-s
+expect tab.3.panes=K,p4 focus=p4
+termkeys T C-h C-i
+expect tab.3.panes=K,p5,p4 focus=p5
+termkeys T C-k C-Enter
+expect tab.3.zoom=K focus=K
+termkeys T C-Enter
+expect tab.3.zoom=
+termkeys T C-m
+expect side=34 side_at=K
+termkeys T C-m
+expect side=0 side_at=
+expect K.text!~="115;5u" K.text!~="105;5u" K.text!~="109;5u" K.text!~="13;5u"
+say A ask
+expect A.state=blocked
+termkeys T C-n
+expect focus=A
+# To the program after all.
+tab 3
+focus K
+termkeys T C-a C-s
+expect K.text~="got \\x1b[115;5u" tab.3.panes=K,p5,p4
+termkeys T C-a C-p
+expect K.text~="got \\x1b[112;5u" popup=
+termkeys T C-a C-Enter
+expect K.text~="got \\x1b[13;5u" tab.3.zoom=
+# What ph has open in a popup keeps its own keys.
+termkeys T C-p
+expect@20 popup=p6 T.screen~="╭─ find ─" p6.text~="blocked" p6.text~="phfake"
+termkeys T C-n C-p C-n
+expect popup=p6 focus=p6
+termkeys T Escape
+expect popup= focus=K
+termkeys T C-Space
+expect popup=p7 p7.text~="claude  in temporary"
+termkeys T Tab
+expect p7.text~="codex  in temporary"
+termkeys T C-o
+expect@20 p7.text~="folder>"
+termkeys T Escape
+expect p7.text!~="folder>"
+termkeys T o n e Enter
+expect@5 popup=p8 p8.text~="prompt \" one\""
+termkeys T C-s
+expect popup= tab.3.panes=K,p8,p5,p4 focus=p8
+# The list says both, and what is switched off is the program's again.
+termkeys T C-a ?
+expect@20 popup=p9 p9.text~="C-a s        C-s      split right"
+termkeys T Escape
+expect popup=
+phrun O keys direct=off
+expect O.code=0 O.out="the keys without C-a are off"
+focus K
+termkeys T C-n C-Space C-i
+expect K.text~="110;5u" K.text~="32;5u" K.text~="105;5u" popup= focus=K tab.3.panes=K,p8,p5,p4
+termkeys T C-a s
+expect tab.3.panes=K,p10,p8,p5,p4
+termkeys T C-a ?
+expect@20 popup=p11 p11.text~="C-a s                 split right"
+termkeys T Escape
+expect popup=
+restart
+term U 160 40
+expect popup= tabs=3
+termkeys U C-s
+expect tab.3.panes=K,p10,p8,p5,p4
+phrun O look
+expect O.out~="direct   off"
+phrun O keys direct=on
+expect O.code=0
+termkeys U C-p
+expect@20 popup=p12

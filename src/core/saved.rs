@@ -247,7 +247,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     let i = argv.iter().position(|a| a == "--session-id")?;
     let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
-    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default() });
+    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
     let mut out = argv.to_vec();
     if known.is_none_or(|s| !s.transcripts().is_empty()) {
         out[i] = "--resume".into();

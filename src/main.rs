@@ -16,6 +16,7 @@ mod proc;
 mod proto;
 mod pty;
 mod quick;
+mod rows;
 mod screen;
 mod server;
 mod setup;
@@ -72,7 +73,11 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
   ph open <id> [--tab | --right | --below | --here]
                               resume a session, or open a shell in a project; one
                               that runs in a pane is shown there
-  ph finder                   all of that with fzf (C-a f)
+  ph finder                   the palette (C-a f): panes and sessions with fzf, or by
+                              its first character @ agents, / files, > commands, ? keys
+  ph keys                     every key and what it does (C-a ?)
+  ph keys direct=off          give the keys without C-a (ctrl+p, ctrl+s, ...) back to
+                              the programs; direct=on, the default, takes them again
   ph project                  pick a project with fzf and print its folder
   ph move left|right|up|down  focus the pane next to this one (for an editor at
                               its edge; see the README for Neovim)
@@ -203,7 +208,9 @@ fn main() {
         "find" => find::find(&a[1..]),
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => say(find::open(&a[1..])),
-        "finder" => find::finder(&a[1..]),
+        "finder" => find::finder(&a[1..], ""),
+        "keys" if arg(1).starts_with("direct=") => done(call(json!({"op": "look", "text": arg(1)})), false, |_| format!("the keys without C-a are {}", &arg(1)[7..])),
+        "keys" => find::finder(&a[1..], "?"),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(),
         "quick" => match quick::quick(&a[1..]) {

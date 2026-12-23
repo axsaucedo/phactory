@@ -53,13 +53,14 @@ expect Q.out~="tmp-3" Q.out!~="tmp-2"
 phrun R quick
 expect R.code=1 R.err~="no prompt"
 # The overview and the sidebar say it too, and typing the word leaves only those.
+phrun N rename-tab 1 basket
 termkeys U C-a w
 termkeys U t e m p o r a r y
-expect U.screen~="claude · temporary" U.screen~="codex · temporary" U.screen!~="codex · shop"
+expect U.screen~="✻ basket · temporary" U.screen~="⬢ count-id-tmp-3 · temporary" U.screen!~="⬢ shop"
 # The quick prompt takes its place.
 termkeys U C-a Space
-expect@5 U.screen~="quick prompt" U.screen!~="claude · temporary"
+expect@5 U.screen~="quick prompt" U.screen!~="✻ basket"
 termkeys U C-a Space
 expect popup=
 phrun W look sidebar=on
-expect U.screen~="claude · temporary" U.screen~="codex · temporary"
+expect U.screen~="✻ basket · temporary" U.screen~="⬢ count-id-tmp-3"

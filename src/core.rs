@@ -124,6 +124,8 @@ pub struct Core {
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
     from: Option<u64>,
+    /// The one that typed last, for a key picked in the palette.
+    typist: Option<u64>,
     /// Resize keys repeat without the prefix until this time, as tmux's -r.
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
@@ -212,6 +214,7 @@ impl Core {
             over: Default::default(),
             drawn: None,
             from: None,
+            typist: None,
             repeat: None,
             tab_spans: Vec::new(),
             waits: Vec::new(),
@@ -500,7 +503,7 @@ impl Core {
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             self.fx.act();
         }
-        self.from = Some(id);
+        (self.from, self.typist) = (Some(id), Some(id));
         let ours = self.input_events(evs);
         self.from = None;
         if ours {

@@ -8,7 +8,7 @@
 //!                   A line that starts with claude or codex is run by /bin/sh, as
 //!                   the owner's shell would, and then it is a line shell again.
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
-//!                   fail, quit, die. --session-id S / --resume S. Started as claude
+//!                   fail, quit, die, rename NAME. --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. As claude it refuses to resume
@@ -156,6 +156,29 @@ fn write_session(id: &str, prompt: &str) {
             let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
         }
         _ => {}
+    }
+}
+
+/// What /rename leaves, as seen with the real ones: Claude Code changes the file
+/// of the running session, Codex adds a line to its index, and Copilot writes the
+/// session's workspace.yaml.
+fn write_name(id: &str, name: &str) {
+    let dir = |var| std::env::var(var).unwrap_or_default();
+    let pid = std::process::id();
+    match my_name().as_str() {
+        "codex" => {
+            let line = format!(r#"{{"id":"{id:0<36}","thread_name":{}}}"#, quote(name.as_bytes()));
+            let f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{}/session_index.jsonl", dir("CODEX_HOME")));
+            let _ = f.and_then(|mut f| writeln!(f, "{line}"));
+        }
+        "copilot" => {
+            let id = if id.is_empty() { format!("fake-{pid}") } else { id.into() };
+            let _ = write_file(&format!("{}/session-state/{id}/workspace.yaml", dir("COPILOT_HOME")), format!("id: {id}\nname: {name}\nuser_named: true\n").as_bytes(), 0o600);
+        }
+        _ => {
+            let s = format!(r#"{{"pid":{pid},"sessionId":{},"name":{},"nameSource":"user"}}"#, quote(id.as_bytes()), quote(name.as_bytes()));
+            let _ = write_file(&format!("{}/sessions/{pid}.json", dir("CLAUDE_CONFIG_DIR")), s.as_bytes(), 0o600);
+        }
     }
 }
 
@@ -347,6 +370,10 @@ impl FakeProg {
             "y" => osc7501("working", "") + "approved\r\n",
             "finish" => osc7501("done", "") + "all done\r\n> ",
             "fail" => osc7501("error", "") + "failed\r\n> ",
+            _ if line.starts_with("rename ") && my_name() != "phfake" => {
+                write_name(&self.session, &line[7..]);
+                format!("renamed {}\r\n> ", &line[7..])
+            }
             "quit" => {
                 self.agent = false;
                 return (osc7501("clear", "") + "bye\r\n" + PROMPT, self.kind == "agent");

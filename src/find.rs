@@ -1,13 +1,16 @@
 // Finding a session or a project and opening it: `ph find`, `ph show` and
-// `ph open`, which agents use too, and the finder, which is fzf over the same
-// three. The finder runs in a terminal and knows nothing of where that is: the
-// place it opens in (`C-a f`) is the core's business. Not here: what is known
-// of the sessions and how (index.rs).
+// `ph open`, which agents use too, and the palette, which is fzf over the same
+// three, with panes, files and ph's own keys as well. It runs in a terminal and
+// knows nothing of where that is: the place it opens in (`C-a f`) is the core's
+// business. Not here: what is known of the sessions and how (index.rs), and what
+// a row shows of a pane (rows.rs).
 use crate::agents;
 use crate::client;
+use crate::draw;
 use crate::index::{self, Index, Session};
 use crate::look::{self, Look, Rgb};
 use crate::proc;
+use crate::rows::{self, Filter, KEYS, On, Row};
 use crate::temp;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -30,8 +33,11 @@ struct Query {
     /// Only temporary sessions.
     temporary: bool,
     json: bool,
-    /// For the finder: colours of this theme, and the index as it is.
+    /// For the palette: colours of this theme, and the index as it is; what is
+    /// typed, as it is; and the pane it is seen from.
     theme: Option<String>,
+    typed: String,
+    pane: String,
 }
 
 /// One line of `ph find`.
@@ -58,11 +64,13 @@ fn query(a: &[String]) -> Result<Query, String> {
             "--agent" => q.agent = value()?,
             "--project" => q.project = project_named(&value()?),
             "--for-finder" => q.theme = Some(value()?),
+            "--pane" => q.pane = value()?,
             "--" => q.words.extend(it.by_ref().cloned()),
             o if o.starts_with("--") => return Err(format!("unknown option {o}\n{FIND}")),
             _ => q.words.push(w.clone()),
         }
     }
+    q.typed = q.words.join(" ");
     q.words = q.words.iter().flat_map(|w| w.split_whitespace()).map(str::to_lowercase).collect();
     Ok(q)
 }
@@ -220,7 +228,13 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let mark = if temporary { mark + &paint.theme(2, "[temporary] ") } else { mark };
             let title = title(s);
             let found = if q.words.iter().all(|w| title.to_lowercase().contains(w.as_str())) { String::new() } else { excerpt(s, &q.words) };
-            let line = format!("{} {} {} {mark}{title}{}", paint.dim(&format!("{:>4}", age(s.changed))), paint.dim(&format!("{:<6}", s.agent)), paint.theme(0, &format!("{:<18}", one_line(base(&s.project), 18))), if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) });
+            let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
+            let line = if q.theme.is_some() {
+                // For the palette: what it is called, and all else after that.
+                format!("  {} {title} {mark}{}{found_there}", paint.theme(0, rows::icon(&s.agent, false)), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
+            } else {
+                format!("{:>4} {:<6} {:<18} {mark}{title}{found_there}", age(s.changed), s.agent, one_line(base(&s.project), 18))
+            };
             let json = json!({
                 "kind": "session", "id": s.id, "agent": s.agent, "project": s.project, "folder": s.folder, "title": title,
                 "started": s.started, "changed": s.changed, "turns": s.prompts.len(), "last_prompt": one_line(s.prompts.last().map_or("", String::as_str), 300),
@@ -303,6 +317,9 @@ pub fn index() -> Result<String, String> {
 
 pub fn find(a: &[String]) -> i32 {
     let got = query(a).and_then(|q| {
+        if q.theme.is_some() && !q.projects {
+            return Ok((palette(&q), q));
+        }
         let index = if q.theme.is_some() { index::load() } else { index::update(false)? };
         Ok((hits(&q, &index), q))
     });
@@ -325,6 +342,97 @@ pub fn find(a: &[String]) -> i32 {
     0
 }
 
+// ---- the palette's lines ----
+
+/// What the palette lists, by the first character typed: `>` commands, `?` keys,
+/// `/` files, `@` agents, and else panes and then past sessions.
+fn palette(q: &Query) -> Vec<Hit> {
+    let paint = Paint::new(q.theme.as_deref());
+    let hit = |id: String, line: String| Hit { id, score: 0.0, changed: 0, line, json: Value::Null };
+    let typed = q.typed.trim_start();
+    match typed.chars().next() {
+        Some(c @ ('>' | '?')) => {
+            let words = Filter::new(&typed[1..]).words;
+            let rows = KEYS.iter().filter(|k| c == '?' || k.on == On::Pane);
+            let is = |k: &&rows::KeyRow| words.iter().all(|w| format!("{} {} {}", k.key, k.direct, k.does).to_lowercase().contains(w.as_str()));
+            let short = setting("direct").is_none_or(|d| d != "off");
+            let direct = |k: &rows::KeyRow| if short { k.direct } else { "" };
+            rows.filter(is).map(|k| hit(format!("{}:{}", if k.on == On::Read { "note" } else { "key" }, k.key), format!(" {} {} {}", paint.theme(0, &format!("{:<12}", k.key)), paint.theme(1, &format!("{:<8}", direct(k))), k.does))).collect()
+        }
+        Some('/') => {
+            let folder = client::panes().iter().find(|p| p["pane"] == q.pane.as_str()).and_then(|p| p["folder"].as_str().map(String::from)).unwrap_or_default();
+            let line = |f: &str| match f.rsplit_once('/') {
+                Some((d, name)) => format!(" {}{name}", paint.dim(&format!("{d}/"))),
+                None => format!(" {f}"),
+            };
+            files(&folder, typed[1..].trim()).iter().map(|f| hit(format!("{folder}/{f}"), line(f))).collect()
+        }
+        _ => {
+            let filter = Filter::new(typed);
+            let past = hits(&Query { sessions: true, words: filter.words.clone(), project: q.project.clone(), all: q.all, theme: q.theme.clone(), ..Default::default() }, &index::load());
+            // One that runs in a pane is found by what was typed in it as well.
+            let said: HashSet<&str> = past.iter().filter_map(|h| h.json["pane"].as_str()).collect();
+            let mut live: Vec<Row> = Vec::new();
+            for p in client::panes() {
+                let Ok(r) = serde_json::from_value::<Row>(p["row"].clone()) else { continue };
+                let here = q.project.is_empty() || index::project_of(p["folder"].as_str().unwrap_or("")) == q.project;
+                if here && (r.is(&filter) || filter.fits(&r.agent, &r.path) && said.contains(r.pane.as_str())) {
+                    live.push(r);
+                }
+            }
+            live.sort_by_key(|r| (!r.waits, r.front, r.tab)); // he is in the one in front
+            let row = |r: &Row| {
+                let mark = if r.state == "none" { " " } else { draw::mark(&r.state, false) };
+                let mark = if r.waits { paint.theme(1, mark) } else { mark.into() };
+                let tab = if r.tab == usize::MAX { "in the popup".into() } else { format!("tab {}", r.tab + 1) };
+                let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
+                let more: Vec<&str> = [&r.folder, &tab, &r.says, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
+                format!("{mark} {} {}{temporary}  {}", paint.theme(0, &format!("{:1}", rows::icon(&r.agent, false))), paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
+            };
+            let live: Vec<Hit> = live.iter().map(|r| hit(format!("pane:{}", r.pane), row(r))).collect();
+            live.into_iter().chain(past.into_iter().filter(|h| h.json["pane"].is_null() && filter.fits(h.json["agent"].as_str().unwrap_or(""), &format!("{} {}", h.json["project"], h.json["folder"])))).collect()
+        }
+    }
+}
+
+/// The files under a folder that match, the best first: those git would take, or
+/// without a repository all but hidden ones. Matched by fzf itself.
+fn files(folder: &str, typed: &str) -> Vec<String> {
+    let git = Command::new("git").args(["-C", folder, "ls-files", "-co", "--exclude-standard"]).stderr(Stdio::null()).output();
+    let mut all = match git {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
+        _ => walk(folder).join("\n"),
+    };
+    if !typed.is_empty()
+        && let Ok(mut c) = Command::new("fzf").env("FZF_DEFAULT_OPTS", "").env_remove("FZF_DEFAULT_OPTS_FILE").args(["--scheme=path", "--filter", typed]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
+        && let Some(mut i) = c.stdin.take()
+    {
+        use std::io::Write;
+        std::thread::spawn(move || i.write_all(all.as_bytes()));
+        all = c.wait_with_output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    }
+    all.lines().take(MOST).map(String::from).collect()
+}
+
+/// More files than this nobody reads through.
+const MOST: usize = 5000;
+
+fn walk(folder: &str) -> Vec<String> {
+    let (mut out, mut dirs) = (Vec::new(), vec![String::new()]);
+    while let Some(d) = dirs.pop().filter(|_| out.len() < 4 * MOST) {
+        for e in std::fs::read_dir(format!("{folder}/{d}")).into_iter().flatten().flatten() {
+            let name = format!("{d}{}", e.file_name().to_string_lossy());
+            match e.file_type() {
+                _ if e.file_name().to_string_lossy().starts_with('.') => {}
+                Ok(t) if t.is_dir() => dirs.push(format!("{name}/")),
+                _ => out.push(name),
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 // ---- what is behind a line ----
 
 fn session<'a>(index: &'a Index, id: &str) -> Result<&'a Session, String> {
@@ -337,6 +445,22 @@ pub fn show(a: &[String]) -> Result<String, String> {
     let mut q = query(&a[1..])?;
     let id = &a[0];
     let paint = Paint::new(q.theme.as_deref());
+    if id.starts_with("key:") || id.starts_with("note:") {
+        return Ok(String::new()); // its row says all there is
+    }
+    if let Some(pane) = id.strip_prefix("pane:") {
+        let r = client::panes().iter().find(|p| p["pane"] == pane).and_then(|p| serde_json::from_value::<Row>(p["row"].clone()).ok()).unwrap_or_default();
+        let head = format!("{}\n{} {}\n{}", paint.theme(0, &r.name), r.program, paint.dim(&format!("{} {}", r.state, r.age)), r.says);
+        return Ok(format!("{}\n\n{}", head.trim_end(), client::ask("", json!({"op": "read", "pane": pane}))?.trim_end()));
+    }
+    if Path::new(id).is_file() {
+        use std::io::Read;
+        let mut b = Vec::new();
+        std::fs::File::open(id).and_then(|f| f.take(64 << 10).read_to_end(&mut b)).map_err(|e| format!("cannot read {id}: {e}"))?;
+        let text = if b.contains(&0) { "not a text file".into() } else { String::from_utf8_lossy(&b).replace('\t', "    ") };
+        return Ok(format!("{}\n\n{}", paint.theme(0, &short(id)), text.chars().filter(|c| *c == '\n' || !c.is_control()).collect::<String>()));
+    }
+    q.words = Filter::new(&q.typed).words;
     let index = if q.theme.is_some() { index::load() } else { index::update(false)? };
     if id.starts_with('/') {
         q = Query { sessions: true, project: id.clone(), theme: q.theme, ..Default::default() };
@@ -466,6 +590,23 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
         ask(json!({"op": "send", "pane": pane, "data": client::b64(&format!("{typed}\r"))}))?;
     }
     Ok(pane)
+}
+
+/// Open a file in his editor, in a shell of its own in `folder`; or with
+/// `--here` type its name into pane `at`, for the agent or the command there.
+fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<(), String> {
+    let name = file.strip_prefix(&format!("{folder}/")).unwrap_or(file);
+    let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-+,@".contains(&b) || !b.is_ascii());
+    let name = if plain { name.into() } else { agents::quoted(name) };
+    let (pane, text) = if place == "--here" {
+        (at.to_string(), format!("{name} "))
+    } else {
+        let split = if place == "--below" { "v" } else { "h" };
+        let op = if place == "--tab" { "newtab" } else { "split" };
+        let pane = client::ask("", json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder}))?;
+        (pane, format!("${{VISUAL:-${{EDITOR:-vi}}}} {name}\r"))
+    };
+    client::ask("", json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| ())
 }
 
 // ---- temporary sessions ----
@@ -624,18 +765,22 @@ pub fn tmp_clean(a: &[String]) -> Result<String, String> {
     let index = index::load();
     for l in &old {
         let of = index.sessions.iter().filter(|s| s.note.temporary == l.key);
-        temp::hold(&dir, &l.key, of.map(|s| agents::Session { agent: s.agent.clone(), id: s.id.clone(), resume: resume(s), store: s.store.clone() }).collect())?;
+        temp::hold(&dir, &l.key, of.map(|s| agents::Session { agent: s.agent.clone(), id: s.id.clone(), resume: resume(s), store: s.store.clone(), name: String::new() }).collect())?;
     }
     Ok(format!("discarded {}, held for a day", if old.len() == 1 { "1 folder".into() } else { format!("{} folders", old.len()) }))
 }
 
-// ---- the finder ----
+// ---- the palette itself ----
 
 /// The theme that is set now, or the default one if no daemon says.
 pub fn theme() -> String {
-    let v = client::call_from("", json!({"op": "look"})).unwrap_or_default();
-    let set = v["text"].as_str().unwrap_or("").lines().find_map(|l| l.strip_prefix("theme ")).and_then(|l| l.split_whitespace().next().map(String::from));
-    set.unwrap_or_else(|| Look::default().choice(look::THEME).into())
+    setting("theme").unwrap_or_else(|| Look::default().choice(look::THEME).into())
+}
+
+/// What a setting of `ph look` is, if a daemon says.
+fn setting(name: &str) -> Option<String> {
+    let v = client::call_from("", json!({"op": "look"})).ok()?;
+    v["text"].as_str()?.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(' ')?.split_whitespace().next().map(String::from))
 }
 
 /// fzf, in the colours of the theme. The owner's own fzf options are for his
@@ -657,7 +802,15 @@ fn fzf(theme: &str, args: &[&str]) -> Result<Command, String> {
 
 /// Run fzf: the key that ended it ("" for Enter) and the id of the line, or
 /// None if he left without one.
-fn pick(mut cmd: Command, input: &str) -> Result<Option<(String, String)>, String> {
+fn pick(cmd: Command, input: &str) -> Result<Option<(String, String)>, String> {
+    let mut cmd = cmd;
+    cmd.arg("--print-query");
+    Ok(picked(cmd, input)?.filter(|p| !p.2.is_empty()).map(|p| (p.1, p.2)))
+}
+
+/// The same, with --print-query: what was typed, the key, and the id, which is
+/// empty if there was no line.
+fn picked(mut cmd: Command, input: &str) -> Result<Option<(String, String, String)>, String> {
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => "the finder needs fzf: brew install fzf".to_string(),
         _ => format!("cannot run fzf: {e}"),
@@ -668,10 +821,15 @@ fn pick(mut cmd: Command, input: &str) -> Result<Option<(String, String)>, Strin
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    // 1 is nothing found, 130 is Escape.
+    // 1 is no line to pick, 130 is Escape.
     match out.status.code() {
-        Some(0) => Ok(text.split_once('\n').map(|(key, line)| (key.to_string(), line.split('\t').next().unwrap_or("").trim().to_string())).filter(|p| !p.1.is_empty())),
-        Some(1 | 130) => Ok(None),
+        Some(0 | 1) => {
+            let mut lines = text.lines().map(String::from);
+            let (typed, key, line) = (lines.next(), lines.next(), lines.next());
+            let id = line.and_then(|l| l.split('\t').next().map(|i| i.trim().to_string()));
+            Ok(typed.map(|t| (t, key.unwrap_or_default(), id.unwrap_or_default())))
+        }
+        Some(130) => Ok(None),
         _ => Err("fzf failed".into()),
     }
 }
@@ -692,18 +850,20 @@ fn exe() -> String {
 }
 
 /// `ph finder [--pane P]`: fzf over `ph find`. P is the pane that results open
-/// next to, when the finder is in a popup.
-pub fn finder(a: &[String]) -> i32 {
+/// next to, when it is in a popup. `typed`: what stands in its line at first.
+pub fn finder(a: &[String], typed: &str) -> i32 {
     let run = || -> Result<(), String> {
         let at = if a.first().is_some_and(|w| w == "--pane") { a.get(1).cloned().unwrap_or_default() } else { client::my_pane() };
         let folder = client::panes().iter().find(|p| p["pane"] == at.as_str()).and_then(|p| p["folder"].as_str().map(String::from));
-        let here = index::project_of(&folder.or(std::env::current_dir().ok().map(|d| d.to_string_lossy().into_owned())).unwrap_or_default());
+        let folder = folder.or(std::env::current_dir().ok().map(|d| d.to_string_lossy().into_owned())).unwrap_or_default();
+        let here = index::project_of(&folder);
         let (ph, theme) = (exe(), theme());
         // fzf says no more than its prompt about where he is, so the prompt is
         // the state: what is listed, and whether only of this project.
         let list = format!(
-            "case $FZF_PROMPT in *projects*) set -- --projects;; *) set -- --sessions;; esac; case $FZF_PROMPT in *here*) set -- \"$@\" --project {};; esac; case $FZF_PROMPT in *all*) set -- \"$@\" --all;; esac; {ph} find --for-finder {theme} \"$@\" -- {{q}}",
-            agents::quoted(&here)
+            "case $FZF_PROMPT in *projects*) set -- --projects;; *) set -- --sessions;; esac; case $FZF_PROMPT in *here*) set -- \"$@\" --project {};; esac; case $FZF_PROMPT in *all*) set -- \"$@\" --all;; esac; {ph} find --for-finder {theme} --pane {} \"$@\" -- {{q}}",
+            agents::quoted(&here),
+            agents::quoted(&at)
         );
         // Sessions are searched by us, in everything he typed in them; the few
         // projects by fzf, which forgives a letter left out.
@@ -712,22 +872,47 @@ pub fn finder(a: &[String]) -> i32 {
             let arms: String = cases.iter().map(|(from, to)| format!("'{from}> ') cat <<'PH'\n{}\nPH\n;; ", go(to))).collect();
             format!("{key}:transform:case $FZF_PROMPT in {arms}esac")
         };
-        let kinds = switch("ctrl-t", &[("sessions", "projects"), ("sessions here", "projects"), ("all sessions", "projects"), ("all sessions here", "projects"), ("projects", "sessions")]);
-        let only = switch("ctrl-r", &[("sessions", "sessions here"), ("sessions here", "sessions"), ("all sessions", "all sessions here"), ("all sessions here", "all sessions")]);
-        let all = switch("ctrl-e", &[("sessions", "all sessions"), ("sessions here", "all sessions here"), ("all sessions", "sessions"), ("all sessions here", "sessions here")]);
+        let kinds = switch("ctrl-t", &[("find", "projects"), ("find here", "projects"), ("find all", "projects"), ("find all here", "projects"), ("projects", "find")]);
+        let only = switch("ctrl-r", &[("find", "find here"), ("find here", "find"), ("find all", "find all here"), ("find all here", "find all")]);
+        let all = switch("ctrl-e", &[("find", "find all"), ("find here", "find all here"), ("find all", "find"), ("find all here", "find here")]);
         let cmd = fzf(&theme, &[
             "--disabled",
-            "--prompt=sessions> ",
-            "--header=enter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
+            "--prompt=find> ",
+            &format!("--query={typed}"),
+            "--header=first type @ agents (project=… harness=…) · / files · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
             "--expect=ctrl-s,tab,ctrl-o",
             &format!("--preview={ph} show {{1}} --for-finder {theme} -- {{q}}"),
-            "--bind", &format!("start:reload:{ph} index > /dev/null; {list}"),
-            "--bind", &format!("change:reload:{list}"),
+            "--bind", &if typed.is_empty() { format!("start:reload:{ph} index > /dev/null; {list}") } else { format!("start:hide-preview+reload:{list}") },
+            // A key's row says all there is of it, and there are many.
+            "--bind", &format!("change:transform[case {{q}} in '>'*|'?'*) echo hide-preview;; *) echo show-preview;; esac]+reload:{list}"),
             "--bind", &kinds,
             "--bind", &only,
             "--bind", &all,
         ])?;
-        let Some((key, id)) = pick(cmd, "")? else { return Ok(()) };
+        let mut cmd = cmd;
+        cmd.arg("--print-query");
+        let Some((typed, key, mut id)) = picked(cmd, "")? else { return Ok(()) };
+        // The list follows what he types a moment later, and he may be faster:
+        // then the line under the cursor is not one he asked for, and the first
+        // of those that he did is. The projects are searched by fzf at once.
+        if !typed.trim().is_empty() && !Path::new(&id).is_dir() {
+            let now = |all| palette(&Query { typed: typed.clone(), pane: at.clone(), all, theme: Some(theme.clone()), ..Default::default() });
+            if !now(true).iter().any(|h| h.id == id) {
+                id = now(false).into_iter().next().ok_or("nothing matches")?.id;
+            }
+        }
+        if let Some(pane) = id.strip_prefix("pane:") {
+            return client::ask("", json!({"op": "focus", "pane": pane})).map(|_| ());
+        }
+        if let Some(key) = id.strip_prefix("key:") {
+            return client::ask("", json!({"op": "press", "data": client::b64(key)})).map(|_| ());
+        }
+        if id.is_empty() || id.starts_with("note:") {
+            return Ok(());
+        }
+        if Path::new(&id).is_file() {
+            return open_file(&id, &folder, place(&key), &at);
+        }
         open_at(&index::load(), &id, place(&key), &at, "").map(|_| ())
     };
     match run() {

@@ -8,6 +8,7 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
+use crate::rows::{KEYS, KeyRow};
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -74,7 +75,7 @@ impl Core {
                 if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
                     continue;
                 }
-                // Tried on an agent he has not taken out yet, the popup's own.
+                // Only while the agent is in the popup: in a pane it is the agent's.
                 if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick) {
                     self.move_folder();
                     continue;
@@ -163,7 +164,11 @@ impl Core {
             }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
+            // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
+            // what a terminal that tells them apart sends.
+            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
             match e {
+                Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
@@ -249,9 +254,18 @@ impl Core {
         bound
     }
 
-    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
+    /// Keys bound without the prefix: the direct ones of rows::KEYS, C-h/j/k/l move between panes, M-1..9
     /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
+        // What ph itself runs in a popup has its own use for some of them.
+        let own = self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
+        if !own
+            && self.fx.look.on(look::DIRECT)
+            && let Some(same) = direct(k)
+        {
+            self.binding(&Ev::Key(same));
+            return true;
+        }
         let dir = match k.cp {
             'h' => Some(b'L'),
             'j' => Some(b'D'),
@@ -293,6 +307,28 @@ impl Core {
         false
     }
 
+    /// A key of ph's by its name ("C-a s", "C-l"), as if he had pressed it on
+    /// what was in front before the palette he picked it in.
+    pub(super) fn press(&mut self, spec: &str) -> bool {
+        let keys: Option<Vec<KeyEv>> = spec.split(' ').map(input::named_key).collect();
+        let Some(keys) = keys else { return false };
+        if self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own('f' | '?'))) {
+            self.close_top();
+        }
+        self.from = self.typist;
+        let was = self.unhandled;
+        let known = match &keys[..] {
+            [a, k] if a.is('a', Mods::CTRL) => {
+                self.binding(&Ev::Key(k.clone()));
+                self.unhandled == was
+            }
+            [k] => self.root_binding(k),
+            _ => false,
+        };
+        self.from = None;
+        known
+    }
+
     /// After C-a and a resize key, more resize keys within a moment resize
     /// again without the prefix, as tmux's `bind -r`.
     fn repeated(&mut self, k: &KeyEv) -> bool {
@@ -331,7 +367,7 @@ impl Core {
             self.close_popup();
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
             self.close_popup();
             return;
         }
@@ -398,6 +434,8 @@ impl Core {
             }
         } else if k.is('f', none) {
             self.toggle_popup('f', "finder", "find", LIST);
+        } else if k.text == "?" {
+            self.toggle_popup('?', "keys", "keys", LIST);
         } else if k.is(' ', none) {
             if self.running().is_some() {
                 self.close_popup();
@@ -423,6 +461,8 @@ impl Core {
             self.say(s.name, format!("{} ({} of {})", look.choice(i), look.get(i) + 1, s.choices.len()));
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
+        } else if direct(k).is_some() {
+            self.type_key(None, k); // and so for the others that ph takes
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
         } else {
@@ -655,6 +695,15 @@ impl Core {
         self.buffer = text;
         self.leave = Some((id, Instant::now() + FLASH));
     }
+}
+
+/// The key after C-a that does the same as this one without it.
+pub(super) fn direct(k: &KeyEv) -> Option<KeyEv> {
+    if k.mods != Mods::CTRL {
+        return None;
+    }
+    let is = |r: &&KeyRow| !r.direct.is_empty() && input::named_key(r.direct).is_some_and(|d| (d.key, d.cp) == (k.key, k.cp));
+    KEYS.iter().find(is).and_then(|r| input::named_key(r.key.strip_prefix("C-a ")?))
 }
 
 /// Vim or Neovim, by process name.
