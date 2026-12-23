@@ -15,3 +15,5 @@ pads 308 476    462 524
 pads 704 478    866 526
 pads 503 498    574 532
 pads 624 498    696 532
+#    nostrils  half way between them, and how far each is from there. The one place marked by hand for the breath
+nose 600 257    10

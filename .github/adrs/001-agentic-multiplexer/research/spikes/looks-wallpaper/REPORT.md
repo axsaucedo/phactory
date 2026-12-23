@@ -1,9 +1,165 @@
 
 
+- [Third iteration: the picture breathes](#third-iteration-the-picture-breathes)
 - [Second iteration: the picture's own light](#second-iteration-the-pictures-own-light)
 - [First iteration: eyes, records and waves](#first-iteration-eyes-records-and-waves)
 
+# Third iteration: the picture breathes
+
+You said of the second one: even on low the contrast is too high and the original is much smoother, you want to see breath, and you like the colours for waiting, running and done. This is about those three things. 2026-12-23, same machine and window as before.
+
+## Verdict, third iteration
+
+1. **The contrast is back where the picture has it.** Medium is now about 1.3 times the picture's own contrast. The second iteration was 2.2 times on low and 2.9 times on medium.
+2. **It breathes.** Mist comes out of both nostrils, drifts, breaks into threads and goes. 12 breaths a minute at rest, 18 with agents at work. It can be switched off.
+3. **Every state has its own light in the picture,** and each says where it happened.
+4. **We would build this one.** The second iteration can go. What it needs is in [how it would be built into ph](#how-it-would-be-built-into-ph).
+
+## See it, third iteration
+
+```sh
+.github/adrs/001-agentic-multiplexer/research/spikes/looks-wallpaper/play.sh
+```
+
+
+Stills and clips are in `tmp/wallpaper/iter3/` of the main checkout, not committed. Start with `overview.jpg`, then `story.mp4` (46 s: calm, working, waiting, done).
+
+## Why the second one looked too contrasty
+
+It lit the lines and left the ground beside them dark. Every line stood out about three times as much as it does in the picture, and up to seven times in the worst spots. Low was the same recipe with less of it, so it had the same fault. Three smaller things added to it: light was added to values that are not linear, so a bright line gained more than it should; nothing limited it; and the room for letters was a dark hole in a bright place.
+
+Banding was not the cause. We measured it and it is the same in all versions.
+
+| Measured off screen, the worst of three moments | Brightest, of 255 | Contrast in a spot, typical / strongest 1% | Most that a spot grew |
+|---|---|---|---|
+| Second iteration, low | 76 | 3.13 / 8.81 | 3.7 |
+| Second iteration, medium | 98 | 4.10 / 11.33 | 5.3 |
+| **Third iteration, low** | **43** | **1.63 / 4.13** | **1.3** |
+| **Third iteration, medium** | **47** | **1.84 / 4.42** | **1.6** |
+| **Third iteration, high** | **49** | **1.97 / 4.49** | **2.0** |
+
+Contrast is how far lightness (L*) spreads within about one and a half cells. The table is for a pane without text and without a state's colour. `check.py tone` prints it.
+
+What we changed:
+
+- **A line and its ground rise together,** as if the opacity of the picture went up and down. The light is one smooth field over the whole picture with no mask and no edge.
+- **The wave still follows the lines,** but between two lines that are at different places in it, it is calm. Before, there was a step.
+- **Sums are in linear light, under a ceiling.** What the picture has itself passes unchanged. Above that the light rolls off and never gets past 52 of 255. Ghostty hands over Display P3, which has the same curve as sRGB, so this holds in both.
+- **The last step to 8 bits is dithered,** and the picture is averaged over five close points first, since at this opacity it has only 36 steps.
+
+## The breath
+
+The place of the nostrils is one line in `regions-dj.txt`: `nose 600 257 10`. We picked it by hand on an enlargement. It is the only thing the breath needs.
+
+A breath leaves each nostril as a small jet, slows down, spreads, drifts to one side and rises. It does not fade as a whole: more and more of it is gone until threads are left. After 5 to 7 s nothing is. It takes its colour from the light round it, so it turns warm when the picture does. No two in 32 are alike, and their distance varies by 12%.
+
+| When | What it does |
+|---|---|
+| Quiet | 12 a minute |
+| One agent works, two or more | 14, 18 a minute |
+| One starts to wait for you | One long breath. Then it holds its breath for about 8 to 10 s |
+| All comes to rest, or the window loses the focus | What is in the air goes on to its end, and no new one comes |
+
+The last row matters on battery: with `colours=auto` everything rests 5 s after your last key, and so does the breath, unless an agent works. On mains power it goes on. `play.sh` keeps it going until you press `t`.
+
+## What each state looks like
+
+| State | In the picture |
+|---|---|
+| Idle | Light passes slowly through the lines, about 10 s a round |
+| Working | Light turns on one record for each agent, up to four. The wave runs up to twice as fast, everything is a little lighter |
+| Waiting | Warm amber gathers round the pane that waits, in about 3 s, and swells very slightly. From another tab it comes down from that tab |
+| Done, unseen | One green wave crosses the picture from there in 3.4 s. Then a faint green stays at that pane or tab until you go there |
+| Failed | One soft red swell of 1.8 s from there. Then a dim red edge stays on that side of the window until you have been to the pane |
+
+**The rule when several happen: red, then amber, then green, and each only where it is.** They have places, so mostly they are seen side by side. Where two meet, the more urgent one has the spot. Work and breath go on under all of them. If two finish close together, the second wave waits for the first.
+
+From blue to amber the short way leads through grey, which was the dull ring you could see in the second iteration. The picture itself goes from blue to orange through pink, so now the light does too.
+
+`ph` does not remember whether you have seen a failure, so the patch counts: a visit to one failed pane counts for all that had failed by then.
+
+## The old list of what was not good enough
+
+| Then | Now |
+|---|---|
+| A grey ring round the amber | Gone, it goes through pink. A few cyan lines still turn pale there |
+| Light gives way to text at once | Still at once, but by half as much: a new line of text changes the strongest spot beside it by 28 of 255 instead of 62, and 1 spot in 100 by 6 instead of 9 |
+| Light stops at the edge of a pane, and steps when panes move | It goes on from pane to pane. A split changes the strongest spot by 17 instead of 62, all of it from making room for the letters |
+| A new window shows the plain picture first | It still does, but the light now fades in from exactly that picture over 2.5 s, so there is no flash (reasoned from the shader, seen only in stills) |
+| Soft wallpapers looked ragged | Three smooth ones that come with macOS look right off screen, without marks |
+| The patch had not been through the workflows | It has, see below |
+| Nobody has watched it for an hour | Still true |
+
+## Text, third iteration
+
+Contrast of letters against what is behind them, worst 1% and median, higher is better, the worst of three moments with a breath in the air:
+
+|---|---|---|---|---|---|---|
+| Three panes | 2.09 / 9.42 | 2.08 / 9.35 | 2.06 / 9.31 | 2.05 / 9.25 | 2.05 / 9.34 | 2.03 / 9.16 |
+| Full of text | 8.53 / 10.06 | 8.36 / 10.02 | 8.49 / 9.98 | 8.43 / 9.95 | 8.69 / 9.97 | 8.36 / 9.89 |
+
+So medium costs about 1% at the median. The green wave costs up to 3%, for about 3 s.
+
+## Nothing jumps, third iteration
+
+The most any spot of 4 x 4 pixels changes in 33 ms, of 255, with the numbers of a real daemon:
+
+| | Quiet | One starts | One asks | It is answered | One finishes | Three finish |
+|---|---|---|---|---|---|---|
+| Second iteration | 2 | 5 | 10 | 10 | 8 | 5 |
+| Third, without breath | 1 | 2 | 3 | 2 | 8 | 9 |
+| **Third** | **5** | **7** | **6** | **4** | **9** | **9** |
+
+The breath is the fastest thing in the picture, at the moment it leaves the nose. The first try had 18 there, from a mistake in how the mist grew.
+
+## Cost, third iteration
+
+CPU as a share of one core, GPU as a share of the clock. 6 s each, on a machine where other agents were building, so read them as "about". The rows come from two runs of the same script, the first row from the earlier one.
+
+| CPU / GPU | At rest | You are active | At rest, 2 agents work |
+|---|---|---|---|
+| ph | 0.8% / 0.9% | 9.5% / 9.4% | 9.0% / 14.7% |
+| **ph and the light** | **0.8% / 1.5%** | **8.8% / 20.2%** | **9.2% / 19.4%** |
+
+- **Nothing at rest, and about 5 to 10 points of GPU while it moves.** The second iteration cost the same 10 points when measured beside it today, not the 2 we wrote before.
+- "At rest" is `colours=active`. On mains power with `colours=auto` it never rests, so the middle column is the usual one there.
+- One picture off screen at full speed: 0.12 ms, against 0.09 for the second iteration and 0.06 for `phactory.glsl`.
+- A reload with this shader took 0.8 and 2.0 s, of which 0.3 to 0.4 s CPU. The finished shader is 68 kB, much of it the numbers of the field.
+
+## How it would be built into ph
+
+**The levels.** `fx.patch` applies to today's `main` (9308b29). It adds about 215 lines in all, nearly all in `src/fx.rs`. All 240 entries were taken, so the shader is told of 18 panes in one tab instead of 20. That frees 12 entries, and the light uses 9 of them (196 to 204). The layout becomes version 7, and `docs/protocol.md` section 10 is part of the patch. A tab with 19 panes draws the last ones in cells, as one with 21 does today.
+
+**The settings.** `ph look wallpaper=off|low|medium|high` and `ph look breath=off|on`. Off is the default for the first, and then nothing is computed and nothing is sent. Both ease. `colours` and `motion` keep their meaning.
+
+**The picture.** `ph setup --wallpaper <picture>` as one more piece beside `--shader`, with `--check` and `--undo` like the others. It would:
+
+1. Read the picture. `sips`, which every Mac has, turns any format into one that needs no decoder of our own.
+2. Find the lights and write `~/.ph/wallpaper-<id>.glsl`, where the id comes from the contents. This is `find`, `along` and `field` of `bright.py`, about 150 lines of Rust (a guess).
+
+
+**Workflows.** With the patch in a scratch copy of `main`: 141 of 141 pass, and `make lint` and `make shader-check` too. Four of them had to follow the change, and the patch has those edits: `l01` and `p05` expect version 7, `l12` expects 18 panes, and `l14` has a window 4 rows taller, because `ph look` prints 4 more lines and its first ones scrolled away. There is no workflow for the levels yet. A real change needs one: the runner has to read entries 196 to 204, and then one file can walk through all states.
+
+We guess a day of agent work, most of it the finder in Rust.
+
+## What is still not good enough, third iteration
+
+- **The line between two panes side by side covers the nose.** You then see one half of the breath in each pane, and behind text there is little of it.
+- **Amber is flatter than in the second iteration.** That is the price of the smoother light. If you miss the glowing lines there, that one place could have more.
+- **Orange and pink parts turn olive while the green wave passes.**
+- **Text still makes its room at once.** To ease that, the daemon would have to tell where text is, which is too much for what it brings.
+- **The mist rises and thins, but it does not know the head.** It passes in front of the face and never behind an ear.
+- **Only inside ph,** and only with the right opacity, as before.
+
+**Decisions we took:** red goes before amber. The eyes keep their small reflection. Embers, characters and dots of the second iteration stay in the code, but not on the keys. The records have to be marked by hand, so in another picture work shows only as a faster wave.
+
+## Files, third iteration
+
+`wallpaper-iter3.glsl` (the shader), `bright.py` (picture into shader, now with `field` for this one), `regions-dj.txt` (the nose is new), `fx.patch`, `play.sh` and `play.py`, `film.py`, `check.py` (`tone` and `steps` are new), `measure.py`, `still.py`, `stage.py`.
+
 # Second iteration: the picture's own light
+
+You liked the idea and found it too contrasty. `play.sh` shows its last round with the key `2`. The other treatments below are no longer on keys, and the patch it needed is now part of the new one.
 
 You said the first one was gimmicky and not polished enough, and that it may be all the brighter parts instead of the eyes. So the light is no longer picked by hand, and no shapes are drawn on top of the picture.
 
