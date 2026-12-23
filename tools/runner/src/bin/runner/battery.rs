@@ -655,6 +655,10 @@ fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
 fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "alive and answering; afterwards plain typing reaches the pane within 2 s".into();
     d.open(newtab("K"), &["keylog"]);
+    // This is about the decoder. Bytes such as 0x10 are keys that ph itself
+    // takes (ctrl+p), and one left open at the end would have the keys. The
+    // prefix is left out below for the same reason.
+    d.ok(Req { text: "direct=off", ..op("look") });
     sleep_ms(300);
     let mut r = Rng(9 + o.seed);
     let frags = ["\x1b", "\x1b[", "\x1b[1;", "\x1b[13;2", "\x1b[200~", "\x1b[201~", "\x1bO", "\x1b[<0;1;", "\x1b[?1;", "\x1b]11;rgb:", "\x1b[27u"];
@@ -703,7 +707,8 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         p.find(if shows("syncmark2") {
             "after the fuzz, typing did not reach the pane until a paste-end sequence was sent: an unterminated paste start swallows all later keys".into()
         } else {
-            "after the fuzz, typing never reached the pane again (input decoder stuck)".into()
+            let s = d.snap().unwrap_or_default();
+            format!("after the fuzz, typing never reached the pane again: input decoder stuck, or the keys are elsewhere (focus {:?}, sidebar {:?})", s.focus, s.side_at)
         });
     }
     p.number("typing_after", got);
