@@ -14,7 +14,7 @@ You run in a pane of phactory when `PH_PANE` is set; its value is your own pane'
 - Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
 - Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
 - Never change how the owner is notified: no `ph notify` with a setting, `install` or `test`. Reading is fine: `ph notify --json`, and `ph notify log --json` for what was sent to him and why the rest was not.
-- Never run `ph setup` with anything but `--check`: no profile (`minimal`, `standard`, `full`, `--again`), no flag, not plain `ph setup`, nor `ph look install` or `ph notify install`. They change the owner's own configs, sign with his keychain and switch on his notifications. `ph setup --check` is fine; tell him what it says is missing and which command would do it.
+- Never run `ph setup` with anything but `--check`: no profile (`minimal`, `standard`, `full`, `--again`), no flag, not plain `ph setup`, nor `ph notify install`. They change the owner's own configs, sign with his keychain and switch on his notifications. `ph setup --check` is fine; tell him what it says is missing and which command would do it.
 - Never open a popup (`ph popup`) unless the owner asked you to show him something in one: it lies over his work and takes his typing the moment it opens. For your own work use `ph new`.
 - Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
 

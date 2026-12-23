@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, LOGO, Look, MOTION, MOVE, PAD, SPAN, ease};
+use crate::look::{COLOURS, COPY, CURSOR, GLOW, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -406,17 +406,14 @@ impl Fx {
     /// The cursor is somewhere else than in the last frame. A program may move it
     /// all day; only what the owner did lights it.
     fn cursor_moved(&mut self, from: (i32, i32), to: (i32, i32), now: u32) {
-        let style = self.look.choice(CURSOR);
-        if style == "plain" || now > self.acted + HIS {
+        if !self.look.on(CURSOR) || now > self.acted + HIS {
             return;
         }
-        if style != "glow" {
-            self.cursor[1] = now + SMEAR;
-            if from.1 != to.1 || from.0.abs_diff(to.0) > 2 {
-                self.fine = self.fine.max(now + SMEAR);
-            }
+        self.cursor[1] = now + SMEAR;
+        if from.1 != to.1 || from.0.abs_diff(to.0) > 2 {
+            self.fine = self.fine.max(now + SMEAR);
         }
-        if style != "smear" && self.typed > 0 && now < self.typed + HIS {
+        if self.typed > 0 && now < self.typed + HIS {
             (self.cursor[0], self.typed) = (now + FLARE, 0);
         }
         self.until = self.until.max(self.cursor[0]).max(self.cursor[1]);
@@ -544,7 +541,7 @@ impl Fx {
 
     fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let geo = Ev { t: now, dur: MOVE };
-        let mut moved = false;
+        let (mut moved, mut news) = (false, 0);
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
         let gone: Vec<PaneId> = self.panes.iter().filter(|(id, p)| !p.ghost && !s.panes.iter().any(|q| q.id == **id)).map(|(id, _)| *id).collect();
@@ -577,9 +574,7 @@ impl Fx {
                 }
                 if !still && (p.state != sn || (back && sn == 3)) {
                     p.st = Ev { t: now, dur: state_ms(sn) };
-                    self.until = self.until.max(now + p.st.dur);
-                    self.fine = self.fine.max(now + p.st.dur);
-                    self.settled = false;
+                    news = news.max(p.st.dur);
                 }
                 (p.state, p.title, p.neon) = (sn, q.title, q.neon);
                 continue;
@@ -594,8 +589,8 @@ impl Fx {
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
         }
-        if moved {
-            self.start(MOVE);
+        if moved || news > 0 {
+            self.start(news.max(MOVE));
         }
         if let Some((id, cells)) = note {
             self.note = (id, cells, self.start(MOVE));
@@ -606,7 +601,7 @@ impl Fx {
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let at = self.tabs_ev.at(now);
         let cur = |t: &TabFx| span(t.old, t.new, at);
-        let mut moved = false;
+        let (mut moved, mut news) = (false, 0);
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
             (self.gone, moved) = (cur(t), true);
         } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
@@ -627,12 +622,10 @@ impl Fx {
                     if n.state != sn {
                         // A tab shows its most urgent pane. When that calms
                         // down, what is left is not news.
-                        let news = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
-                        n.st = if news { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
+                        let more = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
+                        n.st = if more { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
-                        self.until = self.until.max(now + n.st.dur);
-                        self.fine = self.fine.max(now + n.st.dur);
-                        self.settled = false;
+                        news = news.max(n.st.dur);
                     }
                     n
                 }
@@ -648,6 +641,9 @@ impl Fx {
             }
         }
         self.tabs = next;
+        if news > 0 {
+            self.start(news);
+        }
         if let Some(t) = s.tabs.get(s.tab) {
             let to = (t.at.from, t.at.to - t.at.from);
             if to != self.tab.0 {
@@ -709,7 +705,7 @@ impl Fx {
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
         w[1] = now & 0xff_ffff;
-        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6;
+        w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6 | ((s.tabs.len() > MAX_TABS) as u32) << 7;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
@@ -719,7 +715,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (if s.tabs.len() > MAX_TABS { 0 } else { l.get(FLOW) as u32 }) << 20 | (l.get(PAD) as u32) << 16 | (l.get(CURSOR) as u32) << 12 | (l.get(LOGO) as u32) << 8 | l.get(GLOW) as u32;
+        w[15] = (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -755,7 +751,7 @@ impl Fx {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
         w[SEG_AT] = self.segs.2.stamp(now) << 8 | (self.power_at(now) * 255.0).round() as u32;
-        w[PREFIX] = self.prefix.stamp(now) << 8 | SPAN;
+        w[PREFIX] = self.prefix.stamp(now) << 8;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
         (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {
             let [busy, asks] = self.counted(now).map(|n| (n * 64.0).round() as u32);

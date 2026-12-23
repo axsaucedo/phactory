@@ -391,7 +391,7 @@ impl Core {
             return;
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) && look_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -478,13 +478,6 @@ impl Core {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
-        } else if let Some((i, back)) = look_key(k) {
-            // The next choice, or the one before, of a setting that has a key.
-            let mut look = self.fx.look;
-            look.step(i, back);
-            self.set_look(look);
-            let s = &look::SETTINGS[i];
-            self.say(s.name, format!("{} ({} of {})", look.choice(i), look.get(i) + 1, s.choices.len()));
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
         } else if direct(k).is_some() {
@@ -743,13 +736,6 @@ pub(super) fn direct(k: &KeyEv) -> Option<KeyEv> {
 /// Vim or Neovim, by process name.
 fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
-}
-
-/// C-a and the key of a setting of the look, a capital to go back.
-fn look_key(k: &KeyEv) -> Option<(usize, bool)> {
-    let c = k.text.chars().next().filter(|_| k.mods.is_empty() || k.mods == Mods::SHIFT)?;
-    let i = look::SETTINGS.iter().position(|s| s.key == Some(c.to_ascii_lowercase()))?;
-    Some((i, c.is_uppercase() || k.mods == Mods::SHIFT))
 }
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

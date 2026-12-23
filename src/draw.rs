@@ -717,10 +717,11 @@ fn tab_name(t: &TabView) -> String {
     t.name.chars().take(20).collect()
 }
 
-/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number and name and one mark per agent pane: the logo of its tool, in two cells or in one. The name of
-/// the tab in front is bold in the turning colours, and its state stays on
-/// the marks; any other tab that needs the owner has its name in that colour.
-/// Marks of several agents stand apart if that leaves room for the logo.
+/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number
+/// and name and one mark per agent pane: the logo of its tool, in two cells or in
+/// one. The name of the tab in front is bold in the turning colours, and its state
+/// stays on the marks; any other tab that needs the owner has its name in that
+/// colour. Marks of several agents stand apart if that leaves room for the logo.
 pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
@@ -776,51 +777,41 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
             break;
         }
     }
+    // In cells one quiet line runs under all of it, which has a tab's colour under news.
     if !b.shader {
-        tab_wave(g, b);
+        let quiet = rgb(quiet(lead));
+        for c in row_mut(g, 0).into_iter().flatten() {
+            c.st.underline = true;
+            if c.blank() {
+                c.st.fg_color = quiet;
+            }
+        }
     }
-    for (span, state) in lit {
-        tab_cells(g, span, Some(state), b);
+    for ((from, to), state) in lit {
+        for x in from..to {
+            let Some(c) = cell(g, x, 0) else { break };
+            c.st.underline = true;
+            if c.blank() {
+                c.st.fg_color = rgb(mix((0, 0, 0), state_hue(state, (x - from) as f32 / (to - from) as f32), 0.85));
+            }
+        }
     }
     Bar { tabs: out, logo, apart }
 }
 
-/// A tab in cells alone, on the line which `tab_wave` drew under all of them.
-/// The one in front stands out of it, filled with the turning colours; one with
-/// news stays on it, in its state's colour.
-pub fn tab_cells(g: &mut Grid, (from, to): (i32, i32), news: Option<&str>, b: &Brush) {
-    let front = news.is_none();
-    let at = |x: i32| {
-        let u = (x - from) as f32 / (to - from).max(1) as f32;
-        let c = news.map_or_else(|| b.at(u * 0.6), |st| state_hue(st, u));
-        (c, rgb(mix((0, 0, 0), c, 0.36)))
-    };
+/// The tab in front in cells: it stands out of the line under the tabs, filled
+/// with the turning colours.
+pub fn front_tab(g: &mut Grid, (from, to): (i32, i32), b: &Brush) {
     for x in from..to {
-        let Some(cell) = cell(g, x, 0) else { return };
-        cell.st.underline = !front;
-        if front {
-            cell.st.bg_color = at(x).1;
-        }
-        if !front && cell.blank() {
-            cell.st.fg_color = rgb(mix((0, 0, 0), at(x).0, 0.85));
-        }
+        let Some(c) = cell(g, x, 0) else { return };
+        c.st.underline = false;
+        c.st.bg_color = rgb(mix((0, 0, 0), b.at((x - from) as f32 / (to - from) as f32 * 0.6), 0.36));
     }
 }
 
 /// The colour of the line under the tabs in cells.
 pub fn quiet(lead: Rgb) -> Rgb {
     mix(GREY, lead, 0.3)
-}
-
-/// One quiet line under the whole bar.
-fn tab_wave(g: &mut Grid, b: &Brush) {
-    let quiet = rgb(quiet(b.look.theme()[0]));
-    for c in row_mut(g, 0).into_iter().flatten() {
-        c.st.underline = true;
-        if c.blank() {
-            c.st.fg_color = quiet;
-        }
-    }
 }
 
 /// What a pane's top edge holds, for the shader: the cells of the label from
@@ -973,11 +964,10 @@ pub struct Seg {
 const PREFIX: usize = fx::MAX_SEGS - 5;
 
 /// The last row in segments, mostly empty. On the right the prefix while it is
-/// pressed, how many agents need the owner, by state, and at the end whether the machine is on `mains`
-/// power, if it says that and there is room. The left is only for
-/// what he is asked or told for a moment, on caps: naming who waits there, with
-/// its words, said a lot and told him nothing (his words, 2026-12-22). Returns where the segments are and the cursor's column in
-/// the question.
+/// pressed, how many agents need the owner, by state, and at the end whether the
+/// machine is on `mains` power, if it says that and there is room. The left is
+/// only for what he is asked or told for a moment, on caps. Returns where the
+/// segments are and the cursor's column in the question.
 pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;

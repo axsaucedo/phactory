@@ -2,11 +2,11 @@
 # flares up when what he types comes back. Ghostty tells the shader where the
 # cursor is and was; ph only says for how long there is something to draw, from
 # the frame that shows the move on, so it holds no echo back and costs nothing
-# after. A program that moves the cursor by itself lights nothing. C-a r goes
-# through the choices and the choice is kept.
+# after. A program that moves the cursor by itself lights nothing. The choice is
+# kept.
 ref: own
 term G 100 30 +shader
-expect clients=1 tabs=1 G.fx.cursor=5 G.fx.cursor.moves=0
+expect clients=1 tabs=1 G.fx.cursor.moves=0
 split p1 h B /bin/sh
 expect G.fx.moving=0
 # Typing: the flare and the smear, and both over by themselves.
@@ -23,21 +23,17 @@ expect@5 B.text~="over-2" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 termkeys G C-h
 expect@1 focus=p1 G.fx.cursor.moves=1 G.fx.cursor.typed=0
 expect@3 G.fx.cursor.moves=0
-termkeys G C-a R
-expect G.fx.cursor=4 G.row.29~=" cursor ripple (5 of 6)"
-termkeys G C-a r C-a r C-a r C-a r
-expect G.fx.cursor=2 G.row.29~=" cursor glow (3 of 6)" unhandled=0
-# Without a smear it only flares, and plain does nothing at all.
-termkeys G y
-expect@1 G.fx.cursor.typed=1 G.fx.cursor.moves=0
-phrun L look cursor=plain
-expect@3 L.code=0 G.fx.cursor=0 G.fx.cursor.typed=0
-termkeys G z
-expect p1.text~="z" G.fx.cursor.typed=0 G.fx.cursor.moves=0
-# Nor does anything with motion off.
-phrun L look cursor=blaze motion=off
+# With motion off it does nothing at all.
+phrun L look motion=off
 termkeys G w
 expect p1.text~="w" G.fx.cursor.typed=0 G.fx.cursor.moves=0
+# Nor does it with plain, and that is kept.
+phrun L look cursor=plain motion=on
+termkeys G z
+expect p1.text~="wz" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 restart
 term H 100 30 +shader
-expect H.fx.cursor=3
+phrun L look
+expect L.out~="cursor   plain "
+termkeys H y
+expect p1.text~="y" H.fx.cursor.typed=0 H.fx.cursor.moves=0

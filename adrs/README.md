@@ -124,7 +124,7 @@ make clean          # remove build output and test leftovers
 | `shader/phactory.glsl` | The Ghostty shader that draws the chrome. The binary carries it; `ph setup --ghostty` writes it out and sets Ghostty up to load it. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
 | `shell/nvim.lua` | The keys that leave Neovim at its edge, written out by `ph setup --neovim`. |
-| `docs/look.md` | How the look is made, how to take a form out, and the popup's look for later. |
+| `docs/look.md` | How the look is made and how to change it. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands. |

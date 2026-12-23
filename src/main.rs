@@ -245,7 +245,6 @@ fn main() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
-        "look" if matches!(arg(1).as_str(), "install" | "uninstall") => setup::old(&a[1..]),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
