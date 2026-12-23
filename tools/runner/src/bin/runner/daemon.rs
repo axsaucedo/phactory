@@ -333,8 +333,9 @@ impl Daemon {
         }
         let _ = std::fs::remove_file(&self.sock);
         let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
-        for pid in self.pids.lock().unwrap().values() {
-            let _ = kill(*pid, libc::SIGKILL); // stop pane programs a daemon left behind
+        let pids: Vec<i32> = self.pids.lock().unwrap().values().copied().collect();
+        for pid in started_by(&pids, &self.sock) {
+            let _ = kill(pid, libc::SIGKILL); // stop pane programs a daemon left behind
         }
     }
 
@@ -446,6 +447,21 @@ fn output(prog: &str, args: &[&str]) -> String {
 
 fn ps(what: &str, pid: i32) -> String {
     output("ps", &["-o", what, "-p", &pid.to_string()]).trim().to_string()
+}
+
+/// Those of `pids` whose process a daemon on `sock` started: every pane's
+/// program has PH_SOCK set to it. The pids come from snapshots taken during
+/// the whole workflow, and a pane that ended long ago may have left its pid
+/// to another program by now, another run's daemon or one of the owner's,
+/// which must not be killed in its place.
+fn started_by(pids: &[i32], sock: &str) -> Vec<i32> {
+    if pids.is_empty() {
+        return Vec::new();
+    }
+    let list = pids.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",");
+    let mark = format!(" PH_SOCK={sock} ");
+    let out = output("ps", &["-wwE", "-o", "pid=,command=", "-p", &list]);
+    out.lines().filter(|l| format!("{l} ").contains(&mark)).filter_map(|l| l.split_whitespace().next()?.parse().ok()).collect()
 }
 
 /// "" if no such process, else ps's STAT (Z = zombie).
