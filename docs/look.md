@@ -29,6 +29,13 @@ The numbers for the shader sit in the window's colours 16 to 255. ph gives them 
 printf '\e]104\e\\'
 ```
 
+## Logos
+
+
+An official one is `~/.ph/logos/claude.pam`, `codex.pam` or `copilot.pam`: a PAM file of 8 bits with an alpha channel (`RGB_ALPHA` or `GRAYSCALE_ALPHA`), square, 64 pixels or more. Only its alpha is used, so the ground has to be clear and holes in the logo have to be holes in it. `magick logo.png claude.pam` makes one from a PNG. ph reads them when a window attaches. Never commit one, nor a picture that shows one.
+
+A picture is 5.7 KB for 2 cells at font size 13 and goes out once for each tool, state and brightness that is seen. To add a tool: its name in `agents::ALL` and `marks::TOOLS`, its figure in `own`, its character in `rows::icon`. The number of a picture has 2 bits for the tool, so a fifth needs a bit from green (`Mark::number`).
+
 ## Neon in a pane
 
 A program that wants the look draws in `draw::NEON` or, for a ground under it, `draw::NEON_DEEP`. The daemon passes those two on and marks the pane; the shader (`neon`) gives every pixel of that hue the colour for its place, two turns over a pane's line's one, and in the pane in front a light round it. In other panes it is at half and still. The daemon halves every other colour that stands in a line with neon there (`draw::Rest`), so the amber and red pieces of a status line rest with it; it leaves out the cells with the deep form, which the shader halves itself. Without the shader it halves the flat purple as well. When the front moves, one pane lets go while the other lights up, over `MOVE` (`lit` in `neon`). `screenshots/neon.png` shows a prompt in front and not, and a program that is no prompt.
@@ -57,6 +64,7 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 
 - `rise` is the line under the tabs: two quarter circles up, two down, and the true distance to them, so that it has the same weight everywhere.
 - The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
+- The logo of an agent's tool is a picture and no shape of the shader's. The shader takes it out of its two cells, or one, and puts it back over what it draws there. Only over a working one it lets a light run (`logoOf`). "Logos" below says the rest.
 - A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
 
 What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.

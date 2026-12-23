@@ -103,11 +103,11 @@ Keep, close or discard only what you started yourself in this session. Everythin
 
 ## What the owner sees
 
-Ask `ph ls --json` for a state; never read it off the screen. If you are shown a picture of the window, or he describes one, this is what it means. A tab has one mark per agent, and a pane's title starts with a face, the mark and the word.
+Ask `ph ls --json` for a state; never read it off the screen. If you are shown a picture of the window, or he describes one, this is what it means. A tab has the logo of each agent's tool in the colour of its state, and a pane's title starts with a face, the logo and the word. In a terminal without pictures the logo is a character (`✻` Claude Code, `⬢` Codex, `∞` Copilot). With `ph look tools=off` the marks below stand in place of the logos; the bottom row always has them.
 
 | State | Mark | Colour of the tab's name, the title and the pane's line |
 |---|---|---|
-| `working` | `◐` or a turning ring | blue; a light runs round the pane's line |
+| `working` | `◐` or a turning ring | blue; a light runs over the logo, and a light runs round the pane's line |
 | `blocked` | `▲` | amber; what it asks is in the title |
 | `done`, not looked at yet | `●` | green |
 | `error` | `✕` | red |
