@@ -155,6 +155,7 @@ impl Daemon {
             // them here the way Claude does, and the daemon reads them.
             .env("CLAUDE_CONFIG_DIR", format!("{}/claude", self.dir))
             .env("CODEX_HOME", format!("{}/codex", self.dir))
+            .env("COPILOT_HOME", format!("{}/copilot", self.dir))
             // Where ph looks for sessions to index, instead of the owner's own,
             // and where the ph commands in a pane keep the index.
             .env("PH_STORES", &self.dir)
@@ -448,7 +449,7 @@ pub fn fakes_running(fake: &str) -> Vec<i32> {
     output("pgrep", &["-f", fake]).split_whitespace().map(|p| atoi(p) as i32).collect()
 }
 
-/// A folder of hard links to phfake named like the real programs (claude,
+/// A folder of hard links to phfake named like the real programs (claude, copilot,
 /// codex, nvim), so the daemon sees those process names (macOS names a process
 /// after a symlink's target, so they cannot be symlinks).
 pub fn fake_bin(fake: &str) -> String {
@@ -456,7 +457,7 @@ pub fn fake_bin(fake: &str) -> String {
     let dir = format!("{}/fakebin", fake.rsplit_once('/').map_or(".", |(d, _)| d));
     ONCE.call_once(|| {
         mkdir_all(&dir, 0o755);
-        for n in ["claude", "claude.exe", "codex", "nvim"] {
+        for n in ["claude", "claude.exe", "codex", "copilot", "nvim"] {
             let _ = std::fs::remove_file(format!("{dir}/{n}"));
             let _ = std::fs::hard_link(fake, format!("{dir}/{n}"));
         }

@@ -22,9 +22,9 @@ expect p2.cursor=28,2
 termkeys T C-u
 expect p2.text~="› ask something"
 termpaste T "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n漢字e\u0301"
-expect p2.text~="⋮ 5\n" p2.text~="漢字" p2.text!~="› 1" p2.cursor=10,9
+expect p2.text~="⋮ 4\n" p2.text~="漢字" p2.text!~="› 1" p2.cursor=10,10
 termkeys T Up Up Up Up Up Up Up Up Up Up Up Up
-expect p2.text~="› 1\n" p2.text~="⋮ 9\n" p2.cursor=6,1
+expect p2.text~="› 1\n" p2.text~="⋮ 10\n" p2.cursor=6,1
 termsize T 70 20
 expect p2.text~="› 1\n" p2.box=2,1,65,16
 termkeys T Escape

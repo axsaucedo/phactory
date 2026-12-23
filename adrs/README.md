@@ -56,7 +56,7 @@ flowchart TD
   proc
   proto
   pty
-  quick --> client & find & input & look & temp & vt
+  quick --> agents & client & find & input & look & temp & vt
   screen --> vt
   server --> core & proto & pty
   setup --> client & fx & notify

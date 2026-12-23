@@ -1,59 +1,50 @@
-# Where the quick prompt runs. Below is ^x, a new tab is ^t. A split that would
-# get fewer than 60 columns is too thin to read an agent in: Enter then goes
-# below, and to a tab if there is no height either, and the box says so before he
-# chooses. Tab makes it work in the folder of the pane he came from, ^p in a
-# project he picks, and then no folder is made. ^o is Codex instead of Claude.
+# While a quick prompt's agent runs in the popup, the keys that make a split or a
+# tab take it there instead: C-a s beside the pane under it, C-a i below, C-a c or
+# C-a ! in a tab of its own, named after the prompt. Then it is a pane like any
+# other, and nothing in it was restarted.
 ref: own
-term T 100 40
+term T 120 40
 expect clients=1 tabs=1 focus=p1
 newtab S /bin/sh
-write fix.sh "mkdir -p shop/.git; $PH_FAKE transcript claude aaa-1 shop cli 3d 'round the prices'\necho wr''itten"
-say S sh fix.sh
-expect S.text~="written"
-# 98 columns make two of 48: Enter goes below.
-termkeys T C-a 1 C-a Space
-expect popup=p3 p3.text~="enter below 17 rows   ^t new tab" p3.text~="right has only 48 columns"
-termkeys T o n e Space t w o Enter
-expect@5 popup= tab.1.panes=p1,p4 focus=p4 p4.size=98x17 p4.pos=1,21
-expect@5 p4.text~="prompt \"one two\"" p4.shown=working
-# Neither has room: a tab, called after the prompt.
+tab 1
+termkeys T C-a Space o n e Space t w o Enter
+expect@5 popup=p4 p4.text~="prompt \"one two\"" p4.shown=working
+termkeys T C-a s
+expect popup= tabs=2 tab.1.panes=p1,p4 focus=p4 p4.size=58x36 p4.prog=58x36 p4.text~="prompt \"one two\"" p4.shown=working T.screen!~="takes it out"
+termkeys T h i Enter
+expect p4.text~="said: hi"
+# C-\ goes back to the pane it was opened over.
+termkeys T C-backslash
+expect focus=p1
+termkeys T C-a Space t h r e e Enter
+expect@5 popup=p6 p6.text~="prompt \" three\""
+termkeys T C-a i
+expect popup= tab.1.panes=p1,p6,p4 focus=p6 p6.size=58x17
+termkeys T C-a Space f o u r Enter
+expect@5 popup=p8 p8.text~="prompt \" four\""
+termkeys T C-a c
+expect popup= tabs=3 active=3 focus=p8 tab.3.name=four tab.3.panes=p8 p8.size=118x36
+termkeys T C-a Space f i v e Enter
+expect@5 popup=p10 p10.text~="prompt \" five\""
+termkeys T C-a !
+expect popup= tabs=4 active=4 focus=p10 tab.4.name=five
+# Where there is no room it says so and stays.
+termsize T 120 12
+termkeys T C-a i
+expect tab.4.panes=p10,p11 p11.size=118x3
+termkeys T C-a Space s i x Enter
+expect@5 popup=p13 p13.text~="prompt \" six\""
+termkeys T C-a i
+expect popup=p13 T.row.11~="no room C-a c takes it to a tab of its own"
+termsize T 120 40
+termkeys T C-a s
+expect popup= tab.4.panes=p10,p11,p13 focus=p13
+# A key that goes somewhere else leaves the box, and so does the key that opened it.
 termkeys T C-a Space
-expect popup=p5 p5.text~="enter new tab   no room beside or below   ^x below 7 rows"
-termkeys T t h r e e Enter
-expect@5 popup= tabs=3 active=3 focus=p6 tab.3.name=three p6.text~="prompt \" three\""
-# ^x and ^t say where, whatever fits.
-termkeys T C-a 1 C-h C-a Space
-expect popup=p7
-termkeys T f o u r C-x
-expect@5 popup= tab.1.panes=p1,p4,p8 focus=p8 p8.text~="prompt \" four\""
-termkeys T C-a 2
-expect S.cwd~="q02-quick-places" focus=S
-say S cd shop
-expect S.cwd~="/shop"
-# In the folder he was in: no folder of its own.
+expect popup=p14
 termkeys T C-a Space
-expect popup=p9
-termkeys T Tab
-expect p9.text~="/shop  temporary: its files stay" p9.text~="tab new folder"
-termkeys T Tab
-expect p9.text~="in a new folder" p9.text~="tab this folder"
-termkeys T Tab f i v e C-t
-expect@5 popup= tabs=4 focus=p10 p10.cwd~="/shop" p10.temporary~="-five" p10.text~="prompt \" five\"" T.screen~="claude · temporary · shop"
-# Codex, in a project he picks.
-termkeys T C-a 1 C-a Space
-expect popup=p11
-termkeys T C-o s i x C-p
-expect@10 p11.text~="projects>" p11.text~="folder shop"
-termkeys T s h o p
-expect@5 p11.text~="projects> shop"
-termkeys T Enter
-expect@5 p11.text~="codex  in " p11.text~="/shop  temporary" p11.text~="› six" p11.text~="^o claude"
-termkeys T C-t
-expect@5 popup= tabs=5 focus=p12 p12.cwd~="/shop" p12.text~="prompt \" six\"" T.screen~="codex · temporary · shop"
-# A key that goes somewhere else leaves it, and so does the key that opened it.
-termkeys T C-a Space
-expect popup=p13
-termkeys T C-a Space
-expect popup= tabs=5 focus=p12
-say S clear; ls ../tmp | grep -v prompt | sed 's/^...........//'
-expect S.text~="four\none-two\nthree" S.text!~="five" S.text!~="six"
+expect popup= tabs=4 focus=p13
+termkeys T C-a Space C-a s
+expect popup= tab.4.panes=p10,p11,p13,p16 p16.text!~="ask something"
+say S clear; ls tmp | grep -v prompt | sed 's/^...........//'
+expect S.text~="five\nfour\none-two\nsix\nthree"

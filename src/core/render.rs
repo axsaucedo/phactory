@@ -2,7 +2,7 @@
 // is on it. Not here: how a box, the tab bar or a row diff is drawn (draw.rs),
 // or anything that changes a pane or the layout.
 use super::Core;
-use super::keys::{Drag, Naming};
+use super::keys::Drag;
 use super::list;
 use super::pane::{Fg, Pane};
 use crate::draw::{self, Brush, Cursor, Grid};
@@ -12,7 +12,6 @@ use crate::layout::{self, PaneId};
 use crate::look;
 use crate::proto::frame;
 use crate::stream::Sub;
-use crate::temp;
 use std::time::{Duration, Instant};
 
 /// Over this many bytes not yet read by a client, frames wait: the client
@@ -435,7 +434,7 @@ impl Core {
                 let (prog, folder) = if title.is_empty() { (fg.prog.clone(), folder_name(&fg.cwd)) } else { (title.into(), String::new()) };
                 // First, so that a long message does not push it off the edge.
                 let (prog, folder) = match &p.temp {
-                    Some(t) => (format!("{prog}{}temporary", if ascii { " - " } else { " · " }), if t.own { t.name().into() } else { folder }),
+                    Some(t) => (format!("{prog}{}temporary", if ascii { " - " } else { " · " }), t.name().into()),
                     None => (prog, folder),
                 };
                 let state = Self::shown(p, fg);
@@ -444,6 +443,7 @@ impl Core {
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
+                    (false, None) if self.running() == Some(id) => format!("{}C-a s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }),
                     (false, None) => String::new(),
                 };
                 let lit = match glide {
@@ -520,17 +520,10 @@ impl Core {
         }
         let ask;
         let now;
-        if let Some((_, n)) = &self.wipe {
-            now = format!("its folder has {}", temp::count(*n));
-            ask = draw::Ask { what: "close temporary pane", text: &now, typed: true };
-            scene.segs = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, &draw::WIPE_HINTS, Some(&ask), &brush).0;
-            cursor.visible = false;
-        } else if let Some((id, name, what)) = &self.rename {
-            let tab = *what == Naming::Tab;
-            now = self.name_now(*id, *what);
-            ask = draw::Ask { what: if tab { "rename tab" } else { "keep as" }, text: name.as_deref().unwrap_or(&now), typed: name.is_some() };
-            let hints = if tab { &draw::RENAME_HINTS[..] } else { &draw::KEEP_HINTS };
-            says = if name.is_some() { &hints[hints.len() - 2..] } else { hints };
+        if let Some((id, name)) = &self.rename {
+            now = self.name_now(*id);
+            ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(&now), typed: name.is_some() };
+            says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
             (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };

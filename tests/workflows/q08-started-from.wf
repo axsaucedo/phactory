@@ -18,7 +18,9 @@ expect popup=p4
 termkeys T a Space
 termpaste T "side question id=tmp-1"
 termkeys T Enter
-expect@5 p5.session=tmp-1 popup=
+expect@5 p5.session=tmp-1 popup=p5
+termkeys T C-a s
+expect popup= tab.3.panes=M,p5
 # As an agent does it: from its own pane, and in time for a pane that is new.
 say M quit
 expect M.text~="bye"

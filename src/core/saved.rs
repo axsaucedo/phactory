@@ -11,6 +11,7 @@ use crate::notify;
 use crate::proto::Facts;
 use crate::proc;
 use crate::pty;
+use crate::temp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -34,6 +35,9 @@ struct Saved {
     /// back, but must not outlive a daemon that died.
     #[serde(default)]
     popup: Option<(i32, u64)>,
+    /// And if that is temporary, it is discarded then.
+    #[serde(default)]
+    popup_temp: Option<Temp>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -59,9 +63,10 @@ impl Core {
     // ---- save and restore ----
 
     fn saved(&self) -> Saved {
-        let popup = self.popup.as_ref().map(|p| p.id);
+        let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
+            popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
             tabs: self.tabs.clone(),
             cur: self.cur,
             next_id: self.next_id,
@@ -73,7 +78,7 @@ impl Core {
             panes: self
                 .panes
                 .values()
-                .filter(|p| popup != Some(p.id))
+                .filter(|p| self.tab_of(p.id).is_some())
                 .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone() }))
                 .collect(),
         }
@@ -167,6 +172,12 @@ impl Core {
             let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
             self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom });
         }
+        let dir = self.dir();
+        if let Some((t, d)) = s.popup_temp.zip(dir.as_ref())
+            && let Err(e) = temp::hold(d, &t.key, t.seen)
+        {
+            eprintln!("ph: {e}");
+        }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
@@ -198,7 +209,10 @@ impl Core {
                 let Some(p) = self.panes.get_mut(&id) else { continue };
                 // A program that came back as the default shell is a shell now.
                 p.explicit = sp.explicit && p.argv == sp.argv;
-                (p.temp, p.parent) = (sp.temp.clone(), sp.parent.clone());
+                // One from an older ph can be temporary in a project, without
+                // a folder of its own.
+                p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
+                p.parent = sp.parent.clone();
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.

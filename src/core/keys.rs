@@ -30,17 +30,6 @@ pub(super) enum Drag {
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
 }
 
-/// What a name is typed for on the status line.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Naming {
-    /// `C-a ,`: the tab the pane is in.
-    Tab,
-    /// `C-a K`: a temporary pane that is kept.
-    Keep,
-    /// The same, and then its pane is closed.
-    KeepAndClose,
-}
-
 impl Core {
     // ---- input from the client's terminal ----
 
@@ -63,10 +52,6 @@ impl Core {
                 self.rename_key(&e);
                 continue;
             }
-            if only.is_none() && self.wipe.is_some() && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
-                self.wipe_key(&e);
-                continue;
-            }
             if self.prefix {
                 self.prefix = false;
                 if only.is_some() {
@@ -87,6 +72,11 @@ impl Core {
                     continue;
                 }
                 if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
+                    continue;
+                }
+                // Tried on an agent he has not taken out yet, the popup's own.
+                if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick) {
+                    self.move_folder();
                     continue;
                 }
                 if only.is_none() && (self.repeated(k) || self.root_binding(k)) {
@@ -165,7 +155,7 @@ impl Core {
                 }
             }
             if escape {
-                self.close_popup();
+                self.close_top();
                 continue;
             }
             if !p.exit.is_empty() {
@@ -190,10 +180,9 @@ impl Core {
     /// has is only shown at first: typing starts a new one, Tab takes it to
     /// edit, and Enter keeps it. C-u is an empty name, the folder's.
     fn rename_key(&mut self, e: &Ev) {
-        let Some((id, mut name, what)) = self.rename.take() else { return };
+        let Some((id, mut name)) = self.rename.take() else { return };
         let Some(ti) = self.tab_of(id) else { return }; // closed meanwhile
         match e {
-            Ev::Key(k) if k.key == Key::Enter && what != Naming::Tab => return self.keep_as(id, &name.unwrap_or_default(), what),
             Ev::Key(k) if k.key == Key::Enter => {
                 if let Some(name) = name {
                     self.rename_tab(ti, &name);
@@ -202,7 +191,7 @@ impl Core {
             }
             Ev::Key(k) if k.key == Key::Escape => return,
             Ev::Key(k) if k.key == Key::Tab => {
-                name.get_or_insert(self.name_now(id, what));
+                name.get_or_insert(self.name_now(id));
             }
             Ev::Key(k) => {
                 let mut typed = name.clone().unwrap_or_default();
@@ -214,42 +203,22 @@ impl Core {
             Ev::Paste(b) => name.get_or_insert_default().extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
             _ => {}
         }
-        self.rename = Some((id, name, what));
+        self.rename = Some((id, name));
     }
 
-    /// The name it has, or gets if he types none.
-    pub(super) fn name_now(&self, id: PaneId, what: Naming) -> String {
-        if what == Naming::Tab {
-            return self.tab_of(id).map(|ti| self.tabs[ti].name.clone()).unwrap_or_default();
-        }
-        self.panes.get(&id).and_then(|p| p.temp.as_ref()).map(|t| t.name().to_string()).unwrap_or_default()
+    /// The name the tab of this pane has.
+    pub(super) fn name_now(&self, id: PaneId) -> String {
+        self.tab_of(id).map(|ti| self.tabs[ti].name.clone()).unwrap_or_default()
     }
 
-    fn keep_as(&mut self, id: PaneId, name: &str, what: Naming) {
-        match self.keep(id, name, "") {
-            Ok(folder) => {
-                if what == Naming::KeepAndClose {
-                    self.close_pane(id);
-                }
-                let folder = folder.rsplit('/').next().unwrap_or_default().to_string();
-                self.say("kept", if folder.is_empty() { "ph find finds it like any other session".into() } else { format!("its folder is ~/.ph/kept/{folder}") });
-            }
-            Err(e) => self.say("not kept", e),
-        }
-    }
-
-    /// The answer to whether a temporary pane goes with its files. Any other
-    /// key is none: the question stays.
-    fn wipe_key(&mut self, e: &Ev) {
-        let Some((id, n)) = self.wipe.take() else { return };
-        if !self.panes.contains_key(&id) {
-            return; // closed meanwhile
-        }
-        match e {
-            Ev::Key(k) if k.is('k', Mods::empty()) => self.rename = Some((id, None, Naming::KeepAndClose)),
-            Ev::Key(k) if k.is('d', Mods::empty()) => self.discard(id, true),
-            Ev::Key(k) if k.key == Key::Escape => {}
-            _ => self.wipe = Some((id, n)),
+    /// C-a K, and C-o in the popup: pick the folder that a temporary session
+    /// moves to.
+    fn move_folder(&mut self) {
+        let about = self.running().or(self.front());
+        if about.and_then(|id| self.panes.get(&id)).is_some_and(|p| p.temp.is_some()) {
+            self.toggle_popup('K', "move-to", "move to a folder", self.quick_shape());
+        } else {
+            self.say("cannot move it", "only a temporary session has a folder of its own to move".into());
         }
     }
 
@@ -347,9 +316,18 @@ impl Core {
         self.log_key("C-a", k);
         let none = Mods::empty();
         let k: &KeyEv = k;
+        // A quick prompt's agent in the popup goes where a new pane would.
+        if self.running().is_some() {
+            match k.text.as_str() {
+                "s" => return self.take_out(Some(Dir::H)),
+                "i" => return self.take_out(Some(Dir::V)),
+                "c" | "!" => return self.take_out(None),
+                _ => {}
+            }
+        }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "N", "K", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // The overview has no use for the others that are about a pane.
@@ -384,17 +362,9 @@ impl Core {
                 self.unhandled += 1;
             }
         } else if k.is('x', none) && f.is_some() {
-            let id = f.unwrap_or_default();
-            match self.files(id) {
-                0 => self.discard(id, false),
-                n => self.wipe = Some((id, n)),
-            }
-        } else if k.text == "K" && f.is_some() {
-            if f.and_then(|id| self.panes.get(&id)).is_some_and(|p| p.temp.is_some()) {
-                self.rename = f.map(|id| (id, None, Naming::Keep));
-            } else {
-                self.say("C-a K", "this pane is not temporary".into());
-            }
+            self.discard(f.unwrap_or_default());
+        } else if k.text == "K" {
+            self.move_folder();
         } else if k.is('d', none) {
             self.detach_from();
         } else if (k.is('[', none) || (k.key == Key::PageUp && k.mods == none)) && f.is_some() {
@@ -415,7 +385,7 @@ impl Core {
                 }
             }
         } else if k.is(',', none) && f.is_some() {
-            self.rename = f.map(|id| (id, None, Naming::Tab));
+            self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane floats over the tab, and again back.
             if let Some(t) = self.tabs.get_mut(self.cur) {
@@ -429,7 +399,11 @@ impl Core {
         } else if k.is('f', none) {
             self.toggle_popup('f', "finder", "find", LIST);
         } else if k.is(' ', none) {
-            self.toggle_popup(' ', "quick", "quick prompt", self.quick_shape());
+            if self.running().is_some() {
+                self.close_popup();
+            } else {
+                self.toggle_popup(' ', "quick", "quick prompt", self.quick_shape());
+            }
         } else if k.is('w', none) {
             self.toggle_list();
         } else if k.is('g', none) {
@@ -502,7 +476,7 @@ impl Core {
                 return;
             }
             if self.popup.is_some() {
-                self.close_popup();
+                self.close_top();
                 closed = true;
             } else if area.has(m.x, m.y) {
                 // Beside a zoomed pane: it goes back to its place.

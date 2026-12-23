@@ -2,8 +2,8 @@
 // and takes the keys while it is open. It is in no tab, so nothing under it is
 // resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
 // keys and clicks close it (keys.rs).
-use super::{Core, size};
-use crate::layout::{self, PaneId, Rect};
+use super::{Core, Tab, size};
+use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::Req;
 
 pub(super) struct Popup {
@@ -12,6 +12,8 @@ pub(super) struct Popup {
     pub(super) title: String,
     pub(super) shape: Shape,
     pub(super) kind: Kind,
+    /// The quick prompt's agent that waits under this one.
+    pub(super) under: Option<Box<Popup>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -22,6 +24,9 @@ pub(super) enum Kind {
     Own(char),
     /// Something to read, once: the first key closes it.
     Note,
+    /// A quick prompt's agent. Another of ph's own can open over it, about it,
+    /// and closing that leads back to it.
+    Quick,
 }
 
 /// Where it floats, in percent: its size, of the window between tab bar and status line, and
@@ -112,23 +117,93 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
-        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked });
+        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked, under: None });
         Ok(id)
     }
 
     /// `C-a f`: a command of ph's own in a popup, or away with it. It is told
-    /// the pane in front, since what is picked in it opens next to that.
+    /// the pane it is about: the quick prompt's agent it opens over and then the
+    /// one in front, or only that.
     pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
         let again = self.popup.as_ref().is_some_and(|p| p.kind == Kind::Own(key));
-        self.close_popup();
+        if self.popup.as_ref().is_some_and(|p| p.kind != Kind::Quick) {
+            self.close_top();
+        }
         if again {
             return;
         }
-        let front = self.front().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
-        match self.open_popup(vec![ph(), command.into(), "--pane".into(), front], "", title, shape) {
-            Ok(_) => self.popup.iter_mut().for_each(|p| p.kind = Kind::Own(key)),
-            Err(e) => self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e),
+        let under = self.popup.take().map(Box::new);
+        self.close_popup(); // the overview
+        let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
+        let front = name(self.front());
+        let mut argv = vec![ph(), command.into(), "--pane".into()];
+        // About the agent in the popup, and seen from the pane under that.
+        argv.extend(name(under.as_ref().map(|u| u.id)).into_iter().chain(front));
+        let opened = self.open_popup(argv, "", title, shape);
+        match (&mut self.popup, opened) {
+            (Some(p), Ok(_)) => (p.kind, p.under) = (Kind::Own(key), under),
+            (p, Ok(_)) => *p = under.map(|u| *u),
+            (p, Err(e)) => {
+                *p = under.map(|u| *u);
+                self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e);
+            }
         }
+    }
+
+    /// A quick prompt that starts: its agent takes the place of the box it was
+    /// typed in. `data` is typed into its shell.
+    pub(super) fn request_quick(&mut self, r: &Req) -> Result<PaneId, String> {
+        let boxed = self.popup.take_if(|p| p.kind == Kind::Own(' '));
+        let id = match self.request_popup(r) {
+            Ok(id) => id,
+            Err(e) => {
+                self.popup = boxed.or(self.popup.take());
+                return Err(e);
+            }
+        };
+        if let Some(b) = boxed {
+            self.close_pane(b.id);
+        }
+        if let (Some(p), Some(pane)) = (&mut self.popup, self.panes.get(&id)) {
+            p.kind = Kind::Quick;
+            pane.input.send(r.data.clone());
+        }
+        self.opened(id, r);
+        Ok(id)
+    }
+
+    /// The pane of a quick prompt that runs in the popup.
+    pub(super) fn running(&self) -> Option<PaneId> {
+        let p = self.popup.as_ref()?;
+        if p.kind == Kind::Quick { Some(p.id) } else { p.under.as_ref().map(|u| u.id) }
+    }
+
+    /// The quick prompt's agent leaves the popup and is an ordinary pane: beside
+    /// or below the one in front, or without `dir` in a tab of its own.
+    pub(super) fn take_out(&mut self, dir: Option<Dir>) {
+        let (Some(id), Some(front)) = (self.running(), self.front()) else { return };
+        let r = self.rects(self.cur).get(&front).copied().unwrap_or_default();
+        if dir.is_some_and(|d| (if d == Dir::H { r.w } else { r.h }) < 4) {
+            return self.say("no room", "C-a c takes it to a tab of its own".into());
+        }
+        while self.popup.as_ref().is_some_and(|p| p.id != id) {
+            self.close_top();
+        }
+        self.popup = None;
+        match dir {
+            Some(d) => {
+                self.tabs[self.cur].root.split(front, id, d);
+                self.tabs[self.cur].active = id;
+            }
+            None => {
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None });
+                self.cur = self.tabs.len() - 1;
+            }
+        }
+        self.last = Some(front);
+        self.relayout();
+        self.mark_seen();
+        self.focus_moved(Some(front));
     }
 
     /// The quick prompt is a box to type in: about 84 by 18 cells whatever the
@@ -155,13 +230,20 @@ impl Core {
         }
     }
 
+    /// What floats on top goes.
+    pub(super) fn close_top(&mut self) {
+        if let Some(p) = &self.popup {
+            self.discard(p.id);
+        }
+    }
+
     /// Whatever floats goes, and the keys leave the sidebar.
     pub(super) fn close_popup(&mut self) {
         if self.list.take().is_some() | self.side_keys.take().is_some() {
             self.mark_seen();
         }
-        if let Some(p) = &self.popup {
-            self.close_pane(p.id);
+        while self.popup.is_some() {
+            self.close_top();
         }
     }
 
@@ -170,6 +252,10 @@ impl Core {
     /// by name (an agent). One that has ended has no use for any.
     pub(super) fn escape_closes(&self) -> bool {
         let Some(p) = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)) else { return false };
+        // Ph's own and an agent have a use for it, or will when they have started.
+        if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| p.kind != Kind::Asked) {
+            return false;
+        }
         !p.exit.is_empty() || !(p.term.alt_screen().unwrap_or(false) || p.term.kitty_flags().unwrap_or(0) > 0)
     }
 }
