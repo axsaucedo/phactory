@@ -278,7 +278,7 @@ The skill lives in `skills/ph/` as a normal skill folder; install it the way you
 
 ## Banners when an agent needs you
 
-ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work, while you are not looking at ph. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work, unless you are looking at its pane. That you are in ph on another tab or pane makes no difference. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -289,7 +289,7 @@ ph notify work=300       # only the ends of long work; ph notify lists what else
 2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
   10:14  shop · claude: asks for permission: edit main.go
   11:52  api · codex: finished after 14 min
-  not sent: 31 done, worked too short; 6 blocked, you are in ph, which shows it
+  not sent: 31 done, worked too short; 6 blocked, answered in time
 
 finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=300: 1, work=600: 1
 ```
@@ -314,7 +314,6 @@ A banner has φ as its icon, the tab and the agent as its title, the face and ma
 |---|---|
 | `mode` | `log`: only write down. `on`: send. `off`: neither |
 | `sound` | `none`, `blocked`, `all` |
-| `inside` | `on`: a banner also while you are in ph on another tab or pane. `off`: the tab and the count show it |
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
 | `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), banners a day (25) |
 

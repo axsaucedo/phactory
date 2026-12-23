@@ -27,7 +27,8 @@ say A finish
 expect@5 notify.jsonl.lines=4 notify.jsonl.last~="worked too short"
 say A fail
 expect notify.jsonl.lines=5 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="failed"
-# He looks at it now, and is in ph on another tab.
+# He looks at it now. Then he is in ph on another tab, which is no reason to
+# hold a banner back.
 term T 120 40
 focus A
 say A work
@@ -36,14 +37,14 @@ expect notify.jsonl.lines=6 notify.jsonl.last~="you are looking at it"
 focus S
 say A work
 say A ask
-expect@5 notify.jsonl.lines=7 notify.jsonl.last~="you are in ph, which shows it"
+expect@5 notify.jsonl.lines=7 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="asks for permission"
 # A program that fails and never was an agent is no news.
 newtab X fake sh
 say X exit 3
 expect X.exit=3 notify.jsonl.lines=8 notify.jsonl.last~="not an agent"
 expect banners.lines=0
 phrun L notify log
-expect L.code=0 L.out~="3 would have been sent: 1 blocked, 1 failed, 1 finished" L.out~="claude: asks for permission: edit main.go" L.out~="1 done, worked too short" L.out~="1 blocked, answered in time"
+expect L.code=0 L.out~="4 would have been sent: 2 blocked, 1 failed, 1 finished" L.out~="claude: asks for permission: edit main.go" L.out~="1 done, worked too short" L.out~="1 blocked, answered in time"
 phrun J notify log --since 1h --json
 expect J.code=0 J.out~="[{" J.out~="\"decision\":\"log\""
 phrun O notify mode=off

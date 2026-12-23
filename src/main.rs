@@ -81,7 +81,9 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
   ph notify [mode=on work=60 ...]
                               banners when an agent needs you: what is set, or
                               change it. mode=log, the default, only writes down
-                              what it would send; mode=off does neither
+                              what it would send; mode=off does neither. Where
+                              you are in ph makes no difference: only the pane
+                              you are looking at has none
   ph notify log [--since 7d] [--json]
                               what was sent or would have been, and what not and why
   ph notify install [APP]     is ph setup --notify; with APP, the app from there
