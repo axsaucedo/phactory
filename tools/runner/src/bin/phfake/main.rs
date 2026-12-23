@@ -15,6 +15,9 @@
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
+//!                   As copilot it refuses the same (--resume=S, --session-id=S),
+//!                   and with the id "unseen" it leaves no files at all, like one
+//!                   that has only just started.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -148,12 +151,14 @@ fn write_session(id: &str, prompt: &str) {
             let _ = write_file(&format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S")), s.as_bytes(), 0o600);
         }
         "copilot" => {
-            let Some(dir) = dir_of("COPILOT_HOME") else { return };
+            let Some(dir) = dir_of("COPILOT_HOME").filter(|_| id != "unseen") else { return };
             let own = format!("{dir}/session-state/{id}");
             mkdir_all(&own, 0o700);
             let _ = write_file(&format!("{own}/inuse.{pid}.lock"), b"", 0o600);
             let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes()));
-            let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
+            if !prompt.is_empty() || !id.starts_with("unsaid") {
+                let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
+            }
         }
         _ => {}
     }
@@ -548,6 +553,13 @@ fn main() {
     }
     if let Some(id) = argv.iter().find_map(|a| a.strip_prefix("--resume=")) {
         (f.session, f.resumed) = (id.into(), true);
+    }
+    if let Some(id) = argv.iter().find_map(|a| a.strip_prefix("--session-id=")) {
+        f.session = id.into();
+    }
+    if name == "copilot" && f.resumed && !std::path::Path::new(&format!("{}/session-state/{}/events.jsonl", std::env::var("COPILOT_HOME").unwrap_or_default(), f.session)).exists() {
+        println!("Error: No session, task, or name matched '{}'.", f.session);
+        std::process::exit(1);
     }
     if name == "codex" && argv.len() > 2 && argv[1] == "resume" {
         // codex resume ID

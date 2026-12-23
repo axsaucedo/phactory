@@ -516,7 +516,7 @@ impl Core {
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
-            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy()));
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
             (fg, agent)
         });
         let Some(p) = self.panes.get_mut(&id) else { return };
@@ -528,7 +528,10 @@ impl Core {
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
             let new = agent.is_some() && agent != p.agent;
-            if agent.is_some() || !p.resuming {
+            // A session that did not come back stays noted, but not once he has
+            // started another agent there: its command is not for that one.
+            let other = p.fg.as_ref().and_then(|f| f.agent).is_some_and(|(_, k)| p.agent.as_ref().is_some_and(|s| s.agent != k));
+            if agent.is_some() || !p.resuming || other {
                 p.resuming = false;
                 p.agent = agent;
             }
