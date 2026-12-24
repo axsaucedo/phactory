@@ -235,14 +235,14 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup minimal|standard|full", "", "", "the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is"),
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; changes nothing"),
-    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph"),
+    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify two hooks to Claude Code's settings, by which ph knows when it waits for you"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in (PIECE: shader ...)"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
     c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 7] = ["daemon", "do", "screen-text", "index", "move-to", "shader-note", "dev-window"];
+pub const HIDDEN: [&str; 8] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window"];
 
 impl Command {
     pub fn name(&self) -> &'static str {

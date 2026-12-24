@@ -44,6 +44,11 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
+/// What a pane says whose agent waits while things still run behind it.
+fn still(n: usize) -> String {
+    format!("{n} {} still running", if n == 1 { "thing" } else { "things" })
+}
+
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
@@ -561,11 +566,11 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                Some((st, k, msg)) => self.reported(id, &st, &k, &msg),
                 None => {
                     if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                         self.set_status(id, "none", "", "");
-                        self.panes.entry(id).and_modify(|p| p.quit = true);
+                        self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
                 }
             }
@@ -887,8 +892,43 @@ impl Core {
         // the titles of their panes do it.
         let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
         let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
+    }
+
+    /// An agent's own report. Claude Code says `working` for as long as anything
+    /// runs behind it, also when it has ended its turn and waits for him; its
+    /// hook has told us which it is (`turn_ended`), and holds until the next turn.
+    fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        match (p.behind, state) {
+            (1.., "working") if p.state != "blocked" => {}
+            // He has answered something that runs behind it: it waits again.
+            (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
+            (_, "blocked") => self.set_status(id, state, kind, msg),
+            _ => {
+                p.behind = 0;
+                self.set_status(id, state, kind, msg);
+            }
+        }
+    }
+
+    /// The agent has ended its turn, and `behind` things still run. With none it
+    /// reports the end itself.
+    fn turn_ended(&mut self, id: PaneId, behind: usize) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.behind = behind;
+        if behind > 0 && p.state != "blocked" {
+            self.set_status(id, "done", "", &still(behind));
+        }
+    }
+
+    /// The agent begins a turn, whoever asked for it.
+    fn turn_began(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if std::mem::take(&mut p.behind) > 0 {
+            self.set_status(id, "working", "", "");
+        }
     }
 
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {

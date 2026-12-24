@@ -8,7 +8,12 @@
 //!                   A line that starts with claude or codex is run by /bin/sh, as
 //!                   the owner's shell would, and then it is a line shell again.
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
-//!                   fail, quit, die, rename NAME. --session-id S / --resume S. Started as claude
+//!                   fail, quit, die, rename NAME, and as Claude Code with work behind it:
+//!                   task N [N...] is a turn that ends with N things still running,
+//!                   then one that it starts by itself 3 s later for each further N.
+//!                   The hooks of ph setup run in it, and the report stays `working`
+//!                   until nothing is left. bg-ask asks for something behind it.
+//!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. As claude it refuses to resume
@@ -240,6 +245,32 @@ fn osc7501(state: &str, kind: &str) -> String {
     format!("\x1b]7501;state={state}{kind}\x1b\\")
 }
 
+/// Turns of Claude Code, one for each number: how many things still run when it
+/// ends. What it reports and when the hooks run was measured with 2.1.353
+/// (research/spikes/agent-state in the design record) and is documented.
+fn turns(ends: &[i64]) {
+    for (i, n) in ends.iter().enumerate() {
+        if i > 0 {
+            sleep_ms(3000);
+        }
+        out(osc7501("working", "") + "working...\r\n");
+        hook(r#"{"hook_event_name":"UserPromptSubmit","prompt":"x"}"#);
+        sleep_ms(300);
+        let tasks = vec![r#"{"id":"t","type":"subagent","status":"running","description":"x"}"#; *n as usize].join(",");
+        hook(&format!(r#"{{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"ok","background_tasks":[{tasks}],"session_crons":[]}}"#));
+        // "still running"
+        out(if *n > 0 { "\x1b]7501;state=working:msg=c3RpbGwgcnVubmluZw==\x1b\\".into() } else { osc7501("done", "") } + "turn over\r\n> ");
+    }
+}
+
+/// Run ph's hook as Claude Code does, with the event on stdin.
+fn hook(event: &str) {
+    let child = Command::new("/bin/sh").args(["-c", "[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook || true"]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let Ok(mut child) = child else { return };
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+    let _ = child.wait();
+}
+
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 
 impl FakeProg {
@@ -370,6 +401,12 @@ impl FakeProg {
             return (s + PROMPT, false);
         }
         let s = match line {
+            _ if line.starts_with("task ") => {
+                let ends: Vec<i64> = w[1..].iter().map(|n| atoi(n)).collect();
+                std::thread::spawn(move || turns(&ends));
+                String::new()
+            }
+            "bg-ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
             "work" => osc7501("working", "") + "working...\r\n",
             // The agent's own message rides along base64-encoded, as Claude Code sends it.
             "ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
