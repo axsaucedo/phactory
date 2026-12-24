@@ -26,7 +26,7 @@
 // (the SGR of one cell), N.modes, N.tty (raw or cooked), N.device
 // (`/dev/ttys016`), N.alive, N.code,
 // N.bells (BEL bytes the client wrote), N.title (the last window title),
-// N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
+// N.clip (the last clipboard write, OSC 52, decoded), N.frames (synchronised updates so far), N.quiet (ms since the
 // client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once) and N.fx.*, what a shader would read in the
@@ -250,6 +250,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".name".into(), pair(w[14]));
     key(".flow.at".into(), w[21].to_string());
     key(".style".into(), format!("pad={} glow={}", w[15] >> 4 & 15, w[15] & 15));
+    key(".waves".into(), if w[15] >> 8 & 1 == 0 { "on" } else { "off" }.into());
     key(".cursor.typed".into(), (w[2] >> 4 & 1).to_string());
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());
     key(".row".into(), if w[23] >> 5 & 127 == 0 { "none".into() } else { format!("{} {}+{}x{}{}", if w[23] & 1 == 1 { "popup" } else { "sidebar" }, (w[23] >> 12) as f64 / 16.0, (w[23] >> 5 & 127) as f64 / 16.0, w[17] >> 2 & 63, if w[23] & 2 == 2 { " selected" } else { "" }) });
@@ -264,6 +265,8 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".panes".into(), panes.to_string());
     key(".tabs".into(), tabs.to_string());
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
+    let rows: Vec<String> = (0..144).filter(|y| panes < 20 && w[202 + y / 24] >> (y % 24) & 1 == 1).map(|y| y.to_string()).collect();
+    key(".neon".into(), if rows.is_empty() { "none".into() } else { rows.join(" ") });
     for i in 0..panes.min(20) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);
@@ -444,6 +447,7 @@ impl Term {
         // The last clipboard write (OSC 52) the client sent its terminal, decoded.
         let clip = last_osc(&s.out, "\x1b]52;c;").map_or(Vec::new(), b64_decode);
         m.insert(format!("{name}.clip"), lossy(&clip));
+        m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
         m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
         let sent = pictures(&s.out);
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());

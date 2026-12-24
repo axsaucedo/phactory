@@ -24,3 +24,8 @@ termraw G "\x1b[O"
 expect looking=false G.sgr.6.2~="48;2;128;88;16" T.sgr.6.2~="48;2;255;176;32"
 termraw G "\x1b[I"
 expect looking=true G.sgr.6.2~="48;2;255;176;32"
+# A program may paint its own selection in the colour of ph's. That does not rest:
+# a selection is the same colour in every pane.
+say N clear; printf '\033[38;2;184;44;255mneon\033[0m \033[48;2;50;34;77mpick\033[0m\n'
+focus B
+expect@2 T.sgr.1.2~="38;2;84;56;128" G.row.2~="neon pick" G.sgr.6.2~="48;2;50;34;77" T.sgr.6.2~="48;2;50;34;77"

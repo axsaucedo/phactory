@@ -3,6 +3,7 @@
 
 ## Getting it into Ghostty
 
+`ph setup --ghostty` (`src/setup.rs`) writes `phactory-<id>.glsl`, `phactory-<id>-bars.glsl` and `ghostty.conf` to `~/.ph/`, deletes the shaders it wrote before, and adds `config-file = ?~/.ph/ghostty.conf` to the end of the owner's Ghostty config, under a comment that says who added it. It says everything it did. If the line is there in any spelling, not a byte changes. `ph setup --undo ghostty shader` takes out the line with its comment and the files, which leaves the config as it was. `ph setup --shader` writes only the files.
 
 Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$XDG_CONFIG_HOME/ghostty/` (`~/.config/ghostty/` if that is not set), then the same two names in `~/Library/Application Support/com.mitchellh.ghostty/`. It skips a missing or empty one. The line goes into the last that it reads, or into a new `~/.config/ghostty/config` if there is none. Files named with `config-file` are read after all of these, in the order of their lines, so ours runs after the owner's own shaders.
 
@@ -15,6 +16,16 @@ The staging copy (`make dev-reinstall`, `ph --dev`) has its own shader in `~/.ph
 
 - `src/look.rs`: the settings, the themes, and the timing and curve of everything that moves.
 - `src/draw.rs`: the look in cells, for iTerm2, tmux and a Ghostty without the shader. It is complete by itself.
+- `shader/phactory.glsl`: the look in Ghostty. `src/fx.rs` tells it what is where and what changed when. Ghostty runs it twice for every picture, as two files that differ in one line (`PART`): the panes first, then the bars over what that drew.
+
+## What it costs
+
+Ghostty runs all of the shader for every pixel of every picture, and draws a picture for every number that changes. So to slow one light down saves nothing. A cheaper picture does, and fewer of them:
+
+- Keep the way of a pixel that has only text short. It ends as soon as its pane is found, unless neon, a line, a selection or a popup is near.
+- A read of the picture (`src`) in a loop is what costs most. An entry of `iPalette` at a computed index (`W(i)`) comes next: one at an index the compiler knows is several times cheaper.
+- Code that a pixel never reaches still slows it, which is why there are two parts. Put new things in the part where they are drawn.
+- Time a picture with a pass of its own for each. Many in one pass come out 20 times too fast.
 
 `make shader-check` runs the shader off screen. It fails if the shader does not compile, or hides a pane when its numbers are missing or do not fit. `tmp/venv/bin/python tools/shadercheck.py draw tmp/shots` draws the look, and its paddings, themes and glows, without opening a window. After a change, `ph setup --shader` and a reload of Ghostty's config (cmd+shift+,) show it live, with ph still attached.
 
