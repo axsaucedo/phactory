@@ -10,6 +10,7 @@ Why: a multi-step workflow catches the bugs that live between features (a restar
 ## Invariants are checked after every step
 
 
+Why: most layout bugs break one of these somewhere in the middle of a workflow, long before an `expect` would notice. The comparison of cells is there because a row that was moved by an emoji went unseen for days: two clients that are both wrong show the same, and the emulator that read them back counted as ph did and not as Ghostty does. `d29` makes hundreds of repaints like Claude Code's with such characters, and `phfake tui` is the program that does.
 
 ## Fake programs stand in for agents and editors
 

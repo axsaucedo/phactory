@@ -20,6 +20,17 @@ For each whole-screen client `Core::render` sends only the rows that changed sin
 **How often.** In the window he is in, the first change after a pause is drawn at once; after a frame that sent something the next one waits `FRAME` (8 ms), so a program printing a lot in view is not held up by frames nobody can see. A frame with nothing in it does not start the wait. A client with more than `CLIENT_BEHIND` unread bytes gets no new frames until it catches up, then one fresh frame; one far over its budget is dropped (`engine.md`).
 
 
+Why: Claude Code holds its screen while it draws, and half a frame flickers. A pane that comes in front in the middle of a hold is drawn as it is, since reading every hidden pane at every hold would cost more than it is worth. Sending a whole row for one changed cell is simple. What is kept between frames must never show anything old: `d28` compares a client that was there all along with one that comes later, for whom everything is read and drawn anew, after a few hundred random changes. A slow client must cost the daemon nothing.
+
+## An emoji never moves what is beside it
+
+A row of the window is one line to the terminal: the sidebar, the borders and the text of every pane beside each other. So one character that the terminal draws wider than we count moves all the rest of the row. Two rules keep that from happening.
+
+**We count as Ghostty does,** in clusters: 🗑️ is a narrow character and a sign that makes it wide, and takes two columns. `Terminal::new` turns that on (mode 2027), so for every pane, and it is what a reset goes back to; the library has it off and Ghostty has it on. What ph writes itself (names, messages, the quick prompt) is measured by the same library (`vt::clusters`).
+
+**What terminals may differ on is put at its own column** (`Cell::disputed`, `draw::diff`): emoji, wide and combined characters, and signs from U+2300 on, but not lines and blocks. In a row that has any, the row is cleared, these are printed first, each at its column and from the right, and then the rest over them. From the right, because a terminal joins what it prints to the cell at its left if the two make one character.
+
+Why: the owner saw a row of his pane one or two columns further right than the others, with the pane's own border in it (2026-12-24). The sidebar had an emoji in that row, which we counted as one column. Counting alike is what he needs in Ghostty; the second rule is for every other terminal, and for the day Ghostty changes its tables. There an emoji may lose a half, and nothing else moves. Rows without such characters cost what they did.
 
 ## The shader is told in numbers, through the palette of a Ghostty that runs it
 

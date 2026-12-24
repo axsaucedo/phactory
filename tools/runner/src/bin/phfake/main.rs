@@ -40,6 +40,10 @@
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
 //!                   the line. What it leaves is any screen, not a known one.
+//!   phfake tui N    for each line typed, 60 repaints as Claude Code does them
+//!                   (seed N): held frames, a table, a growing list of agents, a
+//!                   spinner, a status line of emoji, scrolls, reports with emoji
+//!                   in the message. Then "painted" and the line.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -47,7 +51,7 @@
 //!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
-use ph_tools::{Rng, atoi, lossy, mkdir_all, quote, write_file};
+use ph_tools::{Rng, atoi, b64_encode, lossy, mkdir_all, quote, write_file};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
@@ -321,7 +325,7 @@ impl FakeProg {
                 return (Vec::new(), false);
             }
             "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
-            "hupless" | "soak" | "hostile" | "scribble" => return (Vec::new(), false),
+            "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
         let mut echo = Vec::new();
@@ -571,6 +575,57 @@ fn scribble(seed: u64) {
     }
 }
 
+/// Characters that a terminal may count in more than one way: a wide one, a
+/// narrow one made wide by U+FE0F, one narrow by U+FE0E, several joined into
+/// one, a flag, a skin tone, a keycap, combining marks, and plain narrow ones.
+const ODD: [&str; 16] = ["🌴", "👾", "⚛️", "📂", "🗑️", "⚛", "👨‍💻", "🇩🇪", "👍🏽", "1️⃣", "e\u{301}\u{302}", "漢字", "⏺", "✔️", "❤︎", "☝🏽"];
+
+/// Repaint like Claude Code. The wide characters go to any place, also over the
+/// half of another one and to the last column.
+fn paint(seed: u64) {
+    let mut r = Rng(seed);
+    out("ready ");
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        for frame in 0..60 {
+            let (w, h) = size();
+            let (w, h) = (w.max(4) as usize, h.max(8) as usize);
+            let mut b = String::from("\x1b[?2026h\x1b[?25l");
+            let odd = |r: &mut Rng, n: usize| (0..n).map(|_| ODD[r.intn(ODD.len())].to_string() + ["", " ", "a"][r.intn(3)]).collect::<String>();
+            for _ in 0..1 + r.intn(3) {
+                b += &match r.intn(11) {
+                    // The rest scrolls up over a bottom that stays.
+                    0 => format!("\x1b[1;{}r\x1b[{0}H{}\x1b[r", h - 4, "\r\n".repeat(1 + r.intn(3))),
+                    1 => format!("\x1b[{};1H\x1b[2K⏺ {}\r\n\x1b[2K  └  {}", 1 + r.intn(h - 5), odd(&mut r, 3), odd(&mut r, 4)),
+                    2 => {
+                        let row = 1 + r.intn(h - 6);
+                        let cell = odd(&mut r, 2);
+                        format!("\x1b[{row};3H┌{0}┬{0}┐\x1b[{1};3H│ {cell} │ Left\x1b[K\x1b[{2};3H└{0}┴{0}┘\x1b[K", "─".repeat(8), row + 1, row + 2)
+                    }
+                    3 => format!("\x1b[{};{}H{}", 1 + r.intn(h - 4), 1 + r.intn(w), ODD[r.intn(ODD.len())]),
+                    4 => format!("\x1b[{};{}H{}", 1 + r.intn(h - 4), 1 + r.intn(w), ["x", "\x1b[K", "\x1b[1K", "\x1b[2P", "\x1b[3@", "\x1b[X"][r.intn(6)]),
+                    5 => format!("\x1b[{};{}H\x1b[7m{}\x1b[0m", 1 + r.intn(h - 4), 1 + r.intn(w), odd(&mut r, 6)),
+                    // The list of its agents: one more in the middle, or the time
+                    // and the tokens of all, at their place in the row.
+                    6 => format!("\x1b[2;{}r\x1b[{};1H\x1b[L  ◯ general-purpose  Running {}\x1b[r", h - 4, 2 + r.intn(6), odd(&mut r, 1)),
+                    7 => (2..8).map(|y| format!("\x1b[{y};30H{frame}s · ↓ {}k", r.intn(999))).collect(),
+                    _ => String::new(),
+                };
+            }
+            b += &format!("\x1b[{};1H\x1b[2K{} Working… {frame}", h - 3, ["✻", "✶", "·", "✢"][frame % 4]);
+            b += &format!("\x1b[{h};1H\x1b[2K  \x1b[38;2;184;44;255m{}\x1b[0m\x1b[{};3H\x1b[?25h\x1b[?2026l", odd(&mut r, 5), h - 1);
+            if r.intn(6) == 0 {
+                b += &format!("\x1b]7501;state={}:msg={}\x1b\\", ["working", "blocked:kind=question"][r.intn(2)], b64_encode(odd(&mut r, 7).as_bytes()));
+            }
+            // Cut anywhere, as a pty does.
+            let at = r.intn(b.len());
+            out(&b.as_bytes()[..at]);
+            sleep_ms(r.intn(5) as u64);
+            out(&b.as_bytes()[at..]);
+        }
+        out(format!("\x1b[{};1H\x1b[2Kpainted {line} ", size().1.max(8) - 1));
+    }
+}
+
 enum Event {
     Resized,
     Input(Vec<u8>),
@@ -635,7 +690,7 @@ fn main() {
         // codex resume ID
         (f.kind, f.session, f.resumed) = ("agent".into(), argv[2].clone(), true);
     }
-    const KINDS: [&str; 12] = ["sh", "agent", "keys", "keylog", "mouse", "query", "hupless", "colours", "editor", "soak", "hostile", "scribble"];
+    const KINDS: [&str; 13] = ["sh", "agent", "keys", "keylog", "mouse", "query", "hupless", "colours", "editor", "soak", "hostile", "scribble", "tui"];
     if agent && f.kind != "agent" && !KINDS.contains(&f.kind.as_str()) {
         (f.kind, f.prompt) = ("agent".into(), argv[1].clone());
         f.session = f.prompt.split_whitespace().find_map(|w| w.strip_prefix("id=")).unwrap_or("").into();
@@ -676,9 +731,10 @@ fn main() {
         "soak" => {
             std::thread::spawn(move || soak(seed));
         }
-        "scribble" => {
+        "scribble" | "tui" => {
+            let tui = f.kind == "tui";
             std::thread::spawn(move || {
-                scribble(seed); // reads what is typed itself, until there is no more
+                if tui { paint(seed) } else { scribble(seed) } // reads what is typed itself, until there is no more
                 std::process::exit(0);
             });
             while rx.recv().is_ok() {

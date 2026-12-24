@@ -17,7 +17,7 @@ expect T.screen~="step 2"
 type A 3
 expect T.screen~="step 3"
 term U 60 18
-expect clients=2
+expect clients=2 B.text="$"
 samescreen T U
 termkill T 9
 termkill U 9
