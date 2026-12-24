@@ -224,8 +224,13 @@ impl Daemon {
             .map_err(|e| e.to_string())?;
         let p = Proc::watch(child);
         *self.proc.lock().unwrap() = Some(p.clone());
-        for _ in 0..2500 {
-            if UnixStream::connect(&self.sock).is_ok() {
+        // Up when it answers, not when a connection goes through: the socket
+        // takes connections from its bind on, before the restore is done and
+        // they are read, and after a crash one can even reach the dying
+        // daemon. Then the next request found nobody listening (r01, r06).
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < deadline {
+            if call(&self.sock, &op("version"), Duration::from_secs(1)).is_ok_and(|(rep, _)| rep.ok) {
                 return Ok(());
             }
             if !p.alive() {
@@ -234,7 +239,7 @@ impl Daemon {
             sleep_ms(2);
         }
         p.end(); // the callers give up on it, so it must not stay behind
-        Err("daemon did not open its socket in 5 s".into())
+        Err("daemon did not answer in 15 s".into())
     }
 
     pub fn proc(&self) -> Arc<Proc> {
