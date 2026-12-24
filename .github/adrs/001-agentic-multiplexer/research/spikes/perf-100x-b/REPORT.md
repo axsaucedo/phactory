@@ -61,6 +61,8 @@ How it looks: the gate draws the same pictures as today, 0 pixels apart at rest,
 - **Pictures drawn** only where `counter.glsl` ran: 29 a second at rest, 58 at work, 72 to 81 in switches, 62 typing, 105 for a blocked agent. Elsewhere I counted what ph sent.
 - **The look of slow paces in a live window.** The four clips are drawn off screen. Sparks and the breath at 15 a second have no clip.
 
+Checks on the scratch daemon, which draws as today while no knob is set: `make test` 186 passed, 0 failed; `make lint` clean. `make bench`, `make shader-check` and the battery were not run.
+
 ## 6. Windows and processes
 
 
