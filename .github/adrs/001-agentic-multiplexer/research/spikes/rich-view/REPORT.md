@@ -101,6 +101,7 @@ An app can place and size a Quick Look panel over ph and close it with a key, si
 - Two windows with a page open, other than in the workflow. A change of font size or window size while a page is open.
 - `make bench` and `make battery`. Looking for pictures is one more pass over all that a pane prints, so the bench must run before a merge.
 - Light themes. Our colours are for a dark ground, with the three colours of the theme.
+- The size and speed in the table were measured before the last fix, to the width of table columns. The captures too, so a column can be a few pixels wider now. That fix was only looked at with `drive.py`.
 
 ## Files
 
