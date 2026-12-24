@@ -44,6 +44,13 @@ pub struct Run {
     pub line: u32,
 }
 
+impl Run {
+    /// It goes on where another one ends, in the same line: only its style is new.
+    fn beside(&self, other: &Run) -> bool {
+        self.at.y < other.at.y + other.at.h * 0.7 && other.at.y < self.at.y + self.at.h * 0.7
+    }
+}
+
 #[derive(Default)]
 pub struct Map {
     pub runs: Vec<Run>,
@@ -92,7 +99,7 @@ impl Map {
         for (r, from, to) in self.parts(a, b) {
             if let Some(l) = last {
                 let row = r.block != l.block && r.at.x > l.at.x + l.at.w && r.at.y < l.at.y + l.at.h;
-                out.push_str(if row { "\t" } else if r.block != l.block { "\n" } else if out.ends_with(' ') || l.text.is_empty() { "" } else { " " });
+                out.push_str(if row { "\t" } else if r.block != l.block { "\n" } else if out.ends_with(' ') || r.beside(l) { "" } else { " " });
             }
             out.extend(&r.text[from..to.max(from)]);
             last = Some(r);
@@ -111,7 +118,7 @@ impl Map {
             let n = self.runs[i..].iter().take_while(|r| r.block == self.runs[i].block).count();
             let (mut text, mut at) = (Vec::new(), Vec::new());
             for (j, r) in self.runs[i..i + n].iter().enumerate() {
-                if text.last().is_some_and(|c| *c != ' ') {
+                if j > 0 && text.last().is_some_and(|c| *c != ' ') && !r.beside(&self.runs[i + j - 1]) {
                     text.push(' ');
                     at.push((i + j, 0));
                 }

@@ -28,7 +28,7 @@ fn main() {
 
 ## Leave a note
 
-Point at a paragraph and press `c`. Write something, press Enter, and close the page with `q`. The note is printed with the line of the file it is about.
+Click a paragraph and press `c`. Write something, press Enter, and close the page with `q`. The note is printed with the line of the file it is about.
 
 | Left | Middle | Right |
 |:---|:---:|---:|

@@ -4,7 +4,7 @@
 // with ours. Not here: anything that Markdown needs.
 use crate::page::*;
 use block2::RcBlock;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSImage};
@@ -29,6 +29,8 @@ pub struct Web {
     mtm: MainThreadMarker,
     /// The map that was asked for and has not come.
     asked: Option<Answer>,
+    /// When to ask for it: a picture goes first, and the next key if he types.
+    stale: Option<Instant>,
 }
 
 #[derive(Deserialize)]
@@ -91,19 +93,20 @@ impl Web {
         if !wait(LONG, || unsafe { !view.isLoading() }) {
             return Err("WebKit did not load it in 10 s".into());
         }
-        let mut w = Web { view, map: Map::default(), width, u, mtm, asked: None };
+        let mut w = Web { view, map: Map::default(), width, u, mtm, asked: None, stale: None };
         w.look()?;
+        w.stale = Some(Instant::now());
         Ok(w)
     }
 
-    /// The page may have changed: how high it is now, and ask where all is. That
-    /// takes WebKit 0.2 s or so, and a picture need not wait for it.
+    /// The page may have changed: how high it is now. Where all is takes WebKit
+    /// 0.2 s or so to say, so `looking` asks for that when there is time.
     fn look(&mut self) -> Result<(), String> {
         let high: f64 = self.js("String(document.documentElement.scrollHeight)")?.parse().unwrap_or(0.0);
         self.map.height = high * self.u;
         // As high as the page, so that any part of it can be asked for.
         self.view.setFrameSize(CGSize { width: self.width as f64, height: self.map.height });
-        self.asked = Some(self.ask(include_str!("map.js")));
+        (self.asked, self.stale) = (None, Some(Instant::now() + Duration::from_millis(300)));
         Ok(())
     }
 
@@ -134,6 +137,12 @@ impl Web {
 
     /// Whether the map is still to come. Takes it if it is there.
     pub fn looking(&mut self) -> bool {
+        if self.stale.is_some_and(|t| t > Instant::now()) {
+            return true;
+        }
+        if self.stale.take().is_some() {
+            self.asked = Some(self.ask(include_str!("map.js")));
+        }
         let Some(asked) = &self.asked else { return false };
         wait(Duration::from_millis(3), || asked.borrow().is_some());
         let Some(got) = asked.borrow_mut().take() else { return true };
@@ -169,18 +178,18 @@ impl Web {
     /// After either: look at the page anew, and what it put on the clipboard.
     pub fn changed(&mut self) -> String {
         let _ = self.look();
+        // The first picture after a change is still the one from before it.
+        autoreleasepool(|_| self.picture(0.0, 1).is_some());
         self.js("phCopied()").unwrap_or_default()
     }
 
-    pub fn strip(&self, top: f64, height: usize) -> Vec<u8> {
-        // The page can end inside of the strip.
-        let mut px = [BG.0, BG.1, BG.2, 255].repeat(self.width * height);
-        let height_seen = (self.map.height - top).clamp(1.0, height as f64);
+    /// What WebKit draws of the page there.
+    fn picture(&self, top: f64, height: usize) -> Option<Retained<NSImage>> {
         let got: Rc<RefCell<Option<Option<Retained<NSImage>>>>> = Rc::default();
         let to = got.clone();
         // SAFETY: the picture is kept beyond the call by a count of its own.
         let done = RcBlock::new(move |i: *mut NSImage, _: *mut NSError| *to.borrow_mut() = Some(unsafe { Retained::retain(i) }));
-        let size = CGSize { width: self.width as f64, height: height_seen };
+        let size = CGSize { width: self.width as f64, height: height as f64 };
         // SAFETY: plain messages on the main thread.
         unsafe {
             let conf = WKSnapshotConfiguration::new(self.mtm);
@@ -189,15 +198,24 @@ impl Web {
             self.view.takeSnapshotWithConfiguration_completionHandler(Some(&conf), &done);
         }
         wait(LONG, || got.borrow().is_some());
-        let image = got.borrow_mut().take().flatten();
+        got.borrow_mut().take().flatten()
+    }
+
+    pub fn strip(&self, top: f64, height: usize) -> Vec<u8> {
+        // The page can end inside of the strip.
+        let mut px = [BG.0, BG.1, BG.2, 255].repeat(self.width * height);
+        let height_seen = (self.map.height - top).clamp(1.0, height as f64).round();
+        let size = CGSize { width: self.width as f64, height: height_seen };
+        // Nobody else empties the pool: without one of our own every picture stays.
         // SAFETY: the context writes into `px`, which is that large and lives longer.
-        unsafe {
+        autoreleasepool(|_| unsafe {
+            let image = self.picture(top, height_seen as usize);
             let space = CGColorSpace::new_device_rgb();
             let c = CGBitmapContextCreate(px.as_mut_ptr().cast(), self.width, height, 8, self.width * 4, space.as_deref(), CGImageAlphaInfo::PremultipliedLast.0);
             if let Some(i) = image.and_then(|i| i.CGImageForProposedRect_context_hints(ptr::null_mut(), None, None)) {
                 CGContext::draw_image(c.as_deref(), CGRect { origin: CGPoint { x: 0.0, y: height as f64 - height_seen }, size }, Some(&i));
             }
-        }
+        });
         px
     }
 }

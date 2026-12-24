@@ -269,10 +269,10 @@ impl Md {
                 set(kCTForegroundColorAttributeName, &self.colour(ink));
                 // Room for the box behind code, on both its sides.
                 if st.code && !hard {
-                    let kern = CFNumber::new_f64(4.0 * self.u);
-                    for at in [from - 1, n - 1] {
+                    let (before, after) = (CFNumber::new_f64(3.5 * self.u), CFNumber::new_f64(3.0 * self.u));
+                    for (at, kern) in [(from - 1, &before), (n - 1, &after)] {
                         if at >= 0 {
-                            CFMutableAttributedString::set_attribute(Some(&s), CFRange { location: at, length: 1 }, Some(kCTKernAttributeName), Some(&kern));
+                            CFMutableAttributedString::set_attribute(Some(&s), CFRange { location: at, length: 1 }, Some(kCTKernAttributeName), Some(kern));
                         }
                     }
                 }
@@ -309,11 +309,11 @@ impl Md {
                 let end = if i + n == l.text.len() && l.text[i + n - 1] == ' ' { i + n - 1 } else { i + n };
                 let (a, mut b) = (x + l.xs[i], x + l.xs[end]);
                 if st.code && end == i + n {
-                    b -= 4.0 * self.u; // the room after its last character
+                    b -= 3.0 * self.u; // the room after its last character
                 }
                 let r = Rect { x: a, y, w: b - a, h: height };
                 if st.code {
-                    let pad = 3.5 * self.u;
+                    let pad = 3.0 * self.u;
                     let r = Rect { x: a - pad, y: base - l.up - 1.0 * self.u, w: b - a + 2.0 * pad, h: l.up + l.down + 2.0 * self.u };
                     self.fill(r, (27, 21, 48), 5.0 * self.u);
                     self.frame(r, LINE, 5.0 * self.u);

@@ -82,7 +82,8 @@ struct View {
     sel: Option<(Spot, Spot)>,
     press: Option<(f64, f64)>,
     clicked: (Option<Instant>, u32),
-    mouse: Option<(f64, f64)>,
+    /// Where he clicked last, on the page.
+    pointed: Option<(f64, f64)>,
     found: Vec<(Spot, Spot)>,
     hit: usize,
     /// What is being typed: `/` a search, `c` a note.
@@ -122,7 +123,8 @@ fn open_doc(file: &Path, webkit: bool, theme: Theme, width: usize, height: usize
 impl View {
     fn log(&mut self, what: &str, since: Instant) {
         if let Some(f) = &mut self.log {
-            let _ = writeln!(f, "{:9.2} {what} {:.2} ms", self.began.elapsed().as_secs_f64() * 1000.0, since.elapsed().as_secs_f64() * 1000.0);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+            let _ = writeln!(f, "{now:.4} {:9.2} {what} {:.2} ms", self.began.elapsed().as_secs_f64() * 1000.0, since.elapsed().as_secs_f64() * 1000.0);
         }
     }
 
@@ -272,7 +274,8 @@ impl View {
         let mut left = String::new();
         let mut cursor = String::new();
         if let Some((k, t)) = &self.ask {
-            left = format!("{} {t}", if *k == '/' { "/" } else { "note:" });
+            let what: String = self.about().map_or(String::new(), |a| a.1.chars().take(30).collect());
+            left = if *k == '/' { format!("/ {t}") } else { format!("note on \"{what}\": {t}") };
             cursor = format!("\x1b[{};{}H\x1b[?25h", self.rows, left.chars().count() + 2);
         } else if self.typing {
             left += "typing into the page, esc stops";
@@ -316,6 +319,7 @@ impl View {
             if !t.is_empty() {
                 out(&format!("\x1b]52;c;{}\x1b\\", b64(&t)));
                 self.says = format!("copied {} characters", t.chars().count());
+                self.log(&format!("copied {t:?}"), Instant::now());
             }
         }
     }
@@ -382,30 +386,32 @@ impl View {
         }
     }
 
-    /// A note is about what is selected, else the block under the mouse, else
-    /// the first in view.
-    fn note(&mut self, text: String) {
+    /// What a note is about: what is selected, else the block he clicked last,
+    /// else what the search is at, else the first in view. The run, and its text.
+    fn about(&self) -> Option<(usize, String)> {
         let map = self.doc.map();
-        let spot = self.sel.map(|s| s.0.min(s.1)).or_else(|| {
-            let (x, y) = self.mouse.filter(|m| m.1 < (self.shown() * self.cell.1 as i64) as f64).unwrap_or((0.0, 0.0));
-            map.spot(x, y + self.top as f64 * self.cell.1 as f64)
-        });
-        let Some(run) = spot.and_then(|s| map.runs.get(s.0)) else { return };
-        let quote = match self.sel {
-            Some((a, b)) => map.text(a, b),
-            None => {
-                let of = |r: &Run| r.block == run.block;
-                let (a, b) = (map.runs.iter().position(of).unwrap_or(0), map.runs.iter().rposition(of).unwrap_or(0));
-                map.text((a, 0), (b, map.runs[b].text.len()))
-            }
-        };
+        if let Some((a, b)) = self.sel {
+            return Some((a.0.min(b.0), map.text(a, b)));
+        }
+        let top = self.top as f64 * self.cell.1 as f64;
+        let seen = |y: f64| y >= top && y < top + (self.shown() * self.cell.1 as i64) as f64;
+        let clicked = self.pointed.filter(|p| seen(p.1)).and_then(|p| map.spot(p.0, p.1));
+        let found = || self.found.get(self.hit).map(|f| f.0).filter(|f| seen(map.runs[f.0].at.y));
+        let i = clicked.or_else(found).or_else(|| map.spot(0.0, top))?.0;
+        let of = |r: &Run| r.block == map.runs[i].block;
+        let (a, b) = (map.runs.iter().position(of)?, map.runs.iter().rposition(of)?);
+        Some((i, map.text((a, 0), (b, map.runs[b].text.len()))))
+    }
+
+    fn note(&mut self, text: String) {
+        let Some((i, quote)) = self.about() else { return };
+        let run = &self.doc.map().runs[i];
         self.says = if run.line > 0 { format!("noted at line {}", run.line) } else { "noted".into() };
         self.notes.push(Note { block: run.block, line: run.line, quote, text });
         self.sel = None;
     }
 
     fn mouse(&mut self, b: u32, x: f64, y: f64, press: bool) {
-        self.mouse = Some((x, y));
         if b & 64 != 0 {
             self.go(self.top + if b & 1 == 0 { -2 } else { 2 });
             return;
@@ -438,6 +444,7 @@ impl View {
             return;
         }
         let Some(from) = self.press.take() else { return };
+        self.pointed = Some(from);
         if self.sel.is_some() {
             self.copy();
             return;
@@ -699,7 +706,7 @@ fn run(file: &Path, webkit: bool, began: Instant) -> Result<(), String> {
     };
     let mut v = View {
         doc, file: file.into(), webkit, theme, cols, rows, cell, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), sel: None, press: None,
-        clicked: (None, 0), mouse: None, found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), back: Vec::new(), says: String::new(), typing: false, log, began,
+        clicked: (None, 0), pointed: None, found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), back: Vec::new(), says: String::new(), typing: false, log, began,
     };
     v.log("opened", began);
     v.draw();
