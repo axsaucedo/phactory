@@ -61,6 +61,20 @@ impl Node {
         }
     }
 
+    /// The two panes change places. The tree and its sizes stay, so each takes the
+    /// other's box.
+    pub fn swap(&mut self, x: PaneId, y: PaneId) {
+        match self {
+            Node::Leaf(p) if *p == x => *p = y,
+            Node::Leaf(p) if *p == y => *p = x,
+            Node::Leaf(_) => {}
+            Node::Split { a, b, .. } => {
+                a.swap(x, y);
+                b.swap(x, y);
+            }
+        }
+    }
+
     /// Replace leaf `at` by a split of it and `new` (new goes right or below).
     pub fn split(&mut self, at: PaneId, new: PaneId, dir: Dir) -> bool {
         match self {

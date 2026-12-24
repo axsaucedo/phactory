@@ -143,6 +143,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph zoom <pane> [--off]`: a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed.
 - `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
 - `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
+- `ph swap-pane <pane> [--back]`: a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs.
 - `ph move-tab <tab> <to>`: move a tab to another place in the row, both by number.
 - `ph rename-tab <tab> [NAME]`: name a tab by its number (without NAME: after its first pane's folder).
 - `ph press KEY`: press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a f for the palette, C-a d to detach.

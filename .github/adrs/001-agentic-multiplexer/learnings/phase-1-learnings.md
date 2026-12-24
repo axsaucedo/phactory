@@ -256,3 +256,5 @@ Appended as they happen, newest last.
 - 2026-12-24. Automations. With a run due at once, ph had a tab before its owner attached, and he landed in it: a client opened a first tab only when there was none.
 - 2026-12-24. Automations. Closing the last run's pane before opening the next took the tab `auto` away and brought it back with another number. The new pane comes first now.
 - 2026-12-24. Automations. Schedules that are kept as "last run" fire at once when they are changed from weekly to daily. What is kept is the time up to which all is dealt with, and the schedule that was about.
+- 2026-12-24. Outlive Ghostty. `/usr/bin/log show` with loginwindow's category `quitsupport` says in words why macOS ends a process, without sudo. It was quicker than any experiment.
+- 2026-12-24. Outlive Ghostty. `window-save-state = default` in a test window also removes `NSQuitAlwaysKeepsWindows` from the defaults that all Ghosttys share. A test window should carry the owner's own value.
