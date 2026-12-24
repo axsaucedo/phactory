@@ -21,6 +21,8 @@ pub struct MouseEv {
     pub b: u32,
     pub x: i32,
     pub y: i32,
+    /// Where in the window in pixels, if the client's terminal was asked for that.
+    pub px: Option<(i32, i32)>,
     pub press: bool,
 }
 
@@ -332,7 +334,7 @@ impl Decoder {
             if n.len() != 3 {
                 return Some(vec![Ev::Other]);
             }
-            return Some(vec![Ev::Mouse(MouseEv { b: n[0].max(0) as u32, x: n[1] - 1, y: n[2] - 1, press: fin == b'M' })]);
+            return Some(vec![Ev::Mouse(MouseEv { b: n[0].max(0) as u32, x: n[1] - 1, y: n[2] - 1, px: None, press: fin == b'M' })]);
         }
         if params.is_empty() && (fin == b'I' || fin == b'O') {
             return Some(vec![Ev::Focus(fin == b'I')]);

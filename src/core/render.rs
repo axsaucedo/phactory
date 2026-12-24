@@ -14,6 +14,7 @@ use crate::marks::Mark;
 use crate::pictures;
 use crate::proto::frame;
 use crate::stream::Sub;
+use crate::vt::Mode;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -67,6 +68,8 @@ pub(super) struct Client {
     pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
     /// The programs' pictures it has, the one shown longest ago first.
     pub(super) pics: Vec<Has>,
+    /// Its terminal says where the mouse is in pixels.
+    pub(super) pixels: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -236,6 +239,13 @@ impl Core {
             if pictures && (!cl.pics.is_empty() || self.panes.values().any(|p| !p.pics.all.is_empty())) {
                 let (new, gone) = cl.pictures(g, &self.panes);
                 bytes = [new, bytes, gone.into_bytes()].concat();
+            }
+            // Only while a program in front asks for it: what needs no more than a
+            // cell stays as it always was. 1006 brings the cells back.
+            let fine = pictures && self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::MOUSE_PIXELS).unwrap_or(false));
+            if fine != cl.pixels {
+                cl.pixels = fine;
+                bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
