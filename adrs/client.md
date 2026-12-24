@@ -19,6 +19,7 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+
 ## A state is the colour of its tool's logo
 
 Each agent has the logo of its tool where its mark was: on the tab, in the title of its pane, in the overview and the sidebar, and in the palette, where it also takes the place of the character that named the tool. The logo has the colour of the state (`draw::logo_ink`): idle grey, working blue, waiting amber, done green until he has seen it, failed red, unknown violet. A tab has one for each agent in the order of the panes; of more than 6 (`draw::few`) those that need him least become a number. A shell has none.
@@ -46,7 +47,6 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 **One line round a pane, and a light that runs round it while its agent works.** The line is whole and thin. The running light is drawn over them, since the agent he watches is mostly the one in front, and one runs over the agent's logo on the tab too.
 
 
-**Five strings swing at the right of the tab bar**, out of the line under the tabs. He wanted something there that "just moves", so it is no gauge, only livelier while agents work and warmer while one waits. It is the shader's alone and takes no cell from anything.
 
 
 

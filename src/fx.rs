@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, GLOW, Look, MOTION, MOVE, PAD, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -23,6 +23,14 @@ pub fn shader_id() -> String {
     let crc = SHADER.bytes().fold(!0u32, |c, b| (0..8).fold(c ^ b as u32, |c, _| if c & 1 == 1 { c >> 1 ^ 0xedb8_8320 } else { c >> 1 }));
     format!("{:08x}", !crc)
 }
+
+/// The two files that Ghostty loads, in this order, with their names: the shader
+/// twice, once for each of its parts. Why in two is said at its top.
+pub fn shaders() -> [(String, String); 2] {
+    let id = shader_id();
+    [(format!("phactory-{id}.glsl"), SHADER.into()), (format!("phactory-{id}-bars.glsl"), SHADER.replacen("#define PART 1", "#define PART 2", 1))]
+}
+
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
 /// The working lights travel a long way, and at 30 a second one sees the steps.
@@ -51,6 +59,7 @@ const BASE: usize = 16;
 const SLOTS: usize = 240;
 const TAB: usize = 24;
 const PANE: usize = 88;
+const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
 const SEG_AT: usize = 228;
@@ -141,6 +150,9 @@ pub struct Scene {
     /// How many agents work and how many are blocked.
     pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
+    /// The rows of the window with something in neon, 24 in each: most have none,
+    /// and looking for it is most of what a pixel costs the shader.
+    pub neon: [u32; SEG - NEON],
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
     pub picked: Option<draw::Picked>,
@@ -674,9 +686,11 @@ impl Fx {
         now
     }
 
-    /// The numbers for the shader now, in a window like `win`.
-    fn words(&mut self, win: Win) -> [u32; SLOTS] {
-        let now = self.advance();
+    /// The numbers for the shader now, in a window like `win`. In one that the
+    /// owner is not in all is where it goes already, and its clocks stand.
+    fn words(&mut self, win: Win, watched: bool) -> [u32; SLOTS] {
+        let clock = self.advance();
+        let now = if watched { clock } else { u32::MAX };
         let (s, l) = (&self.last, &self.look);
         let two = |a: i32, b: i32| ((a.clamp(0, 0xfff) as u32) << 12) | b.clamp(0, 0xfff) as u32;
         let pair = |p: (i32, i32)| two(p.0, p.1);
@@ -684,7 +698,7 @@ impl Fx {
         let seg = |g: &draw::Seg| (g.from.clamp(0, 0x3ff) as u32) << 14 | (g.width.clamp(0, 0x3ff) as u32) << 4 | g.kind & 0xf;
         // Over the others first, then the one in front, so it is told of
         // whatever the number of panes; ghosts last, under everything.
-        let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();
+        let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().filter(|(_, p)| watched || !p.ghost).collect();
         let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
         order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
         order.truncate(MAX_PANES);
@@ -695,7 +709,7 @@ impl Fx {
 
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
-        w[1] = now & 0xff_ffff;
+        w[1] = clock & 0xff_ffff;
         w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6 | ((s.tabs.len() > MAX_TABS) as u32) << 7;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
@@ -706,7 +720,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -720,7 +734,7 @@ impl Fx {
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
-        w[21] = (self.flow / 4.0) as u64 as u32 & 0xff_ffff;
+        w[21] = if l.on(FLOW) { (self.flow / 4.0) as u64 as u32 & 0xff_ffff } else { 0 };
         w[22] = two(win.cols as i32, win.rows as i32);
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };
@@ -737,6 +751,9 @@ impl Fx {
             w[o + 3] = size(p.old, p.was);
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
+        }
+        if order.len() < MAX_PANES {
+            w[NEON..SEG].copy_from_slice(&s.neon); // the place of the 20th pane, which is hardly ever there
         }
         for i in 0..MAX_SEGS {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
@@ -775,10 +792,18 @@ impl Fx {
 
     /// The bytes that bring one client's palette from `sent` to now: only the
     /// entries that changed, and nothing when nothing moves.
-    pub fn bytes(&mut self, sent: &mut Vec<u32>, win: Win) -> Vec<u8> {
+    pub fn bytes(&mut self, sent: &mut Vec<u32>, win: Win, watched: bool) -> Vec<u8> {
         let mut out = Vec::new();
-        let w = self.words(win);
+        let mut w = self.words(win, watched);
         let full = sent.len() != SLOTS;
+        if !watched && !full {
+            for i in [1, 18, 21] {
+                w[i] = sent[i];
+            }
+            if w[..] == sent[..] {
+                return out;
+            }
+        }
         // The clock and the colours alone are no news once all is at rest.
         let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
         if same && self.due().is_none() && (w[18] == sent[18]) {

@@ -235,7 +235,7 @@ Outside a ph pane it does nothing. A clean git branch is neon, one with changes 
 printf '\e[38;2;184;44;255mhello\e[0m\n'
 ```
 
-**With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
+**With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `ph setup` writes `custom-shader-animation = false` into its own file, so the window is drawn only when something changes. It leaves that out if your config has a shader, or says anything about `custom-shader-animation` itself; after changing either, run `ph setup --shader` again.
 
 **What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept until `ph kill-server`.
 
@@ -251,6 +251,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
+| `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
