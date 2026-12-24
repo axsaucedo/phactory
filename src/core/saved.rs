@@ -66,7 +66,7 @@ struct SavedPane {
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
 #[derive(Serialize, Deserialize, Default)]
-struct Settings {
+pub struct Settings {
     #[serde(default)]
     look: BTreeMap<String, String>,
     #[serde(default)]
@@ -80,10 +80,16 @@ impl Core {
         Some(format!("{}/settings.json", self.dir()?))
     }
 
-    /// At every start, after the layout: this file wins. Without it (the first
-    /// start of a build that has it) what the layout said stays.
-    pub fn load_settings(&mut self) {
-        let Some(s) = self.settings_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Settings>(&b).ok()) else { return };
+    /// At every start this file wins over what a layout says. It is read BEFORE
+    /// the layout is restored and applied after: restoring saves, and that save
+    /// would write the layout's older copy over the file (it did, and `glow=low`
+    /// came back as `high`). Without the file, what the layout said stays.
+    pub fn read_settings(&self) -> Option<Settings> {
+        serde_json::from_slice(&std::fs::read(self.settings_path()?).ok()?).ok()
+    }
+
+    pub fn apply_settings(&mut self, kept: Option<Settings>) {
+        let Some(s) = kept else { return };
         self.fx.look = Look::restored(&s.look);
         self.notify.set(&s.notify);
     }

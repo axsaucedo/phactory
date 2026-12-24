@@ -2,7 +2,7 @@
 
 φactory (phactory, said with the Greek letter), the phantom factory, is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who works with many coding agents at once. A background daemon, `ph`, owns every pane's program and keeps each pane's screen with Ghostty's emulator library, so closing the window loses nothing, and the layout and the agents come back after a crash or a reboot. Agents and people drive it through the same small set of commands.
 
-This is phase 0, "sit in it", plus the first step of phase 1: tabs, splits and your tmux keys inside Ghostty, detach and attach, a status mark per agent pane, restore with agents resumed, the same keys across panes and Neovim splits, the basic commands and a skill for agents, and now scrollback, copy mode to the clipboard, mouse selection inside one pane and zoom. macOS only, built for Ghostty and kept working in iTerm2.
+It has tabs, splits and your tmux keys inside Ghostty, a mark for what each agent is doing, notifications when one needs you, one palette for panes, past sessions, files and commands, quick prompts in a popup, and a command for everything a key does. What it does, feature by feature, is in [`adrs/features.md`](adrs/features.md). macOS only, built for Ghostty and kept working in iTerm2.
 
 ## Install
 
@@ -237,7 +237,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `ph setup` writes `custom-shader-animation = false` into its own file, so the window is drawn only when something changes. It leaves that out if your config has a shader, or says anything about `custom-shader-animation` itself; after changing either, run `ph setup --shader` again.
 
-**What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept until `ph kill-server`.
+**What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept in `~/.ph/settings.json`, over restarts and `ph kill-server`.
 
 | Setting | Choices |
 |---|---|
@@ -369,7 +369,7 @@ The daemon saves the layout in `~/.ph/layout.json` as it changes. What you have 
 
 - every tab, split, pane name, the focus and the window size;
 - every pane as a shell (yours if the pane was a shell, else your default shell), in the folder it was last in; if that folder is gone, in your home folder with a note in the pane;
-- in each pane where Claude Code or Codex was running, that agent's own session, resumed by typing its resume command into the shell;
+- in each pane where Claude Code, Codex or Copilot was running, that agent's own session, resumed by typing its resume command into the shell;
 - the colours your terminal reported, so programs that ask get yours.
 
 What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. `ph kill-server` forgets the layout on purpose. If `ph` cannot read the saved layout, it starts empty and keeps the old file beside it as `layout.json.unreadable-<time>`; `~/.ph/daemon.log` says so.
@@ -397,7 +397,7 @@ codex    *                    codex resume {id}
 
 **The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. A light runs through the text so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
 
-**Zoom.** `C-a z` makes the focused pane fill the tab and again puts the layout back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
+**Zoom.** `C-a z` or `C-Enter` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
 
 ## Going back to tmux
 
@@ -405,19 +405,16 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ## Not there yet
 
-| What | Phase |
-|---|---|
-| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
-| An agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
-| Reaching you when you are away from the desk | 3 |
-| Quick temporary sessions | 4 |
+- Moving panes and tabs with keys (beyond `C-a !`), a key for an empty popup, usage across providers, and picking a word or URL out of a pane (like extrakto).
+- An agent that looks when the palette finds nothing, and finding things beyond sessions.
+- Reaching you when you are away from the desk.
 
 ## For developers
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
 make helper         # φactory.app, which shows the notifications
-make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
+make lint           # clippy with warnings as errors, the module graph in adrs/README.md, and the skill
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
 make bench          # speed against tmux: what the owner expects, and no regression (a minute)
