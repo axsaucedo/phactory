@@ -250,5 +250,11 @@ Appended as they happen, newest last.
 - 2026-12-24. Upgrade. A pane has neither CARGO_HOME nor RUSTUP_HOME, since the daemon starts with a short list. In a home of its own a `make` in a pane therefore began to download a toolchain into that home.
 - 2026-12-24. Upgrade. A Ghostty without `window-save-state` in its config removes `NSQuitAlwaysKeepsWindows` from the defaults that all Ghosttys share, as `never` sets it to 0.
 - 2026-12-24. Upgrade. Two windows that come back each start a daemon, and the one too many waited 2 s for the lock: ended in that time, ph ran again by itself. Found by daemons that were left after the workflows, which all passed. docs/protocol.md had said it leaves at once; now it does. Look at what runs after a test, not only at its result.
+- 2026-12-24. Automations. An agent that he can type to does not exit, so "its exit code" says nothing about most runs: the end of its turn has to count as the end of the run, and `caffeinate -w` on its shell would then have kept the Mac awake for ever.
+- 2026-12-24. Automations. An agent's session that is resumed alone sits and waits for a prompt. A run that is cut off needs the session and a prompt to go on.
+- 2026-12-24. Automations. The core reaps every child of the daemon, so a thread that waits for one of its own can lose its exit code. What needs the code of a program has to hear it from the core, as `skip-if` does.
+- 2026-12-24. Automations. With a run due at once, ph had a tab before its owner attached, and he landed in it: a client opened a first tab only when there was none.
+- 2026-12-24. Automations. Closing the last run's pane before opening the next took the tab `auto` away and brought it back with another number. The new pane comes first now.
+- 2026-12-24. Automations. Schedules that are kept as "last run" fire at once when they are changed from weekly to daily. What is kept is the time up to which all is dealt with, and the schedule that was about.
 - 2026-12-24. Outlive Ghostty. `/usr/bin/log show` with loginwindow's category `quitsupport` says in words why macOS ends a process, without sudo. It was quicker than any experiment.
 - 2026-12-24. Outlive Ghostty. `window-save-state = default` in a test window also removes `NSQuitAlwaysKeepsWindows` from the defaults that all Ghosttys share. A test window should carry the owner's own value.

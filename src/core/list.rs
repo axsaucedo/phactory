@@ -121,7 +121,7 @@ impl Core {
         let folder = folder_name(&fg.cwd);
         let agent = fg.agent.map_or("", |a| a.1).to_string();
         let named = p.agent.as_ref().map(|a| a.name.clone()).unwrap_or_default();
-        let name = if agent.is_empty() { fg.prog.clone() } else { [named, tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
+        let name = if agent.is_empty() { fg.prog.clone() } else { [named, p.auto.clone(), tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
         Row {
             tab: tab.unwrap_or(usize::MAX),
             tab_name,

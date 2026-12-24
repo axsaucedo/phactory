@@ -122,6 +122,22 @@ One box finds everything. The first character you type says what it lists: nothi
 | Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
 | See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
 
+## Automations
+
+An agent or a command that ph starts by itself, at set times. ph is the clock; what a run may do is up to the agent's own settings. All of it is fakes only: no real agent, no real night's sleep and no run of hours has been tried.
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Have an agent do something every Saturday at 9, and be told in words when that is, so that a wrong time is seen at once. | `ph auto add deps-check --when "weekly sat 09:00" -c DIR PROMPT`, or ask any agent for it | `u01` |
+| Watch a run and type in it, or not notice it at all: it takes neither your keys nor your screen. | the tab `auto` | `u02`, `u08`. Fakes only. |
+| See at a glance what ran, how it went, what is next and what is overdue. | `ph auto`, `ph auto log NAME` | `u02`, `u03`, `u04` |
+| Tell "nothing to do" from "failed", and wake no agent for nothing. | the job writes `$PH_RUN_DIR/outcome`; `--skip-if CMD` | `u03`, `u04` |
+| Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
+| Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |
+| Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07` |
+| Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
+| Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
+
 ## Read files and see pictures
 
 | What you can do, and why | How | Proof |

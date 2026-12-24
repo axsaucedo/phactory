@@ -7,6 +7,7 @@
 //!                   exit N (exit with code N), selfkill N (kill itself with signal N).
 //!                   A line that starts with claude or codex is run by /bin/sh, as
 //!                   the owner's shell would, and then it is a line shell again.
+//!                   So is one that ends in "; exit", and with that it ends.
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
 //!                   fail, quit, die, rename NAME, and as Claude Code with work behind it:
 //!                   task N [N...] is a turn that ends with N things still running,
@@ -16,7 +17,8 @@
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
-//!                   the prompt is its session id. As claude it refuses to resume
+//!                   the prompt is its session id. A prompt can follow what resumes
+//!                   a session too, and --model ID before either is left out. As claude it refuses to resume
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
@@ -376,7 +378,7 @@ impl FakeProg {
                 b'\r' | b'\n' => {
                     echo.extend_from_slice(b"\r\n");
                     let line = lossy(&std::mem::take(&mut self.line));
-                    if !self.agent && ["claude", "codex", "copilot"].iter().any(|a| line.starts_with(a)) {
+                    if !self.agent && (line.ends_with("; exit") || ["claude", "codex", "copilot"].iter().any(|a| line.starts_with(a))) {
                         out(std::mem::take(&mut echo)); // what comes next is another program's
                     }
                     let (s, exit) = if self.kind == "pictures" { (picture(&line), false) } else { self.run(&line) };
@@ -402,6 +404,10 @@ impl FakeProg {
         if !self.agent {
             let s = match w[..] {
                 [] => String::new(),
+                _ if line.ends_with("; exit") => {
+                    use std::os::unix::process::CommandExt;
+                    format!("{}\r\n", Command::new("/bin/sh").args(["-c", line]).exec())
+                }
                 ["exit", ..] => {
                     self.exit_code = w.get(1).map_or(0, |n| atoi(n) as i32);
                     return (String::new(), true);
@@ -769,11 +775,14 @@ fn main() {
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
     }
+    let name = my_name();
+    let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
+    if let Some(i) = argv.iter().position(|a| a == "--model").filter(|_| agent) {
+        argv.drain(i..i + 2);
+    }
     let mut f = FakeProg { kind: argv.get(1).cloned().unwrap_or("sh".into()), ..Default::default() };
     // Started under an agent's name with no mode (`claude --resume S`, as a
     // shell would after a restore): be the agent.
-    let name = my_name();
-    let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if agent && argv.get(1).is_none_or(|a| a.starts_with('-')) {
         f.kind = "agent".into();
     }
@@ -809,6 +818,12 @@ fn main() {
         if w[0] == "--session-id" || w[0] == "--resume" {
             f.session = w[1].clone();
         }
+    }
+    // What comes after the session is a prompt to go on with.
+    if let Some(i) = argv.iter().position(|a| a == "--resume" || a == "resume").filter(|_| agent) {
+        f.prompt = argv.get(i + 2).cloned().unwrap_or_default();
+    } else if f.resumed && argv.get(2).is_some_and(|a| a == "-i") {
+        f.prompt = argv.get(3).cloned().unwrap_or_default();
     }
     if name == "claude" && argv.iter().any(|a| a == "--resume") {
         let store = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();

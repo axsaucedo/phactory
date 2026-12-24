@@ -559,6 +559,7 @@ impl Daemon {
         cmd.args(args).current_dir(&self.dir).env("PH_SOCK", sock).env("PH_DIR", dir).env("PH_STORES", &self.dir);
         cmd.env("PH_DEFAULT_CMD", format!("{} sh", self.fake)).env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
+        cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_AWAKE_DRY", format!("{}/awake", self.dir));
         cmd.env("PH_RUN_DIR", run_dir());
         cmd
     }

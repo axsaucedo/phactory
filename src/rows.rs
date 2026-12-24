@@ -187,8 +187,9 @@ const TYPE: &str = "Type, wait, read";
 const ARRANGE: &str = "Arrange and close";
 const FIND: &str = "Find past sessions and projects";
 const TEMP: &str = "Temporary work";
+const AUTO: &str = "Automations";
 const PERSON: &str = "For the person at the screen";
-const GROUPS: [&str; 7] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, PERSON];
+const GROUPS: [&str; 8] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, PERSON];
 
 const fn c(group: &'static str, usage: &'static str, prints: &'static str, json: &'static str, does: &'static str) -> Command {
     Command { group, usage, does, prints, json }
@@ -226,6 +227,15 @@ pub const COMMANDS: &[Command] = &[
     c(TEMP, "tmp list", "one a line", r#"[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]"#, "temporary work that is open, was left behind, or was discarded and is still held"),
     c(TEMP, "tmp restore [NAME]", PANE, PANE_JSON, "what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted"),
     c(TEMP, "tmp clean [--older-than 7d]", "how many", r#"{"discarded":2}"#, "discard what was left behind"),
+    c(AUTO, "auto", "a line for each: when, how its last run went, when the next is, whether it is overdue", r#"[{"name":"deps-check","when":"weekly sat 09:00","says":"every Saturday at 09:00","next":1790000000,"paused":false,"overdue":false,"error":"","agent":"claude","model":"","folder":"/path","prompt":"...","cmd":"","skip_if":"","timeout":7200,"resume":true,"file":"/path","registered":false,"last":{a run},"running":{a run},"pane":"deps-check","state":"working"}]"#, "agents and commands that ph starts by itself at set times"),
+    c(AUTO, "auto add NAME --when WHEN [--agent claude|codex|copilot] [--model ID] [-c DIR] [--skip-if CMD] [--timeout 2h] [--resume no] PROMPT", "when it will run, in words, and the next time", "as ph auto for this one", "run an agent with PROMPT in DIR (default: here). WHEN is hourly, \"daily 07:00\", \"weekly sat 09:00\" or five fields of cron, in local time. --model takes a whole model id. --skip-if is a cheap command that runs first: if it exits with 0 there is nothing to do and no agent is started. Over its --timeout a run is ended. A run that was cut off by a restart is resumed once, or not with --resume no. One that was missed, since the Mac slept, runs once when it is awake"),
+    c(AUTO, "auto add NAME --when WHEN --cmd COMMAND [-c DIR]", "the same", "the same", "the same with a command in the owner's shell in place of an agent"),
+    c(AUTO, "auto add FILE.conf", "the same", "the same", "take one that is declared in a file of key = value lines (when, agent, model, folder, prompt, cmd, skip-if, timeout, resume), beside a skill in a repository for example. The file stays where it is and is read at each run. Its folder is seen from the file"),
+    c(AUTO, "auto edit NAME [--when WHEN] [any option of add] [PROMPT]", "the same", "the same", "change what is said, in its file; an empty value takes an option out"),
+    c(AUTO, "auto run NAME", "the id of the run", "the same, with run_id", "run it now. Its pane is in the tab auto and has its name, and nobody's focus moves"),
+    c(AUTO, "auto pause|resume NAME", "", "the same", "stop starting it, and go on. What was due meanwhile is not made up for"),
+    c(AUTO, "auto log NAME [RUN]", "its runs, the latest last; with RUN what was on the screen of that one", r#"[{"run_id":"deps-check-20261226-0900","name":"deps-check","trigger":"clock","scheduled_at":1790000000,"start":1790000000,"end":1790000300,"exit":0,"outcome":"ok","reason":"","agent":"claude","model":"","session":"<id>","folder":"/path","log":"/path","report":"/path","counters":{},"resumed_from":""}]"#, "how its runs went. Outcomes: ok, nothing-to-do, failed, blocked-on-owner; interrupted when ph was stopped; missed and skipped when it was due and did not run"),
+    c(AUTO, "auto rm NAME", "", r#"{"name":"deps-check"}"#, "forget it. What its runs left stays, and so does a file in a repository"),
     c(FIND, "find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]", "one a line, its id first, the best match first", r#"[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]"#, "agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open)"),
     c(FIND, "show <id>", "the text", r#"as find for this one, with "prompts" and "reply"; a project has "all", its sessions"#, "what a session was about, or what happened in a project"),
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),

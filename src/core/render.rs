@@ -571,6 +571,7 @@ impl Core {
                 // First, so that a long message does not push it off the edge.
                 let (prog, folder) = match &p.temp {
                     Some(t) => (format!("{prog}{}temporary", if ascii { " - " } else { " · " }), t.name().into()),
+                    None if !p.auto.is_empty() => (prog, p.auto.clone()),
                     None => (prog, folder),
                 };
                 let state = Self::shown(p, fg);

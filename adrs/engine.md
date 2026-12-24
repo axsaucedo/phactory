@@ -11,6 +11,7 @@ Why: the owner closes windows and reboots; the panes and agents must not care. A
 
 ## One core thread owns all state
 
+`core::Core` holds every pane, terminal, tab and client, and runs on one thread (`Core::run`). Everything else runs on its own threads and talks to the core only through the `core::Msg` channel: the accept loop and one thread per connection (`server.rs`), and per pane a reader and a writer (`Core::start_pane`), and per stream client a writer (`stream.rs`). Slow work has a thread for as long as it takes: starting `ph index`, showing a notification, and moving or deleting temporary work. One thread waits for signals: the stop signals, and SIGCHLD when a program ended (`server::run`). The loop takes a batch of messages, feeds each pane's output to its terminal in one `vt_write` without reordering it against requests or exits, then ticks timers and draws. With nothing due it blocks on the channel, so an idle daemon uses no CPU; only one that has automations looks at the clock once a minute (`agents.md`). A panic while handling one request is caught and answered as an error, and one while handling any other message, a pane's output, a timer or a frame costs only that piece of work (`Core::guard`) and is said on stderr; the daemon goes on. A crash inside the C library still ends it.
 
 
 Why: libghostty-vt terminals are not `Send`, so the compiler keeps them on one thread, and one owner makes every state change easy to reason about.

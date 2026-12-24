@@ -7,10 +7,11 @@
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
 //
-// The rest of `impl Core` is in src/core/, one file per kind of work: pane.rs,
-// keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
+// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
+// pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod auto;
 mod keys;
 mod list;
 mod pane;
@@ -195,6 +196,10 @@ pub struct Core {
     side_keys: Option<List>,
     side: Side,
     aged: Instant,
+    /// When to look which automations are due; None without any. Those whose
+    /// `skip-if` runs.
+    auto_due: Option<Instant>,
+    checks: Vec<auto::Check>,
 }
 
 impl Core {
@@ -257,6 +262,8 @@ impl Core {
             side_keys: None,
             side: Side::default(),
             aged: Instant::now(),
+            auto_due: None,
+            checks: Vec::new(),
             bell: false,
             clip: None,
             drag: None,
@@ -460,7 +467,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -529,6 +536,9 @@ impl Core {
                 pty::kill_group(d.0, libc::SIGKILL);
                 d.2 = true;
             }
+        }
+        if self.runs_due().is_some_and(|t| now >= t) {
+            self.tick_runs(now);
         }
         let evs = self.dec.flush_stale(now);
         self.input_events(evs);
@@ -646,7 +656,7 @@ impl Core {
 
     // ---- panes ----
 
-    fn open(&mut self, at: Option<PaneId>, dir: Dir, name: &str, argv: Vec<String>, cwd: &str) -> Result<PaneId, String> {
+    fn open(&mut self, at: Option<PaneId>, dir: Dir, name: &str, argv: Vec<String>, cwd: &str, env: &[(&str, String)]) -> Result<PaneId, String> {
         if !name.is_empty() && self.panes.values().any(|p| p.name == name) {
             return Err(format!("a pane named {name} exists"));
         }
@@ -682,7 +692,7 @@ impl Core {
         }
         let ti = self.cur;
         let r = self.rects(ti).get(&id).copied().unwrap_or_default();
-        match self.start_pane(id, name, argv.clone(), argv, cwd, size(r)) {
+        match self.start_pane(id, name, argv.clone(), argv, (cwd, env), size(r)) {
             Ok(()) => {
                 if let Some(p) = self.panes.get_mut(&id) {
                     p.explicit = explicit;
@@ -759,6 +769,9 @@ impl Core {
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.notify.closed(id);
+            self.end_run(id, None, "its pane was closed");
+        } else {
+            self.keep_log(id);
         }
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
@@ -814,7 +827,13 @@ impl Core {
             self.dying.remove(i);
             return;
         }
+        if self.checked(pid, &status) {
+            return;
+        }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
+        if self.run_exits(id, &status) {
+            return;
+        }
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
         // A shell exits with the status of its last command, so the status of
@@ -944,13 +963,15 @@ impl Core {
     /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
-        let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());
+        // A run is known by its automation: they are all in one tab.
+        let tab = if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
+        let msg = self.run_says(p).unwrap_or(p.msg.clone());
         let fg = self.fg_info(p);
         // Two of the same agent in one tab are told apart by their folders, as
         // the titles of their panes do it.
         let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
         let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg, face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
     }
 
@@ -969,6 +990,7 @@ impl Core {
                 self.set_status(id, state, kind, msg);
             }
         }
+        self.run_turns(id);
     }
 
     /// The agent has ended its turn, and `behind` things still run. With none it
@@ -979,6 +1001,7 @@ impl Core {
         if behind > 0 && p.state != "blocked" {
             self.set_status(id, "done", "", &still(behind));
         }
+        self.run_turns(id);
     }
 
     /// The agent begins a turn, whoever asked for it.
@@ -987,6 +1010,7 @@ impl Core {
         if std::mem::take(&mut p.behind) > 0 {
             self.set_status(id, "working", "", "");
         }
+        self.run_turns(id);
     }
 
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
