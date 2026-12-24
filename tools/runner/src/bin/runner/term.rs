@@ -31,8 +31,8 @@
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
-use crate::proto::{Snap, op};
+use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, proc_state, sleep_ms, sock_prefix};
+use crate::proto::{Snap, call, op};
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
@@ -53,6 +53,7 @@ pub struct Term {
     proc: Arc<Proc>,
     seen: Mutex<Seen>,
     composed: bool, // the whole screen, not one pane passed through
+    sock: String, // of the daemon it is a client of
 }
 
 struct Seen {
@@ -531,6 +532,7 @@ impl Daemon {
             _ => &mut cmd,
         };
         let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
+        let sock = cmd.get_envs().find(|(k, _)| *k == "PH_SOCK").and_then(|(_, v)| v).map_or(String::new(), |v| v.to_string_lossy().into());
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
@@ -539,6 +541,7 @@ impl Daemon {
             proc,
             seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
+            sock,
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
         let reader = t.clone();
@@ -585,6 +588,8 @@ impl Daemon {
                 continue;
             }
             let mut m = Keys::new();
+            let frames = || -> Vec<Cells> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
+            let sent = frames();
             let v = t.screen();
             let cells = |k: &str| -> Cells { v.as_ref().ok().and_then(|v| serde_json::from_value(v[k].clone()).ok()).unwrap_or_default() };
             let (screen, plain) = (cells("cells"), cells("plain"));
@@ -592,9 +597,10 @@ impl Daemon {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
             t.keys_of(name, v, &mut m);
-            let frames: Vec<Cells> = serde_json::from_str(&self.request(&op("frames")).text).unwrap_or_default();
-            let off: Vec<String> = frames.iter().map_while(|f| astray(&screen, f)).collect();
-            if off.len() == frames.len() {
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, f)).collect();
+            // Under a program that never stops printing it is behind by a frame, always.
+            // And one that is stopped shows an old frame.
+            if off.len() == sent.len() && frames() == sent && !proc_state(t.proc.pid).starts_with('T') {
                 bad.push(format!("client {name} does not show what it was sent: {}", off.first().map_or("no frame", |s| s)));
             }
             let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();

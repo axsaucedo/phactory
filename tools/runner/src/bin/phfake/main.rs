@@ -41,7 +41,7 @@
 //!                   to the screen a few at a time (seed N), then "scribbled" and
 //!                   the line. What it leaves is any screen, not a known one.
 //!   phfake tui N    for each line typed, 60 repaints as Claude Code does them
-//!                   (seed N): held frames, a table growing at the bottom, a
+//!                   (seed N): held frames, a table, a growing list of agents, a
 //!                   spinner, a status line of emoji, scrolls, reports with emoji
 //!                   in the message. Then "painted" and the line.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
@@ -592,7 +592,7 @@ fn paint(seed: u64) {
             let mut b = String::from("\x1b[?2026h\x1b[?25l");
             let odd = |r: &mut Rng, n: usize| (0..n).map(|_| ODD[r.intn(ODD.len())].to_string() + ["", " ", "a"][r.intn(3)]).collect::<String>();
             for _ in 0..1 + r.intn(3) {
-                b += &match r.intn(9) {
+                b += &match r.intn(11) {
                     // The rest scrolls up over a bottom that stays.
                     0 => format!("\x1b[1;{}r\x1b[{0}H{}\x1b[r", h - 4, "\r\n".repeat(1 + r.intn(3))),
                     1 => format!("\x1b[{};1H\x1b[2K⏺ {}\r\n\x1b[2K  └  {}", 1 + r.intn(h - 5), odd(&mut r, 3), odd(&mut r, 4)),
@@ -604,6 +604,10 @@ fn paint(seed: u64) {
                     3 => format!("\x1b[{};{}H{}", 1 + r.intn(h - 4), 1 + r.intn(w), ODD[r.intn(ODD.len())]),
                     4 => format!("\x1b[{};{}H{}", 1 + r.intn(h - 4), 1 + r.intn(w), ["x", "\x1b[K", "\x1b[1K", "\x1b[2P", "\x1b[3@", "\x1b[X"][r.intn(6)]),
                     5 => format!("\x1b[{};{}H\x1b[7m{}\x1b[0m", 1 + r.intn(h - 4), 1 + r.intn(w), odd(&mut r, 6)),
+                    // The list of its agents: one more in the middle, or the time
+                    // and the tokens of all, at their place in the row.
+                    6 => format!("\x1b[2;{}r\x1b[{};1H\x1b[L  ◯ general-purpose  Running {}\x1b[r", h - 4, 2 + r.intn(6), odd(&mut r, 1)),
+                    7 => (2..8).map(|y| format!("\x1b[{y};30H{frame}s · ↓ {}k", r.intn(999))).collect(),
                     _ => String::new(),
                 };
             }
