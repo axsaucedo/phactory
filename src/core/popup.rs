@@ -24,7 +24,7 @@ pub(super) enum Kind {
     Own(char),
     /// Something to read, once: the first key closes it.
     Note,
-    /// A quick prompt's agent. Another of ph's own can open over it, about it,
+    /// A quick prompt's agent, or a quick shell. Another of ph's own can open over it, about it,
     /// and closing that leads back to it.
     Quick,
 }

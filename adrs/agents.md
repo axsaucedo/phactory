@@ -149,11 +149,15 @@ The terminal's title has the name too, but each adds something else to it, and a
 ## A quick prompt runs in the popup, and he takes it out
 
 
+
+Why: the owner wants "to be able to call a quick shell" with the key he has (24 December 2026). He asked for Tab to swap the two and for an agent to be the default, so the kind is not remembered.
+
 Why start first and place later: he does not know where he wants an answer before he has seen it.
 
 Why a program in the popup and not a box drawn by the daemon: the box is an ordinary pane that way, so keys, pastes and the cursor work already, the core has no text editor in it, and it runs in any terminal. It is on screen with what was typed 13 to 28 ms after the key, with 22 panes open. Why the prompt goes through a file: the output of a command inside double quotes is not read by the shell again, so nothing in a prompt can run, and the agent gets it as its first argument. Typing it into the agent once that is ready would need to know when that is, and Claude Code asks first whether a new folder is trusted; the argument survives that question (seen in 2.1.356). `ph setup --trust` has him trust `~/.ph` once, and then no quick prompt asks. A single word or a leading dash gets a blank in front, or `update` would be a command of the agent's. Copilot takes its prompt after `-i`.
 
 
+**Folders in the order he asked for:** a temporary one, which is the default for an agent, the folder of the pane he came from, those of the open sessions, then every project of the finder. A temporary folder is `~/.ph/tmp/<day>-<first words>`, and is no repository.
 
 ## Temporary is a property of the pane, and a note on its session
 

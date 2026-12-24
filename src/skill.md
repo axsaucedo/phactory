@@ -47,6 +47,8 @@ ph close p7
 
 `ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
 
+`ph quick --shell "make test"` runs a command in a new tab (`--right`: beside you), in your folder and in the owner's own shell, which stays open for you or for them to go on in.
+
 Ask an agent that is open already, and get its answer: `ph send p7 "How many tests are there?" --enter`, then `ph wait p7 --timeout 600`, then `ph read p7`.
 
 `ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
