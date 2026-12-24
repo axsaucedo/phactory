@@ -208,6 +208,10 @@ def cursors(d, c, sh):
         out[f"the cursor, {name}: nothing once it is over"] = np.abs(draw(bits, 0.46) - none).max() == 0
     return out
 
+def p3(a):
+    a = a / 255; lin = np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92) @ np.array([[.8225, .1774, 0], [.0332, .9669, 0], [.0171, .0724, .9108]]).T
+    return (np.where(lin > 0.0031308, 1.055 * np.clip(lin, 0, 1) ** (1 / 2.4) - 0.055, lin * 12.92) * 255).round().astype("uint8")
+
 def neon(d, c, sh):
     """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
     front, dimmer and still behind, also when Ghostty hands over the picture in Display P3; a purple beside it,
@@ -215,9 +219,6 @@ def neon(d, c, sh):
     lines = "clear; printf '\\033[38;2;184;44;255mHHHHHHHHHHHHHHHHHHHH\\033[0m\\n\\n\\n\\033[38;2;180;45;250mHHHHHHHHHH\\033[38;2;147;51;234mHHHHHHHHHH\\033[0m\\n'; sleep 1000"
     d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
     d.do("focus", pane="f"); d.look("colours=always"); c.run(1.2); im, pal = c.image(), list(c.pal); raw = np.asarray(im).astype(int)
-    def p3(a):
-        a = a / 255; lin = np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92) @ np.array([[.8225, .1774, 0], [.0332, .9669, 0], [.0171, .0724, .9108]]).T
-        return (np.where(lin > 0.0031308, 1.055 * np.clip(lin, 0, 1) ** (1 / 2.4) - 0.055, lin * 12.92) * 255).round().astype("uint8")
     def draw(im, turn): p = list(pal); p[34] = turn << 8 | 255; return np.asarray(sh.run(im, p)).astype(int)
     out = {}
     for space, src in (("", im), (" in P3", Image.fromarray(p3(raw)))):
@@ -229,6 +230,29 @@ def neon(d, c, sh):
         out[f"neon{space} has a light in front"] = far(a, base, 0, 2, dark) > 8; out[f"neon{space} has none behind"] = far(a, base, half, 2, dark) < 1
         out[f"neon{space} is still behind"] = far(a, b, half, 2) == 0; out[f"neon{space} is dimmer behind"] = a[2 * CH:3 * CH, half + CW:half + 21 * CW].max() < 160
         out[f"other purples{space} are as they were"] = float(np.abs(a - base)[4 * CH:7 * CH, CW:half - CW].max()) <= 1
+    for p in "fg": d.do("kill", pane=p)
+    d.do("focus", pane="a"); c.run(0.4)
+    return out
+
+def picks(d, c, sh):
+    """A program that paints ph's selection colour (rgb 50,34,77: Claude Code does) in a row that has neon too: it
+    stays that colour, with letters of any colour on it and also as Display P3, in front and behind, on the plain
+    ground and over a picture."""
+    deep, on, sel = "\\033[48;2;55;13;77m", "\\033[38;2;184;44;255m", "\\033[48;2;50;34;77m"
+    lines = f"clear; printf '\\n\\n\\n  {deep}{on} main \\033[0m      {sel}\\033[38;2;255;255;255mHWHWH \\033[38;2;95;224;160mHWHWH          \\033[0m\\n'; sleep 1000"
+    d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
+    d.look("colours=always"); d.do("focus", pane="f"); c.run(1.2); raw = np.asarray(c.image()).astype(int); out, half = {}, COLS // 2 * CW
+    filled = np.zeros(raw.shape[:2], bool)
+    for y in range(ROWS):
+        for x in range(COLS): filled[y * CH:(y + 1) * CH, x * CW:(x + 1) * CW] = c.screen.buffer[y][x].bg != "default"
+    row = next(y for y in range(ROWS) if "main" in "".join(c.screen.buffer[y][x].data[:1] for x in range(COLS)))
+    wall = np.full(raw.shape, 30.0); wall[:, :, 1] -= np.arange(raw.shape[1]) % 64 // 8 * 3
+    for space, conv in (("", lambda a: a.astype("uint8")), (" in P3", p3)):
+        for what, im in (("", raw), (" over a picture", np.where(filled[..., None], raw, np.maximum(raw, wall)))):
+            im = conv(im); o = np.asarray(sh.run(Image.fromarray(im), c.pal)).astype(int); off = np.abs(o - im.astype(int)).max(axis=2)
+            for name, x0 in (("in front", 0), ("behind", half)):
+                at = np.s_[row * CH:(row + 1) * CH, x0 + 16 * CW:x0 + half - 20 * CW]; there = (raw[at] == (50, 34, 77)).all(axis=2)
+                far = float(off[at][filled[at]].max()); out[f"a program's selection{space}{what}, {name}: it keeps its colour, and the letters theirs"] = (there.sum() > 2000 and far <= 2, far)
     for p in "fg": d.do("kill", pane=p)
     d.do("focus", pane="a"); c.run(0.4)
     return out
@@ -290,7 +314,7 @@ def check(d, c, sh):
     for what, ok in neon(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, (ok, got) in rests(d, c, sh).items():
+    for what, (ok, got) in (rests(d, c, sh) | picks(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
         if not ok: bad.append(what)
     for what, n in marks(d, c, sh).items():

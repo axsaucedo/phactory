@@ -180,15 +180,17 @@ vec2 neonBy(vec3 v, vec3 k) {
 vec2 neonOf(vec3 c) { vec2 a = neonBy(c - PAPER, NEON), b = neonBy(c - PAPER, NEON_P3); return a.y > b.y ? a : b; }
 // Its deep form, a ground under letters. Another shader before ours may light it up round every letter, for a
 // second or two after the cursor moves, and that takes it off the hue. A ground fills whole cells, so the
-// sides of the cell still say what it is, also of one that a separator shares with the next segment.
-const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0;
+// sides of the cell still say what it is, also of one that a separator shares with the next segment. ph's
+// selection (draw::PICKED), which programs paint too, is so near it that only its exact colour tells it apart,
+// in either space.
+const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0, PICKED = vec3(50.0, 34.0, 77.0) / 255.0, PICKED_P3 = vec3(48.0, 35.0, 74.0) / 255.0;
 const float DEEP_PART = 0.30;   // of NEON
 bool onDeep(vec2 s) {
     vec2 at = ORG + floor((s - ORG) / CELL) * CELL;
     bool found = false;
     for (int i = 0; i < 6; i++) {                             // three down each side
         vec3 v = src(at + vec2((i & 1) == 0 ? 1.5 : CELL.x - 1.5, mix(1.5, CELL.y - 1.5, float(i / 2) * 0.5))), d = v - DEEP;
-        if (inkOf(v) < 0.2) return false;                     // the plain ground, or a picture on it
+        if (inkOf(v) < 0.2 || min(inkOf(abs(v - PICKED)), inkOf(abs(v - PICKED_P3))) < 1.6 / 255.0) return false;   // the plain ground, or a picture on it; a selection
         if (d.r > -0.03 && d.r < 0.25 && abs(d.g) < 0.12 && d.b > -0.04 && d.b < 0.30) found = true;
     }
     return found;
@@ -229,9 +231,9 @@ vec3 neon(vec3 c, vec2 s, float lit) {
 // picture 19 times where all else reads it once, and most rows have none.
 bool neonRow(float y) { int k = int(y / 24.0); return y >= 144.0 || (y >= 0.0 && ((W(NEONROWS + k) >> (int(y) - k * 24)) & 1) != 0); }
 bool neonAt(vec2 s) {
+    if (((W(4) >> 16) & 0xff) == MAXPANES) return true;       // we are not told where
     vec2 y = floor((s.y - ORG.y + vec2(-1.0, 1.0) * (6.0 * REACH + 1.0)) / CELL.y);
     return neonRow(y.x) || (y.y > y.x && neonRow(y.y));
-    if (((W(4) >> 16) & 0xff) == MAXPANES) return true;       // we are not told where
 }
 
 // A pixel of a title: the name in front in the turning colours.

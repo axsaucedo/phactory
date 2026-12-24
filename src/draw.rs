@@ -85,6 +85,10 @@ pub fn fg(c: (u8, u8, u8)) -> Style {
 /// first at 0.3, for a ground under it. Elsewhere they are the theme's purple.
 pub const NEON: Rgb = (184, 44, 255);
 pub const NEON_DEEP: Rgb = (55, 13, 77);
+/// What is selected in ph stands on this with the purple theme (`picked`). A
+/// program may paint its own selection in it, and then it is the same everywhere:
+/// the shader leaves it alone, and it does not rest with its row.
+const PICKED: Rgb = (50, 34, 77);
 
 fn is_neon(c: StyleColor) -> bool {
     matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
@@ -264,7 +268,7 @@ impl Rest {
             return;
         }
         st.faint |= matches!(st.fg_color, StyleColor::Palette(..16)); // only the terminal knows it
-        (st.fg_color, st.bg_color) = (dim(st.fg_color), dim(st.bg_color));
+        (st.fg_color, st.bg_color) = (dim(st.fg_color), if st.bg_color == rgb(PICKED) { st.bg_color } else { dim(st.bg_color) });
     }
 }
 
