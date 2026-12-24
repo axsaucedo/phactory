@@ -451,6 +451,18 @@ impl Notify {
         self.settings.is(MODE, "on") && !std::path::Path::new(&self.helper).exists()
     }
 
+    /// What he has set, for the settings file.
+    pub fn settings(&self) -> BTreeMap<String, String> {
+        self.settings.saved()
+    }
+
+    /// From the settings file. One that is gone has its default.
+    pub fn set(&mut self, s: &BTreeMap<String, String>) {
+        for (k, v) in s {
+            let _ = self.settings.change(&format!("{k}={v}"));
+        }
+    }
+
     pub fn saved(&self) -> Saved {
         let on = self.settings.is(MODE, "on");
         let up = self.panes.iter().filter(|_| on).filter_map(|(id, w)| Some((*id, w.up?))).collect();
