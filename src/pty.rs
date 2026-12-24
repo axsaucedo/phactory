@@ -6,7 +6,6 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub struct Spawned {
     pub master: OwnedFd,
@@ -40,111 +39,6 @@ pub fn raise_file_limit() {
     }
 }
 
-/// That limit as numbers, for the next ph (core/reload.rs), which finds it raised.
-pub fn file_limit() -> Option<(u64, u64)> {
-    FILE_LIMIT.get().map(|l| (l.rlim_cur, l.rlim_max))
-}
-
-pub fn set_file_limit(l: Option<(u64, u64)>) {
-    if let Some((rlim_cur, rlim_max)) = l {
-        let _ = FILE_LIMIT.set(libc::rlimit { rlim_cur, rlim_max });
-    }
-}
-
-// ---- threads that read, and how they stop ----
-
-/// Written to once, when the daemon hands over to a new build. A thread that
-/// reads waits for its descriptor and for this together, so it stops before a
-/// read: what it has not read stays in the kernel for the new build. A pane's
-/// reader, which has the most to read, is interrupted instead.
-static STOP: OnceLock<(OwnedFd, OwnedFd)> = OnceLock::new();
-/// The threads that hold a `Reading`.
-static READING: AtomicUsize = AtomicUsize::new(0);
-
-fn stop_pipe() -> &'static (OwnedFd, OwnedFd) {
-    STOP.get_or_init(|| {
-        let (r, w) = io::pipe().expect("a pipe"); // both close-on-exec
-        (r.into(), w.into())
-    })
-}
-
-/// Held by a thread between a read and the core's having what was read.
-pub struct Reading;
-
-impl Reading {
-    pub fn start() -> Reading {
-        READING.fetch_add(1, Ordering::SeqCst);
-        Reading
-    }
-}
-
-impl Drop for Reading {
-    fn drop(&mut self) {
-        READING.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-pub fn reading() -> usize {
-    READING.load(Ordering::SeqCst)
-}
-
-/// Set for good at a reload, before the pipe is written to.
-static STOPPING: AtomicBool = AtomicBool::new(false);
-
-pub fn stopping() -> bool {
-    STOPPING.load(Ordering::SeqCst)
-}
-
-pub fn stop_reading() {
-    STOPPING.store(true, Ordering::SeqCst);
-    // SAFETY: writes one byte we own to a pipe we own.
-    unsafe { libc::write(stop_pipe().1.as_raw_fd(), b"x".as_ptr().cast(), 1) };
-}
-
-/// Wait until there is something to read, or an end; false after `ms` (-1: never)
-/// and once reading is to stop.
-pub fn readable(fd: RawFd, ms: i32) -> bool {
-    let at = |fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-    let mut p = [at(fd), at(stop_pipe().0.as_raw_fd())];
-    loop {
-        // SAFETY: two valid pollfds.
-        let n = unsafe { libc::poll(p.as_mut_ptr(), 2, ms) };
-        if n >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-            return n > 0 && p[1].revents == 0;
-        }
-    }
-}
-
-/// Whether a read or write of a pty waits. It holds for every thread that shares it.
-pub fn waits(fd: RawFd, yes: bool) {
-    // SAFETY: plain fcntl on an fd the caller owns.
-    unsafe { libc::fcntl(fd, libc::F_SETFL, libc::O_RDWR | if yes { 0 } else { libc::O_NONBLOCK }) };
-}
-
-/// Get a thread out of the read of a pty it waits in; `stop_reading` came first.
-/// Asking for something to read before every read would do without this, and
-/// make a program that prints a lot a third slower.
-pub fn interrupt(fd: RawFd, t: &std::thread::JoinHandle<()>) {
-    use std::os::unix::thread::JoinHandleExt;
-    extern "C" fn nothing(_: libc::c_int) {}
-    waits(fd, false); // the read it may be about to begin
-    // SAFETY: sigaction with a handler that does nothing and no SA_RESTART, so
-    // the read ends; the thread's id is good while its handle is there. SIGURG
-    // is ignored by a program that has no handler, as the one after an exec.
-    unsafe {
-        let mut a: libc::sigaction = std::mem::zeroed();
-        a.sa_sigaction = nothing as *const () as libc::sighandler_t;
-        libc::sigaction(libc::SIGURG, &a, std::ptr::null_mut());
-        libc::pthread_kill(t.as_pthread_t(), libc::SIGURG);
-    }
-}
-
-/// Whether programs started from here on inherit a descriptor, and an exec keeps it.
-pub fn inherit(fd: RawFd, yes: bool) {
-    // SAFETY: plain fcntl; a descriptor that is not open is an error, not a harm.
-    unsafe { libc::fcntl(fd, libc::F_SETFD, if yes { 0 } else { libc::FD_CLOEXEC }) };
-}
-
 pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows: u16) -> io::Result<Spawned> {
     if argv.is_empty() || argv[0].is_empty() {
         return Err(io::Error::other("empty argv"));
@@ -157,7 +51,8 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
     }
     // SAFETY: both fds were just returned by openpty and are owned by nobody else.
     let (master, slave) = unsafe { (OwnedFd::from_raw_fd(m), File::from_raw_fd(s)) };
-    inherit(master.as_raw_fd(), false);
+    // SAFETY: plain fcntl on an fd we own.
+    unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..]);
     if !cwd.is_empty() {

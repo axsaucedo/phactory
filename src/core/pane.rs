@@ -11,9 +11,10 @@ use crate::proc;
 use crate::pty;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -88,93 +89,31 @@ impl vt::Effects for Fx {
 }
 
 /// Input for one pane's program, written by its own thread so a program that
-/// stops reading cannot block the core. What is in it has not reached the
-/// program, to the byte, so a reload can hand the rest over.
+/// stops reading cannot block the core.
 #[derive(Clone)]
 pub(super) struct InputQ {
-    q: Arc<(Mutex<Queue>, Condvar)>,
+    tx: Sender<Vec<u8>>,
+    pending: Arc<AtomicUsize>,
     pty: Rc<OwnedFd>,
     /// The program has written something (see READY_WAIT).
     ready: Rc<Cell<bool>>,
 }
 
-#[derive(Default)]
-struct Queue {
-    bytes: VecDeque<u8>,
-    /// The writer is to end, or has.
-    closed: bool,
-}
-
 impl InputQ {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
-        self.q.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
     pub(super) fn send(&self, b: Vec<u8>) {
-        let mut q = self.lock();
-        if b.is_empty() || q.closed {
+        if b.is_empty() {
             return;
         }
-        if b.len() == 1 && q.bytes.is_empty() && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
+        let n = b.len();
+        if n == 1 && self.pending.load(Ordering::SeqCst) == 0 && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
             return; // a letter typed: its echo need not wait for a thread to wake up
         }
-        if q.bytes.len() + b.len() > MAX_PENDING_INPUT {
+        if self.pending.fetch_add(n, Ordering::SeqCst) + n > MAX_PENDING_INPUT {
+            self.pending.fetch_sub(n, Ordering::SeqCst);
             return; // the program is not reading; drop rather than grow
         }
-        q.bytes.extend(b);
-        self.q.1.notify_all();
-    }
-
-    /// End the writer; what the program has not been given.
-    pub(super) fn close(&self) -> Vec<u8> {
-        let mut q = self.lock();
-        q.closed = true;
-        self.q.1.notify_all();
-        std::mem::take(&mut q.bytes).into()
-    }
-
-    /// The writer: the only place that waits for the program to read.
-    fn write_out(q: &(Mutex<Queue>, Condvar), mut pty: std::fs::File) {
-        use std::io::Write;
-        let fd = pty.as_raw_fd();
-        let mut waits = true;
-        loop {
-            let mut g = q.0.lock().unwrap_or_else(|e| e.into_inner());
-            if g.bytes.is_empty() && !waits {
-                // Its reader goes back to waiting in the read itself, which is
-                // faster, but not when a reload wants it to stop.
-                pty::waits(fd, true);
-                if pty::stopping() {
-                    pty::waits(fd, false);
-                }
-                waits = true;
-            }
-            while g.bytes.is_empty() && !g.closed {
-                g = q.1.wait(g).unwrap_or_else(|e| e.into_inner());
-            }
-            if g.closed {
-                return;
-            }
-            // Written under the lock, which takes no time, since it takes what
-            // fits and does not wait: so what is left is known to the byte.
-            if waits {
-                pty::waits(fd, false);
-                waits = false;
-            }
-            match pty.write(g.bytes.as_slices().0) {
-                Ok(n) => drop(g.bytes.drain(..n)),
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    drop(g);
-                    let mut p = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
-                    // SAFETY: one valid pollfd.
-                    unsafe { libc::poll(&mut p, 1, -1) };
-                }
-                Err(_) => {
-                    g.closed = true;
-                    return;
-                }
-            }
+        if self.tx.send(b).is_err() {
+            self.pending.fetch_sub(n, Ordering::SeqCst);
         }
     }
 }
@@ -224,8 +163,6 @@ pub struct Pane {
     pub(super) start: u64,
     pub(super) input: InputQ,
     pub(super) credit: Arc<Credit>,
-    /// The thread that reads its pty.
-    pub(super) reader: std::thread::JoinHandle<()>,
     pub cols: u16,
     pub rows: u16,
     pub state: String,
@@ -246,8 +183,10 @@ pub struct Pane {
     /// are trimmed, so new output never moves what the owner is reading.
     pub(super) hold: Option<vt::Tracked>,
     /// Which screen the hold was made on: a switch drops it.
-    pub(super) held_alt: bool,
+    held_alt: bool,
     pub(super) msg: String,
+    /// Its agent has ended its turn, and this many things still run behind it.
+    pub(super) behind: usize,
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
@@ -269,6 +208,15 @@ pub struct Pane {
     /// The session whose pane it was started from, until a session of its own
     /// is seen in it.
     pub(super) parent: String,
+    /// The pane whose command opened it, 0 for none. That pane may be gone.
+    pub(super) by: PaneId,
+    /// An agent was in front when it was looked up last.
+    pub(super) had: bool,
+    /// The agent that ran in it is gone, and nothing was typed since.
+    pub(super) quit: bool,
+    /// Something was sent to it, and it has not changed its state since: that is the
+    /// state from before, which nobody who sent something waits for.
+    pub(super) asked: Option<Instant>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -348,11 +296,6 @@ impl Pane {
         }
     }
 
-    /// Show the pane so many rows back.
-    pub(super) fn show_back(&mut self, rows: u32) {
-        self.show(Some(self.bottom() as i64 - rows as i64));
-    }
-
     /// After output or a resize: a held view stays on the rows it showed.
     /// A switch to or from the alternate screen ends it.
     pub(super) fn keep_view(&mut self) {
@@ -398,7 +341,6 @@ impl Pane {
 impl Drop for Pane {
     fn drop(&mut self) {
         self.credit.close();
-        self.input.close();
     }
 }
 
@@ -413,63 +355,57 @@ pub(super) struct Fg {
 
 impl Core {
     pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, cwd: String, (cols, rows): (u16, u16)) -> Result<(), String> {
+        let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
+        let _ = term.set_scrollback_max_lines(None);
+        let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
         let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
-        let (pid, start) = (sp.pid, proc::start_time(sp.pid).unwrap_or(0));
-        self.watch_pane(id, name, argv, cwd, (cols, rows), (sp.master, pid, start), false).inspect_err(|_| pty::kill_group(pid, libc::SIGKILL))
-    }
-
-    /// A pane round a program that runs already: one just started, or with
-    /// `known` one that the ph before this one has handed over.
-    #[allow(clippy::too_many_arguments)] // two callers, and a struct would only name them again
-    pub(super) fn watch_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, cwd: String, (cols, rows): (u16, u16), (master, pid, start): (OwnedFd, i32, u64), known: bool) -> Result<(), String> {
-        let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
-        let _ = term.set_scrollback_max_lines(None);
-        let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
-        let fail = |e: std::io::Error| e.to_string();
-        // Writer thread: the only place that waits on the program's input.
+        let pid = sp.pid;
+        let start = proc::start_time(pid).unwrap_or(0);
+        let fail = |e: std::io::Error| {
+            pty::kill_group(pid, libc::SIGKILL);
+            e.to_string()
+        };
+        // Writer thread: the only place that blocks on the program's input.
         // It holds input until the program has written something (or for
         // READY_WAIT), so text sent right after a pane opens reaches the
         // program after it has set up its terminal, instead of being echoed
         // by the tty's default cooked mode first.
+        let (wtx, wrx) = std::sync::mpsc::channel::<Vec<u8>>();
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
-        if known {
-            let _ = ready_tx.try_send(());
-        }
-        let wf = std::fs::File::from(master.try_clone().map_err(fail)?);
-        let master = Rc::new(master);
-        let input = InputQ { q: Default::default(), pty: master.clone(), ready: Rc::new(Cell::new(known)) };
-        let q = input.q.clone();
+        let pending = Arc::new(AtomicUsize::new(0));
+        let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
+        let master = Rc::new(sp.master);
+        let wpending = pending.clone();
         std::thread::Builder::new()
             .name(format!("pane-{id}-in"))
             .spawn(move || {
+                use std::io::Write;
                 let _ = ready_rx.recv_timeout(READY_WAIT);
-                InputQ::write_out(&q, wf);
+                for b in wrx {
+                    let ok = wf.write_all(&b).is_ok();
+                    wpending.fetch_sub(b.len(), Ordering::SeqCst);
+                    if !ok {
+                        break;
+                    }
+                }
             })
             .map_err(fail)?;
+        let input = InputQ { tx: wtx, pending, pty: master.clone(), ready: Default::default() };
         // Reader thread, with credits so a flooding program waits for the core.
         let credit = Arc::new(Credit { m: Mutex::new((PTY_CREDIT, false)), cv: Condvar::new() });
         let mut rf = std::fs::File::from(master.try_clone().map_err(fail)?);
         let (rtx, rcredit) = (self.tx.clone(), credit.clone());
-        let reading = pty::Reading::start(); // before the thread runs, so a reload waits for it
-        pty::waits(master.as_raw_fd(), true); // the ph before this one may have left it otherwise
-        let reader = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name(format!("pane-{id}-out"))
             .spawn(move || {
                 use std::io::Read;
-                let _reading = reading;
                 let mut buf = [0u8; 4 << 10]; // macOS gives at most 1 KiB of a pty at once
                 let mut ready = Some(ready_tx);
-                while !pty::stopping() {
+                loop {
                     let n = match rf.read(&mut buf) {
-                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                        // Something is being typed that does not all fit.
-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            pty::readable(rf.as_raw_fd(), -1);
-                            continue;
-                        }
                         Ok(0) | Err(_) => return,
                         Ok(n) => n,
                     };
@@ -483,7 +419,11 @@ impl Core {
             })
             .map_err(fail)?;
         let seen = Rc::new(RefCell::new(Seen::default()));
-        term.set_effects(Box::new(Fx { input: input.clone(), seen: seen.clone() })).map_err(|e| format!("effects: {e:?}"))?;
+        term.set_effects(Box::new(Fx { input: input.clone(), seen: seen.clone() }))
+            .map_err(|e| {
+                pty::kill_group(pid, libc::SIGKILL);
+                format!("effects: {e:?}")
+            })?;
         self.panes.insert(
             id,
             Pane {
@@ -498,7 +438,6 @@ impl Core {
                 pid,
                 start,
                 input,
-                reader,
                 credit,
                 cols,
                 rows,
@@ -513,6 +452,7 @@ impl Core {
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
+                behind: 0,
                 drawn: None,
                 stale: true,
                 shape: 0,
@@ -521,6 +461,10 @@ impl Core {
                 resuming: false,
                 temp: None,
                 parent: String::new(),
+                by: 0,
+                had: false,
+                quit: false,
+                asked: None,
                 fg: None,
                 fg_old: false,
                 learn_due: None,
@@ -595,6 +539,11 @@ impl Core {
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();
             let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
+            // Not every shell prints a mark with its prompt, and without one an
+            // agent that has quit would keep its last state.
+            let runs = fg.agent.is_some();
+            let left = p.had && !runs;
+            (p.had, p.quit) = (runs, (p.quit || left) && !runs);
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
@@ -615,6 +564,10 @@ impl Core {
             self.save();
             if new {
                 self.index();
+            }
+            if left {
+                self.panes.entry(id).and_modify(|p| p.behind = 0);
+                self.set_status(id, "none", "", "");
             }
         }
     }

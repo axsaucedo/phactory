@@ -31,6 +31,7 @@ class Check(HTMLParser):
         super().__init__()
         self.open, self.ids, self.counts = [], set(), {}
         self.item, self.seen, self.text, self.picks = "", set(), "", False
+        self.under = ""  # the "####" heading just closed: a list has to follow it, or the page shows a red box
         self.feed(page); self.close()
         if self.open: self.stop(f"<{self.open[-1]}> is not closed")
 
@@ -40,6 +41,8 @@ class Check(HTMLParser):
         attrs = dict(attrs)
         if tag not in OURS | MARKDOWN: self.stop(f"<{tag}> is no tag of ours. Put it in backticks")
         if tag in ("br", "hr", "img"): return
+        if self.under and tag not in ("ol", "ul"): self.stop(f'a list has to follow "#### {self.under}", with nothing between. Put a sentence of introduction above the heading')
+        self.under = ""
         if tag in ("review-card", "review-row"):
             if self.item: self.stop(f"it is not closed before {attrs.get('id')}")
             self.item, self.seen = attrs.get("id") or "", set()
@@ -54,10 +57,12 @@ class Check(HTMLParser):
         self.open.pop(); text = self.text.strip()
         if tag == "h3" and not re.match(r"\w+\.\s+\S", text): self.stop(f'the title needs a short name, like "### 6. Title": {text}')
         if tag == "h4": self.picks = text == "Your pick"
+        if tag == "h4" and self.item: self.under = text
         if tag == "li" and self.picks and not re.match(r"\[[\w-]+\]\s", text): self.stop(f'a pick needs an id, like "- [keep] Keep it": {text}')
         if tag == "ul": self.picks = False
         if tag in ("review-card", "review-row"):
             if "h3" not in self.seen: self.stop('it needs an empty line after its tag and then a line like "### 6. Title"')
+            if self.under: self.stop(f'a list has to follow "#### {self.under}"')
             if tag == "review-card" and "blockquote" not in self.seen: self.stop('it needs a line like "> What we need from you"')
             self.item = ""
 

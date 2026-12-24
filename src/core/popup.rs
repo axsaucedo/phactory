@@ -5,9 +5,7 @@
 use super::{Core, Tab, size};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::Req;
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Popup {
     pub(super) id: PaneId,
     /// What its top edge says in place of its program and folder.
@@ -18,7 +16,7 @@ pub(super) struct Popup {
     pub(super) under: Option<Box<Popup>>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Kind {
     /// `ph popup`.
     Asked,
@@ -33,7 +31,7 @@ pub(super) enum Kind {
 
 /// Where it floats, in percent: its size, of the window between tab bar and status line, and
 /// where the room it leaves goes (0 none before it, 50 half, 100 all).
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy)]
 pub(super) struct Shape {
     pub(super) size: (i32, i32),
     pub(super) at: (i32, i32),

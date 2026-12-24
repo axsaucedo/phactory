@@ -104,13 +104,6 @@ pub fn redraw(t: &Terminal) -> Vec<u8> {
     vt::format(t, vt::Format::Vt, false, false, true, None).unwrap_or_default()
 }
 
-/// The same with the rows that the terminal wrapped as one line each, so that a
-/// terminal of this size wraps them itself and still knows that it did, for a copy or
-/// a resize later. Not if the program has turned wrapping off: then as they are.
-pub fn redraw_joined(t: &Terminal) -> Vec<u8> {
-    vt::format(t, vt::Format::Vt, false, t.mode(vt::Mode::WRAP).unwrap_or(true), true, None).unwrap_or_default()
-}
-
 /// Replay the redraw into a fresh terminal, as a reattaching client would,
 /// and compare cells and cursor with the pane: "same" or what differs.
 pub fn redraw_check(t: &Terminal) -> String {

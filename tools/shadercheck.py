@@ -93,15 +93,20 @@ uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec4 iPreviousCur
 void mainImage(out vec4 c, in vec2 f);
 void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
 """
-        self.p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + (ROOT / "shader/phactory.glsl").read_text())
-        self.v = self.c.vertex_array(self.p, self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")), "v")
+        text = (ROOT / "shader/phactory.glsl").read_text(); corners = self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")); self.parts = []
+        for t in (text, text.replace("#define PART 1", "#define PART 2", 1)):          # the two files that Ghostty runs, as fx::shaders
+            p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + t); self.parts.append((p, self.c.vertex_array(p, corners, "v")))
     def run(self, im, pal, now=(0, 0, 0, 0), was=(0, 0, 0, 0), since=0.0):
         """now, was: the cursor, x and the y of its lower edge, width and height; since: seconds from when it moved."""
-        t = self.c.texture(im.size, 3, im.tobytes(), alignment=1); t.use(0)
-        f = self.c.simple_framebuffer(im.size, 3); f.use()
-        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=now, iPreviousCursor=was, iTime=10.0 + since, iTimeCursorChange=10.0, iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
-            if k in self.p: self.p[k].value = v
-        self.v.render(); out = Image.frombytes("RGB", im.size, f.read(alignment=1)); t.release(); f.release()
+        out = im.tobytes()
+        for p, v in self.parts: out = self.part(p, v, im.size, out, pal, now, was, since)
+        return Image.frombytes("RGB", im.size, out)
+    def part(self, p, v_, size, data, pal, now, was, since):
+        t = self.c.texture(size, 3, data, alignment=1); t.use(0)
+        f = self.c.simple_framebuffer(size, 3); f.use()
+        for k, v in dict(iResolution=(*size, 1.0), iCurrentCursor=now, iPreviousCursor=was, iTime=10.0 + since, iTimeCursorChange=10.0, iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
+            if k in p: p[k].value = v
+        v_.render(); out = f.read(alignment=1); t.release(); f.release()
         return out
 
 def scene(d, c):
@@ -188,6 +193,7 @@ def flows(d, c, sh):
     out["the strings: they are there"] = (d_[:CH, (last + 14) * CW:] > 40).sum() > 1500; out["the strings: they move"] = (far(a, b)[:CH] > 40).sum() > 400
     out["the strings: they keep off the tabs and the panes"] = far(a, b)[:CH, :(last + 1) * CW].max() == 0 and d_[:CH, :(end >> 12) * CW].max() == 0 and d_[CH + 2:].max() == 0
     out["the strings: without room they are gone"] = far(none, draw(tight, _37=5250)).max() == 0
+    off = pal[31] | 256; out["the strings: switched off they are gone"] = far(none, draw(pal, _31=off))[:, (last + 14) * CW:].max() == 0 and far(draw(pal, _31=off, _37=5000), draw(pal, _31=off, _37=5250)).max() == 0
     d_ = far(draw(pal), draw(pal, _32=pal[32] & ~127))                    # the same with no cells for the name
     out["the name: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
     return out
@@ -207,6 +213,10 @@ def cursors(d, c, sh):
         out[f"the cursor, {name}: nothing once it is over"] = np.abs(draw(bits, 0.46) - none).max() == 0
     return out
 
+def p3(a):
+    a = a / 255; lin = np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92) @ np.array([[.8225, .1774, 0], [.0332, .9669, 0], [.0171, .0724, .9108]]).T
+    return (np.where(lin > 0.0031308, 1.055 * np.clip(lin, 0, 1) ** (1 / 2.4) - 0.055, lin * 12.92) * 255).round().astype("uint8")
+
 def neon(d, c, sh):
     """Text in the neon colour, in a pane in front and one behind it: recoloured, turning and with a light in
     front, dimmer and still behind, also when Ghostty hands over the picture in Display P3; a purple beside it,
@@ -214,9 +224,6 @@ def neon(d, c, sh):
     lines = "clear; printf '\\033[38;2;184;44;255mHHHHHHHHHHHHHHHHHHHH\\033[0m\\n\\n\\n\\033[38;2;180;45;250mHHHHHHHHHH\\033[38;2;147;51;234mHHHHHHHHHH\\033[0m\\n'; sleep 1000"
     d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
     d.do("focus", pane="f"); d.look("colours=always"); c.run(1.2); im, pal = c.image(), list(c.pal); raw = np.asarray(im).astype(int)
-    def p3(a):
-        a = a / 255; lin = np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92) @ np.array([[.8225, .1774, 0], [.0332, .9669, 0], [.0171, .0724, .9108]]).T
-        return (np.where(lin > 0.0031308, 1.055 * np.clip(lin, 0, 1) ** (1 / 2.4) - 0.055, lin * 12.92) * 255).round().astype("uint8")
     def draw(im, turn): p = list(pal); p[34] = turn << 8 | 255; return np.asarray(sh.run(im, p)).astype(int)
     out = {}
     for space, src in (("", im), (" in P3", Image.fromarray(p3(raw)))):
@@ -228,6 +235,29 @@ def neon(d, c, sh):
         out[f"neon{space} has a light in front"] = far(a, base, 0, 2, dark) > 8; out[f"neon{space} has none behind"] = far(a, base, half, 2, dark) < 1
         out[f"neon{space} is still behind"] = far(a, b, half, 2) == 0; out[f"neon{space} is dimmer behind"] = a[2 * CH:3 * CH, half + CW:half + 21 * CW].max() < 160
         out[f"other purples{space} are as they were"] = float(np.abs(a - base)[4 * CH:7 * CH, CW:half - CW].max()) <= 1
+    for p in "fg": d.do("kill", pane=p)
+    d.do("focus", pane="a"); c.run(0.4)
+    return out
+
+def picks(d, c, sh):
+    """A program that paints ph's selection colour (rgb 50,34,77: Claude Code does) in a row that has neon too: it
+    stays that colour, with letters of any colour on it and also as Display P3, in front and behind, on the plain
+    ground and over a picture."""
+    deep, on, sel = "\\033[48;2;55;13;77m", "\\033[38;2;184;44;255m", "\\033[48;2;50;34;77m"
+    lines = f"clear; printf '\\n\\n\\n  {deep}{on} main \\033[0m      {sel}\\033[38;2;255;255;255mHWHWH \\033[38;2;95;224;160mHWHWH          \\033[0m\\n'; sleep 1000"
+    d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
+    d.look("colours=always"); d.do("focus", pane="f"); c.run(1.2); raw = np.asarray(c.image()).astype(int); out, half = {}, COLS // 2 * CW
+    filled = np.zeros(raw.shape[:2], bool)
+    for y in range(ROWS):
+        for x in range(COLS): filled[y * CH:(y + 1) * CH, x * CW:(x + 1) * CW] = c.screen.buffer[y][x].bg != "default"
+    row = next(y for y in range(ROWS) if "main" in "".join(c.screen.buffer[y][x].data[:1] for x in range(COLS)))
+    wall = np.full(raw.shape, 30.0); wall[:, :, 1] -= np.arange(raw.shape[1]) % 64 // 8 * 3
+    for space, conv in (("", lambda a: a.astype("uint8")), (" in P3", p3)):
+        for what, im in (("", raw), (" over a picture", np.where(filled[..., None], raw, np.maximum(raw, wall)))):
+            im = conv(im); o = np.asarray(sh.run(Image.fromarray(im), c.pal)).astype(int); off = np.abs(o - im.astype(int)).max(axis=2)
+            for name, x0 in (("in front", 0), ("behind", half)):
+                at = np.s_[row * CH:(row + 1) * CH, x0 + 16 * CW:x0 + half - 20 * CW]; there = (raw[at] == (50, 34, 77)).all(axis=2)
+                far = float(off[at][filled[at]].max()); out[f"a program's selection{space}{what}, {name}: it keeps its colour, and the letters theirs"] = (there.sum() > 2000 and far <= 2, far)
     for p in "fg": d.do("kill", pane=p)
     d.do("focus", pane="a"); c.run(0.4)
     return out
@@ -289,7 +319,7 @@ def check(d, c, sh):
     for what, ok in neon(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, (ok, got) in rests(d, c, sh).items():
+    for what, (ok, got) in (rests(d, c, sh) | picks(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
         if not ok: bad.append(what)
     for what, n in marks(d, c, sh).items():

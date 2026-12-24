@@ -2,7 +2,7 @@
 // through the socket and looks at it only from outside (ps, lsof), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
-use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, flood_lines, kill, new_sock, rss_mb, sleep_ms, sock_prefix, thread_count};
+use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, kill, new_sock, rss_mb, sleep_ms, sock_prefix, thread_count};
 use crate::proto::{Conn, Req, call, frame_bytes, hang_up, is_timeout, op, read_frame};
 use crate::wf::{flatten, last_lines, quote_max, same_layout, settle};
 use crate::{chosen, fake_path, make_temp};
@@ -16,17 +16,20 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 #[derive(Default, Serialize)]
 struct Part {
     name: String,
+    seed: u64,
     pass: bool,
     rule: String,
     numbers: Map<String, Value>,
     findings: Option<Vec<String>>, // null when there are none
     seconds: f64,
+    stuck: bool, // a closed pane's program never ended
 }
 
 impl Part {
@@ -49,6 +52,10 @@ pub struct Opts {
     pub soak_seconds: u64,
     pub scale: f64, // multiplies the iteration counts
     pub seed: u64,  // shifts every random source in the battery, so two runs can differ
+    // With more than 0, the chosen parts run again and again, one more seed a
+    // round and each on a fresh daemon, until this many seconds have passed:
+    // the overnight soak's long fuzz. A finding names the seed that reproduces it.
+    pub for_seconds: u64,
 }
 
 impl Opts {
@@ -56,6 +63,16 @@ impl Opts {
         least.max((n * self.scale) as usize)
     }
 }
+
+/// Panes opened by this run, and the most it may open. Of a very
+/// great many closed panes one can get stuck in the macOS kernel, after which
+/// no new terminal works until a restart. So a test run opens hundreds of
+/// panes and never hundreds of thousands.
+static OPENS: AtomicUsize = AtomicUsize::new(0);
+const MAX_OPENS: usize = 2000;
+/// A closed pane's program gets SIGHUP and a second later SIGKILL. One that
+/// is still there after this long is stuck, and the run ends.
+const MUST_END: Duration = Duration::from_secs(10);
 
 type Run = fn(&Daemon, &mut Part, &Opts);
 const ALL_PARTS: &[(&str, Run)] = &[
@@ -66,7 +83,6 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("termfuzz", term_fuzz),
     ("inputfuzz", input_fuzz),
     ("restart", restart_loop),
-    ("reload", reload_loop),
 ];
 
 /// Copy phfake to a folder of this run's own, so every pgrep by its path (the
@@ -80,12 +96,30 @@ fn run_fake() -> String {
 pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     let mut sum = BatterySummary::default();
     let fake = run_fake();
+    let began = Instant::now();
+    let mut opts = Opts { ..*opts };
+    loop {
+        let stuck = round(cmd, only, &opts, &fake, &mut sum);
+        if stuck || began.elapsed() >= Duration::from_secs(opts.for_seconds) {
+            return sum;
+        }
+        if OPENS.load(Ordering::Relaxed) >= MAX_OPENS {
+            println!("battery: stopped early, this run has opened {MAX_OPENS} panes, the most it may");
+            return sum;
+        }
+        opts.seed += 1;
+    }
+}
+
+/// Run the chosen parts once. True if a program got stuck: nothing more may
+/// be opened then, so the parts after it do not run.
+fn round(cmd: &str, only: &str, opts: &Opts, fake: &str, sum: &mut BatterySummary) -> bool {
     for (name, part) in ALL_PARTS.iter().filter(|(name, _)| chosen(only, name)) {
         let dir = make_temp(&format!("battery-{name}-"));
-        let mut p = Part { name: name.to_string(), ..Default::default() };
+        let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
         let start = Instant::now();
         println!("battery {name} ...");
-        let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, &fake, Duration::from_secs(2)));
+        let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, fake, Duration::from_secs(2)));
         match d.start(false) {
             Err(e) => p.find(format!("daemon did not start: {e}")),
             Ok(()) => {
@@ -107,13 +141,18 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
         } else {
             sum.failed += 1;
         }
-        println!("battery {name} pass={} {}", p.pass, Value::Object(p.numbers.clone()));
+        println!("battery {name} seed={} pass={} {}", opts.seed, p.pass, Value::Object(p.numbers.clone()));
         for f in p.findings.iter().flatten() {
             println!("  finding: {f}");
         }
+        let stuck = p.stuck;
         sum.parts.push(p);
+        if stuck {
+            println!("battery: stopped, a closed pane's program did not end; look at it with ps before opening more terminals");
+            return true;
+        }
     }
-    sum
+    false
 }
 
 /// Kill a daemon that passes 3 GB resident, to protect the machine. Returns
@@ -143,8 +182,23 @@ impl Daemon {
 
     /// Open a tab or a split that runs phfake with these arguments.
     fn open(&self, r: Req, args: &[&str]) -> bool {
+        OPENS.fetch_add(1, Ordering::Relaxed);
         let argv = std::iter::once(self.fake.as_str()).chain(args.iter().copied()).map(String::from).collect();
         self.ok(Req { argv, ..r })
+    }
+
+    /// Whether the programs of closed panes have all ended, leaving `kids`.
+    fn ended(&self, p: &mut Part, kids: usize) -> bool {
+        let start = Instant::now();
+        while children(self.pid()).0.len() > kids {
+            if start.elapsed() > MUST_END {
+                p.find(format!("a closed pane's program had not ended after {} s", MUST_END.as_secs()));
+                p.stuck = true;
+                return false;
+            }
+            sleep_ms(50);
+        }
+        true
     }
 
     fn crash_note(&self, p: &mut Part, what: &str) -> bool {
@@ -255,11 +309,13 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
     p.pass = worst < 1000.0 && mz - ma < f64::max(20.0, ma * 0.2) && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
 }
 
-/// Churn: panes and clients opened and closed thousands of times.
+/// Churn: 320 panes opened and closed, and clients a thousand times.
 /// Rule: alive; after each phase fds return within 2 of the start, no zombie
-/// children, no extra children, resident memory grows less than 30 MB overall.
+/// children, no extra children, resident memory grows less than 10 MB overall.
+/// A leak of one descriptor or process a pane shows after three panes, so more
+/// of them prove nothing new; see MAX_OPENS for why they would do harm.
 fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
-    p.rule = "alive; after each phase fds within +2, 0 zombies, no leftover children; RSS growth < 30 MB".into();
+    p.rule = "alive; after each phase fds within +2, 0 zombies, no leftover children; RSS growth < 10 MB".into();
     d.ok(ui_size(160, 50));
     d.open(newtab("base"), &["sh"]);
     sleep_ms(300);
@@ -287,16 +343,20 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
         }
         good
     };
-    let n = o.times(1000.0, 10);
+    let n = o.times(200.0, 10);
     let mut bad = 0;
-    for _ in 0..n {
+    for i in 1..=n {
         if !d.open(newtab("c"), &["sh"]) {
             bad += 1;
         }
         d.ok(Req { pane: "c", ..op("kill") });
+        if i % 20 == 0 && !d.ended(p, kids0) {
+            return;
+        }
     }
     p.number("create_close_cycles", n);
     let g1 = check(p, "create_close");
+    let n = o.times(1000.0, 10);
     for _ in 0..n {
         d.ok(op("attach"));
         d.ok(op("subscribe")); // and hang up
@@ -304,7 +364,7 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     p.number("attach_detach_cycles", n);
     let g2 = check(p, "attach_detach");
-    let storms = o.times(200.0, 4);
+    let storms = o.times(40.0, 4);
     let mut r = Rng(7 + o.seed);
     for _ in 0..storms {
         d.open(split("base", "x1", "h"), &["sh"]);
@@ -316,16 +376,19 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
         for pane in ["x1", "x2", "x3"] {
             d.ok(Req { pane, ..op("kill") });
         }
+        if !d.ended(p, kids0) {
+            return;
+        }
     }
     p.number("split_resize_storms", storms);
     let g3 = check(p, "storms");
     let rss = rss_mb(pid);
     p.number("rss_mb_start_end", [rss0, rss]);
     p.number("requests_without_reply", bad);
-    if rss - rss0 > 30.0 {
+    if rss - rss0 > 10.0 {
         p.find(format!("resident memory grew from {rss0:.0} MB to {rss:.0} MB"));
     }
-    p.pass = g1 && g2 && g3 && d.alive() && rss - rss0 <= 30.0 && bad == 0;
+    p.pass = g1 && g2 && g3 && d.alive() && rss - rss0 <= 10.0 && bad == 0;
 }
 
 fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
@@ -504,6 +567,9 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     let (mut replies, mut closes) = (0, 0);
     for i in 0..n {
         let (kind, b) = odd_request(i, &mut r);
+        if kind.ends_with("(op newtab)") || kind.ends_with("(op split)") {
+            OPENS.fetch_add(1, Ordering::Relaxed); // odd, but most of them do open a pane
+        }
         let Ok(mut c) = Conn::dial(&d.sock) else {
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
@@ -514,11 +580,15 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         let _ = c.s.shutdown(Shutdown::Write); // we are done sending; silence is tested in faults
         match read_frame(&mut c) {
             Ok(_) => replies += 1,
-            Err(e) if is_timeout(&e) => *hangs.entry(kind.clone()).or_default() += 1,
+            Err(e) if is_timeout(&e) => {
+                *hangs.entry(kind.clone()).or_default() += 1;
+                keep_request(d, p, i, "hang", &b);
+            }
             Err(_) => closes += 1,
         }
         drop(c);
         if !d.alive() {
+            keep_request(d, p, i, "crash", &b);
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
             continue;
@@ -544,6 +614,15 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         p.find(format!("{v} requests of kind {k:?} got neither a reply nor a close within 2 s"));
     }
     p.pass = crashes.is_empty() && hangs.is_empty() && works && rss < 500.0;
+}
+
+/// Keep the bytes of a request that hung or killed the daemon, so it can be
+/// sent again by hand and reduced.
+fn keep_request(d: &Daemon, p: &mut Part, i: usize, what: &str, b: &[u8]) {
+    let path = format!("{}/{what}-{i}.bin", d.dir);
+    if write_file(&path, b, 0o600).is_ok() {
+        p.find(format!("request {i} ({what}) kept in {path}"));
+    }
 }
 
 /// The i-th odd request: what is odd about it, and its bytes.
@@ -606,9 +685,11 @@ fn start_over(d: &Daemon, kind: &str, first: &mut BTreeMap<String, String>) {
 fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "alive; after hostile output and a reset each pane shows exactly the known screen; RSS < 500 MB".into();
     d.ok(ui_size(160, 50));
-    d.open(newtab("h1"), &["hostile", "1"]);
-    for (before, name, seed) in [("h1", "h2", "2"), ("h2", "h3", "3"), ("h3", "h4", "4")] {
-        d.open(split(before, name, "v"), &["hostile", seed]);
+    // Seed 0 keeps the hostile seeds 1 to 4 the battery always had.
+    let hseed = |k: u64| (o.seed * 4 + k).to_string();
+    d.open(newtab("h1"), &["hostile", &hseed(1)]);
+    for (before, name, k) in [("h1", "h2", 2), ("h2", "h3", 3), ("h3", "h4", 4)] {
+        d.open(split(before, name, "v"), &["hostile", &hseed(k)]);
     }
     let want = "KNOWN 1\nKNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE";
     let mut r = Rng(3 + o.seed);
@@ -660,7 +741,16 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     // takes (ctrl+p), and one left open at the end would have the keys. The
     // prefix is left out below for the same reason.
     d.ok(Req { text: "direct=off", ..op("look") });
-    sleep_ms(300);
+    // Begin only once the program has put its terminal in raw mode, which it
+    // does before it says "keys ready". On a busy machine a new process can
+    // take longer than the daemon holds early input (READY_WAIT, 500 ms); the
+    // fuzz then reaches a cooked terminal, where a ^Z or ^C stops or kills
+    // the program and typing never shows again (overnight soak, 2026-12-23).
+    let ready = |s: &crate::proto::Snap| flatten(s).get("K.text").is_some_and(|t| t.contains("keys ready"));
+    let start = Instant::now();
+    while !d.snap().is_ok_and(|s| ready(&s)) && start.elapsed() < Duration::from_secs(10) {
+        sleep_ms(20);
+    }
     let mut r = Rng(9 + o.seed);
     let frags = ["\x1b", "\x1b[", "\x1b[1;", "\x1b[13;2", "\x1b[200~", "\x1b[201~", "\x1bO", "\x1b[<0;1;", "\x1b[?1;", "\x1b]11;rgb:", "\x1b[27u"];
     let n = o.times(5000.0, 100);
@@ -710,110 +800,29 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
             "after the fuzz, typing did not reach the pane until a paste-end sequence was sent: an unterminated paste start swallows all later keys".into()
         } else {
             let s = d.snap().unwrap_or_default();
-            format!("after the fuzz, typing never reached the pane again: input decoder stuck, or the keys are elsewhere (focus {:?}, sidebar {:?})", s.focus, s.side_at)
+            // Where the view and the keys were, so a failure seen once at night
+            // can be told apart: a held view, copy mode, a popup, a decoder.
+            let m = flatten(&s);
+            let k = |key: &str| m.get(key).cloned().unwrap_or_default();
+            format!(
+                "after the fuzz, typing never reached the pane again: input decoder stuck, or the keys are elsewhere (focus {:?}, sidebar {:?}, popup {}, unhandled {}, K.scroll {:?}, K.mode {:?}, K.cursor {:?}, K.text ends {})",
+                s.focus,
+                s.side_at,
+                s.popup.is_some(),
+                s.unhandled,
+                k("K.scroll"),
+                k("K.mode"),
+                k("K.cursor"),
+                quote_max(&last_lines(&k("K.text"), 3), 160)
+            )
         });
     }
     p.number("typing_after", got);
     p.pass = got && d.alive();
 }
 
-/// Reload: the daemon replaces itself again and again under 20 panes with full
-/// scrollbacks. One prints all the time, another one each time a burst, while the owner types and two clients are attached.
-/// Rule: every reload keeps every program, the layout and both clients; no line of the
-/// output and no letter typed is lost, doubled or out of order; the window is never
-/// without a frame for a second; from the first tenth to the end resident memory grows
-/// less than max(20 MB, 20 %), fds by at most 2, threads by at most 4; no zombies.
-fn reload_loop(d: &Daemon, p: &mut Part, o: &Opts) {
-    p.rule = "every reload: same programs, layout and clients; output and typing whole and in order; no frame missing for 1 s; from 10% to end: RSS growth < max(20 MB, 20%), fds +2, threads +4; 0 zombies".into();
-    if let Err(e) = d.start_term("T", 200, 60, &[]) {
-        return p.find(e);
-    }
-    let burst = |i: usize, n: usize| d.ok(Req { pane: &format!("s{}", i % 17), data: format!("flood {n}\r").into(), ..op("send") });
-    let sh = |r: Req, script: &str| d.ok(Req { argv: ["/bin/sh", "-c", script].map(String::from).into(), ..r });
-    sh(newtab("F"), "stty raw -echo; i=0; while :; do j=0; while [ $j -lt 40 ]; do printf 'line %06d\\r\\n' $i; i=$((i+1)); j=$((j+1)); done; sleep 0.002; done");
-    sh(split("F", "typed", "h"), "stty raw -echo; echo go; exec cat > typed");
-    for i in 0..17 {
-        let (name, before) = (format!("s{i}"), format!("s{}", i - i.min(1)));
-        d.open(if i % 3 == 0 { newtab(&name) } else { split(&before, &name, if i % 3 == 2 { "v" } else { "h" }) }, &["sh"]);
-        burst(i, 20000); // its scrollback is full from the start, or memory would grow by that
-    }
-    d.ok(Req { pane: "typed", ..op("focus") });
-    if let Err(e) = d.start_term("O", 80, 24, &["attach".into(), "F".into()]) {
-        return p.find(e);
-    }
-    sleep_ms(3000);
-    let (Ok(t), Ok(out)) = (d.term("T"), d.term("O")) else { return };
-    let n = o.times(200.0, 20);
-    let (stop, stopped) = channel::<()>();
-    let typist = t.clone();
-    let hand = std::thread::spawn(move || {
-        let mut sent = String::new();
-        for i in 0.. {
-            if stopped.recv_timeout(Duration::from_millis(2)) != Err(RecvTimeoutError::Timeout) {
-                break;
-            }
-            let word = format!("{i:05} ");
-            let _ = typist.write(word.as_bytes());
-            sent += &word;
-        }
-        sent
-    });
-    let (mut took, mut gaps, mut first, mut good) = (Vec::new(), Vec::new(), None, 0);
-    for i in 1..=n {
-        let before = d.snap().unwrap_or_default();
-        t.written();
-        burst(i, 500);
-        let t0 = Instant::now();
-        let done = d.reload();
-        took.push(t0.elapsed().as_secs_f64() * 1000.0);
-        sleep_ms(50);
-        gaps.push(t.written().1.as_secs_f64() * 1000.0);
-        let bad = done.and_then(|()| settle(d, |s| same_layout(&before, s)));
-        if let Some(bad) = bad.err().or((!t.alive() || !out.alive()).then(|| "a client left".into())) {
-            p.find(format!("reload {i}: {bad}"));
-            break;
-        }
-        good += 1;
-        if i == (n / 10).max(1) {
-            first = Some(take(d, Instant::now()));
-        }
-    }
-    drop(stop);
-    let sent = hand.join().unwrap_or_default();
-    let file = format!("{}/typed", d.dir);
-    let until = Instant::now() + Duration::from_secs(3);
-    while std::fs::metadata(&file).map_or(0, |m| m.len()) < sent.len() as u64 && Instant::now() < until {
-        sleep_ms(10);
-    }
-    let typed = std::fs::read_to_string(&file).unwrap_or_default();
-    let lines = flood_lines(&String::from_utf8_lossy(&out.written().0));
-    took.sort_by(f64::total_cmp);
-    gaps.sort_by(f64::total_cmp);
-    let spread = |v: &[f64]| [v.first(), v.get(v.len() / 2), v.last()].map(|x| x.map_or(0, |x| x.round() as i64));
-    p.number("reloads", [good, n]);
-    p.number("command_ms_min_median_max", spread(&took));
-    p.number("window_still_ms_min_median_max", spread(&gaps));
-    p.number("letters_typed_arrived", [sent.len(), typed.len()]);
-    p.number("lines_printed_gaps", [lines.lines, lines.gaps]);
-    if typed != sent {
-        p.find(format!("what was typed did not arrive as it was: {} of {} bytes, the same up to {}", typed.len(), sent.len(), typed.bytes().zip(sent.bytes()).take_while(|(a, b)| a == b).count()));
-    }
-    if lines.gaps > 0 {
-        p.find(format!("{} gaps in the output of a program", lines.gaps));
-    }
-    let Some(a) = first.filter(|_| !d.crash_note(p, "reload")) else { return };
-    let z = take(d, Instant::now());
-    let zombies = children(d.pid()).1;
-    p.number("rss_mb_start_end", [a.rss.round(), z.rss.round()]);
-    p.number("fds_start_end", [a.fds, z.fds]);
-    p.number("threads_start_end", [a.threads, z.threads]);
-    p.number("zombies", zombies);
-    let steady = z.rss - a.rss < f64::max(20.0, a.rss * 0.2) && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
-    p.pass = good == n && typed == sent && lines.gaps == 0 && gaps.last().is_some_and(|g| *g < 1000.0) && steady && zombies == 0;
-}
-
 /// Restart loop.
-/// Rule: 50 kill -9 and restarts, layout identical and agents resumed every
+/// Rule: 20 kill -9 and restarts, layout identical and agents resumed every
 /// time; pane programs of killed daemons do not pile up.
 fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "every restart: same layout, agents resumed; programs from killed daemons do not pile up".into();
@@ -826,11 +835,12 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     d.open(newtab("E"), &["sh"]);
     d.ok(Req { a: 2, ..op("tab") });
     sleep_ms(500);
-    let n = o.times(50.0, 5);
+    let n = o.times(20.0, 5);
     let mut good = 0;
     let fakes0 = fakes_running(&d.fake).len();
     for i in 1..=n {
         let before = d.snap().unwrap_or_default();
+        OPENS.fetch_add(5, Ordering::Relaxed); // the restore opens every pane again
         if let Err(e) = d.crash() {
             p.find(format!("restart {i} failed: {e}"));
             break;

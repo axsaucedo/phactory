@@ -2,9 +2,7 @@
 // paste) decoded into events, and keys encoded again for one pane with
 // libghostty-vt's key encoder, set from that pane's terminal modes.
 // Replies to the client's own queries never become events.
-use crate::proto;
 use crate::vt::{self, Key, Mods, Terminal};
-use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,13 +52,10 @@ const HOLD: Duration = Duration::from_secs(5);
 const ESC_TIMEOUT: Duration = Duration::from_millis(50);
 const MAX_PENDING: usize = 1 << 20;
 
-/// Handed over by `ph reload` as it is, so half a paste goes on.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct Decoder {
-    #[serde(with = "proto::b64")]
     buf: Vec<u8>,
     in_paste: bool,
-    #[serde(with = "proto::clock::opt")]
     last: Option<Instant>, // when the last input arrived
     /// The terminal has kitty keys, where Escape is `ESC [ 27 u`: a lone ESC
     /// is then always the start of something.

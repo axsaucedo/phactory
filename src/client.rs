@@ -17,6 +17,11 @@ pub fn dir() -> String {
     std::env::var("PH_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.ph", std::env::var("HOME").unwrap_or_default()))
 }
 
+/// Whether this is the staging copy (`ph --dev`), which has a folder of its own.
+pub fn staging() -> bool {
+    dir().ends_with("/.ph-dev")
+}
+
 /// The daemon's socket (`PH_SOCK`, else `~/.ph/ph.sock`).
 pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))
@@ -104,7 +109,7 @@ pub fn check_version() -> Result<(), String> {
 pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     req["from"] = json!(from);
     req["v"] = json!(proto::PROTO);
-    if !proto::any_version(req["op"].as_str().unwrap_or_default()) {
+    if req["op"] != "kill-server" {
         check_version()?;
     }
     let reply = raw(&sock(), &req.to_string());
@@ -117,6 +122,31 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
         v if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
         v => Err(v["err"].as_str().unwrap_or("failed").to_string()),
     }
+}
+
+/// `ph hook`, which Claude Code runs when a turn begins and when it ends
+/// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
+/// nothing and never fails: a word of ours would reach the agent, and an error
+/// him. After 2 s it gives up.
+pub fn hook() -> i32 {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        std::process::exit(0);
+    });
+    // A `claude -p` that an agent runs has the pane and the hooks of its parent.
+    let nested = std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|e| e != "cli");
+    let mut said = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut said);
+    let e: Value = serde_json::from_slice(&said).unwrap_or_default();
+    let (text, behind) = match e["hook_event_name"].as_str() {
+        Some("UserPromptSubmit") => ("began", 0),
+        Some("Stop") => ("ended", e["background_tasks"].as_array().map_or(0, Vec::len)),
+        _ => return 0,
+    };
+    if !nested && !my_pane().is_empty() {
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "v": proto::PROTO}).to_string());
+    }
+    0
 }
 
 /// Bytes in a request.
@@ -134,6 +164,18 @@ pub fn my_pane() -> String {
 pub fn panes() -> Vec<Value> {
     let v: Value = serde_json::from_str(&raw(&sock(), r#"{"op":"panes"}"#)).unwrap_or_default();
     serde_json::from_str(v["text"].as_str().unwrap_or("[]")).unwrap_or_default()
+}
+
+/// A pane's name: "3" means p3.
+pub fn pane(s: &str) -> String {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
+}
+
+/// Whether the word after `--right` or `--below` is the pane to go beside, and not
+/// the program or the prompt already: `p7`, `7`, or the name of a pane there is.
+pub fn is_pane(w: &str) -> bool {
+    let n = w.strip_prefix('p').unwrap_or(w);
+    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
 /// The owner's rules for resuming agents, next to the layout.

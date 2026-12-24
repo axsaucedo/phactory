@@ -31,7 +31,8 @@ impl Temp {
 
 impl Core {
     /// What a request that opens a pane says of it: that it is temporary, and
-    /// the pane it was started from.
+    /// the pane it was started from. That is the pane the command was typed in,
+    /// unless it names another, as the quick prompt's box does.
     pub(super) fn opened(&mut self, id: PaneId, r: &Req) {
         let from = self.panes.values().find(|p| p.name == r.parent && !r.parent.is_empty()).map(|p| p.id);
         if let Some(f) = from.filter(|f| self.panes[f].agent.is_none()) {
@@ -40,8 +41,10 @@ impl Core {
         let parent = from.and_then(|f| self.panes[&f].agent.as_ref()).map(|a| a.id.clone()).unwrap_or_default();
         let own = !r.temporary.is_empty() && self.dir().is_some_and(|d| temp::folder(&d, &r.temporary) == r.cwd);
         let ti = self.tab_of(id);
+        let named = |n: &str| self.panes.values().find(|p| p.name == n && !n.is_empty()).map(|p| p.id);
+        let by = named(&r.parent).or(named(&r.from)).unwrap_or(0);
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.parent = parent;
+        (p.parent, p.by) = (parent, by);
         if own {
             let t = Temp { key: r.temporary.clone(), ..Default::default() };
             if let Some(tab) = ti.filter(|_| r.op == "newtab").and_then(|ti| self.tabs.get_mut(ti)) {
@@ -106,8 +109,7 @@ impl Core {
         // Its programs may still write on their way out, so not before they
         // have ended, and not on this thread.
         let left: Vec<_> = [pid, t.pid].into_iter().filter(|p| *p > 0).filter_map(|p| Some((p, proc::start_time(p)?))).collect();
-        // A reload waits for it.
-        self.holding.push(std::thread::spawn(move || {
+        std::thread::spawn(move || {
             let until = Instant::now() + KILL_GRACE * 3;
             while left.iter().any(|(p, start)| proc::start_time(*p) == Some(*start)) && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(20));
@@ -115,7 +117,7 @@ impl Core {
             if let Err(e) = temp::hold(&dir, &t.key, t.seen) {
                 eprintln!("ph: {e}");
             }
-        }));
+        });
     }
 
     /// Keep a temporary pane: its session gets a name, and its folder moves to

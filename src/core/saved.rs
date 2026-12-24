@@ -16,19 +16,19 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Serialize, Deserialize, Default)]
-pub(super) struct Saved {
-    pub(super) tabs: Vec<Tab>,
-    pub(super) cur: usize,
-    pub(super) next_id: PaneId,
+struct Saved {
+    tabs: Vec<Tab>,
+    cur: usize,
+    next_id: PaneId,
     #[serde(default)]
-    pub(super) cols: u16,
+    cols: u16,
     #[serde(default)]
-    pub(super) rows: u16,
+    rows: u16,
     panes: BTreeMap<PaneId, SavedPane>,
     #[serde(default)]
-    pub(super) facts: Facts,
+    facts: Facts,
     #[serde(default)]
-    pub(super) look: BTreeMap<String, String>,
+    look: BTreeMap<String, String>,
     #[serde(default)]
     notify: notify::Saved,
     /// The pid and start time of what runs in the popup. It does not come
@@ -41,7 +41,7 @@ pub(super) struct Saved {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub(super) struct SavedPane {
+struct SavedPane {
     name: String,
     argv: Vec<String>,
     #[serde(default)]
@@ -57,12 +57,56 @@ pub(super) struct SavedPane {
     temp: Option<Temp>,
     #[serde(default)]
     parent: String,
+    #[serde(default)]
+    by: PaneId,
+}
+
+/// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
+/// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
+/// for a clean start, and his settings must not go with it: they did once, and
+/// notifications were silently back at their default.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Settings {
+    #[serde(default)]
+    look: BTreeMap<String, String>,
+    #[serde(default)]
+    notify: BTreeMap<String, String>,
 }
 
 impl Core {
     // ---- save and restore ----
 
-    pub(super) fn saved(&self) -> Saved {
+    fn settings_path(&self) -> Option<String> {
+        Some(format!("{}/settings.json", self.dir()?))
+    }
+
+    /// At every start this file wins over what a layout says. It is read BEFORE
+    /// the layout is restored and applied after: restoring saves, and that save
+    /// would write the layout's older copy over the file (it did, and `glow=low`
+    /// came back as `high`). Without the file, what the layout said stays.
+    pub fn read_settings(&self) -> Option<Settings> {
+        serde_json::from_slice(&std::fs::read(self.settings_path()?).ok()?).ok()
+    }
+
+    pub fn apply_settings(&mut self, kept: Option<Settings>) {
+        let Some(s) = kept else { return };
+        self.fx.look = Look::restored(&s.look);
+        self.notify.set(&s.notify);
+    }
+
+    fn save_settings(&mut self) {
+        let Some(path) = self.settings_path() else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings() }) else { return };
+        if b == self.last_settings {
+            return;
+        }
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
+            self.last_settings = b;
+        }
+    }
+
+    fn saved(&self) -> Saved {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
@@ -79,7 +123,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by }))
                 .collect(),
         }
     }
@@ -90,6 +134,7 @@ impl Core {
         if self.cfg.state_path.is_empty() || self.shutting.is_some() {
             return;
         }
+        self.save_settings();
         let Ok(b) = serde_json::to_vec(&self.saved()) else { return };
         if b == self.last_saved && self.save_err.is_empty() {
             return;
@@ -213,6 +258,7 @@ impl Core {
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
+                p.by = sp.by;
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.

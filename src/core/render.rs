@@ -27,6 +27,9 @@ const SPIN: Duration = Duration::from_millis(200);
 const POWER: Duration = Duration::from_secs(30);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
+/// A window with the shader that he is not in gets a frame at most this often:
+/// each makes its Ghostty draw the whole window, and he is looking elsewhere.
+const BEHIND: Duration = Duration::from_millis(250);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
 /// end instead of piling up.
 const TICK_BEHIND: usize = 4 << 10;
@@ -63,6 +66,8 @@ pub(super) struct Client {
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
+    /// When it last got a frame.
+    pub(super) drew: Option<Instant>,
 }
 
 impl Client {
@@ -120,7 +125,14 @@ impl Core {
         if ready.iter().any(|&i| self.ui[i].sub.queued() > CLIENT_BEHIND) {
             self.dirty = true;
         }
-        let ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        let mut ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        let watched = self.watched();
+        ready.retain(|&i| {
+            let c = &self.ui[i];
+            let next = c.drew.filter(|_| self.shader_on(i) && watched != Some(c.sub.id)).map(|t| t + BEHIND).filter(|t| *t > Instant::now());
+            self.behind_due = self.behind_due.into_iter().chain(next).min();
+            next.is_none()
+        });
         if ready.is_empty() {
             return;
         }
@@ -160,7 +172,7 @@ impl Core {
             let pictures = cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0;
             let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, lead, pictures.then_some(&mut logos));
             let cells = !bytes.is_empty();
-            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
+            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win, watched == Some(cl.sub.id)) } else { Vec::new() };
             if !numbers.is_empty() {
                 // In the same synchronised update, so cells and numbers land together.
                 let end = if cells { bytes.split_off(SYNC.len()) } else { b"\x1b[?2026l".to_vec() };
@@ -194,6 +206,7 @@ impl Core {
             if !cl.sub.push(&frame(b'O', &bytes)) {
                 dropped.push(cl.sub.id);
             }
+            cl.drew = Some(Instant::now());
             // Only a frame with something in it starts the wait: a key makes
             // an empty one before its echo comes, which must not hold the
             // echo back. Nor may one with nothing but numbers.
@@ -260,6 +273,13 @@ impl Core {
         self.ui[i].shader && self.fx.look.on(look::SHADER)
     }
 
+    /// The window he is in, if he is in one of ours. Only there does anything
+    /// move: each tick makes a Ghostty draw all of its window anew, and a second
+    /// one, often behind the first, cost as much as the one he looks at.
+    pub(super) fn watched(&self) -> Option<u64> {
+        self.ui.iter().filter(|_| self.term_focus).filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
+    }
+
     /// Something moves: tell the shaders the time. No cell changes, and it
     /// never makes a frame wait.
     fn tick_shader(&mut self) {
@@ -269,12 +289,13 @@ impl Core {
         let moving = !self.fx.settled();
         self.fx.advance();
         let mut behind = false;
-        for c in self.ui.iter_mut().filter(|c| c.draws(true)) {
+        let watched = self.watched();
+        for c in self.ui.iter_mut().filter(|c| c.draws(true) && watched == Some(c.sub.id)) {
             if c.sub.queued() > TICK_BEHIND {
                 behind = true;
                 continue;
             }
-            let b = self.fx.bytes(&mut c.sent, c.win);
+            let b = self.fx.bytes(&mut c.sent, c.win, true);
             if !b.is_empty() {
                 c.sub.push(&frame(b'O', &b));
             }
@@ -412,7 +433,8 @@ impl Core {
             _ => (Some(id) == focus) as u8 as f32,
         };
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
-        let mut says: &[(&str, &str)] = &[];
+        // The staging copy says so whenever the line has nothing else to say.
+        let mut says: &[(&str, &str)] = if self.staging() { &[("dev", "the staging copy")] } else { &[] };
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
@@ -563,6 +585,7 @@ impl Core {
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
+            scene.neon = draw::neon_rows(&g);
             self.fx.update(scene);
         }
         self.kept[kind] = Some(panes);

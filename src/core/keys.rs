@@ -173,12 +173,18 @@ impl Core {
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
             self.notify.seen(p.id);
+            p.quit = false;
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
-                Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
+                Ev::Key(k) => {
+                    if k.key == Key::Enter && k.mods.is_empty() {
+                        self.notify.asked(p.id);
+                    }
+                    p.input.send(input::encode_for(&p.term, &k));
+                }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                     p.input.send(paste(&text, bracketed));
@@ -324,7 +330,8 @@ impl Core {
         if self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own('f' | '?'))) {
             self.close_top();
         }
-        self.from = self.typist;
+        // The window he typed in last, or one he has not typed in yet.
+        self.from = self.ui.iter().max_by_key(|c| (Some(c.sub.id) == self.typist, c.used)).map(|c| c.sub.id);
         let was = self.unhandled;
         let known = match &keys[..] {
             [a, k] if a.is('a', Mods::CTRL) => {

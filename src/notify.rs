@@ -6,7 +6,6 @@
 pub mod cli;
 
 use crate::layout::PaneId;
-use crate::proto::clock;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -32,6 +31,7 @@ const GO: &str = "Go to it";
 /// How the helper is told what an older one does not know, and leaves out.
 const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
 const BUTTON: &str = "PH_BANNER_BUTTON";
+const QUIET: &str = "PH_BANNER_QUIET";
 
 pub struct Setting {
     pub name: &'static str,
@@ -110,7 +110,7 @@ impl Settings {
 }
 
 /// What an agent wants, and whose it is.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default)]
 pub struct Event {
     pub pane: String,
     pub tab: String,
@@ -122,6 +122,8 @@ pub struct Event {
     pub msg: String,
     /// Its state as the title of its pane shows it: `(°□°) ▲ blocked`.
     pub face: String,
+    /// It has ended its turn and this many things still run behind it.
+    pub behind: usize,
     /// It is a program that failed and never was an agent.
     pub stranger: bool,
 }
@@ -146,38 +148,42 @@ fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'stat
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
         "error" => "failed",
+        _ if e.behind > 0 => "replied",
         _ => "finished",
     })
 }
 
 /// What we know of one pane.
-#[derive(Clone, Serialize, Deserialize)]
 struct Watch {
     event: Event,
     /// Since when it is in this state.
-    #[serde(with = "clock")]
     since: Instant,
     /// Working time of this run. A question in the middle is part of the run,
     /// but not of the time.
     worked: Duration,
     /// When to decide, while it is not settled.
-    #[serde(with = "clock::opt")]
     due: Option<Instant>,
     /// Its notification is up (or would be), and whether that is the shared one.
     up: Option<bool>,
     /// When it was sent, and when it is to go, once something has said so.
-    #[serde(with = "clock::opt")]
     sent: Option<Instant>,
-    #[serde(with = "clock::opt")]
     goes: Option<Instant>,
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
     resumed: bool,
+    /// He was told of the end of a turn, and has asked nothing since. An agent
+    /// with work behind it ends a turn each time a piece of that comes back,
+    /// and those are no news of their own.
+    told: bool,
+    /// He has been at the pane since he was told.
+    came: bool,
+    /// The ends of turns since the one he was told of.
+    more: usize,
 }
 
 impl Watch {
     fn new() -> Self {
-        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, sent: None, goes: None, resumed: false }
+        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, sent: None, goes: None, resumed: false, told: false, came: false, more: 0 }
     }
 }
 
@@ -191,14 +197,6 @@ pub struct Saved {
     /// The panes whose notifications are up, and which share one.
     up: Vec<(PaneId, bool)>,
     click: String,
-}
-
-/// What `ph reload` hands over: more than a restart keeps, since the agents go
-/// on and what they say is news.
-#[derive(Serialize, Deserialize)]
-pub struct Handed {
-    saved: Saved,
-    panes: BTreeMap<PaneId, Watch>,
 }
 
 /// What the helper is to do: its arguments, and what else it is told, by name.
@@ -248,6 +246,7 @@ impl Notify {
                 w.worked = Duration::ZERO;
             }
         }
+        w.more += (state == "done" && was.state == "working") as usize;
         w.since = now;
         let due = w.due.take();
         let same = was.state == state;
@@ -264,9 +263,19 @@ impl Notify {
         }
         // Only new work makes old news of it: an agent that goes from done to idle
         // has not been looked at yet. After a restart the one that asked is gone.
+        // Work it began by itself after a reply leaves that reply unread.
         let w = &self.panes[&id];
-        if w.event.state == "working" || w.resumed {
-            self.seen(id);
+        let by_itself = w.told && matches!(was.state.as_str(), "done" | "idle");
+        let answered = was.state == "blocked" && w.event.state != "blocked";
+        if answered || (w.event.state == "working" && !by_itself) || w.resumed {
+            self.fade(id);
+        }
+    }
+
+    /// Something was entered in this pane: the next end of a turn answers it.
+    pub fn asked(&mut self, id: PaneId) {
+        if let Some(w) = self.panes.get_mut(&id) {
+            w.told = false;
         }
     }
 
@@ -274,6 +283,14 @@ impl Notify {
     /// done its work. That he was there already when it came says nothing. One
     /// that is still to be decided is sent all the same.
     pub fn seen(&mut self, id: PaneId) {
+        if let Some(w) = self.panes.get_mut(&id) {
+            w.came = true;
+        }
+        self.fade(id);
+    }
+
+    /// What is up for this pane goes, but not before it was shown.
+    fn fade(&mut self, id: PaneId) {
         let Some(w) = self.panes.get_mut(&id).filter(|w| w.up.is_some() && w.goes.is_none()) else { return };
         w.goes = Some(w.sent.map_or_else(Instant::now, |t| t + SHOWN));
     }
@@ -315,7 +332,28 @@ impl Notify {
         let e = w.event.clone();
         match decide(&self.settings, &e, w.resumed) {
             Err(why) => self.write(&e, "nothing", why, None, id),
+            // At most one that alerts until he asks again or comes to the pane,
+            // and then only when nothing runs behind it any more.
+            Ok(_) if e.state == "done" && w.told && !(w.came && e.behind == 0) => self.add(id, &e),
             Ok(why) => self.send(id, &e, why),
+        }
+    }
+
+    /// Another end of a turn that he did not ask for: the notification that is
+    /// up says so, without alerting him again.
+    fn add(&mut self, id: PaneId, e: &Event) {
+        let on = self.settings.is(MODE, "on");
+        let Some(w) = self.panes.get_mut(&id) else { return };
+        let up = w.up == Some(false) && w.goes.is_none();
+        // In place of one that macOS has not shown yet, he would see neither.
+        if let Some(t) = w.sent.map(|t| t + SHOWN).filter(|t| up && Instant::now() < *t) {
+            w.due = Some(t);
+            return;
+        }
+        let (title, body) = words(e, w.worked, w.more);
+        self.write(e, "nothing", "you were told, and have not asked again", None, id);
+        if up && on {
+            self.run(&["post", &e.pane, &e.pane, &self.sock.clone(), "none", &title, &body], vec![(SUBTITLE, e.face.clone()), (QUIET, "quiet".into())]);
         }
     }
 
@@ -336,7 +374,10 @@ impl Notify {
         }
         let Some(w) = self.panes.get_mut(&id) else { return };
         (w.up, w.sent, w.goes) = (Some(shared), Some(now), None);
-        let (mut title, mut body) = words(e, w.worked);
+        if e.state == "done" {
+            (w.told, w.came, w.more) = (true, false, 0);
+        }
+        let (mut title, mut body) = words(e, w.worked, 0);
         let mut first = e.pane.clone();
         let mut sharing: Vec<&Watch> = self.panes.values().filter(|w| w.up == Some(true)).collect();
         if shared && sharing.len() > 1 {
@@ -383,18 +424,10 @@ impl Notify {
     /// names: a notification left behind would lead to a wrong one.
     pub fn forget(&mut self) {
         self.clear();
-        self.finish();
-    }
-
-    /// Wait until the helper has been told everything: this process ends next.
-    /// It takes under a second, and one that hangs is not waited for.
-    pub fn finish(&mut self) {
         self.to_helper = None;
-        let until = Instant::now() + SETTLE;
-        while self.helping.as_ref().is_some_and(|t| !t.is_finished()) && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(1));
+        if let Some(t) = self.helping.take() {
+            let _ = t.join(); // the daemon ends next: only here it waits, under a second
         }
-        self.helping = None;
     }
 
     /// Have the helper do something. A thread of its own runs one after the
@@ -473,27 +506,22 @@ impl Notify {
         self.settings.is(MODE, "on") && !std::path::Path::new(&self.helper).exists()
     }
 
+    /// What he has set, for the settings file.
+    pub fn settings(&self) -> BTreeMap<String, String> {
+        self.settings.saved()
+    }
+
+    /// From the settings file. One that is gone has its default.
+    pub fn set(&mut self, s: &BTreeMap<String, String>) {
+        for (k, v) in s {
+            let _ = self.settings.change(&format!("{k}={v}"));
+        }
+    }
+
     pub fn saved(&self) -> Saved {
         let on = self.settings.is(MODE, "on");
         let up = self.panes.iter().filter(|_| on).filter_map(|(id, w)| Some((*id, w.up?))).collect();
         Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up, click: self.click.clone() }
-    }
-
-    /// For `ph reload`, by the rule at the top of core/reload.rs: a new field does
-    /// not compile until it is in one of the three groups.
-    pub fn hand(&self) -> Handed {
-        let Notify {
-            settings: _, day: _, sent: _, click: _, // saved
-            panes,
-            // Lost: which of them share one is judged anew, and the rest is made again.
-            recent: _, log: _, helper: _, sock: _, to_helper: _, helping: _,
-        } = self;
-        Handed { saved: self.saved(), panes: panes.clone() }
-    }
-
-    pub fn take_over(&mut self, h: Handed) {
-        self.restore(h.saved, std::iter::empty());
-        self.panes = h.panes;
     }
 
     /// After a restart: the notifications that were up are still there, and every
@@ -519,7 +547,7 @@ fn name(e: &Event) -> String {
 
 /// A notification's title and text. The text says all there is: hardly anyone
 /// clicks a notification.
-fn words(e: &Event, worked: Duration) -> (String, String) {
+fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
     let worked = match worked.as_secs() {
         s @ 0..60 => format!("{} s", s.max(1)),
         s => format!("{} min", (s + 30) / 60),
@@ -532,7 +560,12 @@ fn words(e: &Event, worked: Duration) -> (String, String) {
         ("error", _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
-    let msg = if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = if e.behind > 0 { format!("replied, {}", e.msg) } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = match more {
+        0 => msg,
+        1 => format!("{msg}, 1 more reply since"),
+        n => format!("{msg}, {n} more replies since"),
+    };
     (name(e), one_line(&msg))
 }
 

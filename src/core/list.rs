@@ -13,7 +13,6 @@ use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
 use crate::rows::{self, Filter, Row};
 use crate::vt::{Key, Mods, Style};
-use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// In a narrower window there is no sidebar: two panes beside it would each
@@ -23,9 +22,11 @@ const WIDE: u16 = 110;
 const AGES: Duration = Duration::from_secs(20);
 /// The popup shows the selected pane beside the list from this width on.
 const BOTH: i32 = 70;
+/// A pane deeper down than this is not moved in further.
+const DEEP: usize = 4;
 
 /// The list that has the keys, in the popup or in the sidebar.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Default)]
 pub(super) struct List {
     /// The pane selected.
     pub(super) at: PaneId,
@@ -71,18 +72,44 @@ pub(super) fn says(p: &Pane, state: &str) -> String {
 }
 
 impl Core {
-    /// Every pane, by tab; those that wait come first in theirs, longest first.
+    /// Every pane, by tab, and under each the panes its commands opened, in
+    /// whatever tab they are; those that wait come first in theirs, longest first,
+    /// and so does one with such a pane under it.
     fn rows(&self, typed: &str) -> Vec<Row> {
         let filter = Filter::new(typed);
+        let mut ids = Vec::new();
+        self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
+        let rows: Vec<Row> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| self.row(p)).filter(|r| r.is(&filter)).collect();
+        // The next one up that is in the list. A pane is newer than the one that
+        // opened it, so this ends.
+        let above = |r: &Row| {
+            let mut up = self.panes[&r.id].by;
+            while up > 0 && !rows.iter().any(|q| q.id == up) {
+                up = self.panes.get(&up).map_or(0, |p| p.by);
+            }
+            up
+        };
+        let above: Vec<PaneId> = rows.iter().map(above).collect();
         let mut out = Vec::new();
-        for t in &self.tabs {
-            let mut ids = Vec::new();
-            t.root.leaves(&mut ids);
-            let mut panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
-            panes.sort_by_key(|p| (!p.waits(), p.waits().then_some(p.waiting))); // stable: the others stay in the order of the layout
-            out.extend(panes.into_iter().map(|p| self.row(p)).filter(|r| r.is(&filter)));
+        for tab in 0..self.tabs.len() {
+            self.rows_under(0, Some(tab), 0, &rows, &above, &mut out);
         }
         out
+    }
+
+    /// The rows under pane `up` (0: under none, in `tab`), with all that is under them.
+    /// Returns since when the first of them waits, if one does.
+    fn rows_under(&self, up: PaneId, tab: Option<usize>, depth: usize, rows: &[Row], above: &[PaneId], out: &mut Vec<Row>) -> Option<Instant> {
+        let mut all: Vec<(Option<Instant>, Vec<Row>)> = Vec::new();
+        for (r, _) in rows.iter().zip(above).filter(|(r, a)| **a == up && tab.is_none_or(|t| t == r.tab)) {
+            let mut under = vec![Row { depth, ..r.clone() }];
+            let waits = self.rows_under(r.id, None, depth + 1, rows, above, &mut under);
+            all.push((r.waits.then(|| self.panes[&r.id].waiting).into_iter().chain(waits).min(), under));
+        }
+        all.sort_by_key(|(w, _)| (w.is_none(), *w)); // stable: the others stay in the order of the layout
+        let first = all.first().and_then(|a| a.0);
+        out.extend(all.into_iter().flat_map(|a| a.1));
+        first
     }
 
     /// What a list shows of a pane.
@@ -106,6 +133,7 @@ impl Core {
             folder,
             path: fg.cwd,
             temporary: p.temp.is_some(),
+            depth: 0,
             state: state.into(),
             waits: p.waits(),
             says: says(p, state),
@@ -452,7 +480,7 @@ fn scroll(lines: &[Line], at: PaneId, h: usize, top: usize) -> usize {
     top.max((b + 1).saturating_sub(h)).min(a)
 }
 
-/// The rows as lines of `w` columns: a tab's name, and under it for each pane the
+/// The rows as lines of `w` columns, one under another moved in: a tab's name, and under it for each pane the
 /// logo that says its state, its name, folder if that is not the tab's name, and time, then its words,
 /// up to 3 lines of them if it waits.
 fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
@@ -461,7 +489,7 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
     let mut tab = usize::MAX;
     for r in list {
         let none = || (String::new(), Style::default());
-        if r.tab != tab {
+        if r.depth == 0 && r.tab != tab {
             if !out.is_empty() {
                 out.push(Line { tab, pane: None, text: Vec::new(), right: none(), wash: 0 });
             }
@@ -475,18 +503,21 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
         let name = plain(if r.front || r.waits || r.id == at { draw::BRIGHT } else { draw::DIM });
         let folder = if r.folder == r.tab_name { String::new() } else { format!("{}{}", if b.ascii { " - " } else { " · " }, r.folder) };
         let folder = if r.temporary { format!("{}temporary{folder}", if b.ascii { " - " } else { " · " }) } else { folder };
+        // Under the pane that opened it, not under its own tab's name.
+        let folder = if r.tab != tab { format!("{}tab {}{folder}", if b.ascii { " - " } else { " · " }, r.tab + 1) } else { folder };
+        let step = "  ".repeat(r.depth.min(DEEP));
         let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty() && !b.logos()).map(|i| format!("{i} ")).unwrap_or_default();
         let state = b.state(&r.state);
         out.push(Line {
             tab,
             pane: Some(r.id),
-            text: vec![("  ".into(), state), sign, (icon, plain(lead)), (r.name.clone(), name), (folder, plain(draw::DIM))],
+            text: vec![(format!("  {step}"), state), sign, (icon, plain(lead)), (r.name.clone(), name), (folder, plain(draw::DIM))],
             right: (r.age.clone(), if r.waits { state } else { plain(draw::GREY) }),
             wash,
         });
         let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
-        for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
-            out.push(Line { tab, pane: Some(r.id), text: vec![(format!("    {l}"), words)], right: none(), wash });
+        for l in wrap(&r.says, w - 5 - step.len() as i32, if r.waits { 3 } else { 1 }) {
+            out.push(Line { tab, pane: Some(r.id), text: vec![(format!("    {step}{l}"), words)], right: none(), wash });
         }
     }
     out

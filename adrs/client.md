@@ -2,6 +2,7 @@
 
 
 
+
 ## The client is a thin pipe; the daemon composes every frame
 
 `client::attach` puts the owner's terminal in raw mode on the alternate screen with bracketed paste, SGR mouse reports and focus events, asks for the kitty keyboard protocol (flag 1) where the terminal has it and xterm's modifyOtherKeys otherwise, sends the daemon a `ui` request with its size, and from then on only forwards typed bytes (`I` frames) and window sizes, and writes what the daemon sends. It puts the terminal back as it found it on exit, on a panic and on a signal. All drawing happens in the daemon: `Core::compose` builds a grid of cells for the window from each pane's terminal plus the chrome, the way tmux does.
@@ -10,14 +11,28 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 ## Frames are row diffs inside synchronised output
 
+For each whole-screen client `Core::render` sends only the rows that changed since that client's last frame (`draw::diff`), each frame wrapped in synchronised output (`CSI ? 2026 h/l`) with the cursor placed and shaped as the focused program asked.
+
+**A key costs little,** because little is done again: only the rows that the emulator marked as changed are read from a pane's terminal (`vt::Changes`, `draw::read_pane`), rows are shared and not copied between a pane, the frame and what the client has (`draw::Row`), and only rows that changed are drawn over the panes of the last frame. That one is used again only if everything else that went into it is equal (`draw::Panes` holds all of it, and what is drawn over the cells counts too), so there is nothing to remember to throw away; the tab bar and the status line are made each time. A key that only goes to a program makes no frame and no save. A pane whose tab is not in front, and every pane while no client is attached, keeps nothing for drawing. The system is asked what runs in a pane only after it printed (`Pane::fg`) and `FRAME` after the frame has gone out (`Core::look_due`), with another frame if the answer is new, so that the question holds no frame up. It is asked then once more a second later (`Core::learn`): a program often comes to the front just after the output that announced it. A request that only reads never causes a frame.
+
+**Nothing half drawn.** A program's own hold (synchronised output) is kept: while it holds its screen, `Pane::drawn` stays the last whole frame with its cursor, whatever causes the draw, and the other panes go on; `HOLD_MAX` (1 s) ends a hold that the program does not. When one read of the pty has the end of a frame and the start of the next, `Pane::output` reads the pane in between.
+
+**How often.** In the window he is in, the first change after a pause is drawn at once; after a frame that sent something the next one waits `FRAME` (8 ms), so a program printing a lot in view is not held up by frames nobody can see. A frame with nothing in it does not start the wait. A client with more than `CLIENT_BEHIND` unread bytes gets no new frames until it catches up, then one fresh frame; one far over its budget is dropped (`engine.md`).
+
 
 
 ## The shader is told in numbers, through the palette of a Ghostty that runs it
 
 
+**One motion for everything.** The state changes at once and what is drawn follows, in 0.2 s and on one curve (`look::MOVE`, `look::ease`, the same two in the shader): fast at first, then settling. Nothing vanishes in one place to appear in another if it can travel: the light round the pane in front flies to the next one, from tab to tab too, the light of a tab slides, a tab that opens pushes the others, a pane that opens slides in from the edge of the one it was cut from, a segment of the status line moves to its new place, and opens from its middle or closes to it. `Fx::update` compares each frame with the last and gives every change its own time, so many move at once and one that is interrupted goes on from where it is. Nothing slides under the pointer or on a window resize. In cells only what reads as smooth there moves: the tile slides sideways and the line fades from pane to pane (`Core::glide`), the light of a copy runs, the logo of a working agent gets darker and lighter; nothing moves up or down by rows. `motion=off` ends all of it.
+
+Who gets them: the client says so in its `ui` request, if `PH_SHADER` names the shader this `ph` ships and the terminal answers to the name Ghostty. The same file loads the shader and sets the variable, so one never comes without the other, and the question rules out tmux and every other terminal started from there. The name is made from the shader's contents (`fx::shader_id`), so a changed shader cannot keep the old one by mistake. The numbers have a version of their own (`fx::VERSION`), and a shader that does not know it draws nothing. A window with the shader of another `ph` is drawn in cells, the status line says so when it attaches (what is not set up outside ph comes in the `hint` of its `ui` request) and so does a small popup that the first key closes (`Core::shader_note`), because the line alone is easy to miss, and `ph look` says what to do. Everyone else's palette is never touched. The client gives the palette back whenever it leaves (`fx::RESET` in `client::restore`: a detach, a signal, a panic, the daemon gone); only `kill -9` leaves it changed, so a client and `ph look` give it back first when they start in a window that has `PH_SHADER` (`client::mend_palette`), without asking whether it was changed: giving back an unchanged palette does nothing.
+
+The numbers have room for 16 tabs, 20 panes in a tab and 10 segments of the status line (`fx.rs`). What is past them is drawn in cells for this client too.
 
 
 
+Why: the palette is the only channel into a stock Ghostty's shader that is exact, wide enough and invisible (`research/spikes/looks-shader/REPORT.md` in the design record lists the others), and the daemon already knows everything the shader needs.
 
 ## A state is the colour of its tool's logo
 
@@ -26,18 +41,34 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 **Which picture** (`src/marks.rs`), for each tool by itself: the official logo if `~/.ph/logos/<tool>.pam` is there, else a mark of our own, else, where the terminal shows no pictures, a character. Only how much of a pixel the logo covers is used of the file. The official logos belong to their companies, so they are not in the repository, and ph neither ships nor fetches them: `ph setup` says where they go. PAM and not PNG, because reading PNG takes a crate. The files are read when a window attaches and kept, never while a frame is drawn.
 
+**How it gets there.** The kitty graphics protocol: a picture is sent once, before the first frame that shows it, and two placeholder characters in the row stand for it, or one where the tabs leave no room. What it shows (tool, state, how bright) is its number, and the number is the colour of those characters, so to all else a logo is text: scrolling, popups, tabs that move and the diff of rows need nothing of their own. It is made for the exact size of a cell, which makes it as sharp as the letters, and sent again when that size changes. The client says whether its terminal shows pictures (`pictures`: it answers to the name Ghostty); in all others `draw::diff` writes the character. The shader is told that there are logos and leaves them as they are, but for the light over a working one. In a pane that is not in front, and under a popup, the logo is a dimmer picture.
+
+Why not the shader, which could draw the same shapes: every tool would need its shape in shader code, and there would be nothing without it. Why not the font: it has a logo only for Copilot. `research/spikes/agent-logos/` in the design record has the measurements.
 
 
 ## Two colours of a program mean neon
 
 
+Why: he wants his prompt to be part of the look, and to differ in the pane he is in. The shader has to find the letters by colour: the numbers have no room for the place of every prompt on the screen, and the palette entries that a program could name are taken by the numbers. Exact colours in 24 bits instead of palette numbers, because a number from 16 on is a colour that programs use. A hue and not one colour, because the edges of letters are darker shades of it. If something tints the picture first, bright letters fall back to the plain purple they have; a deep ground is found by the sides of its cell instead, so that a shader that lights up dark pixels near letters does not turn it into a dark aura. A resting deep ground is a pale tint, not a dim colour, so it is never darker than a wallpaper beside it.
 
 ## Blank cells between things, as one setting
 
+The letters are the terminal's, so ph cannot make its own smaller. `pad` puts blank cells inside the panes instead: at 0, the default, none; at 1 a row under each pane's title and a column inside its left and right line; at 2 a row above its bottom line too. `layout::inner` takes it, so everything that asks where a pane is (drawing, the mouse, a split, a restore) has the padded place, and the program is told that size. There is none under the tab bar nor above the status line, where a whole row is too much: the shader makes that room inside the cells, with the title of the first panes a little lower in its blank row. A pane under 20 columns or 8 rows keeps its cells. What each level costs and the space it gives in pixels is in `docs/look.md`.
 
+Why: moving lines inside their cells is not enough to give text room, since what the text gains, the space between two panes loses. The title sitting right on the first row of text is the worst of it, so that row is in level 1. The owner lived with each level and chose 0, which gives his programs every row.
 
 ## A few settings
 
+
+| Setting | Choices, the default first | What it is |
+|---|---|---|
+| `shader` | `on`, `off` | Ghostty's shader draws the light, or plain cells do. |
+| `glow` | `medium`, `off`, `low`, `high` | The light round a line. |
+| `motion` | `on`, `off` | Whether anything moves by itself. |
+| `pad` | `0`, `1`, `2` | Blank cells between things. |
+| `sidebar`, `width` | `off`, `on`; `34`, from 20 to 64 | The sidebar and its columns. |
+
+The default theme is a purple neon made for him: purple, blue and hot pink, on tiles and caps of very dark purple. `three` is his blue, pink and purple, and `ice` is pale blues. Amber, green and red are not used, because they mean blocked, done and error; those glow and drift as well, each within its own range (`stateHue` in the shader, `draw::state_hue`).
 
 **The chrome is to look like a good web page.** That is the owner's bar for it, in his words "the quality of a html dashboard". So the shader draws shapes over the cells and does not colour characters: hairlines of two whole pixels, one radius for corners, one centre line for logo and marks, motion that is eased and never jumps. `docs/look.md` ("The tab bar") has the rules, and what a terminal keeps us from.
 
@@ -45,12 +76,15 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 **One line round a pane, and a light that runs round it while its agent works.** The line is whole and thin. The running light is drawn over them, since the agent he watches is mostly the one in front, and one runs over the agent's logo on the tab too.
 
-
-**Five strings swing at the right of the tab bar**, out of the line under the tabs. He wanted something there that "just moves", so it is no gauge, only livelier while agents work and warmer while one waits. It is the shader's alone and takes no cell from anything.
-
+**A line's colour is its place in the window.** All lines share one field of the theme's three colours, one turn in 56 cells (`look::SPAN`), so blue, pink and purple each show several times over a line, and no line has a seam. The pane in front has it in full, the others at half. Width, period, colours and brightness were measured in a capture of a border that he likes; `docs/look.md` has the numbers.
 
 
 
+**One form of each.** The tabs, the pane's line, the marks, the name, the strings and the cursor's light have one shape each, picked by the owner. A second form of any of them has to draw every state, and most need a twin in cells.
+
+`ph setup --ghostty` writes the shader's two files and a small one that loads them to `~/.ph/`, and adds the one line that loads that file to the end of the owner's Ghostty config (see "What ph needs outside itself"). The small file sets `PH_SHADER`, by which the client knows that this window has the shader. The shader's files are named after their contents too, so that Ghostty loads a changed one on a reload, and those of older builds are deleted.
+
+The shader falls back to the plain picture whenever its numbers are missing or do not fit the window. `make shader-check` runs it off screen and tests that.
 
 Why: a setting costs a line in a table and a number to the shader; a style costs a block of shader for as long as it stays.
 
@@ -59,8 +93,16 @@ Why: a setting costs a line in a table and a number to the shader; a style costs
 
 
 
+
 What is missing shows on the status line when he attaches: another ph's shader, a prompt file that no `.zshrc` loads, notifications that are on without their app.
 
+
+## The staging copy has a Ghostty of its own
+
+
+
+
+Why: he wants to test everything end to end, the look included, without a second command name and without his shell taking the new window to the real ph. A second icon in the Dock is fine with him. The other way, a copy of his config with lines left out, would go stale and break the relative names in it.
 
 ## "Attach to one pane" exists alongside the full screen
 
@@ -70,6 +112,10 @@ Why: it is the hook for the terminal's own tabs or a native window later, withou
 
 
 
+
+
+
+Why: a tab's name that followed the pane in front would change as he moves, and he could not find a tab by it. The pane's border already says where its program is. ph must read correctly without the shader, so cells are a look of their own: this is what iTerm2, tmux and a plain Ghostty show. For a client with the shader `draw::Brush` leaves out what the shader draws in their place (tiles, the line under the tabs, the dimming under a popup, the wash of a selection), so both looks take the same cells.
 
 ## Input is decoded once and encoded again for the pane that gets it
 
@@ -82,6 +128,7 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 What it takes from programs, known and accepted: ctrl+p and ctrl+n for the history in a shell and completion in Neovim, ctrl+i for forward in Neovim's jump list, ctrl+s in Claude Code, ctrl+enter in an agent.
 
+Why: the owner keeps his muscle memory while he migrates; a new key scheme is for later (ADR-001).
 
 ## Focus follows the owner, and programs hear about it
 
@@ -91,7 +138,9 @@ Why: as in tmux, editors and agents can react to focus, and "seen" must mean he 
 
 ## A scrolled-back view is held on a tracked cell
 
+The wheel over a pane whose program did not ask for the mouse scrolls its history one row for each report, because Ghostty sends one report for every row the fingers moved; over one that did, the wheel goes to the program, and on an alternate screen with alternate scroll each report becomes one arrow key. Sideways reports, which every swipe has a few of, only go to programs that asked for the mouse. A view that is not live is held on a tracked cell of its first row (`Pane::hold`, `vt::Tracked`), so new output, a trimmed scrollback or a resize do not move what the owner reads. This is a view and not a mode. Wheeling to the bottom returns to live, Escape returns to live without reaching the program, and any other key or a paste goes to the program and returns to live, `q` too; switching to or from the alternate screen ends the hold. The border says how far back the view is and that Escape returns. `C-a PageUp` enters copy mode a page up; plain PageUp goes to the program.
 
+Why: the library's own viewport follows new output once at the bottom, and plain row numbers shift when history is trimmed; a tracked cell follows both. The text has to move with the fingers: with five rows a report, as in tmux, it jumps, and a sideways report read as "down" makes it bounce back.
 
 ## Copy mode is for the keyboard, with tmux 3.4's vi keys
 
@@ -110,7 +159,9 @@ Why: the owner wants a selection to copy and nothing else, as in a plain termina
 
 
 
+It does not come back after a restart. The layout keeps the pid of its program, so that a new daemon can end what a dead one left behind (`Core::kill_orphans`), and which temporary session it had, which is then discarded and held for a day as if he had closed it.
 
+Why: as a pane it gets scrollback, copy mode, selection, colours and key encoding for nothing.
 
 
 
@@ -123,3 +174,4 @@ Why: the owner wants a selection to copy and nothing else, as in a plain termina
 
 A popup can open over it. The shader is told of one floating box, so then the zoomed pane is a pane that covers others to it, and is the floating one again when the popup goes.
 
+Why: with a zoom that replaces the layout, as tmux's does, nothing on screen says where the rest went ("float is what we'd expect"). The pane that floats costs 8 columns and 4 rows of a window of 120 by 40.

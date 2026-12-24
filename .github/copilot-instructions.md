@@ -7,7 +7,6 @@
 - **Never weaken, skip or delete a workflow to make it pass.** If you think one is wrong, say so and leave it.
 - **Commit eagerly.** One logical change per commit, as soon as it works and its checks pass. Conventional subject (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `build:`) and a body that says why and how it was verified.
 - **Checks before a commit:** `make test` and `make lint` (clippy with warnings as errors). Before a change is merged: `make battery` (about 11 minutes; `make battery-quick` while developing) and `make bench` (about a minute).
-- **State in the daemon has three bins.** Every field of `Core`, `Pane`, `Client` and `Notify` is saved with the layout, handed over by `ph reload`, or lost on reload on purpose. A new one does not compile until it is named in `src/core/reload.rs`; read the rule at the top there and in `adrs/engine.md`, and raise `HANDOVER` when something changes its meaning.
 - **Learnings.** Append what surprised you, broke, or would change a decision to the current phase's file in `.github/adrs/001-agentic-multiplexer/learnings/` (now `phase-1-learnings.md`), one dated line each. If a finding invalidates an ADR or the plan, stop and say so.
 - **Machine safety.** Temp files go in `./tmp` (gitignored). Test sockets live at `~/.ph-*` because of the 104-byte socket path limit; remove them and stop every process you start. Never touch the owner's tmux, terminal, shell rc or agent settings.
 - **Writing.** No hard-wrapped Markdown, short plain sentences, no em-dashes, straight quotes. Code comments say why, not what.
@@ -17,12 +16,15 @@
 Run everything through `make`; `make` alone lists the targets.
 
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
-- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also reloads the owner's running daemon, or stops it if it cannot, so only he runs it.
-- `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
+- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
+- `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy, the module graph and the skill.
+- `make dev-reinstall`: put this build beside `ph` as `ph-dev`, write its shader, prompt and Ghostty file to `~/.ph-dev`, and stop the staging copy. `ph --dev` then opens it in a Ghostty window of its own, next to the owner's real `ph` and apart from it, so a build and its look can be tried without stopping his sessions; `ph --dev ls` and other commands open nothing. Only he runs it. `PH_DEV_DRY=1` prints the `open` command instead.
 - `make helper`: `φactory.app`, which shows the notifications, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Notifications never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
+- `make skill`: write `skills/ph/SKILL.md` again, after a change of `rows::COMMANDS` or `src/skill.md`; `make lint` fails when it is stale. A new command goes into that table first, or ph does not run it.
+- `make skill-eval`: small tasks for a model with only the skill, in a ph of its own. It costs tokens, so only when a person asks.
 - `make walkthrough`: rebuild `docs/walkthrough.html`, the guided tour of the code, from `docs/walkthrough-src/`.
 - `make ffi`: regenerate `src/vt/ffi.rs` after moving to a new libghostty-vt release; read the diff.
 - `make clean`: remove build output and test leftovers.

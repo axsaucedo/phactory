@@ -1,7 +1,8 @@
 # A layout saved with a tab bar, a logo, a pane line, marks or a zoom that have since been
 # pruned opens without an error, with the default of what is still a setting,
 # and keeps the others. One from
-# before there was padding has the default padding.
+# before there was padding has the default padding. The waves at the right of the
+# tab bar are on or off again: a form of them that is gone is on; l31 has off.
 ref: own
 newtab S /bin/sh
 say S mkdir own-own; echo made-$((1+1))
@@ -10,4 +11,4 @@ write own-own/layout.json "{\"tabs\":[{\"root\":{\"Leaf\":1},\"active\":1,\"name
 term T 100 30 @own
 expect@5 T.row.0~=" 1 one" T.row.1~="╭─ "
 phrun L @own look
-expect L.code=0 L.err= L.out~="pad      0 " L.out~="glow     high " L.out~="cursor   sparks " L.out!~="marks" L.out!~="tabs " L.out!~="emblem" L.out!~="flow " L.out!~="logo " L.out!~="zoom " L.out!~="corners" L.out~="theme    ice "
+expect L.code=0 L.err= L.out~="pad      0 " L.out~="glow     high " L.out~="cursor   sparks " L.out!~="marks" L.out!~="tabs " L.out!~="emblem" L.out~="flow     on " L.out!~="logo " L.out!~="zoom " L.out!~="corners" L.out~="theme    ice "
