@@ -19,7 +19,7 @@ mod term;
 mod tmuxref;
 mod wf;
 
-use daemon::{Daemon, Proc, end_run, env_or, fake_bin, new_sock, run_dir};
+use daemon::{Daemon, Proc, STARTING, end_run, env_or, fake_bin, new_sock};
 use serde::Serialize;
 use std::os::unix::fs::DirBuilderExt;
 use std::process::Command;
@@ -149,7 +149,6 @@ fn main() {
         usage("--daemon-cmd is required");
     }
     finish_on_signals();
-    run_dir();
     if command == "one" {
         finish(one_workflow(&cmd, &dirs[0], &only, &json));
     }
@@ -247,8 +246,10 @@ fn start_one(cmd: &str, dir: &str, name: &str) -> serde_json::Value {
     let json = format!("{tmp}/result.json");
     let mut one = Command::new(std::env::current_exe().unwrap_or_default());
     one.args(["one", "--daemon-cmd", cmd, "--workflows", dir, "--only", name, "--json", &json]);
-    let how = one.spawn().map_or_else(|e| e.to_string(), |child| {
-        let p = Proc::watch(child);
+    let starting = STARTING.lock();
+    let child = one.spawn().map(Proc::watch);
+    drop(starting);
+    let how = child.map_or_else(|e| e.to_string(), |p| {
         p.wait(Duration::MAX);
         p.how()
     });

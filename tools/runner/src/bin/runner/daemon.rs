@@ -31,6 +31,10 @@ pub fn env_or(name: &str, default: &str) -> String {
 /// stopped by a signal can stop them too.
 static LIVE: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
 
+/// Held while `run` starts a workflow, and for good once the run ends, so that
+/// none is started that nobody would stop.
+pub static STARTING: Mutex<()> = Mutex::new(());
+
 /// This run's own folder, `~/.ph-run-<pid>`. Every socket and lock the run
 /// makes goes in it (macOS caps a socket's path at 104 bytes, so they cannot
 /// live in the worktree), workflows find it as PH_RUN_DIR, and the runner
@@ -50,6 +54,7 @@ pub fn run_dir() -> &'static str {
 /// second) and remove the run's folder. A child that is a runner itself (see
 /// run_workflows) needs that half second for its own, so it gets longer.
 pub fn end_run() {
+    std::mem::forget(STARTING.lock());
     let live: Vec<i32> = LIVE.lock().unwrap().iter().copied().collect();
     for pid in &live {
         let _ = kill(*pid, libc::SIGTERM);
