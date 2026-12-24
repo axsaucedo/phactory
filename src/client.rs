@@ -136,6 +136,18 @@ pub fn panes() -> Vec<Value> {
     serde_json::from_str(v["text"].as_str().unwrap_or("[]")).unwrap_or_default()
 }
 
+/// A pane's name: "3" means p3.
+pub fn pane(s: &str) -> String {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
+}
+
+/// Whether the word after `--right` or `--below` is the pane to go beside, and not
+/// the program or the prompt already: `p7`, `7`, or the name of a pane there is.
+pub fn is_pane(w: &str) -> bool {
+    let n = w.strip_prefix('p').unwrap_or(w);
+    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
+}
+
 /// The owner's rules for resuming agents, next to the layout.
 pub fn resume_conf() -> String {
     format!("{}/resume.conf", dir())

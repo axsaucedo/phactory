@@ -173,6 +173,7 @@ impl Core {
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
             self.notify.seen(p.id);
+            p.quit = false;
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
@@ -324,7 +325,8 @@ impl Core {
         if self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own('f' | '?'))) {
             self.close_top();
         }
-        self.from = self.typist;
+        // The window he typed in last, or one he has not typed in yet.
+        self.from = self.ui.iter().max_by_key(|c| (Some(c.sub.id) == self.typist, c.used)).map(|c| c.sub.id);
         let was = self.unhandled;
         let known = match &keys[..] {
             [a, k] if a.is('a', Mods::CTRL) => {

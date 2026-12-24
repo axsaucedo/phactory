@@ -101,6 +101,8 @@ pub struct KeyRow {
     pub direct: &'static str,
     pub does: &'static str,
     pub on: On,
+    /// The command that does the same, for an agent. Every row has one.
+    pub command: &'static str,
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -113,50 +115,213 @@ pub enum On {
     Read,
 }
 
-const fn k(key: &'static str, on: On, does: &'static str) -> KeyRow {
-    KeyRow { key, direct: "", does, on }
+const fn k(key: &'static str, on: On, command: &'static str, does: &'static str) -> KeyRow {
+    KeyRow { key, direct: "", does, on, command }
 }
 
-const fn d(key: &'static str, direct: &'static str, on: On, does: &'static str) -> KeyRow {
-    KeyRow { key, direct, does, on }
+const fn d(key: &'static str, direct: &'static str, on: On, command: &'static str, does: &'static str) -> KeyRow {
+    KeyRow { key, direct, does, on, command }
 }
 
 pub const KEYS: &[KeyRow] = &[
-    d("C-a s", "C-s", On::Pane, "split right"),
-    d("C-a i", "C-i", On::Pane, "split below"),
-    k("C-a !", On::Pane, "move it to a new tab"),
-    k("C-a K", On::Pane, "move its temporary session to a folder"),
-    d("C-a z", "C-Enter", On::Pane, "zoom, and back"),
-    k("C-a x", On::Pane, "close it"),
-    k("C-a ,", On::Pane, "rename the tab"),
-    d("C-a g", "C-m", On::Pane, "sidebar: open it and go to it, from inside close it"),
-    k("C-a [", On::Pane, "copy mode"),
-    k("C-a PageUp", On::Pane, "copy mode, a page up"),
-    k("C-a c", On::Any, "new tab"),
-    k("C-a n", On::Any, "next tab"),
-    k("C-a p", On::Any, "previous tab"),
-    k("C-a 1 .. 9", On::Read, "go to a tab by its number"),
-    k("M-1 .. 9", On::Read, "the same without the prefix"),
-    k("C-PageUp", On::Any, "previous tab, without the prefix"),
-    k("C-PageDown", On::Any, "next tab, without the prefix"),
-    k("C-h", On::Any, "go to the pane on the left (Vim's splits first), round through the sidebar if it is open"),
-    k("C-j", On::Any, "go to the pane below"),
-    k("C-k", On::Any, "go to the pane above"),
-    k("C-l", On::Any, "go to the pane on the right, round through the sidebar as well"),
-    k("C-Backslash", On::Any, "back to the pane you moved from"),
-    k("C-a h j k l", On::Read, "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
-    d("C-a N", "C-n", On::Any, "go to the next pane that waits for you"),
-    k("C-a w", On::Any, "overview: every pane, who waits first"),
-    d("C-a f", "C-p", On::Any, "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
-    k("C-a ?", On::Any, "palette, on this list"),
-    d("C-a Space", "C-Space", On::Any, "quick prompt"),
-    k("C-a d", On::Any, "detach; everything keeps running"),
-    k("C-a C-a", On::Any, "a C-a for the program in front"),
-    k("C-a C-s ..", On::Read, "C-a and then one of the keys without a prefix: that key for the program"),
-    k("quick prompt", On::Read, "Tab the next agent, C-o the folder, Enter start, S-Enter a new line"),
-    k("quick prompt", On::Read, "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
-    k("palette", On::Read, "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
-    k("palette", On::Read, "C-t projects, C-r only this project, C-e what agents ran themselves"),
-    k("overview", On::Read, "type to filter, arrows or C-j C-k move, Enter goes there"),
-    k("copy mode", On::Read, "v select, V rows, y copy, / ? search, n N again, q leave"),
+    d("C-a s", "C-s", On::Pane, "ph new --right PANE", "split right"),
+    d("C-a i", "C-i", On::Pane, "ph new --below PANE", "split below"),
+    k("C-a !", On::Pane, "ph move-pane PANE", "move it to a new tab"),
+    k("C-a K", On::Pane, "ph keep PANE --to DIR", "move its temporary session to a folder"),
+    d("C-a z", "C-Enter", On::Pane, "ph zoom PANE", "zoom, and back"),
+    k("C-a x", On::Pane, "ph close PANE", "close it"),
+    k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
+    d("C-a g", "C-m", On::Pane, "ph look sidebar=on", "sidebar: open it and go to it, from inside close it"),
+    k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
+    k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
+    k("C-a c", On::Any, "ph new", "new tab"),
+    k("C-a n", On::Any, "ph focus --tab next", "next tab"),
+    k("C-a p", On::Any, "ph focus --tab previous", "previous tab"),
+    k("C-a 1 .. 9", On::Read, "ph focus --tab N", "go to a tab by its number"),
+    k("M-1 .. 9", On::Read, "ph focus --tab N", "the same without the prefix"),
+    k("C-PageUp", On::Any, "ph focus --tab previous", "previous tab, without the prefix"),
+    k("C-PageDown", On::Any, "ph focus --tab next", "next tab, without the prefix"),
+    k("C-h", On::Any, "ph move left PANE", "go to the pane on the left (Vim's splits first), round through the sidebar if it is open"),
+    k("C-j", On::Any, "ph move down PANE", "go to the pane below"),
+    k("C-k", On::Any, "ph move up PANE", "go to the pane above"),
+    k("C-l", On::Any, "ph move right PANE", "go to the pane on the right, round through the sidebar as well"),
+    k("C-Backslash", On::Any, "ph press C-Backslash", "back to the pane you moved from"),
+    k("C-a h j k l", On::Read, "ph resize PANE left", "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
+    d("C-a N", "C-n", On::Any, "ph focus --waiting", "go to the next pane that waits for you"),
+    k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
+    d("C-a f", "C-p", On::Any, "ph press C-a f", "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
+    k("C-a ?", On::Any, "ph keys --json", "palette, on this list"),
+    d("C-a Space", "C-Space", On::Any, "ph quick PROMPT", "quick prompt"),
+    k("C-a d", On::Any, "ph press C-a d", "detach; everything keeps running"),
+    k("C-a C-a", On::Any, "ph send PANE --key C-a", "a C-a for the program in front"),
+    k("C-a C-s ..", On::Read, "ph send PANE --key C-s", "C-a and then one of the keys without a prefix: that key for the program"),
+    k("quick prompt", On::Read, "ph quick --agent A -c DIR PROMPT", "Tab the next agent, C-o the folder, Enter start, S-Enter a new line"),
+    k("quick prompt", On::Read, "ph move-pane PANE", "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
+    k("palette", On::Read, "ph open ID --right", "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
+    k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
+    k("overview", On::Read, "ph focus PANE", "type to filter, arrows or C-j C-k move, Enter goes there"),
+    k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
+
+/// A command of ph's. One list again: `ph help` and the skill for agents
+/// (`ph skill`) are made from it, and main.rs runs no command that is not in it.
+pub struct Command {
+    /// The heading it has in the skill.
+    pub group: &'static str,
+    /// Its arguments. Two rows can be one command.
+    pub usage: &'static str,
+    pub does: &'static str,
+    /// What it prints, for an agent; empty if that is nothing.
+    pub prints: &'static str,
+    /// What `--json` prints instead, if it takes that.
+    pub json: &'static str,
+}
+
+const LOOK: &str = "Look around";
+const OPEN: &str = "Open a pane or an agent";
+const TYPE: &str = "Type, wait, read";
+const ARRANGE: &str = "Arrange and close";
+const FIND: &str = "Find past sessions and projects";
+const TEMP: &str = "Temporary work";
+const PERSON: &str = "For the person at the screen";
+const GROUPS: [&str; 7] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, PERSON];
+
+const fn c(group: &'static str, usage: &'static str, prints: &'static str, json: &'static str, does: &'static str) -> Command {
+    Command { group, usage, does, prints, json }
+}
+
+const PANE: &str = "the pane's name";
+const PANE_JSON: &str = r#"{"pane":"p5"}"#;
+
+pub const COMMANDS: &[Command] = &[
+    c(PERSON, "attach", "", "", "attach, starting the daemon if it is not running; so does ph alone"),
+    c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
+    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","folder":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, what its agent asks or does, and the pane that opened it (parent)"),
+    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them"),
+    c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
+    c(TYPE, "send <pane> [TEXT] [--key KEY]... [--enter]", "", "", "type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab"),
+    c(TYPE, "read <pane> [--history]", "the text", r#"{"text":"..."}"#, "the pane's visible text (--history: scrollback too)"),
+    c(TYPE, "wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]", "the state or the text that ended it; with several panes a line for each, its name first", r#"[{"pane":"p5","state":"done","text":false,"ok":true}]"#, "wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. The states are those of ph ls: working blocked done idle error unknown none. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout"),
+    c(TYPE, "copied", "the text", r#"{"text":"..."}"#, "what was last copied in ph, with the mouse or in copy mode"),
+    c(ARRANGE, "close <pane>...", "", "", "close panes and end their programs; a temporary one is discarded, and held for a day"),
+    c(ARRANGE, "close-tab <tab>", "", "", "close every pane in a tab, by its number"),
+    c(ARRANGE, "focus <pane> | --tab N|next|previous | --waiting", PANE, PANE_JSON, "bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks"),
+    c(ARRANGE, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim)"),
+    c(ARRANGE, "zoom <pane> [--off]", "", "", "a pane floats over nearly all of its tab, or goes back to its place"),
+    c(ARRANGE, "resize <pane> left|right|up|down [CELLS]", "", "", "move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40"),
+    c(ARRANGE, "move-pane <pane> [<tab>] [--below]", "the number of its tab", r#"{"tab":3}"#, "move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there"),
+    c(ARRANGE, "move-tab <tab> <to>", "", "", "move a tab to another place in the row, both by number"),
+    c(ARRANGE, "rename-tab <tab> [NAME]", "", "", "name a tab by its number (without NAME: after its first pane's folder)"),
+    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a f for the palette, C-a d to detach"),
+    c(TEMP, "quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot] [-c DIR] [PROMPT]", PANE, PANE_JSON, "start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). Without PROMPT, a box to type it in (C-a Space)"),
+    c(TEMP, "keep [<pane or session>] [--name NAME] [--to DIR]", "where it is now", r#"{"folder":"/path"}"#, "a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR"),
+    c(TEMP, "tmp list", "one a line", r#"[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]"#, "temporary work that is open, was left behind, or was discarded and is still held"),
+    c(TEMP, "tmp restore [NAME]", PANE, PANE_JSON, "what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted"),
+    c(TEMP, "tmp clean [--older-than 7d]", "how many", r#"{"discarded":2}"#, "discard what was left behind"),
+    c(FIND, "find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]", "one a line, its id first, the best match first", r#"[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]"#, "agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open)"),
+    c(FIND, "show <id>", "the text", r#"as find for this one, with "prompts" and "reply"; a project has "all", its sessions"#, "what a session was about, or what happened in a project"),
+    c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
+    c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
+    c(PERSON, "keys", "", r#"[{"key":"C-a s","direct":"C-s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
+    c(PERSON, "keys direct=off", "", "", "give the keys without C-a (ctrl+p, ctrl+s, ...) back to the programs; direct=on, the default, takes them again"),
+    c(PERSON, "project", "its folder", "", "pick a project with fzf"),
+    c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"..."}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
+    c(PERSON, "notify [mode=on wait=10 ...]", "every setting", r#"{"settings":{"mode":"log"},"sent":3}"#, "notifications when an agent needs you: what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither. Where you are and what you look at makes no difference"),
+    c(PERSON, "notify log [--since 7d]", "one a line", "a list of them", "what was sent or would have been, and what not and why"),
+    c(PERSON, "notify install [APP]", "", "", "is ph setup --notify; with APP, the app from there"),
+    c(PERSON, "notify test", "", "", "one notification now"),
+    c(PERSON, "kill-server", "", "", "stop the daemon and every pane, forget the layout"),
+    c(PERSON, "setup", "", "", "set up everything ph needs outside itself: asks for each piece, says first what it would change, and can remember your answers"),
+    c(PERSON, "setup minimal|standard|full", "", "", "the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs; all there is"),
+    c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
+    c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; changes nothing"),
+    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours"),
+    c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in (PIECE: shader ...)"),
+    c(PERSON, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
+    c(PERSON, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
+];
+
+/// Commands that ph runs itself, or the tests, and no one types.
+pub const HIDDEN: [&str; 6] = ["daemon", "do", "screen-text", "index", "move-to", "shader-note"];
+
+impl Command {
+    pub fn name(&self) -> &'static str {
+        self.usage.split(' ').next().unwrap_or("")
+    }
+
+    /// The whole of it. What follows --json may be another program's.
+    fn line(&self) -> String {
+        let at = [" [COMMAND ", " [PROMPT]"].iter().find_map(|w| self.usage.find(w)).unwrap_or(self.usage.len());
+        format!("ph {}{}{}", &self.usage[..at], if self.json.is_empty() { "" } else { " [--json]" }, &self.usage[at..])
+    }
+}
+
+/// How a command that was called wrongly is called.
+pub fn usage(name: &str) -> String {
+    let all: Vec<String> = COMMANDS.iter().filter(|c| c.name() == name).map(Command::line).collect();
+    format!("usage: {}", all.join(", or "))
+}
+
+/// `ph help`: what each command does, beside it, or under it if it is long. Of
+/// only one command also what it prints.
+pub fn help(only: &str) -> String {
+    const LEFT: usize = 30;
+    const WIDTH: usize = 88;
+    let mut out = String::new();
+    for c in COMMANDS.iter().filter(|c| only.is_empty() || c.name() == only) {
+        // Not broken inside brackets.
+        let mut depth = 0;
+        let whole = |c: char| {
+            depth += (c == '[') as i32 - (c == ']') as i32;
+            if c == ' ' && depth > 0 { '\u{a0}' } else { c }
+        };
+        let left: Vec<String> = wrap(&c.line().chars().map(whole).collect::<String>(), WIDTH - 10).iter().map(|l| l.replace('\u{a0}', " ")).collect();
+        out += &format!("  {}", left.join("\n          "));
+        let prints = if c.prints.is_empty() || only.is_empty() { String::new() } else { format!(". Prints {}", c.prints) };
+        let mut pad = LEFT.checked_sub(left[0].len() + 2).filter(|p| *p > 0 && left.len() == 1);
+        for l in wrap(&format!("{}{prints}", c.does), WIDTH - LEFT) {
+            out += &match pad.take() {
+                Some(p) => format!("{:p$}{l}", ""),
+                None => format!("\n{:LEFT$}{l}", ""),
+            };
+        }
+        if !only.is_empty() && !c.json.is_empty() {
+            out += &format!("\n{:LEFT$}--json: {}", "", c.json);
+        }
+        out += "\n";
+    }
+    out
+}
+
+fn wrap(s: &str, width: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in s.split(' ') {
+        match out.last_mut() {
+            Some(l) if l.chars().count() + 1 + w.chars().count() <= width => *l += &format!(" {w}"),
+            _ => out.push(w.into()),
+        }
+    }
+    out
+}
+
+/// `ph skill`: skill.md with the commands in it, by what one wants to do.
+pub fn skill() -> String {
+    let mut all = String::new();
+    for g in GROUPS {
+        all += &format!("### {g}\n\n");
+        if g == PERSON {
+            all += "These change how ph looks and works for the owner, or end it. Leave them unless he asks.\n\n";
+        }
+        for c in COMMANDS.iter().filter(|c| c.group == g) {
+            let prints = if c.prints.is_empty() { String::new() } else { format!(" Prints {}.", c.prints) };
+            let json = match c.json {
+                "" => String::new(),
+                j if j.starts_with(['[', '{']) => format!(" `--json`: `{j}`"),
+                j => format!(" `--json`: {j}."),
+            };
+            all += &format!("- `ph {}`: {}.{prints}{json}\n", c.usage, c.does);
+        }
+        all += "\n";
+    }
+    include_str!("skill.md").replace("{{commands}}\n", &all)
+}

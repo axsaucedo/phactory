@@ -1,148 +1,147 @@
 ---
 name: ph
-description: Use when you run inside phactory (the environment variable PH_PANE is set) and need another terminal pane, to run a long command, start or check another agent, read what a pane shows, hand a side question to a throwaway agent, or find and reopen a past agent session. Teaches the ph commands to open a pane, type into it, wait for it and read it, and to search sessions and projects.
+description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, and find or resume past agent sessions.
 ---
 
-# Using ph, the phactory multiplexer
+<!-- Written by `make skill` from src/skill.md and the table of commands in src/rows.rs. Do not edit it here. `ph skill` prints it. -->
 
-You run in a pane of phactory when `PH_PANE` is set; its value is your own pane's name (for example `p3`). Every `ph` command talks to the same daemon the owner is looking at, so what you do is on his screen.
+# ph, the terminal multiplexer you run in
 
-## Rules
+If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's name, for example `p3`. The owner looks at the same tabs and panes, so what you do is on his screen. Every `ph` command works from any pane, on any pane.
 
-- Read and type only in your own pane and in panes you started. Keep the names `ph new` printed for you. Never type into any other pane, even if `ph ls` shows it.
-- Never answer another pane's permission prompt or question (state `blocked`). That is the owner's decision.
-- Never run `ph` or `ph attach` in a pane: they open the owner's whole window for a person to look at. Use `ph read`.
-- Never run `ph kill-server`, never `ph close` a pane you did not start, never send keys to the owner's editor.
-- Never change how the owner is notified: no `ph notify` with a setting, `install` or `test`. Reading is fine: `ph notify --json`, and `ph notify log --json` for what was sent to him and why the rest was not.
-- Never run `ph setup` with anything but `--check`: no profile (`minimal`, `standard`, `full`, `--again`), no flag, not plain `ph setup`, nor `ph notify install`. They change the owner's own configs, sign with his keychain and switch on his notifications. `ph setup --check` is fine; tell him what it says is missing and which command would do it.
-- Never open a popup (`ph popup`) unless the owner asked you to show him something in one: it lies over his work and takes his typing the moment it opens. For your own work use `ph new`.
-- Wait on a state or on text with `ph wait`. Do not loop with `sleep` and `ph read`.
+- A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
+- Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
+- What you open does not take his focus, except `ph popup`.
+- A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
+- With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
+- Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
+
+There are no permissions and no limits: nothing asks and nothing is refused, so the care is yours.
+
+- Text you send lands where that program's cursor is. If a person or another agent is typing there, both are garbled. In a pane that is `blocked` it answers the question that is open.
+- A pane's screen can hold passwords, keys and private text. Do not copy it further than your task needs.
+- Closing a pane ends its program, with what it had not saved. `ph kill-server` ends them all.
+
+## Common tasks
+
+Run a command beside you and learn how it ended. The marker is split by quotes so that the line you type does not match it:
+
+```sh
+P=$(ph new --right)
+ph send "$P" 'make test; echo "exit"_code=$?' --enter
+ph wait "$P" --text exit_code= --timeout 600
+ph read "$P" --history | tail -40
+```
+
+Start two agents side by side, wait for whichever is first, and read its answer:
+
+```sh
+A=$(ph quick --right -c "$PWD" "Why is the login test slow? Do not change files.")
+B=$(ph quick --below "$A" -c "$PWD" "Which tests have no assertion? Do not change files.")
+ph wait "$A" "$B" --timeout 900        # prints for example: p7 done
+ph read p7 --history
+ph close p7
+```
+
+`ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
+
+See who needs something, and what:
+
+```sh
+ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) \(.kind): \(.message)"'
+```
+
+What you opened yourself is `select(.parent == env.PH_PANE)`.
+
+Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
+
+## States
+
+| State | Means |
+|---|---|
+| `working` | the agent works |
+| `blocked` | it asks something: `kind` is `permission`, `question` or `auth`, `message` says what |
+| `done` | it has finished, and the owner has not looked yet; then it is `idle`. Waiting for `done` works either way |
+| `idle` | an agent that waits for a prompt |
+| `error` | the agent, or the program the pane was opened with, failed |
+| `unknown` | an agent that has not said its state yet |
+| `none` | no agent: a shell or another program. Wait for its text, not its state |
+
+Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`; on the timeout it says what state each pane is in.
 
 ## Commands
 
-See every pane and its state:
+### Look around
 
-```sh
-ph ls --json
-```
+- `ph ls`: every pane: its tab, program, folder, state, what its agent asks or does, and the pane that opened it (parent). Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","folder":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]`
 
-Each entry has `tab`, `pane`, `program`, `folder`, `state` (`working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `none` for a plain shell), `message`, `session` and `focused`. Without `--json` the same is laid out for a person, by tab; do not parse that.
+### Open a pane or an agent
 
-Open a pane. It runs your shell unless you give a command, opens in a new tab and does not take the owner's focus. It prints the new pane's name:
+- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]`: a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time. Prints the pane's name. `--json`: `{"pane":"p5"}`
 
-```sh
-P=$(ph new -c "$PWD")              # a shell in this folder
-A=$(ph new -c ~/proj claude)       # an agent in ~/proj
-```
+### Type, wait, read
 
-Only when he asked for it, show him something in a popup, a pane that floats over his tab. It closes when the command ends or he presses Escape. There is one at a time: if you get `a popup is open`, do not try again until he has closed it:
+- `ph send <pane> [TEXT] [--key KEY]... [--enter]`: type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab.
+- `ph read <pane> [--history]`: the pane's visible text (--history: scrollback too). Prints the text. `--json`: `{"text":"..."}`
+- `ph wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]`: wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. The states are those of ph ls: working blocked done idle error unknown none. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout. Prints the state or the text that ended it; with several panes a line for each, its name first. `--json`: `[{"pane":"p5","state":"done","text":false,"ok":true}]`
+- `ph copied`: what was last copied in ph, with the mouse or in copy mode. Prints the text. `--json`: `{"text":"..."}`
 
-```sh
-ph popup --title "the plan" less PLAN.md
-```
+### Arrange and close
 
-Type into a pane you started, and press Enter:
+- `ph close <pane>...`: close panes and end their programs; a temporary one is discarded, and held for a day.
+- `ph close-tab <tab>`: close every pane in a tab, by its number.
+- `ph focus <pane> | --tab N|next|previous | --waiting`: bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim).
+- `ph zoom <pane> [--off]`: a pane floats over nearly all of its tab, or goes back to its place.
+- `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
+- `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
+- `ph move-tab <tab> <to>`: move a tab to another place in the row, both by number.
+- `ph rename-tab <tab> [NAME]`: name a tab by its number (without NAME: after its first pane's folder).
+- `ph press KEY`: press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a f for the palette, C-a d to detach.
 
-```sh
-ph send "$P" 'make test' --enter
-```
+### Find past sessions and projects
 
-Wait for a shell command to finish. End the command with a marker split by quotes, so the line you typed does not contain it, and wait for the marker:
+- `ph find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]`: agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open). Prints one a line, its id first, the best match first. `--json`: `[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]`
+- `ph show <id>`: what a session was about, or what happened in a project. Prints the text. `--json`: as find for this one, with "prompts" and "reply"; a project has "all", its sessions.
+- `ph open <id> [--tab | --right [PANE] | --below [PANE] | --here]`: resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened. Prints the pane's name. `--json`: `{"pane":"p5"}`
 
-```sh
-ph send "$P" 'make test; echo "__"done__ $?' --enter
-ph wait "$P" --text __done__ --timeout 600
-```
+### Temporary work
 
-Wait for an agent you started to finish or need someone:
+- `ph quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot] [-c DIR] [PROMPT]`: start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). Without PROMPT, a box to type it in (C-a Space). Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph keep [<pane or session>] [--name NAME] [--to DIR]`: a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR. Prints where it is now. `--json`: `{"folder":"/path"}`
+- `ph tmp list`: temporary work that is open, was left behind, or was discarded and is still held. Prints one a line. `--json`: `[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]`
+- `ph tmp restore [NAME]`: what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph tmp clean [--older-than 7d]`: discard what was left behind. Prints how many. `--json`: `{"discarded":2}`
 
-```sh
-ph wait "$A" --state done,blocked,error --timeout 900
-```
+### For the person at the screen
 
-The states are those of `ph ls`. A finished agent shows as `idle` once the owner has looked at it; waiting for `done` works either way.
+These change how ph looks and works for the owner, or end it. Leave them unless he asks.
 
-`ph wait` prints what ended the wait and exits 1 on a timeout or if the pane closed.
-
-Read what a pane shows (add `--history` for its scrollback too):
-
-```sh
-ph read "$P"
-```
-
-Give the tab of a pane you started a name the owner will recognise (its number is `tab` in `ph ls --json`; never rename his tabs):
-
-```sh
-ph rename-tab 4 "api tests"
-```
-
-Close a pane you started once you have what you need, unless the owner should see it:
-
-```sh
-ph close "$P"
-```
-
-## A throwaway agent for a side task
-
-Start an agent with a prompt when a question would take you off your task. It runs in a new tab, in a new empty folder, and is discarded when its pane is closed:
-
-```sh
-A=$(ph quick "which of these three regexes is fastest, and why? ...")
-A=$(ph quick -c "$PWD" "count the tests in this repository")     # in this folder; --agent codex or copilot
-ph wait "$A" --state done,blocked,error --timeout 900
-ph read "$A" --history
-```
-
-It does not know what you know: put all it needs into the prompt. When you have the answer, close it: `ph close "$A"`. Its folder and its conversation are then deleted after a day; `ph tmp restore` brings them back before that. If it made files worth keeping, keep it first, which gives the session a name and moves its folder to `~/.ph/kept` (or to `--to DIR`), and tell the owner where it is:
-
-```sh
-ph keep "$A" --name "regex timings"
-```
-
-Keep, close or discard only what you started yourself in this session. Everything else that is temporary (`temporary` in `ph ls --json`) is the owner's, however old or empty it looks. Never run `ph tmp clean`.
-
-## What the owner sees
-
-Ask `ph ls --json` for a state; never read it off the screen. If you are shown a picture of the window, or he describes one, this is what it means. A tab has the logo of each agent's tool in the colour of its state, and a pane's title starts with a face, the logo and the word. In a terminal without pictures the logo is a character (`✻` Claude Code, `⬢` Codex, `∞` Copilot). With `ph look tools=off` the marks below stand in place of the logos; the bottom row always has them.
-
-| State | Mark | Colour of the tab's name, the title and the pane's line |
-|---|---|---|
-| `working` | `◐` or a turning ring | blue; a light runs over the logo, and a light runs round the pane's line |
-| `blocked` | `▲` | amber; what it asks is in the title |
-| `done`, not looked at yet | `●` | green |
-| `error` | `✕` | red |
-| `idle` | `○` | grey |
-| `unknown` | `?` | violet mark |
-
-The pane in front has a bright line in purple, blue and pink, whatever its state, and its tab has the same line over it; other panes have it dimmed. The bottom row counts how many are blocked, failed or done.
-
-## Find past sessions and projects
-
-Search every Claude Code and Codex session on this machine by what was typed in it, its title or its project. All words must match; use few and plain ones, and try others if nothing comes:
-
-```sh
-ph find basket rounding --json
-ph find login --project ~/code/shop --agent codex --json
-```
-
-Each entry has `kind` (`session` or `project`), `id`, `title`, `project`, `folder`, `changed` (seconds since 1970) and, for a session, `agent`, `turns`, `last_prompt`, `match` (the words around the hit), and `pane` and `state` if it runs in a pane now. `--sessions` or `--projects` gives only one kind, `--live` only what is open, `--all` also sessions that agents or scripts ran by themselves. The best match comes first.
-
-Read what one was about before you name it to the owner, and tell him its title, project and id:
-
-```sh
-ph show <id>
-```
-
-Open it only if you were asked to. It is resumed in its own folder in a new tab (`--right` or `--below` your pane), does not take the owner's focus, and the pane's name is printed:
-
-```sh
-P=$(ph open <id>)
-```
-
-If the session already runs in a pane you get that pane's name, and it is not yours: do not type into it. Never use `--here`, which types into the pane's shell. The sessions are the owner's own words: do not copy them into files, commits or messages.
+- `ph attach`: attach, starting the daemon if it is not running; so does ph alone.
+- `ph attach <pane>`: one pane on its own, passed straight through.
+- `ph finder`: the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys.
+- `ph keys`: every key and what it does (C-a ?). `--json`: `[{"key":"C-a s","direct":"C-s","does":"split right","command":"ph new --right PANE"}]`
+- `ph keys direct=off`: give the keys without C-a (ctrl+p, ctrl+s, ...) back to the programs; direct=on, the default, takes them again.
+- `ph project`: pick a project with fzf. Prints its folder.
+- `ph look [glow=high sidebar=on ...]`: how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time. Prints every setting. `--json`: `{"sidebar":"on","theme":"..."}`
+- `ph notify [mode=on wait=10 ...]`: notifications when an agent needs you: what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither. Where you are and what you look at makes no difference. Prints every setting. `--json`: `{"settings":{"mode":"log"},"sent":3}`
+- `ph notify log [--since 7d]`: what was sent or would have been, and what not and why. Prints one a line. `--json`: a list of them.
+- `ph notify install [APP]`: is ph setup --notify; with APP, the app from there.
+- `ph notify test`: one notification now.
+- `ph kill-server`: stop the daemon and every pane, forget the layout.
+- `ph setup`: set up everything ph needs outside itself: asks for each piece, says first what it would change, and can remember your answers.
+- `ph setup minimal|standard|full`: the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs; all there is.
+- `ph setup --again`: once more what you chose before, for after an upgrade.
+- `ph setup --check`: how each piece stands, and what would put it right; changes nothing. Prints how each piece stands. `--json`: `[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]`
+- `ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --hook --trust`: do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours.
+- `ph setup --undo [PIECE...]`: take out what ph setup put in (PIECE: shader ...).
+- `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
+- `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
 
 ## When something goes wrong
 
-- `no such pane`: the pane closed or the name is wrong; run `ph ls --json`.
-- `no daemon on ...`: you are not inside phactory; do not start one.
-- A pane you started is `blocked`: tell the owner which pane and what it asks, then wait. Do not answer it yourself.
+- `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
+- `no daemon on ...`: you are not inside ph. Do not start one.
+- `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
+- An agent you started is `blocked`: read what it asks (`ph read`). Answer it if that is within your task, or tell the owner the pane and the question.
