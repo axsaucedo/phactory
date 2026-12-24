@@ -85,8 +85,11 @@ install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on y
 # One command for a new build. What ph setup did is done again first, by the new ph, so
 # the shader, the prompt and the app are of the same build when the windows come back;
 # if that fails nothing has been stopped. The restart is last, since this may run in a
-# pane that goes with it. PH_DIR is said, or in a pane of the staging copy ph would mean that.
-REAL := env -u PH_SOCK PH_DIR=$(HOME)/.ph $(HOME)/.local/bin/ph
+# pane that goes with it. PH_DIR is said, or in a pane of the staging copy ph would mean that,
+# and what is exported above for the tests is taken back, or setup would take the test's helper
+# for the app.
+CLEAN := env -u PH_SOCK -u PH_BIN -u PH_NOTIFY_HELPER -u PH_VIEW_BIN -u PH_RUNNER_TMP
+REAL := $(CLEAN) PH_DIR=$(HOME)/.ph $(HOME)/.local/bin/ph
 upgrade: install ## Install, do again what ph setup did, and restart ph: your window stays, tabs and agents come back
 	@if [ -f $(HOME)/.ph/setup.conf ]; then $(REAL) setup --again; else echo "ph setup was never told what to do; run it when you like"; fi \
 		|| { echo "The new ph is installed and the running one goes on. Put right what is said above, then: ph restart"; exit 1; }
@@ -95,10 +98,10 @@ upgrade: install ## Install, do again what ph setup did, and restart ph: your wi
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
 dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and restart the staging copy, whose window stays; ph --dev opens one
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
-	$(HOME)/.local/bin/ph-dev setup --shader --prompt
+	$(CLEAN) $(HOME)/.local/bin/ph-dev setup --shader --prompt
 	@cp $(VIEW) $(HOME)/.ph-dev/ph-view.new && mv $(HOME)/.ph-dev/ph-view.new $(HOME)/.ph-dev/ph-view
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
-	@$(HOME)/.local/bin/ph-dev restart
+	@$(CLEAN) $(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
 helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
