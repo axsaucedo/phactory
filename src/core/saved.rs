@@ -59,8 +59,44 @@ struct SavedPane {
     parent: String,
 }
 
+/// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
+/// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
+/// for a clean start, and his settings must not go with it: they did once, and
+/// notifications were silently back at their default.
+#[derive(Serialize, Deserialize, Default)]
+struct Settings {
+    #[serde(default)]
+    look: BTreeMap<String, String>,
+    #[serde(default)]
+    notify: BTreeMap<String, String>,
+}
+
 impl Core {
     // ---- save and restore ----
+
+    fn settings_path(&self) -> Option<String> {
+        Some(format!("{}/settings.json", self.dir()?))
+    }
+
+    /// At every start, after the layout: this file wins. Without it (the first
+    /// start of a build that has it) what the layout said stays.
+    pub fn load_settings(&mut self) {
+        let Some(s) = self.settings_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Settings>(&b).ok()) else { return };
+        self.fx.look = Look::restored(&s.look);
+        self.notify.set(&s.notify);
+    }
+
+    fn save_settings(&mut self) {
+        let Some(path) = self.settings_path() else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings() }) else { return };
+        if b == self.last_settings {
+            return;
+        }
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
+            self.last_settings = b;
+        }
+    }
 
     fn saved(&self) -> Saved {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
@@ -90,6 +126,7 @@ impl Core {
         if self.cfg.state_path.is_empty() || self.shutting.is_some() {
             return;
         }
+        self.save_settings();
         let Ok(b) = serde_json::to_vec(&self.saved()) else { return };
         if b == self.last_saved && self.save_err.is_empty() {
             return;
