@@ -22,6 +22,13 @@ use std::time::{Duration, Instant};
 const COMMENT: &str = "# Added by `ph setup`. `ph setup --undo` takes it out again.";
 /// What ph wrote before there was `ph setup`, still in configs of then: a line under it is ours to take out.
 const OLD_COMMENT: &str = "# Added by `ph look install`. `ph look uninstall` takes it out again.";
+/// Loads the prompt's colours: in a pane of the staging copy those of the staging copy.
+/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
+/// behind in every other terminal, and his prompt shows those.
+const SOURCE: &str = "[[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh";
+/// The same from before the staging copy had colours of its own. It still counts.
+const OLD_SOURCE: &str = "[[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh";
+const RETIRED: &str = "# `ph setup` switched the next line off: another one does the same. `ph setup --undo` puts it back.";
 const CHANGED: &str = "# `ph setup` put the test of PH_PANE in the next line. `ph setup --undo` takes it out again.";
 /// The function without `cdp()`: where cdp is an alias, that is a syntax error
 /// that ends the .zshrc. The alias would win over the function, so it goes.
@@ -349,12 +356,6 @@ fn rc() -> String {
     format!("{}/.zshrc", folder("ZDOTDIR", home()))
 }
 
-/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
-/// behind in every other terminal, and his prompt shows those.
-fn source_line() -> String {
-    format!("[[ -z $PH_PANE ]] || source {}", short(&ours("prompt.zsh")))
-}
-
 fn comment(line: &str) -> bool {
     line.trim_start().starts_with('#')
 }
@@ -511,7 +512,39 @@ const TRY: Duration = Duration::from_secs(20);
 /// Whether a line of a .zshrc sources our colours, however it is written.
 fn sources(line: &str) -> bool {
     let prompt = ours("prompt.zsh");
-    !comment(line) && words(line).any(|w| w == prompt)
+    !comment(line) && words(&line.replace("${PH_DIR:-$HOME/.ph}", &client::dir())).any(|w| w == prompt)
+}
+
+/// The old line that loads the colours, by its number from 0, if the new one is there too.
+fn doubled(text: &str) -> Option<usize> {
+    let new = text.lines().any(|l| sources(l) && l.contains("${PH_DIR:-"));
+    text.lines().position(|l| new && l.starts_with(OLD_SOURCE))
+}
+
+/// Take the old line out if it is ours, else switch it off, so that `--undo` can put it back.
+fn retire(at: usize) -> Result<String, String> {
+    let said = take(&rc(), OLD_SOURCE)?;
+    if !said.is_empty() {
+        return Ok(said);
+    }
+    let new = edit(&read(&rc())?, |lines| {
+        lines[at].insert_str(0, "# ");
+        lines.insert(at, RETIRED.into());
+    });
+    reaches_end(&new)?;
+    write(&rc(), &new)?;
+    Ok(format!("switched off in {}:\n\n  {RETIRED}\n  # {OLD_SOURCE}\n\n", told(&rc())))
+}
+
+fn undo_colours() -> Result<String, String> {
+    let said = take(&rc(), SOURCE)? + &take(&rc(), OLD_SOURCE)?;
+    let text = read(&rc())?;
+    let new = text.replace(&format!("{RETIRED}\n# {OLD_SOURCE}"), OLD_SOURCE);
+    if new == text {
+        return Ok(said);
+    }
+    write(&rc(), &new)?;
+    Ok(said + &format!("put back in {}:\n\n  {OLD_SOURCE}\n\n", told(&rc())))
 }
 
 /// Whether a line is what loads or configures powerlevel10k, which sets its
@@ -907,6 +940,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
             let text = read(&rc())?;
             let last = |is: fn(&str) -> bool| text.lines().enumerate().filter(|l| is(l.1)).last().map(|l| l.0);
             match (last(sources), last(loads_p10k)) {
+                _ if doubled(&text).is_some() => (Differs, format!("two lines of {} load the colours; the older one, line {}, can go", told(&rc()), doubled(&text).unwrap_or(0) + 1)),
                 (Some(us), Some(p10k)) if us < p10k => (Differs, format!("line {} of {} loads the colours before line {} loads powerlevel10k, which sets its own", us + 1, short(&rc()), p10k + 1)),
                 (Some(_), _) => (Done, told(&rc())),
                 _ => match rc_has(sources)? {
@@ -967,7 +1001,8 @@ fn plan(p: Piece) -> String {
         Shader => format!("write {} and {}", short(&shader()), short(&ours("ghostty.conf"))),
         Ghostty => add(&config(), &config_line()),
         Prompt => format!("write {}", short(&ours("prompt.zsh"))),
-        Colours => add(&rc(), &source_line()) + "\n  After powerlevel10k, which sets its own colours when it is loaded.\n",
+        Colours if read(&rc()).is_ok_and(|t| doubled(&t).is_some()) => format!("take out of {}, or switch off if it is your own:\n\n  {OLD_SOURCE}\n", told(&rc())),
+        Colours => add(&rc(), SOURCE) + "\n  After powerlevel10k, which sets its own colours when it is loaded.\n",
         Cdp => add(&rc(), CDP),
         Tmux => match read(&rc()).map(|t| attaches(&t)) {
             Ok(Attaches::Change(c)) => format!("change in {}:\n\n{}", told(&rc()), c.iter().map(|(i, l)| format!("  line {}, to: {}\n", i + 1, l.trim())).collect::<String>()),
@@ -1017,13 +1052,14 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
             append(&config(), &config_line()).map(|s| s + why).map_err(by_hand)
         }
         Prompt => put(&ours("prompt.zsh"), PROMPT),
-        Colours => match state {
-            Done => Ok(there(&rc())),
-            Differs => match take(&rc(), &source_line())? {
+        Colours => match (state, doubled(&read(&rc())?)) {
+            (Done, _) => Ok(there(&rc())),
+            (_, Some(at)) => retire(at),
+            (Differs, _) => match take(&rc(), SOURCE)? + &take(&rc(), OLD_SOURCE)? {
                 said if said.is_empty() => Err(format!("{about}. That line is your own: move it to the end")),
-                said => append(&rc(), &source_line()).map(|a| said.clone() + &a).map_err(|e| said + &e),
+                said => append(&rc(), SOURCE).map(|a| said.clone() + &a).map_err(|e| said + &e),
             },
-            _ => append(&rc(), &source_line()),
+            _ => append(&rc(), SOURCE),
         },
         Cdp => match state {
             Done => Ok(there(&rc())),
@@ -1083,7 +1119,7 @@ fn undo(p: Piece) -> Result<String, String> {
             Some(f) => Ok(format!("{} is not deleted: {} loads it, in a line of your own. Take that out first\n", short(&ours("prompt.zsh")), told(&f))),
             None => delete(&ours("prompt.zsh")),
         },
-        Colours => take(&rc(), &source_line()),
+        Colours => undo_colours(),
         Cdp => take(&rc(), CDP),
         Tmux => undo_tmux(),
         Neovim => {
