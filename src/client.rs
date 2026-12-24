@@ -137,7 +137,7 @@ pub fn restart() -> Result<String, String> {
     let Ok(s) = UnixStream::connect(sock()) else { return Ok("no ph runs; ph starts the one that is installed".into()) };
     let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
     if r["ok"] == true {
-        return Ok("ph restarts, and its windows come back by themselves".into());
+        return Ok("ph restarts, and its windows come back by themselves; with none open, type ph".into());
     }
     let mut pid: libc::pid_t = 0;
     let mut len = std::mem::size_of_val(&pid) as libc::socklen_t;

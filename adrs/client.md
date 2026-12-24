@@ -132,6 +132,7 @@ What is missing shows on the status line when he attaches: another ph's shader, 
 
 ## The staging copy has a Ghostty of its own
 
+`make dev-reinstall` puts a build beside `ph` as `ph-dev`, which knows no folder but `~/.ph-dev`, and has it write its own shader, prompt and Ghostty file there. Then it restarts the staging copy (`ph restart`), so an open window of it comes back with the new build. `ph --dev` with nothing after it (`dev_window` in `src/main.rs`) starts its daemon and runs `open -n -a Ghostty --args --config-file=~/.ph-dev/ghostty.conf`. With arguments it is that command for the staging copy, in the window he is in.
 
 
 

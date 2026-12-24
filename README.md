@@ -12,10 +12,10 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
 make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications and its reader of Markdown to ~/.local/share/ph
-make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
+make upgrade    # after an upgrade: install, do again what ph setup did, and restart ph; your window stays, tabs and agents come back
 ```
 
-To try a build without touching the ph you work in, `make dev-reinstall` and then `ph --dev`: a second Ghostty opens with your settings and that build in it, with its own shader, prompt, tabs and settings in `~/.ph-dev`. `ph --dev ls`, and any other command after `--dev`, asks that copy from where you are. `make dev-reinstall` stops the copy, which closes its window; `ph --dev` opens it again. After changing the build, always do both.
+To try a build without touching the ph you work in, `make dev-reinstall` and then `ph --dev`: a second Ghostty opens with your settings and that build in it, with its own shader, prompt, tabs and settings in `~/.ph-dev`. `ph --dev ls`, and any other command after `--dev`, asks that copy from where you are. After changing the build, `make dev-reinstall` again: an open window of the copy comes back with the new build, and `ph --dev` opens one if there is none.
 
 Then see "Setting up".
 

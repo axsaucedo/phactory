@@ -16,9 +16,9 @@
 Run everything through `make`; `make` alone lists the targets.
 
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
-- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`, with the helper and `ph-view` in `~/.local/share/ph`. `make reinstall` also stops the owner's running daemon, so only he runs it.
+- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`, with the helper and `ph-view` in `~/.local/share/ph`. `make upgrade` then does again what `ph setup` did and restarts the owner's running ph (`ph restart`), so only he runs it.
 - `make test`: every workflow in `tests/workflows/` plus the binding's one test and the pictures of `ph-view`. `make lint`: clippy, the module graph and the skill.
-- `make dev-reinstall`: put this build beside `ph` as `ph-dev`, write its shader, prompt and Ghostty file to `~/.ph-dev`, and stop the staging copy. `ph --dev` then opens it in a Ghostty window of its own, next to the owner's real `ph` and apart from it, so a build and its look can be tried without stopping his sessions; `ph --dev ls` and other commands open nothing. Only he runs it. `PH_DEV_DRY=1` prints the `open` command instead.
+- `make dev-reinstall`: put this build beside `ph` as `ph-dev`, write its shader, prompt and Ghostty file to `~/.ph-dev`, and restart the staging copy. `ph --dev` then opens it in a Ghostty window of its own, next to the owner's real `ph` and apart from it, so a build and its look can be tried without stopping his sessions; `ph --dev ls` and other commands open nothing. Only he runs it. `PH_DEV_DRY=1` prints the `open` command instead.
 - `make helper`: `φactory.app`, which shows the notifications, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Notifications never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make view`: `ph-view`, the reader of Markdown, from the crate in `view/`, which knows nothing of ph and must stay so. Its tests compare pages with the pictures in `view/golden/`; `GOLDEN=write make test` accepts a new look, and then you look at them.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.

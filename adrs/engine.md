@@ -56,6 +56,8 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 `client::ensure_daemon` forks twice, so the daemon is launchd's child and not the client's.
 
+`make upgrade` is the whole of it: `make install`, `ph setup --again` by the new `ph`, then `ph restart`. The setup comes before anything stops and needs no daemon, so if it fails the running ph goes on. The restart is last because the command may run in a pane that ends with it.
+
 Why: an upgrade must be one command after which he is where he was. A client that lives on through restarts would keep each dead daemon as a zombie. Keeping the programs too (`ph reload`) was built and not taken, see `learnings/not-taken/` in the design record.
 
 ## Each tab is a binary split tree, and every pane has a whole box

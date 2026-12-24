@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install upgrade dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -80,23 +80,25 @@ install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on y
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(VIEW) $(HOME)/.local/share/ph/ph-view.new && mv $(HOME)/.local/share/ph/ph-view.new $(HOME)/.local/share/ph/ph-view
-	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
+	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
-# A bridge until ph can reload itself: install, then stop the real daemon so the
-# next `ph` starts the new build. SIGTERM keeps the layout, so tabs and splits
-# come back and agents are resumed; running programs and scrollback are lost.
-# The match names the real socket, so test daemons on other sockets are left alone.
-reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
-	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
-	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
+# One command for a new build. What ph setup did is done again first, by the new ph, so
+# the shader, the prompt and the app are of the same build when the windows come back;
+# if that fails nothing has been stopped. The restart is last, since this may run in a
+# pane that goes with it. PH_DIR is said, or in a pane of the staging copy ph would mean that.
+REAL := env -u PH_SOCK PH_DIR=$(HOME)/.ph $(HOME)/.local/bin/ph
+upgrade: install ## Install, do again what ph setup did, and restart ph: your window stays, tabs and agents come back
+	@if [ -f $(HOME)/.ph/setup.conf ]; then $(REAL) setup --again; else echo "ph setup was never told what to do; run it when you like"; fi \
+		|| { echo "The new ph is installed and the running one goes on. Put right what is said above, then: ph restart"; exit 1; }
+	@$(REAL) restart
 
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
-dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
+dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and restart the staging copy, whose window stays; ph --dev opens one
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
-	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
 	$(HOME)/.local/bin/ph-dev setup --shader --prompt
 	@cp $(VIEW) $(HOME)/.ph-dev/ph-view.new && mv $(HOME)/.ph-dev/ph-view.new $(HOME)/.ph-dev/ph-view
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
+	@$(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
 helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
