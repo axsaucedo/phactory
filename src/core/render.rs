@@ -13,6 +13,7 @@ use crate::look;
 use crate::marks::Mark;
 use crate::proto::frame;
 use crate::stream::Sub;
+use crate::vt::columns;
 use std::time::{Duration, Instant};
 
 /// Over this many bytes not yet read by a client, frames wait: the client
@@ -449,7 +450,7 @@ impl Core {
                 scene.active = SIDE;
                 let r = layout::inner(bx, self.pad());
                 let typed = self.side_keys.as_ref().map_or("", |l| &l.filter);
-                cursor = Cursor { x: (r.x + 3 + draw::columns(typed)).min(r.x + r.w - 1), y: r.y, visible: true, shape: 6 };
+                cursor = Cursor { x: (r.x + 3 + columns(typed)).min(r.x + r.w - 1), y: r.y, visible: true, shape: 6 };
             }
         }
         self.aged = Instant::now();

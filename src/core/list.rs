@@ -12,7 +12,7 @@ use crate::input::{self, Ev, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
 use crate::rows::{self, Filter, Row};
-use crate::vt::{Key, Mods, Style};
+use crate::vt::{Key, Mods, Style, columns};
 use std::time::{Duration, Instant};
 
 /// In a narrower window there is no sidebar: two panes beside it would each
@@ -534,7 +534,7 @@ fn wrap(s: &str, w: i32, max: usize) -> Vec<String> {
     while let Some(word) = words.next() {
         let full = out.len() == max;
         match out.last_mut() {
-            Some(l) if draw::columns(l) + 1 + draw::columns(word) <= w => *l += &format!(" {word}"),
+            Some(l) if columns(l) + 1 + columns(word) <= w => *l += &format!(" {word}"),
             _ if full => {
                 let rest = [out.pop().unwrap_or_default(), word.into()].into_iter().chain(words.by_ref().map(String::from)).collect::<Vec<_>>().join(" ");
                 out.push(draw::cut(&rest, w, false));
@@ -548,12 +548,12 @@ fn wrap(s: &str, w: i32, max: usize) -> Vec<String> {
 impl Line {
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
         let lead = b.look.theme()[0];
-        let end = x + w - if self.right.0.is_empty() { 1 } else { draw::columns(&self.right.0) + 2 };
+        let end = x + w - if self.right.0.is_empty() { 1 } else { columns(&self.right.0) + 2 };
         let mut at = x;
         for (t, st) in &self.text {
             at = draw::put(g, at, y, &draw::cut(t, end - at, b.ascii), *st, end);
         }
-        draw::put(g, x + w - 1 - draw::columns(&self.right.0), y, &self.right.0, self.right.1, x + w - 1);
+        draw::put(g, x + w - 1 - columns(&self.right.0), y, &self.right.0, self.right.1, x + w - 1);
         if b.shader {
             return;
         }

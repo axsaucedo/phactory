@@ -20,9 +20,10 @@ use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use crate::marks::{self, Mark};
 use crate::rows;
-use std::rc::Rc;
 use crate::screen::sgr;
-use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
+use crate::vt::{clusters, columns, CellWide, Changes, Style, StyleColor, Terminal};
+use std::borrow::Cow;
+use std::rc::Rc;
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
@@ -53,6 +54,12 @@ pub struct Cell {
 impl Cell {
     fn blank(&self) -> bool {
         self.ch == '\0'
+    }
+
+    /// Whether terminals differ on how many columns it takes, or may: all but
+    /// letters, signs, lines and blocks. Not a logo, which only Ghostty gets.
+    fn disputed(&self) -> bool {
+        self.ch != marks::PLACE && (self.wide || self.more.is_some() || self.ch >= '\u{2300}' && !matches!(self.ch, '\u{2500}'..='\u{259f}'))
     }
 }
 
@@ -288,24 +295,20 @@ pub fn wash(g: &mut Grid, from: i32, to: i32, y: i32, bg: Rgb) {
 
 /// Write `s` at x,y in one style; returns the column after it. Clipped at
 /// `max_x`. An agent's message can hold any character: a wide one takes two
-/// cells, a combining one joins the last, and a control character is a space.
+/// cells, a control character is a space, and a combining one with nothing to
+/// combine with is left out.
 pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 {
     let mut x = x;
     let Some(row) = row_mut(g, y) else { return x };
     let max_x = max_x.min(row.len() as i32);
-    for ch in s.chars().map(|c| if c.is_control() { ' ' } else { c }) {
-        let n = char_width(ch);
-        if n == 0 {
-            if let Some(c) = usize::try_from(x - 1).ok().and_then(|i| row.get_mut(i)).filter(|c| !c.blank()) {
-                c.more = Some(format!("{}{ch}", c.more.as_deref().unwrap_or_default()).into());
-            }
-            continue;
-        }
+    for (t, n) in clusters(s).into_iter().filter(|c| c.1 > 0) {
         if x + n > max_x {
             break;
         }
         if x >= 0 {
-            row[x as usize] = Cell { ch: if ch == ' ' { '\0' } else { ch }, more: None, st, wide: n == 2 };
+            let mut chars = t.chars();
+            let ch = chars.next().filter(|c| *c != ' ' && !c.is_control()).unwrap_or_default();
+            row[x as usize] = Cell { ch, more: Some(chars.as_str()).filter(|m| !m.is_empty()).map(Into::into), st, wide: n == 2 };
             if n == 2 {
                 row[x as usize + 1] = Cell { st, ..Default::default() };
             }
@@ -315,25 +318,14 @@ pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 
     x
 }
 
-/// The columns `s` takes.
-pub fn columns(s: &str) -> i32 {
-    s.chars().map(|c| if c.is_control() { 1 } else { char_width(c) }).sum()
-}
-
 /// `s` in at most `max` columns, cut with an ellipsis.
 pub fn cut(s: &str, max: i32, ascii: bool) -> String {
     if columns(s) <= max {
         return s.to_string();
     }
     let dots = if ascii { "..." } else { "…" };
-    let (mut out, mut room) = (String::new(), max - columns(dots));
-    for c in s.chars() {
-        room -= if c.is_control() { 1 } else { char_width(c) };
-        if room < 0 {
-            break;
-        }
-        out.push(c);
-    }
+    let mut room = max - columns(dots);
+    let out: String = clusters(s).iter().take_while(|c| { room -= c.1; room >= 0 }).map(|c| c.0).collect();
     if columns(dots) > max { String::new() } else { out.trim_end().to_string() + dots }
 }
 
@@ -1070,30 +1062,26 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         if prev.get(y) == Some(row) {
             continue;
         }
-        out.extend_from_slice(format!("\x1b[{};1H", y + 1).as_bytes());
+        let mut cells = Vec::with_capacity(row.len());
+        let mut x = 0;
+        while let Some(cell) = row.get(x) {
+            let other = match logo_in(cell) {
+                _ if cell.ch != marks::PLACE => None,
+                Some(m) => match &mut logos {
+                    Some(l) => {
+                        l.push(m);
+                        None
+                    }
+                    None => Some(logo_char(cell, m)),
+                },
+                // Selected, or some program's: there is no such picture.
+                None => Some(Cell { st: cell.st, ..Default::default() }),
+            };
+            cells.push((x, other.map_or(Cow::Borrowed(cell), Cow::Owned)));
+            x += 1 + cell.wide as usize;
+        }
         let mut cur: Option<Style> = None;
-        let mut skip = false;
-        for (x, cell) in row.iter().enumerate() {
-            if skip {
-                skip = false;
-                continue;
-            }
-            let mut cell = cell;
-            let other;
-            if cell.ch == marks::PLACE {
-                match (logo_in(cell), &mut logos) {
-                    (Some(m), Some(l)) => l.push(m),
-                    (Some(m), None) => {
-                        other = logo_char(cell, m);
-                        cell = &other;
-                    }
-                    // Selected, or some program's: there is no such picture.
-                    (None, _) => {
-                        other = Cell { st: cell.st, ..Default::default() };
-                        cell = &other;
-                    }
-                }
-            }
+        let mut write = |out: &mut Vec<u8>, cell: &Cell| {
             if cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
                 if cell.ch == marks::PLACE && cell.st.underline {
@@ -1108,8 +1096,29 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
             } else {
                 out.extend_from_slice(cell.ch.encode_utf8(&mut [0; 4]).as_bytes());
                 out.extend_from_slice(cell.more.as_deref().unwrap_or_default().as_bytes());
-                skip = cell.wide && x + 1 < row.len();
             }
+        };
+        out.extend_from_slice(format!("\x1b[{};1H", y + 1).as_bytes());
+        // How wide some characters are is the terminal's to say, and one more or
+        // less than we think would move all that comes after it. So each of these
+        // is put at its own column, and then the rest, over what one of them took
+        // too much. On a row that is clear, and from the right: a terminal joins
+        // what it prints to the cell at its left if the two make one character.
+        let mut at = 0;
+        if cells.iter().any(|(_, c)| c.disputed()) {
+            out.extend_from_slice(b"\x1b[2K");
+            for (x, c) in cells.iter().rev().filter(|(_, c)| c.disputed()) {
+                out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
+                write(&mut out, c);
+            }
+            at = usize::MAX;
+        }
+        for (x, c) in cells.iter().filter(|(_, c)| !c.disputed()) {
+            if at != *x {
+                out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
+            }
+            write(&mut out, c);
+            at = x + 1;
         }
         out.extend_from_slice(b"\x1b[0m");
     }
