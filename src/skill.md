@@ -1,0 +1,93 @@
+---
+name: ph
+description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, and find or resume past agent sessions.
+---
+
+<!-- Written by `make skill` from src/skill.md and the table of commands in src/rows.rs. Do not edit it here. `ph skill` prints it. -->
+
+# ph, the terminal multiplexer you run in
+
+If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's name, for example `p3`. The owner looks at the same tabs and panes, so what you do is on his screen. Every `ph` command works from any pane, on any pane.
+
+- A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
+- Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
+- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
+- A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
+- With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
+- Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
+
+There are no permissions and no limits: nothing asks and nothing is refused, so the care is yours.
+
+- Text you send lands where that program's cursor is. If a person or another agent is typing there, both are garbled. In a pane that is `blocked` it answers the question that is open.
+- A pane's screen can hold passwords, keys and private text. Do not copy it further than your task needs.
+- Closing a pane ends its program, with what it had not saved. `ph kill-server` ends them all.
+
+## Common tasks
+
+Run a command beside you and learn how it ended. The marker is split by quotes so that the line you type does not match it:
+
+```sh
+P=$(ph new --right)
+ph send "$P" 'make test; echo "exit"_code=$?' --enter
+ph wait "$P" --text exit_code= --timeout 600
+ph read "$P" --history | tail -40
+```
+
+A script shows as its shell in `program`. Whether a command still runs is `shell` in `ph ls --json`: `true` when the pane's shell waits for the next one.
+
+Start two agents side by side, wait for whichever is first, and read its answer:
+
+```sh
+A=$(ph quick --right -c "$PWD" "Why is the login test slow? Do not change files.")
+B=$(ph quick --below "$A" -c "$PWD" "Which tests have no assertion? Do not change files.")
+ph wait "$A" "$B" --timeout 900        # prints for example: p7 done
+ph read p7 --history
+ph close p7
+```
+
+`ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
+
+Ask an agent that is open already, and get its answer: `ph send p7 "How many tests are there?" --enter`, then `ph wait p7 --timeout 600`, then `ph read p7`.
+
+`ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
+
+See who needs something, and what:
+
+```sh
+ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) \(.kind): \(.message)"'
+```
+
+List the panes that you opened, to close them when you are done:
+
+```sh
+ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
+```
+
+Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
+
+Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
+
+## States
+
+| State | Means |
+|---|---|
+| `working` | the agent works |
+| `blocked` | it asks something: `kind` is `permission`, `question` or `auth`, `message` says what |
+| `done` | it has finished, and the owner has not looked yet; then it is `idle`. Waiting for `done` works either way |
+| `idle` | an agent that waits for a prompt |
+| `error` | the agent, or the program the pane was opened with, failed |
+| `unknown` | an agent that has not said its state yet |
+| `none` | no agent: a shell or another program. Wait for its text, not its state |
+| `quit`, `closed` | only from `ph wait`, with exit 1: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
+
+Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
+
+## Commands
+
+{{commands}}
+## When something goes wrong
+
+- `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
+- `no daemon on ...`: you are not inside ph. Do not start one.
+- `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
+- An agent you started is `blocked`: read what it asks (`ph read`). `message` in `ph ls --json` often says more than the screen, as the name of a file. If the answer is within your task, send what the screen offers (`ph send p7 y --enter`, or `--key Down --key Enter` in a menu). If not, tell the owner the pane and the question.

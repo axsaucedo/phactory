@@ -1,6 +1,6 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
-// and the lines in .zshrc, Neovim's keys, the app that shows notifications, his own
+// and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app that shows notifications, his own
 // Claude Code hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
@@ -36,16 +36,16 @@ const CDP: &str = "unalias cdp 2>/dev/null; function cdp { local d; d=$(ph proje
 const NVIM: &str = include_str!("../shell/nvim.lua");
 const PROMPT: &str = include_str!("../shell/prompt.zsh");
 const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --again] [FLAG...]
-  FLAG: --shader --ghostty --prompt --zshrc --neovim --notify --hook --trust, or --all of them
+  FLAG: --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust, or --all of them
         --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
-ph setup --undo [shader ghostty prompt zshrc neovim notify hook]";
+ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook]";
 /// A word for some flags. What is in none of them: a cdp of his own is
 /// replaced only by his yes, and the look's defaults are what ph has anyway.
 const PROFILES: [(&str, &str); 3] = [
     ("minimal", "--shader --prompt"),
-    ("standard", "--shader --ghostty --prompt --zshrc --neovim"),
-    ("full", "--shader --ghostty --prompt --zshrc --neovim --notify --sign --notifications --hook=line --trust"),
+    ("standard", "--shader --ghostty --prompt --zshrc --neovim --agents"),
+    ("full", "--shader --ghostty --prompt --zshrc --neovim --agents --notify --sign --notifications --hook=line --trust"),
 ];
 /// Near the top of his own hook script: in a pane of ph it says nothing.
 const GUARD: &str = "[ -n \"$PH_PANE\" ] && exit 0";
@@ -64,13 +64,14 @@ enum Piece {
     Cdp,
     Tmux,
     Neovim,
+    Agents,
     Notify,
     Hook,
     Trust,
 }
 use Piece::*;
 
-const ALL: [Piece; 10] = [Shader, Ghostty, Prompt, Colours, Cdp, Tmux, Neovim, Notify, Hook, Trust];
+const ALL: [Piece; 11] = [Shader, Ghostty, Prompt, Colours, Cdp, Tmux, Neovim, Agents, Notify, Hook, Trust];
 
 /// How to do a piece, where there is more than one way.
 #[derive(Default)]
@@ -101,6 +102,7 @@ impl Piece {
             Prompt => "prompt",
             Colours | Cdp | Tmux => "zshrc",
             Neovim => "neovim",
+            Agents => "agents",
             Notify => "notify",
             Hook => "hook",
             Trust => "trust",
@@ -130,6 +132,7 @@ impl Piece {
             Cdp => "cdp goes to a project that you pick",
             Tmux => "a shell in a pane of ph does not attach to tmux",
             Neovim => "C-h/j/k/l leave Neovim at its edge into the next pane",
+            Agents => "Claude Code, Codex and Copilot know that they are in ph, and how to use it",
             Notify => "the app that shows a notification when an agent needs you",
             Hook => "one notification, not two, when Claude Code needs you and a hook of yours says so as well",
             Trust => "Claude Code trusts the new folders of the quick prompt (C-a Space)",
@@ -720,6 +723,79 @@ fn moves(dir: &Path, deep: usize) -> Option<String> {
     })
 }
 
+// ---- what agents read ----
+
+const BEGIN: &str = "<!-- Added by `ph setup --agents`. `ph setup --undo agents` takes it out again. -->";
+const END: &str = "<!-- /ph -->";
+/// A few lines that every session has from its start, and no copy of the skill:
+/// that comes from the ph that runs, so it is never out of date. A skill in the
+/// tools' own folders is not always looked at (Codex lists only its name).
+const ABOUT: &str = "When the environment variable PH_PANE is set, you run in a pane of ph, a terminal multiplexer for agents. Use the `ph` command, and not tmux, to open panes or tabs, run something beside you, start other agents and wait for them, read or type into another pane, see which agent is blocked or done, or find and resume a past session. Run `ph skill` before the first of these: it prints every command and how to use them.";
+
+/// The instructions that each agent he has reads in every project, whether they
+/// are there or not. Codex reads one of two.
+fn instructions() -> Vec<String> {
+    let home = home();
+    let dir = |var: &str, name: &str| Some(folder(var, format!("{home}/{name}"))).filter(|d| Path::new(d).is_dir());
+    let codex = |d: String| {
+        let over = format!("{d}/AGENTS.override.md");
+        if fs::metadata(&over).is_ok_and(|m| m.len() > 0) { over } else { format!("{d}/AGENTS.md") }
+    };
+    let claude = dir("CLAUDE_CONFIG_DIR", ".claude").map(|d| format!("{d}/CLAUDE.md"));
+    claude.into_iter().chain(dir("CODEX_HOME", ".codex").map(codex)).chain(dir("COPILOT_HOME", ".copilot").map(|d| format!("{d}/copilot-instructions.md"))).collect()
+}
+
+/// Where our lines are in a file of his, the two marks included.
+fn section(text: &str) -> Option<(usize, usize)> {
+    let lines: Vec<&str> = text.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let from = lines.iter().position(|l| *l == BEGIN)?;
+    Some((from, from + lines[from..].iter().position(|l| *l == END)?))
+}
+
+/// Whether he has them there as this ph writes them. None: not at all.
+fn knows(file: &str) -> Result<Option<bool>, String> {
+    let text = read(file)?;
+    match section(&text) {
+        None if text.contains(BEGIN) => Err(format!("{} has the first line of what ph setup adds and not the last, {END}. Put that back, or take the rest out", told(file))),
+        s => Ok(s.map(|(a, b)| text.split('\n').skip(a + 1).take(b - a - 1).eq([ABOUT]))),
+    }
+}
+
+fn tell(file: &str) -> Result<String, String> {
+    let new = [BEGIN, ABOUT, END].map(String::from);
+    let had = knows(file)?;
+    if had == Some(true) {
+        return Ok(format!("already there, not changed: {}\n", told(file)));
+    }
+    let text = read(file)?;
+    write(file, &edit(&text, |lines| match section(&text) {
+        Some((a, b)) => drop(lines.splice(a..=b, new)),
+        None => {
+            if !lines.is_empty() {
+                lines.push(String::new());
+            }
+            lines.extend(new);
+        }
+    }))?;
+    Ok(format!("{} {}:\n\n  {ABOUT}\n\n", if had.is_some() { "changed in" } else { "added to the end of" }, told(file)))
+}
+
+fn untell(file: &str) -> Result<String, String> {
+    let text = read(file)?;
+    let Some((a, b)) = section(&text) else { return Ok(String::new()) };
+    let new = edit(&text, |lines| {
+        // With the blank line that came with it.
+        let a = a - (a > 0 && lines[a - 1].is_empty()) as usize;
+        lines.drain(a..=b);
+    });
+    // One that has nothing else was made for it, unless a link of his leads there.
+    if new.is_empty() && fs::symlink_metadata(file).is_ok_and(|m| m.is_file()) {
+        return delete(file);
+    }
+    write(file, &new)?;
+    Ok(format!("took ph's lines out of {}\n", told(file)))
+}
+
 // ---- Claude Code ----
 
 /// The folder whose trust covers ph's own: Claude Code asks for a folder
@@ -996,6 +1072,17 @@ fn look(p: Piece) -> Result<(State, String), String> {
                 _ => (Differs, format!("{} is there and is not from ph setup", short(&file))),
             }
         }
+        Agents => {
+            let files = instructions();
+            let has = files.iter().map(|f| knows(f)).collect::<Result<Vec<_>, _>>()?;
+            let of = |is: Option<bool>| files.iter().zip(&has).filter(|f| *f.1 == is).map(|f| told(f.0)).collect::<Vec<_>>().join("\n");
+            match () {
+                _ if files.is_empty() => (NotApplicable, "you have no folder of Claude Code, Codex or Copilot".into()),
+                _ if has.contains(&None) => (Missing, format!("nothing about ph in {}", of(None))),
+                _ if has.contains(&Some(false)) => (Differs, format!("from another ph: {}", of(Some(false)))),
+                _ => (Done, of(Some(true))),
+            }
+        }
         Notify => {
             let app = short(&notify::cli::app());
             match (notify::cli::installed(), notify::cli::setting("mode").as_str()) {
@@ -1034,6 +1121,7 @@ fn plan(p: Piece) -> String {
             _ => String::new(),
         },
         Neovim => format!("write {}/after/plugin/ph.lua", short(&nvim())),
+        Agents => format!("add to {}:\n\n  {BEGIN}\n  {ABOUT}\n  {END}\n", instructions().iter().filter(|f| knows(f) != Ok(Some(true))).map(|f| told(f)).collect::<Vec<_>>().join("\nand to ")),
         Notify => format!("{}copy it to {}, sign it, and start it once, so that macOS asks you whether it may send notifications", if notify::cli::source().is_none() { "build the app (make helper), " } else { "" }, short(&notify::cli::app())),
         Hook => hook_plan(&own_hooks()),
         Trust => format!("start claude once in {}, where you say yes to its question and leave with /exit", short(&client::dir())),
@@ -1108,6 +1196,7 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
                 _ => put(&file, NVIM),
             }
         }
+        Agents => instructions().iter().map(|f| tell(f)).collect(),
         Notify => banners(how),
         Hook => unreachable!("above"),
         Trust if state == Done => Ok(format!("nothing to do: {about}\n")),
@@ -1157,6 +1246,11 @@ fn undo(p: Piece) -> Result<String, String> {
             // The folders, if they were made for it: one with a file in it stays.
             let _ = fs::remove_dir(format!("{}/after/plugin", nvim())).and_then(|_| fs::remove_dir(format!("{}/after", nvim())));
             Ok(said)
+        }
+        Agents => {
+            // Codex may read the other one now.
+            let other = instructions().iter().filter_map(|f| f.strip_suffix("AGENTS.override.md").map(|d| format!("{d}AGENTS.md"))).collect::<Vec<_>>();
+            instructions().iter().chain(&other).map(|f| untell(f)).collect()
         }
         Notify => {
             // Without ph's notifications his own hook has to tell him again.
@@ -1283,17 +1377,26 @@ fn logos() -> String {
 }
 
 /// `ph setup --check`: how every piece stands. Changes nothing.
-fn check() -> i32 {
+fn check(json: bool) -> i32 {
+    let word = |s| match s {
+        Done => "done",
+        Missing => "missing",
+        Differs => "differs",
+        NotApplicable => "not applicable",
+    };
+    if json {
+        let one = |p: Piece| {
+            let (s, about) = state(p);
+            serde_json::json!({"piece": p.name(), "state": word(s), "about": about, "fix": fix(p, s)})
+        };
+        println!("{}", ALL.into_iter().map(one).collect::<Value>());
+        return 0;
+    }
     let (mut left, mut apply) = (Vec::new(), 0);
     for p in ALL {
         let (s, about) = state(p);
         apply += (s != NotApplicable) as usize;
-        let word = match s {
-            Done => "done",
-            Missing => "missing",
-            Differs => "differs",
-            NotApplicable => "not applicable",
-        };
+        let word = word(s);
         println!("{:<14} {word:<15} {}", p.name(), under(&about, 31));
         if let Some(f) = fix(p, s) {
             println!("{:31}-> {f}", "");
@@ -1496,8 +1599,8 @@ pub fn main(a: &[String]) -> i32 {
     catch_stop();
     match a.first().map(String::as_str) {
         None if terminal() => return walk(),
-        None => return check(),
-        Some("--check" | "check") if a.len() == 1 => return check(),
+        None => return check(false),
+        Some("--check" | "check") if a[1..].iter().all(|w| w == "--json") => return check(a.len() > 1),
         Some("--undo") => {
             let named: Vec<Vec<Piece>> = a[1..].iter().map(|w| Piece::named(w.trim_start_matches("--"))).collect();
             if let Some(i) = named.iter().position(Vec::is_empty) {

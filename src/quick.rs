@@ -7,22 +7,29 @@ use crate::client;
 use crate::find;
 use crate::input::{Decoder, Ev, KeyEv};
 use crate::look::{Look, Rgb, mix};
+use crate::rows;
 use crate::temp;
 use crate::vt::{Key, Mods, char_width};
 use std::io::Write;
 use std::time::Instant;
 
-const USAGE: &str = "ph quick [--right | --below | --tab] [--agent claude|codex|copilot] [-c DIR] [PROMPT]";
-
-/// `ph quick`: with a prompt it runs at once, without one it is the box.
-pub fn quick(a: &[String]) -> Result<String, String> {
+/// `ph quick`: with a prompt it runs at once, without one it is the box. Returns
+/// the pane, and whether --json was among the options.
+pub fn quick(a: &[String]) -> Result<(String, bool), String> {
+    let mut json = false;
     let (mut at, mut place, mut project, mut agent) = (client::my_pane(), "", String::new(), "");
     let mut it = a.iter().peekable();
     while let Some(o) = it.next_if(|o| o.starts_with("--") || *o == "-c") {
         let mut value = || it.next().cloned().ok_or(format!("{o} needs a value"));
         match o.as_str() {
-            "--right" => place = "--right",
-            "--below" => place = "--below",
+            "--right" | "--below" => {
+                place = if o == "--right" { "--right" } else { "--below" };
+                // The last word is the prompt, and one can begin with a number.
+                if it.len() > 1 {
+                    at = it.next_if(|w| client::pane(w) == **w && client::is_pane(w)).cloned().unwrap_or(at);
+                }
+            }
+            "--json" => json = true,
             "--tab" => place = "--tab",
             "--codex" => agent = "codex",
             "--agent" => {
@@ -35,7 +42,7 @@ pub fn quick(a: &[String]) -> Result<String, String> {
                 project = std::fs::canonicalize(&d).ok().filter(|d| d.is_dir()).ok_or(format!("no such folder: {d}"))?.to_string_lossy().into_owned();
             }
             "--" => break,
-            _ => return Err(format!("unknown option {o}\n{USAGE}")),
+            _ => return Err(format!("unknown option {o}; {}", rows::usage("quick"))),
         }
     }
     let prompt = it.cloned().collect::<Vec<_>>().join(" ");
@@ -44,11 +51,11 @@ pub fn quick(a: &[String]) -> Result<String, String> {
         let place = if place.is_empty() { "--tab" } else { place };
         let project = Some(project.as_str()).filter(|p| !p.is_empty());
         let agent = if agent.is_empty() { "claude" } else { agent };
-        return temp::start(&temp::Start { agent, prompt: &prompt, project, place, at: &at, from: &client::my_pane() });
+        return temp::start(&temp::Start { agent, prompt: &prompt, project, place, at: &at, from: &client::my_pane() }).map(|p| (p, json));
     }
     // SAFETY: isatty on fd 0.
     if unsafe { libc::isatty(0) } == 0 {
-        return Err(format!("no prompt\n{USAGE}"));
+        return Err(format!("no prompt; {}", rows::usage("quick")));
     }
     let tty = Raw::enter();
     let mut l = Look::default();
@@ -61,7 +68,7 @@ pub fn quick(a: &[String]) -> Result<String, String> {
     let mut b = Box { at, agents, colours: l.theme(), project: Some(project).filter(|p| !p.is_empty()), ..Box::default() };
     let done = b.run();
     drop(tty);
-    done
+    done.map(|p| (p, json))
 }
 
 /// The file with the agent he took last.

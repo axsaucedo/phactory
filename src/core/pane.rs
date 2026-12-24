@@ -206,6 +206,15 @@ pub struct Pane {
     /// The session whose pane it was started from, until a session of its own
     /// is seen in it.
     pub(super) parent: String,
+    /// The pane whose command opened it, 0 for none. That pane may be gone.
+    pub(super) by: PaneId,
+    /// An agent was in front when it was looked up last.
+    pub(super) had: bool,
+    /// The agent that ran in it is gone, and nothing was typed since.
+    pub(super) quit: bool,
+    /// Something was sent to it, and it has not changed its state since: that is the
+    /// state from before, which nobody who sent something waits for.
+    pub(super) asked: Option<Instant>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -449,6 +458,10 @@ impl Core {
                 resuming: false,
                 temp: None,
                 parent: String::new(),
+                by: 0,
+                had: false,
+                quit: false,
+                asked: None,
                 fg: None,
                 fg_old: false,
                 learn_due: None,
@@ -523,6 +536,11 @@ impl Core {
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();
             let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
+            // Not every shell prints a mark with its prompt, and without one an
+            // agent that has quit would keep its last state.
+            let runs = fg.agent.is_some();
+            let left = p.had && !runs;
+            (p.had, p.quit) = (runs, (p.quit || left) && !runs);
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
@@ -543,6 +561,9 @@ impl Core {
             self.save();
             if new {
                 self.index();
+            }
+            if left {
+                self.set_status(id, "none", "", "");
             }
         }
     }
