@@ -77,7 +77,7 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
-He says "scan the jobs every Saturday at 9". ph is the clock, an agent does the work:
+He says "scan the jobs every Saturday at 9". That is one command:
 
 ```sh
 ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
