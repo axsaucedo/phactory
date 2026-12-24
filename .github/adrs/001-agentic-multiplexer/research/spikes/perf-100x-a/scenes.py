@@ -24,12 +24,22 @@ def save(c, name, age=None):
         else: print("no event in", name)
     (OUT / f"{name}.json").write_text(json.dumps(pal)); print(name, "panes", pal[20] >> 16, "tabs", pal[20] >> 8 & 255, "neon", [hex(p) for p in pal[218:224]])
 
+def panes(d):
+    text = ["/bin/sh", "-c", "head -140 src/fx.rs; sleep 600"]
+    d.agent("newtab", "a"); d.do("kill", pane="p1")
+    d.agent("split", "b", pane="a", data="h"); d.do("split", name="s1", argv=text, cwd=str(ROOT), pane="b", data="v")
+    for n in ("t2", "t3"):
+        d.agent("newtab", n, n); d.do("split", name=n + "s", argv=text, cwd=str(ROOT), pane=n, data="h"); d.do("split", name=n + "v", argv=text, cwd=str(ROOT), pane=n, data="v")
+    d.do("focus", pane="a")
+
 def main():
     d = sc.Daemon()
     try:
         d.look("sidebar=on"); c = sc.Client(d)
+        panes(d); c.run(1.5); save(c, "rest")
         d.say("a", "work"); d.say("b", "work"); c.run(1.5); save(c, "work")
         d.do("focus", pane="s1"); c.run(0.06); save(c, "pane", 60); c.run(1)
         d.do("focus", pane="t2"); c.run(0.06); save(c, "switch", 60); c.run(1)
         d.do("focus", pane="a"); c.run(1); d.do("zoom", pane="a"); c.run(1); save(c, "popup")
     finally: d.close()
+if __name__ == "__main__": main()
