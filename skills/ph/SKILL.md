@@ -131,10 +131,10 @@ These change how ph looks and works for the owner, or end it. Leave them unless 
 - `ph notify test`: one notification now.
 - `ph kill-server`: stop the daemon and every pane, forget the layout.
 - `ph setup`: set up everything ph needs outside itself: asks for each piece, says first what it would change, and can remember your answers.
-- `ph setup minimal|standard|full`: the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs; all there is.
+- `ph setup minimal|standard|full`: the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is.
 - `ph setup --again`: once more what you chose before, for after an upgrade.
 - `ph setup --check`: how each piece stands, and what would put it right; changes nothing. Prints how each piece stands. `--json`: `[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]`
-- `ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --hook --trust`: do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours.
+- `ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust`: do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph.
 - `ph setup --undo [PIECE...]`: take out what ph setup put in (PIECE: shader ...).
 - `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
 - `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
