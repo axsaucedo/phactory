@@ -214,6 +214,8 @@ impl Daemon {
             .env("PH_DIR", &self.dir)
             // Banners go to a file, never to the owner's screen.
             .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
+            // A bash in a pane would write what was typed to his own.
+            .env("HISTFILE", "/dev/null")
             // Where a workflow puts a socket of its own.
             .env("PH_RUN_DIR", run_dir())
             // What a daemon started from inside a tmux would inherit;
