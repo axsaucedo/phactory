@@ -93,7 +93,7 @@ expect@5 S.text~="zshrc prompt: "
 type S "\x03"
 expect@5 S.text~="stopped. What was done is whole" S.text~="done now: ghostty\n" S.text~="skipped: prompt "
 say S echo "code $?"; lines; cmp home/.zshrc rc && ls -A home/.ph | grep -c ''
-expect@5 S.text~="code 130\n3 3 2\n"
+expect@5 S.text~="code 130\n3 3 3\n"
 # The end of the input is no answer either.
 say S clear; $PH_BIN setup
 expect@5 S.text~="do it?"
