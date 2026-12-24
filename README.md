@@ -103,6 +103,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
+| `C-a }`, `C-a {` | the pane changes places with the next pane, or the one before |
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
@@ -297,6 +298,7 @@ ph focus p3                       # to the front; --tab 2, or --waiting for who 
 ph zoom p3                        # over its tab; --off back
 ph resize p3 right 10             # move its line
 ph move-pane p3                   # to a tab of its own; with a number, into that tab
+ph swap-pane p3                   # it changes places with the next pane; --back with the one before
 ph move-tab 3 1                   # tabs in another order
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
 ph close-tab 2                    # all its panes

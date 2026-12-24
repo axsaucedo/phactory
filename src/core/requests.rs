@@ -154,7 +154,7 @@ impl Core {
         };
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
-        let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "move-focus") { self.front() } else { target };
+        let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
         let rep = match r.op.as_str() {
             "newtab" | "split" => {
@@ -405,6 +405,10 @@ impl Core {
                 self.mark_seen();
                 return None;
             }
+            "swap-pane" => match need(target).and_then(|id| self.swap_pane(id, r.dir == "back").map_err(Reply::err)) {
+                Ok(()) => Reply::ok(),
+                Err(e) => e,
+            },
             "move-pane" => match need(target) {
                 Ok(id) => {
                     let dir = if r.dir == "v" { Dir::V } else { Dir::H };
