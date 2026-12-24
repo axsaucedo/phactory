@@ -31,13 +31,11 @@ fn parent(pid: i32) -> i32 {
 }
 
 /// The program that shows the terminal we run in: what started the first
-/// process of our session, or the `login` round it. In a pane that is ph and in
-/// tmux it is tmux, never the terminal further out.
+/// process of our session, which is often `login` with the shell under it. In a
+/// pane that is ph and in tmux it is tmux, never the terminal further out.
 pub fn terminal() -> i32 {
     // SAFETY: getsid of ourselves.
-    let first = unsafe { libc::getsid(0) };
-    let up = parent(first);
-    if name(up) == "login" { parent(up) } else { up }
+    parent(unsafe { libc::getsid(0) })
 }
 
 /// A process's short name ("zsh", "claude", "nvim").
