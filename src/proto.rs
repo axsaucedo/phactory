@@ -13,7 +13,7 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// an upgrade says so instead of misbehaving. Change it whenever requests,
 /// replies or frames change meaning. Daemons from before it say nothing,
 /// which reads as 1.
-pub const PROTO: u32 = 2;
+pub const PROTO: u32 = 4;
 
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
@@ -45,12 +45,11 @@ pub fn read_frame(s: &mut UnixStream, deadline: Instant) -> Result<(u8, Vec<u8>)
     if n > MAX_FRAME {
         return Err(ReadErr::Bad(format!("frame of {n} bytes is over the 16 MiB limit")));
     }
-    let mut buf = Vec::with_capacity(n.min(64 << 10));
-    let mut chunk = [0u8; 64 << 10];
+    let mut buf = Vec::new();
     while buf.len() < n {
-        let want = (n - buf.len()).min(chunk.len());
-        read_full(s, &mut chunk[..want], deadline)?;
-        buf.extend_from_slice(&chunk[..want]);
+        let at = buf.len();
+        buf.resize(n.min(at + (64 << 10)), 0);
+        read_full(s, &mut buf[at..], deadline)?;
     }
     Ok((kind, buf))
 }
@@ -116,14 +115,41 @@ pub struct Req {
     pub to: i64,
     pub dir: String,
     pub ascii: bool,
+    /// `ui`: the client's terminal has kitty keys.
+    pub kitty: bool,
     pub state: String,
     pub timeout_ms: i64,
+    /// `wait`: the panes, and whether for all of them or the first.
+    pub panes: Vec<String>,
+    pub all: bool,
+    /// `popup`: its size and place, in percent (`80x60`), and its title.
+    pub size: String,
+    pub at: String,
+    pub title: String,
     /// The pane a command came from (its PH_PANE), empty for the owner.
     pub from: String,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
+    /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane
+    /// it was started from.
+    pub temporary: String,
+    pub parent: String,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
+    /// `ui`: the client's terminal is Ghostty and runs our shader.
+    pub shader: bool,
+    /// `ui`: it is Ghostty, but with the shader of another ph.
+    pub other_shader: bool,
+    /// `ui`: it is Ghostty, which shows pictures in place of characters (marks.rs).
+    pub pictures: bool,
+    /// `ui`: the client's terminal device, if that terminal is Ghostty: by it
+    /// a click on a notification finds the window.
+    pub tty: String,
+    /// `ui`: what the status line shows first: a word and what it is about.
+    pub hint: Option<(String, String)>,
+    /// `ui-size` of a client: a cell in pixels, 0 if not known.
+    pub cell_w: u32,
+    pub cell_h: u32,
     /// `ui`: what the client's own terminal said about itself on attach.
     pub facts: Option<Facts>,
 }

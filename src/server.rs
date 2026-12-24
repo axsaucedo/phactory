@@ -3,8 +3,10 @@
 // core, write the reply. A subscribe connection becomes a stream.
 use crate::core::{Config, Core, Msg};
 use crate::proto::{self, ReadErr, Reply, Req};
+use crate::pty;
 use std::io::Read;
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -13,6 +15,8 @@ use std::time::{Duration, Instant};
 
 /// A connection that has not sent a whole request by then is closed.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
+/// How long a new daemon waits for one that is stopping.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
 /// Connections being served at once; more are closed at once.
 const MAX_CONNS: usize = 512;
 
@@ -24,19 +28,33 @@ pub struct Args {
 }
 
 pub fn run(a: Args) -> i32 {
-    // Block the stop signals before any thread exists, so only the signal
-    // thread below sees them. Pane programs get a clean mask from std's spawn.
+    // Block the stop signals and SIGCHLD before any thread exists, so only the
+    // signal thread below sees them. A child inherits the mask, so pty::spawn
+    // clears it for pane programs.
     // SAFETY: sigset_t is plain data, filled by sigemptyset/sigaddset.
     let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
     // SAFETY: valid pointer to a sigset_t we own.
     unsafe {
         libc::sigemptyset(&mut set);
-        for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGCHLD] {
             libc::sigaddset(&mut set, s);
         }
+        // Without a handler a SIGCHLD is dropped, not kept for sigwait. This
+        // one never runs.
+        extern "C" fn never(_: libc::c_int) {}
+        libc::signal(libc::SIGCHLD, never as *const () as libc::sighandler_t);
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
 
+    pty::raise_file_limit();
+    // Held until this process ends, however it ends.
+    let _lock = match lock(&a.sock) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("ph: {e}");
+            return 1;
+        }
+    };
     if let Ok(meta) = std::fs::symlink_metadata(&a.sock) {
         if UnixStream::connect(&a.sock).is_ok() {
             eprintln!("ph: another daemon answers on {}; leaving it alone", a.sock);
@@ -48,14 +66,7 @@ pub fn run(a: Args) -> i32 {
         }
         let _ = std::fs::remove_file(&a.sock);
     }
-    // Hot reload spike: an old build handed its panes over across exec.
-    let handover = std::env::var("PH_HANDOVER").ok();
-    // SAFETY: no other thread exists yet.
-    unsafe { std::env::remove_var("PH_HANDOVER") };
-    let handover = handover.and_then(|f| crate::core::read_handover(&f));
-    if handover.is_none() {
-        Core::kill_orphans(&a.state);
-    }
+    Core::kill_orphans(&a.state);
     let listener = match UnixListener::bind(&a.sock) {
         Ok(l) => l,
         Err(e) => {
@@ -71,8 +82,12 @@ pub fn run(a: Args) -> i32 {
         let mut sig = 0;
         // SAFETY: sigwait on the set blocked above, with a valid out-pointer.
         while unsafe { libc::sigwait(&set, &mut sig) } == 0 {
-            eprintln!("ph: signal {sig}, stopping");
-            let _ = stx.send(Msg::Shutdown);
+            let _ = stx.send(if sig == libc::SIGCHLD {
+                Msg::Exited
+            } else {
+                eprintln!("ph: signal {sig}, stopping");
+                Msg::Shutdown
+            });
         }
     });
 
@@ -96,15 +111,38 @@ pub fn run(a: Args) -> i32 {
         client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
     };
     let mut core = Core::new(cfg, tx.clone());
-    if a.restore || handover.is_some() {
-        core.restore(handover);
+    let kept = core.read_settings();
+    if a.restore {
+        core.restore();
     }
+    core.apply_settings(kept);
+    core.index();
+    core.drop_held();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));
     eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);
     drop(tx);
     core.run(rx, &a.sock);
     0
+}
+
+/// Take the lock beside the socket. Everything after it (removing the socket,
+/// ending the programs the last daemon left) would harm a daemon that is
+/// alive, and a failed connection does not prove that it is dead. One that
+/// is just stopping gets a moment to finish.
+fn lock(sock: &str) -> Result<std::fs::File, String> {
+    let path = format!("{sock}.lock");
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    let until = Instant::now() + LOCK_WAIT;
+    // SAFETY: flock(2) on a file we own; the lock goes with the last copy of
+    // the descriptor, which no program inherits (it is close-on-exec).
+    while unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        if UnixStream::connect(sock).is_ok() || Instant::now() > until {
+            return Err(format!("another daemon holds {path}; leaving it alone"));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(f)
 }
 
 fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
@@ -182,7 +220,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
                     let m = match kind {
                         b'I' => Msg::ClientIn(id, payload),
                         b'J' => match serde_json::from_slice::<Req>(&payload) {
-                            Ok(r) => Msg::ClientReq(Box::new(r)),
+                            Ok(r) => Msg::ClientReq(id, Box::new(r)),
                             Err(_) => continue,
                         },
                         _ => continue,

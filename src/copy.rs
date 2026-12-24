@@ -6,7 +6,7 @@
 // that trims the oldest rows does not move the cursor or the selection.
 // The copied text comes from the library's own formatter over a selection,
 // which joins soft-wrapped rows and writes a wide character once.
-use crate::input::KeyEv;
+use crate::input::{KeyEv, edit_line};
 use crate::vt::{CellWide, Coordinate, Key, Mods, Point, Terminal};
 use std::collections::HashMap;
 
@@ -157,6 +157,13 @@ impl Copy {
         c
     }
 
+    /// A mouse selection that starts at (x, y).
+    pub fn mouse(t: &Terminal, top: u32, x: u16, y: u32) -> Self {
+        let mut c = Self::enter(t, top, true);
+        c.select_from(x, y, t);
+        c
+    }
+
     pub fn y(&self) -> u32 {
         self.y
     }
@@ -181,13 +188,6 @@ impl Copy {
         self.base = top;
     }
 
-    pub fn has_selection(&self) -> bool {
-        self.anchor.is_some()
-    }
-
-    pub fn clear(&mut self) {
-        self.anchor = None;
-    }
 
     /// Keep the cursor between rows `a` and `b` (the view, after a scroll).
     pub fn clamp_rows(&mut self, a: u32, b: u32, t: &Terminal) {
@@ -213,8 +213,13 @@ impl Copy {
         Some(if self.lines { ((0, s.1), (cols.saturating_sub(1), e.1)) } else { (s, e) })
     }
 
+    /// Only what is selected, without the search.
+    pub fn picked(self) -> Copy {
+        Copy { query: String::new(), prompt: None, ..self }
+    }
+
     /// Start a selection at (x, y), as a mouse press does.
-    pub fn select_from(&mut self, x: u16, y: u32, t: &Terminal) {
+    fn select_from(&mut self, x: u16, y: u32, t: &Terminal) {
         self.x = x;
         self.y = y;
         self.settle(t);
@@ -404,12 +409,7 @@ impl Copy {
                 return;
             }
             Key::Escape => return,
-            Key::Backspace => {
-                q.pop();
-            }
-            _ if k.mods == Mods::CTRL && k.cp == 'u' => q.clear(),
-            _ if !k.text.is_empty() && (k.mods.is_empty() || k.mods == Mods::SHIFT) => q.push_str(&k.text),
-            _ => {}
+            _ => edit_line(&mut q, k),
         }
         self.prompt = Some((dir, q));
     }

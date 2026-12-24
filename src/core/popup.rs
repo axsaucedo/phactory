@@ -1,0 +1,277 @@
+// The popup: an ordinary pane that floats over the tab in front, is drawn last
+// and takes the keys while it is open. It is in no tab, so nothing under it is
+// resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
+// keys and clicks close it (keys.rs).
+use super::{Core, Tab, size};
+use crate::layout::{self, Dir, Node, PaneId, Rect};
+use crate::proto::Req;
+
+pub(super) struct Popup {
+    pub(super) id: PaneId,
+    /// What its top edge says in place of its program and folder.
+    pub(super) title: String,
+    pub(super) shape: Shape,
+    pub(super) kind: Kind,
+    /// The quick prompt's agent that waits under this one.
+    pub(super) under: Option<Box<Popup>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Kind {
+    /// `ph popup`.
+    Asked,
+    /// One of ph's own, by the key after C-a that opens and closes it.
+    Own(char),
+    /// Something to read, once: the first key closes it.
+    Note,
+    /// A quick prompt's agent. Another of ph's own can open over it, about it,
+    /// and closing that leads back to it.
+    Quick,
+}
+
+/// Where it floats, in percent: its size, of the window between tab bar and status line, and
+/// where the room it leaves goes (0 none before it, 50 half, 100 all).
+#[derive(Clone, Copy)]
+pub(super) struct Shape {
+    pub(super) size: (i32, i32),
+    pub(super) at: (i32, i32),
+}
+
+const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
+/// A list with what is known of the selected line beside it.
+pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
+/// A zoomed pane: nearly all, with the tab it is of in view round it.
+const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
+/// The least it takes of the window, if the window has that.
+const LEAST: (i32, i32) = (20, 5);
+
+impl Shape {
+    fn read(r: &Req) -> Result<Shape, String> {
+        let pair = |s: &str, or: (i32, i32), least: i32| match s.replace('%', "").split_once(['x', ',']) {
+            _ if s.is_empty() => Ok(or),
+            Some((a, b)) => match (a.trim().parse(), b.trim().parse()) {
+                (Ok(a), Ok(b)) if (least..=100).contains(&a) && (least..=100).contains(&b) => Ok((a, b)),
+                _ => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
+            },
+            None => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
+        };
+        Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
+    }
+
+    pub(super) fn rect(&self, a: Rect) -> Rect {
+        let part = |all: i32, share: i32, least: i32| (all * share / 100).clamp(least.min(all), all);
+        let (w, h) = (part(a.w, self.size.0, LEAST.0), part(a.h, self.size.1, LEAST.1));
+        Rect { x: a.x + (a.w - w) * self.at.0 / 100, y: a.y + (a.h - h) * self.at.1 / 100, w, h }
+    }
+}
+
+fn ph() -> String {
+    std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned())
+}
+
+impl Core {
+    /// The popup and its box.
+    pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
+        // Some keep their size in cells when the window changes.
+        let shape = |p: &Popup| match p.kind {
+            Kind::Own(' ') => self.quick_shape(),
+            Kind::Note => self.cells(56, 12),
+            _ => p.shape,
+        };
+        self.popup.as_ref().map(|p| (p.id, shape(p).rect(self.area_all())))
+    }
+
+    /// The box of a zoomed pane.
+    pub(super) fn zoom_box(&self) -> Rect {
+        ZOOMED.rect(self.area())
+    }
+
+    /// The zoomed pane of the tab in front, which floats over its tab. It is the
+    /// same pane, so its program is told the size; the others keep theirs.
+    pub(super) fn zoomed(&self) -> Option<(PaneId, Rect)> {
+        let z = self.tabs.get(self.cur)?.zoom?;
+        Some((z, self.zoom_box()))
+    }
+
+    /// `ph popup`. One at a time: a second is refused, since whoever asks for
+    /// it cannot know what the owner is doing in the first.
+    pub(super) fn request_popup(&mut self, r: &Req) -> Result<PaneId, String> {
+        let shape = Shape::read(r)?;
+        if let Some(p) = &self.popup {
+            return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
+        }
+        if self.list.is_some() {
+            return Err("the overview is open; one popup at a time".into());
+        }
+        self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
+    }
+
+    pub(super) fn open_popup(&mut self, argv: Vec<String>, cwd: &str, title: &str, shape: Shape) -> Result<PaneId, String> {
+        let Some(front) = self.front() else { return Err("there is no tab to open a popup over".into()) };
+        let cwd = if cwd.is_empty() { self.panes.get(&front).map(|p| self.fg_info(p).cwd).unwrap_or_default() } else { cwd.into() };
+        let explicit = !argv.is_empty();
+        let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
+        let (id, name) = self.fresh("");
+        let r = layout::inner(shape.rect(self.area_all()), self.pad());
+        self.start_pane(id, name, argv.clone(), argv, cwd, size(r))?;
+        if let Some(p) = self.panes.get_mut(&id) {
+            p.explicit = explicit;
+        }
+        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked, under: None });
+        Ok(id)
+    }
+
+    /// `C-a f`: a command of ph's own in a popup, or away with it. It is told
+    /// the pane it is about: the quick prompt's agent it opens over and then the
+    /// one in front, or only that.
+    pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
+        let again = self.popup.as_ref().is_some_and(|p| p.kind == Kind::Own(key));
+        if self.popup.as_ref().is_some_and(|p| p.kind != Kind::Quick) {
+            self.close_top();
+        }
+        if again {
+            return;
+        }
+        let under = self.popup.take().map(Box::new);
+        self.close_popup(); // the overview
+        let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
+        let front = name(self.front());
+        let mut argv = vec![ph(), command.into(), "--pane".into()];
+        // About the agent in the popup, and seen from the pane under that.
+        argv.extend(name(under.as_ref().map(|u| u.id)).into_iter().chain(front));
+        let opened = self.open_popup(argv, "", title, shape);
+        match (&mut self.popup, opened) {
+            (Some(p), Ok(_)) => (p.kind, p.under) = (Kind::Own(key), under),
+            (p, Ok(_)) => *p = under.map(|u| *u),
+            (p, Err(e)) => {
+                *p = under.map(|u| *u);
+                self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e);
+            }
+        }
+    }
+
+    /// A quick prompt that starts: its agent takes the place of the box it was
+    /// typed in. `data` is typed into its shell.
+    pub(super) fn request_quick(&mut self, r: &Req) -> Result<PaneId, String> {
+        let boxed = self.popup.take_if(|p| p.kind == Kind::Own(' '));
+        let id = match self.request_popup(r) {
+            Ok(id) => id,
+            Err(e) => {
+                self.popup = boxed.or(self.popup.take());
+                return Err(e);
+            }
+        };
+        if let Some(b) = boxed {
+            self.close_pane(b.id);
+        }
+        if let (Some(p), Some(pane)) = (&mut self.popup, self.panes.get(&id)) {
+            p.kind = Kind::Quick;
+            pane.input.send(r.data.clone());
+        }
+        self.opened(id, r);
+        Ok(id)
+    }
+
+    /// The pane of a quick prompt that runs in the popup.
+    pub(super) fn running(&self) -> Option<PaneId> {
+        let p = self.popup.as_ref()?;
+        if p.kind == Kind::Quick { Some(p.id) } else { p.under.as_ref().map(|u| u.id) }
+    }
+
+    /// The quick prompt's agent leaves the popup and is an ordinary pane: beside
+    /// or below the one in front, or without `dir` in a tab of its own.
+    pub(super) fn take_out(&mut self, dir: Option<Dir>) {
+        let (Some(id), Some(front)) = (self.running(), self.front()) else { return };
+        let r = self.rects(self.cur).get(&front).copied().unwrap_or_default();
+        if dir.is_some_and(|d| (if d == Dir::H { r.w } else { r.h }) < 4) {
+            return self.say("no room", "C-a c takes it to a tab of its own".into());
+        }
+        while self.popup.as_ref().is_some_and(|p| p.id != id) {
+            self.close_top();
+        }
+        self.popup = None;
+        match dir {
+            Some(d) => {
+                self.tabs[self.cur].root.split(front, id, d);
+                self.tabs[self.cur].active = id;
+            }
+            None => {
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None });
+                self.cur = self.tabs.len() - 1;
+            }
+        }
+        self.last = Some(front);
+        self.relayout();
+        self.mark_seen();
+        self.focus_moved(Some(front));
+    }
+
+    /// The quick prompt is a box to type in: about 84 by 18 cells whatever the
+    /// window, a little above the middle.
+    pub(super) fn quick_shape(&self) -> Shape {
+        self.cells(84, 18)
+    }
+
+    fn cells(&self, w: i32, h: i32) -> Shape {
+        let a = self.area_all();
+        let part = |want: i32, all: i32| (want * 100 / all.max(1)).clamp(1, 100);
+        Shape { size: (part(w, a.w).min(94), part(h, a.h).min(94)), at: (50, 40) }
+    }
+
+    /// He attached with a window that has the shader of another ph. The line at
+    /// the bottom that says so went unseen.
+    pub(super) fn shader_note(&mut self) {
+        if self.popup.is_none()
+            && self.list.is_none()
+            && self.open_popup(vec![ph(), "shader-note".into()], "", "shader", self.cells(56, 12)).is_ok()
+            && let Some(p) = &mut self.popup
+        {
+            p.kind = Kind::Note;
+        }
+    }
+
+    /// What floats on top goes.
+    pub(super) fn close_top(&mut self) {
+        if let Some(p) = &self.popup {
+            self.discard(p.id);
+        }
+    }
+
+    /// Whatever floats goes, and the keys leave the sidebar.
+    pub(super) fn close_popup(&mut self) {
+        if self.list.take().is_some() | self.side_keys.take().is_some() {
+            self.mark_seen();
+        }
+        while self.popup.is_some() {
+            self.close_top();
+        }
+    }
+
+    /// He asked from outside ph for this pane, and wants to see it: the overview
+    /// goes, the keys leave the sidebar, and so does a popup of ph's own. What he
+    /// runs in a popup stays, since closing it would end it, and the status line
+    /// says where the pane is.
+    pub(super) fn uncover(&mut self, id: PaneId) {
+        if self.list.take().is_some() | self.side_keys.take().is_some() {
+            self.mark_seen();
+        }
+        if self.popup.as_ref().is_some_and(|p| p.id != id && matches!(p.kind, Kind::Own(_) | Kind::Note)) {
+            self.close_top();
+        }
+        if self.popup.as_ref().is_some_and(|p| p.id != id) {
+            self.say("popup", "the pane you asked for is under it".into());
+        }
+    }
+
+    /// Escape closes it, unless its program has a use for the key: one that
+    /// drew itself a screen of its own (an editor, fzf) or that asked for keys
+    /// by name (an agent). One that has ended has no use for any.
+    pub(super) fn escape_closes(&self) -> bool {
+        let Some(p) = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)) else { return false };
+        // Ph's own and an agent have a use for it, or will when they have started.
+        if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| p.kind != Kind::Asked) {
+            return false;
+        }
+        !p.exit.is_empty() || !(p.term.alt_screen().unwrap_or(false) || p.term.kitty_flags().unwrap_or(0) > 0)
+    }
+}

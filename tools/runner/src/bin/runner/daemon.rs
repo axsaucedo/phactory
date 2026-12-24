@@ -1,0 +1,472 @@
+// A daemon under test, started from a command template. The runner knows
+// nothing about the daemon's insides: it starts a process, talks to its
+// socket, and looks at it from outside with ps and lsof.
+use crate::proto::{Conn, Reply, Req, Snap, call, hang_up, op, read_frame};
+use crate::term::{Own, Term, ph_bin};
+use ph_tools::{atoi, lossy, mkdir_all};
+use std::collections::BTreeMap;
+use std::io::BufReader;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::net::UnixStream;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, Once};
+use std::time::Duration;
+
+pub type Keys = BTreeMap<String, String>;
+
+pub static SOCK_N: AtomicUsize = AtomicUsize::new(0);
+
+pub fn sleep_ms(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+pub fn env_or(name: &str, default: &str) -> String {
+    std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.into())
+}
+
+/// A child process that a thread of its own waits for.
+pub struct Proc {
+    pub pid: i32,
+    status: Mutex<Option<ExitStatus>>,
+    ended: Condvar,
+}
+
+impl Proc {
+    pub fn watch(mut child: Child) -> Arc<Proc> {
+        let p = Arc::new(Proc { pid: child.id() as i32, status: Mutex::new(None), ended: Condvar::new() });
+        let q = p.clone();
+        std::thread::spawn(move || {
+            let status = child.wait().ok();
+            *q.status.lock().unwrap() = status;
+            q.ended.notify_all();
+        });
+        p
+    }
+
+    pub fn alive(&self) -> bool {
+        self.status.lock().unwrap().is_none()
+    }
+
+    /// Whether it had ended within `t`.
+    pub fn wait(&self, t: Duration) -> bool {
+        let status = self.status.lock().unwrap();
+        self.ended.wait_timeout_while(status, t, |s| s.is_none()).unwrap().0.is_some()
+    }
+
+    /// Kill it and wait until it is gone.
+    pub fn end(&self) {
+        let _ = self.signal(libc::SIGKILL);
+        self.wait(Duration::MAX);
+    }
+
+    pub fn signal(&self, sig: i32) -> Result<(), String> {
+        if !self.alive() {
+            return Err("process already finished".into());
+        }
+        kill(self.pid, sig)
+    }
+
+    /// The exit code, -1 for a signal, or empty while it runs.
+    pub fn code(&self) -> String {
+        self.status.lock().unwrap().map_or(String::new(), |s| s.code().unwrap_or(-1).to_string())
+    }
+}
+
+pub fn kill(pid: i32, sig: i32) -> Result<(), String> {
+    // SAFETY: kill(2) involves no memory of ours.
+    if unsafe { libc::kill(pid, sig) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error().to_string()) }
+}
+
+/// Everything behind a lock is shared with the thread that runs the workflow.
+/// No lock is held across anything that can block, so close() works even when
+/// that thread hangs.
+pub struct Daemon {
+    pub tmpl: String,
+    pub sock: String,
+    pub state: String,
+    pub log: String,
+    pub dir: String,
+    pub fake: String,
+    timeout: Duration,
+    proc: Mutex<Option<Arc<Proc>>>,
+    conns: Mutex<Vec<BufReader<Conn>>>,
+    pub pids: Mutex<BTreeMap<String, i32>>,
+    pub extra: Mutex<Keys>,
+    streams: Mutex<BTreeMap<String, Arc<Stream>>>,
+    pub terms: Mutex<BTreeMap<String, Arc<Term>>>,
+    pub owns: Mutex<BTreeMap<String, Own>>,
+    pub cmd_out: Arc<Mutex<Keys>>,
+    pub bg: Mutex<Vec<Arc<Proc>>>,
+}
+
+pub fn new_sock() -> String {
+    let n = SOCK_N.fetch_add(1, Ordering::SeqCst) + 1;
+    format!("{}/.{}-{}-{n}.sock", env_or("HOME", ""), sock_prefix(), std::process::id())
+}
+
+impl Daemon {
+    pub fn new(tmpl: &str, sock: String, dir: &str, fake: &str, timeout: Duration) -> Daemon {
+        Daemon {
+            tmpl: tmpl.into(),
+            sock,
+            state: format!("{dir}/state.json"),
+            log: format!("{dir}/ph.log"),
+            dir: dir.into(),
+            fake: fake.into(),
+            timeout,
+            proc: Default::default(),
+            conns: Default::default(),
+            pids: Default::default(),
+            extra: Default::default(),
+            streams: Default::default(),
+            terms: Default::default(),
+            owns: Default::default(),
+            cmd_out: Default::default(),
+            bg: Default::default(),
+        }
+    }
+
+    /// Fill {sock} {state} {log} {dir} {restore} in the daemon command.
+    fn expand(&self, restore: bool) -> String {
+        self.tmpl
+            .replace("{sock}", &self.sock)
+            .replace("{state}", &self.state)
+            .replace("{log}", &self.log)
+            .replace("{dir}", &self.dir)
+            .replace("{restore}", if restore { "restore" } else { "" })
+    }
+
+    pub fn start(&self, restore: bool) -> Result<(), String> {
+        let bin = ph_bin();
+        let bin_dir = bin.rsplit_once('/').map_or(".", |(d, _)| d);
+        let stderr = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(self.stderr_path()).map_err(|e| e.to_string())?;
+        let child = Command::new("/bin/sh")
+            .args(["-c", &format!("exec {}", self.expand(restore))])
+            .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
+            .env("PH_SCROLLBACK_BYTES", "4194304")
+            .env("PH_CLIENT_BUFFER", "8388608")
+            .env("PH_POWER_FILE", format!("{}/power", self.dir)) // `write power mains`; on battery without it
+            .env("PH_FAKE", &self.fake)
+            .env("PH_BIN", &bin) // for fake editors that run ph move
+            .env("PATH", format!("{}:{bin_dir}:{}", fake_bin(&self.fake), env_or("PATH", "")))
+            // Where Claude Code keeps its session files; the fake agent writes
+            // them here the way Claude does, and the daemon reads them.
+            .env("CLAUDE_CONFIG_DIR", format!("{}/claude", self.dir))
+            .env("CODEX_HOME", format!("{}/codex", self.dir))
+            .env("COPILOT_HOME", format!("{}/copilot", self.dir))
+            // Where ph looks for sessions to index, instead of the owner's own,
+            // and where the ph commands in a pane keep the index.
+            .env("PH_STORES", &self.dir)
+            .env("PH_DIR", &self.dir)
+            // Banners go to a file, never to the owner's screen.
+            .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
+            // What a daemon started from inside a tmux would inherit;
+            // no pane may see it.
+            .env("TMUX", "/tmp/tmux-501/default,1,0")
+            .env("TMUX_PANE", "%1")
+            .current_dir(&self.dir)
+            .stdin(Stdio::null())
+            .stdout(stderr.try_clone().map_err(|e| e.to_string())?)
+            .stderr(stderr)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let p = Proc::watch(child);
+        *self.proc.lock().unwrap() = Some(p.clone());
+        for _ in 0..2500 {
+            if UnixStream::connect(&self.sock).is_ok() {
+                return Ok(());
+            }
+            if !p.alive() {
+                return Err(format!("daemon exited at start: {}", self.stderr(400)));
+            }
+            sleep_ms(2);
+        }
+        p.end(); // the callers give up on it, so it must not stay behind
+        Err("daemon did not open its socket in 5 s".into())
+    }
+
+    pub fn proc(&self) -> Arc<Proc> {
+        self.proc.lock().unwrap().clone().expect("the daemon was started")
+    }
+
+    pub fn pid(&self) -> i32 {
+        self.proc().pid
+    }
+
+    pub fn alive(&self) -> bool {
+        self.proc().alive()
+    }
+
+    pub fn stderr_path(&self) -> String {
+        format!("{}/daemon.stderr", self.dir)
+    }
+
+    /// The tail of what the daemon printed (panics, stack traces).
+    pub fn stderr(&self, n: usize) -> String {
+        let b = std::fs::read(self.stderr_path()).unwrap_or_default();
+        lossy(&b[b.len().saturating_sub(n)..])
+    }
+
+    pub fn call(&self, r: &Req) -> std::io::Result<(Reply, BufReader<Conn>)> {
+        call(&self.sock, r, self.timeout)
+    }
+
+    pub fn request(&self, r: &Req) -> Reply {
+        match self.call(r) {
+            Ok((rep, _)) => rep,
+            Err(e) => Reply { err: e.to_string(), ..Default::default() },
+        }
+    }
+
+    pub fn snap(&self) -> Result<Snap, String> {
+        let rep = self.request(&op("state"));
+        if !rep.ok {
+            return Err(rep.err);
+        }
+        let s: Snap = serde_json::from_str(&rep.text).map_err(|e| e.to_string())?;
+        let mut pids = self.pids.lock().unwrap();
+        for p in s.tabs.iter().flat_map(|t| &t.panes).chain(&s.popup).filter(|p| p.pid != 0) {
+            pids.insert(p.name.clone(), p.pid);
+        }
+        Ok(s)
+    }
+
+    pub fn crash(&self) -> Result<(), String> {
+        let st = self.snap().unwrap_or_default();
+        self.proc().end();
+        self.start_again(st)
+    }
+
+    /// A clean stop (SIGTERM, as at logout) and a start with restore.
+    pub fn restart(&self) -> Result<(), String> {
+        let st = self.snap().unwrap_or_default();
+        let p = self.proc();
+        let _ = p.signal(libc::SIGTERM);
+        if !p.wait(Duration::from_secs(5)) {
+            return Err("the daemon did not stop within 5 s of SIGTERM".into());
+        }
+        self.start_again(st)
+    }
+
+    fn start_again(&self, before: Snap) -> Result<(), String> {
+        self.start(true)?;
+        for _ in 0..before.clients {
+            self.request(&op("attach"));
+        }
+        Ok(())
+    }
+
+    fn subscribe(&self, pane: &str) -> Result<BufReader<Conn>, String> {
+        match self.call(&Req { pane, ..op("subscribe") }) {
+            Ok((rep, br)) if rep.ok => Ok(br),
+            Ok((rep, _)) => Err(format!("subscribe failed: {}", rep.err)),
+            Err(e) => Err(format!("subscribe failed: {e}")),
+        }
+    }
+
+    /// The two old lifecycle clients. "slow" subscribes and never reads;
+    /// "gone" subscribes and disconnects at once.
+    pub fn client(&self, kind: &str) -> Result<(), String> {
+        let c = self.subscribe("")?;
+        if kind != "gone" {
+            self.conns.lock().unwrap().push(c);
+        }
+        Ok(())
+    }
+
+    pub fn close(&self) {
+        self.close_terms();
+        self.conns.lock().unwrap().clear();
+        for s in self.streams.lock().unwrap().values() {
+            hang_up(&s.c);
+        }
+        let p = self.proc();
+        let _ = p.signal(libc::SIGTERM);
+        if !p.wait(Duration::from_millis(500)) {
+            p.end();
+        }
+        let _ = std::fs::remove_file(&self.sock);
+        let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
+        for pid in self.pids.lock().unwrap().values() {
+            let _ = kill(*pid, libc::SIGKILL); // stop pane programs a daemon left behind
+        }
+    }
+
+    /// Subscribe to pane; start reading after `delay` (None = never).
+    pub fn open_stream(&self, name: &str, pane: &str, delay: Option<Duration>) -> Result<(), String> {
+        let mut br = self.subscribe(pane)?;
+        let c = br.get_ref().s.try_clone().map_err(|e| e.to_string())?;
+        let s = Arc::new(Stream { c, stalled: delay.is_none(), data: Default::default() });
+        self.streams.lock().unwrap().insert(name.into(), s.clone());
+        let Some(delay) = delay else { return Ok(()) };
+        std::thread::spawn(move || {
+            std::thread::sleep(delay);
+            loop {
+                let f = read_frame(&mut br);
+                let mut d = s.data.lock().unwrap();
+                let Ok((t, p)) = f else {
+                    d.closed = true;
+                    return;
+                };
+                d.first.get_or_insert(t);
+                match t {
+                    b'R' => d.redraw = p,
+                    b'O' => d.out.extend_from_slice(&p),
+                    _ => {}
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// NAME.first, .closed, .bytes, .lines, .gaps, .last, .redraw
+    pub fn stream_keys(&self, m: &mut Keys) {
+        for (n, s) in self.streams.lock().unwrap().iter() {
+            let mut d = s.data.lock().unwrap();
+            if s.stalled && !d.closed {
+                d.closed = peer_gone(&s.c);
+            }
+            let out = lossy(&d.out);
+            let f = flood_lines(&out);
+            m.insert(format!("{n}.first"), d.first.map_or(String::new(), |t| (t as char).to_string()));
+            m.insert(format!("{n}.closed"), d.closed.to_string());
+            m.insert(format!("{n}.bytes"), d.out.len().to_string());
+            m.insert(format!("{n}.lines"), f.lines.to_string());
+            m.insert(format!("{n}.gaps"), f.gaps.to_string());
+            m.insert(format!("{n}.last"), f.last.to_string());
+            m.insert(format!("{n}.redraw"), lossy(&d.redraw));
+            m.insert(format!("{n}.end"), out.contains("END").to_string());
+            m.insert(format!("{n}.out"), out);
+        }
+    }
+}
+
+/// A client stream that reads one pane's output.
+struct Stream {
+    c: UnixStream,
+    stalled: bool, // never reads; closed is found by poll, see peer_gone
+    data: Mutex<StreamData>,
+}
+
+#[derive(Default)]
+struct StreamData {
+    first: Option<u8>,
+    redraw: Vec<u8>,
+    out: Vec<u8>,
+    closed: bool,
+}
+
+/// Whether the daemon has closed this connection, without reading from it. A
+/// client that never reads cannot see an EOF behind the frames still queued in
+/// its receive buffer, but the kernel reports the hang-up through poll
+/// (POLLHUP) all the same.
+fn peer_gone(c: &UnixStream) -> bool {
+    let mut p = libc::pollfd { fd: c.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one valid pollfd, and a timeout of 0.
+    unsafe { libc::poll(&mut p, 1, 0) };
+    p.revents & libc::POLLHUP != 0
+}
+
+pub struct Flood {
+    pub lines: i64,
+    pub gaps: i64,
+    pub first: i64,
+    pub last: i64,
+}
+
+/// Count "line NNNNNN" lines from the fake's flood and how many times the
+/// numbering skips (lost or reordered output).
+pub fn flood_lines(s: &str) -> Flood {
+    let mut f = Flood { lines: 0, gaps: 0, first: -1, last: -1 };
+    for l in s.split('\n') {
+        let Some(n) = l.find("line ").and_then(|i| l.get(i + 5..i + 11)).and_then(|n| n.parse::<i64>().ok()) else { continue };
+        if f.lines > 0 && n != f.last + 1 {
+            f.gaps += 1;
+        }
+        if f.lines == 0 {
+            f.first = n;
+        }
+        f.lines += 1;
+        f.last = n;
+    }
+    f
+}
+
+// ---- looking at processes from outside ----
+
+fn output(prog: &str, args: &[&str]) -> String {
+    Command::new(prog).args(args).output().map_or(String::new(), |o| lossy(&o.stdout))
+}
+
+fn ps(what: &str, pid: i32) -> String {
+    output("ps", &["-o", what, "-p", &pid.to_string()]).trim().to_string()
+}
+
+/// "" if no such process, else ps's STAT (Z = zombie).
+pub fn proc_state(pid: i32) -> String {
+    ps("stat=", pid)
+}
+
+pub fn rss_mb(pid: i32) -> f64 {
+    atoi(&ps("rss=", pid)) as f64 / 1024.0
+}
+
+pub fn cpu_pct(pid: i32) -> f64 {
+    ps("%cpu=", pid).parse().unwrap_or(0.0)
+}
+
+pub fn fd_count(pid: i32) -> i64 {
+    let out = output("lsof", &["-n", "-P", "-p", &pid.to_string()]);
+    (out.matches('\n').count() as i64 - 1).max(0)
+}
+
+pub fn thread_count(pid: i32) -> i64 {
+    let out = output("ps", &["-M", "-p", &pid.to_string()]);
+    (out.matches('\n').count() as i64 - 1).max(0)
+}
+
+/// Direct child pids of pid, and how many are zombies.
+pub fn children(pid: i32) -> (Vec<i32>, usize) {
+    let (mut all, mut zombies) = (Vec::new(), 0);
+    for l in output("ps", &["-A", "-o", "pid=,ppid=,stat="]).lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 3 || f[1] != pid.to_string() {
+            continue;
+        }
+        all.push(atoi(f[0]) as i32);
+        if f[2].starts_with('Z') {
+            zombies += 1;
+        }
+    }
+    (all, zombies)
+}
+
+/// phfake processes alive anywhere whose command line has this run's fake
+/// path (catches orphans re-parented to launchd).
+pub fn fakes_running(fake: &str) -> Vec<i32> {
+    output("pgrep", &["-f", fake]).split_whitespace().map(|p| atoi(p) as i32).collect()
+}
+
+/// A folder of hard links to phfake named like the real programs (claude, copilot,
+/// codex, nvim), so the daemon sees those process names (macOS names a process
+/// after a symlink's target, so they cannot be symlinks).
+pub fn fake_bin(fake: &str) -> String {
+    static ONCE: Once = Once::new();
+    let dir = format!("{}/fakebin", fake.rsplit_once('/').map_or(".", |(d, _)| d));
+    ONCE.call_once(|| {
+        mkdir_all(&dir, 0o755);
+        for n in ["claude", "claude.exe", "codex", "copilot", "nvim"] {
+            let _ = std::fs::remove_file(format!("{dir}/{n}"));
+            let _ = std::fs::hard_link(fake, format!("{dir}/{n}"));
+        }
+    });
+    dir
+}
+
+/// Names the sockets under $HOME; PH_SOCK_PREFIX lets two people running the
+/// runner on one machine tell their sockets apart.
+pub fn sock_prefix() -> String {
+    env_or("PH_SOCK_PREFIX", "ph-test")
+}

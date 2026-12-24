@@ -1,0 +1,302 @@
+// The layout file: what is saved, when it is written, and starting everything
+// again from it. Not here: how a pane starts (pane.rs) and how an agent's
+// session is found (agents.rs).
+use super::render::folder_name;
+use super::temp::Temp;
+use super::{Core, Tab, size};
+use crate::agents::{self, Session};
+use crate::layout::PaneId;
+use crate::look::Look;
+use crate::notify;
+use crate::proto::Facts;
+use crate::proc;
+use crate::pty;
+use crate::temp;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Serialize, Deserialize, Default)]
+struct Saved {
+    tabs: Vec<Tab>,
+    cur: usize,
+    next_id: PaneId,
+    #[serde(default)]
+    cols: u16,
+    #[serde(default)]
+    rows: u16,
+    panes: BTreeMap<PaneId, SavedPane>,
+    #[serde(default)]
+    facts: Facts,
+    #[serde(default)]
+    look: BTreeMap<String, String>,
+    #[serde(default)]
+    notify: notify::Saved,
+    /// The pid and start time of what runs in the popup. It does not come
+    /// back, but must not outlive a daemon that died.
+    #[serde(default)]
+    popup: Option<(i32, u64)>,
+    /// And if that is temporary, it is discarded then.
+    #[serde(default)]
+    popup_temp: Option<Temp>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct SavedPane {
+    name: String,
+    argv: Vec<String>,
+    #[serde(default)]
+    explicit: bool,
+    cwd: String,
+    #[serde(default)]
+    pid: i32,
+    #[serde(default)]
+    start: u64,
+    #[serde(default)]
+    agent: Option<Session>,
+    #[serde(default)]
+    temp: Option<Temp>,
+    #[serde(default)]
+    parent: String,
+    #[serde(default)]
+    by: PaneId,
+}
+
+/// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
+/// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
+/// for a clean start, and his settings must not go with it: they did once, and
+/// notifications were silently back at their default.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Settings {
+    #[serde(default)]
+    look: BTreeMap<String, String>,
+    #[serde(default)]
+    notify: BTreeMap<String, String>,
+}
+
+impl Core {
+    // ---- save and restore ----
+
+    fn settings_path(&self) -> Option<String> {
+        Some(format!("{}/settings.json", self.dir()?))
+    }
+
+    /// At every start this file wins over what a layout says. It is read BEFORE
+    /// the layout is restored and applied after: restoring saves, and that save
+    /// would write the layout's older copy over the file (it did, and `glow=low`
+    /// came back as `high`). Without the file, what the layout said stays.
+    pub fn read_settings(&self) -> Option<Settings> {
+        serde_json::from_slice(&std::fs::read(self.settings_path()?).ok()?).ok()
+    }
+
+    pub fn apply_settings(&mut self, kept: Option<Settings>) {
+        let Some(s) = kept else { return };
+        self.fx.look = Look::restored(&s.look);
+        self.notify.set(&s.notify);
+    }
+
+    fn save_settings(&mut self) {
+        let Some(path) = self.settings_path() else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings() }) else { return };
+        if b == self.last_settings {
+            return;
+        }
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
+            self.last_settings = b;
+        }
+    }
+
+    fn saved(&self) -> Saved {
+        let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
+        Saved {
+            popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
+            popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
+            tabs: self.tabs.clone(),
+            cur: self.cur,
+            next_id: self.next_id,
+            cols: self.ui_cols,
+            rows: self.ui_rows,
+            facts: self.facts.clone(),
+            look: self.fx.look.saved(),
+            notify: self.notify.saved(),
+            panes: self
+                .panes
+                .values()
+                .filter(|p| self.tab_of(p.id).is_some())
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by }))
+                .collect(),
+        }
+    }
+
+    /// Write the state file atomically if anything changed. A failure is said
+    /// on stderr once and shown in the snapshot until a save works again.
+    pub(super) fn save(&mut self) {
+        if self.cfg.state_path.is_empty() || self.shutting.is_some() {
+            return;
+        }
+        self.save_settings();
+        let Ok(b) = serde_json::to_vec(&self.saved()) else { return };
+        if b == self.last_saved && self.save_err.is_empty() {
+            return;
+        }
+        let tmp = format!("{}.tmp", self.cfg.state_path);
+        let res = std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &self.cfg.state_path));
+        match res {
+            Ok(()) => {
+                if !self.save_err.is_empty() {
+                    eprintln!("ph: saving state works again");
+                }
+                self.save_err.clear();
+                self.last_saved = b;
+            }
+            Err(e) => {
+                let msg = format!("cannot save state to {}: {e}", self.cfg.state_path);
+                if msg != self.save_err {
+                    eprintln!("ph: {msg}");
+                }
+                self.save_err = msg;
+            }
+        }
+    }
+
+    /// Programs left running by a daemon that died without closing them:
+    /// recognised by pid and start time from the state file, and killed.
+    pub fn kill_orphans(state_path: &str) {
+        let Ok(b) = std::fs::read(state_path) else { return };
+        let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
+        for (pid, start) in s.panes.values().map(|p| (p.pid, p.start)).chain(s.popup) {
+            if pid > 0 && start != 0 && proc::start_time(pid) == Some(start) {
+                pty::kill_group(pid, libc::SIGKILL);
+                // SAFETY: kill(2) of one pid, in case it left its group.
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            }
+        }
+    }
+
+    pub fn restore(&mut self) {
+        let path = &self.cfg.state_path;
+        let read = std::fs::read(path);
+        if let Err(e) = &read
+            && e.kind() == std::io::ErrorKind::NotFound
+        {
+            eprintln!("ph: nothing to restore: {e}");
+            return;
+        }
+        let s: Saved = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
+            Ok(s) => s,
+            Err(e) => {
+                // The next save would write over it, and it may be all there
+                // is of the owner's layout: keep it for him to look at.
+                let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let aside = format!("{path}.unreadable-{secs}");
+                match std::fs::rename(path, &aside) {
+                    Ok(()) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, the old file is kept as {aside}"),
+                    Err(r) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, and cannot keep the old file as {aside}: {r}"),
+                }
+                return;
+            }
+        };
+        self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
+        self.facts = s.facts.clone();
+        self.fx.look = Look::restored(&s.look);
+        if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
+            self.ui_cols = s.cols;
+            self.ui_rows = s.rows;
+        }
+        // Keep only tabs whose every leaf is a known pane, each pane once.
+        let mut used = std::collections::BTreeSet::new();
+        for t in s.tabs {
+            let mut ids = Vec::new();
+            t.root.leaves(&mut ids);
+            if ids.is_empty() || ids.iter().any(|i| !s.panes.contains_key(i) || !used.insert(*i)) {
+                eprintln!("ph: dropping a malformed tab from the state file");
+                continue;
+            }
+            let active = if ids.contains(&t.active) { t.active } else { ids[0] };
+            // A layout from before tabs had names: the one he saw last.
+            let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
+            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom });
+        }
+        let dir = self.dir();
+        if let Some((t, d)) = s.popup_temp.zip(dir.as_ref())
+            && let Err(e) = temp::hold(d, &t.key, t.seen)
+        {
+            eprintln!("ph: {e}");
+        }
+        self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
+        for ti in 0..self.tabs.len() {
+            let mut ids = Vec::new();
+            self.tabs[ti].root.leaves(&mut ids);
+            let rs = self.rects(ti);
+            for id in ids {
+                let sp = s.panes[&id].clone();
+                let r = rs.get(&id).copied().unwrap_or_default();
+                // A folder that is gone: the home folder, and say so in the pane.
+                let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+                let gone = !sp.cwd.is_empty() && !std::path::Path::new(&sp.cwd).is_dir();
+                let cwd = if gone { home } else { sp.cwd.clone() };
+                // An agent we started with an id we chose resumes as its own
+                // program. Anything else comes back as a shell (the pane's own
+                // if it was one), with the agent session that ran in it, if
+                // any, resumed by typing its resume command.
+                // One in which nothing was said yet is begun again instead.
+                let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
+                let (argv, run, typed) = if let Some(resumed) = resumed {
+                    (sp.argv.clone(), resumed, None)
+                } else {
+                    let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
+                    (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
+                };
+                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
+                    eprintln!("ph: cannot restart pane {}: {e}", sp.name);
+                    continue;
+                }
+                let Some(p) = self.panes.get_mut(&id) else { continue };
+                // A program that came back as the default shell is a shell now.
+                p.explicit = sp.explicit && p.argv == sp.argv;
+                // One from an older ph can be temporary in a project, without
+                // a folder of its own.
+                p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
+                p.parent = sp.parent.clone();
+                p.by = sp.by;
+                if gone {
+                    // The path goes last: it can be any length, and must not push
+                    // what happened off a narrow pane's first row.
+                    p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", sp.cwd).as_bytes());
+                }
+                if let Some(t) = typed {
+                    p.agent = sp.agent.clone();
+                    p.resuming = true;
+                    p.input.send(format!("{t}\r").into_bytes());
+                }
+            }
+        }
+        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())));
+        // Panes that failed to start leave the layout.
+        let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
+        for id in gone {
+            self.remove_from_layout(id);
+        }
+        self.relayout();
+        self.save();
+    }
+}
+
+/// A shell, by its program's name: it comes back as itself after a restart.
+pub(super) fn is_shell(argv: &[String]) -> bool {
+    let n = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
+    matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
+}
+
+/// An agent started with --session-id X comes back with --resume X, or as it
+/// was started if we know that it has no transcript. None for anything else.
+fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
+    let i = argv.iter().position(|a| a == "--session-id")?;
+    let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
+    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
+    let mut out = argv.to_vec();
+    if known.is_none_or(|s| !s.transcripts().is_empty()) {
+        out[i] = "--resume".into();
+    }
+    Some(out)
+}

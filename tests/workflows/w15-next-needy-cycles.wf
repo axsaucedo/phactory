@@ -1,0 +1,62 @@
+# C-a N goes round the panes that wait for the owner: blocked, failed, or
+# done and not looked at, the one waiting longest first, whatever the kind.
+# Each press goes to the next one and after the last it starts again, so
+# pressing it repeatedly visits each once. Looking at a finished agent takes
+# it off the round, which must not make the next press skip or repeat one.
+# With nothing else waiting it stays and the status line says so.
+ref: own
+term T 120 30
+expect clients=1 tabs=1
+newtab A fake agent --session-id S1
+newtab B fake agent --session-id S2
+newtab C fake agent --session-id S3
+newtab D fake agent --session-id S4
+focus p1
+say B finish
+expect B.state=done B.unseen=true
+say A ask
+expect A.state=blocked
+say D fail
+expect D.state=error
+say C ask
+expect C.state=blocked T.row.29~="▲ 2 blocked" T.row.29~="✕ 1 error" T.row.29~="● 1 done"
+termkeys T C-a N
+expect focus=B B.unseen=false
+termkeys T C-a N
+expect focus=A
+termkeys T C-a N
+expect focus=D
+termkeys T C-a N
+expect focus=C
+# Round again, without B: he has seen it.
+termkeys T C-a N
+expect focus=A
+termkeys T C-a N
+expect focus=D
+# He answers C and it asks again: it waits since now, so it comes last.
+termkeys T C-a N
+expect focus=C
+say C y
+expect C.state=working
+say C ask
+expect C.state=blocked
+termkeys T C-a N
+expect focus=A
+# Elsewhere on his own, he starts from the one waiting longest again.
+focus D
+focus p1
+termkeys T C-a N
+expect focus=A
+# One left: it goes there, and then has nowhere else to go.
+say A y
+say C y
+expect A.state=working C.state=working
+termkeys T C-a N
+expect focus=D
+termkeys T C-a N
+expect focus=D T.row.29~="no other pane is waiting for you"
+kill D
+focus p1
+termkeys T C-a N
+expect focus=p1 T.row.29~="no pane is waiting for you"
+expect@5 T.row.29!~="waiting"

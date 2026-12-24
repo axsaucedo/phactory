@@ -1,0 +1,42 @@
+# After a restart of the daemon the agents that come back say again how they
+# are. That is old news: no notification until an agent has worked again. The mode is
+# kept, and so are the notifications on the screen: a click still leads to its pane,
+# and it goes once its agent moves on. Ghostty comes forward after the pane has
+# the focus. ph kill-server takes them all away, since the next panes get the
+# same names.
+ref: own
+size 120 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id a1
+newtab B fake:claude agent --session-id b1
+phrun N notify mode=on wait=1
+say B work
+say B ask
+expect@5 banners.lines=1 banners.last~="post	B	B	"
+crash
+expect B.state=idle
+expect@8 banners.lines=2 banners.last="clear	B"
+say A fail
+say B ask
+expect@5 A.state=error B.state=blocked notify.jsonl~="has not worked since ph was restarted" notify.jsonl.last~="has not worked since ph was restarted" banners.lines=2
+say A work
+say A fail
+expect banners.lines=3 banners.last~="post	A	A	"
+phrun M notify
+expect M.out~="mode     on" M.out~="today: 2 sent"
+# A shell that asked stays quiet when it is back, so its notification is still up.
+focus S
+say S printf '\033]7501;state=working\033\\\033]7501;state=error\033\\'; cat
+expect banners.lines=4 banners.last~="post	S	S	"
+restart
+expect@8 banners.lines=5 banners.last="clear	A"
+focus A
+expect focus=A
+say S eval "$(tail -2 banners | head -1 | cut -f 3,4 | (read p s; echo $PH_NOTIFY_HELPER click $p@$s))"; echo clicked
+expect@5 S.text~="clicked" focus=S banners.lines=6 banners.last="open	com.mitchellh.ghostty"
+attach
+expect@8 banners.lines=7 banners.last="clear	S"
+detach
+say A work
+say A fail
+expect banners.lines=8 banners.last~="post	A	A	"

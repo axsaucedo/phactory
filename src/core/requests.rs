@@ -1,0 +1,674 @@
+// The socket's requests: one arm per op, `ph wait`, and the state snapshot.
+// Not here: framing and connections (server.rs), and the work behind an op,
+// which is a method in the file it belongs to.
+use super::pane::{Fg, Pane};
+use super::popup::Kind;
+use super::render::Client;
+use super::saved::is_shell;
+use super::{Core, Msg};
+use crate::draw;
+use crate::fx::Win;
+use crate::input::{self, Decoder};
+use crate::layout::{self, Dir, PaneId, Rect};
+use crate::look;
+use crate::marks;
+use crate::proto::{self, Reply, Req, frame};
+use crate::pty;
+use crate::screen;
+use crate::stream;
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::sync::mpsc::SyncSender;
+use std::time::{Duration, Instant};
+
+/// A `ph wait`: the panes with what each has come to, the states that end it,
+/// text that ends it once on a pane's screen, whether for all of them, the
+/// deadline, where to reply.
+pub(super) struct Wait {
+    panes: Vec<(PaneId, String, Option<Met>)>,
+    want: Vec<String>,
+    text: String,
+    all: bool,
+    pub(super) deadline: Option<Instant>,
+    reply: SyncSender<Option<Reply>>,
+}
+
+/// Why a wait is over for a pane: its state, and whether that is what was asked
+/// for, by the state or by the text. If not, nothing more will come of it: the
+/// pane `closed`, its program ended with an `error`, or its agent `quit`.
+struct Met {
+    state: String,
+    text: bool,
+    ok: bool,
+}
+
+/// How long the state from before something was sent to an agent does not count for
+/// `ph wait`. It says that it works within a moment, unless it had nothing to do.
+pub(super) const REACTS: Duration = Duration::from_secs(3);
+
+/// What `ph wait --state` takes: the states of `ph ls`, and the two ways to go.
+const STATES: [&str; 9] = ["working", "blocked", "done", "idle", "error", "unknown", "none", "quit", "closed"];
+
+impl Core {
+    /// `ph wait`: reply now if a pane (or all of them) is already in one of the
+    /// states, else when it reports one, closes, or the timeout passes.
+    pub(super) fn wait(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
+        let mut panes = Vec::new();
+        for n in names {
+            let Some(id) = self.pane_by_name(&n) else {
+                let _ = reply.send(Some(Reply::err(format!("no such pane {n}"))));
+                return;
+            };
+            panes.push((id, self.panes[&id].name.clone(), None));
+        }
+        let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        if want.is_empty() && r.text.is_empty() {
+            let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
+            return;
+        }
+        if let Some(w) = want.iter().find(|w| !STATES.contains(&w.as_str())) {
+            let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {}", STATES.join(", ")))));
+            return;
+        }
+        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+        self.waits.push(Wait { panes, want, text: r.text, all: r.all, deadline, reply });
+        self.end_waits();
+    }
+
+    pub(super) fn end_waits(&mut self) {
+        let mut waits = std::mem::take(&mut self.waits);
+        waits.retain_mut(|w| {
+            for i in 0..w.panes.len() {
+                if w.panes[i].2.is_none() {
+                    w.panes[i].2 = self.met(w.panes[i].0, w);
+                }
+            }
+            let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
+            let rep = if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
+                let met = w.panes.iter().filter_map(|(_, name, m)| m.as_ref().map(|m| serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok})));
+                Reply::text(serde_json::Value::Array(met.collect()).to_string())
+            } else if w.deadline.is_some_and(|d| Instant::now() >= d) {
+                let left = w.panes.iter().filter(|p| !over(p)).filter_map(|(id, name, _)| Some(format!("{name} is {}", self.shown_now(self.panes.get(id)?))));
+                Reply::err(format!("timed out: {}", left.collect::<Vec<_>>().join(", ")))
+            } else {
+                return true;
+            };
+            let _ = w.reply.send(Some(rep));
+            false
+        });
+        self.waits = waits;
+    }
+
+    /// The state that `ph ls` shows.
+    fn shown_now(&self, p: &Pane) -> &'static str {
+        Self::shown(p, &self.fg_info(p))
+    }
+
+    fn met(&self, id: PaneId, w: &Wait) -> Option<Met> {
+        let wants = |s: &str| w.want.iter().any(|w| w == s);
+        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state) });
+        let Some(p) = self.panes.get(&id) else { return end("closed") };
+        // What runs in the pane matters, and is looked up, only if it has not
+        // reported.
+        let shown = match p.state.as_str() {
+            "none" if wants("none") || wants("unknown") => self.shown_now(p),
+            _ => Self::shown(p, &Fg::default()),
+        };
+        let old = p.state != "none" && p.asked.is_some_and(|t| t.elapsed() < REACTS);
+        if !old && wants(shown) {
+            return end(shown);
+        }
+        // Done stays true once he has seen it, or whoever waits for it would
+        // miss it whenever he is watching.
+        if !old && p.state == "done" && wants("done") {
+            return end("done");
+        }
+        if !w.text.is_empty() && screen::screen_text(&p.term).contains(w.text.as_str()) {
+            return Some(Met { state: self.shown_now(p).into(), text: true, ok: true });
+        }
+        if !p.exit.is_empty() {
+            return end("error");
+        }
+        // Text can still come from the shell that the agent left.
+        if p.quit && (w.text.is_empty() || wants("quit")) { end("quit") } else { None }
+    }
+
+    // ---- requests ----
+
+    fn pane_by_name(&self, name: &str) -> Option<PaneId> {
+        if name.is_empty() {
+            return self.focus();
+        }
+        self.panes.values().find(|p| p.name == name).map(|p| p.id)
+    }
+
+    pub(super) fn request(&mut self, r: Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
+        let target = if r.pane.is_empty() {
+            self.focus()
+        } else {
+            match self.pane_by_name(&r.pane) {
+                Some(id) => Some(id),
+                None => return Some(Reply::err(format!("no such pane {}", r.pane))),
+            }
+        };
+        // What is about the layout and names no pane means the one in front:
+        // a popup is in no tab.
+        let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "move-focus") { self.front() } else { target };
+        let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
+        let rep = match r.op.as_str() {
+            "newtab" | "split" => {
+                let dir = if r.data == b"v" { Dir::V } else { Dir::H };
+                let at = if r.op == "split" { target } else { None };
+                if r.op == "split" && at.is_none() {
+                    return Some(Reply::err("no pane to split"));
+                }
+                // Beside the popup is beside what it floats over.
+                let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
+                let was = self.view();
+                match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
+                    Ok(id) => {
+                        self.opened(id, &r);
+                        // A pane opened by an agent (from a pane) does not take
+                        // the owner's focus: his typing stays where it was.
+                        if !r.from.is_empty() {
+                            self.view_again(was, id);
+                        }
+                        Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
+                    }
+                    Err(e) => Reply::err(e),
+                }
+            }
+            "popup" => match self.request_popup(&r).inspect(|id| self.opened(*id, &r)) {
+                Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
+                Err(e) => Reply::err(e),
+            },
+            "quick" => match self.request_quick(&r) {
+                Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
+                Err(e) => Reply::err(e),
+            },
+            "kill" => match need(target) {
+                Ok(id) => {
+                    self.discard(id);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "keep" => match need(target) {
+                Ok(id) => self.keep(id, &r.name, &r.cwd).map_or_else(Reply::err, Reply::text),
+                Err(e) => e,
+            },
+            "focus" => match need(target) {
+                Ok(id) => {
+                    self.focus_pane(id);
+                    if r.from.is_empty() {
+                        self.uncover(id); // he asked, not a pane: with a click on a notification
+                    }
+                    // Where he sees it, for the click to raise: the window he was in last.
+                    let shows = self.ui.iter().filter(|c| !c.tty.is_empty() && c.pane.is_none_or(|p| p == id));
+                    Reply::text(shows.max_by_key(|c| c.used).map(|c| c.tty.clone()).unwrap_or_default())
+                }
+                Err(e) => e,
+            },
+            "tab" => {
+                let n = self.tabs.len();
+                if n == 0 || r.a < 0 || r.a > n as i64 {
+                    Reply::err(self.no_tab())
+                } else {
+                    self.switch_tab(r.a, r.b);
+                    Reply::text(self.name_of(self.front()))
+                }
+            }
+            // Close every pane in a tab, as C-a x does one after another.
+            "kill-tab" => {
+                let ids = self.tab_panes(r.tab);
+                if ids.is_empty() {
+                    Reply::err(self.no_tab())
+                } else {
+                    ids.into_iter().for_each(|id| self.discard(id));
+                    Reply::ok()
+                }
+            }
+            "zoom" => match need(target).and_then(|id| self.zoom(id, &r.state).map_err(Reply::err)) {
+                Ok(()) => Reply::ok(),
+                Err(e) => e,
+            },
+            "ui-size" => {
+                if r.cols > 1000 || r.rows > 1000 {
+                    Reply::err("window larger than 1000x1000")
+                } else {
+                    if r.cols > 2 && r.rows > 4 {
+                        self.ui_cols = r.cols as u16;
+                        self.ui_rows = r.rows as u16;
+                        self.relayout();
+                    }
+                    Reply::ok()
+                }
+            }
+            "resize-pane" => match need(target) {
+                Ok(id) => {
+                    if r.data.len() == 1 {
+                        let (want, sign) = match r.data[0] {
+                            b'L' => (Dir::H, -1),
+                            b'R' => (Dir::H, 1),
+                            b'U' => (Dir::V, -1),
+                            b'D' => (Dir::V, 1),
+                            _ => return Some(Reply::err("direction must be L, R, U or D")),
+                        };
+                        let Some(ti) = self.tab_of(id) else { return Some(Reply::err("the popup keeps its size")) };
+                        let boxes = self.tab_boxes(ti);
+                        let cells = (r.a.clamp(0, 1000) as i32) * sign;
+                        if !self.tabs[ti].root.resize(id, want, cells, &boxes) {
+                            return Some(Reply::err(format!("no pane {} {}: there is no line to move", if want == Dir::H { "beside" } else { "above or below" }, self.name_of(Some(id)))));
+                        }
+                        self.relayout();
+                    }
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "input" => {
+                let evs = self.dec.feed(&r.data);
+                self.input_events(evs);
+                Reply::ok()
+            }
+            // `ph hook`: Claude Code begins a turn, or has ended one with `a`
+            // things still running behind it.
+            "hook" => match need(target) {
+                Ok(id) => {
+                    match r.text.as_str() {
+                        "began" => self.turn_began(id),
+                        "ended" => self.turn_ended(id, r.a.max(0) as usize),
+                        other => return Some(Reply::err(format!("unknown event {other:?}"))),
+                    }
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            "send" => match need(target) {
+                Ok(id) => self.type_into(id, |_| r.data.clone()),
+                Err(e) => e,
+            },
+            "key" => match need(target) {
+                Ok(id) => {
+                    let spec = String::from_utf8_lossy(&r.data).into_owned();
+                    match input::named_key(&spec) {
+                        None => Reply::err(format!("unknown key {spec:?}")),
+                        Some(k) => self.type_into(id, |p| input::encode_for(&p.term, &k)),
+                    }
+                }
+                Err(e) => e,
+            },
+            "press" => {
+                let spec = String::from_utf8_lossy(&r.data).into_owned();
+                if self.press(&spec) { Reply::ok() } else { Reply::err(format!("no key of ph's: {spec:?}")) }
+            }
+            "attach" => {
+                self.clients += 1;
+                self.mark_seen();
+                Reply::ok()
+            }
+            "detach" => {
+                self.clients = (self.clients - 1).max(0);
+                Reply::ok()
+            }
+            "next-needy" => {
+                let was = self.front();
+                self.next_needy();
+                Reply::text(self.name_of(self.front().filter(|f| Some(*f) != was)))
+            }
+            "redraw" => match need(target) {
+                Ok(id) => Reply { ok: true, data: screen::redraw(&self.panes[&id].term), ..Default::default() },
+                Err(e) => e,
+            },
+            "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            // What the finder asks at every letter, so only what is known
+            // already or quickly looked up, and no screens.
+            "panes" => {
+                let of = |p: &Pane| {
+                    let fg = self.fg_info(p);
+                    let a = p.agent.as_ref();
+                    serde_json::json!({
+                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.running().or(self.front()) == Some(p.id), "state": Self::shown(p, &fg),
+                        "program": fg.prog, "folder": fg.cwd, "shell": self.at_shell(p), "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
+                        "temporary": p.temp.as_ref().map(|t| &t.key), "row": self.row(p),
+                    })
+                };
+                let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick)).map(|p| p.id);
+                Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
+            }
+            "subscribe" => {
+                let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };
+                let pane = if r.pane.is_empty() { None } else { target };
+                let budget = self.cfg.client_buffer;
+                let max_frames = if pane.is_none() { r.a.clamp(16, 1 << 20) as usize } else { usize::MAX };
+                let Some(sub) = stream::start(sid, pane, sock, budget, max_frames) else {
+                    return Some(Reply::err("cannot start stream"));
+                };
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
+                sub.push(&frame(b'J', &ok));
+                if let Some(id) = pane {
+                    sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
+                }
+                self.subs.push(sub);
+                return None;
+            }
+            "ui" => {
+                let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
+                let pane = if r.pane.is_empty() { None } else { target };
+                let Some(sub) = stream::start(sid, None, sock, self.cfg.client_buffer, usize::MAX) else {
+                    return Some(Reply::err("cannot start stream"));
+                };
+                let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
+                sub.push(&frame(b'J', &ok));
+                if let Some(id) = pane {
+                    sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
+                } else if r.cols > 2 && r.rows > 4 && r.cols <= 1000 && r.rows <= 1000 {
+                    self.ui_cols = r.cols as u16;
+                    self.ui_rows = r.rows as u16;
+                    self.relayout();
+                }
+                if let Some(f) = r.facts.clone().filter(|f| !f.is_empty()) {
+                    self.facts = f;
+                    let ids: Vec<PaneId> = self.panes.keys().copied().collect();
+                    for id in ids {
+                        self.apply_facts(id);
+                    }
+                }
+                self.logos = marks::Logos::read(&self.dir().unwrap_or_default()); // he may have put them there since
+                let dec = Decoder::new(r.kitty);
+                if r.shader && !self.ui.iter().any(|c| c.shader) {
+                    self.new_scene();
+                }
+                let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
+                let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
+                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new(), drew: None });
+                self.clients += 1;
+                if pane.is_none() && self.tabs.is_empty() {
+                    let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
+                }
+                // What is not set up outside ph (setup.rs) must not stay unseen.
+                let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
+                if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
+                    self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
+                }
+                if r.other_shader && pane.is_none() {
+                    self.shader_note();
+                }
+                self.term_focus = true;
+                self.check_power();
+                self.mark_seen();
+                return None;
+            }
+            "move-pane" => match need(target) {
+                Ok(id) => {
+                    let dir = if r.dir == "v" { Dir::V } else { Dir::H };
+                    let was = self.view();
+                    // The quick prompt's agent leaves the popup first.
+                    let out = self.running() == Some(id);
+                    if out {
+                        self.take_out(None);
+                    }
+                    match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {
+                        Ok(()) => {
+                            if !r.from.is_empty() {
+                                self.view_again(was, id);
+                            }
+                            Reply::text(self.tab_of(id).map_or(String::new(), |t| (t + 1).to_string()))
+                        }
+                        Err(e) => Reply::err(e),
+                    }
+                }
+                Err(e) => e,
+            },
+            "move-focus" => match need(target) {
+                // `ph move left` from an editor at its edge: focus the pane
+                // next to the asking one, wrapping as the keys do.
+                Ok(id) if self.focus() == Some(id) && r.dir.bytes().next().is_some_and(|d| self.move_to_side(id, d.to_ascii_uppercase())) => Reply::text("overview".into()),
+                Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
+                    Some(to) => {
+                        self.focus_pane(to);
+                        Reply::text(self.panes[&to].name.clone())
+                    }
+                    None => Reply::err("no pane that way"),
+                },
+                Err(e) => e,
+            },
+            "move-tab" => match self.move_tab(r.tab, r.to) {
+                Ok(()) => Reply::ok(),
+                Err(e) => Reply::err(e),
+            },
+            "rename-tab" => {
+                if r.tab < 1 || r.tab > self.tabs.len() as i64 {
+                    Reply::err(self.no_tab())
+                } else {
+                    self.rename_tab(r.tab as usize - 1, &r.name);
+                    Reply::ok()
+                }
+            }
+            "read" => match need(target) {
+                Ok(id) => {
+                    let t = &self.panes[&id].term;
+                    Reply::text(if r.history { screen::history_text(t) } else { screen::screen_text(t) })
+                }
+                Err(e) => e,
+            },
+            // `ph look`: change some settings (`text`: glow=high pad=1),
+            // or with none only say what they are.
+            "look" => {
+                let mut look = self.fx.look;
+                match look.change(&r.text) {
+                    Ok(()) => {
+                        self.set_look(look);
+                        self.check_power();
+                        if r.a == 1 {
+                            return Some(Reply::text(serde_json::json!(look.saved()).to_string()));
+                        }
+                        let other = self.ui.iter().any(|c| c.other_shader);
+                        let staging = self.staging();
+                        let fix = if staging { "ph --dev opens a window with the staging one" } else { "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window" };
+                        let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
+                            _ if self.ui.is_empty() => "no window is attached",
+                            (true, true) if other => &format!("Ghostty's shader draws it, but not in every window: one has the shader of another ph. {fix}"),
+                            (true, true) => "Ghostty's shader draws it",
+                            (true, false) => "cells draw it: the shader is off",
+                            _ if other => &format!("cells draw it: this window has the shader of another ph. {fix}"),
+                            _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
+                        };
+                        // Which shader, so that he can tell it from the real ph's.
+                        let which = if staging { format!("\nstaging shader: {}", crate::fx::shader_id()) } else { String::new() };
+                        Reply::text(format!("{}\nnow: {by}{which}", look.list(self.fx.power() == Some(true))))
+                    }
+                    Err(e) => Reply::err(e),
+                }
+            }
+            // `ph notify`: what is set about notifications (`text`: mode=on wait=10
+            // changes it), how many went today and where the log is.
+            "notify" => match self.notify.request(&r.text) {
+                Ok(v) => Reply::text(v.to_string()),
+                Err(e) => Reply::err(e),
+            },
+            "clicked" => {
+                self.notify.clicked(&r.text);
+                Reply::ok()
+            }
+            "version" => Reply::ok(),
+            "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
+            "kill-server" => {
+                // Stop on purpose: forget the layout so the next start is empty.
+                let _ = std::fs::remove_file(&self.cfg.state_path);
+                self.notify.forget();
+                self.handle(Msg::Shutdown);
+                Reply::ok()
+            }
+            other => Reply::err(format!("unknown op {other}")),
+        };
+        Some(rep)
+    }
+
+    /// Send bytes to a pane's program, as if they were typed.
+    fn type_into(&mut self, id: PaneId, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+        let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
+        if !p.exit.is_empty() {
+            return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
+        }
+        p.quit = false; // it may start another agent
+        p.asked = Some(Instant::now());
+        let bytes = bytes(p);
+        // Enter, as either kind of terminal sends it: something was asked.
+        if bytes.contains(&b'\r') || bytes == b"\x1b[13u" {
+            self.notify.asked(id);
+        }
+        p.input.send(bytes);
+        Reply::ok()
+    }
+
+    /// Its own shell is in front, so what is typed is a command.
+    fn at_shell(&self, p: &Pane) -> bool {
+        pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv)
+    }
+
+    fn name_of(&self, id: Option<PaneId>) -> String {
+        id.and_then(|id| self.panes.get(&id)).map(|p| p.name.clone()).unwrap_or_default()
+    }
+
+    fn no_tab(&self) -> String {
+        match self.tabs.len() {
+            0 => "there is no tab".into(),
+            n => format!("tabs are numbered 1 to {n}"),
+        }
+    }
+
+    /// The panes of tab `tab` (1-based), none if there is no such tab.
+    fn tab_panes(&self, tab: i64) -> Vec<PaneId> {
+        let mut ids = Vec::new();
+        if let Some(t) = usize::try_from(tab - 1).ok().and_then(|i| self.tabs.get(i)) {
+            t.root.leaves(&mut ids);
+        }
+        ids
+    }
+
+    /// What he looks at: the pane in front, and of every tab the one in front
+    /// there and whether it is zoomed.
+    fn view(&self) -> (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>) {
+        (self.front(), self.tabs.iter().map(|t| (t.active, t.zoom)).collect())
+    }
+
+    /// After an agent changed the layout about pane `new`: he looks at what he
+    /// did before.
+    fn view_again(&mut self, (front, tabs): (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>), new: PaneId) {
+        for (active, zoom) in tabs.into_iter().filter(|t| t.0 != new) {
+            if let Some(t) = self.tab_of(active).map(|ti| &mut self.tabs[ti]) {
+                (t.active, t.zoom) = (active, zoom);
+            }
+        }
+        self.cur = front.and_then(|f| self.tab_of(f)).unwrap_or(self.cur);
+        self.relayout();
+        self.mark_seen();
+    }
+
+    /// `ph zoom`: `on`, `off`, or the other of the two. It is in front in its tab
+    /// then, and that tab stays where it is.
+    fn zoom(&mut self, id: PaneId, to: &str) -> Result<(), String> {
+        let ti = self.tab_of(id).ok_or("the popup cannot be zoomed")?;
+        let t = &mut self.tabs[ti];
+        if matches!(t.root, layout::Node::Leaf(_)) {
+            return Err("it is alone in its tab, and has all of it".into());
+        }
+        let on = if to.is_empty() { t.zoom != Some(id) } else { to == "on" };
+        if on {
+            (t.active, t.zoom) = (id, Some(id));
+        } else {
+            t.zoom = t.zoom.filter(|z| *z != id);
+        }
+        self.relayout();
+        self.mark_seen();
+        Ok(())
+    }
+
+    // ---- snapshot ----
+
+    fn snapshot(&self, check_redraw: bool) -> serde_json::Value {
+        use serde_json::json;
+        let rank_old = |m: &str| match m {
+            "working" => 1,
+            "done" => 2,
+            "error" => 3,
+            "blocked" => 4,
+            _ => 0,
+        };
+        let of = |p: &Pane, r: Rect, b: Rect, fg: &Fg, shown: &str| {
+            let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
+            let mut v = json!({
+                "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h], "shell": self.at_shell(p),
+                "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
+                "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
+                "text": screen::screen_text(&p.term),
+                "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
+                "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
+                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
+                "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
+                "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(),
+                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(),
+            });
+            if check_redraw {
+                v["redraw"] = json!(screen::redraw_check(&p.term));
+            }
+            v
+        };
+        let mut tabs = Vec::new();
+        let focus = self.focus().and_then(|f| self.panes.get(&f)).map(|p| p.name.clone()).unwrap_or_default();
+        for (ti, t) in self.tabs.iter().enumerate() {
+            let (rs, bs) = (self.rects(ti), self.tab_boxes(ti));
+            let mut ids = Vec::new();
+            t.root.leaves(&mut ids);
+            let mut mark = "";
+            let mut roll = "none";
+            let mut panes = Vec::new();
+            for id in ids {
+                let Some(p) = self.panes.get(&id) else { continue };
+                let r = rs.get(&id).copied().unwrap_or_default();
+                let b = if t.zoom == Some(id) { self.zoom_box() } else { bs.get(&id).copied().unwrap_or_default() };
+                let m = if p.state == "blocked" {
+                    "blocked"
+                } else if p.unseen {
+                    p.state.as_str()
+                } else if p.state == "working" {
+                    "working"
+                } else {
+                    ""
+                };
+                if rank_old(m) > rank_old(mark) {
+                    mark = m;
+                }
+                let fg = self.fg_info(p);
+                let shown = Self::shown(p, &fg);
+                if draw::rank(shown) > draw::rank(roll) {
+                    roll = shown;
+                }
+                panes.push(of(p, r, b, &fg, shown));
+            }
+            let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
+        }
+        let area = self.area();
+        let mut s = json!({
+            "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients,
+            "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
+            "looking": self.clients > 0 && self.term_focus,
+        });
+        // The overview: the columns of the sidebar, and what is selected in it
+        // and in the popup while they have the keys.
+        let at = |on: bool| self.list_at().filter(|_| on).and_then(|id| self.panes.get(&id)).map(|p| p.name.clone());
+        (s["side"], s["side_at"], s["list_at"]) = (json!(area.x), json!(at(self.side_keys.is_some() && self.list.is_none())), json!(at(self.list.is_some())));
+        if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
+            let fg = self.fg_info(p);
+            s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
+        }
+        if !self.save_err.is_empty() {
+            s["save_error"] = json!(self.save_err);
+        }
+        s
+    }
+}

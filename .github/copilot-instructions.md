@@ -2,10 +2,11 @@
 
 - **Keep it simple.** Do the simplest thing that works: no frameworks, no abstractions for a future nobody asked for, no configuration systems. Fewer files and fewer lines win. If you reach for machinery, write down the simpler option you rejected and why.
 - **Read the decisions first.** Start with `adrs/README.md` and the area file you are changing (see Architecture below). The design record behind them, `.github/adrs/001-agentic-multiplexer/`, holds the numbered ADRs, the plan and the learnings. Build only what your task names. `docs/protocol.md` is the daemon's contract; change it in the same commit as the behaviour.
+- **Use the knowledge base.** Before building a feature another tool already has, read the matching page in `kb/` (start at `kb/index.md`), and update the page when you learn something durable.
 - **Tests are workflows.** A test is a `.wf` file in `tests/workflows/` that runs against the real `ph` binary, with `phfake` standing in for agents and editors, and checks state after every step. No unit tests of one function in isolation, unless something must be pinned as a design decision, and then the reason goes in a comment at the top of the test (see the one in `src/vt.rs`). A new feature arrives with workflows that fail before it and pass after.
 - **Never weaken, skip or delete a workflow to make it pass.** If you think one is wrong, say so and leave it.
 - **Commit eagerly.** One logical change per commit, as soon as it works and its checks pass. Conventional subject (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`, `build:`) and a body that says why and how it was verified.
-- **Checks before a commit:** `make test` and `make lint` (clippy with warnings as errors). Before a change is merged: `make battery` (about 11 minutes; `make battery-quick` while developing).
+- **Checks before a commit:** `make test` and `make lint` (clippy with warnings as errors). Before a change is merged: `make battery` (about 11 minutes; `make battery-quick` while developing) and `make bench` (about a minute).
 - **Learnings.** Append what surprised you, broke, or would change a decision to the current phase's file in `.github/adrs/001-agentic-multiplexer/learnings/` (now `phase-1-learnings.md`), one dated line each. If a finding invalidates an ADR or the plan, stop and say so.
 - **Machine safety.** Temp files go in `./tmp` (gitignored). Test sockets live at `~/.ph-*` because of the 104-byte socket path limit; remove them and stop every process you start. Never touch the owner's tmux, terminal, shell rc or agent settings.
 - **Writing.** No hard-wrapped Markdown, short plain sentences, no em-dashes, straight quotes. Code comments say why, not what.
@@ -15,10 +16,16 @@
 Run everything through `make`; `make` alone lists the targets.
 
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
-- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`.
-- `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
+- `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
+- `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy, the module graph and the skill.
+- `make dev-reinstall`: put this build beside `ph` as `ph-dev`, write its shader, prompt and Ghostty file to `~/.ph-dev`, and stop the staging copy. `ph --dev` then opens it in a Ghostty window of its own, next to the owner's real `ph` and apart from it, so a build and its look can be tried without stopping his sessions; `ph --dev ls` and other commands open nothing. Only he runs it. `PH_DEV_DRY=1` prints the `open` command instead.
+- `make helper`: `φactory.app`, which shows the notifications, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Notifications never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
+- `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
+- `make skill`: write `skills/ph/SKILL.md` again, after a change of `rows::COMMANDS` or `src/skill.md`; `make lint` fails when it is stale. A new command goes into that table first, or ph does not run it.
+- `make skill-eval`: small tasks for a model with only the skill, in a ph of its own. It costs tokens, so only when a person asks.
+- `make walkthrough`: rebuild `docs/walkthrough.html`, the guided tour of the code, from `docs/walkthrough-src/`.
 - `make ffi`: regenerate `src/vt/ffi.rs` after moving to a new libghostty-vt release; read the diff.
 - `make clean`: remove build output and test leftovers.
 
@@ -27,6 +34,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `adrs/` is the current architecture and the single source of truth. Read `adrs/README.md` first.
 - A change that alters a decision updates its file in `adrs/` in the same pull request, and the description names the file and decision.
 - If `adrs/` disagrees with the code, the code wins: fix the file in the same change.
+- A change that adds, removes or changes a feature updates `adrs/features.md` in the same change. A change to the module graph regenerates it with `make modgraph`, and the commit says why.
 - `.github/adrs/001-agentic-multiplexer/` is the design record of how decisions were reached. Do not rewrite it to match the code.
 
 ## Agent instruction files

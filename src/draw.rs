@@ -2,53 +2,129 @@
 // terminal plus our chrome (tab bar, a box per pane, the status line), and
 // the bytes that move the client's terminal from the last frame to this one.
 //
-// The chrome colours are the reserved "key" colours of the visual spike
-// (research/spikes/visual.md), so a Ghostty shader can find them later and
-// glow them without touching text. Pane colours that land near a key are
-// nudged off it, so program output never looks like chrome to a shader.
-// Every state is a shape as well as a colour, and there is an ASCII set.
-use crate::layout::Rect;
+// The chrome is complete in cells: this is what shows in iTerm2, in
+// tmux and in Ghostty without our shader. For a client whose Ghostty runs the
+// shader the same cells go out without the tiles behind tabs and the status
+// line, since the shader draws those (fx.rs says where they are).
+//
+// The chrome colours are reserved "key" colours. Pane colours that land near
+// a key are nudged off it, so program output never looks like chrome.
+//
+// A state is the colour of the logo of the agent's tool (marks.rs). In the tab
+// bar that colour is all that says it: the owner chose so (2026-12-23), to see at
+// one glance who is in a tab and how each of them is. Titles have the word and
+// the face too. With `ph look tools=off`, and always in ASCII, every state is a
+// shape as well as a colour.
+use crate::fx;
+use crate::layout::{self, Rect};
+use crate::look::{self, Look, Rgb, bright, cycle, mix};
+use crate::marks::{self, Mark};
+use crate::rows;
+use std::rc::Rc;
 use crate::screen::sgr;
-use crate::vt::{CellWide, Coordinate, Point, Style, StyleColor, Terminal};
+use crate::vt::{char_width, CellWide, Changes, Style, StyleColor, Terminal};
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
 pub const K_DONE: (u8, u8, u8) = (41, 201, 121);
 pub const K_POPUP: (u8, u8, u8) = (197, 141, 251);
 const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
-const GREY: (u8, u8, u8) = (88, 88, 92);
-const DIM: (u8, u8, u8) = (150, 150, 150);
-const BRIGHT: (u8, u8, u8) = (230, 230, 230);
-const BAR_BG: (u8, u8, u8) = (28, 28, 34);
-const TAB_BG: (u8, u8, u8) = (44, 44, 52);
+pub const GREY: (u8, u8, u8) = (88, 88, 92);
+/// A tab that is not in front.
+const NUMBER: Rgb = (112, 112, 120);
+const NAME: Rgb = (176, 176, 186);
+pub const DIM: (u8, u8, u8) = (150, 150, 150);
+pub const BRIGHT: (u8, u8, u8) = (230, 230, 230);
 /// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
 /// kept off the reserved keys so a shader never takes it for "blocked".
 pub const MODE: (u8, u8, u8) = (240, 200, 90);
 
-#[derive(Clone, Debug, PartialEq, Default)]
+/// A window has thousands of these, so they are small and copying one takes no
+/// memory of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Cell {
-    pub s: String, // "" is a blank
+    pub ch: char, // NUL is a blank
+    /// What combines with the character, which few have.
+    pub more: Option<Box<str>>,
     pub st: Style,
     pub wide: bool, // the next cell is its tail and is not drawn
 }
 
-pub type Grid = Vec<Vec<Cell>>;
+impl Cell {
+    fn blank(&self) -> bool {
+        self.ch == '\0'
+    }
+}
+
+/// Rows are shared, not copied, between a pane, the frame made of it and the
+/// frame a client has. A row that nobody changed is the same row, and
+/// comparing those is comparing two pointers.
+pub type Row = Rc<Vec<Cell>>;
+pub type Grid = Vec<Row>;
 
 pub fn grid(cols: u16, rows: u16) -> Grid {
-    vec![vec![Cell::default(); cols as usize]; rows as usize]
+    let blank = Rc::new(vec![Cell::default(); cols as usize]); // one row, until it is drawn on
+    vec![blank; rows as usize]
+}
+
+/// Row `y` of a frame, to draw on.
+fn row_mut(g: &mut Grid, y: i32) -> Option<&mut Vec<Cell>> {
+    g.get_mut(usize::try_from(y).ok()?).map(Rc::make_mut)
 }
 
 pub fn rgb(c: (u8, u8, u8)) -> StyleColor {
     StyleColor::Rgb(c.0, c.1, c.2)
 }
 
-fn fg(c: (u8, u8, u8)) -> Style {
+pub fn fg(c: (u8, u8, u8)) -> Style {
     Style { fg_color: rgb(c), ..Default::default() }
 }
 
-/// A program colour within 2 steps of a key moves 3 steps away from it.
+/// The two colours that mean neon: what a program draws in exactly these, the
+/// shader gives the theme's turning colours and a light. The deep one is the
+/// first at 0.3, for a ground under it. Elsewhere they are the theme's purple.
+pub const NEON: Rgb = (184, 44, 255);
+pub const NEON_DEEP: Rgb = (55, 13, 77);
+/// What is selected in ph stands on this with the purple theme (`picked`). A
+/// program may paint its own selection in it, and then it is the same everywhere:
+/// the shader leaves it alone, and it does not rest with its row.
+const PICKED: Rgb = (50, 34, 77);
+
+fn is_neon(c: StyleColor) -> bool {
+    matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
+}
+
+/// The rows of a window with neon in them, 24 to a number.
+pub fn neon_rows<const N: usize>(g: &Grid) -> [u32; N] {
+    let mut rows = [0; N];
+    for (y, _) in g.iter().enumerate().take(N * 24).filter(|(_, r)| r.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color))) {
+        rows[y / 24] |= 1 << (y % 24);
+    }
+    rows
+}
+
+/// The shader finds neon in the picture by its hue, whatever its brightness,
+/// since the edge of a letter is a darker shade of it. macOS may hand it the
+/// picture converted to Display P3 or not, so it looks for the hue of both.
+/// These are that hue, its P3 form, and the colour that P3 turns into it.
+const NEON_HUES: [[f32; 3]; 3] = [[0.579, 0.139, 0.803], [0.559, 0.184, 0.809], [0.616, 0.056, 0.786]];
+
+/// A program's own colour that the shader could take for neon.
+fn near_neon(r: u8, g: u8, b: u8) -> bool {
+    let c = [r as f32, g as f32, b as f32];
+    b > 30 && r > 20 && g < r && NEON_HUES.iter().any(|h| {
+        let along: f32 = (0..3).map(|i| c[i] * h[i]).sum();
+        (0..3).map(|i| (c[i] - along * h[i]).powi(2)).sum::<f32>().sqrt() < 10.0 * (along / 317.0).max(0.35)
+    })
+}
+
+/// A program colour within 2 steps of a key moves 3 steps away from it, and
+/// one that is nearly neon gets more green, which no neon has.
 fn sanitise(c: StyleColor) -> StyleColor {
     let StyleColor::Rgb(r, g, b) = c else { return c };
+    if near_neon(r, g, b) && !is_neon(c) {
+        return StyleColor::Rgb(r, g + 10 + b / 8, b);
+    }
     let near = |k: &(u8, u8, u8)| r.abs_diff(k.0) <= 2 && g.abs_diff(k.1) <= 2 && b.abs_diff(k.2) <= 2;
     if !KEYS.iter().any(near) {
         return c;
@@ -57,40 +133,68 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
-/// Every cell of what a pane shows: its viewport, which is the live screen
-/// unless the owner scrolled back.
-pub fn read_pane(t: &Terminal) -> Grid {
-    let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
-    let mut out = grid(cols, rows);
-    let mut buf = ['\0'; 16];
-    for (y, row) in out.iter_mut().enumerate() {
-        for (x, c) in row.iter_mut().enumerate() {
-            let Ok(r) = t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: y as u32 })) else { continue };
-            let mut st = r.style().unwrap_or_default();
-            st.fg_color = sanitise(st.fg_color);
-            st.bg_color = sanitise(st.bg_color);
-            c.st = st;
-            match r.wide().unwrap_or(CellWide::Narrow) {
-                CellWide::SpacerTail | CellWide::SpacerHead => continue,
-                CellWide::Wide => c.wide = true,
-                CellWide::Narrow => {}
-            }
-            if r.has_text().unwrap_or(false) {
-                let n = r.graphemes(&mut buf).unwrap_or(0);
-                c.s = buf[..n].iter().collect();
-            }
-        }
+/// What a pane shows, read from its terminal as far as it changed.
+pub struct Drawn {
+    pub cells: Grid,
+    /// The program's cursor, and whether it wants it seen.
+    pub cursor: (u16, u16, bool),
+    changes: Changes,
+    size: (u16, u16),
+    /// The rows with neon in them.
+    neon: Vec<bool>,
+}
+
+impl Drawn {
+    pub fn neon(&self) -> bool {
+        self.neon.contains(&true)
     }
-    out
+}
+
+/// Bring what we know of a pane's viewport (the live screen, unless the owner
+/// scrolled back) up to date. Only rows the library marked are read, and one
+/// that reads as it was stays the same row.
+pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
+    let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
+    if d.as_ref().is_none_or(|d| d.size != size) {
+        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
+    }
+    let Some(d) = d else { return };
+    let _ = d.changes.read(t, |y, from| {
+        let mut row: Vec<Cell> = Vec::with_capacity(from.len());
+        let mut neon = false;
+        for x in 0..from.len() {
+            if from.repeats(x) {
+                row.push(row[x - 1].clone());
+                continue;
+            }
+            let mut c = Cell { st: from.style(x), ..Default::default() };
+            c.st.fg_color = sanitise(c.st.fg_color);
+            c.st.bg_color = sanitise(c.st.bg_color);
+            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
+            let wide = from.wide(x);
+            if matches!(wide, CellWide::Narrow | CellWide::Wide) {
+                c.wide = wide == CellWide::Wide;
+                (c.ch, c.more) = from.text(x);
+            }
+            row.push(c);
+        }
+        if let Some(n) = d.neon.get_mut(y) {
+            *n = neon;
+        }
+        if let Some(to) = d.cells.get_mut(y).filter(|to| ***to != row) {
+            *to = Rc::new(row);
+        }
+    });
+    d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true));
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.
-pub const MATCH: (u8, u8, u8) = (90, 190, 210);
+const MATCH: (u8, u8, u8) = (90, 190, 210);
 
 /// Colour columns a..=b of row `dy` of the pane at `r` as a selection or a
 /// match: dark text on `bg`.
-pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
-    let Some(row) = g.get_mut((r.y + dy) as usize).filter(|_| dy >= 0 && dy < r.h) else { return };
+fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
+    let Some(row) = row_mut(g, r.y + dy).filter(|_| dy >= 0 && dy < r.h) else { return };
     for x in a.max(0)..=b.min(r.w - 1) {
         if let Some(c) = row.get_mut((r.x + x) as usize) {
             c.st.fg_color = rgb((20, 20, 24));
@@ -100,10 +204,15 @@ pub fn paint(g: &mut Grid, r: Rect, dy: i32, a: i32, b: i32, bg: (u8, u8, u8)) {
     }
 }
 
-/// Copy a pane's cells into the frame at `r`.
-pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
+/// Copy a pane's cells into the frame at `r`: those rows that are not in
+/// `had`, which it shows already.
+fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect, rest: Option<Rest>) {
     for (y, row) in cells.iter().enumerate().take(r.h.max(0) as usize) {
-        let Some(out) = g.get_mut((r.y + y as i32) as usize) else { break };
+        if had.get(y).is_some_and(|h| Rc::ptr_eq(h, row)) {
+            continue;
+        }
+        let Some(out) = row_mut(g, r.y + y as i32) else { break };
+        let rest = rest.filter(|_| row.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color)));
         for (x, c) in row.iter().enumerate().take(r.w.max(0) as usize) {
             let fx = (r.x + x as i32) as usize;
             if fx < out.len() {
@@ -111,31 +220,152 @@ pub fn blit(g: &mut Grid, cells: &Grid, r: Rect) {
                 if c.wide && (x + 1 >= r.w as usize || fx + 1 >= out.len()) {
                     out[fx] = Cell { st: c.st, ..Default::default() }; // a wide char cut by the edge
                 }
+                if let Some(rest) = rest {
+                    rest.on(&mut out[fx]);
+                }
             }
         }
     }
 }
 
-/// Write `s` at x,y in one style; returns the column after it. Clipped at `max_x`.
+/// The same, all of them.
+pub fn blit(g: &mut Grid, cells: &[Row], r: Rect) {
+    blit_new(g, cells, &[], r, None);
+}
+
+/// How the rows with neon look in a pane that is not in front: a status line, a
+/// prompt. Neon is dimmer there, and so is every colour beside it, or an amber or
+/// red piece would shine in a line that rests. What has no colour of its own is
+/// the pane's text and stays.
+#[derive(Clone, Copy)]
+struct Rest {
+    /// What is left of a colour: half of it at rest, as in the shader.
+    part: f32,
+    /// For cells, the colour neon has there. The shader dims neon by itself, and
+    /// all of a cell with the deep form in it.
+    lead: Option<Rgb>,
+}
+
+impl Rest {
+    fn of(v: &PaneView, brush: &Brush) -> Option<Rest> {
+        (v.awake < 1.0).then(|| Rest { part: 0.5 + 0.5 * v.awake, lead: (!brush.shader).then(|| brush.look.theme()[0]) })
+    }
+
+    fn on(self, c: &mut Cell) {
+        if let Some(m) = logo_in(c) {
+            c.st.fg_color = rgb(Mark { rest: true, ..m }.number());
+            return;
+        }
+        let st = &mut c.st;
+        let less = |c: Rgb| rgb(mix((0, 0, 0), c, self.part));
+        let dim = |c: StyleColor| match c {
+            c if is_neon(c) => self.lead.map_or(c, |l| less(flat_neon(c, l))),
+            StyleColor::Rgb(r, g, b) => less((r, g, b)),
+            StyleColor::Palette(i) if i >= 16 => less(fx::xterm(i)),
+            c => c,
+        };
+        if self.lead.is_none() && [st.fg_color, st.bg_color].contains(&rgb(NEON_DEEP)) {
+            return;
+        }
+        st.faint |= matches!(st.fg_color, StyleColor::Palette(..16)); // only the terminal knows it
+        (st.fg_color, st.bg_color) = (dim(st.fg_color), if st.bg_color == rgb(PICKED) { st.bg_color } else { dim(st.bg_color) });
+    }
+}
+
+/// Neon where no shader turns it: the theme's first colour.
+fn flat_neon(c: StyleColor, lead: Rgb) -> Rgb {
+    if c == rgb(NEON) { lead } else { mix((0, 0, 0), lead, 0.3) }
+}
+
+/// Put columns `from` to `to` of a row on `bg`.
+pub fn wash(g: &mut Grid, from: i32, to: i32, y: i32, bg: Rgb) {
+    for x in from..to {
+        if let Some(c) = cell(g, x, y) {
+            c.st.bg_color = rgb(bg);
+        }
+    }
+}
+
+/// Write `s` at x,y in one style; returns the column after it. Clipped at
+/// `max_x`. An agent's message can hold any character: a wide one takes two
+/// cells, a combining one joins the last, and a control character is a space.
 pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 {
     let mut x = x;
-    let Some(row) = g.get_mut(y.max(0) as usize).filter(|_| y >= 0) else { return x };
-    for ch in s.chars() {
-        if x >= max_x.min(row.len() as i32) {
+    let Some(row) = row_mut(g, y) else { return x };
+    let max_x = max_x.min(row.len() as i32);
+    for ch in s.chars().map(|c| if c.is_control() { ' ' } else { c }) {
+        let n = char_width(ch);
+        if n == 0 {
+            if let Some(c) = usize::try_from(x - 1).ok().and_then(|i| row.get_mut(i)).filter(|c| !c.blank()) {
+                c.more = Some(format!("{}{ch}", c.more.as_deref().unwrap_or_default()).into());
+            }
+            continue;
+        }
+        if x + n > max_x {
             break;
         }
         if x >= 0 {
-            row[x as usize] = Cell { s: if ch == ' ' { String::new() } else { ch.to_string() }, st, wide: false };
+            row[x as usize] = Cell { ch: if ch == ' ' { '\0' } else { ch }, more: None, st, wide: n == 2 };
+            if n == 2 {
+                row[x as usize + 1] = Cell { st, ..Default::default() };
+            }
         }
-        x += 1;
+        x += n;
     }
     x
+}
+
+/// The columns `s` takes.
+pub fn columns(s: &str) -> i32 {
+    s.chars().map(|c| if c.is_control() { 1 } else { char_width(c) }).sum()
+}
+
+/// `s` in at most `max` columns, cut with an ellipsis.
+pub fn cut(s: &str, max: i32, ascii: bool) -> String {
+    if columns(s) <= max {
+        return s.to_string();
+    }
+    let dots = if ascii { "..." } else { "…" };
+    let (mut out, mut room) = (String::new(), max - columns(dots));
+    for c in s.chars() {
+        room -= if c.is_control() { 1 } else { char_width(c) };
+        if room < 0 {
+            break;
+        }
+        out.push(c);
+    }
+    if columns(dots) > max { String::new() } else { out.trim_end().to_string() + dots }
+}
+
+/// How a pane's program ended and how to close the pane, on the row under
+/// its last text, or over the last row when the screen is full.
+fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
+    let how = match exit.strip_prefix("sig").and_then(|n| n.parse().ok()) {
+        Some(n) => format!("ended by a signal ({})", crate::pty::signal_name(n)),
+        None => format!("ended with status {exit}"),
+    };
+    let text = cells.iter().rposition(|row| row.iter().any(|c| !c.blank()));
+    let y = text.map_or(0, |y| y as i32 + 1).min(r.h - 1);
+    let line = format!("{:<w$}", format!("{how}, C-a x closes"), w = r.w.max(0) as usize);
+    put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color("error")) }, r.x + r.w);
 }
 
 // ---- states ----
 
 /// The six states of ADR-003 plus "none", a shell at its prompt.
 pub const STATES: [&str; 7] = ["blocked", "error", "done", "working", "unknown", "idle", "none"];
+
+/// A state's colour with the light of its own range in it, at `k` of the way:
+/// amber to gold, green to mint, red to coral. The shader's turn within it.
+fn state_hue(st: &str, k: f32) -> Rgb {
+    let to = match st {
+        "blocked" => (255, 214, 72),
+        "done" => (108, 255, 158),
+        "error" => (255, 128, 128),
+        _ => return state_color(st),
+    };
+    mix(state_color(st), to, k)
+}
 
 /// How urgent a state is on a tab: blocked first, never unknown as idle.
 pub fn rank(st: &str) -> usize {
@@ -154,8 +384,7 @@ pub fn state_color(st: &str) -> (u8, u8, u8) {
     }
 }
 
-/// The mark for a state, from the phase 0 mockups (`working` spins there;
-/// with no animation in phase 0 it is a half-filled circle).
+/// The mark for a state (`Brush::mark` turns the one for working).
 pub fn mark(st: &str, ascii: bool) -> &'static str {
     match (st, ascii) {
         ("working", false) => "◐",
@@ -194,73 +423,428 @@ pub fn face(st: &str, ascii: bool) -> &'static str {
     }
 }
 
+/// A state in words, as the title of a pane has it.
+pub fn label(st: &str) -> String {
+    format!("{} {} {st}", face(st, false), mark(st, false))
+}
+
+// ---- logos ----
+
+/// The logo that says a state.
+pub fn tool_mark(agent: &str, state: &str) -> Mark {
+    Mark { tool: marks::of(agent), state: STATES.iter().position(|s| *s == state).unwrap_or(STATES.len() - 1), turn: 0, wide: true, rest: false, under: false }
+}
+
+/// The logo that a cell is part of.
+fn logo_in(c: &Cell) -> Option<Mark> {
+    match c.st.fg_color {
+        StyleColor::Rgb(r, g, b) if c.ch == marks::PLACE => Mark::from((r, g, b)),
+        _ => None,
+    }
+}
+
+/// Its colour. A grey logo is lighter than a grey word: it has less to show.
+pub fn logo_ink(m: Mark) -> Rgb {
+    let state = STATES[m.state];
+    let light = [1.0, 0.8, 0.6][m.turn] * if m.rest { 0.72 } else { 1.0 } * if m.under { 0.45 } else { 1.0 };
+    mix((0, 0, 0), if state == "idle" { (150, 150, 162) } else { state_color(state) }, light)
+}
+
+/// A cell of a logo for a terminal that shows no pictures: a character for the
+/// tool, then a blank.
+fn logo_char(c: &Cell, m: Mark) -> Cell {
+    let ch = marks::TOOLS.get(m.tool).and_then(|t| rows::icon(t, false).chars().next()).unwrap_or('›');
+    let first = c.more.as_deref() == Some(marks::FIRST);
+    Cell { ch: if first { ch } else { '\0' }, more: None, st: Style { fg_color: rgb(logo_ink(m)), ..c.st }, wide: false }
+}
+
+/// More agents than this in a tab, and the others are a number.
+const MOST: usize = 6;
+
+/// An agent in a tab: its state and its tool.
+pub type Agent = (&'static str, &'static str);
+
+/// Of many agents in a tab those that need the owner most, in the order of the
+/// panes, and how many more there are.
+pub fn few(all: Vec<Agent>) -> (Vec<Agent>, usize) {
+    let mut at: Vec<usize> = (0..all.len()).collect();
+    at.sort_by_key(|i| std::cmp::Reverse(rank(all[*i].0)));
+    at.truncate(MOST);
+    at.sort();
+    (at.iter().map(|i| all[*i]).collect(), all.len() - at.len())
+}
+
 // ---- chrome ----
 
 pub struct TabView {
     pub name: String,
-    pub marks: Vec<&'static str>, // shown state of each pane
+    /// One for each agent pane.
+    pub marks: Vec<Agent>,
+    /// How many more agents there are than have a logo.
+    pub more: usize,
     pub active: bool,
     /// A pane fills the tab (`C-a z`): a Z after the name, as tmux.
     pub zoom: bool,
 }
 
+#[derive(PartialEq)]
 pub struct PaneView {
     pub bx: Rect, // the box, border included
     pub focused: bool,
+    /// How much of the light round the pane in front it has, 0 to 1: in cells
+    /// it fades from one pane to the next.
+    pub lit: f32,
+    /// How much the neon in it shines, 0 to 1: a pane at rest has it dimmer.
+    pub awake: f32,
     pub state: &'static str,
+    /// Which agent runs in it, or "".
+    pub agent: &'static str,
     pub prog: String,
     pub folder: String,
     pub msg: String,
     /// Shown on the right of the top border when the pane is not live.
     pub mode: String,
+    /// Drawn over its cells: how its program ended, a search's matches (row,
+    /// first and last column) and what is selected.
+    pub exit: String,
+    pub matches: Vec<(i32, i32, i32)>,
+    pub picked: Vec<Picked>,
 }
 
-/// Row 0: each tab's number and name, one mark per pane, the active tab on
-/// a raised background with its number in the active key colour. A tab's
-/// name takes the colour of its most urgent state when that needs the owner.
-/// Returns the columns each tab spans, for mouse clicks.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], ascii: bool) -> Vec<(i32, i32)> {
-    let w = g.first().map_or(0, |r| r.len()) as i32;
-    let mut spans = Vec::new();
-    let mut x = 0;
-    for (i, t) in tabs.iter().enumerate() {
-        let roll = t.marks.iter().copied().max_by_key(|s| rank(s)).unwrap_or("none");
-        let bg = if t.active { rgb(TAB_BG) } else { StyleColor::None };
-        let base = Style { fg_color: rgb(if t.active { BRIGHT } else { DIM }), bg_color: bg, bold: t.active, ..Default::default() };
-        let num = Style { fg_color: if t.active { rgb(K_ACTIVE) } else { rgb(DIM) }, ..base };
-        let name = if matches!(roll, "blocked" | "error" | "done") { Style { fg_color: rgb(state_color(roll)), ..base } } else { base };
-        let x0 = x;
-        x = put(g, x, 0, " ", base, w);
-        x = put(g, x, 0, &(i + 1).to_string(), num, w);
-        x = put(g, x, 0, " ", base, w);
-        let nm: String = t.name.chars().take(20).collect();
-        x = put(g, x, 0, &nm, name, w);
-        if t.zoom {
-            x = put(g, x, 0, " Z", Style { fg_color: rgb(MODE), ..base }, w);
+/// The panes of the last frame of one kind, to make the next one from. It
+/// holds all that went into it, so a frame that would differ in anything but
+/// the panes' cells is seen to and drawn anew.
+pub struct Panes {
+    size: (u16, u16),
+    brush: Brush,
+    views: Vec<PaneView>,
+    cells: Vec<Grid>,
+    pub titles: Vec<Title>,
+    pub frame: Grid,
+}
+
+/// Draw the panes of a window, each with its box, over the last frame if all
+/// that changed is what is in them. The first and last row are not theirs.
+pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<PaneView>, cells: Vec<Grid>) -> Panes {
+    let inner = |v: &PaneView| layout::inner(v.bx, brush.look.get(look::PAD));
+    let shape = |g: &Grid| (g.len(), g.first().map_or(0, |r| r.len()));
+    let same = |a: &Grid, b: &Grid| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Rc::ptr_eq(a, b));
+    if let Some(mut p) = last.filter(|p| p.size == size && p.brush == brush && p.views == views) {
+        // What lies over the cells would be lost with a row drawn again.
+        let over = |v: &PaneView| !(v.exit.is_empty() && v.matches.is_empty() && v.picked.is_empty());
+        if views.iter().zip(&p.cells).zip(&cells).all(|((v, had), now)| same(had, now) || (!over(v) && shape(had) == shape(now))) {
+            for ((v, had), now) in views.iter().zip(&p.cells).zip(&cells) {
+                blit_new(&mut p.frame, now, had, inner(v), Rest::of(v, &brush));
+            }
+            p.cells = cells;
+            return p;
         }
-        if t.marks.iter().any(|m| *m != "none") {
+    }
+    let mut g = grid(size.0, size.1);
+    let mut titles = Vec::new();
+    for (v, cells) in views.iter().zip(&cells) {
+        let r = inner(v);
+        if r.w > 0 && r.h > 0 {
+            blit_new(&mut g, cells, &[], r, Rest::of(v, &brush));
+            if !v.exit.is_empty() {
+                ended(&mut g, cells, r, &v.exit);
+            }
+            for (dy, a, b) in &v.matches {
+                paint(&mut g, r, *dy, *a, *b, MATCH);
+            }
+            for p in &v.picked {
+                picked(&mut g, p, &brush);
+            }
+        }
+        titles.push(pane_box(&mut g, v, &brush));
+    }
+    Panes { size, brush, views, cells, titles, frame: g }
+}
+
+/// What the popup of the last frame was drawn from, to make the next from.
+#[derive(Default)]
+pub struct Over {
+    panes: Option<Panes>,
+    /// The rows it stood over, each as it was and dimmed.
+    under: Vec<(Row, Row)>,
+    clear: usize,
+}
+
+impl Over {
+    /// Draw the popup over a finished frame. What is under it is dimmed here
+    /// in cells; the shader does that itself. The sidebar, the first `side`
+    /// columns, stays clear beside what does not cover it, as in the shader.
+    pub fn draw(&mut self, g: &mut Grid, bx: Rect, side: i32, brush: Brush, view: PaneView, cells: Grid) -> Title {
+        let size = (g.first().map_or(0, |r| r.len()) as u16, g.len() as u16);
+        let end = g.len().saturating_sub(1);
+        if !brush.shader {
+            self.under.resize_with(g.len(), Default::default);
+            let clear = if bx.x >= side { side as usize } else { 0 };
+            if clear != self.clear {
+                (self.clear, self.under) = (clear, vec![Default::default(); g.len()]);
+            }
+            for (row, had) in g.iter_mut().zip(&mut self.under).take(end).skip(1) {
+                if !Rc::ptr_eq(row, &had.0) {
+                    *had = (row.clone(), Rc::new(row.iter().enumerate().map(|(x, c)| if x < clear { c.clone() } else { dimmed(c) }).collect()));
+                }
+                *row = had.1.clone();
+            }
+        }
+        let p = panes(self.panes.take(), size, brush, vec![view], vec![cells]);
+        for y in bx.y..bx.y + bx.h {
+            let (Some(row), Some(from)) = (row_mut(g, y), p.frame.get(y as usize)) else { continue };
+            let (a, b) = (bx.x as usize, ((bx.x + bx.w) as usize).min(row.len()));
+            if a > 0 && row[a - 1].wide {
+                row[a - 1] = Cell { st: row[a - 1].st, ..Default::default() }; // its other half is covered
+            }
+            row[a..b].clone_from_slice(&from[a..b]);
+        }
+        let title = p.titles.first().copied().unwrap_or_default();
+        self.panes = Some(p);
+        title
+    }
+}
+
+/// A cell under the popup: half as bright. Colours that only the terminal
+/// knows are left to it (faint).
+fn dimmed(c: &Cell) -> Cell {
+    let half = |c: StyleColor| match c {
+        StyleColor::Rgb(r, g, b) => rgb(mix((0, 0, 0), (r, g, b), 0.45)),
+        StyleColor::Palette(i) if i >= 16 => rgb(mix((0, 0, 0), fx::xterm(i), 0.45)),
+        c => c,
+    };
+    let fg_color = logo_in(c).map_or_else(|| half(c.st.fg_color), |m| rgb(Mark { under: true, ..m }.number()));
+    let bg_color = half(c.st.bg_color);
+    let faint = c.st.faint || !matches!(fg_color, StyleColor::Rgb(..));
+    Cell { st: Style { fg_color, bg_color, faint, ..c.st }, ..c.clone() }
+}
+
+/// How the chrome is drawn for one kind of client.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Brush {
+    pub ascii: bool,
+    /// The client's shader draws what stands behind the letters.
+    pub shader: bool,
+    pub look: Look,
+    /// Which quarter the working mark shows.
+    pub spin: usize,
+}
+
+/// Selected text as a window shows it: from and to in reading order, between
+/// the first and last column of its pane.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Picked {
+    pub from: (i32, i32),
+    pub to: (i32, i32),
+    pub cols: (i32, i32),
+    /// The drag ended at its start.
+    pub back: bool,
+    /// It was copied: how far the light has run through it, 0 to 1.
+    pub copied: Option<f32>,
+}
+
+impl Brush {
+    /// Whether states are on the logos of the tools.
+    pub fn logos(&self) -> bool {
+        !self.ascii && self.look.on(look::TOOLS)
+    }
+
+    /// What says an agent's state in a title or a list, and the blank after it.
+    pub fn sign(&self, agent: &str, state: &str, rest: bool) -> (String, Style) {
+        if self.logos() { self.tool_mark(Mark { rest, ..tool_mark(agent, state) }) } else { (format!("{} ", self.mark(state)), self.state(state)) }
+    }
+
+    /// In cells the logo of a working agent gets darker and lighter.
+    fn tool_mark(&self, m: Mark) -> (String, Style) {
+        let turn = if STATES[m.state] == "working" { [0, 1, 2, 1][self.spin % 4] } else { 0 };
+        (m.text(), fg(Mark { turn, ..m }.number()))
+    }
+
+    /// The mark for a state. In cells the half circle of a working agent
+    /// turns; with the shader it stands still, since the shader moves.
+    pub fn mark(&self, st: &str) -> &'static str {
+        match (st, self.ascii) {
+            ("working", false) => ["◐", "◓", "◑", "◒"][self.spin % 4],
+            ("working", true) => ["*", "/", "-", "\\"][self.spin % 4],
+            _ => mark(st, self.ascii),
+        }
+    }
+
+    /// The colour of a state's letters. The shader gives those that need the
+    /// owner their hues, and needs them at full brightness for that.
+    pub fn state(&self, st: &str) -> Style {
+        let hues = self.shader && matches!(st, "blocked" | "error" | "done");
+        fg(if hues { bright(state_color(st)) } else { state_color(st) })
+    }
+
+    /// The turning colours at `k` turns. In cells they stand still.
+    fn at(&self, k: f32) -> Rgb {
+        cycle(self.look.theme(), k)
+    }
+
+    /// Give the letters from column `a` to `b` the turning colours.
+    fn colour(&self, g: &mut Grid, a: i32, b: i32, y: i32) {
+        for x in a..b {
+            if let Some(c) = cell(g, x, y) {
+                c.st.fg_color = rgb(bright(self.at((x - a) as f32 / look::SPAN as f32)));
+                c.st.bold = true;
+            }
+        }
+    }
+}
+
+fn cell(g: &mut Grid, x: i32, y: i32) -> Option<&mut Cell> {
+    row_mut(g, y)?.get_mut(usize::try_from(x).ok()?)
+}
+
+/// The columns of a tab.
+#[derive(Clone, Copy)]
+pub struct TabCols {
+    pub from: i32,
+    pub to: i32,
+}
+
+/// Where the tab bar has what: the tabs, how many columns the logo has, and
+/// whether there is a blank between the marks of a tab.
+pub struct Bar {
+    pub tabs: Vec<TabCols>,
+    pub logo: i32,
+    pub apart: bool,
+}
+
+/// The logo in the widths it comes in: whole, the letter alone, nothing. The
+/// "ph" of phactory is the Greek letter phi.
+fn logos(ascii: bool) -> [&'static str; 3] {
+    if ascii { [" phactory  ", " ph  ", ""] } else { [" φactory  ", " φ  ", ""] }
+}
+
+/// The columns of a tab, the blank after it included, as `tab_bar` draws it,
+/// with a blank between its marks or without.
+fn tab_width(i: usize, t: &TabView, apart: bool, logos: bool) -> i32 {
+    let marks = t.marks.len() as i32;
+    let marks = if apart { 2 * marks + (logos && marks > 0) as i32 } else { marks + (marks > 0) as i32 } + 2 * (t.more > 0) as i32;
+    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
+}
+
+fn tab_name(t: &TabView) -> String {
+    t.name.chars().take(20).collect()
+}
+
+/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number
+/// and name and one mark per agent pane: the logo of its tool, in two cells or in
+/// one. The name of the tab in front is bold in the turning colours, and its state
+/// stays on the marks; any other tab that needs the owner has its name in that
+/// colour. Marks of several agents stand apart if that leaves room for the logo.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
+    let w = g.first().map_or(0, |r| r.len()) as i32;
+    let mut out = Vec::new();
+    let mut lit = Vec::new();
+    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, b.logos())).sum::<i32>();
+    let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
+    let need = need(apart);
+    let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
+    let lead = b.look.theme()[0];
+    let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
+    let logo = x;
+    if let Some(c) = cell(g, 1, 0).filter(|_| logo > 0) {
+        c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
+    }
+    for (i, t) in tabs.iter().enumerate() {
+        let roll = t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none");
+        let news = matches!(roll, "blocked" | "error" | "done");
+        let base = fg(if t.active { BRIGHT } else { DIM });
+        let from = x;
+        x = put(g, x, 0, " ", base, w);
+        let n0 = x;
+        // The number is there to be found, the name to be read.
+        let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
+        x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
+        x = put(g, x, 0, &tab_name(t), of(NAME), w);
+        if t.active {
+            b.colour(g, n0, x, 0);
+        }
+        if t.zoom {
+            x = put(g, x, 0, " Z", fg(MODE), w);
+        }
+        if !t.marks.is_empty() {
             x = put(g, x, 0, " ", base, w);
         }
-        for m in t.marks.iter().filter(|m| **m != "none") {
-            x = put(g, x, 0, mark(m, ascii), Style { fg_color: rgb(state_color(m)), ..base }, w);
+        for (i, (state, agent)) in t.marks.iter().enumerate() {
+            if b.logos() {
+                let (text, st) = b.tool_mark(Mark { wide: apart, ..tool_mark(agent, state) });
+                x = put(g, x, 0, &text, st, w);
+            } else {
+                x = put(g, x + (apart && i > 0) as i32, 0, b.mark(state), b.state(state), w);
+            }
+        }
+        if t.more > 0 {
+            x = put(g, x, 0, &format!("+{}", t.more.min(9)), fg(NUMBER), w);
         }
         x = put(g, x, 0, " ", base, w);
-        spans.push((x0, x));
+        if news && !t.active && (!b.shader || i >= fx::MAX_TABS) {
+            lit.push(((from, x), roll));
+        }
+        out.push(TabCols { from, to: x });
         x += 1;
         if x >= w {
             break;
         }
     }
-    spans
+    // In cells one quiet line runs under all of it, which has a tab's colour under news.
+    if !b.shader {
+        let quiet = rgb(quiet(lead));
+        for c in row_mut(g, 0).into_iter().flatten() {
+            c.st.underline = true;
+            if c.blank() {
+                c.st.fg_color = quiet;
+            }
+        }
+    }
+    for ((from, to), state) in lit {
+        for x in from..to {
+            let Some(c) = cell(g, x, 0) else { break };
+            c.st.underline = true;
+            if c.blank() {
+                c.st.fg_color = rgb(mix((0, 0, 0), state_hue(state, (x - from) as f32 / (to - from) as f32), 0.85));
+            }
+        }
+    }
+    Bar { tabs: out, logo, apart }
+}
+
+/// The tab in front in cells: it stands out of the line under the tabs, filled
+/// with the turning colours.
+pub fn front_tab(g: &mut Grid, (from, to): (i32, i32), b: &Brush) {
+    for x in from..to {
+        let Some(c) = cell(g, x, 0) else { return };
+        c.st.underline = false;
+        c.st.bg_color = rgb(mix((0, 0, 0), b.at((x - from) as f32 / (to - from) as f32 * 0.6), 0.36));
+    }
+}
+
+/// The colour of the line under the tabs in cells.
+pub fn quiet(lead: Rgb) -> Rgb {
+    mix(GREY, lead, 0.3)
+}
+
+/// What a pane's top edge holds, for the shader: the cells of the label from
+/// the third one on, those of the note on the right, and the name's columns.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Title {
+    pub label: i32,
+    pub note: i32,
+    pub name: (i32, i32),
 }
 
 /// A box on all four sides, rounded, with the pane's label on the top edge.
-pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
+fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let b = p.bx;
     if b.w < 2 || b.h < 2 {
-        return;
+        return Title::default();
     }
-    let line = fg(if p.focused { K_ACTIVE } else { GREY });
+    let ascii = brush.ascii;
+    let news = matches!(p.state, "blocked" | "error" | "done");
+    let line = fg(if news && !p.focused { state_color(p.state) } else { GREY });
     let [tl, tr, bl, br, h, v] = if ascii { ["+", "+", "+", "+", "-", "|"] } else { ["╭", "╮", "╰", "╯", "─", "│"] };
     let right = b.x + b.w;
     let mid = h.repeat((b.w - 2) as usize);
@@ -270,79 +854,197 @@ pub fn pane_box(g: &mut Grid, p: &PaneView, ascii: bool) {
         put(g, b.x, y, v, line, right);
         put(g, right - 1, y, v, line, right);
     }
+    if news && !p.focused {
+        dye(g, b, |line, u| mix(line, state_hue(p.state, 1.0), u));
+    }
+    if p.lit > 0.0 {
+        // The line round the pane in front: the reserved active colour at the
+        // corners, and the theme's leading one between them.
+        let own = brush.look.theme()[0];
+        dye(g, b, |line, u| mix(line, mix(K_ACTIVE, own, u.sqrt()), p.lit));
+    }
     // Label: " (•ᴗ•) ▲ blocked · claude · proj · message "
     let text = fg(if p.focused { BRIGHT } else { DIM });
-    let st = fg(state_color(p.state));
+    let st = brush.state(p.state);
     let end = right - 2;
+    let sep = if ascii { " - " } else { " · " };
     // A pane with no agent (a shell, an editor) has no face and no mark.
     let mut x = put(g, b.x + 2, b.y, " ", text, end);
-    let mut first = true;
     if p.state != "none" {
         x = put(g, x, b.y, face(p.state, ascii), st, end);
-        x = put(g, x, b.y, &format!(" {} {}", mark(p.state, ascii), p.state), st, end);
-        first = false;
+        x = put(g, x, b.y, " ", st, end);
+        let (sign, own) = brush.sign(p.agent, p.state, p.awake < 0.5);
+        x = put(g, x, b.y, &sign, own, end);
+        x = put(g, x, b.y, p.state, st, end);
+        x = put(g, x, b.y, sep, text, end);
     }
-    let sep = if ascii { " - " } else { " · " };
-    for part in [&p.prog, &p.msg, &p.folder] {
-        if !part.is_empty() {
-            if !first {
-                x = put(g, x, b.y, sep, text, end);
-            }
-            first = false;
-            x = put(g, x, b.y, part, text, end);
-        }
+    let n0 = x;
+    let name: Vec<&str> = [&p.prog, &p.msg, &p.folder].into_iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
+    x = put(g, x, b.y, &cut(&name.join(sep), end - 1 - x, ascii), text, end); // a blank between the name and the line, however long it is
+    let name = (n0, x);
+    if p.focused {
+        brush.colour(g, n0, x, b.y);
     }
-    put(g, x, b.y, " ", text, end);
+    x = put(g, x, b.y, " ", text, end);
+    let mut note = 0;
     if !p.mode.is_empty() {
-        let w = p.mode.chars().count() as i32 + 2;
-        put(g, (end - w).max(b.x + 1), b.y, &format!(" {} ", p.mode), Style { fg_color: rgb(MODE), bold: true, ..Default::default() }, end);
+        note = p.mode.chars().count() as i32 + 2;
+        put(g, (end - note).max(b.x + 1), b.y, &format!(" {} ", p.mode), Style { bold: true, ..fg(MODE) }, end);
+    }
+    Title { label: x - b.x - 2, note, name }
+}
+
+/// Colour a box's line anew: from the colour a cell has and how far it is from
+/// the corners, 0 at them to 1 half way between.
+fn dye(g: &mut Grid, b: Rect, colour: impl Fn(Rgb, f32) -> Rgb) {
+    let (w, h) = ((b.w - 1).max(1) as f32, (b.h - 1).max(1) as f32);
+    let mut dye = |x: i32, y: i32, u: f32| {
+        if let Some(c) = cell(g, x, y) {
+            let line = if let StyleColor::Rgb(r, g, b) = c.st.fg_color { (r, g, b) } else { GREY };
+            c.st.fg_color = rgb(colour(line, (u * std::f32::consts::PI).sin().max(0.0)));
+        }
+    };
+    for i in 0..b.w {
+        dye(b.x + i, b.y, i as f32 / w);
+        dye(b.x + i, b.y + b.h - 1, i as f32 / w);
+    }
+    for i in 1..b.h - 1 {
+        dye(b.x, b.y + i, i as f32 / h);
+        dye(b.x + b.w - 1, b.y + i, i as f32 / h);
     }
 }
 
-/// The last row: key hints on the left, dropping the least important first
-/// when narrow, and how many agents need the owner on the right.
-/// The keys the status line offers: the usual ones, and while the focused
-/// pane is scrolled back or in copy mode, the ones that matter there.
-pub const HINTS: [(&str, &str); 7] =
-    [("C-a s", "split"), ("C-a i", "split below"), ("C-a c", "new tab"), ("C-a d", "detach"), ("C-h/j/k/l", "move"), ("M-1..9", "tab"), ("C-a x", "close")];
-pub const SCROLL_HINTS: [(&str, &str); 3] = [("type", "back to live"), ("wheel down", "to the bottom"), ("C-a [", "copy mode")];
-pub const COPY_HINTS: [(&str, &str); 7] =
-    [("v", "select"), ("V", "line"), ("y", "copy"), ("/ ?", "search"), ("n N", "next"), ("q", "quit"), ("w b e 0 $ g G", "move")];
+/// While a tab is renamed. The first two only until something is typed.
+pub const RENAME_HINTS: [(&str, &str); 4] = [("Tab", "edit this name"), ("C-u", "its folder's name"), ("Enter", "accept"), ("Esc", "cancel")];
 
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], prefix: bool, hints: &[(&str, &str)], ascii: bool) {
-    let Some(y) = g.len().checked_sub(1) else { return };
-    let w = g[y].len() as i32;
-    let base = Style { fg_color: rgb(DIM), bg_color: rgb(BAR_BG), ..Default::default() };
-    let key = Style { fg_color: rgb(BRIGHT), ..base };
-    put(g, 0, y as i32, &" ".repeat(w as usize), base, w);
-    let mut right = String::new();
-    for (st, n) in counts.iter().filter(|c| c.1 > 0) {
-        right.push_str(&format!(" {} {n} {st} ", mark(st, ascii)));
+/// A question the status line asks: the answer so far, or, while nothing is
+/// `typed`, dimmed, what it is without one.
+pub struct Ask<'a> {
+    pub what: &'a str,
+    pub text: &'a str,
+    pub typed: bool,
+}
+
+/// Selected text: its letters in the turning colours on a dim wash of the
+/// theme's. Once copied, a light runs back through it from where the drag
+/// ended and takes the wash along. The shader draws all of that itself; it
+/// needs the letters white while they are selected, and as they are after.
+fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
+    let wide = p.cols.1 - p.cols.0 + 1;
+    let at = |x: i32, y: i32| (y - p.from.1) * wide + x;
+    let (first, last) = (at(p.from.0, p.from.1), at(p.to.0, p.to.1));
+    let band = ((last - first + 1) / 6).max(5) as f32;
+    let head = p.copied.map(|u| crate::look::ease(u as f64) as f32 * ((last - first + 1) as f32 + band));
+    let lead = b.look.theme()[0];
+    for y in p.from.1..=p.to.1 {
+        for x in p.cols.0..=p.cols.1 {
+            let i = at(x, y);
+            if i < first || i > last || (b.shader && p.copied.is_some()) {
+                continue;
+            }
+            let Some(c) = cell(g, x, y) else { continue };
+            // How far the light still has to go to get here, in cells.
+            let ahead = head.map_or(1.0, |h| (if p.back { i - first } else { last - i }) as f32 + 1.0 - h);
+            if ahead < -band {
+                continue; // it has passed
+            }
+            let (ink, wash) = if b.shader {
+                (rgb((255, 255, 255)), StyleColor::None)
+            } else if ahead <= 0.0 && head.is_some_and(|h| h > 0.0) {
+                (rgb((20, 10, 30)), rgb(mix(lead, (255, 255, 255), 0.25)))
+            } else {
+                (rgb(mix(bright(b.at((x + 2 * y) as f32 / 40.0)), (255, 255, 255), 0.35)), rgb(mix((0, 0, 0), lead, 0.30)))
+            };
+            (c.st.fg_color, c.st.bg_color, c.st.inverse, c.st.faint) = (ink, wash, false, false);
+        }
     }
-    let rw = right.chars().count() as i32;
-    let mut x = 0;
+}
+
+/// One piece of the status line, for the shader. `kind`: 1 a key, 3 blocked,
+/// 4 done, 5 error (as the states are numbered in fx.rs), 6 the prefix, 7 the
+/// power. A
+/// segment keeps its `slot` while it is there, so the shader can move it: keys
+/// from the first on, the prefix, the power and each state always in the same one.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Seg {
+    pub slot: usize,
+    pub from: i32,
+    pub width: i32,
+    pub kind: u32,
+}
+
+/// The slot after those for keys: the prefix. Then the power and the three states.
+const PREFIX: usize = fx::MAX_SEGS - 5;
+
+/// The last row in segments, mostly empty. On the right the prefix while it is
+/// pressed, how many agents need the owner, by state, and at the end whether the
+/// machine is on `mains` power, if it says that and there is room. The left is
+/// only for what he is asked or told for a moment, on caps. Returns where the
+/// segments are and the cursor's column in the question.
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+    let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
+    let w = g[y as usize].len() as i32;
+    let lead = b.look.theme()[0];
+    let key_bg = mix((16, 16, 20), lead, 0.18);
+    let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
+    let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
+    let power = match (mains, b.ascii) {
+        (None, _) => "",
+        (Some(on), false) => if on { " ϟ " } else { " ▯ " },
+        (Some(on), true) => if on { " ac " } else { " bat " },
+    };
+    let full = needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
+    let end = w - columns(power);
+    let power = if full <= end { power } else { "" };
+    let mut segs = Vec::new();
+    if !power.is_empty() {
+        put(g, end, y, power, fg(mix(GREY, lead, 0.35)), w);
+        segs.push(Seg { slot: PREFIX + 1, from: end, width: w - end, kind: 7 });
+    }
+    let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, slot: usize, kind: u32, bg: Rgb| {
+        let to = put(g, x, y, text, if b.shader { st } else { Style { bg_color: rgb(bg), ..st } }, w);
+        segs.push(Seg { slot, from: x, width: to - x, kind });
+        to
+    };
+    let mut x = (w - columns(power) - full).max(0);
+    let right = x;
     if prefix {
-        x = put(g, x, y as i32, " C-a ", Style { fg_color: rgb((20, 20, 24)), bg_color: rgb(K_ACTIVE), bold: true, ..base }, w);
+        x = seg(g, x, " C-a ", Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
-    let room = w - rw - x;
-    let mut n = hints.len();
-    let len = |n: usize| hints[..n].iter().map(|(k, d)| (k.chars().count() + d.chars().count() + 3) as i32).sum::<i32>();
-    while n > 0 && len(n) > room {
-        n -= 1;
+    for (st, text) in &needs {
+        let kind = fx::state_no(st);
+        x = seg(g, x, text, b.state(st), fx::MAX_SEGS + 2 - kind as usize, kind, tint(st)) + 1;
     }
-    for (k, d) in &hints[..n] {
-        x = put(g, x, y as i32, " ", base, w);
-        x = put(g, x, y as i32, k, key, w);
-        x = put(g, x, y as i32, &format!(" {d} "), base, w);
+    let (mut x, mut cursor, mut key) = (0, 0, 0);
+    if let Some(a) = ask {
+        x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), key, 1, key_bg);
+        let end = put(g, x, y, a.text, fg(if a.typed { BRIGHT } else { GREY }), right - 1);
+        cursor = if a.typed { end } else { x };
+        (x, key) = (end + 2, 1);
     }
-    let mut x = (w - rw).max(x);
-    for (st, n) in counts.iter().filter(|c| c.1 > 0) {
-        let s = Style { fg_color: rgb(state_color(st)), ..base };
-        x = put(g, x, y as i32, &format!(" {} {n} {st} ", mark(st, ascii)), s, w);
+    for (k, d) in says {
+        if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
+            break;
+        }
+        x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);
+        x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
+        key += 1;
     }
+    (segs, cursor)
 }
 
 // ---- bytes for the client's terminal ----
+
+/// The part of a frame that a client's own window shows, blank past the frame:
+/// with two windows of different sizes the layout has the size of one of them.
+pub fn fit(g: &Grid, cols: u16, rows: u16) -> Grid {
+    let mut out = grid(cols, rows);
+    for (to, from) in out.iter_mut().zip(g) {
+        let (to, n) = (Rc::make_mut(to), (cols as usize).min(from.len()));
+        to[..n].clone_from_slice(&from[..n]);
+    }
+    out
+}
 
 pub struct Cursor {
     pub x: i32,
@@ -353,8 +1055,16 @@ pub struct Cursor {
 
 /// Bytes that turn `prev` into `next` on the client's terminal: every row
 /// that differs is drawn again whole, inside synchronised output so a frame
-/// never tears. The palette is never touched. Empty when nothing changed.
-pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor) -> Vec<u8> {
+/// never tears. Empty when nothing changed. With `numbers` the client's
+/// palette entries from 16 on are the shader's, so a program's use of one goes
+/// out as the true colour it stands for. Without, neon is the theme's `lead`.
+/// The logos in it are added to `logos`; without that they are characters.
+pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb, mut logos: Option<&mut Vec<Mark>>) -> Vec<u8> {
+    let plain = |c: StyleColor| match c {
+        c if !numbers && is_neon(c) => rgb(flat_neon(c, lead)),
+        StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
+        c => c,
+    };
     let mut out = Vec::new();
     for (y, row) in next.iter().enumerate() {
         if prev.get(y) == Some(row) {
@@ -368,14 +1078,36 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor) -> Vec<u8
                 skip = false;
                 continue;
             }
+            let mut cell = cell;
+            let other;
+            if cell.ch == marks::PLACE {
+                match (logo_in(cell), &mut logos) {
+                    (Some(m), Some(l)) => l.push(m),
+                    (Some(m), None) => {
+                        other = logo_char(cell, m);
+                        cell = &other;
+                    }
+                    // Selected, or some program's: there is no such picture.
+                    (None, _) => {
+                        other = Cell { st: cell.st, ..Default::default() };
+                        cell = &other;
+                    }
+                }
+            }
             if cur != Some(cell.st) {
-                out.extend_from_slice(sgr(&cell.st).as_bytes());
+                out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
+                if cell.ch == marks::PLACE && cell.st.underline {
+                    // Else it has the colour of the letters, which is a number here.
+                    let (r, g, b) = quiet(lead);
+                    out.extend_from_slice(format!("\x1b[58;2;{r};{g};{b}m").as_bytes());
+                }
                 cur = Some(cell.st);
             }
-            if cell.s.is_empty() {
+            if cell.blank() {
                 out.push(b' ');
             } else {
-                out.extend_from_slice(cell.s.as_bytes());
+                out.extend_from_slice(cell.ch.encode_utf8(&mut [0; 4]).as_bytes());
+                out.extend_from_slice(cell.more.as_deref().unwrap_or_default().as_bytes());
                 skip = cell.wide && x + 1 < row.len();
             }
         }

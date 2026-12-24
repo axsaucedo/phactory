@@ -1,0 +1,52 @@
+# Knowledge base
+
+
+## How to use it
+
+- **Before you build a feature,** read the matching concept page and the "Worth taking" and "Fixed after users hit it" parts of the project pages.
+- **After you read a tool's source or learn something that lasts,** change the page and its "Last read" line in the same pull request. Change its column in the [comparison](projects/comparison.md) too.
+- **A page says what is true and where we saw it.** It is not a history: replace what is out of date. When an item has been dealt with in phactory, say so or remove it.
+- **Keep pages short** and link to the source for detail. Add a page only when there is something to put in it, and list it here.
+- **Write nothing about anyone's machine or setup.**
+
+To read a tool again, clone it into `./tmp`, start with its changelog since the commit on the page, and then look at its most discussed closed issues.
+
+## How sure we are
+
+| Tag | Meaning |
+|---|---|
+| `[src]` | Read in the tool's source, at the commit and date on the page. |
+| `[issue]` | Read in its issues, pull requests or changelog, on the date on the page. We trust the report and did not repeat it. |
+| `[study]` | Taken from our studies of 2026-12-20 and not checked again. |
+| `[run]` | We ran it against phactory at `5c862f1`, on the date on the page. |
+
+The parts "What we already took" and "What we do differently" are about phactory and come from `adrs/`. "Took" includes things we arrived at ourselves.
+
+## Projects
+
+
+- [comparison](projects/comparison.md): all of them side by side, and phactory.
+- [tmux](projects/tmux.md): the reference for keys and behaviour. Many fixes for half-read input and synchronised output.
+- [Zellij](projects/zellij.md): a mature multiplexer with an inbox for agents. Two kinds of output from one server.
+- [herdr](projects/herdr.md): tmux rebuilt around agents, and herdr-core, the daemon most like ours.
+- [cmux](projects/cmux.md): a native Mac terminal with the best notifications, moving onto a daemon.
+- [tuios](projects/tuios.md): the most complete inbox and agent state, and a warning about size.
+- [Boo and zmx](projects/boo-and-zmx.md): the smallest daemons on Ghostty's library.
+
+## Concepts
+
+What several tools learned about one subject, and what phactory does today.
+
+- [agent status](concepts/agent-status.md): OSC 7501 and 7577, and why nobody should read the screen.
+- [input](concepts/input.md): sequences in pieces, pastes that pause, stray replies, the clipboard.
+- [past sessions](concepts/past-sessions.md): where agents keep them, what is in a transcript, and what resuming needs.
+- [drawing](concepts/drawing.md): a limit on frames, and synchronised output.
+- [banners on macOS](concepts/banners-on-macos.md): what an app needs to show one, the permission, and how others keep the number down.
+- [telling agents about a tool](concepts/telling-agents.md): skills, marked sections, hooks and printed guides, and which of them agents really look at.
+- [a daemon on macOS](concepts/daemon-on-macos.md): permissions, environment, signals, limits, one daemon per socket.
+
+## Not written yet
+
+The studies have material on these. Write the page when a feature needs it.
+
+- **T3 Code:** temporary sessions that can be kept. See the same page.

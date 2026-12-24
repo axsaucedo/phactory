@@ -8,8 +8,16 @@ GHOSTTY_VT_URL     := https://release.files.ghostty.org/libghostty-vt/$(GHOSTTY_
 GHOSTTY_DIR        := deps/ghostty-vt
 
 PH := target/release/ph
-RUNNER := target/tools/runner
+RUNNER := target/tools/release/runner
+# The test tools are a crate of their own that shares nothing with ph.
+TOOLS := --manifest-path tools/runner/Cargo.toml
+# And so is the app that shows notifications, the only thing here with other people's
+# macOS bindings in it.
+HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
+APP := target/helper/φactory.app
+BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
+SKILL := skills/ph/SKILL.md
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
 # The runner puts test sockets at ~/.ph-test-*.sock (macOS caps socket paths
@@ -18,9 +26,11 @@ DEV_SOCK := $(HOME)/.ph-dev.sock
 export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
 export PH_BIN := $(CURDIR)/$(PH)
+# The tests run the helper without its app, where it can only write to a file.
+export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install tools test lint battery battery-quick run clean ffi start serve tests
+.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -44,6 +54,8 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 		echo $(GHOSTTY_VT_VERSION) > $(GHOSTTY_DIR)/VERSION; rm -rf deps/dl; \
 	fi
 	cargo fetch --locked
+	cargo fetch --locked $(TOOLS)
+	cargo fetch --locked --manifest-path helper/Cargo.toml
 
 # A fresh clone has no libghostty-vt yet, and build.rs cannot link without
 # it, so anything that compiles fetches it first (once).
@@ -53,23 +65,78 @@ $(GHOSTTY_DIR)/VERSION:
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
-install: build ## Copy ph to ~/.local/bin (it must exist and be on your PATH)
+# The app for notifications goes with it, so that `ph setup` needs no repository.
+install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
-	cp $(PH) $(HOME)/.local/bin/ph
+	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
+	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
+	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
+	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
+	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
 
-tools: ## Build the Go test runner and the fake programs (target/tools)
-	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/runner ./cmd/runner
-	cd tools/runner && CGO_ENABLED=0 go build -o ../../target/tools/phfake ./cmd/phfake
+# A bridge until ph can reload itself: install, then stop the real daemon so the
+# next `ph` starts the new build. SIGTERM keeps the layout, so tabs and splits
+# come back and agents are resumed; running programs and scrollback are lost.
+# The match names the real socket, so test daemons on other sockets are left alone.
+reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
+	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
+	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
+
+# The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
+dev-reinstall: build ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
+	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
+	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
+	$(HOME)/.local/bin/ph-dev setup --shader --prompt
+	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
+	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
+
+helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
+	cargo build --release --locked $(HELPER)
+	@helper/bundle.sh target/helper/release/phactory-notify target/helper
+	@echo "ph setup --notify signs and installs it"
+
+tools: ## Build the test runner and the fake programs (target/tools)
+	cargo build --release --locked $(TOOLS) --target-dir target/tools
+	cargo build --release --locked $(HELPER)
 
 test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
 	@mkdir -p tmp
 	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
-lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
+	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
+	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
+	python3 tools/modgraph.py check
+	@$(MAKE) -s skill-check
+
+# Not part of `make test`: it needs OpenGL and Python packages, which it puts
+# in tmp/venv. Run it after every change to the shader or to src/fx.rs.
+shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and never hides a pane
+	@test -x tmp/venv/bin/python || python3 -m venv tmp/venv
+	@tmp/venv/bin/python -c "import moderngl, numpy, PIL, pyte" 2>/dev/null || tmp/venv/bin/python -m pip install --quiet moderngl numpy pillow pyte
+	tmp/venv/bin/python tools/shadercheck.py
+
+modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
+	python3 tools/modgraph.py
+
+skill: build ## Write skills/ph/SKILL.md again from the table of commands (src/rows.rs) and src/skill.md
+	$(PH) skill > $(SKILL)
+
+# It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of
+# the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
+skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
+	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
+
+# A target of its own, so that a workflow can run it on a file that is out of date.
+skill-check:
+	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
+
+walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
+	python3 docs/walkthrough-src/build.py
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
@@ -78,6 +145,14 @@ battery: build tools ## The full robustness battery, 10-minute soak included (ab
 battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+
+bench: build tools ## Speed against tmux: what the owner expects, and no worse than the stored baseline (about a minute)
+	@mkdir -p tmp
+	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
+
+bench-update: build tools ## Rewrite the speed baseline; the commit must say why
+	@mkdir -p tmp
+	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
 
 run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
 	@mkdir -p tmp/dev

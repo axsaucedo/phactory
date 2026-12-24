@@ -2,7 +2,9 @@
 // puts the terminal in raw mode on the alternate screen with the richest
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
+use crate::fx;
 use crate::proto::{self, frame};
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -15,9 +17,25 @@ pub fn dir() -> String {
     std::env::var("PH_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.ph", std::env::var("HOME").unwrap_or_default()))
 }
 
+/// Whether this is the staging copy (`ph --dev`), which has a folder of its own.
+pub fn staging() -> bool {
+    dir().ends_with("/.ph-dev")
+}
+
 /// The daemon's socket (`PH_SOCK`, else `~/.ph/ph.sock`).
 pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))
+}
+
+/// Whether a variable of the shell that starts the daemon is passed on. Every
+/// pane inherits the daemon's environment for as long as it lives, so one
+/// started from an agent's pane must not carry that agent's variables. These
+/// say who the owner is, where his programs are and which terminal he uses;
+/// his login shell sets the rest again in each pane. PH_SHADER is about the
+/// terminal of one client, never about a pane.
+fn daemon_keeps(name: &str) -> bool {
+    const KEEP: [&str; 10] = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
+    KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && !matches!(name, "PH_PANE" | "PH_SHADER"))
 }
 
 /// Start the daemon in the background if nothing answers on the socket. It
@@ -35,6 +53,7 @@ pub fn ensure_daemon() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
+    cmd.env_clear().envs(std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(daemon_keeps)));
     cmd.args(["daemon", &sock, &format!("{d}/layout.json"), &format!("{d}/log.jsonl"), "restore"])
         .current_dir(std::env::var("HOME").unwrap_or_else(|_| "/".into()))
         .stdin(std::process::Stdio::null())
@@ -59,11 +78,21 @@ pub fn ensure_daemon() -> Result<(), String> {
     Err(format!("the daemon did not answer on {sock}; see {d}/daemon.log"))
 }
 
+/// One request on its own connection: the reply's JSON, or empty if no
+/// daemon answers.
+pub fn raw(sock: &str, req: &str) -> String {
+    let Ok(mut s) = UnixStream::connect(sock) else { return String::new() };
+    let _ = s.write_all(&frame(b'J', req.as_bytes()));
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
+}
+
 /// Ask the daemon which protocol it speaks before asking it anything else,
 /// so a daemon from an older build (which cannot check) never runs a
 /// request it would misread. Those answer "unknown op" with no version.
 pub fn check_version() -> Result<(), String> {
-    let r = crate::raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
+    let r = raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
     if r.is_empty() {
         return Err(format!("no daemon on {}", sock()));
     }
@@ -74,10 +103,92 @@ pub fn check_version() -> Result<(), String> {
     }
 }
 
+/// One request, one reply, on its own connection. `from` says which pane
+/// asked, when the caller runs inside one: such a request never takes the
+/// owner's focus. Empty, the owner asks.
+pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
+    req["from"] = json!(from);
+    req["v"] = json!(proto::PROTO);
+    if req["op"] != "kill-server" {
+        check_version()?;
+    }
+    let reply = raw(&sock(), &req.to_string());
+    serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", sock()) } else { reply })
+}
+
+/// The same for a request whose answer is its text, usually a pane's name.
+pub fn ask(from: &str, req: Value) -> Result<String, String> {
+    match call_from(from, req)? {
+        v if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
+        v => Err(v["err"].as_str().unwrap_or("failed").to_string()),
+    }
+}
+
+/// `ph hook`, which Claude Code runs when a turn begins and when it ends
+/// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
+/// nothing and never fails: a word of ours would reach the agent, and an error
+/// him. After 2 s it gives up.
+pub fn hook() -> i32 {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        std::process::exit(0);
+    });
+    // A `claude -p` that an agent runs has the pane and the hooks of its parent.
+    let nested = std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|e| e != "cli");
+    let mut said = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut said);
+    let e: Value = serde_json::from_slice(&said).unwrap_or_default();
+    let (text, behind) = match e["hook_event_name"].as_str() {
+        Some("UserPromptSubmit") => ("began", 0),
+        Some("Stop") => ("ended", e["background_tasks"].as_array().map_or(0, Vec::len)),
+        _ => return 0,
+    };
+    if !nested && !my_pane().is_empty() {
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "v": proto::PROTO}).to_string());
+    }
+    0
+}
+
+/// Bytes in a request.
+pub fn b64(s: &str) -> String {
+    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s)
+}
+
+/// The pane this process runs in, if it is one.
+pub fn my_pane() -> String {
+    std::env::var("PH_PANE").unwrap_or_default()
+}
+
+/// Every pane as the daemon knows it (`panes` in docs/protocol.md), or none if
+/// no daemon answers.
+pub fn panes() -> Vec<Value> {
+    let v: Value = serde_json::from_str(&raw(&sock(), r#"{"op":"panes"}"#)).unwrap_or_default();
+    serde_json::from_str(v["text"].as_str().unwrap_or("[]")).unwrap_or_default()
+}
+
+/// A pane's name: "3" means p3.
+pub fn pane(s: &str) -> String {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
+}
+
+/// Whether the word after `--right` or `--below` is the pane to go beside, and not
+/// the program or the prompt already: `p7`, `7`, or the name of a pane there is.
+pub fn is_pane(w: &str) -> bool {
+    let n = w.strip_prefix('p').unwrap_or(w);
+    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
+}
+
+/// The owner's rules for resuming agents, next to the layout.
+pub fn resume_conf() -> String {
+    format!("{}/resume.conf", dir())
+}
+
 // ---- the terminal ----
 
 static SAVED: OnceLock<libc::termios> = OnceLock::new();
 static KITTY: OnceLock<bool> = OnceLock::new();
+/// The daemon may put the shader's numbers in this terminal's palette.
+static SHADER: OnceLock<bool> = OnceLock::new();
 static SIG_W: AtomicI32 = AtomicI32::new(-1);
 
 const SETUP: &str = "\x1b[?1049h\x1b[?2004h\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[H\x1b[2J";
@@ -88,6 +199,9 @@ const TEARDOWN: &str = "\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?2004l\
 fn restore() {
     let keys = if *KITTY.get().unwrap_or(&false) { "\x1b[<u" } else { "\x1b[>4m" };
     let mut out = std::io::stdout();
+    if *SHADER.get().unwrap_or(&false) {
+        let _ = out.write_all(fx::RESET);
+    }
     let _ = out.write_all(format!("{keys}{TEARDOWN}").as_bytes());
     let _ = out.flush();
     if let Some(t) = SAVED.get() {
@@ -104,20 +218,52 @@ extern "C" fn on_signal(sig: libc::c_int) {
     unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
 }
 
-fn size() -> (u16, u16) {
+/// The window in cells, and a cell in pixels (0 if the terminal does not say).
+fn size() -> (u16, u16, u16, u16) {
     // SAFETY: winsize is plain data; TIOCGWINSZ fills it.
     let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
     unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
-    (ws.ws_col.max(1), ws.ws_row.max(1))
+    let (cols, rows) = (ws.ws_col.max(1), ws.ws_row.max(1));
+    (cols, rows, ws.ws_xpixel / cols, ws.ws_ypixel / rows)
+}
+
+/// The device of this terminal, `/dev/ttys016`, empty if it has none.
+fn tty() -> String {
+    // SAFETY: ttyname gives null, or a string that stays until it is called again.
+    let name = unsafe { libc::ttyname(0) };
+    if name.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned() }
+}
+
+/// Which of our shaders the Ghostty that started this terminal runs, if any:
+/// the file `ph setup` writes sets PH_SHADER next to the shader, so a
+/// window has the one only with the other.
+fn has_shader() -> Option<String> {
+    std::env::var("PH_SHADER").ok().filter(|v| !v.is_empty())
+}
+
+/// Give this terminal its own palette back before anything else, in case a
+/// client was killed here with SIGKILL and left the shader's numbers in it.
+/// Without asking: a palette that nobody changed stays as it is. PH_SHADER of
+/// any version says that a client may have been here; inside tmux the numbers
+/// never reached the palette.
+pub fn mend_palette() {
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    // SAFETY: isatty on fd 1.
+    if set("PH_SHADER") && !set("TMUX") && unsafe { libc::isatty(1) } == 1 {
+        let _ = std::io::stdout().write_all(fx::RESET);
+    }
 }
 
 /// Ask the terminal, once, what the daemon needs to know about it: whether
 /// it speaks the kitty keyboard protocol, its foreground, background and
 /// cursor colours, the first 16 palette colours and its cell size in pixels.
-/// Device attributes go last as the end marker (every terminal answers
-/// them). Returns what it said and any typing that arrived meanwhile.
-fn probe() -> (bool, proto::Facts, Vec<u8>) {
-    let mut q = String::from("\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
+/// It is also asked its name: PH_SHADER comes along into tmux and other
+/// terminals started from there, where no number reaches the shader and no
+/// picture shows. Device attributes go last as the end marker (every
+/// terminal answers them). Returns whether it has kitty keys, whether it is
+/// Ghostty, its facts, and any typing that arrived meanwhile.
+fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
+    let mut q = String::from("\x1b[>q\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
     for i in 0..16 {
         q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
     }
@@ -148,8 +294,16 @@ fn probe() -> (bool, proto::Facts, Vec<u8>) {
     let kitty = find_reply(&got, b'u').is_some();
     let mut f = proto::Facts { palette: vec![String::new(); 16], ..Default::default() };
     let mut rest = Vec::new();
+    let mut ghostty = false;
     let mut i = 0;
     while i < got.len() {
+        // Its name and version: DCS > | ghostty 1.4.0 ST.
+        if got[i..].starts_with(b"\x1bP>|") {
+            let Some(e) = (i + 4..got.len()).find(|&j| got[j..].starts_with(b"\x1b\\")) else { break };
+            ghostty = got[i + 4..e].starts_with(b"ghostty");
+            i = e + 2;
+            continue;
+        }
         // An OSC reply, ended by ST or BEL: a colour.
         if got[i..].starts_with(b"\x1b]") {
             let end = (i + 2..got.len()).find(|&j| got[j] == 7 || got[j..].starts_with(b"\x1b\\"));
@@ -191,7 +345,7 @@ fn probe() -> (bool, proto::Facts, Vec<u8>) {
         rest.push(got[i]);
         i += 1;
     }
-    (kitty, f, rest)
+    (kitty, ghostty, f, rest)
 }
 
 /// The span of a `CSI ? ... <f>` reply in `b`.
@@ -213,8 +367,10 @@ fn find_reply(b: &[u8], f: u8) -> Option<(usize, usize)> {
 }
 
 /// Attach to the daemon: the whole screen, or with `pane` that one pane
-/// passed straight through. Returns the exit code.
-pub fn attach(pane: Option<&str>) -> i32 {
+/// passed straight through. `hint` is what the status line should tell him
+/// first, given whether this window has the shader of another ph. Returns the
+/// exit code.
+pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'static str)>) -> i32 {
     if let Err(e) = check_version() {
         eprintln!("ph: {e}");
         return 1;
@@ -256,51 +412,32 @@ pub fn attach(pane: Option<&str>) -> i32 {
         unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
     }
 
-    let (kitty, facts, early) = probe();
+    mend_palette();
+    let (kitty, ghostty, facts, early) = probe();
     let _ = KITTY.set(kitty);
+    // The shader of another ph could misread the numbers, or not know a style.
+    let loaded = has_shader().filter(|_| ghostty && pane.is_none());
+    let shader = loaded.as_ref().is_some_and(|v| *v == fx::shader_id());
+    let _ = SHADER.set(shader);
+    let other = loaded.is_some() && !shader;
     let keys = if kitty { "\x1b[>1u" } else { "\x1b[>4;2m" };
     let mut out = std::io::stdout();
     let _ = out.write_all(format!("{SETUP}{keys}").as_bytes());
     let _ = out.flush();
 
-    let (cols, rows) = size();
+    let (cols, rows, ..) = size();
     let ascii = std::env::var("PH_ASCII").is_ok_and(|v| v == "1")
         || ["LC_ALL", "LC_CTYPE", "LANG"]
             .iter()
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let mut why = pump(&mut s, fds[0]);
-    // Hot reload spike: the daemon is being replaced by a new build. Typing
-    // waits in this terminal meanwhile (we do not read it), so none is lost.
-    while matches!(&why, Ok(m) if m == RELOAD) {
-        // The old daemon still listens until its exec closes this
-        // connection; connecting before that would reach the old one.
-        let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut b = [0u8; 4096];
-        while matches!(s.read(&mut b), Ok(n) if n > 0) {}
-        let until = Instant::now() + Duration::from_secs(10);
-        let mut next = None;
-        while next.is_none() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(5));
-            next = UnixStream::connect(&sock).ok();
-        }
-        let Some(mut n) = next else {
-            why = Ok("[the daemon did not come back after a reload]".into());
-            break;
-        };
-        let (cols, rows) = size();
-        let mut req = req.clone();
-        (req["cols"], req["rows"]) = (cols.into(), rows.into());
-        let _ = n.write_all(&frame(b'J', req.to_string().as_bytes()));
-        s = n;
-        why = pump(&mut s, fds[0]);
-    }
+    let why = pump(&mut s, fds[0]);
     restore();
     match why {
         Ok(msg) => {
@@ -314,13 +451,12 @@ pub fn attach(pane: Option<&str>) -> i32 {
     }
 }
 
-const RELOAD: &str = "\0reload";
-
 /// Copy bytes both ways until the daemon closes (a detach) or a signal.
 fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
     let mut inb: Vec<u8> = Vec::new();
     let mut out = std::io::stdout();
     let mut first = true;
+    let mut b = [0u8; 16 << 10];
     loop {
         let mut p = [
             libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 },
@@ -337,8 +473,8 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
             let n = unsafe { libc::read(sig_r, b.as_mut_ptr().cast(), b.len()) };
             for &sig in &b[..n.max(0) as usize] {
                 if sig as i32 == libc::SIGWINCH {
-                    let (cols, rows) = size();
-                    let r = serde_json::json!({"op": "ui-size", "cols": cols, "rows": rows});
+                    let (cols, rows, cell_w, cell_h) = size();
+                    let r = serde_json::json!({"op": "ui-size", "cols": cols, "rows": rows, "cell_w": cell_w, "cell_h": cell_h});
                     let _ = s.write_all(&frame(b'J', r.to_string().as_bytes()));
                 } else {
                     return Ok(format!("ph: stopped by signal {sig}"));
@@ -357,7 +493,6 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
             }
         }
         if p[1].revents != 0 {
-            let mut b = [0u8; 64 << 10];
             let n = match s.read(&mut b) {
                 Ok(0) | Err(_) => return Ok("[detached]".into()),
                 Ok(n) => n,
@@ -375,11 +510,6 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                 match inb[0] {
                     b'O' | b'R' => {
                         let _ = out.write_all(payload);
-                    }
-                    b'J' if !first && payload.starts_with(br#"{"reload""#) => {
-                        // Every key sent before this is handled before the handover.
-                        let _ = s.write_all(&frame(b'J', br#"{"op":"reload-ack"}"#));
-                        return Ok(RELOAD.into());
                     }
                     b'J' if first => {
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
