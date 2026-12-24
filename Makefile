@@ -68,7 +68,9 @@ build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
-	cp $(PH) $(HOME)/.local/bin/ph
+	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
+	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
+	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
@@ -81,9 +83,12 @@ reinstall: install ## Install, then stop the running daemon (layout kept); run p
 	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
-dev-reinstall: build ## Put this build beside ph as ph-dev and stop the staging copy; ph --dev starts it, next to the real ph
+# The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
+dev-reinstall: build ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
+	$(HOME)/.local/bin/ph-dev setup --shader --prompt
+	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
 helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you

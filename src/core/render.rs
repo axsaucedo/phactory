@@ -434,7 +434,7 @@ impl Core {
         };
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
         // The staging copy says so whenever the line has nothing else to say.
-        let mut says: &[(&str, &str)] = if self.dir().is_some_and(|d| d.ends_with("/.ph-dev")) { &[("dev", "the staging copy")] } else { &[] };
+        let mut says: &[(&str, &str)] = if self.staging() { &[("dev", "the staging copy")] } else { &[] };
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());

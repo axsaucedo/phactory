@@ -18,7 +18,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
 - `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
 - `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
-- `make dev-reinstall`: put this build beside `ph` as `ph-dev` and stop the staging copy. `ph --dev` then runs it on `~/.ph-dev`, next to the owner's real `ph` and apart from it, so a build can be tried without stopping his sessions. Only he runs it.
+- `make dev-reinstall`: put this build beside `ph` as `ph-dev`, write its shader, prompt and Ghostty file to `~/.ph-dev`, and stop the staging copy. `ph --dev` then opens it in a Ghostty window of its own, next to the owner's real `ph` and apart from it, so a build and its look can be tried without stopping his sessions; `ph --dev ls` and other commands open nothing. Only he runs it. `PH_DEV_DRY=1` prints the `open` command instead.
 - `make helper`: `φactory.app`, which shows the notifications, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Notifications never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.

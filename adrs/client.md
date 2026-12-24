@@ -59,7 +59,14 @@ Why: a setting costs a line in a table and a number to the shader; a style costs
 
 
 
+
 What is missing shows on the status line when he attaches: another ph's shader, a prompt file that no `.zshrc` loads, notifications that are on without their app.
+
+
+## The staging copy has a Ghostty of its own
+
+
+
 
 
 ## "Attach to one pane" exists alongside the full screen

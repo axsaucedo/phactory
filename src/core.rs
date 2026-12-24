@@ -714,6 +714,11 @@ impl Core {
         Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
     }
 
+    /// Whether this is the staging copy (`ph --dev`).
+    fn staging(&self) -> bool {
+        self.dir().is_some_and(|d| d.ends_with("/.ph-dev"))
+    }
+
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {

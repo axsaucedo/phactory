@@ -9,6 +9,8 @@ Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$
 
 To try a change to this, set `HOME` to a throwaway folder and `XDG_CONFIG_HOME` and `PH_DIR` to nothing, as `s02` does. Every place above follows from those.
 
+The staging copy (`make dev-reinstall`, `ph --dev`) has its own shader in `~/.ph-dev`, and a Ghostty of its own that loads it: the quickest way to see a changed shader in a real window without touching the real one.
+
 ## Three places
 
 - `src/look.rs`: the settings, the themes, and the timing and curve of everything that moves.
