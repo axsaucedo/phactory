@@ -95,11 +95,23 @@ fn usage(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// The runner is often started in a pane of the owner's own ph, whose PH_SOCK,
+/// PH_DIR and PH_PANE lead to his session. Nothing a test starts may inherit
+/// them, so only what is meant for the runner itself stays.
+fn leave_his_ph() {
+    const OURS: [&str; 4] = ["PH_BIN", "PH_RUNNER_TMP", "PH_NOTIFY_HELPER", "PH_VERBOSE"];
+    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("PH_") && !OURS.contains(&k))) {
+        // SAFETY: the first thing main does, so there is no other thread.
+        unsafe { std::env::remove_var(k) };
+    }
+}
+
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {
     value.parse().unwrap_or_else(|_| usage(&format!("{flag}: not a number: {value}")))
 }
 
 fn main() {
+    leave_his_ph();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
