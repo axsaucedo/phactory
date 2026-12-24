@@ -13,6 +13,7 @@ Why: a multi-step workflow catches the bugs that live between features (a restar
 
 ## Fake programs stand in for agents and editors
 
+`phfake` (`tools/runner/src/bin/phfake`) is one small executable with many roles: a line shell with prompt marks, an agent that reports OSC 7501 states on cue, a Neovim with two splits and vim-tmux-navigator's logic, programs that ask for kitty keys, the mouse or colours, one that ignores SIGHUP, a soak agent and a hostile-output writer. `phfake transcript` writes a past session as Claude Code or Codex keeps it, for the finder's workflows; the runner sets `PH_STORES` for every daemon and command, so that no test ever indexes the owner's own. `fake:NAME` in a workflow runs it under a hard link called NAME (`claude`, `codex`, `copilot`, `nvim`), and those names come first on the daemon's `PATH`, so the daemon sees real process names. The daemon contains no fake programs and never special-cases them.
 
 Why: real agents are slow, cost money and change every week; a fake that speaks the same protocol on a real pty is deterministic. Hard links, not symlinks, because macOS names a process after a symlink's target.
 
@@ -36,6 +37,7 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 ## Workflows only, with two documented exceptions
 
 
+Why: tests of internals freeze the design and pass while the tool is broken. The exceptions are a rule whose failure is invisible from outside, and one that is a table and best read as such.
 
 ## The battery abuses a daemon before every merge
 
@@ -46,11 +48,13 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 
 For times the fast tenth of the samples is judged. On a busy machine the median moves by several times, for tmux as for us, while the ratio of the fast tenths stays put. What makes only some keys slow does not show in it, so the ratio of the medians may also be at most 1.75 times the baseline's; a slowdown of fewer than half of them still shows only in the table. A measure that misses is measured a second time and fails only if it misses again. With more than 8 programs waiting for each processor (`SWAMPED`) a time that misses is said but does not fail the bench: a key goes through more threads in ph than in tmux, so with every processor taken its echo is 2.5 to 3 times tmux's whatever the build. Run it again when the machine is quieter.
 
+Memory is the physical footprint, which Activity Monitor shows. The resident size that `ps` shows leaves out what macOS has compressed, so it says anything from 14 to 160 MB for a daemon whose footprint is 156 MB. CPU is read once the daemon has been left alone for more than a second, because it looks at what a new pane runs a second after its output.
 
 Why: features make a terminal slow a little at a time, and nobody notices the day it happens. A number in milliseconds depends on the machine and on what else it is doing; the ratio to a program that did the same work a moment ago does not.
 
 ## What the owner expects of our speed
 
+He approved these, and `make bench` fails on each. They are in `MEASURES` in `bench.rs`.
 
 | What | At most | Why |
 |---|---|---|
@@ -58,6 +62,7 @@ Why: features make a terminal slow a little at a time, and nobody notices the da
 | Attach, switch tab, switch focus, wheel, print 200,000 lines with and without a client | tmux | phactory replaces tmux for him, so it must not feel slower. |
 | Open a pane | 1.5 times tmux | Most of it is the program starting. |
 | Memory for each extra pane | 0.25 MB | Twenty and more panes stay open for weeks. |
+| CPU with 1 pane and with 22, and nothing happening | 1% | Panes that wait must not cost battery. |
 
 "No worse than with 1 pane" is judged as: from 1 pane to 22 we lose no more than tmux does. The two are measured half a minute apart, and the machine may have got busier. A time in milliseconds is allowed to grow by as much as tmux's own time grew since the baseline, for the same reason; the ratio is not.
 
