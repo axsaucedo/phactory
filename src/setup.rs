@@ -1921,7 +1921,7 @@ pub fn renew_shader() {
         if unsafe { libc::kill(ghostty, libc::SIGUSR2) } != 0 || write(&note, &told).is_err() {
             return;
         }
-        std::thread::sleep(Duration::from_millis(300)); // it compiles the shader
+        std::thread::sleep(Duration::from_millis(500)); // it compiles the shader, 0.4 s in a try
     }
     // SAFETY: nothing else runs yet.
     unsafe { std::env::set_var("PH_SHADER", id) };
