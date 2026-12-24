@@ -19,6 +19,7 @@ Why: drawing in the daemon keeps it where workflows reach it through the socket,
 
 
 
+
 ## A state is the colour of its tool's logo
 
 Each agent has the logo of its tool where its mark was: on the tab, in the title of its pane, in the overview and the sidebar, and in the palette, where it also takes the place of the character that named the tool. The logo has the colour of the state (`draw::logo_ink`): idle grey, working blue, waiting amber, done green until he has seen it, failed red, unknown violet. A tab has one for each agent in the order of the panes; of more than 6 (`draw::few`) those that need him least become a number. A shell has none.

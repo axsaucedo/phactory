@@ -26,7 +26,7 @@
 // (the SGR of one cell), N.modes, N.tty (raw or cooked), N.device
 // (`/dev/ttys016`), N.alive, N.code,
 // N.bells (BEL bytes the client wrote), N.title (the last window title),
-// N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
+// N.clip (the last clipboard write, OSC 52, decoded), N.frames (synchronised updates so far), N.quiet (ms since the
 // client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once) and N.fx.*, what a shader would read in the
@@ -447,6 +447,7 @@ impl Term {
         // The last clipboard write (OSC 52) the client sent its terminal, decoded.
         let clip = last_osc(&s.out, "\x1b]52;c;").map_or(Vec::new(), b64_decode);
         m.insert(format!("{name}.clip"), lossy(&clip));
+        m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
         m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
         let sent = pictures(&s.out);
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());

@@ -27,6 +27,9 @@ const SPIN: Duration = Duration::from_millis(200);
 const POWER: Duration = Duration::from_secs(30);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
+/// A window with the shader that he is not in gets a frame at most this often:
+/// each makes its Ghostty draw the whole window, and he is looking elsewhere.
+const BEHIND: Duration = Duration::from_millis(250);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
 /// end instead of piling up.
 const TICK_BEHIND: usize = 4 << 10;
@@ -63,6 +66,8 @@ pub(super) struct Client {
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
+    /// When it last got a frame.
+    pub(super) drew: Option<Instant>,
 }
 
 impl Client {
@@ -120,7 +125,14 @@ impl Core {
         if ready.iter().any(|&i| self.ui[i].sub.queued() > CLIENT_BEHIND) {
             self.dirty = true;
         }
-        let ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        let mut ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        let watched = self.watched();
+        ready.retain(|&i| {
+            let c = &self.ui[i];
+            let next = c.drew.filter(|_| self.shader_on(i) && watched != Some(c.sub.id)).map(|t| t + BEHIND).filter(|t| *t > Instant::now());
+            self.behind_due = self.behind_due.into_iter().chain(next).min();
+            next.is_none()
+        });
         if ready.is_empty() {
             return;
         }
@@ -138,7 +150,6 @@ impl Core {
         self.read_front();
         let mut frames: [Option<(Grid, Cursor)>; 4] = Default::default();
         let mut dropped = Vec::new();
-        let watched = self.watched();
         for i in ready {
             let (ascii, shader) = (self.ui[i].ascii, self.shader_on(i));
             let kind = kind(ascii, shader);
@@ -195,6 +206,7 @@ impl Core {
             if !cl.sub.push(&frame(b'O', &bytes)) {
                 dropped.push(cl.sub.id);
             }
+            cl.drew = Some(Instant::now());
             // Only a frame with something in it starts the wait: a key makes
             // an empty one before its echo comes, which must not hold the
             // echo back. Nor may one with nothing but numbers.
@@ -261,11 +273,11 @@ impl Core {
         self.ui[i].shader && self.fx.look.on(look::SHADER)
     }
 
-    /// The window he is in, or was in last. Only there does anything move: each
-    /// tick makes a Ghostty draw all of its window anew, and a second one, often
-    /// behind the first, cost as much as the one he looks at.
+    /// The window he is in, if he is in one of ours. Only there does anything
+    /// move: each tick makes a Ghostty draw all of its window anew, and a second
+    /// one, often behind the first, cost as much as the one he looks at.
     pub(super) fn watched(&self) -> Option<u64> {
-        self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
+        self.ui.iter().filter(|_| self.term_focus).filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
     }
 
     /// Something moves: tell the shaders the time. No cell changes, and it
