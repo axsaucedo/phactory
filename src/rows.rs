@@ -236,6 +236,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "notify install [APP]", "", "", "is ph setup --notify; with APP, the app from there"),
     c(PERSON, "notify test", "", "", "one notification now"),
     c(PERSON, "kill-server", "", "", "stop the daemon and every pane, forget the layout"),
+    c(PERSON, "restart", "", "", "start the installed ph in place of the one that runs. The window stays, tabs, splits and folders come back, agents are resumed; other programs and the scrollback go"),
     c(PERSON, "setup", "", "", "set up everything ph needs outside itself: asks for each piece, says first what it would change, and can remember your answers"),
     c(PERSON, "setup minimal|standard|full", "", "", "the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is"),
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),

@@ -3,6 +3,7 @@
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
+use crate::proc;
 use crate::proto::{self, frame};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -60,14 +61,19 @@ pub fn ensure_daemon() -> Result<(), String> {
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);
     use std::os::unix::process::CommandExt;
-    // SAFETY: setsid is async-signal-safe.
+    // SAFETY: setsid, fork and _exit are async-signal-safe.
+    // The fork leaves it to launchd: a client that outlives its daemon (`ph
+    // restart`) would keep the dead one as a zombie.
     unsafe {
         cmd.pre_exec(|| {
             libc::setsid();
+            if libc::fork() > 0 {
+                libc::_exit(0);
+            }
             Ok(())
         });
     }
-    cmd.spawn().map_err(|e| format!("cannot start the daemon: {e}"))?;
+    cmd.spawn().and_then(|mut c| c.wait()).map_err(|e| format!("cannot start the daemon: {e}"))?;
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until {
         if UnixStream::connect(&sock).is_ok() {
@@ -122,6 +128,50 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
         v if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
         v => Err(v["err"].as_str().unwrap_or("failed").to_string()),
     }
+}
+
+/// `ph restart`: the daemon stops with its layout saved, and each attached client
+/// becomes the ph that is installed now, which starts the new daemon. One from
+/// before there was `restart` can only be stopped.
+pub fn restart() -> Result<String, String> {
+    let Ok(s) = UnixStream::connect(sock()) else { return Ok("no ph runs; ph starts the one that is installed".into()) };
+    let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
+    if r["ok"] == true {
+        return Ok("ph restarts, and its windows come back by themselves".into());
+    }
+    let mut pid: libc::pid_t = 0;
+    let mut len = std::mem::size_of_val(&pid) as libc::socklen_t;
+    // SAFETY: LOCAL_PEERPID writes one pid_t, the process that listens there.
+    let got = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&raw mut pid).cast(), &mut len) };
+    if got != 0 || !proc::args(pid).contains(" daemon ") {
+        return Err(format!("the daemon on {} does not know restart, and which process it is cannot be told", sock()));
+    }
+    // Said before: this may be one of its panes, which goes with it.
+    println!("The ph that runs is too old to come back by itself. In 5 seconds it stops, with its tabs kept,\nand you are in the shell it was started from. This once, type there: ph");
+    std::thread::sleep(Duration::from_secs(5));
+    // SAFETY: a signal to the daemon found above.
+    if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
+        return Err(format!("cannot stop the daemon, pid {pid}"));
+    }
+    Ok("stopped; type ph".into())
+}
+
+/// The daemon restarts: become the ph that is on disk now, called as this one
+/// was. `path` is the daemon's PATH, for the next one: that of a window which
+/// Ghostty started without a shell has none of his folders. Returns only if
+/// that failed.
+fn become_new(path: &[u8]) -> String {
+    use std::os::unix::{ffi::OsStrExt, process::CommandExt};
+    restore();
+    println!("ph: restarting");
+    let mut new = match std::env::current_exe() {
+        Ok(me) => std::process::Command::new(me),
+        Err(e) => return format!("cannot restart: {e}"),
+    };
+    if !path.is_empty() {
+        new.env("PATH", std::ffi::OsStr::from_bytes(path));
+    }
+    format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
 /// `ph hook`, which Claude Code runs when a turn begins and when it ends
@@ -405,6 +455,9 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     unsafe {
         libc::pipe(fds.as_mut_ptr());
         libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
+        for fd in fds {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
+        }
     }
     SIG_W.store(fds[1], Ordering::Relaxed);
     for sig in [libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT] {
@@ -511,6 +564,7 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                     b'O' | b'R' => {
                         let _ = out.write_all(payload);
                     }
+                    b'X' => return Err(become_new(payload)),
                     b'J' if first => {
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {

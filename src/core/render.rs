@@ -153,6 +153,11 @@ impl Core {
     /// A client still busy with earlier frames is skipped and gets one
     /// fresh frame when it catches up.
     pub(super) fn render(&mut self) {
+        // Its panes close, but the windows keep their last picture and stay.
+        if self.restarting {
+            self.dirty = false;
+            return;
+        }
         if self.ui.is_empty() {
             (self.bell, self.clip) = (false, None); // nobody to ring or copy for
             self.panes.values_mut().for_each(|p| p.drawn = None);

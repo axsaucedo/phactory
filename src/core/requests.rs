@@ -505,6 +505,13 @@ impl Core {
                 self.handle(Msg::Shutdown);
                 Reply::ok()
             }
+            // Stop as on SIGTERM, and have the attached clients come back.
+            "restart" => {
+                self.save();
+                self.restarting = true;
+                self.handle(Msg::Shutdown);
+                Reply::ok()
+            }
             other => Reply::err(format!("unknown op {other}")),
         };
         Some(rep)

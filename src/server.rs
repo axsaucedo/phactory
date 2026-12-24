@@ -192,7 +192,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         Ok(r) => r,
         Err(e) => return reply(&mut s, Reply::err(format!("bad request: {e}"))),
     };
-    if req.v != 0 && req.v != proto::PROTO && req.op != "kill-server" {
+    if req.v != 0 && req.v != proto::PROTO && !matches!(req.op.as_str(), "kill-server" | "restart") {
         return reply(&mut s, Reply::err(proto::mismatch(proto::PROTO)));
     }
     let is_ui = req.op == "ui";

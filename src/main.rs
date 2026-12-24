@@ -149,8 +149,8 @@ fn main() {
             },
             _ => fail("usage: ph screen-text COLS ROWS < bytes"),
         },
-        "attach" if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
         "" | "attach" => match client::ensure_daemon() {
+            Ok(()) if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
             Ok(()) => client::attach(None, setup::hint),
             Err(e) => fail(&e),
         },
@@ -305,6 +305,7 @@ fn main() {
             _ => wrong(),
         },
         "kill-server" => quiet(json!({"op": "kill-server"})),
+        "restart" => say(client::restart()),
         "--skill" | "skill" => {
             print!("{}", rows::skill());
             0
