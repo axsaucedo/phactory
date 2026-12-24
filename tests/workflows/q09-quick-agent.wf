@@ -1,17 +1,22 @@
-# Tab goes round the agents that are installed, and the box starts with the one he
-# took last, also after a restart. ph quick says it with --agent.
+# C-t goes round the agents that are installed, and the box starts with the one he
+# took last, also after a restart. Tab leaves the agent alone: it goes to a shell
+# and back (q11). ph quick says it with --agent.
 ref: own
 term T 120 40
 expect clients=1 tabs=1
 termkeys T C-a Space
 expect popup=p2 p2.text~="claude  in temporary"
-termkeys T Tab
+termkeys T C-t
 expect p2.text~="codex  in temporary"
 termkeys T Tab
+expect p2.text~="shell  in " p2.text!~="codex"
+termkeys T C-t Tab
+expect p2.text~="codex  in temporary"
+termkeys T C-t
 expect p2.text~="copilot  in temporary"
-termkeys T Tab
+termkeys T C-t
 expect p2.text~="claude  in temporary"
-termkeys T Tab Tab
+termkeys T C-t C-t
 termpaste T "count the words id=cop-1"
 expect p2.text~="copilot  in" p2.text~="› count"
 termkeys T Enter
@@ -20,7 +25,7 @@ termkeys T C-a s
 expect popup= focus=p3
 termkeys T C-a Space
 expect popup=p4 p4.text~="copilot  in temporary"
-termkeys T Tab Escape
+termkeys T C-t Escape
 expect popup=
 restart
 term U 120 40
