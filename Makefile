@@ -30,7 +30,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -85,10 +85,11 @@ reinstall: install ## Install, then stop the running daemon (layout kept); run p
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
-dev-reinstall: build ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
+dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
 	$(HOME)/.local/bin/ph-dev setup --shader --prompt
+	@mkdir -p $(HOME)/.ph-dev && cp target/view/release/ph-view $(HOME)/.ph-dev/ph-view.new && mv $(HOME)/.ph-dev/ph-view.new $(HOME)/.ph-dev/ph-view
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
@@ -96,6 +97,9 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 	cargo build --release --locked $(HELPER)
 	@helper/bundle.sh target/helper/release/phactory-notify target/helper
 	@echo "ph setup --notify signs and installs it"
+
+view: ## Build ph-view, which draws the pages of ph view --rich (target/view)
+	cargo build --release --locked --manifest-path view/Cargo.toml --target-dir target/view
 
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
