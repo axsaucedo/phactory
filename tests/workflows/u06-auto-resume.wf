@@ -21,6 +21,8 @@ crash runs
 expect auto/runs.jsonl.lines=5 tab.2.panes=scan,cmd tabs=2 focus=S
 expect scan.text~="claude --resume s-1 --model 'claude-opus-5-6' \"$(/bin/cat" scan.text~="resumed s-1" scan.text~="go on and finish it" scan.state=working scan.session=s-1
 expect cmd.text~="at work"
+phrun G auto log scan scan-20261224-1530
+expect G.out~="Scan it all id=s-1"
 phrun G auto log scan --json
 expect G.out~="\"outcome\":\"interrupted\"" G.out~="has started it again" G.out~="\"resumed_from\":\"scan-20261224-1530\""
 phrun G auto log once

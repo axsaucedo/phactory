@@ -38,7 +38,6 @@ pub(super) struct Live {
     /// program ended, if that is why.
     over: Option<Instant>,
     exit: Option<String>,
-    worked: bool,
 }
 
 /// A run whose `skip-if` is being asked.
@@ -109,6 +108,8 @@ impl Core {
                 l.over = Some(Instant::now() + SETTLE);
             }
         }
+        // A crash loses at most a minute of what a run printed.
+        self.panes.keys().for_each(|id| self.keep_log(*id));
         let names = auto::names(&dir);
         if names.is_empty() {
             return; // nothing to look at, until one is added
@@ -288,7 +289,7 @@ impl Core {
         old.into_iter().for_each(|id| self.discard(id));
         let Some(p) = self.panes.get_mut(&id) else { return Ok(()) };
         p.auto = a.name.clone();
-        p.run = Some(Box::new(Live { run: run.clone(), awake: awake(p.pid), deadline: a.timeout.map(|s| (Instant::now() + Duration::from_secs(s), s)), over: None, exit: None, worked: false }));
+        p.run = Some(Box::new(Live { run: run.clone(), awake: awake(p.pid), deadline: a.timeout.map(|s| (Instant::now() + Duration::from_secs(s), s)), over: None, exit: None }));
         p.input.send(line.into_bytes());
         self.dirty = true;
         self.save(); // with the pid, or a daemon that dies now leaves it running
@@ -316,9 +317,8 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         let (state, behind) = (p.state.as_str(), p.behind);
         let Some(l) = p.run.as_mut().filter(|l| l.exit.is_none()) else { return };
-        l.worked |= state == "working";
-        // Idle after work is a turn that he broke off.
-        let ended = behind == 0 && (matches!(state, "done" | "error") || state == "idle" && l.worked);
+        // Not idle: that is a turn he broke off, to tell it something else.
+        let ended = behind == 0 && matches!(state, "done" | "error");
         l.over = ended.then(|| l.over.unwrap_or(Instant::now() + SETTLE));
     }
 
@@ -386,6 +386,7 @@ impl Core {
 
     /// All that its pane has, as text. Not its raw output, in which an agent draws
     /// its screen again ten times a second: hours of that can be read by nobody.
+    /// As much as a pane keeps, 5 MB of text, takes 20 ms.
     pub(super) fn keep_log(&self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(l) = &p.run else { return };
