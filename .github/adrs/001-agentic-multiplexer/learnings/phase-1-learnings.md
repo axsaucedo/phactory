@@ -208,3 +208,8 @@ Appended as they happen, newest last.
 - 2026-12-23. Tool marks (spike). In the kitty protocol's placeholder characters the colour of an underline is read as the number of the picture's placement. A picture that has to stand on a coloured line is placed under the number of that colour.
 - 2026-12-23. Tool marks (spike). A setting's name that was pruned is not free: two workflows and every layout file from before still know `marks` as the style of the state marks.
 - 2026-12-23. Tool logos (spike). The workflow runner counts a combining character as a column when it looks for the corners of the pane in front, so a row with placeholder characters fails its invariant although the screen is right.
+- 2026-12-24. Speed, 100x spike. Ghostty with no shader at all takes about half of what a picture costs today, so a faster shader can at most halve it. Pictures a second are what counts.
+- 2026-12-24. Speed, 100x spike. Any change of the palette makes Ghostty build every cell again: 60 a second cost 18% of a core, against 8% for an escape that changes nothing (`ESC [ m`), which draws a picture just the same, with `iTime` moved on.
+- 2026-12-24. Speed, 100x spike. The GPU lowers its clock when it has little to do, so the same picture takes 2 to 3 times as long in a quiet window as in a loop. Compare times only from the same kind of run.
+- 2026-12-24. Speed, 100x spike. `Fx::start` counts all of a long event as fine motion, so an agent that asks costs 125 ticks a second for 6 s.
+- 2026-12-24. Speed, 100x spike. A shader's cost says nothing about whether it draws right: one with a line lost in a comment had the same numbers. Look at a capture before believing a row.
