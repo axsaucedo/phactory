@@ -17,6 +17,7 @@ HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
 APP := target/helper/φactory.app
 BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
+SKILL := skills/ph/SKILL.md
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
 # Each runner puts its sockets in a folder of its own, ~/.ph-run-<pid>, which it
@@ -29,7 +30,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -68,7 +69,9 @@ build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
-	cp $(PH) $(HOME)/.local/bin/ph
+	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
+	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
+	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
@@ -103,11 +106,12 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
-lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors and the module graph, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	python3 tools/modgraph.py check
+	@$(MAKE) -s skill-check
 
 # Not part of `make test`: it needs OpenGL and Python packages, which it puts
 # in tmp/venv. Run it after every change to the shader or to src/fx.rs.
@@ -118,6 +122,18 @@ shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and
 
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
 	python3 tools/modgraph.py
+
+skill: build ## Write skills/ph/SKILL.md again from the table of commands (src/rows.rs) and src/skill.md
+	$(PH) skill > $(SKILL)
+
+# It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of
+# the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
+skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
+	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
+
+# A target of its own, so that a workflow can run it on a file that is out of date.
+skill-check:
+	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
 
 walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
 	python3 docs/walkthrough-src/build.py

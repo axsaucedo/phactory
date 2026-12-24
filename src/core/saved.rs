@@ -57,6 +57,8 @@ struct SavedPane {
     temp: Option<Temp>,
     #[serde(default)]
     parent: String,
+    #[serde(default)]
+    by: PaneId,
 }
 
 /// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
@@ -115,7 +117,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by }))
                 .collect(),
         }
     }
@@ -250,6 +252,7 @@ impl Core {
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
+                p.by = sp.by;
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.

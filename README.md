@@ -35,7 +35,7 @@ ph setup check      # how each piece stands and what would put it right; changes
 | Profile | What it does |
 |---|---|
 | `minimal` | only files in ph's own folder: the shader and the prompt's colours. Nothing loads them until you add a line yourself, or go on to `standard` |
-| `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc` and the keys for Neovim |
+| `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc`, the keys for Neovim, and a few lines about ph in what your agents read |
 | `full` | `standard`, the app for notifications, signed with your Apple Development identity if you have exactly one, notifications switched on, one line in a Claude Code hook of yours that shows notifications too, and Claude Code's trust |
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
@@ -49,6 +49,7 @@ A profile is only a name for flags. You can use those too, alone or after a prof
 | `--prompt` | writes the colours for a powerlevel10k prompt | `~/.ph/prompt.zsh` |
 | `--zshrc` | adds the line that loads those colours, after powerlevel10k, which sets its own; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too. One of the three: `--zshrc-prompt`, `--zshrc-cdp`, `--zshrc-tmux` | your `.zshrc` |
 | `--neovim` | lets `C-h/j/k/l` leave Neovim at its edge, unless your config does already | `after/plugin/ph.lua` in your Neovim config, a file of its own |
+| `--agents` | tells Claude Code, Codex and Copilot CLI, whichever you have, that they are in ph when they are, and how to learn its commands | a marked paragraph at the end of `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md` |
 | `--notify` | installs the app that shows notifications and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--notifications` switches notifications on | `~/.ph/φactory.app` |
 | `--hook` | if a Claude Code hook of yours shows notifications too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
@@ -255,18 +256,29 @@ Inside tmux there is no shader, because tmux does not let its numbers through. I
 
 ## Commands
 
-The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, and each prints JSON with `--json`:
+The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, and what returns facts prints JSON with `--json`. `ph COMMAND --help` tells of one:
 
 ```sh
 ph ls                             # the session: its tabs, and the panes in each
 ph ls --json                      # a flat list for agents: tabs and panes: program, folder, state, message, session
 ph new -c ~/proj claude           # a new tab in ~/proj running claude; prints the pane name
+ph new --right p3                 # a shell right of p3 (--below; without a pane, beside this one)
 ph popup make test                # in a pane that floats over the tab, until it is closed
 ph send p3 "run the tests" --enter
-ph wait p3 --state done,blocked --timeout 600
+ph send p3 --key C-c              # press a key; --key again for more
+ph wait p3 --timeout 600          # until it is done, blocked or failed; --state for others
+ph wait p3 p4                     # the first of them; --all for every one
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
+ph focus p3                       # to the front; --tab 2, or --waiting for who waits longest
+ph zoom p3                        # over its tab; --off back
+ph resize p3 right 10             # move its line
+ph move-pane p3                   # to a tab of its own; with a number, into that tab
+ph move-tab 3 1                   # tabs in another order
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
+ph close-tab 2                    # all its panes
+ph press C-a w                    # any key of ph's
+ph copied                         # what was copied last
 ph find basket rounding           # sessions and projects with these words; --json for agents
 ph find --live                    # what runs in panes now
 ph show <id>                      # what that session was about
@@ -287,7 +299,7 @@ ph attach                         # the same as ph: the whole window, where you 
 ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)
 ph kill-server                    # stop everything and forget the layout
-ph --skill                        # the skill that teaches an agent all this
+ph skill                          # the skill that teaches an agent all this
 ```
 
 There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
@@ -304,7 +316,7 @@ session: 2 tabs, 3 panes (attached)
 
 `ph new`'s own options come before the program; everything after it is the program's (`ph new -n build /bin/sh -c 'make; exec sh'`), and `--` ends them too. It runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
-The skill lives in `skills/ph/` as a normal skill folder; install it the way your agent harness installs skills, or point the agent at `ph --skill`.
+Agents may do all of this too: there are no permissions and no limits. `ph setup --agents` (a part of `standard` and `full`) adds a few lines to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`): they are in ph when `PH_PANE` is set, and `ph skill` tells them how to use it. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
 
 ## Notifications when an agent needs you
 
@@ -396,7 +408,6 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 | An agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
 | Reaching you when you are away from the desk | 3 |
 | Quick temporary sessions | 4 |
-| The full command set, grants between panes, the event stream | 5 |
 
 ## For developers
 
