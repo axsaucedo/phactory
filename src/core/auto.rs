@@ -24,6 +24,9 @@ const CHECK: Duration = Duration::from_secs(60);
 /// How often we look while a test says what time it is.
 const FAKED: Duration = Duration::from_millis(200);
 
+/// Behind the name of a run's pane that another is about to replace.
+const BEFORE: &str = "-before";
+
 /// What an agent is told whose run was cut off. Its session alone would come back
 /// and wait for somebody to type.
 const GO_ON: &str = "ph was stopped while you worked on this, and has just started you again. See what is done already, then go on and finish it.";
@@ -254,11 +257,6 @@ impl Core {
         // its agent has gone on, or he has put it somewhere else.
         let old = self.panes.values().filter(|p| p.auto == a.name && p.run.is_none() && !matches!(p.state.as_str(), "working" | "blocked"));
         let old: Vec<PaneId> = old.map(|p| p.id).filter(|id| Some(*id) != self.focus() && self.tab_of(*id).is_some_and(|t| self.tabs[t].name == TAB)).collect();
-        // It gives up its name at once but goes only when the new one is there, or
-        // the tab would go with it and come back with another number.
-        for id in &old {
-            self.panes.entry(*id).and_modify(|p| p.name += "-before");
-        }
         // The shell leaves with the program, and so says how that ended.
         let line = if a.cmd.is_empty() {
             let file = format!("{}/prompt", auto::folder(dir, &run.run_id));
@@ -267,6 +265,11 @@ impl Core {
         } else {
             a.cmd.clone()
         } + "; exit\r";
+        // The old one gives up its name now but goes only when the new one is there,
+        // or the tab would go with it and come back with another number.
+        for id in &old {
+            self.panes.entry(*id).and_modify(|p| p.name += BEFORE);
+        }
         let mut name = a.name.clone();
         while self.panes.values().any(|p| p.name == name) {
             name.push('_');
@@ -280,7 +283,11 @@ impl Core {
         let id = match beside {
             Some(id) => id,
             None => {
-                let id = self.open(None, Dir::H, &name, Vec::new(), &a.folder, &env)?;
+                let id = self.open(None, Dir::H, &name, Vec::new(), &a.folder, &env).inspect_err(|_| {
+                    for id in &old {
+                        self.panes.entry(*id).and_modify(|p| p.name.truncate(p.name.len() - BEFORE.len()));
+                    }
+                })?;
                 self.tab_of(id).into_iter().for_each(|t| self.tabs[t].name = TAB.into());
                 id
             }
