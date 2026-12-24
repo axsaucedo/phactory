@@ -62,7 +62,7 @@ const POPUP: usize = 236;
 const SEAL: usize = 239;
 /// More than this get no effects: cells draw them (draw.rs).
 pub const MAX_TABS: usize = 16;
-pub const MAX_PANES: usize = 19;
+pub const MAX_PANES: usize = 20;
 pub const MAX_SEGS: usize = SEG_OLD - SEG;
 
 /// Hands the palette back to the terminal's own colours.
@@ -744,7 +744,9 @@ impl Fx {
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
         }
-        w[NEON..SEG].copy_from_slice(&s.neon);
+        if order.len() < MAX_PANES {
+            w[NEON..SEG].copy_from_slice(&s.neon); // the place of the 20th pane, which is hardly ever there
+        }
         for i in 0..MAX_SEGS {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }

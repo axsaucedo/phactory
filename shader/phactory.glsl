@@ -14,8 +14,8 @@
 #define BASE 16
 #define TABS 24
 #define PANES 88
-#define MAXPANES 19
-#define NEONROWS 202
+#define MAXPANES 20
+#define NEONROWS 202           // the place of the 20th pane while there is none
 #define SEGS 208
 #define SEGS_OLD 218
 #define NSEGS 10
@@ -231,6 +231,7 @@ bool neonRow(float y) { int k = int(y / 24.0); return y >= 144.0 || (y >= 0.0 &&
 bool neonAt(vec2 s) {
     vec2 y = floor((s.y - ORG.y + vec2(-1.0, 1.0) * (6.0 * REACH + 1.0)) / CELL.y);
     return neonRow(y.x) || (y.y > y.x && neonRow(y.y));
+    if (((W(4) >> 16) & 0xff) == MAXPANES) return true;       // we are not told where
 }
 
 // A pixel of a title: the name in front in the turning colours.
