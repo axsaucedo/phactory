@@ -24,7 +24,7 @@ expect side=64 T.row.1~="╭─ overview ─"
 phrun L look width=34
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
 expect side=34 p1.size=61x36 A.size=41x36
-termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
+termraw T "\x1b[<0;10;9M\x1b[<0;10;9m"
 expect focus=p1 side=34
 # The keys, in it: C-a once and then again without it.
 # The keys that repeat are sent with the one before them: they repeat for 0.6 s, and

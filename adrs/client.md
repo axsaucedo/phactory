@@ -204,6 +204,9 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+- The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
+
+
 
 
 ## The automations are a second list in the overview's popup

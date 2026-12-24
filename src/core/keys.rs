@@ -372,7 +372,7 @@ impl Core {
         }
     }
 
-    fn binding(&mut self, e: &Ev) {
+    pub(super) fn binding(&mut self, e: &Ev) {
         let Ev::Key(k) = e else {
             self.unhandled += 1;
             return;

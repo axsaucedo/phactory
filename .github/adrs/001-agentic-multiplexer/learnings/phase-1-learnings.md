@@ -258,3 +258,6 @@ Appended as they happen, newest last.
 - 2026-12-24. Automations. Schedules that are kept as "last run" fire at once when they are changed from weekly to daily. What is kept is the time up to which all is dealt with, and the schedule that was about.
 - 2026-12-24. Outlive Ghostty. `/usr/bin/log show` with loginwindow's category `quitsupport` says in words why macOS ends a process, without sudo. It was quicker than any experiment.
 - 2026-12-24. Outlive Ghostty. `window-save-state = default` in a test window also removes `NSQuitAlwaysKeepsWindows` from the defaults that all Ghosttys share. A test window should carry the owner's own value.
+- 2026-12-24. Sidebar zones. The number for the width of a list's lit row has 6 bits, so the shader cannot light a row wider than 63 columns. The settings, which use the whole popup, have their selected row on cells instead.
+- 2026-12-24. Sidebar zones. In a view with a filter the line that acts is the first that fits, and the one he had before comes back when the filter goes. Fine for the overview, where Enter leaves. In the settings he changes one, presses Escape and is somewhere else, so there the one he acted on stays selected.
+- 2026-12-24. Sidebar zones. Without kitty keys, Escape and `/` sent together are alt+/ to any terminal program. A workflow has to send them in two steps.

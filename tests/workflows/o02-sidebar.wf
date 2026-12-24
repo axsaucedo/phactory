@@ -3,7 +3,8 @@
 # get them back. C-h and C-l go round through it as if it were one more pane at the
 # left: from the leftmost pane, from the rightmost, and out at either end, also from
 # an editor at its edge. It is kept over a restart, its width can be set, and a window
-# under 110 columns has none: there C-a g opens the popup.
+# under 110 columns has none: there C-a g opens the popup. The list begins under the
+# fixed entries (o05), in the seventh row of the window.
 ref: own
 term T 140 40
 expect clients=1 tabs=1 side=0
@@ -18,22 +19,22 @@ expect side=34 side_at=p1 p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x36 B
 # Escape goes back to the pane and leaves it open. C-a W is no key any more.
 termkeys T Escape C-a W
 expect side=34 side_at= focus=p1 unhandled=1
-expect T.row.1~="╭─ overview ─" T.row.3~="│ 1 shop " T.row.7~="│ 2 docs "
+expect T.row.1~="╭─ overview ─" T.row.7~="│ 1 shop " T.row.11~="│ 2 docs "
 # It says what happens as it happens, also in another tab, and nothing is typed.
 say B ask
-expect T.row.8~="  › phfake" T.sgr.4.8~="38;2;251;183;41" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
+expect T.row.12~="  › phfake" T.sgr.4.12~="38;2;251;183;41" T.row.12~=" now ││" T.row.13~="permission: edit main.go"
 say A work
-expect A.state=working T.row.5~="phfake"
+expect A.state=working T.row.9~="phfake"
 termkeys T e c h o Space h i Enter
 expect p1.text~="hi" side_at=
 tab 2
-expect T.row.3~="│ 1 shop " T.row.8~="› phfake" B.pos=35,2
+expect T.row.7~="│ 1 shop " T.row.12~="› phfake" B.pos=35,2
 tab 1
 # Splits, zoom and a divider keep to their part of the window.
 termkeys T C-a z
 expect tab.1.zoom=p1 p1.size=97x32 p1.pos=38,4
 # A pane that floats beside it leaves it as clear as it was; the others are dimmed.
-expect T.sgr.1.3~=";1;" T.sgr.36.1!~="38;2;88;88;92" T.sgr.1.1~="38;2;88;88;92"
+expect T.sgr.1.7~=";1;" T.sgr.36.1!~="38;2;88;88;92" T.sgr.1.1~="38;2;88;88;92"
 termkeys T C-a z
 expect p1.size=51x36
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
@@ -80,7 +81,7 @@ focus p1
 termkeys T C-a g
 expect side=34 side_at=p1 focus=p1
 termkeys T j j
-expect side_at=B p1.text!~="jj" T.row.8~="▌ › phfake"
+expect side_at=B p1.text!~="jj" T.row.12~="▌ › phfake"
 termkeys T k
 expect side_at=A
 termkeys T Escape
@@ -91,9 +92,9 @@ termkeys T C-a g C-l
 expect side_at= focus=B
 # A click goes to the pane, or to the tab by its name; the wheel moves the list
 # and no pane.
-termraw T "\x1b[<0;10;6M\x1b[<0;10;6m"
+termraw T "\x1b[<0;10;10M\x1b[<0;10;10m"
 expect active=1 focus=A
-termraw T "\x1b[<0;6;8M\x1b[<0;6;8m"
+termraw T "\x1b[<0;6;12M\x1b[<0;6;12m"
 expect active=2 focus=B
 termraw T "\x1b[<65;6;8M\x1b[<64;6;8M"
 expect B.scroll= p1.scroll=
@@ -117,7 +118,7 @@ termkeys T Escape
 crash
 expect side=48 B.size=90x36
 term U 140 40
-expect U.row.1~="╭─ overview ─" U.row.3~="│ 1 shop "
+expect U.row.1~="╭─ overview ─" U.row.7~="│ 1 shop "
 termsize U 109 40
 expect side=0 B.size=107x36 U.row.1!~="overview"
 termkeys U C-a g

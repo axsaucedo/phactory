@@ -165,6 +165,7 @@ pub const KEYS: &[KeyRow] = &[
     k("palette", On::Read, "ph open ID --right", "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
     k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
     k("overview", On::Read, "ph focus PANE", "type to filter, arrows or C-j C-k move, Enter goes there"),
+    k("sidebar", On::Read, "ph press C-a g", "j k move, C-j C-k go from zone to zone, type to filter, Enter opens: New, Automations, Projects, a pane, Settings, Keys"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
     k("page", On::Read, "ph view FILE", "Space b a page, / n N search, ] [ headings, click a link, Backspace goes back, drag to copy, c a note, q leave"),

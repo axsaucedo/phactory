@@ -192,6 +192,24 @@ impl Core {
         self.autos.runs.iter().rev().filter(move |r| r.name == name)
     }
 
+    /// How many are late, and how many run now.
+    pub(super) fn auto_late(&self) -> (usize, usize) {
+        let of = |f: fn(&Value) -> bool| self.autos.list.iter().filter(|a| f(a)).count();
+        (of(late), of(|a| a["running"].is_object()))
+    }
+
+    /// The same for the sidebar: in words, or in a narrow one as a single number in the
+    /// colour of the more urgent.
+    pub(super) fn auto_counts(&self, w: i32, b: &Brush) -> Vec<(String, Style)> {
+        let (late, now) = self.auto_late();
+        let (amber, blue) = (b.state("blocked"), b.state("working"));
+        if w < 28 {
+            return Some(((late + now).to_string(), if late > 0 { amber } else { blue })).filter(|_| late + now > 0).into_iter().collect();
+        }
+        let words = [(late, "late", amber), (now, "now", blue)].into_iter().filter(|c| c.0 > 0);
+        words.enumerate().map(|(i, (n, what, ink))| (format!("{}{n} {what}", if i > 0 { " " } else { "" }), ink)).collect()
+    }
+
     // ---- opening, and what is selected ----
 
     /// C-a a: a view in the popup, or away with it. `name` is selected in it, else the
@@ -213,7 +231,7 @@ impl Core {
     /// What is selected, by name, for the snapshot.
     pub(super) fn list_name(&self, id: PaneId) -> Option<String> {
         match self.list.as_ref().map_or(&What::Panes, |l| &l.what) {
-            What::Panes => self.panes.get(&id).map(|p| p.name.clone()),
+            What::Panes => super::list::entry_name(id).or_else(|| self.panes.get(&id).map(|p| p.name.clone())),
             What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
             What::Runs(n) => self.run_at(n, id).map(run_key),
             What::Settings => self.setting_at(id).map(|s| s.name.into()),
@@ -640,11 +658,11 @@ fn key_ink(b: &Brush) -> Style {
     Style { bold: true, ..draw::fg(look::bright(b.look.theme()[2])) }
 }
 
-fn rule_ink(b: &Brush) -> Style {
+pub(super) fn rule_ink(b: &Brush) -> Style {
     draw::fg(mix((0, 0, 0), b.look.theme()[0], 0.35))
 }
 
-fn rule(w: i32, b: &Brush) -> String {
+pub(super) fn rule(w: i32, b: &Brush) -> String {
     (if b.ascii { "-" } else { "─" }).repeat(w.max(0) as usize)
 }
 

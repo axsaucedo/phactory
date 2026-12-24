@@ -195,6 +195,7 @@ Decided or wanted, and not there.
 - Usage across all providers.
 - HTML as a page inside ph, and every program's Markdown drawn by itself. Tried or thought about, not decided.
 - An agent that helps when the palette finds nothing.
+- Runs that follow another run or are tried again, deleting old runs, and starting ph when you log in.
 - Reaching you away from the desk, on your phone for example.
 - A record of what goes wrong in ph itself, kept on your Mac only.
 - Other machines.
