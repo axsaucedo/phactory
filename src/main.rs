@@ -419,7 +419,7 @@ fn ls(as_json: bool) -> i32 {
         let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
             panes.iter().map(move |p| {
                 json!({
-                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
+                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "shell": p["shell"], "folder": p["cwd"],
                     "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 })

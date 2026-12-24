@@ -42,6 +42,10 @@ struct Met {
     ok: bool,
 }
 
+/// How long the state from before something was sent to an agent does not count for
+/// `ph wait`. It says that it works within a moment, unless it had nothing to do.
+pub(super) const REACTS: Duration = Duration::from_secs(3);
+
 /// What `ph wait --state` takes: the states of `ph ls`, and the two ways to go.
 const STATES: [&str; 9] = ["working", "blocked", "done", "idle", "error", "unknown", "none", "quit", "closed"];
 
@@ -111,12 +115,13 @@ impl Core {
             "none" if wants("none") || wants("unknown") => self.shown_now(p),
             _ => Self::shown(p, &Fg::default()),
         };
-        if wants(shown) {
+        let old = p.state != "none" && p.asked.is_some_and(|t| t.elapsed() < REACTS);
+        if !old && wants(shown) {
             return end(shown);
         }
         // Done stays true once he has seen it, or whoever waits for it would
         // miss it whenever he is watching.
-        if p.state == "done" && wants("done") {
+        if !old && p.state == "done" && wants("done") {
             return end("done");
         }
         if !w.text.is_empty() && screen::screen_text(&p.term).contains(w.text.as_str()) {
@@ -309,11 +314,10 @@ impl Core {
             "panes" => {
                 let of = |p: &Pane| {
                     let fg = self.fg_info(p);
-                    let shell = pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv);
                     let a = p.agent.as_ref();
                     serde_json::json!({
                         "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.running().or(self.front()) == Some(p.id), "state": Self::shown(p, &fg),
-                        "program": fg.prog, "folder": fg.cwd, "shell": shell, "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
+                        "program": fg.prog, "folder": fg.cwd, "shell": self.at_shell(p), "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
                         "temporary": p.temp.as_ref().map(|t| &t.key), "row": self.row(p),
                     })
                 };
@@ -493,8 +497,14 @@ impl Core {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
         }
         p.quit = false; // it may start another agent
+        p.asked = Some(Instant::now());
         p.input.send(bytes(p));
         Reply::ok()
+    }
+
+    /// Its own shell is in front, so what is typed is a command.
+    fn at_shell(&self, p: &Pane) -> bool {
+        pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv)
     }
 
     fn name_of(&self, id: Option<PaneId>) -> String {
@@ -569,7 +579,7 @@ impl Core {
         let of = |p: &Pane, r: Rect, b: Rect, fg: &Fg, shown: &str| {
             let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
             let mut v = json!({
-                "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h],
+                "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h], "shell": self.at_shell(p),
                 "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
                 "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
                 "text": screen::screen_text(&p.term),

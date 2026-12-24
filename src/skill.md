@@ -33,6 +33,8 @@ ph wait "$P" --text exit_code= --timeout 600
 ph read "$P" --history | tail -40
 ```
 
+A script shows as its shell in `program`. Whether a command still runs is `shell` in `ph ls --json`: `true` when the pane's shell waits for the next one.
+
 Start two agents side by side, wait for whichever is first, and read its answer:
 
 ```sh
@@ -44,6 +46,10 @@ ph close p7
 ```
 
 `ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
+
+Ask an agent that is open already, and get its answer: `ph send p7 "How many tests are there?" --enter`, then `ph wait p7 --timeout 600`, then `ph read p7`.
+
+`ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
 
 See who needs something, and what:
 
@@ -77,4 +83,4 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
 - `no daemon on ...`: you are not inside ph. Do not start one.
 - `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
-- An agent you started is `blocked`: read what it asks (`ph read`). Answer it if that is within your task, or tell the owner the pane and the question.
+- An agent you started is `blocked`: read what it asks (`ph read`). `message` in `ph ls --json` often says more than the screen, as the name of a file. If the answer is within your task, send what the screen offers (`ph send p7 y --enter`, or `--key Down --key Enter` in a menu). If not, tell the owner the pane and the question.
