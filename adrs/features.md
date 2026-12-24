@@ -20,6 +20,11 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
 | Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |
+| Start afresh on purpose. Your settings stay. | `ph kill-server` | `d17`, `v02` |
+| Never lose live panes to a second daemon, or a saved layout to a build that can't read it. | automatic; `~/.ph/daemon.log` says where such a layout is kept | `f7`, `f8`, `r05` |
+| Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. You met it on 24 December, and the message was right. |
+| Use iTerm2, or a terminal without the kitty keyboard protocol. | `ph` | `i02`, `k05` and `l02` cover parts, with a test terminal. No try in iTerm2 is recorded. |
+| Read the chrome without UTF-8. | `PH_ASCII=1`, or a locale that isn't UTF-8 | No workflow. |
 
 ## Tabs and panes
 
