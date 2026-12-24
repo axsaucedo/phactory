@@ -245,7 +245,7 @@ In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In 
 ph setup --ghostty
 ```
 
-Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph, `ph setup --check` says whether the shader changed; if so, do the same again: `ph setup --shader`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade you do nothing: when `ph` starts in a window that has the older shader, it has Ghostty read its config again (Ghostty 1.2 or later). If that cannot be, the window is drawn in plain cells and ph says what to do.
 
 **Your prompt in the same colours.** `ph setup --zshrc` loads colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others.
 

@@ -54,7 +54,7 @@ const GUARD: &str = "[ -n \"$PH_PANE\" ] && exit 0";
 /// The section of a .zshrc that has sections.
 const SECTION: &str = "phactory (ph)";
 const AD_HOC: &str = "Signed ad hoc means signed by nobody: fine on the Mac it was built on, but software that guards\na company's Mac may stop it.";
-const RELOAD: &str = "Reload Ghostty's config (cmd+shift+,), open a new window and run ph in it. Windows that\nare open already do not know the shader.";
+const RELOAD: &str = "The first time: reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nAfter that ph does it by itself: a window with an older shader gets this one when ph starts in it.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Piece {

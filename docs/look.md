@@ -7,6 +7,7 @@
 
 Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$XDG_CONFIG_HOME/ghostty/` (`~/.config/ghostty/` if that is not set), then the same two names in `~/Library/Application Support/com.mitchellh.ghostty/`. It skips a missing or empty one. The line goes into the last that it reads, or into a new `~/.config/ghostty/config` if there is none. Files named with `config-file` are read after all of these, in the order of their lines, so ours runs after the owner's own shaders.
 
+The id is made from the shader's contents (`fx::shader_id`), and `ghostty.conf` sets `PH_SHADER` to it. So after every change of the shader, and after an upgrade that changed it: `ph setup --shader`, then start `ph` again in the window (`ph restart`). Windows that were open before keep the old `PH_SHADER`, so ph has their Ghostty read its config again and notes that in `ghostty.told` (`setup::renew_shader`). Where that cannot be, ph draws in cells, says on the status line to run `ph setup`, and `ph look` says what to do. There is nothing to raise by hand unless the numbers of section 10 changed.
 
 To try a change to this, set `HOME` to a throwaway folder and `XDG_CONFIG_HOME` and `PH_DIR` to nothing, as `s02` does. Every place above follows from those.
 

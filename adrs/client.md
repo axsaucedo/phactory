@@ -115,6 +115,8 @@ The default theme is a purple neon made for him: purple, blue and hot pink, on t
 
 `ph setup --ghostty` writes the shader's two files and a small one that loads them to `~/.ph/`, and adds the one line that loads that file to the end of the owner's Ghostty config (see "What ph needs outside itself"). The small file sets `PH_SHADER`, by which the client knows that this window has the shader. The shader's files are named after their contents too, so that Ghostty loads a changed one on a reload, and those of older builds are deleted.
 
+A window that was open before an upgrade has the older `PH_SHADER`, and nothing can change that. So when `ph` starts in such a window and our files are of this build, it has Ghostty read its config again, which gives all its windows the new shader, and notes which Ghostty (pid and start time) was told of which shader in `ghostty.told` (`setup::renew_shader`). That note counts for every window of it. The way is SIGUSR2, which Ghostty handles on macOS from 1.2.0 on; there is no escape sequence for it, and AppleScript would ask him for permission. The signal goes only to the parent of the first process on this very terminal (`proc::terminal`), if that is called `ghostty`, is 1.2 or later (an older one would end by it) and loads our file. Else he is told to press cmd+shift+, and open a window.
+
 The shader falls back to the plain picture whenever its numbers are missing or do not fit the window. `make shader-check` runs it off screen and tests that.
 
 Why: a setting costs a line in a table and a number to the shader; a style costs a block of shader for as long as it stays.
