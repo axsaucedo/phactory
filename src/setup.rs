@@ -1,11 +1,12 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
-// and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app that shows notifications, his own
-// Claude Code hook that shows them too, and the folder that Claude Code must
+// and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app
+// that shows notifications, two hooks by which Claude Code says when it has ended
+// a turn, his own hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
 // changed only when he says so, by whole lines under a comment that names this
-// command, and every change is said and can be taken out again. Not here: what
+// command (Claude Code's settings, which can have no comment, by two whole hooks), and every change is said and can be taken out again. Not here: what
 // the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;
@@ -835,6 +836,155 @@ fn trusted() -> Option<String> {
     dir.ancestors().take(top.saturating_add(1)).map(|d| d.to_string_lossy().into_owned()).find(|d| known["projects"][d]["hasTrustDialogAccepted"] == true)
 }
 
+/// Claude Code reports `working` while anything runs behind it, also when it has
+/// ended its turn. These two events tell ph (client.rs, `hook`). In the
+/// background, so that a turn never waits for us; nothing outside a pane.
+const TURNS: [&str; 2] = ["UserPromptSubmit", "Stop"];
+const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
+
+/// Claude Code's settings, if he has Claude Code and this is the real ph.
+fn settings() -> Option<String> {
+    let dir = folder("CLAUDE_CONFIG_DIR", format!("{}/.claude", home()));
+    (!apart() && Path::new(&dir).is_dir()).then(|| format!("{dir}/settings.json"))
+}
+
+/// A member of an object or an array in a JSON text, and where it is.
+struct Member {
+    key: String,
+    start: usize,
+    value: usize,
+    end: usize,
+}
+
+/// The members of the object or array that begins at `at`. His settings are
+/// changed as text, since written anew they would lose how he laid them out.
+/// The text has been parsed as JSON before.
+fn members(t: &str, at: usize) -> Vec<Member> {
+    let skip = |i: usize| i + t[i..].len() - t[i..].trim_start().len();
+    let end_of = |i: usize| {
+        let mut one = serde_json::Deserializer::from_str(&t[i..]).into_iter::<serde::de::IgnoredAny>();
+        one.next();
+        i + one.byte_offset()
+    };
+    let (mut all, mut i) = (Vec::new(), skip(at + 1));
+    while !t[i..].starts_with(['}', ']']) {
+        let start = i;
+        let mut key = String::new();
+        if t[at..].starts_with('{') {
+            let end = end_of(i);
+            key = serde_json::from_str(&t[i..end]).unwrap_or_default();
+            i = skip(skip(end) + 1);
+        }
+        let end = end_of(i);
+        all.push(Member { key, start, value: i, end });
+        i = skip(end);
+        i = if t[i..].starts_with(',') { skip(i + 1) } else { i };
+    }
+    all
+}
+
+/// Put `new` last in the object or array at `at`, laid out as its others are.
+fn insert(t: &mut String, at: usize, new: &str) {
+    let all = members(t, at);
+    match (all.first(), all.last()) {
+        (Some(first), Some(last)) => t.insert_str(last.end, &format!(",{}{new}", &t[at + 1..first.start])),
+        _ => t.insert_str(at + 1, new),
+    }
+}
+
+/// Take member `i` out, with its comma.
+fn remove(t: &mut String, at: usize, i: usize) {
+    let all = members(t, at);
+    let from = if i > 0 { all[i - 1].end } else if all.len() > 1 { all[0].start } else { at + 1 };
+    let to = if i == 0 && all.len() > 1 { all[1].start } else { all[i].end };
+    t.replace_range(from..to, "");
+}
+
+/// Where the settings begin, once it is sure that they are what we can change.
+fn root(file: &str, t: &str) -> Result<usize, String> {
+    let v: Value = serde_json::from_str(t).map_err(|e| format!("{} is no JSON: {e}", told(file)))?;
+    let odd = v.get("hooks").is_some_and(|h| !h.is_object() || TURNS.iter().any(|e| h.get(e).is_some_and(|g| !g.is_array())));
+    if !v.is_object() || odd {
+        return Err(format!("the hooks in {} are not laid out as Claude Code has them", told(file)));
+    }
+    Ok(t.len() - t.trim_start().len())
+}
+
+fn member(t: &str, at: usize, key: &str) -> Option<(usize, Member)> {
+    members(t, at).into_iter().enumerate().find(|m| m.1.key == key)
+}
+
+/// The place of our hook among those of an event.
+fn ours_in(t: &str, list: usize) -> Option<usize> {
+    let is = |v: &Value| v["hooks"].as_array().is_some_and(|h| h.len() == 1 && h[0]["command"].as_str().is_some_and(|c| c.contains("ph hook")));
+    members(t, list).iter().position(|m| serde_json::from_str(&t[m.value..m.end]).is_ok_and(|v| is(&v)))
+}
+
+/// The settings with our hooks, and with those that were missing in a list.
+fn with_hooks(file: &str) -> Result<(String, Vec<&'static str>), String> {
+    let mut t = read(file)?;
+    if t.trim().is_empty() {
+        t = "{}\n".into();
+    }
+    let top = root(file, &t)?;
+    let mut new = Vec::new();
+    for event in TURNS {
+        if member(&t, top, "hooks").is_none() {
+            insert(&mut t, top, "\"hooks\": {}");
+        }
+        let hooks = member(&t, top, "hooks").map_or(top, |m| m.1.value);
+        match member(&t, hooks, event) {
+            Some((_, m)) if ours_in(&t, m.value).is_some() => continue,
+            Some((_, m)) => insert(&mut t, m.value, TELL),
+            None => insert(&mut t, hooks, &format!("\"{event}\": [{TELL}]")),
+        }
+        new.push(event);
+    }
+    Ok((t, new))
+}
+
+/// What Claude Code does not tell ph yet: empty if nothing is missing.
+fn untold() -> Result<String, String> {
+    let Some(file) = settings() else { return Ok(String::new()) };
+    let (_, new) = with_hooks(&file)?;
+    Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell that Claude Code waits for you while something runs behind it", told(&file)) })
+}
+
+fn hear() -> Result<String, String> {
+    let Some(file) = settings() else { return Ok(String::new()) };
+    let (text, new) = with_hooks(&file)?;
+    if new.is_empty() {
+        return Ok(format!("already there, not changed: {}\n", told(&file)));
+    }
+    write(&file, &text)?;
+    Ok(format!("added to the hooks {} in {}:\n\n  {TELL}\n\n", new.join(" and "), told(&file)))
+}
+
+fn unhear() -> Result<String, String> {
+    let Some(file) = settings() else { return Ok(String::new()) };
+    let was = read(&file)?;
+    // What is no JSON has nothing of ours that we could find.
+    let Ok(top) = root(&file, &was) else { return Ok(String::new()) };
+    let mut t = was.clone();
+    for event in TURNS {
+        let Some((h, hooks)) = member(&t, top, "hooks") else { break };
+        let Some((e, list)) = member(&t, hooks.value, event) else { continue };
+        let Some(i) = ours_in(&t, list.value) else { continue };
+        remove(&mut t, list.value, i);
+        if members(&t, list.value).is_empty() {
+            remove(&mut t, hooks.value, e);
+        }
+        if members(&t, hooks.value).is_empty() {
+            remove(&mut t, top, h);
+        }
+    }
+    if t == was {
+        return Ok(String::new());
+    }
+    write(&file, &t)?;
+    Ok(format!("took ph's hooks out of {}\n", told(&file)))
+}
+
 /// What shows him a notification when Claude Code waits or has finished.
 #[derive(Default)]
 struct Own {
@@ -904,7 +1054,7 @@ fn hook_state() -> (State, String) {
 /// The two ways out, and exactly what each changes.
 fn hook_plan(own: &Own) -> String {
     let line = match own.others.is_empty() {
-        true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's notification comes, which leads to the pane. Elsewhere it stays as it is.\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and ")),
+        true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's notification comes, which leads to the pane. Elsewhere it stays as it is.\n      ph also has to hear when Claude Code ends a turn, so to the hooks {} in its settings, add\n\n    {TELL}\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and "), TURNS.join(" and ")),
         false => format!("not possible here: {} is no shell script where a line could go\n", own.others[0]),
     };
     format!("one of the two has to stop, in one of two ways:\n\nline: {line}\nskip: ph notify hook=skip. No file changes. ph leaves those two to your hook, and still tells you of\n      errors, of logins and of other agents.\n")
@@ -940,6 +1090,8 @@ fn hook(how: &How) -> Result<String, String> {
                 notify::cli::change("hook=send")?;
                 said += "set ph notify hook=send, so that ph tells you instead\n";
             }
+            // With his script silent, ph has to hear all that it heard.
+            said += &hear()?;
             Ok(said)
         }
         Some(_) => {
@@ -960,6 +1112,10 @@ fn undo_hook() -> Result<String, String> {
     if notify::cli::setting("hook") == "skip" {
         notify::cli::change("hook=send")?;
         said += "set ph notify hook=send again\n";
+    }
+    // Those two belong to the app as well, while it is there.
+    if !Path::new(&notify::cli::app()).exists() {
+        said += &unhear()?;
     }
     Ok(said)
 }
@@ -996,12 +1152,12 @@ fn banners(how: &mut How) -> Result<String, String> {
     let app = cli::app();
     // Asked to sign what nobody has signed: once more, if there is someone.
     let again = how.sign == Some(true) && cli::ad_hoc(&app) && cli::identity().is_ok();
-    let mut said = if state(Notify).0 == Done && !again {
+    let mut said = if app_state().0 == Done && !again {
         format!("already there, not changed: {}\n", short(&app))
     } else {
         if cli::source().is_none() {
             if !cli::repository() {
-                return Err(state(Notify).1);
+                return Err(app_state().1);
             }
             println!("building the app: make helper");
             cli::build()?;
@@ -1009,6 +1165,7 @@ fn banners(how: &mut How) -> Result<String, String> {
         let from = cli::source().unwrap_or_default();
         cli::install(&from, identity(how).as_ref(), stopped)? + "\n"
     };
+    said += &hear()?;
     if how.banners && cli::setting("mode") != "on" {
         cli::change("mode=on")?;
         said += "notifications are on (ph notify mode=on); ph notify mode=log only writes them down\n";
@@ -1032,6 +1189,22 @@ fn trust_step() -> String {
 }
 
 // ---- each piece ----
+
+/// How the app that shows notifications stands.
+fn app_state() -> (State, String) {
+    let app = short(&notify::cli::app());
+    match (notify::cli::installed(), notify::cli::setting("mode").as_str()) {
+        (Some(false), _) => (Differs, format!("{app} is from another ph")),
+        (Some(true), mode) => match (notify::cli::refused(), mode) {
+            (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
+            (_, "on") => (Done, app),
+            _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph notify mode=on")),
+        },
+        _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
+        _ if notify::cli::repository() => (Missing, "not built yet".into()),
+        _ => (Missing, "this ph came without its app. In ph's repository, make install puts it beside ph\n(make helper only builds it)".into()),
+    }
+}
 
 /// How a piece stands, and what there is to know of it.
 fn state(p: Piece) -> (State, String) {
@@ -1109,20 +1282,14 @@ fn look(p: Piece) -> Result<(State, String), String> {
                 _ => (Done, of(Some(true))),
             }
         }
-        Notify => {
-            let app = short(&notify::cli::app());
-            match (notify::cli::installed(), notify::cli::setting("mode").as_str()) {
-                (Some(false), _) => (Differs, format!("{app} is from another ph")),
-                (Some(true), mode) => match (notify::cli::refused(), mode) {
-                    (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
-                    (_, "on") => (Done, app),
-                    _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph notify mode=on")),
-                },
-                _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
-                _ if notify::cli::repository() => (Missing, "not built yet".into()),
-                _ => (Missing, "this ph came without its app. In ph's repository, make install puts it beside ph\n(make helper only builds it)".into()),
-            }
-        }
+        Notify => match (app_state(), untold()) {
+            // A script of his own still tells him; what is to be done about that
+            // is the next piece, and asks first.
+            (app, _) if hook_state().0 == Missing => app,
+            ((Done, _), Ok(what)) if !what.is_empty() => (Differs, what),
+            ((Done, _), Err(e)) => (Differs, e),
+            (app, _) => app,
+        },
         Hook => hook_state(),
         Trust => match trusted() {
             _ if !on_path("claude") => (NotApplicable, "claude is not on your PATH".into()),
@@ -1148,7 +1315,7 @@ fn plan(p: Piece) -> String {
         },
         Neovim => format!("write {}/after/plugin/ph.lua", short(&nvim())),
         Agents => format!("add to {}:\n\n  {BEGIN}\n  {ABOUT}\n  {END}\n", instructions().iter().filter(|f| knows(f) != Ok(Some(true))).map(|f| told(f)).collect::<Vec<_>>().join("\nand to ")),
-        Notify => format!("{}copy it to {}, sign it, and start it once, so that macOS asks you whether it may send notifications", if notify::cli::source().is_none() { "build the app (make helper), " } else { "" }, short(&notify::cli::app())),
+        Notify => format!("{}copy it to {}, sign it, and start it once, so that macOS asks you whether it may send notifications{}", if notify::cli::source().is_none() { "build the app (make helper), " } else { "" }, short(&notify::cli::app()), settings().map(|f| format!(".\nAdd to the hooks {} in {}:\n\n  {TELL}\n", TURNS.join(" and "), told(&f))).unwrap_or_default()),
         Hook => hook_plan(&own_hooks()),
         Trust => format!("start claude once in {}, where you say yes to its question and leave with /exit", short(&client::dir())),
     }
@@ -1281,7 +1448,7 @@ fn undo(p: Piece) -> Result<String, String> {
         }
         Notify => {
             // Without ph's notifications his own hook has to tell him again.
-            let mut said = undo_hook()?;
+            let mut said = undo_hook()? + &unhear()?;
             let app = notify::cli::app();
             if Path::new(&app).exists() && notify::cli::setting("mode") == "on" {
                 notify::cli::change("mode=log")?;

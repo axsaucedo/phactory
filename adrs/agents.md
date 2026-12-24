@@ -7,12 +7,21 @@
 
 Why: the agent's own report is the only source that is exact and needs nothing installed; a prompt mark is the cheap proof that it has exited.
 
+## A turn that has ended is his turn, whatever runs behind it
+
+
+
+
+
+Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
+
 ## One state per pane, and what the owner sees of it
 
 
 Why: "nothing to report" and "idle" mean different things to someone deciding where to look, and a shell is not a problem to flag.
 
 ## Next-needs-me picks the pane waiting longest
+
 
 
 

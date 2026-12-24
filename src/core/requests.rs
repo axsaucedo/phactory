@@ -272,6 +272,19 @@ impl Core {
                 self.input_events(evs);
                 Reply::ok()
             }
+            // `ph hook`: Claude Code begins a turn, or has ended one with `a`
+            // things still running behind it.
+            "hook" => match need(target) {
+                Ok(id) => {
+                    match r.text.as_str() {
+                        "began" => self.turn_began(id),
+                        "ended" => self.turn_ended(id, r.a.max(0) as usize),
+                        other => return Some(Reply::err(format!("unknown event {other:?}"))),
+                    }
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
             "send" => match need(target) {
                 Ok(id) => self.type_into(id, |_| r.data.clone()),
                 Err(e) => e,
@@ -501,7 +514,12 @@ impl Core {
         }
         p.quit = false; // it may start another agent
         p.asked = Some(Instant::now());
-        p.input.send(bytes(p));
+        let bytes = bytes(p);
+        // Enter, as either kind of terminal sends it: something was asked.
+        if bytes.contains(&b'\r') || bytes == b"\x1b[13u" {
+            self.notify.asked(id);
+        }
+        p.input.send(bytes);
         Reply::ok()
     }
 
