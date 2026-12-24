@@ -13,7 +13,6 @@ MODE, SELECTED, FRONT = (240, 200, 90), (50, 34, 77), mix(BLACK, LEAD, .14)
 STATE = dict(working=(79, 163, 255), blocked=(251, 183, 41), done=(41, 201, 121), idle=(138, 138, 138), error=(255, 92, 92), unknown=(180, 140, 255))
 FACE = dict(working='(•ᴗ•)', blocked='(°□°)', done='(^ᴗ^)', idle='(-ᴗ-)', error='(×_×)')
 MARK = dict(working='◐', blocked='▲', done='●', idle='○', error='✕')
-HEAD = tuple(int(x / 255 * 255) for x in LEAD)
 
 def ink(state): return (150, 150, 162) if state == 'idle' else STATE[state]
 
@@ -73,7 +72,7 @@ class Screen:
     def wash(self, x, y, w, h=1, colour=SELECTED):
         self.under.append(f'<rect x="{x*CW}" y="{y*CH}" width="{w*CW}" height="{h*CH}" rx="4" fill="{css(colour)}"/>')
     def ground(self, x, y, w, h):
-        self.under.append(f'<rect x="{(x+.5)*CW}" y="{(y+.5)*CH}" width="{(w-1)*CW}" height="{(h-1)*CH}" rx="7" fill="#000"/>')
+        self.under.append(f'<rect x="{x*CW}" y="{y*CH}" width="{w*CW}" height="{h*CH}" rx="7" fill="#000"/>')
     def box(self, x, y, w, h, title=(), state=None, focused=False, foot=()):
         """A pane: its line begins after its title and ends before it."""
         l, t, r, b = (x + .5) * CW, (y + .5) * CH, (x + w - .5) * CW, (y + h - .5) * CH
