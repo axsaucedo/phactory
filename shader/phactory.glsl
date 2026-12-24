@@ -7,9 +7,14 @@
 // theme, other shaders and what programs print cannot confuse it. Without the numbers, in any other window or when they do not fit
 // this one, the picture passes through untouched. Dark backgrounds only.
 //
+// Ghostty runs it twice, one after the other, as two files that differ in PART: first the panes with their lines
+// and what floats over them, then the tab bar, the status line and the light of the cursor over what that drew.
+// In one, every pixel paid for code that only a few of them run, and a picture took twice as long.
+//
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
 
+#define PART 1                  // 2 in the second file (fx::shaders)
 #define VERSION 11
 #define BASE 16
 #define TABS 24
@@ -726,8 +731,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (lift > 0.0 && !popOpen) lift = 1.0 - lift;
     pop = px(pop);
 
-    bool sparks = (hdr & 48) != 0 && FOCUSED && nearCursor(p);
-    // The bar and the status line first, and done: what else is here then costs their pixels nothing, nor they its.
+#if PART == 2
     if (!body) {
         if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
         else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
@@ -735,8 +739,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
         }
     }
+    if ((hdr & 48) != 0 && FOCUSED && nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0, (hdr & 32) != 0);
+#else
     // ---- which pane is here, and which pixel of it ---------------------------------------------
-    else {
+    if (body) {
         int sw = W(17);
         float swA = age(sw >> 8);
         vec2 slide = vec2(0.0);
@@ -780,7 +786,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         int lit = W(23);
         float litY = ORG.y + float(lit >> 12) / 16.0 * CELL.y, litH = float((lit >> 5) & 127) / 16.0 * CELL.y;
         bool sideRow = (lit & 1) == 0 && p.y > litY - 2.0 && p.y < litY + litH + 2.0;
-        if (!moving && lift <= 0.0 && !sparks && (W(PICK + 3) & 3) == 0 && !neonAt(p)) for (int i = 0; i < 4; i++) {
+        if (!moving && lift <= 0.0 && (W(PICK + 3) & 3) == 0 && !neonAt(p)) for (int i = 0; i < 4; i++) {
             int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1);
             ivec2 a = qc - ivec2(at >> 12, at & 0xfff), b = ivec2((wh >> 14) & 0x3ff, (wh >> 4) & 0x3ff) - 1 - a;
             int in_ = min(min(a.x, a.y), min(b.x, b.y));
@@ -898,6 +904,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             col = popup(col, p, pop, popOpen, lift, popSince & 127, float(popBox & 0xf) * 2.0);
         }
     }
-    if (sparks) col = cursorLight(col, p, (hdr & 16) != 0, (hdr & 32) != 0);
+#endif
     fragColor = vec4(col, rawA.a);
 }

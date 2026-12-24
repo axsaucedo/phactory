@@ -93,15 +93,20 @@ uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec4 iPreviousCur
 void mainImage(out vec4 c, in vec2 f);
 void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
 """
-        self.p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + (ROOT / "shader/phactory.glsl").read_text())
-        self.v = self.c.vertex_array(self.p, self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")), "v")
+        text = (ROOT / "shader/phactory.glsl").read_text(); corners = self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")); self.parts = []
+        for t in (text, text.replace("#define PART 1", "#define PART 2", 1)):          # the two files that Ghostty runs, as fx::shaders
+            p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + t); self.parts.append((p, self.c.vertex_array(p, corners, "v")))
     def run(self, im, pal, now=(0, 0, 0, 0), was=(0, 0, 0, 0), since=0.0):
         """now, was: the cursor, x and the y of its lower edge, width and height; since: seconds from when it moved."""
-        t = self.c.texture(im.size, 3, im.tobytes(), alignment=1); t.use(0)
-        f = self.c.simple_framebuffer(im.size, 3); f.use()
-        for k, v in dict(iResolution=(*im.size, 1.0), iCurrentCursor=now, iPreviousCursor=was, iTime=10.0 + since, iTimeCursorChange=10.0, iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
-            if k in self.p: self.p[k].value = v
-        self.v.render(); out = Image.frombytes("RGB", im.size, f.read(alignment=1)); t.release(); f.release()
+        out = im.tobytes()
+        for p, v in self.parts: out = self.part(p, v, im.size, out, pal, now, was, since)
+        return Image.frombytes("RGB", im.size, out)
+    def part(self, p, v_, size, data, pal, now, was, since):
+        t = self.c.texture(size, 3, data, alignment=1); t.use(0)
+        f = self.c.simple_framebuffer(size, 3); f.use()
+        for k, v in dict(iResolution=(*size, 1.0), iCurrentCursor=now, iPreviousCursor=was, iTime=10.0 + since, iTimeCursorChange=10.0, iBackgroundColor=(0, 0, 0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in pal]).items():
+            if k in p: p[k].value = v
+        v_.render(); out = f.read(alignment=1); t.release(); f.release()
         return out
 
 def scene(d, c):

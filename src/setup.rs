@@ -340,14 +340,15 @@ fn config_line() -> String {
 /// The shaders in our folder that ph wrote, now or in an older version.
 fn shaders() -> Vec<String> {
     let dir = client::dir();
-    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phactory-").and_then(|n| n.strip_suffix(".glsl")).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phactory-").and_then(|n| n.strip_suffix(".glsl")).map(|n| n.strip_suffix("-bars").unwrap_or(n)).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
     let mut found: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| ours(n)).map(|n| format!("{dir}/{n}")).collect();
     found.sort();
     found
 }
 
-fn shader() -> String {
-    ours(&format!("phactory-{}.glsl", fx::shader_id()))
+/// Those of this build, where they go and what is in them.
+fn our_shaders() -> [(String, String); 2] {
+    fx::shaders().map(|(name, text)| (ours(&name), text))
 }
 
 /// The file that loads the shader. PH_SHADER comes with it into every window
@@ -365,7 +366,8 @@ fn conf_text() -> String {
     let head = "# Written by `ph setup`, and written over by the next one.\n";
     // The staging window takes his own shaders back, so there it is always off.
     let still = if !client::staging() && configs().1.iter().any(|f| has_shaders(f, 0)) { "" } else { "custom-shader-animation = false\n" };
-    let ours = format!("custom-shader = {}\n{still}env = PH_SHADER={}\n", shader(), fx::shader_id());
+    let shaders = our_shaders().map(|s| format!("custom-shader = {}\n", s.0)).concat();
+    let ours = format!("{shaders}{still}env = PH_SHADER={}\n", fx::shader_id());
     if !client::staging() {
         return format!("{head}{ours}");
     }
@@ -968,7 +970,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
             let conf = ours("ghostty.conf");
             match fs::read_to_string(&conf) {
                 Err(_) => (Missing, format!("no {}", short(&conf))),
-                Ok(t) if t == conf_text() && fs::read_to_string(shader()).is_ok_and(|t| t == fx::SHADER) => (Done, short(&shader())),
+                Ok(t) if t == conf_text() && our_shaders().iter().all(|(f, text)| fs::read_to_string(f).is_ok_and(|t| t == *text)) => (Done, short(&our_shaders()[0].0)),
                 Ok(_) => (Differs, format!("{} is from another ph", short(&conf))),
             }
         }
@@ -1047,7 +1049,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
 fn plan(p: Piece) -> String {
     let add = |file: &str, line: &str| format!("add {} {}:\n\n  {COMMENT}\n  {line}\n", with_line(file, &read(file).unwrap_or_default(), line).1, told(file));
     match p {
-        Shader => format!("write {} and {}", short(&shader()), short(&ours("ghostty.conf"))),
+        Shader => format!("write {}, {} and {}", short(&our_shaders()[0].0), short(&our_shaders()[1].0), short(&ours("ghostty.conf"))),
         Ghostty => add(&config(), &config_line()),
         Prompt => format!("write {}", short(&ours("prompt.zsh"))),
         Colours if read(&rc()).is_ok_and(|t| doubled(&t).is_some()) => format!("take out of {}, or switch off if it is your own:\n\n  {OLD_SOURCE}\n", told(&rc())),
@@ -1086,8 +1088,9 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
     let there = |f: &str| format!("already there, not changed: {}\n", told(f));
     match p {
         Shader => {
-            let mut said = put(&shader(), fx::SHADER)? + &put(&ours("ghostty.conf"), &conf_text())?;
-            for old in shaders().iter().filter(|f| **f != shader()) {
+            let new = our_shaders();
+            let mut said = put(&new[0].0, &new[0].1)? + &put(&new[1].0, &new[1].1)? + &put(&ours("ghostty.conf"), &conf_text())?;
+            for old in shaders().iter().filter(|f| new.iter().all(|n| n.0 != **f)) {
                 said += &delete(old)?;
             }
             Ok(said)

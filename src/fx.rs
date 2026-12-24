@@ -23,6 +23,14 @@ pub fn shader_id() -> String {
     let crc = SHADER.bytes().fold(!0u32, |c, b| (0..8).fold(c ^ b as u32, |c, _| if c & 1 == 1 { c >> 1 ^ 0xedb8_8320 } else { c >> 1 }));
     format!("{:08x}", !crc)
 }
+
+/// The two files that Ghostty loads, in this order, with their names: the shader
+/// twice, once for each of its parts. Why in two is said at its top.
+pub fn shaders() -> [(String, String); 2] {
+    let id = shader_id();
+    [(format!("phactory-{id}.glsl"), SHADER.into()), (format!("phactory-{id}-bars.glsl"), SHADER.replacen("#define PART 1", "#define PART 2", 1))]
+}
+
 /// While something moves the clock is sent this often, in ms.
 const TICK: u32 = 8;
 /// The working lights travel a long way, and at 30 a second one sees the steps.
