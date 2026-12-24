@@ -114,6 +114,7 @@ pub fn run(a: Args) -> i32 {
     if a.restore {
         core.restore();
     }
+    core.load_settings();
     core.index();
     core.drop_held();
     let ltx = tx.clone();
