@@ -13,6 +13,7 @@ mod layout;
 mod look;
 mod marks;
 mod notify;
+mod pictures;
 mod proc;
 mod proto;
 mod pty;

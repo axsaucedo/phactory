@@ -68,8 +68,8 @@ flowchart TD
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
-  core --> agents & copy & draw & fx & input & layout & look & marks & notify & proc & proto & pty & rows & screen & stream & temp & vt
-  draw --> fx & layout & look & marks & pty & rows & screen & vt
+  core --> agents & copy & draw & fx & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & vt
+  draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> draw & layout & look
   index --> agents & client & temp
@@ -78,6 +78,7 @@ flowchart TD
   look
   marks --> look
   notify --> client & layout
+  pictures --> draw & marks & vt
   proc
   proto
   pty
@@ -107,6 +108,7 @@ flowchart TD
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
 - `marks`: the logos of the agents' tools: the official ones he has and ours, as pictures for the terminal, and the number that says what one shows.
+- `pictures`: the pictures that programs in panes send, their numbers and what they say.
 - `setup`: `ph setup`: everything ph needs outside itself, by flags or by asking, and back.
 - `input`: bytes from the owner's terminal into keys, pastes and mouse events, and keys back into bytes for one pane.
 - `notify`: when an agent is worth a notification, the log of that, and `ph notify`.

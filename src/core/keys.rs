@@ -142,6 +142,7 @@ impl Core {
                         Outcome::Copied(text) => {
                             // As the mouse's: it stays for a moment, if the
                             // live screen has it.
+                            let text = p.copy.as_ref().map_or(String::new(), |c| p.copied(c, text));
                             p.sel = p.copy.take().map(Copy::picked);
                             self.leave = Some((p.id, Instant::now() + FLASH));
                             self.clip = Some(text.clone().into_bytes());
@@ -725,7 +726,7 @@ impl Core {
     fn copy_selection(&mut self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(c) = &p.sel else { return };
-        let text = c.text(&p.term);
+        let text = p.copied(c, c.text(&p.term));
         self.clip = Some(text.clone().into_bytes());
         self.buffer = text;
         self.leave = Some((id, Instant::now() + FLASH));

@@ -333,6 +333,13 @@ impl Terminal {
         self.set(ffi::GhosttyTerminalOption::GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &v as *const usize as *const _)
     }
 
+    /// Keep no pictures, and answer no program that sends or asks for one: ph does
+    /// both (pictures.rs). The library would hold a second copy of each, and say
+    /// yes to a program whose pictures nobody would see.
+    pub fn no_pictures(&mut self) -> Result<()> {
+        self.set(ffi::GhosttyTerminalOption::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &0u64 as *const u64 as *const _)
+    }
+
     /// The default foreground, background and cursor colours and the 256
     /// colour palette, as programs that ask for them should be told: the
     /// owner's own terminal's (`None` leaves a colour as it is).

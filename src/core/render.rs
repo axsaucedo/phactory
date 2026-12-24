@@ -11,8 +11,10 @@ use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::look;
 use crate::marks::Mark;
+use crate::pictures;
 use crate::proto::frame;
 use crate::stream::Sub;
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// Over this many bytes not yet read by a client, frames wait: the client
@@ -63,6 +65,8 @@ pub(super) struct Client {
     /// which colour of the line under the tabs.
     pub(super) pictures: bool,
     pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
+    /// The programs' pictures it has, the one shown longest ago first.
+    pub(super) pics: Vec<Has>,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -70,7 +74,47 @@ pub(super) struct Client {
     pub(super) drew: Option<Instant>,
 }
 
+/// A picture (pictures.rs) that a client's terminal has: our number, how many of
+/// the bytes for it were sent, and how much of the terminal's memory it takes.
+pub(super) struct Has {
+    ours: u32,
+    sent: usize,
+    size: usize,
+}
+
+/// What a terminal is given to hold beyond the pictures on the screen. Ghostty
+/// drops some by itself past 320 MB, and would not say so.
+const MOST_PICTURES: usize = 128 << 20;
+
 impl Client {
+    /// The pictures of a frame that its terminal lacks, to go before it, and what
+    /// takes others away, to go after: those of no pane, and more than it is to hold.
+    fn pictures(&mut self, g: &Grid, panes: &BTreeMap<PaneId, Pane>) -> (Vec<u8>, String) {
+        let mut shown: Vec<u32> = Vec::new();
+        for n in g.iter().flat_map(|r| r.iter()).filter_map(pictures::drawn) {
+            if shown.last() != Some(&n) && !shown.contains(&n) {
+                shown.push(n);
+            }
+        }
+        let all = || panes.values().flat_map(|p| &p.pics.all);
+        let (mut new, mut gone) = (Vec::new(), String::new());
+        for p in all().filter(|p| shown.contains(&p.ours)) {
+            let had = self.pics.iter().position(|h| h.ours == p.ours).map(|i| self.pics.remove(i));
+            new.extend_from_slice(p.rest(had.map_or(0, |h| h.sent)));
+            self.pics.push(Has { ours: p.ours, sent: p.ready(), size: p.size });
+        }
+        let mut sum: usize = self.pics.iter().map(|h| h.size).sum();
+        self.pics.retain(|h| {
+            let keep = shown.contains(&h.ours) || (sum <= MOST_PICTURES && all().any(|p| p.ours == h.ours));
+            if !keep {
+                sum -= h.size;
+                gone += &pictures::delete(h.ours);
+            }
+            keep
+        });
+        (new, gone)
+    }
+
     /// Draws the whole window, and whether with the shader.
     pub(super) fn draws(&self, shader: bool) -> bool {
         self.pane.is_none() && self.shader == shader
@@ -188,6 +232,10 @@ impl Core {
                     bytes = [self.logos.upload(m, draw::logo_ink(m), cl.win.cell, line), bytes].concat();
                     cl.logos.2.push(m);
                 }
+            }
+            if pictures && (!cl.pics.is_empty() || self.panes.values().any(|p| !p.pics.all.is_empty())) {
+                let (new, gone) = cl.pictures(g, &self.panes);
+                bytes = [new, bytes, gone.into_bytes()].concat();
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {

@@ -19,6 +19,7 @@ use crate::fx;
 use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use crate::marks::{self, Mark};
+use crate::pictures::{self, Pictures};
 use crate::rows;
 use std::rc::Rc;
 use crate::screen::sgr;
@@ -153,7 +154,7 @@ impl Drawn {
 /// Bring what we know of a pane's viewport (the live screen, unless the owner
 /// scrolled back) up to date. Only rows the library marked are read, and one
 /// that reads as it was stays the same row.
-pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
+pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
         *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
@@ -161,22 +162,29 @@ pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
     let Some(d) = d else { return };
     let _ = d.changes.read(t, |y, from| {
         let mut row: Vec<Cell> = Vec::with_capacity(from.len());
-        let mut neon = false;
+        let (mut neon, mut pictures) = (false, false);
         for x in 0..from.len() {
             if from.repeats(x) {
                 row.push(row[x - 1].clone());
                 continue;
             }
             let mut c = Cell { st: from.style(x), ..Default::default() };
-            c.st.fg_color = sanitise(c.st.fg_color);
-            c.st.bg_color = sanitise(c.st.bg_color);
-            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
             let wide = from.wide(x);
             if matches!(wide, CellWide::Narrow | CellWide::Wide) {
                 c.wide = wide == CellWide::Wide;
                 (c.ch, c.more) = from.text(x);
             }
+            if c.ch == marks::PLACE {
+                pictures = true; // its colour is the number of a picture
+            } else {
+                c.st.fg_color = sanitise(c.st.fg_color);
+            }
+            c.st.bg_color = sanitise(c.st.bg_color);
+            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
             row.push(c);
+        }
+        if pictures {
+            pics.place(&mut row);
         }
         if let Some(n) = d.neon.get_mut(y) {
             *n = neon;
@@ -254,6 +262,9 @@ impl Rest {
     fn on(self, c: &mut Cell) {
         if let Some(m) = logo_in(c) {
             c.st.fg_color = rgb(Mark { rest: true, ..m }.number());
+            return;
+        }
+        if pictures::drawn(c).is_some() {
             return;
         }
         let st = &mut c.st;
@@ -443,6 +454,10 @@ fn logo_in(c: &Cell) -> Option<Mark> {
     }
 }
 
+pub fn is_logo(c: &Cell) -> bool {
+    logo_in(c).is_some()
+}
+
 /// Its colour. A grey logo is lighter than a grey word: it has less to show.
 pub fn logo_ink(m: Mark) -> Rgb {
     let state = STATES[m.state];
@@ -613,6 +628,9 @@ fn dimmed(c: &Cell) -> Cell {
         StyleColor::Palette(i) if i >= 16 => rgb(mix((0, 0, 0), fx::xterm(i), 0.45)),
         c => c,
     };
+    if pictures::drawn(c).is_some() {
+        return c.clone(); // another colour is another picture, so it stays as bright as it is
+    }
     let fg_color = logo_in(c).map_or_else(|| half(c.st.fg_color), |m| rgb(Mark { under: true, ..m }.number()));
     let bg_color = half(c.st.bg_color);
     let faint = c.st.faint || !matches!(fg_color, StyleColor::Rgb(..));
@@ -943,6 +961,11 @@ fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
                 continue;
             }
             let Some(c) = cell(g, x, y) else { continue };
+            if pictures::drawn(c).is_some() {
+                // Its letters are pixels: what is behind them says that it is selected.
+                c.st.bg_color = if p.copied.is_some() { c.st.bg_color } else { rgb(mix((0, 0, 0), lead, 0.45)) };
+                continue;
+            }
             // How far the light still has to go to get here, in cells.
             let ahead = head.map_or(1.0, |h| (if p.back { i - first } else { last - i }) as f32 + 1.0 - h);
             if ahead < -band {
@@ -1087,7 +1110,13 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                         other = logo_char(cell, m);
                         cell = &other;
                     }
-                    // Selected, or some program's: there is no such picture.
+                    (None, Some(_)) if pictures::drawn(cell).is_some() => {
+                        if pictures::follows(x.checked_sub(1).map(|x| &row[x]), cell) {
+                            other = Cell { more: None, ..cell.clone() };
+                            cell = &other;
+                        }
+                    }
+                    // Selected, or a terminal without pictures.
                     (None, _) => {
                         other = Cell { st: cell.st, ..Default::default() };
                         cell = &other;

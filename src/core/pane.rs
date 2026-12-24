@@ -7,8 +7,10 @@ use crate::agents::{self, Session};
 use crate::copy::Copy;
 use crate::draw::{self, Drawn};
 use crate::layout::PaneId;
+use crate::pictures::Pictures;
 use crate::proc;
 use crate::pty;
+use crate::screen;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -178,6 +180,7 @@ pub struct Pane {
     /// What the mouse is selecting, or has just copied. Not a mode: no key
     /// goes to it.
     pub(super) sel: Option<Copy>,
+    pub(super) pics: Pictures,
     /// The first row shown while the view is not live (scrolled back, in
     /// copy mode or while the mouse selects), followed by the library as output scrolls and old rows
     /// are trimmed, so new output never moves what the owner is reading.
@@ -228,8 +231,13 @@ pub struct Pane {
 impl Pane {
     /// Feed the program's output to the terminal. `shown`: someone sees this
     /// pane, so the last frame it finished is kept if another has begun.
-    pub(super) fn output(&mut self, b: &[u8], shown: bool) {
+    /// `pictures`: some window shows them.
+    pub(super) fn output(&mut self, b: &[u8], shown: bool, pictures: bool) {
         self.input.ready.set(true);
+        self.pics.feed(b, pictures);
+        if !self.pics.answer.is_empty() {
+            self.input.send(std::mem::take(&mut self.pics.answer));
+        }
         // One read of the pty often has the end of a frame and the start of
         // the next: that is the moment to look, or a program that draws all
         // the time would be seen only when a hold runs out.
@@ -246,7 +254,10 @@ impl Pane {
     /// Bring `drawn` up to date.
     pub(super) fn read(&mut self) {
         if self.stale || self.drawn.is_none() {
-            draw::read_pane(&mut self.drawn, &mut self.term);
+            if std::mem::take(&mut self.pics.changed) {
+                self.drawn = None; // the same characters may show another picture
+            }
+            draw::read_pane(&mut self.drawn, &mut self.term, &self.pics);
             self.stale = false;
         }
     }
@@ -314,6 +325,19 @@ impl Pane {
         }
     }
 
+    /// Its screen as text, or all it has kept, with what pictures say in their place.
+    pub(super) fn text(&self, history: bool) -> String {
+        let text = if history { screen::history_text(&self.term) } else { screen::screen_text(&self.term) };
+        let all = self.term.total_rows().unwrap_or(1).max(1) as u32;
+        self.pics.text(&self.term, text, (0, if history { 0 } else { all.saturating_sub(self.rows as u32) }), all - 1)
+    }
+
+    /// What was selected, with what its pictures say in their place.
+    pub(super) fn copied(&self, c: &Copy, text: String) -> String {
+        let Some((s, e)) = c.selection(self.cols) else { return text };
+        self.pics.text(&self.term, text, s, e.1)
+    }
+
     /// It waits for the owner: what the status line counts and C-a N visits.
     pub(super) fn waits(&self) -> bool {
         matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen)
@@ -357,6 +381,7 @@ impl Core {
     pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, cwd: String, (cols, rows): (u16, u16)) -> Result<(), String> {
         let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
         let _ = term.set_scrollback_max_lines(None);
+        let _ = term.no_pictures();
         let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
@@ -449,6 +474,7 @@ impl Core {
                 exit: String::new(),
                 copy: None,
                 sel: None,
+                pics: Pictures::default(),
                 hold: None,
                 held_alt: false,
                 msg: String::new(),

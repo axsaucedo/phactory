@@ -29,13 +29,15 @@
 // N.clip (the last clipboard write, OSC 52, decoded), N.frames (synchronised updates so far), N.quiet (ms since the
 // client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
 // codex blocked`), N.pictures (those sent to the terminal, and
-// how many of them more than once) and N.fx.*, what a shader would read in the
+// how many of them more than once), N.programs (the pictures of programs that
+// the terminal has now, each as its data) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
 use crate::proto::Snap;
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::CStr;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -154,18 +156,42 @@ fn logo(n: u32) -> Option<String> {
 }
 
 /// The logos in a row, from its characters and the colours of its cells.
-fn logos(row: &str, styles: &[Value]) -> Vec<String> {
+fn logos(row: &str, styles: &[Value], held: &BTreeMap<u32, String>) -> Vec<String> {
     let (mut out, mut x, mut it) = (Vec::new(), 0, row.chars().peekable());
     while let Some(c) = it.next() {
         let marks: String = std::iter::from_fn(|| it.next_if(|c| combines(*c))).collect();
         if c == '\u{10eeee}' && marks == "\u{305}\u{305}" {
             let sgr = styles.get(x).and_then(|s| s.as_str()).unwrap_or("");
             let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
-            out.push(n.and_then(logo).unwrap_or("?".into()));
+            let of_program = |n| held.get(&n).map(|d| format!("picture {d}"));
+            out.push(n.and_then(|n| logo(n).or_else(|| of_program(n))).unwrap_or("?".into()));
         }
         x += 1 + wide(c) as usize;
     }
     out
+}
+
+/// The pictures of programs (src/pictures.rs) that the terminal has now: the
+/// number of each and its data as sent. One that is not in place has a `-` before.
+fn held(out: &[u8]) -> BTreeMap<u32, String> {
+    let (mut all, mut last) = (BTreeMap::new(), 0);
+    for c in lossy(out).split("\x1b_G").skip(1).filter_map(|c| c.split_once("\x1b\\")) {
+        let (head, data) = c.0.split_once(';').unwrap_or((c.0, ""));
+        let key = |k: &str| head.split(',').find_map(|w| w.strip_prefix(k)?.strip_prefix('='));
+        let id = key("i").and_then(|i| i.parse().ok()).unwrap_or(last);
+        last = id;
+        if !(0x60_0000..0x80_0000).contains(&id) {
+            continue;
+        }
+        match key("a") {
+            Some("t") => drop(all.insert(id, format!("-{data}"))),
+            Some("T") => drop(all.insert(id, data.into())),
+            Some("p") => drop(all.entry(id).and_modify(|d| *d = d.trim_start_matches('-').into())),
+            Some("d") => drop(all.remove(&id)),
+            _ => drop(all.entry(id).and_modify(|d| d.push_str(data))),
+        }
+    }
+    all
 }
 
 /// The pictures that were sent, in their order, each with its size in pixels and
@@ -415,8 +441,10 @@ impl Term {
         let text = |v: &Value| v.as_str().unwrap_or("").to_string();
         let rows: Vec<String> = list(&v["rows"]).iter().map(text).collect();
         m.insert(format!("{name}.screen"), rows.join("\n"));
+        let held = held(&self.seen.lock().unwrap().out);
+        m.insert(format!("{name}.programs"), held.values().cloned().collect::<Vec<_>>().join(", "));
         for (y, r) in rows.into_iter().enumerate() {
-            m.insert(format!("{name}.logos.{y}"), logos(&r, &list(&v["styles"][y])).join(", "));
+            m.insert(format!("{name}.logos.{y}"), logos(&r, &list(&v["styles"][y]), &held).join(", "));
             m.insert(format!("{name}.row.{y}"), r);
         }
         for (y, r) in list(&v["styles"]).iter().enumerate() {
@@ -577,7 +605,7 @@ impl Daemon {
             t.keys(name, &mut m);
             let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().filter(|c| !combines(*c)).flat_map(|c| [Some(c), wide(c).then_some(' ')]).flatten().collect())).collect();
             let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
-            for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty()) {
+            for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty() && !l.starts_with("picture ")) {
                 if !sent.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
                     bad.push(format!("client {name}: the logo {l:?} is shown and its picture was not sent"));
                 }

@@ -121,6 +121,11 @@ One box finds everything. The first character you type says what it lists: nothi
 | Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
 | See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
 
+## Read files and see pictures
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
 ## The look
 
 

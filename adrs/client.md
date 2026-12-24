@@ -45,6 +45,18 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 Why not the shader, which could draw the same shapes: every tool would need its shape in shader code, and there would be nothing without it. Why not the font: it has a logo only for Copilot. `research/spikes/agent-logos/` in the design record has the measurements.
 
+## A program can show pictures, if characters stand for them
+
+What a program in a pane sends with the kitty graphics protocol (`kb/concepts/kitty-graphics.md`) goes to the windows that show pictures, as long as placeholder characters say where it is. To ph such a picture is text: it scrolls, is covered, moves with its pane and comes back from the scrollback with nothing of our own. A picture placed at the cursor would land at the cursor of the whole window, so it is refused.
+
+- **Numbers are ph's own** (`Picture::ours`), so two programs with the same one do not meet, nor a program and a logo. `Pictures::place` puts ours into the cells as a pane is read, and gives each its own row and column, so that what covers a part of the row does not shift the rest. A character that names no picture of its pane is blank.
+- **The program is told.** ph answers for the terminal: `OK`, or an error in words: no window shows pictures, not placed by characters, a file that is gone after one window (`t=t`, `t=s`), too large. `a=q,U=1` asks whether it would work. The library's own store is off (`Terminal::no_pictures`), since it said yes for ph.
+- **What a picture says.** A program can tell ph the text of each of its rows (`ESC _ ph;NUMBER;TEXT`, `docs/protocol.md` section 6). Copy mode, the mouse, `ph read` and `ph wait` have that text in place of the characters, whole rows of it. What is selected shows by its ground, so a picture without one of its own shows it best.
+- A picture keeps its brightness under a popup and in a pane that is not in front: another colour is another picture.
+
+Why: a page, a plot or a preview belongs in the pane that made it, and this is the one way that lands in the right place. It costs a pane that sends none one look for ESC in what it prints.
+
+Not done: turning a picture placed at the cursor into characters, which would make `icat` work as it is. Such programs get the error.
 
 ## Two colours of a program mean neon
 

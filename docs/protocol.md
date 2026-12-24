@@ -246,6 +246,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 
 
+
 ## 7. Streams
 
 

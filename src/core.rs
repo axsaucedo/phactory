@@ -546,7 +546,7 @@ impl Core {
         let shown = !self.ui.is_empty() && (self.focus() == Some(id) || self.tabs.get(self.cur).is_some_and(|t| t.root.contains(id)));
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
-        p.output(b, shown);
+        p.output(b, shown, self.ui.iter().any(|c| c.pictures));
         p.fg_old = true;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         self.dirty = true;
