@@ -8,7 +8,7 @@ ref: own
 term T 200 40
 expect clients=1 tabs=1 focus=p1
 termkeys T C-a Space W h y
-expect popup=p2 focus=p2 p2.text~="› Why" T.screen~="quick prompt" p2.text~="claude  in temporary  a new folder, discarded when you close it" p2.text~="enter start   tab agent   ^o folder" p2.text!~="profile"
+expect popup=p2 focus=p2 p2.text~="› Why" T.screen~="quick prompt" p2.text~="claude  in temporary  a new folder, discarded when you close it" p2.text~="agent  claude  in" p2.text~="enter start  tab shell  ^t tool  ^o folder  shift-enter new line  esc leave" p2.text!~="profile"
 termkeys T Escape
 expect popup= tabs=1 tab.1.panes=p1 focus=p1
 say p1 agent x

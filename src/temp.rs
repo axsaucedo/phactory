@@ -1,7 +1,7 @@
 // Temporary work: a session in a folder of its own that is discarded when it is
-// closed, unless the owner moves it somewhere. How a quick prompt is started,
-// moving the folder, holding what was discarded for a day, and the notes on
-// sessions that no transcript has. Not here: the box he types the prompt in
+// closed, unless the owner moves it somewhere. How a quick prompt or a quick
+// shell is started, moving the folder, holding what was discarded for a day, and
+// the notes on sessions that no transcript has. Not here: the box he types in
 // (quick.rs), and which pane is temporary and when it is closed (core/temp.rs).
 use crate::agents;
 use crate::client;
@@ -339,6 +339,7 @@ fn remove_empty(d: &Path) -> std::io::Result<()> {
 // ---- starting ----
 
 pub struct Start<'a> {
+    /// Empty for a shell, with the prompt as the command to run in it, if any.
     pub agent: &'a str,
     pub prompt: &'a str,
     /// Run it in this folder instead of a temporary one of its own.
@@ -354,6 +355,16 @@ pub struct Start<'a> {
 /// the owner's functions and profiles apply as if he had typed it. Returns the
 /// name of the pane.
 pub fn start(s: &Start) -> Result<String, String> {
+    // A shell gets the command as he would type it: that is what it is for.
+    let typed = if s.prompt.trim().is_empty() { String::new() } else { s.prompt.trim_matches('\n').replace('\n', "\r") + "\r" };
+    // Until a new shell reads keys itself, macOS keeps 1024 bytes of a line and
+    // drops the rest with its Enter.
+    if s.agent.is_empty() && typed.split('\r').any(|l| l.len() > 1000) {
+        return Err("too long for a line of a new shell: open the shell and paste it there".into());
+    }
+    if let Some(p) = s.project.filter(|_| s.agent.is_empty()) {
+        return open(s, p, "", &typed);
+    }
     let dir = client::dir();
     let err = |e: std::io::Error| format!("cannot make a temporary folder: {e}");
     fs::DirBuilder::new().recursive(true).mode(0o700).create(root(&dir)).map_err(err)?;
@@ -387,22 +398,28 @@ pub fn start(s: &Start) -> Result<String, String> {
         // path, because `cat` may be an alias of his.
         let first = if s.agent == "copilot" { " -i" } else { "" }; // its first argument is a command
         let line = format!("{}{first} \"$(/bin/cat {})\"\r", s.agent, agents::quoted(&prompt_file(&dir, &key)));
-        let temporary = if s.project.is_none() { key.as_str() } else { "" };
-        // The pane that asks, which need not be the one it goes beside. The box has
-        // none of its own to say.
-        let parent = if s.from.is_empty() { s.at } else { s.from };
-        let (op, data) = match s.place {
-            // In one request, because the box that asks is gone after it.
-            "--popup" => return client::ask(s.from, json!({"op": "quick", "data": client::b64(&line), "cwd": cwd, "temporary": temporary, "parent": parent})),
-            "--tab" => ("newtab", ""),
-            "--below" => ("split", "v"),
-            _ => ("split", "h"),
-        };
-        let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": parent}))?;
-        client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(&line)}))?;
-        Ok(pane)
+        open(s, &cwd, if s.project.is_none() { &key } else { "" }, if s.agent.is_empty() { &typed } else { &line })
     };
     run().inspect_err(|_| drop(remove(&dir, &key)))
+}
+
+/// A shell in `cwd` with `line` typed into it.
+fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, String> {
+    // The pane that asks, which need not be the one it goes beside. The box has
+    // none of its own to say.
+    let parent = if s.from.is_empty() { s.at } else { s.from };
+    let (op, data) = match s.place {
+        // In one request, because the box that asks is gone after it.
+        "--popup" => return client::ask(s.from, json!({"op": "quick", "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
+        "--tab" => ("newtab", ""),
+        "--below" => ("split", "v"),
+        _ => ("split", "h"),
+    };
+    let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": parent}))?;
+    if !line.is_empty() {
+        client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(line)}))?;
+    }
+    Ok(pane)
 }
 
 /// A prompt as an agent's first argument. One that starts with a dash would be
