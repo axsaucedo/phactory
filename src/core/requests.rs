@@ -452,16 +452,19 @@ impl Core {
                             return Some(Reply::text(serde_json::json!(look.saved()).to_string()));
                         }
                         let other = self.ui.iter().any(|c| c.other_shader);
-                        const FIX: &str = "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window";
+                        let staging = self.staging();
+                        let fix = if staging { "ph --dev opens a window with the staging one" } else { "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window" };
                         let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
                             _ if self.ui.is_empty() => "no window is attached",
-                            (true, true) if other => &format!("Ghostty's shader draws it, but not in every window: one has the shader of another ph. {FIX}"),
+                            (true, true) if other => &format!("Ghostty's shader draws it, but not in every window: one has the shader of another ph. {fix}"),
                             (true, true) => "Ghostty's shader draws it",
                             (true, false) => "cells draw it: the shader is off",
-                            _ if other => &format!("cells draw it: this window has the shader of another ph. {FIX}"),
+                            _ if other => &format!("cells draw it: this window has the shader of another ph. {fix}"),
                             _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
                         };
-                        Reply::text(format!("{}\nnow: {by}", look.list(self.fx.power() == Some(true))))
+                        // Which shader, so that he can tell it from the real ph's.
+                        let which = if staging { format!("\nstaging shader: {}", crate::fx::shader_id()) } else { String::new() };
+                        Reply::text(format!("{}\nnow: {by}{which}", look.list(self.fx.power() == Some(true))))
                     }
                     Err(e) => Reply::err(e),
                 }

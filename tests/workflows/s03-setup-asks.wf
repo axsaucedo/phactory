@@ -24,7 +24,7 @@ expect@5 S.text~="wrote ~/.ph/ghostty.conf" S.text~="ghostty: has Ghostty" S.tex
 type S "\r"
 expect@5 S.text~="would write ~/.ph/prompt.zsh"
 type S "\r"
-expect@5 S.text~="zshrc prompt: " S.text~="    [[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh"
+expect@5 S.text~="zshrc prompt: " S.text~="    [[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh"
 type S "\r"
 expect@5 S.text~="now: you have a cdp of your own in ~/.aliases"
 type S "\r"

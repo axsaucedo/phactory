@@ -242,7 +242,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 6] = ["daemon", "do", "screen-text", "index", "move-to", "shader-note"];
+pub const HIDDEN: [&str; 7] = ["daemon", "do", "screen-text", "index", "move-to", "shader-note", "dev-window"];
 
 impl Command {
     pub fn name(&self) -> &'static str {
