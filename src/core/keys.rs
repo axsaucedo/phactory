@@ -179,7 +179,12 @@ impl Core {
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
-                Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
+                Ev::Key(k) => {
+                    if k.key == Key::Enter && k.mods.is_empty() {
+                        self.notify.asked(p.id);
+                    }
+                    p.input.send(input::encode_for(&p.term, &k));
+                }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                     p.input.send(paste(&text, bracketed));

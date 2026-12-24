@@ -124,6 +124,31 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
     }
 }
 
+/// `ph hook`, which Claude Code runs when a turn begins and when it ends
+/// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
+/// nothing and never fails: a word of ours would reach the agent, and an error
+/// him. After 2 s it gives up.
+pub fn hook() -> i32 {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        std::process::exit(0);
+    });
+    // A `claude -p` that an agent runs has the pane and the hooks of its parent.
+    let nested = std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|e| e != "cli");
+    let mut said = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut said);
+    let e: Value = serde_json::from_slice(&said).unwrap_or_default();
+    let (text, behind) = match e["hook_event_name"].as_str() {
+        Some("UserPromptSubmit") => ("began", 0),
+        Some("Stop") => ("ended", e["background_tasks"].as_array().map_or(0, Vec::len)),
+        _ => return 0,
+    };
+    if !nested && !my_pane().is_empty() {
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "v": proto::PROTO}).to_string());
+    }
+    0
+}
+
 /// Bytes in a request.
 pub fn b64(s: &str) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s)

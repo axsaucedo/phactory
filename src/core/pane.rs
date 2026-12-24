@@ -185,6 +185,8 @@ pub struct Pane {
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
+    /// Its agent has ended its turn, and this many things still run behind it.
+    pub(super) behind: usize,
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
@@ -450,6 +452,7 @@ impl Core {
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
+                behind: 0,
                 drawn: None,
                 stale: true,
                 shape: 0,
@@ -563,6 +566,7 @@ impl Core {
                 self.index();
             }
             if left {
+                self.panes.entry(id).and_modify(|p| p.behind = 0);
                 self.set_status(id, "none", "", "");
             }
         }

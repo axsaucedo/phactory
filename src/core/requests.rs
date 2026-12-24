@@ -272,6 +272,19 @@ impl Core {
                 self.input_events(evs);
                 Reply::ok()
             }
+            // `ph hook`: Claude Code begins a turn, or has ended one with `a`
+            // things still running behind it.
+            "hook" => match need(target) {
+                Ok(id) => {
+                    match r.text.as_str() {
+                        "began" => self.turn_began(id),
+                        "ended" => self.turn_ended(id, r.a.max(0) as usize),
+                        other => return Some(Reply::err(format!("unknown event {other:?}"))),
+                    }
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
             "send" => match need(target) {
                 Ok(id) => self.type_into(id, |_| r.data.clone()),
                 Err(e) => e,
@@ -369,7 +382,7 @@ impl Core {
                 }
                 let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new() });
+                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new(), drew: None });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -501,7 +514,12 @@ impl Core {
         }
         p.quit = false; // it may start another agent
         p.asked = Some(Instant::now());
-        p.input.send(bytes(p));
+        let bytes = bytes(p);
+        // Enter, as either kind of terminal sends it: something was asked.
+        if bytes.contains(&b'\r') || bytes == b"\x1b[13u" {
+            self.notify.asked(id);
+        }
+        p.input.send(bytes);
         Reply::ok()
     }
 

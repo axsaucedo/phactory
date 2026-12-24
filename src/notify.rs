@@ -31,6 +31,7 @@ const GO: &str = "Go to it";
 /// How the helper is told what an older one does not know, and leaves out.
 const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
 const BUTTON: &str = "PH_BANNER_BUTTON";
+const QUIET: &str = "PH_BANNER_QUIET";
 
 pub struct Setting {
     pub name: &'static str,
@@ -121,6 +122,8 @@ pub struct Event {
     pub msg: String,
     /// Its state as the title of its pane shows it: `(°□°) ▲ blocked`.
     pub face: String,
+    /// It has ended its turn and this many things still run behind it.
+    pub behind: usize,
     /// It is a program that failed and never was an agent.
     pub stranger: bool,
 }
@@ -145,6 +148,7 @@ fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'stat
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
         "error" => "failed",
+        _ if e.behind > 0 => "replied",
         _ => "finished",
     })
 }
@@ -167,11 +171,19 @@ struct Watch {
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
     resumed: bool,
+    /// He was told of the end of a turn, and has asked nothing since. An agent
+    /// with work behind it ends a turn each time a piece of that comes back,
+    /// and those are no news of their own.
+    told: bool,
+    /// He has been at the pane since he was told.
+    came: bool,
+    /// The ends of turns since the one he was told of.
+    more: usize,
 }
 
 impl Watch {
     fn new() -> Self {
-        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, sent: None, goes: None, resumed: false }
+        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, sent: None, goes: None, resumed: false, told: false, came: false, more: 0 }
     }
 }
 
@@ -234,6 +246,7 @@ impl Notify {
                 w.worked = Duration::ZERO;
             }
         }
+        w.more += (state == "done" && was.state == "working") as usize;
         w.since = now;
         let due = w.due.take();
         let same = was.state == state;
@@ -250,9 +263,19 @@ impl Notify {
         }
         // Only new work makes old news of it: an agent that goes from done to idle
         // has not been looked at yet. After a restart the one that asked is gone.
+        // Work it began by itself after a reply leaves that reply unread.
         let w = &self.panes[&id];
-        if w.event.state == "working" || w.resumed {
-            self.seen(id);
+        let by_itself = w.told && matches!(was.state.as_str(), "done" | "idle");
+        let answered = was.state == "blocked" && w.event.state != "blocked";
+        if answered || (w.event.state == "working" && !by_itself) || w.resumed {
+            self.fade(id);
+        }
+    }
+
+    /// Something was entered in this pane: the next end of a turn answers it.
+    pub fn asked(&mut self, id: PaneId) {
+        if let Some(w) = self.panes.get_mut(&id) {
+            w.told = false;
         }
     }
 
@@ -260,6 +283,14 @@ impl Notify {
     /// done its work. That he was there already when it came says nothing. One
     /// that is still to be decided is sent all the same.
     pub fn seen(&mut self, id: PaneId) {
+        if let Some(w) = self.panes.get_mut(&id) {
+            w.came = true;
+        }
+        self.fade(id);
+    }
+
+    /// What is up for this pane goes, but not before it was shown.
+    fn fade(&mut self, id: PaneId) {
         let Some(w) = self.panes.get_mut(&id).filter(|w| w.up.is_some() && w.goes.is_none()) else { return };
         w.goes = Some(w.sent.map_or_else(Instant::now, |t| t + SHOWN));
     }
@@ -301,7 +332,28 @@ impl Notify {
         let e = w.event.clone();
         match decide(&self.settings, &e, w.resumed) {
             Err(why) => self.write(&e, "nothing", why, None, id),
+            // At most one that alerts until he asks again or comes to the pane,
+            // and then only when nothing runs behind it any more.
+            Ok(_) if e.state == "done" && w.told && !(w.came && e.behind == 0) => self.add(id, &e),
             Ok(why) => self.send(id, &e, why),
+        }
+    }
+
+    /// Another end of a turn that he did not ask for: the notification that is
+    /// up says so, without alerting him again.
+    fn add(&mut self, id: PaneId, e: &Event) {
+        let on = self.settings.is(MODE, "on");
+        let Some(w) = self.panes.get_mut(&id) else { return };
+        let up = w.up == Some(false) && w.goes.is_none();
+        // In place of one that macOS has not shown yet, he would see neither.
+        if let Some(t) = w.sent.map(|t| t + SHOWN).filter(|t| up && Instant::now() < *t) {
+            w.due = Some(t);
+            return;
+        }
+        let (title, body) = words(e, w.worked, w.more);
+        self.write(e, "nothing", "you were told, and have not asked again", None, id);
+        if up && on {
+            self.run(&["post", &e.pane, &e.pane, &self.sock.clone(), "none", &title, &body], vec![(SUBTITLE, e.face.clone()), (QUIET, "quiet".into())]);
         }
     }
 
@@ -322,7 +374,10 @@ impl Notify {
         }
         let Some(w) = self.panes.get_mut(&id) else { return };
         (w.up, w.sent, w.goes) = (Some(shared), Some(now), None);
-        let (mut title, mut body) = words(e, w.worked);
+        if e.state == "done" {
+            (w.told, w.came, w.more) = (true, false, 0);
+        }
+        let (mut title, mut body) = words(e, w.worked, 0);
         let mut first = e.pane.clone();
         let mut sharing: Vec<&Watch> = self.panes.values().filter(|w| w.up == Some(true)).collect();
         if shared && sharing.len() > 1 {
@@ -492,7 +547,7 @@ fn name(e: &Event) -> String {
 
 /// A notification's title and text. The text says all there is: hardly anyone
 /// clicks a notification.
-fn words(e: &Event, worked: Duration) -> (String, String) {
+fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
     let worked = match worked.as_secs() {
         s @ 0..60 => format!("{} s", s.max(1)),
         s => format!("{} min", (s + 30) / 60),
@@ -505,7 +560,12 @@ fn words(e: &Event, worked: Duration) -> (String, String) {
         ("error", _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
-    let msg = if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = if e.behind > 0 { format!("replied, {}", e.msg) } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = match more {
+        0 => msg,
+        1 => format!("{msg}, 1 more reply since"),
+        n => format!("{msg}, {n} more replies since"),
+    };
     (name(e), one_line(&msg))
 }
 

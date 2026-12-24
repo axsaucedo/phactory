@@ -44,6 +44,11 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
+/// What a pane says whose agent waits while things still run behind it.
+fn still(n: usize) -> String {
+    format!("{n} {} still running", if n == 1 { "thing" } else { "things" })
+}
+
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
@@ -175,6 +180,8 @@ pub struct Core {
     stepped: Instant,
     /// When to look up what runs in the panes that printed.
     look_due: Option<Instant>,
+    /// When a window that he is not in gets the frame that it was not given.
+    behind_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
     front_seen: Instant,
@@ -234,6 +241,7 @@ impl Core {
             fx: Fx::new(Look::default(), None),
             logos: Logos::default(),
             look_due: None,
+            behind_due: None,
             power_seen: Instant::now(),
             front_seen: Instant::now(),
             working: false,
@@ -432,7 +440,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -452,6 +460,10 @@ impl Core {
             self.learn(id);
         }
         self.end_waits();
+        if self.behind_due.is_some_and(|t| now >= t) {
+            self.behind_due = None;
+            self.dirty = true;
+        }
         if self.look_due.is_some_and(|t| now >= t) {
             self.look_due = None;
             self.dirty |= self.look_up(|p| p.fg_old);
@@ -509,6 +521,7 @@ impl Core {
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
+        let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let evs = decode(&mut c.dec);
         // Leaving the window is not doing something in it.
@@ -519,6 +532,7 @@ impl Core {
         (self.from, self.typist) = (Some(id), Some(id));
         let ours = self.input_events(evs);
         self.from = None;
+        self.dirty |= self.watched() != watched; // what moves goes on in the other window
         if ours {
             self.dirty = true;
             self.save();
@@ -566,11 +580,11 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                Some((st, k, msg)) => self.reported(id, &st, &k, &msg),
                 None => {
                     if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                         self.set_status(id, "none", "", "");
-                        self.panes.entry(id).and_modify(|p| p.quit = true);
+                        self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
                 }
             }
@@ -892,8 +906,43 @@ impl Core {
         // the titles of their panes do it.
         let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
         let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
+    }
+
+    /// An agent's own report. Claude Code says `working` for as long as anything
+    /// runs behind it, also when it has ended its turn and waits for him; its
+    /// hook has told us which it is (`turn_ended`), and holds until the next turn.
+    fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        match (p.behind, state) {
+            (1.., "working") if p.state != "blocked" => {}
+            // He has answered something that runs behind it: it waits again.
+            (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
+            (_, "blocked") => self.set_status(id, state, kind, msg),
+            _ => {
+                p.behind = 0;
+                self.set_status(id, state, kind, msg);
+            }
+        }
+    }
+
+    /// The agent has ended its turn, and `behind` things still run. With none it
+    /// reports the end itself.
+    fn turn_ended(&mut self, id: PaneId, behind: usize) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.behind = behind;
+        if behind > 0 && p.state != "blocked" {
+            self.set_status(id, "done", "", &still(behind));
+        }
+    }
+
+    /// The agent begins a turn, whoever asked for it.
+    fn turn_began(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if std::mem::take(&mut p.behind) > 0 {
+            self.set_status(id, "working", "", "");
+        }
     }
 
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
