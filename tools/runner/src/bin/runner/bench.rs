@@ -412,7 +412,7 @@ const MEDIAN_GROWN: f64 = 1.75;
 const SWAMPED: f64 = 8.0;
 
 /// Programs that wait for a processor, for each there is, over the last minute.
-fn load() -> f64 {
+pub fn load() -> f64 {
     let mut l = [0f64; 1];
     // SAFETY: getloadavg writes at most the one number asked for.
     unsafe { libc::getloadavg(l.as_mut_ptr(), 1) };

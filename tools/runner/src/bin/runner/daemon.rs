@@ -47,13 +47,15 @@ pub fn run_dir() -> &'static str {
 }
 
 /// Stop every child still running (SIGTERM, then SIGKILL after half a
-/// second) and remove the run's folder.
+/// second) and remove the run's folder. A child that is a runner itself (see
+/// run_workflows) needs that half second for its own, so it gets longer.
 pub fn end_run() {
     let live: Vec<i32> = LIVE.lock().unwrap().iter().copied().collect();
     for pid in &live {
         let _ = kill(*pid, libc::SIGTERM);
     }
-    for _ in 0..50 {
+    let patience = if std::env::args().nth(1).is_some_and(|c| c == "run") { 300 } else { 50 };
+    for _ in 0..patience {
         if LIVE.lock().unwrap().is_empty() {
             break;
         }
@@ -554,7 +556,13 @@ pub fn fake_bin(fake: &str) -> String {
     let dir = format!("{}/fakebin", fake.rsplit_once('/').map_or(".", |(d, _)| d));
     ONCE.call_once(|| {
         mkdir_all(&dir, 0o755);
+        use std::os::unix::fs::MetadataExt;
+        let ino = |path: &str| std::fs::metadata(path).map(|m| m.ino()).ok();
         for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty"] {
+            // Already this build's: another workflow may be starting it now.
+            if ino(&format!("{dir}/{n}")) == ino(fake) {
+                continue;
+            }
             let _ = std::fs::remove_file(format!("{dir}/{n}"));
             let _ = std::fs::hard_link(fake, format!("{dir}/{n}"));
         }
