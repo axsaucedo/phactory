@@ -488,7 +488,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     vec3 lc = mix(c * mix(DIMMED, 1.0, near), state, nw * (1.0 - in_));
     col = stroke(col, lc, aa(d, HAIR), halo(d) * max(near, nw));
     if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x, ridge, base);
-    if (p.x > last) col = piece(col, p, last, base, ridge);
+    if (p.x > last && (W(15) & 256) == 0) col = piece(col, p, last, base, ridge);
     col = mix(col, text, cov);
     col = col * (1.0 - smoothstep(0.0, 0.30, inkOf(pic))) + pic;
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);

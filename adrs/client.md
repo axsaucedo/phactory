@@ -46,7 +46,6 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 **One line round a pane, and a light that runs round it while its agent works.** The line is whole and thin. The running light is drawn over them, since the agent he watches is mostly the one in front, and one runs over the agent's logo on the tab too.
 
 
-**Five strings swing at the right of the tab bar**, out of the line under the tabs. He wanted something there that "just moves", so it is no gauge, only livelier while agents work and warmer while one waits. It is the shader's alone and takes no cell from anything.
 
 
 

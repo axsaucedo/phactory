@@ -188,6 +188,7 @@ def flows(d, c, sh):
     out["the strings: they are there"] = (d_[:CH, (last + 14) * CW:] > 40).sum() > 1500; out["the strings: they move"] = (far(a, b)[:CH] > 40).sum() > 400
     out["the strings: they keep off the tabs and the panes"] = far(a, b)[:CH, :(last + 1) * CW].max() == 0 and d_[:CH, :(end >> 12) * CW].max() == 0 and d_[CH + 2:].max() == 0
     out["the strings: without room they are gone"] = far(none, draw(tight, _37=5250)).max() == 0
+    off = pal[31] | 256; out["the strings: switched off they are gone"] = far(none, draw(pal, _31=off))[:, (last + 14) * CW:].max() == 0 and far(draw(pal, _31=off, _37=5000), draw(pal, _31=off, _37=5250)).max() == 0
     d_ = far(draw(pal), draw(pal, _32=pal[32] & ~127))                    # the same with no cells for the name
     out["the name: it keeps to its cells"] = (d_[:CH, :8 * CW] > 40).sum() > 300 and d_[:, 10 * CW:].max() == 0 and d_[CH + 2:].max() == 0
     return out

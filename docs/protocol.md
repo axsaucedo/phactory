@@ -289,7 +289,6 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 17 | since when another tab comes in, and in the low 8 bits from which side (2 bits): 1 left, 2 right, and above them how many columns a list with lit rows has |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
-| 21 | the clock of what moves at the right, in 4 ms: it goes with the colours, 1.6 times as fast while an agent works, and stands while they rest |
 | 22 | columns, rows of this client's own window |
 | 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |
 | 218 to 227 | where each of those comes from, the same way |
