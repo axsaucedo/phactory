@@ -174,6 +174,10 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     let reply = |s: &mut UnixStream, mut r: Reply| {
         r.v = proto::PROTO;
         let _ = proto::write_json(s, &r);
+        // A client reads until the end, and closing is not one while anybody
+        // else has a copy. A pane started between accept and the close-on-exec
+        // that follows it keeps one for as long as it is open.
+        let _ = s.shutdown(std::net::Shutdown::Write);
     };
     let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + REQUEST_DEADLINE) {
         Ok(f) => f,
