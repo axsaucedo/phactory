@@ -22,7 +22,6 @@ use crate::marks::{self, Mark};
 use crate::rows;
 use crate::screen::sgr;
 use crate::vt::{clusters, columns, CellWide, Changes, Style, StyleColor, Terminal};
-use std::borrow::Cow;
 use std::rc::Rc;
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
@@ -1063,28 +1062,30 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         c => c,
     };
     let pictures = logos.is_some();
-    let shown = |cell| match logo_in(cell) {
-        _ if cell.ch != marks::PLACE => Cow::Borrowed(cell),
-        Some(_) if pictures => Cow::Borrowed(cell),
-        Some(m) => Cow::Owned(logo_char(cell, m)),
+    // What to put for the cell of a logo, if not the logo.
+    let instead = |cell: &Cell| match logo_in(cell) {
+        _ if cell.ch != marks::PLACE => None,
+        Some(_) if pictures => None,
+        Some(m) => Some(logo_char(cell, m)),
         // Selected, or some program's: there is no such picture.
-        None => Cow::Owned(Cell { st: cell.st, ..Default::default() }),
+        None => Some(Cell { st: cell.st, ..Default::default() }),
     };
+    let disputed = |c: &Cell| c.disputed() || c.ch == marks::PLACE && instead(c).is_some_and(|c| c.disputed());
     let mut out = Vec::new();
     for (y, row) in next.iter().enumerate() {
         if prev.get(y) == Some(row) {
             continue;
         }
         let mut cur: Option<Style> = None;
-        let mut write = |out: &mut Vec<u8>, cell: &Cell| {
-            if cur != Some(cell.st) {
+        let write = |out: &mut Vec<u8>, cur: &mut Option<Style>, cell: &Cell| {
+            if *cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
                 if cell.ch == marks::PLACE && cell.st.underline {
                     // Else it has the colour of the letters, which is a number here.
                     let (r, g, b) = quiet(lead);
                     out.extend_from_slice(format!("\x1b[58;2;{r};{g};{b}m").as_bytes());
                 }
-                cur = Some(cell.st);
+                *cur = Some(cell.st);
             }
             if cell.blank() {
                 out.push(b' ');
@@ -1093,33 +1094,40 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 out.extend_from_slice(cell.more.as_deref().unwrap_or_default().as_bytes());
             }
         };
+        let from = out.len();
         out.extend_from_slice(format!("\x1b[{};1H", y + 1).as_bytes());
         // How wide some characters are is the terminal's to say, and one more or
         // less than we think would move all that comes after it. So each of these
         // is put at its own column, and then the rest, over what one of them took
         // too much. On a row that is clear, and from the right: a terminal joins
         // what it prints to the cell at its left if the two make one character.
-        let mut at = 0;
-        if row.iter().any(|c| shown(c).disputed()) {
-            out.extend_from_slice(b"\x1b[2K");
-            for (x, c) in row.iter().map(shown).enumerate().rev().filter(|(x, c)| c.disputed() && !(*x > 0 && row[x - 1].wide)) {
-                out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
-                write(&mut out, &c);
-            }
-            at = usize::MAX;
-        }
-        let mut x = 0;
+        // Few rows have one, and looking for it first would cost all of them.
+        let (mut x, mut at, mut some) = (0, 0, false);
         while let Some(cell) = row.get(x) {
-            let c = shown(cell);
-            if !c.disputed() {
+            if !disputed(cell) {
                 if at != x {
                     out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
                 }
-                write(&mut out, &c);
-                at = x + 1;
-                if let Some(l) = logos.as_mut().filter(|_| c.ch == marks::PLACE) {
-                    l.extend(logo_in(&c));
+                if cell.ch == marks::PLACE {
+                    write(&mut out, &mut cur, instead(cell).as_ref().unwrap_or(cell));
+                    if let Some(l) = &mut logos {
+                        l.extend(logo_in(cell));
+                    }
+                } else {
+                    write(&mut out, &mut cur, cell);
                 }
+                at = x + 1;
+            } else if !some {
+                // Again from the start, this time with those put first.
+                (some, cur) = (true, None);
+                out.truncate(from);
+                out.extend_from_slice(format!("\x1b[{};1H\x1b[2K", y + 1).as_bytes());
+                for (x, c) in row.iter().enumerate().rev().filter(|(x, c)| disputed(c) && !(*x > 0 && row[x - 1].wide)) {
+                    out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
+                    write(&mut out, &mut cur, instead(c).as_ref().unwrap_or(c));
+                }
+                (x, at) = (0, usize::MAX);
+                continue;
             }
             x += 1 + cell.wide as usize;
         }

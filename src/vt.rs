@@ -892,6 +892,9 @@ unsafe extern "C" {
 /// character and a sign that makes it wide), each with its columns. A control
 /// character is on its own and counts as one; a lone combining mark has none.
 pub fn clusters(s: &str) -> Vec<(&str, i32)> {
+    if s.is_ascii() {
+        return (0..s.len()).map(|i| (&s[i..=i], 1)).collect();
+    }
     let cps: Vec<u32> = s.chars().map(u32::from).collect();
     let (mut out, mut chars, mut i) = (Vec::with_capacity(cps.len()), s.chars(), 0);
     while i < cps.len() {
