@@ -136,6 +136,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
 | Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |
 | Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07` |
+| Type a new one, or change one, and see what ph makes of the time while you type it. | `n` and `e` in `C-a a`; `ph auto add`, `ph auto edit NAME` | `y03` |
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 

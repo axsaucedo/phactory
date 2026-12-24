@@ -267,6 +267,7 @@ impl Core {
 
     fn view_letter(&mut self, id: PaneId, key: &str) {
         match self.list.as_ref().map(|l| l.what.clone()) {
+            Some(What::Autos) if key == "n" => self.toggle_popup('n', "auto add", "new automation", self.quick_shape()),
             Some(What::Runs(n)) if key == "o" => {
                 if let Some(r) = self.run_at(&n, id).cloned() {
                     self.go_on(&r);
@@ -278,6 +279,7 @@ impl Core {
                 match key {
                     "r" => self.auto_do("run", &name),
                     "p" => self.auto_do(if paused { "resume" } else { "pause" }, &name),
+                    "e" => self.toggle_popup('e', &format!("auto edit {name}"), &format!("edit {name}"), self.quick_shape()),
                     "d" | "x" => self.list.iter_mut().for_each(|l| l.ask = Some(name.clone())),
                     _ => {}
                 }

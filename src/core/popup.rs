@@ -74,7 +74,7 @@ impl Core {
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
         // Some keep their size in cells when the window changes.
         let shape = |p: &Popup| match p.kind {
-            Kind::Own(' ') => self.quick_shape(),
+            Kind::Own(' ' | 'n' | 'e') => self.quick_shape(),
             Kind::Note => self.cells(56, 12),
             _ => p.shape,
         };
@@ -136,7 +136,8 @@ impl Core {
         self.close_popup(); // the overview
         let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
         let front = name(self.front());
-        let mut argv = vec![ph(), command.into(), "--pane".into()];
+        let mut argv = vec![ph()];
+        argv.extend(command.split(' ').chain(["--pane"]).map(String::from));
         // About the agent in the popup, and seen from the pane under that.
         argv.extend(name(under.as_ref().map(|u| u.id)).into_iter().chain(front));
         let opened = self.open_popup(argv, "", title, shape);

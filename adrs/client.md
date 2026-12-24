@@ -213,6 +213,7 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 - **Letters are keys here,** and `/` begins the filter, unlike in the overview: there is much to do with an automation and few of them to search.
 - **The daemon uses its own data,** the same that `ph auto --json` gives, and a key goes through the same `Core::request_auto` as the command. It is read once after each change (`Autos::read`) and not at each frame, since the record of all runs is one file that only grows. A file that he changes himself is seen when the view opens.
 - **Nothing to do is not a failure:** a grey ring and grey words, against a red cross and red words. Amber is what was due and did not happen, or waits for him. "Late" is what `ph auto` calls overdue, unless it is paused or a run makes up for it now.
+- **A new one is typed in the quick prompt's box** with two lines more, when and name (`quick::automation`), which is what `ph auto add` and `ph auto edit NAME` do when nothing else is said. The box only makes words of `ph auto` from what is typed; what is wrong the daemon says. Afterwards the view is back, with that one selected. Of a change only what is new is sent, so what the box does not show stays.
 - **The log opens in a popup of its own** in place of the view, with bat or less, as `ph view` does. There is one popup at a time, so `q` there leads to his panes and not back to the list.
 
 

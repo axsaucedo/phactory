@@ -349,6 +349,7 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `runs.jsonl` | One line for each run, missed time and skipped time, in the order they began. |
 | `runs/<run_id>/` | `prompt`, `log` (the pane's text with its history), `outcome` if the run wrote one, and `run.json`: its line, with `asked` (the prompt or command) and `resume` (its agent session). `run_id` is `<name>-<YYYYMMDD>-<HHMM>`, with `-2` and so on for more in one minute. |
 
+**The view** (`C-a a`) is a list in the overview's popup. It shows what `ph auto --json` and `ph auto log NAME --json` say and the end of a run's log, and its keys do what the commands do: `r` run, `p` pause or resume, `d` or `x` and then `y` rm, `n` and `e` the box of `ph auto add` and `ph auto edit NAME` in a popup. `j`, `k`, the arrows and the wheel move, `/` begins a filter that Enter keeps and Escape takes away, Enter lists the runs of the selected one (the last 200) and then goes to the pane of a run or opens its log in a popup, `o` resumes the session of a run, a click selects and a second one is Enter, Escape leads back and closes. An `auto` request with `"show": true` opens it on the automation that was added or changed.
 
 **The file.** Lines of `key = value`. A line that begins with a blank goes on with the value above, `#` begins a comment, and a key that is not in this list is an error.
 

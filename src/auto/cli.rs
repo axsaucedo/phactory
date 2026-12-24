@@ -3,6 +3,7 @@
 // in the daemon, the only one that writes.
 use super::{Run, ledger, runs, stamp};
 use crate::client;
+use crate::quick;
 use crate::rows;
 use serde_json::{Value, json};
 
@@ -23,6 +24,12 @@ pub fn run(a: &[String]) -> Result<String, String> {
         }
         ["log", name] => log(name, as_json),
         ["log", name, run] => one(name, run),
+        ["add"] | ["add", "--pane", ..] => boxed(words.get(2), None),
+        ["edit", name] | ["edit", name, "--pane", ..] => {
+            let all = ask(json!({"do": "list"}))?;
+            let was = all.as_array().and_then(|l| l.iter().find(|a| a["name"] == name)).ok_or(format!("there is no automation {name:?}; ph auto lists them"))?;
+            boxed(words.get(3), Some(was.clone()))
+        }
         ["add", file] => {
             let file = std::fs::canonicalize(file).map_err(|e| format!("{file}: {e}; for one of your own: {}", wrong()))?;
             tell(&ask(json!({"do": "add", "file": file}))?, as_json, false)
@@ -40,6 +47,15 @@ pub fn run(a: &[String]) -> Result<String, String> {
         }
         _ => Err(wrong()),
     }
+}
+
+/// A box to type it in, for a person.
+fn boxed(at: Option<&&str>, was: Option<Value>) -> Result<String, String> {
+    // SAFETY: isatty on fd 0.
+    if unsafe { libc::isatty(0) } == 0 {
+        return Err(rows::usage("auto"));
+    }
+    quick::automation(at.map_or(&client::my_pane(), |a| *a), was)
 }
 
 fn ask(what: Value) -> Result<Value, String> {
