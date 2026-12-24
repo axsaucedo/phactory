@@ -314,7 +314,7 @@ impl Pictures {
             last = Some((i, id, row, col));
             let p = &self.all[i];
             if (p.cols > wide || p.bytes.is_empty()) && !p.words.is_empty() {
-                let ch = p.words.get(row as usize).and_then(|w| w.chars().nth(col as usize)).filter(|c| *c != BREAK).unwrap_or('\0');
+                let ch = p.words.get(row as usize).and_then(|w| w.chars().nth(col as usize)).filter(|c| *c != BREAK && crate::vt::columns(c.encode_utf8(&mut [0; 4])) == 1).unwrap_or('\0');
                 (c.ch, c.more, c.st.fg_color) = (ch, None, StyleColor::None);
                 continue;
             }

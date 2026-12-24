@@ -9,7 +9,7 @@ use crate::input::{Decoder, Ev, KeyEv};
 use crate::look::{Look, Rgb, mix};
 use crate::rows;
 use crate::temp;
-use crate::vt::{Key, Mods, char_width};
+use crate::vt::{Key, Mods, clusters, columns};
 use std::io::Write;
 use std::time::Instant;
 
@@ -237,12 +237,11 @@ impl Box {
         self.cur += s.len();
     }
 
-    /// The place `n` characters before or after the cursor.
+    /// The place one character before (-1) or after the cursor.
     fn by(&self, n: isize) -> usize {
-        let before = &self.text[..self.cur];
         match n {
-            ..0 => before.char_indices().rev().nth(n.unsigned_abs() - 1).map_or(0, |c| c.0),
-            _ => self.text[self.cur..].char_indices().nth(n as usize).map_or(self.text.len(), |c| self.cur + c.0),
+            ..0 => self.cur - clusters(&self.text[..self.cur]).last().map_or(0, |c| c.0.len()),
+            _ => self.cur + clusters(&self.text[self.cur..]).first().map_or(0, |c| c.0.len()),
         }
     }
 
@@ -313,10 +312,10 @@ impl Box {
             return;
         };
         let mut w = 0;
-        self.cur = from + self.text[from..to].char_indices().find(|(_, c)| {
-            w += char_width(*c);
-            w > x
-        }).map_or(to - from, |c| c.0);
+        self.cur = from + clusters(&self.text[from..to]).iter().take_while(|c| {
+            w += c.1;
+            w <= x
+        }).map(|c| c.0.len()).sum::<usize>();
     }
 
     // ---- drawing ----
@@ -326,20 +325,23 @@ impl Box {
     fn rows(&self, cols: usize) -> Vec<(usize, usize)> {
         let room = cols.saturating_sub(8).max(1) as i32;
         let (mut rows, mut from, mut blank, mut w) = (Vec::new(), 0, None, 0);
-        for (i, c) in self.text.char_indices() {
-            if c == '\n' {
+        let mut next = 0;
+        for (c, n) in clusters(&self.text) {
+            let i = next;
+            next += c.len();
+            if c == "\n" {
                 rows.push((from, i));
                 (from, blank, w) = (i + 1, None, 0);
                 continue;
             }
-            if w + char_width(c) > room {
+            if w + n > room {
                 let to = blank.unwrap_or(i);
                 rows.push((from, to));
                 (from, blank) = (to, None);
-                w = self.text[from..i].chars().map(char_width).sum();
+                w = columns(&self.text[from..i]);
             }
-            w += char_width(c);
-            if c == ' ' {
+            w += n;
+            if c == " " {
                 blank = Some(i + 1);
             }
         }
@@ -350,7 +352,7 @@ impl Box {
     /// The row and column of the cursor. At a break it is on the later row.
     fn place(&self, rows: &[(usize, usize)]) -> (usize, i32) {
         let y = rows.iter().rposition(|r| r.0 <= self.cur).unwrap_or(0);
-        (y, self.text[rows[y].0..self.cur].chars().map(char_width).sum())
+        (y, columns(&self.text[rows[y].0..self.cur]))
     }
 
     fn draw(&mut self, (cols, height): (usize, usize)) {
@@ -362,10 +364,10 @@ impl Box {
             let mut room = cols.saturating_sub(x) as i32;
             for (c, bold, t) in parts {
                 s += &format!("\x1b[0;{}38;2;{};{};{}m", if *bold { "1;" } else { "" }, c.0, c.1, c.2);
-                s.extend(t.chars().take_while(|c| {
-                    room -= char_width(*c);
+                s.extend(clusters(t).iter().take_while(|c| {
+                    room -= c.1;
                     room >= 0
-                }));
+                }).map(|c| c.0));
             }
             s
         };
