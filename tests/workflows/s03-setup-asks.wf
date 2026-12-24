@@ -40,7 +40,7 @@ expect@5 S.text~="done now: shader, prompt\n" S.text~="skipped: ghostty        l
 # At the end it shows what he has chosen as flags, and offers to remember that.
 expect@5 S.text~="  --shader --prompt\n" S.text~="remember it, so that ph setup --again does the same after an upgrade, without asking? [Y/n]"
 type S "n\r"
-say S clear; ls home/.ph | grep -c ''; diff -r home was
+say S clear; echo "$(ls home/.ph | grep -c '')"; echo "$(diff -r home was)"
 expect@5 S.text~="3\nOnly in home: .ph\n"
 # Yes to all, also to a cdp in place of his own; what is not y or n is asked
 # again. What is done already is said and not asked.
@@ -68,7 +68,7 @@ type S "y\r"
 expect@5 S.text~="~/.ph is trusted now" S.text~="done now: ghostty, zshrc prompt, zshrc cdp, zshrc tmux, neovim, notify, trust\n" S.text!~="skipped" S.text~="--zshrc-cdp --zshrc-tmux --neovim --notify --sign --notifications --trust" S.text~="remember it"
 type S "\r"
 expect@5 S.text~="remembered in ~/.ph/setup.conf"
-say S clear; lines; basename $(cat ran); $PH_BIN setup
+say S clear; echo "$(lines)$(basename $(cat ran))"; $PH_BIN setup
 expect@5 S.text~="8 3 .ph\n" S.text~="done now: nothing" S.text!~="do it?" S.text!~="remember it"
 # A hook of his own that shows notifications too: two ways out, or leave it.
 say S clear; mkdir -p home/.claude; cp n.sh home; cp hooks home/.claude/settings.json; $PH_BIN setup
