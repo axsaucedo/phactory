@@ -31,6 +31,7 @@
 //!                   send ID DATA MORE [KEYS]: a picture of one pixel in two pieces;
 //!                   show ID COLS ROWS: the characters that stand for it, then "shown ID";
 //!                   put ID KEYS DATA: any other command, with a=q or a=d and the like;
+//!                   flood ID N: N pictures of a megabyte, from that number on;
 //!                   say ID TEXT/TEXT: what its rows say; clear. Prints each answer
 //!                   as got "...".
 //!   phfake query    sends DA1 on start and prints the replies.
@@ -81,6 +82,11 @@ fn picture(line: &str) -> String {
             const MARKS: [char; 8] = ['\u{305}', '\u{30d}', '\u{30e}', '\u{310}', '\u{312}', '\u{33d}', '\u{33e}', '\u{33f}'];
             let row = |r: &char| format!("\x1b[38;2;{};{};{}m\u{10eeee}{r}\u{305}{}\x1b[0m\r\n", id >> 16 & 255, id >> 8 & 255, id & 255, "\u{10eeee}".repeat(atoi(arg(2)) as usize - 1));
             MARKS.iter().take(atoi(arg(3)) as usize).map(row).collect::<String>() + &format!("shown {id}\r\n")
+        }
+        "flood" => {
+            let part = "A".repeat(4000);
+            let one = |n: i64| (0..250).map(|i| format!("\x1b_G{}m={};{part}\x1b\\", if i == 0 { format!("i={},a=T,U=1,f=32,s=1,v=1,q=2,", id + n) } else { String::new() }, (i < 249) as u8)).collect::<String>();
+            (0..atoi(arg(2))).map(one).collect::<String>() + &format!("flooded {}\r\n", arg(2))
         }
         "clear" => "\x1b[H\x1b[2J".into(),
         _ => String::new(),

@@ -13,9 +13,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// The longest command: the protocol has 4096 bytes of data in one at most.
 const LONGEST: usize = 8 << 10;
 /// What is kept for one pane. The oldest go first: they are far up in what it
-/// printed. A picture in a file counts as its name.
+/// printed, and what they say stays, to be shown in their place. A picture in a
+/// file counts as its name.
 const MOST: usize = 32 << 20;
-const MOST_PICTURES: usize = 1000;
+const MOST_PICTURES: usize = 4000;
 /// Our numbers are 0x60_0000 to 0x7f_ffff. None is a logo's, whose red is 80.
 const FIRST: u32 = 0x60_0000;
 const NUMBERS: u32 = 0x20_0000;
@@ -35,6 +36,18 @@ const MARKS: [(u32, u32); 86] = [
     (0x2de0, 0x2dff), (0xa66f, 0xa66f), (0xa67c, 0xa67d), (0xa6f0, 0xa6f1), (0xa8e0, 0xa8f1), (0xaab0, 0xaab0), (0xaab2, 0xaab3), (0xaab7, 0xaab8), (0xaabe, 0xaabf), (0xaac1, 0xaac1),
     (0xfe20, 0xfe26), (0x10a0f, 0x10a0f), (0x10a38, 0x10a38), (0x1d185, 0x1d189), (0x1d1aa, 0x1d1ad), (0x1d242, 0x1d244),
 ];
+
+/// Within what one row says: lines end here, since they are not as high as rows.
+const BREAK: char = '\u{2028}';
+
+/// The picture that a colour names, without the highest byte.
+fn low(c: StyleColor) -> u32 {
+    match c {
+        StyleColor::Rgb(r, g, b) => u32::from_be_bytes([0, r, g, b]),
+        StyleColor::Palette(i) => i as u32,
+        StyleColor::None => 0,
+    }
+}
 
 fn number(mark: char) -> Option<u32> {
     let mut n = 0;
@@ -72,6 +85,8 @@ pub struct Picture {
     ready: usize,
     /// What it takes in the terminal's memory, as far as we can tell.
     pub size: usize,
+    /// How many columns it is shown over, 0 if that was not said.
+    cols: usize,
     /// What each of its rows says, if its program told us, for whoever copies it.
     words: Vec<String>,
 }
@@ -186,6 +201,7 @@ impl Pictures {
         };
         let q = key("q").and_then(|q| q.parse().ok()).unwrap_or(0);
         let placed = key("U") == Some("1");
+        let cols = key("c").and_then(|c| c.parse().ok()).unwrap_or(0);
         let action = key("a").unwrap_or("t");
         let wrong = match (action, key("t").unwrap_or("d")) {
             ("d", _) => return self.delete(key("d"), Some(id)),
@@ -203,13 +219,17 @@ impl Pictures {
         match action {
             "q" => self.tell(id, q, "OK"),
             "p" => {
-                let found = self.all.iter_mut().find(|p| p.theirs == id).map(|p| p.add(&p.named(&keys), b"", true));
+                let found = self.all.iter_mut().find(|p| p.theirs == id).map(|p| {
+                    p.cols = cols;
+                    p.add(&p.named(&keys), b"", true);
+                });
                 self.tell(id, q, if found.is_some() { "OK" } else { "ENOENT:no such picture" });
             }
             _ => {
                 self.all.retain(|p| p.theirs != id);
                 let ours = FIRST + NEXT.fetch_add(1, Ordering::Relaxed) % NUMBERS;
-                let mut p = Picture { theirs: id, ours, bytes: Vec::new(), ready: 0, size: size(&keys, c.get(end + 1..).unwrap_or_default()), words: Vec::new() };
+                let mut p = Picture { theirs: id, ours, bytes: Vec::new(), ready: 0, size: size(&keys, c.get(end + 1..).unwrap_or_default()), cols: 0, words: Vec::new() };
+                p.cols = cols;
                 p.add(&p.named(&keys), &c[end..], !more);
                 self.all.push(p);
                 self.changed = true;
@@ -232,13 +252,21 @@ impl Pictures {
     /// Keep no more than we want of one pane, and say how the last picture did.
     fn limit(&mut self, id: u32, q: Quiet, whole: bool) {
         let mut sum: usize = self.all.iter().map(|p| p.bytes.len()).sum();
-        let mut old = 0;
-        while (sum > MOST || self.all.len() - old > MOST_PICTURES) && old + 1 < self.all.len() {
-            sum -= self.all[old].bytes.len();
-            old += 1;
+        let last = self.all.len().saturating_sub(1);
+        for p in self.all.iter_mut().take(last) {
+            if sum <= MOST {
+                break;
+            }
+            sum -= std::mem::take(&mut p.bytes).len();
+            self.changed |= p.ready > 0;
+            (p.ready, p.size) = (0, 0);
         }
-        self.all.drain(..old);
-        self.changed |= old > 0;
+        let many = self.all.len().saturating_sub(MOST_PICTURES);
+        let mut n = 0;
+        self.all.retain(|p| {
+            n += 1;
+            n > many && (p.ready > 0 || n > last || !p.words.is_empty())
+        });
         if sum > MOST {
             self.all.clear();
             self.open = None;
@@ -261,21 +289,21 @@ impl Pictures {
 
     /// Give the placeholders in a row our numbers, and each its own row and
     /// column, so that what covers a part of the row does not shift the rest. One
-    /// that names no picture is a blank, or it could show that of another pane.
+    /// that names no picture is a blank, or it could show that of another pane. In a
+    /// pane that became narrower than the picture its rows are broken, as those of
+    /// any text, and it would show in slices: then each cell has a letter of what
+    /// the picture says, until there is room again. So also for one that was let go.
     pub fn place(&self, row: &mut [Cell]) {
         // The picture of the cell before, with its number, row and column.
         let mut last: Option<(usize, u32, u32, u32)> = None;
+        let wide = row.len();
         for c in row {
             let before = last.take();
             if c.ch != PLACE || crate::draw::is_logo(c) {
                 continue;
             }
             let [row, col, high] = says(c.more.as_deref());
-            let low = match c.st.fg_color {
-                StyleColor::Rgb(r, g, b) => u32::from_be_bytes([0, r, g, b]),
-                StyleColor::Palette(i) => i as u32,
-                StyleColor::None => 0,
-            };
+            let low = low(c.st.fg_color);
             let same = before.filter(|l| l.1 & 0xff_ffff == low && row.is_none_or(|r| r == l.2) && col.is_none_or(|c| c == l.3 + 1) && high.is_none_or(|h| h == l.1 >> 24));
             let id = high.map(|h| low | h << 24).or(same.map(|l| l.1)).unwrap_or(low);
             let (row, col) = (row.or(same.map(|l| l.2)).unwrap_or(0), col.or(same.map(|l| l.3 + 1)).unwrap_or(0));
@@ -283,16 +311,23 @@ impl Pictures {
                 (c.ch, c.more) = ('\0', None);
                 continue;
             };
-            let [_, r, g, b] = self.all[i].ours.to_be_bytes();
+            last = Some((i, id, row, col));
+            let p = &self.all[i];
+            if (p.cols > wide || p.bytes.is_empty()) && !p.words.is_empty() {
+                let ch = p.words.get(row as usize).and_then(|w| w.chars().nth(col as usize)).filter(|c| *c != BREAK).unwrap_or('\0');
+                (c.ch, c.more, c.st.fg_color) = (ch, None, StyleColor::None);
+                continue;
+            }
+            let [_, r, g, b] = p.ours.to_be_bytes();
             (c.st.fg_color, c.st.underline) = (StyleColor::Rgb(r, g, b), false);
             // Past the last column that has a mark the one before says it.
             c.more = mark(row).zip(mark(col)).map(|(r, c)| [r, c].iter().collect::<String>().into());
-            last = Some((i, id, row, col));
         }
     }
 
     /// `text` is what a terminal gives from the cell `from` to the row `to` (in
-    /// screen space). Where that has placeholders, put what the picture says there.
+    /// screen space). Where that has placeholders, put what the picture says there. A row that
+    /// it says nothing of is left out: lines of print are not as high as rows.
     pub fn text(&self, t: &Terminal, text: String, from: (u16, u32), to: u32) -> String {
         if !text.contains(PLACE) {
             return text;
@@ -304,7 +339,11 @@ impl Pictures {
         let mut rows = (from.1..=to).filter_map(|y| at.iter().find_map(|&x| self.says(t, x, y)));
         let line = |l: &str| {
             if !l.contains(PLACE) {
-                return l.to_string();
+                return Some(l.to_string());
+            }
+            let mut start = l.chars();
+            if start.next() == Some(PLACE) && says(Some(&start.as_str().chars().take(2).collect::<String>()))[1].is_some_and(|c| c > 0) {
+                return None; // the rest of a row that was broken, as in `says`
             }
             let said = rows.next().unwrap_or_default();
             // The marks go with the characters they belong to.
@@ -313,13 +352,15 @@ impl Pictures {
                 mine = *c == PLACE || (mine && number(*c).is_some());
                 !mine
             }).collect();
-            format!("{said}{}", left.trim_end())
+            let whole = said.clone().unwrap_or_default() + &left;
+            // It can say that lines break within one.
+            (said.is_none_or(|s| !s.is_empty()) || !left.trim_end().is_empty()).then(|| whole.trim_end().replace(BREAK, "\n"))
         };
-        text.split('\n').map(line).collect::<Vec<_>>().join("\n")
+        text.split('\n').filter_map(line).collect::<Vec<_>>().join("\n")
     }
 
-    /// What the picture at a cell says in that row: nothing if it is none.
-    fn says(&self, t: &Terminal, x: u16, y: u32) -> Option<String> {
+    /// If a cell has a picture, what that says in this row, if its program told us.
+    fn says(&self, t: &Terminal, x: u16, y: u32) -> Option<Option<String>> {
         let cell = t.grid_ref(Point::Screen(Coordinate { x, y })).ok()?;
         let mut buf = ['\0'; 16];
         let n = cell.graphemes(&mut buf).ok()?;
@@ -327,11 +368,13 @@ impl Pictures {
             return None;
         }
         let more: String = buf[1..n.max(1)].iter().collect();
-        let mut row = [Cell { ch: PLACE, more: Some(more.into()), st: cell.style().ok()?, wide: false }];
-        self.place(&mut row);
-        let ours = drawn(&row[0]);
-        let r = says(row[0].more.as_deref())[0].unwrap_or(0) as usize;
-        Some(self.all.iter().find(|p| Some(p.ours) == ours).and_then(|p| p.words.get(r)).cloned().unwrap_or_default())
+        let [r, col, high] = says(Some(&more));
+        if x == 0 && col.is_some_and(|c| c > 0) {
+            return None; // the rest of a row that was broken
+        }
+        let low = low(cell.style().ok()?.fg_color);
+        let r = r.unwrap_or(0) as usize;
+        Some(self.all.iter().find(|p| p.theirs == low | high.unwrap_or(0) << 24).filter(|p| !p.words.is_empty()).map(|p| p.words.get(r).cloned().unwrap_or_default()))
     }
 }
 

@@ -86,8 +86,9 @@ pub(super) struct Has {
 }
 
 /// What a terminal is given to hold beyond the pictures on the screen. Ghostty
-/// drops some by itself past 320 MB, and would not say so.
-const MOST_PICTURES: usize = 128 << 20;
+/// drops some by itself past 320 MB, and would not say so. It takes about twice of it.
+/// What scrolls back into view is sent again, so this is a few screens.
+const MOST_PICTURES: usize = 48 << 20;
 
 impl Client {
     /// The pictures of a frame that its terminal lacks, to go before it, and what

@@ -963,7 +963,8 @@ fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
             let Some(c) = cell(g, x, y) else { continue };
             if pictures::drawn(c).is_some() {
                 // Its letters are pixels: what is behind them says that it is selected.
-                c.st.bg_color = if p.copied.is_some() { c.st.bg_color } else { rgb(mix((0, 0, 0), lead, 0.45)) };
+                // The shader lays its own light there.
+                c.st.bg_color = if p.copied.is_some() || b.shader { c.st.bg_color } else { rgb(mix((0, 0, 0), lead, 0.45)) };
                 continue;
             }
             // How far the light still has to go to get here, in cells.

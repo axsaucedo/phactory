@@ -163,6 +163,7 @@ The window:
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
+| `pictures` | A client shows pictures (section 6). |
 | `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
