@@ -104,7 +104,9 @@ pub(super) struct Line {
 /// The sidebar as last drawn, and what from. `top`: the first line in view.
 #[derive(Default)]
 pub(super) struct Side {
-    from: Option<(Vec<Row>, PaneId, Rect, Brush, usize, (usize, usize))>,
+    from: Option<(Vec<Row>, PaneId, Rect, Brush, usize)>,
+    /// How many automations are late and run now.
+    late: (usize, usize),
     /// What was typed at its top, if it had the keys.
     typed: Option<String>,
     cells: Grid,
@@ -497,9 +499,9 @@ impl Core {
         let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
         let typed = self.side_keys.as_ref().map(|l| l.filter.clone());
         let rows = self.rows(self.side_typed());
-        let counts = self.auto_late();
+        let late = self.auto_late();
         let shown = if at > 0 { at } else { self.front().unwrap_or(0) };
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4, f.5) == (at, r, *brush, s.top, counts) && s.typed == typed);
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (at, r, *brush, s.top)) && s.typed == typed && s.late == late;
         if !same(&self.side) {
             let zones = self.side_zones(at, r, brush);
             // What is selected, or in front, is in view when that changes, and
@@ -527,7 +529,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, at, r, *brush, top, counts)), typed, cells: g, top, shown, row };
+            self.side = Side { from: Some((rows, at, r, *brush, top)), late, typed, cells: g, top, shown, row };
         }
         Some((bx, self.side.cells.clone(), self.side.row))
     }
