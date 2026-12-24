@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 pub struct Setting {
     pub name: &'static str,
-    what: &'static str,
+    pub what: &'static str,
     /// Empty for WIDTH, which is a number: then the default is that number.
     pub choices: &'static [&'static str],
     default: usize,
@@ -32,10 +32,10 @@ pub const FLOW: usize = 11;
 pub const SETTINGS: [Setting; 12] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
-    set("colours", "when they turn: always on mains power and while you are active on battery (auto), or one of the two, or never", &["off", "always", "active", "auto"], 3),
+    set("colours", "when they turn; auto rests them on battery when you are idle", &["off", "always", "active", "auto"], 3),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0),
     set("motion", "whether anything moves by itself", &["off", "on"], 1),
-    set("pad", "blank cells between things: 0 none, 2 most (layout.rs)", &["0", "1", "2"], 0),
+    set("pad", "blank cells between things: 0 none, 2 most", &["0", "1", "2"], 0),
     set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("direct", "the keys without C-a, like ctrl+p (C-a ? lists them)", &["off", "on"], 1),
@@ -91,7 +91,7 @@ impl Look {
     }
 
     /// Its value, as he would type it.
-    fn value(&self, i: usize) -> String {
+    pub fn value(&self, i: usize) -> String {
         if SETTINGS[i].choices.is_empty() { self.0[i].to_string() } else { self.choice(i).into() }
     }
 

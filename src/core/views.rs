@@ -1,18 +1,19 @@
-// The other lists in the overview's popup: his automations with their runs (C-a a).
+// The other lists in the overview's popup: his automations with their runs (C-a a),
+// and the settings (C-a S).
 // The box, the split, the scrolling and the filter are the overview's
 // (list.rs); here is what is in them and what their keys do. Everything a key does
 // is a command too, and goes the way that takes. Letters are keys here, so a filter
 // begins with /.
 use super::Core;
 use super::list::{Line, List, wrap};
-use super::popup::Shape;
+use super::popup::{LIST, Shape};
 use crate::auto::{self, Run};
 use crate::draw::{self, Brush, Grid};
 use crate::input::{self, Ev};
 use crate::layout::{PaneId, Rect};
 use crate::look::{self, mix};
 use crate::vt::{Key, Mods, Style, columns};
-use crate::{find, rows, view};
+use crate::{find, notify, rows, view};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 
@@ -29,6 +30,7 @@ pub(super) enum What {
     Autos,
     /// The runs of one automation.
     Runs(String),
+    Settings,
 }
 
 impl What {
@@ -36,6 +38,7 @@ impl What {
         match self {
             What::Panes => "overview".into(),
             What::Autos => "automations".into(),
+            What::Settings => "settings".into(),
             What::Runs(name) => format!("automations {} {name}", if ascii { "-" } else { "·" }),
         }
     }
@@ -46,7 +49,7 @@ impl What {
 
     /// Whether what is known of the selected line is beside the list.
     pub(super) fn beside(&self) -> bool {
-        true
+        *self != What::Settings
     }
 }
 
@@ -57,6 +60,41 @@ pub(super) struct Autos {
     runs: Vec<Run>,
     /// Nothing has changed since.
     pub(super) read: bool,
+}
+
+/// A setting, whichever command has it.
+struct Set {
+    group: &'static str,
+    command: &'static str,
+    name: &'static str,
+    what: &'static str,
+    /// Empty for a number.
+    choices: &'static [&'static str],
+    value: String,
+}
+
+/// The way to the list of keys, at the end of the settings.
+const ALL_KEYS: &str = "all keys";
+/// Where the columns of the settings begin: the value and what it does.
+const VALUE: i32 = 17;
+const DOES: i32 = 33;
+/// The columns of the command at the right, and from which width it is there.
+const RUNS: i32 = 27;
+const WIDE: i32 = 100;
+
+impl Set {
+    /// What Enter runs, or with -1 the key to the left: the next choice or the one
+    /// before, round, or a number one more or less.
+    fn runs(&self, by: i64) -> String {
+        if self.name == ALL_KEYS {
+            return "ph keys".into();
+        }
+        let next = match self.choices.iter().position(|c| *c == self.value) {
+            Some(i) => self.choices[(i as i64 + by).rem_euclid(self.choices.len() as i64) as usize].to_string(),
+            None => (self.value.parse::<i64>().unwrap_or(0) + by).max(0).to_string(),
+        };
+        format!("ph {} {}={next}", self.command, self.name)
+    }
 }
 
 /// What stands for a line of a view where a list has the numbers of panes. Not its
@@ -159,13 +197,14 @@ impl Core {
     /// C-a a: a view in the popup, or away with it. `name` is selected in it, else the
     /// first that is late.
     pub(super) fn toggle_view(&mut self, what: What, name: &str) {
-        let open = self.list.as_ref().is_some_and(|l| l.what != What::Panes) && name.is_empty();
+        let open = self.list.as_ref().is_some_and(|l| l.what == what || what == What::Autos && matches!(l.what, What::Runs(_))) && name.is_empty();
         self.close_popup();
         if open || self.front().is_none() {
             return;
         }
         self.autos.read = false; // he may have changed a file himself
         self.load_autos();
+        // The settings begin with the first.
         let first = || self.autos.list.iter().find(|a| late(a)).map_or("", |a| text(a, "name"));
         let at = id_of(if name.is_empty() { first() } else { name });
         self.list = Some(List { what, at, ..Default::default() });
@@ -177,6 +216,7 @@ impl Core {
             What::Panes => self.panes.get(&id).map(|p| p.name.clone()),
             What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
             What::Runs(n) => self.run_at(n, id).map(run_key),
+            What::Settings => self.setting_at(id).map(|s| s.name.into()),
         }
     }
 
@@ -186,6 +226,41 @@ impl Core {
 
     fn run_at(&self, name: &str, id: PaneId) -> Option<&Run> {
         self.runs_of(name).find(|r| id_of(&run_key(r)) == id)
+    }
+
+    /// All that can be set, from the two tables that `ph look` and `ph notify` print.
+    fn settings(&self) -> Vec<Set> {
+        let group = |name: &str| match name {
+            "sidebar" | "width" | "pad" => "Layout",
+            "direct" => "Keys",
+            _ => "Look",
+        };
+        let look = look::SETTINGS.iter().enumerate().map(|(i, s)| Set { group: group(s.name), command: "look", name: s.name, what: s.what, choices: s.choices, value: self.fx.look.value(i) });
+        let now = self.notify.settings();
+        let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", command: "notify", name: s.name, what: s.what, choices: s.choices, value: now.get(s.name).cloned().unwrap_or_default() });
+        let keys = Set { group: "Keys", command: "keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], value: String::new() };
+        let mut all: Vec<Set> = look.chain(told).chain([keys]).collect();
+        all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Keys"].iter().position(|g| *g == s.group));
+        all
+    }
+
+    fn setting_at(&self, id: PaneId) -> Option<Set> {
+        self.settings().into_iter().find(|s| id_of(s.name) == id)
+    }
+
+    /// The next value of a setting (1) or the one before (-1), as its command does it.
+    fn turn(&mut self, id: PaneId, by: i64) {
+        let Some(s) = self.setting_at(id) else { return };
+        if s.name == ALL_KEYS {
+            return self.toggle_popup('?', "keys", "keys", LIST);
+        }
+        let runs = s.runs(by);
+        self.log(json!({"op": s.command, "text": runs, "from": format!("client {}", self.from.unwrap_or(0))}));
+        let words = runs.rsplit(' ').next().unwrap_or("");
+        let done = if s.command == "look" { self.change_look(words) } else { self.notify.request(words).map(|_| ()) };
+        if let Err(e) = done {
+            self.say(&runs, e);
+        }
     }
 
     // ---- keys and clicks ----
@@ -205,6 +280,9 @@ impl Core {
         if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some() || k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
             return false;
         }
+        if !l.typing && id > 0 {
+            l.at = id; // the first a filter left stays selected when that goes
+        }
         if let Some(name) = l.ask.take() {
             if k.text == "y" {
                 self.auto_do("rm", &name);
@@ -222,9 +300,11 @@ impl Core {
                 What::Runs(n) => *l = List { what: What::Autos, at: id_of(n), ..Default::default() },
                 _ => self.close_popup(),
             },
-            (Key::Enter, _) if l.typing => l.typing = false,
+            (Key::Enter, _) if l.typing => (l.typing, l.at) = (false, id),
             _ if l.typing => input::edit_line(&mut l.filter, k),
             (Key::Enter, _) => self.view_enter(id),
+            (Key::ArrowRight, _) | (_, 'l') if l.what == What::Settings && k.mods.is_empty() => self.turn(id, 1),
+            (Key::ArrowLeft, _) | (_, 'h') if l.what == What::Settings && k.mods.is_empty() => self.turn(id, -1),
             _ if k.text == "/" => l.typing = true,
             _ if k.mods.is_empty() => self.view_letter(id, &k.text),
             _ => {}
@@ -261,6 +341,7 @@ impl Core {
                     }
                 }
             }
+            Some(What::Settings) => self.turn(id, 1),
             _ => {}
         }
     }
@@ -314,7 +395,7 @@ impl Core {
 
     // ---- the list ----
 
-    pub(super) fn view_lines(&self, l: &List, sel: PaneId, b: &Brush) -> Vec<Line> {
+    pub(super) fn view_lines(&self, l: &List, sel: PaneId, w: i32, b: &Brush) -> Vec<Line> {
         let words: Vec<String> = l.filter.split_whitespace().map(str::to_lowercase).collect();
         let has = |all: &str| words.iter().all(|w| all.to_lowercase().contains(w.as_str()));
         let wash = |id| if id == sel { 2 } else { 0 };
@@ -368,14 +449,68 @@ impl Core {
                     out.push(Line { pane: Some(id), text: vec![(format!(" {when:<16}"), ink), mark, word], right: vec![(r.took(), grey)], wash: wash(id), ..Default::default() });
                 }
             }
+            What::Settings => {
+                let mut group = "";
+                for s in self.settings().iter().filter(|s| has(&[s.group, s.name, s.what, &s.value].join(" "))) {
+                    if s.group != group {
+                        if !group.is_empty() {
+                            out.push(Line::default());
+                        }
+                        group = s.group;
+                        out.push(Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(b.look.theme()[0]) })], ..Default::default() });
+                    }
+                    let id = id_of(s.name);
+                    let on = id == sel;
+                    let (ink, more) = if on { (bright, bright) } else { (name_ink, dim) };
+                    let of = |w: i32| w.max(0) as usize;
+                    let does = if w >= WIDE { w - RUNS - DOES } else { w - DOES - 1 };
+                    let mut text = vec![(format!("   {:<n$}", s.name, n = of(VALUE - 5)), ink)];
+                    let room = of(DOES - VALUE - 2);
+                    if on && !s.value.is_empty() {
+                        let [open, close] = if b.ascii { ["< ", " >"] } else { ["‹ ", " ›"] };
+                        text.extend([(open.into(), key_ink(b)), (s.value.clone(), Style { bold: true, ..bright }), (format!("{close:<n$}", n = room.saturating_sub(s.value.len()) + 2), key_ink(b))]);
+                    } else {
+                        text.push((format!("  {:<n$}", s.value, n = room + 2), bright));
+                    }
+                    text.push((format!("{:<n$}", draw::cut(s.what, does - 1, b.ascii), n = of(does)), more));
+                    if w >= WIDE {
+                        text.push((s.runs(1), if on { bright } else { grey }));
+                    }
+                    let line = |text| Line { pane: Some(id), text, wash: wash(id), ..Default::default() };
+                    out.push(line(text));
+                    if on {
+                        let mut text = vec![(" ".repeat(of(DOES)), dim)];
+                        for c in s.choices {
+                            text.extend([(c.to_string(), if *c == s.value { Style { bold: true, ..bright } } else { dim }), ("   ".into(), dim)]);
+                        }
+                        if w < WIDE {
+                            text.push((s.runs(1), grey));
+                        }
+                        if text.len() > 1 {
+                            out.push(line(text));
+                        }
+                    }
+                }
+            }
         }
         out
+    }
+
+    /// What the columns of the settings are, beside the filter.
+    pub(super) fn view_head(&self, g: &mut Grid, r: Rect) {
+        let grey = draw::fg(draw::GREY);
+        draw::put(g, VALUE, 0, "now", grey, r.w);
+        draw::put(g, DOES, 0, "what it does", grey, r.w);
+        if r.w >= WIDE {
+            draw::put(g, r.w - RUNS, 0, "what Enter runs", grey, r.w);
+        }
     }
 
     /// The last row of the list: its keys, or what it asks.
     pub(super) fn view_foot(&self, g: &mut Grid, l: &List, r: Rect, b: &Brush) {
         let keys: &[(&str, &str)] = match &l.what {
             _ if l.typing => &[("enter", "keep it"), ("esc", "show all")],
+            What::Settings => &[("enter", "the next value"), ("left right", "back and on"), ("j k", "move"), ("/", "filter"), ("esc", "close")],
             What::Runs(_) => &[("enter", "read it"), ("o", "go on with it"), ("esc", "back")],
             _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
         };

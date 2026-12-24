@@ -95,6 +95,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a a` | your automations: when each runs, how it went, its runs and their logs ([Automations](#automations)) |
+| `C-a S` | the settings: each with its value and what it does, to change on the spot ([The look](#the-look)) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
 | `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |

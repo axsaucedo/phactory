@@ -465,11 +465,9 @@ impl Core {
             // `ph look`: change some settings (`text`: glow=high pad=1),
             // or with none only say what they are.
             "look" => {
-                let mut look = self.fx.look;
-                match look.change(&r.text) {
+                match self.change_look(&r.text) {
                     Ok(()) => {
-                        self.set_look(look);
-                        self.check_power();
+                        let look = self.fx.look;
                         if r.a == 1 {
                             return Some(Reply::text(serde_json::json!(look.saved()).to_string()));
                         }

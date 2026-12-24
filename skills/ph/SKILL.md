@@ -146,7 +146,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph swap-pane <pane> [--back]`: a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs.
 - `ph move-tab <tab> <to>`: move a tab to another place in the row, both by number.
 - `ph rename-tab <tab> [NAME]`: name a tab by its number (without NAME: after its first pane's folder).
-- `ph press KEY`: press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a a for the automations, C-a f for the palette, C-a d to detach.
+- `ph press KEY`: press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach.
 
 ### Find past sessions and projects
 

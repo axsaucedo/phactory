@@ -168,6 +168,7 @@ The window:
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
 | `pictures` | A client shows pictures (section 6). |
 | `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
+| `view` | Which list that popup has: `overview`, `automations`, `automations - NAME` (its runs) or `settings`. Null while none is open. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |

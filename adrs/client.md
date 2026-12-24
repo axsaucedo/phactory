@@ -216,6 +216,13 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 - **A new one is typed in the quick prompt's box** with two lines more, when and name (`quick::automation`), which is what `ph auto add` and `ph auto edit NAME` do when nothing else is said. The box only makes words of `ph auto` from what is typed; what is wrong the daemon says. Afterwards the view is back, with that one selected. Of a change only what is new is sent, so what the box does not show stays.
 - **The log opens in a popup of its own** in place of the view, with bat or less, as `ph view` does. There is one popup at a time, so `q` there leads to his panes and not back to the list.
 
+Rejected: a trait or a type for "a view" (there are three, and a `match` on `What` is shorter), a program in a pane of its own (it would have to ask the daemon for everything and draw the logos again), and `ph auto --view` (it is `ph press C-a a`, as for the overview).
+
+## The settings are a list too, and each row is a command
+
+
+The selected row stands on cells and not on the shader's tile, also with the shader: the number for how wide that is has 6 bits (`fx::RowAt`), and this row is twice as wide. It does not glide then.
+
 
 ## Zoom is a field of the tab, and floats
 

@@ -293,7 +293,7 @@ impl Core {
     /// What can be selected, in order.
     fn stops(&self, l: &List) -> Vec<PaneId> {
         if l.what != What::Panes {
-            let mut all: Vec<PaneId> = self.view_lines(l, 0, &self.brush()).iter().filter_map(|l| l.pane).collect();
+            let mut all: Vec<PaneId> = self.view_lines(l, 0, BOTH, &self.brush()).iter().filter_map(|l| l.pane).collect();
             all.dedup();
             return all;
         }
@@ -377,7 +377,7 @@ impl Core {
     }
 
     fn lines_of(&self, l: &List, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
-        if l.what == What::Panes { lines(&self.rows(&l.filter), at, w, b) } else { self.view_lines(l, at, b) }
+        if l.what == What::Panes { lines(&self.rows(&l.filter), at, w, b) } else { self.view_lines(l, at, w, b) }
     }
 
     fn side_typed(&self) -> &str {
@@ -435,12 +435,17 @@ impl Core {
         let at = self.list_at();
         let all = self.lines_of(l, at.unwrap_or(0), left.w, brush);
         let h = room(left, &l.what);
+        // The shader's lit row is at most 63 columns wide, so this one stands on cells.
+        let cells = Brush { shader: brush.shader && l.what.beside(), ..*brush };
+        if l.what == What::Settings && !l.typing && l.filter.is_empty() {
+            self.view_head(&mut g, left);
+        }
         let top = scroll(&all, at.unwrap_or(0), h, 0);
         let seen = &all[top.min(all.len())..(top + h).min(all.len())];
         for (y, line) in seen.iter().enumerate() {
-            line.draw(&mut g, y as i32 + 2, 0, left.w, brush);
+            line.draw(&mut g, y as i32 + 2, 0, left.w, &cells);
         }
-        let row = lit(seen, at.unwrap_or(0)).map(|(y, h)| fx::RowAt { y: r.y + 2 + y, h, w: left.w, popup: true, strong: true });
+        let row = lit(seen, at.unwrap_or(0)).filter(|_| l.what.beside()).map(|(y, h)| fx::RowAt { y: r.y + 2 + y, h, w: left.w, popup: true, strong: true });
         if all.is_empty() {
             draw::put(&mut g, 3, 2, if view && l.filter.is_empty() { l.what.empty() } else { "nothing matches" }, dim, left.w);
         }
