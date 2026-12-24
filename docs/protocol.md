@@ -19,6 +19,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
 | Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
+| Automations | `~/.ph/auto/` (0700) | Section 12. Only the daemon writes there, and the runs their own folders. |
 | Kept work | `~/.ph/kept/` (0700) | `<name>/`, folders of temporary sessions that were kept. |
 
 `ph setup` writes its own files there too, and the daemon reads the owner's logos from `~/.ph/logos/` (`adrs/README.md` has the list).
@@ -197,6 +198,7 @@ Each of `panes`:
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
+| `auto` | The automation whose run it is or was, else empty. |
 | `shell` | Whether its own shell is in front, so that what is typed is a command. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
@@ -330,4 +332,52 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 
 
 **The log.** `notify.jsonl` has one line for each decision: `t` (ms), `time` (local), `pane`, `tab`, `agent`, `state`, `kind`, `worked` (seconds), `decision` (`sent`, `log` for one that would have been sent, `nothing`) and `why`; `title` and `body` only for the first two. Nothing is written in `mode=off`.
+
+
+## 12. Automations
+
+`ph auto` declares agents and commands that the daemon starts by itself. In `auto/`, next to the `{state}` file:
+
+| File | What it is |
+|---|---|
+| `<name>.conf` | One automation, or a link to its file somewhere else. A name has small letters, digits, `-` and `_`, a letter first, 40 at most, and does not look like `p7`. |
+| `state.json` | By name: `paused`, `seen` (seconds since 1970: every time up to it is dealt with) and `when` (the schedule that `seen` is about). |
+| `runs.jsonl` | One line for each run, missed time and skipped time, in the order they began. |
+| `runs/<run_id>/` | `prompt`, `log` (the pane's text with its history), `outcome` if the run wrote one, and `run.json`: its line, with `asked` (the prompt or command) and `resume` (its agent session). `run_id` is `<name>-<YYYYMMDD>-<HHMM>`, with `-2` and so on for more in one minute. |
+
+**The file.** Lines of `key = value`. A line that begins with a blank goes on with the value above, `#` begins a comment, and a key that is not in this list is an error.
+
+| Key | Value |
+|---|---|
+| `when` | `hourly`, `daily HH:MM`, `weekly DAY HH:MM`, or `minute hour day month weekday` as in cron, with `*`, lists, ranges, steps and the names of days. Local time. One that never comes is an error. |
+| `prompt` or `cmd` | What the agent is asked, or a line for the owner's shell, at most 900 bytes. One of the two. |
+| `agent` | `claude` (without it), `codex` or `copilot`. |
+| `model` | Given to the agent as `--model`. A name without a digit in it is an error. |
+| `folder` | Where it runs, seen from the file; without it the folder of the file. `ph auto add` always writes it. |
+| `skip-if` | Run first by `/bin/sh -c` in the folder. Exit 0: the run is over, with `nothing-to-do`. Anything else, or 60 s: the run goes on. |
+| `timeout` | `90s`, `30m`, `2h`. The run is ended and its pane closed. The time that the Mac sleeps does not count. |
+| `resume` | `yes` (without it) or `no`: whether a run that was cut off is started again. |
+
+**When it runs.** The daemon looks when it starts, after each `auto` request that changes something, and at each full minute, if there is an automation. For each that is not paused it takes the times after `seen` up to now (the last 1,000), writes `seen`, and then: each time more than 120 s ago is a line `missed`; if a run of it goes on, a time that is not is a line `skipped`; else one run begins, with the last of the times as `scheduled_at`. If `seen` cannot be written nothing starts. A `when` that is not the one in `state.json` sets `seen` to now. One whose file cannot be read is due by the `when` it had, and that is a line `failed`.
+
+**The pane** of a run is opened as `split` in a tab called `auto`, or in a new one, without moving the focus. It runs the default program, with the agent's command line or `cmd` typed into it, and `; exit`. Its name is that of the automation, with `_` if there is such a pane. Its environment has `PH_RUN_ID`, `PH_AUTO_NAME` and `PH_RUN_DIR`, as that of `skip-if`. A pane of an earlier run that is over is closed for it, unless it has the focus, its agent works or asks, or it is in another tab.
+
+
+**A line of `runs.jsonl`**, and each of `ph auto log NAME --json`. Times are seconds since 1970.
+
+| Key | Meaning |
+|---|---|
+| `run_id` | Empty for a time that was missed or skipped, and so are the keys that need a run. |
+| `name`, `agent`, `model`, `folder` | As declared when it ran. `agent` is empty for a command. |
+| `trigger` | `clock` or `manual`. There may be more. |
+| `scheduled_at` | The time it was due, null for `manual`. |
+| `start`, `end` | `end` is null while it goes on. |
+| `exit` | The exit code, null if an agent's turn ended it or a signal. |
+| `outcome` | Empty while it goes on. `ok`, `nothing-to-do`, `failed`, `blocked-on-owner`, `interrupted`, `missed`, `skipped`. |
+| `reason` | Why, in words, or what the run said. |
+| `session` | The agent's session, as soon as ph has found it. |
+| `log`, `report` | Paths. `report` is a file that `outcome` named. |
+| `counters` | The JSON that `outcome` had, else null. |
+| `resumed_from` | The `run_id` of the run that was cut off, else empty. |
+
 

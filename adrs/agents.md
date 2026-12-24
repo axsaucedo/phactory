@@ -201,6 +201,37 @@ Why: "where did this come from" is the one question he had; a tree of kinds of r
 
 Why: with agents that start agents, "who started this" is the first question about a pane he does not know, and the first an agent has when it cleans up after itself. This link is between panes. The one above is between sessions, and outlives them.
 
+## ph is the clock of an automation, and the agent does the rest
+
+`ph auto` starts an agent on a prompt, or a command, at set times: `hourly`, `daily 07:00`, `weekly sat 09:00`, or five fields of cron, in local time. The owner's words: "at the end this is just thinking about the cron orchestrator. The executor would still be the respective harness". So ph has no rule about what a run may do; that is in the agent's own settings. Making and changing one is a command like any other, so that an agent can do it for him.
+
+**The daemon's own clock.** `Core::look_at_clock` compares the wall clock with what is due when the daemon starts and then at each full minute, and only while there is an automation: without one an idle daemon still never wakes. For each it remembers up to when everything is dealt with (`auto::State::seen`), and notes that before it starts anything. Sleep, a daemon that was not running and a slow minute are then all the same: time has gone by. Every time that passed more than 2 minutes ago gets a line `missed` in the ledger, and one run makes up for all of them. With another schedule, by `ph auto edit` or a change of the file, the old times mean nothing. The timer does not run while the Mac sleeps, so a run comes within a minute of its waking.
+
+Not cron: it leaves out what was due in sleep, and runs outside his login session, without his keychain. Not launchd: it makes up for sleep, but needs files outside `~/.ph` that outlive ph, and no workflow could test it. Both would need ph for the pane anyway. The price is that nothing runs while ph does not, and nothing starts ph at login.
+
+**One file each,** `~/.ph/auto/<name>.conf`, lines of `key = value`; a value goes on in the lines under it that are moved in, for a prompt of more than one. `ph auto add shop/skills/scan.conf` takes one from a repository: `~/.ph/auto/scan.conf` is then a link to it, and is all that ph keeps of it. So the file is read at each run, a commit takes effect, `ph auto edit` changes the file where it is, and there is no copy to go stale. Its `folder` is seen from the file. What belongs to this machine, paused and `seen`, is in `auto/state.json`.
+
+**`--model` takes a whole id.** `opus` is refused, by having no digit in it: a short name means another model after an update, and nobody notices.
+
+**`--skip-if`** is a command run first with `/bin/sh` in the folder. If it exits with 0 there is nothing to do, and no agent is woken for that. It has 60 seconds; then the run begins.
+
+The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron brings one for dates as well, and reads no "weekly sat 09:00". When the clocks change, a time that is left out comes an hour later, and one that is there twice counts once.
+
+## A run is an ordinary pane, and leaves a line and a folder
+
+**The pane** is in the tab `auto`, which is made when it is needed, and has the automation's name. Opening it moves neither his focus nor his screen, and a client that attaches while there are only runs gets a tab of its own. Everything else is as for any pane: he can watch it and type in it, and what it asks him reaches him by the notifications there are, under the automation's name. The agent is started as a quick prompt starts it (`temp::command`), with `; exit` behind it, so that the shell says how it ended. In its environment are `PH_RUN_ID`, `PH_AUTO_NAME` and `PH_RUN_DIR`. Two runs of one automation never go on at once: the second is a line `skipped`.
+
+**Its end.** An agent that he can type to does not exit. So a run is over when its agent has ended its turn, with nothing left running behind it, for 2 seconds; or when its program ends, its time limit is over or its pane is closed. A turn that he breaks off is no end. Copilot does not report its state: its run ends by what it writes (next), looked for once a minute, or when it exits. The pane then stays for him to read, until the next run takes its place, unless he is in it, its agent has gone on, or he has moved it to another tab.
+
+
+**The record** is there for a view to come. `auto/runs.jsonl` has one line for each run, and for each time that was missed or skipped (`auto::Run`; `docs/protocol.md` section 12). A run's line is there from its start and is written again at its end, so a reader never has to put two together. It has what ph knows anyway, and no tokens or git state. `auto/runs/<id>/` has `log`, `outcome`, `prompt` and `run.json`. The log is the pane's text with its history, as much as a pane keeps, written at the end and once a minute until then. Not the raw output: an agent draws its screen again ten times a second, and hours of that can be read by nobody. Nothing deletes old runs yet.
+
+**Cut off by a restart or a crash.** A line with a start and no end, when a daemon starts, is a run that nobody finished. It gets the outcome `interrupted`, and the run begins again once, as a run of its own with `resumed_from`: with the agent's session, by the command that resumes it anywhere in ph, and a prompt that tells it to go on, because a session that comes back alone waits for somebody to type. Without a session it starts from the beginning. `--resume no` leaves it. Its old pane does not come back with the layout. `ph kill-server` ends runs for good.
+
+
+**Awake.** `caffeinate -i -w <pid of the run's shell>` for as long as a run goes on. It ends with that shell even if the daemon dies, and ph ends it when the agent's turn is over and the shell stays. It does not keep a Mac awake whose lid is closed.
+
+
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 
 

@@ -8,7 +8,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 |---|---|
 | `engine.md` | The daemon: the core thread, panes and their programs, the binding to Ghostty's emulator library, the socket protocol, layout, saving and restore, the log. |
 | `client.md` | What the owner sees and types: the thin client, composing frames, the shader, the logos, the settings of `ph look`, `ph setup`, the staging copy, the chrome, input and keys, scrollback, copy mode, the mouse, popups, the overview and the sidebar, zoom. |
-| `agents.md` | Agents and control: where a pane's status comes from, what is shown, notifications, finding and resuming agent sessions, the index of past ones and the palette, quick prompts and temporary work, the `ph` commands and the skill for agents. |
+| `agents.md` | Agents and control: where a pane's status comes from, what is shown, notifications, finding and resuming agent sessions, the index of past ones and the palette, quick prompts and temporary work, automations, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
 | `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the two unit tests and two pictures. |
 
@@ -49,6 +49,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `settings.json` | What he set with `ph look` and `ph notify`. `ph kill-server` leaves it. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
 | `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
+| `auto/` | Automations: `<name>.conf` declares one, or is a link to the file that does; `state.json`, `runs.jsonl` and `runs/` are what ph remembers of them and of their runs. |
 | `index/` | The index of past sessions. It can be deleted, and is made again. |
 | `setup.conf`, `ghostty.conf`, `phactory-*.glsl`, `prompt.zsh`, `φactory.app` | What `ph setup` was told and what it wrote. |
 | `resume.conf`, `logos/` | Optional, from him: how to resume an agent, and official logos. |
@@ -101,6 +102,7 @@ flowchart TD
 - `core`: every pane, tab and client, on one thread, and everything that changes them.
 - `agents`: which agent session runs in a process, and the command that resumes it.
 - `copy`: copy mode's cursor, selection, search and vi keys.
+- `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.

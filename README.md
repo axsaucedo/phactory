@@ -195,6 +195,44 @@ If the daemon was stopped with `ph kill-server`, the folders of what was open ar
 
 **Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
 
+## Automations
+
+ph can start an agent by itself, at set times:
+
+```sh
+ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop "Run the weekly dependency check skill"
+# deps-check: every Saturday at 09:00, next 2026-12-26 09:00
+```
+
+Or ask any agent in ph for it: "scan the jobs every Saturday at 9". The time is `hourly`, `daily 07:00`, `weekly sat 09:00` or five fields of cron. `--agent codex` takes another agent, `--model claude-opus-5-6` a model by its whole id, `--timeout 2h` ends a run that takes longer, and `--cmd "make report"` runs a command in place of an agent.
+
+A run is a pane in the tab `auto`, with the automation's name. It takes neither your keys nor your screen. ph gives it no permissions and takes none away: if the agent asks something, it waits in its pane, and you are told as of any agent. The pane stays until the next run.
+
+```sh
+ph auto                    # each one: when, how the last run went, the next, whether it is overdue
+ph auto log deps-check     # its runs; with the id of one, what was on its screen
+ph auto run deps-check     # now
+ph auto pause deps-check   # and ph auto resume deps-check
+ph auto edit deps-check --when "daily 07:00"
+ph auto rm deps-check
+```
+
+**ph has to run,** but the Mac may sleep. What was due meanwhile runs once when it is awake again, however often it was missed. While a run goes on the Mac does not go to sleep by itself; closing the lid still does it. A run that a restart of ph cuts off is started again once, in the same conversation.
+
+**How a run went** is what it writes to `$PH_RUN_DIR/outcome`: first `ok`, `nothing-to-do`, `failed` or `blocked-on-owner`, then what you like, such as the path of a report and numbers as JSON. Tell the agent so in the prompt or in the skill it runs. Without that file a run is `ok` when the agent has finished its turn, or its command ended with 0. `--skip-if "test ! -s queue.txt"` looks first if there is anything to do, and starts no agent if that command succeeds.
+
+**In a repository** an automation is a file beside the skill it runs, and `ph auto add skills/scan.conf` takes it from there. ph reads it at each run, so a commit changes it:
+
+```
+when = weekly sat 09:00
+folder = ..
+model = claude-opus-5-6
+prompt = Run the weekly dependency check skill.
+    Write the report to reports/.
+```
+
+Everything is in `~/.ph/auto/`: a file for each automation, a line for each run in `runs.jsonl`, and a folder for each run in `runs/`, which nothing deletes yet.
+
 ## The palette
 
 `C-a f` opens one box for everything. What you type first says what it lists:
@@ -312,6 +350,8 @@ ph quick --right -c . --agent codex "count the tests"   # Codex, in this folder,
 ph quick --shell "make test"      # a command in your shell, here, which stays open
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
 ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
+ph auto add jobs --when "weekly sat 09:00" -c ~/code/jobs "Run the dependency check"   # an agent at set times (see Automations)
+ph auto                           # what runs by itself: last, next, overdue; ph auto log jobs for its runs
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # notifications: what is set (see Notifications)
