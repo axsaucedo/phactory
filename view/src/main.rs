@@ -329,10 +329,10 @@ impl View {
         let y = self.top as f64 * self.cell.1 as f64;
         let runs = &self.doc.map().runs;
         self.hit = self.found.iter().position(|f| runs[f.0.0].at.y >= y).unwrap_or(0);
-        self.to_hit();
+        self.show_hit();
     }
 
-    fn to_hit(&mut self) {
+    fn show_hit(&mut self) {
         let Some(f) = self.found.get(self.hit) else {
             self.says = "not found".into();
             return;
@@ -549,7 +549,7 @@ impl View {
             "n" | "N" if !self.found.is_empty() => {
                 let n = self.found.len();
                 self.hit = (self.hit + if k == "n" { 1 } else { n - 1 }) % n;
-                self.to_hit();
+                self.show_hit();
             }
             "\x7f" => {
                 if let Some((f, top)) = self.back.pop() {

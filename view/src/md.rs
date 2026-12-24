@@ -21,6 +21,10 @@ struct Style {
 }
 
 type Text = Vec<(String, Style)>;
+/// A row of a table: its line in the source, and its cells.
+type Row = (u32, Vec<Text>);
+/// Size, bold, italic, code.
+type Face = (u32, bool, bool, bool);
 
 /// A line that has been broken and measured: its text, height above and below
 /// the base line, and where the pieces with a style of their own are.
@@ -51,7 +55,7 @@ pub struct Md {
     y: f64,
     block: u32,
     line: u32,
-    fonts: Vec<((u32, bool, bool, bool), CFRetained<CTFont>)>,
+    fonts: Vec<(Face, CFRetained<CTFont>)>,
     dir: PathBuf,
     space: CFRetained<CGColorSpace>,
 }
@@ -81,7 +85,7 @@ impl Md {
         let (mut x, mut lists, mut mark): (f64, Vec<Option<u64>>, Option<String>) = (left, Vec::new(), None);
         let mut quotes: Vec<f64> = Vec::new();
         let mut code: Option<String> = None;
-        let mut table: Option<(Vec<Alignment>, Vec<(u32, Vec<Text>)>)> = None;
+        let mut table: Option<(Vec<Alignment>, Vec<Row>)> = None;
         let mut image: Option<(String, usize)> = None;
         for (e, at) in Parser::new_ext(source, options).into_offset_iter() {
             let line = line_of(at.start);
@@ -308,7 +312,7 @@ impl Md {
                 // Without the blank at the end of a broken line.
                 let end = if i + n == l.text.len() && l.text[i + n - 1] == ' ' { i + n - 1 } else { i + n };
                 let (a, mut b) = (x + l.xs[i], x + l.xs[end]);
-                if st.code && end == i + n {
+                if st.code && i + n < l.text.len() {
                     b -= 3.0 * self.u; // the room after its last character
                 }
                 let r = Rect { x: a, y, w: b - a, h: height };
@@ -401,7 +405,7 @@ impl Md {
         self.y = r.y + r.h + 14.0 * self.u;
     }
 
-    fn table(&mut self, align: &[Alignment], rows: &[(u32, Vec<Text>)], x: f64, right: f64) {
+    fn table(&mut self, align: &[Alignment], rows: &[Row], x: f64, right: f64) {
         let (n, pad, height) = (align.len(), 13.0 * self.u, 21.0 * self.u);
         if n == 0 {
             return;
@@ -413,11 +417,13 @@ impl Md {
             for (c, cell) in row.iter().enumerate().take(n) {
                 let size = if r == 0 { 12.0 } else { 14.0 } * self.u;
                 for l in self.lines(cell, size, INK, 1e6, false) {
-                    want[c] = want[c].max(*l.xs.last().unwrap_or(&0.0));
+                    // Core Text does not count the room after code at the end.
+                    let spare = 4.0 * self.u;
+                    want[c] = want[c].max(l.xs.last().unwrap_or(&0.0) + spare);
                     let mut from = 0.0;
                     for (i, ch) in l.text.iter().chain(&[' ']).enumerate() {
                         if *ch == ' ' {
-                            need[c] = need[c].max(l.xs[i] - from);
+                            need[c] = need[c].max(l.xs[i] - from + spare);
                             from = l.xs[(i + 1).min(l.xs.len() - 1)];
                         }
                     }
@@ -426,7 +432,7 @@ impl Md {
         }
         let room = right - x - 2.0 * pad * n as f64;
         let least = room / n as f64 / 2.0;
-        need.iter_mut().zip(&want).for_each(|(a, w)| *a = a.min(least.max(room / 3.0)).min(*w) + self.u);
+        need.iter_mut().zip(&want).for_each(|(a, w)| *a = a.min(least.max(room / 3.0)).min(*w));
         let (needs, wants): (f64, f64) = (need.iter().sum(), want.iter().sum());
         let widths: Vec<f64> = if wants <= room {
             want.iter().map(|w| w + (room - wants) * if wants > 0.0 { w / wants } else { 1.0 / n as f64 }).collect()
