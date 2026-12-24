@@ -54,10 +54,12 @@ expect@6 auto/runs.jsonl.lines=2 auto/runs.jsonl~="deps-check-20270102-0900" dep
 phrun B auto run deps-check
 expect B.code=1 B.err~="goes on already"
 # In the environment of a command, which any program of the run has too.
-phrun C auto add env --when "daily 23:00" --cmd "echo $PH_AUTO_NAME $PH_RUN_ID $PH_RUN_DIR; sleep 1000"
+# The folder is said twice: whole, to see that it is a full path, and from /auto/ on, since
+# the whole one is as long as the test's own folder and can wrap in the pane.
+phrun C auto add env --when "daily 23:00" --cmd "echo $PH_AUTO_NAME $PH_RUN_ID $PH_RUN_DIR; echo in=${PH_RUN_DIR##*/auto/}; sleep 1000"
 phrun D auto run env
 expect D.code=0 D.out=env-20270102-0900
-expect env.text~="env env-20270102-0900 /" env.text~="/auto/runs/env-20270102-0900" tab.2.panes=deps-check,env focus=p1 auto/runs.jsonl.last~="\"trigger\":\"manual\""
+expect env.text~="env env-20270102-0900 /" env.text~="in=runs/env-20270102-0900" tab.2.panes=deps-check,env focus=p1 auto/runs.jsonl.last~="\"trigger\":\"manual\""
 # He closes it: that is the end of the run, and not one that went well.
 kill env
 expect auto/runs.jsonl.last~="\"outcome\":\"failed\"" auto/runs.jsonl.last~="its pane was closed" tab.2.panes=deps-check
