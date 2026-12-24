@@ -12,5 +12,6 @@ In a folder: `README.md` says what it was, why it was not taken, what it measure
 | `agent-logos-2` | The playable spike for a mark per agent tool | It was for picking; the feature was built afresh on main |
 | `perf-100x-a` | How much faster drawing can get, first answer | Findings for a decision that is still open |
 | `perf-100x-b` | The same question, second answer | Findings for a decision that is still open |
+| `rich-view` | Four ways to show a rendered page in a popup | Its winner was rebuilt as `ph view`; the WebKit route for HTML waits |
 
-To record another: `tmp/archive-branch.py BRANCH SLUG NOTEFILE` did these six (it is a local helper and not in the repository; the steps are in the commit "chore: ... is not taken" of any folder here).
+To record another: `tmp/archive-branch.py BRANCH SLUG NOTEFILE` did these (it is a local helper and not in the repository; the steps are in the commit "chore: ... is not taken" of any folder here).
