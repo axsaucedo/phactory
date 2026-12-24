@@ -834,6 +834,24 @@ impl Core {
     /// Move a pane next to the active pane of tab `tab` (1-based), or into a
     /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
     /// its program, screen and process stay; it is focused.
+    /// A pane changes places with the next pane of its tab, or the one before
+    /// (tmux's swap-pane -D and -U, `C-a }` and `C-a {`), going round at the ends.
+    /// The pane is the same, with its program and its focus; both are told their
+    /// new size.
+    fn swap_pane(&mut self, id: PaneId, back: bool) -> Result<(), String> {
+        let Some(t) = self.tabs.iter_mut().find(|t| t.root.contains(id)) else { return Err("no such pane".into()) };
+        let mut all = Vec::new();
+        t.root.leaves(&mut all);
+        if all.len() < 2 {
+            return Err("it is the only pane of its tab".into());
+        }
+        let at = all.iter().position(|p| *p == id).unwrap_or(0);
+        let other = all[(at + if back { all.len() - 1 } else { 1 }) % all.len()];
+        t.root.swap(id, other);
+        self.relayout();
+        Ok(())
+    }
+
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
         if tab < 0 || tab as usize > self.tabs.len() {

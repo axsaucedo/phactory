@@ -274,6 +274,7 @@ fn main() {
             (Some(d), Ok(n)) => quiet(json!({"op": "resize-pane", "pane": client::pane(&arg(1)), "data": client::b64(d), "a": n})),
             _ => wrong(),
         },
+        "swap-pane" if a.len() > 1 => quiet(json!({"op": "swap-pane", "pane": client::pane(&arg(1)), "dir": if flag("--back") { "back" } else { "" }})),
         "move-pane" if a.len() > 1 => match a[2..].iter().find(|w| !w.starts_with("--")).map_or(Ok(0), |t| t.parse::<u16>()) {
             Ok(tab) => told(client::ask(&me, json!({"op": "move-pane", "pane": client::pane(&arg(1)), "tab": tab, "dir": if flag("--below") { "v" } else { "h" }})), json, "tab"),
             Err(_) => wrong(),

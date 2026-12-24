@@ -110,6 +110,7 @@ Request fields (all optional except `op`):
 | `cell_w`, `cell_h` | int | `ui-size` on a `ui` connection: a cell in pixels, 0 if not known |
 | `a`, `b` | int | `tab`, `state`, `hook` |
 | `history` | bool | `read` (feature 3) |
+| `dir` | string | `move-pane` (feature 2), `swap-pane` (`back`, else the next) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
 | `shader` | bool | `ui`: the client's terminal is Ghostty and runs our shader, so it gets the numbers of section 10 |
@@ -278,6 +279,8 @@ The look setting `pad` adds blank cells inside the boxes, which are the same at 
 
 **Feature 1: how a program ends.** Snapshot gains `pid` and `exit`. A pane opened without an `argv` (it runs the default command) is removed on any exit, code or signal; the log keeps the status. A pane opened with an `argv` is removed on exit code 0. On a non-zero code, or killed by a signal, it stays where it is, with `exit` = `N` or `sigN`, `state=error`, `unseen` true unless it is focused with a client attached (so its tab shows `error`), its last screen kept, its box unchanged, until it is closed with `kill` or `C-a x`. A whole-screen client sees one line under its last text (over the last row when the screen is full, and not while scrolled back): `ended with status N, C-a x closes`, or `ended by a signal (Killed: 9), C-a x closes`. The line is drawn, not written to the pane, so `text`, `read` and a client on that one pane do not have it. Closing a pane ends its program within 3 s even if it ignores SIGHUP (SIGKILL the group after 1 s). No pane program is ever left as a zombie. `send` and `input` to an ended pane are ignored. Which of the two a pane is survives a restore, except that a program that comes back as the default shell (section 1, Restore) is a default pane from then on; a pane that had ended comes back running.
 
+
+**Swapping panes.** `swap-pane` with `pane` and `dir`: the pane changes places with the next leaf of its tab's tree, or with the one before when `dir` is `back`, going round at the ends. The tree and its ratios stay, so each takes the other's box and is told its new size; programs, screens and the active pane are unchanged. The only pane of a tab is an error.
 
 **Feature 3: scrollback.** Each pane keeps scrollback within `PH_SCROLLBACK_BYTES` of emulator memory (default 48 MiB when unset); the oldest lines go first. `read` with `pane` and `history: true` returns in `text` the whole scrollback plus the visible screen as plain text (same trimming as the snapshot `text`), oldest first. With `history` false it returns the visible screen. Measured for orientation: libghostty-vt with a 4 MiB cap keeps 3,650 rows of a 120-column pane.
 

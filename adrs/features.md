@@ -32,6 +32,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Stop a program, and leave nothing running when you stop the server. | `ctrl-c`, `ph kill-server` | `f1e` |
 | Resize a pane. | `C-a` and an arrow or `h/j/k/l`, which then repeats without `C-a`; drag the border; `ph resize` | `d12` (left only), `m02`, `j05`. Test terminal only. |
 | Move a pane, with its program, to a tab of its own or into another tab. | `C-a !`, `ph move-pane <pane> [<tab>]` | `f2a`, `f2c`, `j05` |
+| A pane changes places with the next pane of its tab, or the one before, going round at the ends, as in tmux. It keeps its program and the focus. | `C-a }`, `C-a {`, `ph swap-pane <pane> [--back]` | `f2d` |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
 | Resize the window and have every pane and program follow, down to a tiny one. | resize it | `d05`, `w02`, `m03` |
