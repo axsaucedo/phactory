@@ -61,7 +61,7 @@ termkeys T Escape
 expect popup= focus=K
 termkeys T C-Space
 expect popup=p7 p7.text~="claude  in temporary"
-termkeys T Tab
+termkeys T C-t
 expect p7.text~="codex  in temporary"
 termkeys T C-o
 expect@20 p7.text~="folder>"

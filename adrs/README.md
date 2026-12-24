@@ -99,7 +99,7 @@ flowchart TD
 - `agents`: which agent session runs in a process, and the command that resumes it.
 - `copy`: copy mode's cursor, selection, search and vi keys.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
-- `quick`: the box of the quick prompt, and `ph quick`.
+- `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.

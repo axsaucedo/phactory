@@ -81,8 +81,9 @@ impl Core {
                 if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
                     continue;
                 }
-                // Only while the agent is in the popup: in a pane it is the agent's.
-                if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick) {
+                // Only while it is in the popup and has a folder to move: else it is
+                // the program's.
+                if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick && self.panes.get(&p.id).is_some_and(|p| p.temp.is_some())) {
                     self.move_folder();
                     continue;
                 }
