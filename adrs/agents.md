@@ -158,12 +158,31 @@ A session started from a pane where an agent runs remembers that agent's session
 
 Why: "where did this come from" is the one question he had; a tree of kinds of relations would have to be kept up.
 
+## A pane remembers the pane whose command opened it
 
+
+Why: with agents that start agents, "who started this" is the first question about a pane he does not know, and the first an agent has when it cleans up after itself. This link is between panes. The one above is between sessions, and outlives them.
+
+## The commands are everything the keys and the mouse do, for the owner and for agents alike
+
+
+
+
+`src/main.rs` turns most commands into one request each. Those of the palette (`find`, `show`, `open`, `finder`, `project`) and of temporary work (`quick`, `tmp`, and `keep` for a session that is closed) work on the index and on files too. `ls` without `--json` is for a person and may change; `ls --json` is a stable flat list, and what agents and workflows read. `ph do SOCK JSON`, `daemon`, `screen-text` and a few more are hidden (`rows::HIDDEN`), for ph itself and the tests.
 
 Why: one small command set that an agent and the owner share is easier to teach and to test than a tool server, which is not planned.
 
+## Waiting is an event, and says when it is hopeless
+
+
+- **It ends when nothing more can come,** with exit 1: the pane is `closed`, its agent has `quit`, or its program failed (`Core::met`). A timeout says what each pane is doing.
+- **The state from before is no answer.** After `ph send` or a key from a command, an agent's state does not count until it has reported another, for at most 3 seconds (`REACTS`). An agent that was done would otherwise end the wait for its next answer at once.
+
+Why: an agent that waits for ever, or that reads an old answer as the new one, is the most expensive mistake there is here, and a model cannot see either.
+
+## The skill is generated, and a setup step tells every agent where it is
 
 
 
-
+Not a skill folder: Codex since 0.176 lists only the name and place of a skill, not its description, and in other people's measurements a skill alone was often not opened. Not the whole text: it would be in every session, also outside ph, and out of date after an upgrade. Not a hook at the start of a session: each tool has another format, and it is one more thing to run. Not an MCP server: every one of these agents has a shell. What other tools do is in [kb/concepts/telling-agents.md](../kb/concepts/telling-agents.md).
 

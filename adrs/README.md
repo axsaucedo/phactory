@@ -98,7 +98,7 @@ make build          # target/release/ph
 make install        # copy ph to ~/.local/bin
 make test           # every workflow in tests/workflows, plus the binding's test and the table of the notification rule
 make helper         # φactory.app, which shows the notifications; make helper-sign signs it (only the owner)
-make lint           # clippy with warnings as errors, and the module graph above against src/
+make lint           # clippy with warnings as errors, the module graph above against src/, and the skill against the commands
 make modgraph       # write that graph again after a change to who uses whom
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
@@ -127,6 +127,7 @@ make clean          # remove build output and test leftovers
 | `docs/look.md` | How the look is made and how to change it. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
-| `skills/ph/` | The skill that teaches agents the `ph` commands. |
+| `skills/ph/` | The skill that teaches agents the `ph` commands, written by `make skill`. |
+| `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
 | `.github/adrs/001-agentic-multiplexer/` | The design record. |
