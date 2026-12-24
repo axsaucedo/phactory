@@ -1,14 +1,18 @@
 # Overnight soak, 2026-12-23 to 24
 
+> Corrected on 2026-12-24. The cause of F0 is now known in part: see `PTY-HANG.md`, which replaces the account of it here. The count of panes was too low: churn opened 906,000, not 566,000, because I had left out the splits. All runs together opened about 1.3 million.
+
 Model: Opus 5.5 (claude-opus-5-5).
 
 ## Verdict
 
+Yes, except one thing we cannot yet clear ph of. In five hours no daemon crashed, panicked or hung, memory stayed flat or bounded, idle CPU was zero, and every restart brought the layout back. But at 00:23:58 a pane program started by the churn test (1,000 panes opened and closed per round, 906,000 over the night) got stuck in the kernel while exiting (pid 77986, state `?Es`, cannot be killed), and from about then the machine could not open new ptys for other programs. ph did not hang and is not in that process: it is a fault in macOS that only a restart clears, and about 900,000 closed panes ran into it. For a normal working day, which opens tens of panes and not hundreds of thousands, I found nothing that stops the owner living in ph without a restart.
 
 ## What ran
 
 
 1. **day** (`soak.py day`): 15 to 30 panes over 4 to 8 tabs, fake agents working, asking, finishing and failing, shells with bursts and floods of up to 100,000 lines, panes and tabs opened, renamed and closed, resizes, zoom, palette, overview, sidebar, quick prompt, `C-a ?`, copy mode, mouse selections and the wheel, focus keys, detach and attach of a `ui` client, window sizes from 80x24 to 260x75, notifications with `mode=on` into `PH_NOTIFY_DRY`, and a SIGTERM plus restore every 30 minutes. 46,454 requests.
+2. **fuzz**: `runner battery --for-seconds` with a new seed every round, each round on a fresh daemon: protofuzz (1,167 rounds, 23 million requests), termfuzz (6,334 rounds), inputfuzz (4,470 rounds over three runners, 22 million chunks). From 22:11 I added churn and restart in the spare capacity (566 rounds each: 906,000 pane opens and closes, 28,000 kill -9 and restores).
 3. **scroll**: 5 panes printing about 2,000 lines a second each, with colours, wide characters and long wrapping lines, into the default 48 MiB scrollback.
 4. **idle**: 21 panes of the fake shell and an attached client, nothing else.
 
@@ -29,6 +33,7 @@ Memory is the physical footprint. "Growth per hour" is the slope of the footprin
 
 ## Findings
 
+**F0. A program stuck while exiting, and no new terminals for the machine (high for the machine; a fault in macOS).** pid 77986, a phfake that churn (seed 5352) opened and killed about 1 ms later, at 00:23:58. macOS was taking its terminal away and waited, without a limit, for a use of its `/dev` entry that nobody held. Everything that looks through `/dev`, as a new shell does, then waited behind it. My first account here, output not drained in the tty close path, was a guess and is wrong: the kernel's stacks show the wait after it. Details, evidence and what is still unknown: `PTY-HANG.md`.
 
 **F1. macOS loses the end of file after a half-close (low, not ph's).** 95 protofuzz rounds of 1,167 had one request ("truncated frame", twice "random bytes" of length 0) that got no answer in 2 s: the client sent part of a frame, shut down its writing side and waited, and the daemon waited out its 5 s request deadline instead of seeing the end of file. A 30-line C server that reads the same way does the same; with `poll` before `read` it never missed in 30,000; a full close never missed. More frequent under load (1 in 40 rounds early, 1 in 10 at load 30). The owner's clients close outright, so he never sees it. `make battery`'s protofuzz will fail now and then because of it. Fix if wanted: `poll` in `proto::read_full`. Repro: `halfclose/README.md`.
 
@@ -47,6 +52,8 @@ Memory is the physical footprint. "Growth per hour" is the slope of the footprin
 
 ## Left open
 
+F0 was looked at the next morning: `PTY-HANG.md`. F1 and F2 have small fixes described above.
 
 ## Review card
 
+**Overnight soak: ph lived 5 hours without a crash, hang or leak.** Memory flat (idle 9.7 MB the whole night, a full 48 MiB scrollback held at the cap and returned when panes closed), idle CPU zero, nine restarts with the layout back each time, 23 million fuzzed requests and 22 million fuzzed keys without a daemon death. One serious thing, a fault in macOS that the tests ran into: see the card in `PTY-HANG.md`. Two small findings with fixes proposed (a macOS lost end of file; a stale socket for milliseconds after a crash) and one test race fixed.
