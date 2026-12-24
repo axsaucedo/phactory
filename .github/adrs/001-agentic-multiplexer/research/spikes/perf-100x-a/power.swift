@@ -28,7 +28,7 @@ for _ in 0..<times {
         let c = c as CFDictionary, g = group(c)?.takeUnretainedValue() as String? ?? "", n = name(c)?.takeUnretainedValue() as String? ?? ""
         if g == "Energy Model" {
             let u = (unit(c)?.takeUnretainedValue() as String? ?? "").trimmingCharacters(in: .whitespaces), k = u == "mJ" ? 1e-3 : u == "uJ" ? 1e-6 : 1e-9
-            if ProcessInfo.processInfo.environment["ALL"] != nil || ["GPU Energy", "CPU Energy", "DRAM", "PCPU", "ECPU", "PCPU0", "PCPU1", "EACC_CPU", "PACC0_CPU", "PACC1_CPU"].contains(n) { out[n + (ProcessInfo.processInfo.environment["ALL"] != nil ? "[\(u)]" : ""), default: 0] += Double(value(c, nil)) * k / dt }
+            if ProcessInfo.processInfo.environment["ALL"] != nil || ["GPU Energy"].contains(n) { out[n + (ProcessInfo.processInfo.environment["ALL"] != nil ? "[\(u)]" : ""), default: 0] += Double(value(c, nil)) * k / dt }
         } else if n == "GPUPH" {
             let r = (0..<states(c)).map { Double(stay(c, $0)) }, sum = max(r.reduce(0, +), 1)
             ps = r.enumerated().filter { $0.1 / sum > 0.005 }.map { "\(stateName(c, Int32($0.0))!.takeUnretainedValue() as String) \(Int((100 * $0.1 / sum).rounded()))%" }.joined(separator: " ")
