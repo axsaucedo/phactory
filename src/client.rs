@@ -17,6 +17,11 @@ pub fn dir() -> String {
     std::env::var("PH_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.ph", std::env::var("HOME").unwrap_or_default()))
 }
 
+/// Whether this is the staging copy (`ph --dev`), which has a folder of its own.
+pub fn staging() -> bool {
+    dir().ends_with("/.ph-dev")
+}
+
 /// The daemon's socket (`PH_SOCK`, else `~/.ph/ph.sock`).
 pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))

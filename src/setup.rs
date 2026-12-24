@@ -22,6 +22,13 @@ use std::time::{Duration, Instant};
 const COMMENT: &str = "# Added by `ph setup`. `ph setup --undo` takes it out again.";
 /// What ph wrote before there was `ph setup`, still in configs of then: a line under it is ours to take out.
 const OLD_COMMENT: &str = "# Added by `ph look install`. `ph look uninstall` takes it out again.";
+/// Loads the prompt's colours: in a pane of the staging copy those of the staging copy.
+/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
+/// behind in every other terminal, and his prompt shows those.
+const SOURCE: &str = "[[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh";
+/// The same from before the staging copy had colours of its own. It still counts.
+const OLD_SOURCE: &str = "[[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh";
+const RETIRED: &str = "# `ph setup` switched the next line off: another one does the same. `ph setup --undo` puts it back.";
 const CHANGED: &str = "# `ph setup` put the test of PH_PANE in the next line. `ph setup --undo` takes it out again.";
 /// The function without `cdp()`: where cdp is an alias, that is a syntax error
 /// that ends the .zshrc. The alias would win over the function, so it goes.
@@ -152,6 +159,17 @@ fn folder(var: &str, default: String) -> String {
 
 fn ours(name: &str) -> String {
     format!("{}/{name}", client::dir())
+}
+
+/// Whether ph is told to live elsewhere than in `~/.ph`, as the staging copy and
+/// a test are. Setup then writes in that folder and nowhere else: his own
+/// configs belong to the real ph.
+fn apart() -> bool {
+    client::dir().trim_end_matches('/') != format!("{}/.ph", home())
+}
+
+fn kept_out(p: Piece) -> bool {
+    apart() && !matches!(p, Shader | Prompt)
 }
 
 /// A path as he would write it, with `~` for his home folder.
@@ -339,7 +357,20 @@ fn shader() -> String {
 /// always, because it compares where the names are in memory, and we should not
 /// depend on that.
 fn conf_text() -> String {
-    format!("# Written by `ph setup`, and written over by the next one.\ncustom-shader = {}\nenv = PH_SHADER={}\n", shader(), fx::shader_id())
+    let head = "# Written by `ph setup`, and written over by the next one.\n";
+    let ours = format!("custom-shader = {}\nenv = PH_SHADER={}\n", shader(), fx::shader_id());
+    if !client::staging() {
+        return format!("{head}{ours}");
+    }
+    // The Ghostty that `ph --dev` opens reads his config and then this. Its
+    // command is the staging copy and no shell, so his .zshrc, which may attach to the
+    // real ph, does not run. It must not bring back his windows, or save over them.
+    let exe = std::env::current_exe().unwrap_or_default();
+    format!(
+        "{head}# Only for the window of `ph --dev`, after your own config: an empty value takes back what that set.\ncustom-shader =\n{ours}env = PH_DIR={}\ninitial-command =\ncommand = direct:{} attach\nwindow-save-state = never\nquit-after-last-window-closed = true\n",
+        client::dir(),
+        exe.display()
+    )
 }
 
 // ---- .zshrc ----
@@ -347,12 +378,6 @@ fn conf_text() -> String {
 /// The file zsh reads for every shell he types in.
 fn rc() -> String {
     format!("{}/.zshrc", folder("ZDOTDIR", home()))
-}
-
-/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
-/// behind in every other terminal, and his prompt shows those.
-fn source_line() -> String {
-    format!("[[ -z $PH_PANE ]] || source {}", short(&ours("prompt.zsh")))
 }
 
 fn comment(line: &str) -> bool {
@@ -511,7 +536,39 @@ const TRY: Duration = Duration::from_secs(20);
 /// Whether a line of a .zshrc sources our colours, however it is written.
 fn sources(line: &str) -> bool {
     let prompt = ours("prompt.zsh");
-    !comment(line) && words(line).any(|w| w == prompt)
+    !comment(line) && words(&line.replace("${PH_DIR:-$HOME/.ph}", &client::dir())).any(|w| w == prompt)
+}
+
+/// The old line that loads the colours, by its number from 0, if the new one is there too.
+fn doubled(text: &str) -> Option<usize> {
+    let new = text.lines().any(|l| sources(l) && l.contains("${PH_DIR:-"));
+    text.lines().position(|l| new && l.starts_with(OLD_SOURCE))
+}
+
+/// Take the old line out if it is ours, else switch it off, so that `--undo` can put it back.
+fn retire(at: usize) -> Result<String, String> {
+    let said = take(&rc(), OLD_SOURCE)?;
+    if !said.is_empty() {
+        return Ok(said);
+    }
+    let new = edit(&read(&rc())?, |lines| {
+        lines[at].insert_str(0, "# ");
+        lines.insert(at, RETIRED.into());
+    });
+    reaches_end(&new)?;
+    write(&rc(), &new)?;
+    Ok(format!("switched off in {}:\n\n  {RETIRED}\n  # {OLD_SOURCE}\n\n", told(&rc())))
+}
+
+fn undo_colours() -> Result<String, String> {
+    let said = take(&rc(), SOURCE)? + &take(&rc(), OLD_SOURCE)?;
+    let text = read(&rc())?;
+    let new = text.replace(&format!("{RETIRED}\n# {OLD_SOURCE}"), OLD_SOURCE);
+    if new == text {
+        return Ok(said);
+    }
+    write(&rc(), &new)?;
+    Ok(said + &format!("put back in {}:\n\n  {OLD_SOURCE}\n\n", told(&rc())))
 }
 
 /// Whether a line is what loads or configures powerlevel10k, which sets its
@@ -882,6 +939,7 @@ fn state(p: Piece) -> (State, String) {
 fn look(p: Piece) -> Result<(State, String), String> {
     let no_zsh = || !std::env::var("SHELL").unwrap_or_default().ends_with("zsh") && fs::symlink_metadata(rc()).is_err();
     Ok(match p {
+        _ if kept_out(p) => (NotApplicable, format!("this ph lives in {} and sets up nothing outside it", short(&client::dir()))),
         Shader => {
             let conf = ours("ghostty.conf");
             match fs::read_to_string(&conf) {
@@ -907,6 +965,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
             let text = read(&rc())?;
             let last = |is: fn(&str) -> bool| text.lines().enumerate().filter(|l| is(l.1)).last().map(|l| l.0);
             match (last(sources), last(loads_p10k)) {
+                _ if doubled(&text).is_some() => (Differs, format!("two lines of {} load the colours; the older one, line {}, can go", told(&rc()), doubled(&text).unwrap_or(0) + 1)),
                 (Some(us), Some(p10k)) if us < p10k => (Differs, format!("line {} of {} loads the colours before line {} loads powerlevel10k, which sets its own", us + 1, short(&rc()), p10k + 1)),
                 (Some(_), _) => (Done, told(&rc())),
                 _ => match rc_has(sources)? {
@@ -967,7 +1026,8 @@ fn plan(p: Piece) -> String {
         Shader => format!("write {} and {}", short(&shader()), short(&ours("ghostty.conf"))),
         Ghostty => add(&config(), &config_line()),
         Prompt => format!("write {}", short(&ours("prompt.zsh"))),
-        Colours => add(&rc(), &source_line()) + "\n  After powerlevel10k, which sets its own colours when it is loaded.\n",
+        Colours if read(&rc()).is_ok_and(|t| doubled(&t).is_some()) => format!("take out of {}, or switch off if it is your own:\n\n  {OLD_SOURCE}\n", told(&rc())),
+        Colours => add(&rc(), SOURCE) + "\n  After powerlevel10k, which sets its own colours when it is loaded.\n",
         Cdp => add(&rc(), CDP),
         Tmux => match read(&rc()).map(|t| attaches(&t)) {
             Ok(Attaches::Change(c)) => format!("change in {}:\n\n{}", told(&rc()), c.iter().map(|(i, l)| format!("  line {}, to: {}\n", i + 1, l.trim())).collect::<String>()),
@@ -982,7 +1042,7 @@ fn plan(p: Piece) -> String {
 
 /// Do a piece.
 fn apply(p: Piece, how: &mut How) -> Result<String, String> {
-    if p == Hook {
+    if p == Hook && !kept_out(p) {
         if how.hook.is_none() && terminal() && hook_state().0 != NotApplicable {
             println!("{}\n{}", hook_state().1, hook_plan(&own_hooks()));
             how.hook = which_hook();
@@ -1017,13 +1077,14 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
             append(&config(), &config_line()).map(|s| s + why).map_err(by_hand)
         }
         Prompt => put(&ours("prompt.zsh"), PROMPT),
-        Colours => match state {
-            Done => Ok(there(&rc())),
-            Differs => match take(&rc(), &source_line())? {
+        Colours => match (state, doubled(&read(&rc())?)) {
+            (Done, _) => Ok(there(&rc())),
+            (_, Some(at)) => retire(at),
+            (Differs, _) => match take(&rc(), SOURCE)? + &take(&rc(), OLD_SOURCE)? {
                 said if said.is_empty() => Err(format!("{about}. That line is your own: move it to the end")),
-                said => append(&rc(), &source_line()).map(|a| said.clone() + &a).map_err(|e| said + &e),
+                said => append(&rc(), SOURCE).map(|a| said.clone() + &a).map_err(|e| said + &e),
             },
-            _ => append(&rc(), &source_line()),
+            _ => append(&rc(), SOURCE),
         },
         Cdp => match state {
             Done => Ok(there(&rc())),
@@ -1067,6 +1128,7 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
 /// Take a piece out, and what cannot be without it. Empty if there was nothing.
 fn undo(p: Piece) -> Result<String, String> {
     match p {
+        _ if kept_out(p) => Ok(String::new()),
         Shader => shaders().into_iter().chain([ours("ghostty.conf")]).map(|f| delete(&f)).collect(),
         Ghostty => {
             let mut said = String::new();
@@ -1083,7 +1145,7 @@ fn undo(p: Piece) -> Result<String, String> {
             Some(f) => Ok(format!("{} is not deleted: {} loads it, in a line of your own. Take that out first\n", short(&ours("prompt.zsh")), told(&f))),
             None => delete(&ours("prompt.zsh")),
         },
-        Colours => take(&rc(), &source_line()),
+        Colours => undo_colours(),
         Cdp => take(&rc(), CDP),
         Tmux => undo_tmux(),
         Neovim => {
@@ -1272,7 +1334,7 @@ fn run(pieces: &[Piece], asked: bool, how: &mut How) -> Vec<Piece> {
 /// What is left to do outside ph for these pieces to show.
 fn next(done: &[Piece]) {
     if done.contains(&Shader) || done.contains(&Ghostty) {
-        println!("{RELOAD}");
+        println!("{}", if client::staging() { "ph --dev opens a window with it." } else { RELOAD });
     }
     if done.iter().any(|p| matches!(p, Colours | Cdp | Tmux)) {
         println!("New shells have the new lines; exec zsh in one that is open.");
@@ -1509,7 +1571,7 @@ pub fn main(a: &[String]) -> i32 {
 pub fn notify_install(app: Option<&String>) -> i32 {
     println!("this is now ph setup --notify\n");
     catch_stop();
-    let Some(app) = app else { return !run(&[Notify], false, &mut How::default()).is_empty() as i32 };
+    let Some(app) = app.filter(|_| !client::staging()) else { return !run(&[Notify], false, &mut How::default()).is_empty() as i32 };
     match notify::cli::install(app, None, stopped) {
         Ok(said) => println!("{said}"),
         Err(e) => {
@@ -1523,8 +1585,13 @@ pub fn notify_install(app: Option<&String>) -> i32 {
 /// `ph shader-note`, in the popup that a window with the shader of another ph
 /// gets when he attaches. It stays until that is closed.
 pub fn shader_note() -> i32 {
+    let text = if client::staging() {
+        "   This window has the shader of the real ph, so the\n   staging copy draws plainly here.\n\n   ph --dev opens a window with the staging shader."
+    } else {
+        "   This window has the shader of another ph, most\n   often an older one, so ph draws plainly here.\n{first}\n   Reload Ghostty's config (cmd+shift+,), open a new\n   window (cmd+n) and run ph there."
+    };
     let first = if look(Shader).is_ok_and(|s| s.0 == Done) { "" } else { "\n   Run ph setup first." };
-    print!("\x1b[?25l\n   This window has the shader of another ph, most\n   often an older one, so ph draws plainly here.\n{first}\n   Reload Ghostty's config (cmd+shift+,), open a new\n   window (cmd+n) and run ph there.\n   Your sessions keep running.\n\n   \x1b[2mAny key closes this.\x1b[0m");
+    print!("\x1b[?25l\n{}\n   Your sessions keep running.\n\n   \x1b[2mAny key closes this.\x1b[0m", text.replace("{first}", first));
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
     0
@@ -1534,6 +1601,9 @@ pub fn shader_note() -> i32 {
 /// not set up, so that it does not stay unseen. `other`: this window has the
 /// shader of another ph.
 pub fn hint(other: bool) -> Option<(&'static str, &'static str)> {
+    if other && client::staging() {
+        return Some(("shader", "this window has that of the real ph; ph --dev opens one with the staging shader"));
+    }
     if other && look(Shader).is_ok_and(|s| s.0 == Done) {
         return Some(("shader", "this window has an older one; reload Ghostty's config and open a new window"));
     }
