@@ -13,12 +13,15 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Lock | `~/.ph/ph.sock.lock` | Held by the daemon that owns the socket. |
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Notification decisions | `~/.ph/notify.jsonl` | One JSON line for each time ph decided whether to interrupt the owner (section 11). Written next to the `{state}` file. |
+| Notification app | `~/.ph/φactory.app` | The app that shows notifications, put there by `ph setup --notify`. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
-
+| Daemon's stderr | `~/.ph/daemon.log` | What went wrong in the daemon itself. |
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
 | Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
 | Kept work | `~/.ph/kept/` (0700) | `<name>/`, folders of temporary sessions that were kept. |
+
+`ph setup` writes its own files there too, and the daemon reads the owner's logos from `~/.ph/logos/` (`adrs/README.md` has the list).
 
 
 `ph` and its commands find the daemon at `PH_SOCK`, else `~/.ph/ph.sock`, and keep state in `PH_DIR`, else `~/.ph`. When nothing answers, `ph` or `ph attach` with no pane starts `ph daemon ~/.ph/ph.sock ~/.ph/layout.json ~/.ph/log.jsonl restore` in its own session with no terminal, stdout and stderr to `~/.ph/daemon.log`, so closing the terminal leaves it running.
