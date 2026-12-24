@@ -297,11 +297,9 @@ class Run:
             except subprocess.TimeoutExpired:
                 self.p.kill()
                 self.p.wait(10)
-        for pid in self.pids:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+        # The daemon ends its own panes on SIGTERM. Never kill pids remembered
+        # from earlier in the run: pids wrap within minutes on a busy machine,
+        # so a list kept for hours names other people's processes.
         for f in [self.sock, self.sock + ".lock"]:
             try:
                 os.remove(f)
