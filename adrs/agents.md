@@ -231,6 +231,7 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 **Awake.** `caffeinate -i -w <pid of the run's shell>` for as long as a run goes on. It ends with that shell even if the daemon dies, and ph ends it when the agent's turn is over and the shell stays. It does not keep a Mac awake whose lid is closed.
 
+`Trigger` is `clock` or `manual`, a field of its own so that "after another run" and "try again" can come. They are not built. What he sees of automations besides the pane of a run is the list of `C-a a` and the count in the sidebar (`client.md`).
 
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 

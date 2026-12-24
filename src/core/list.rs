@@ -437,7 +437,7 @@ impl Core {
                     let top = scroll(&lines, sel, room(r, &l.what), 0);
                     usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y)
                 }
-                _ => self.side_zones(0, r, &self.brush()).placed(r.h, self.side.top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone()),
+                _ => self.side_zones(&self.rows(self.side_typed()), 0, r, &self.brush()).placed(r.h, self.side.top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone()),
             };
             if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
                 if let Some(id) = hit.and_then(|l| l.pane) {
@@ -472,7 +472,7 @@ impl Core {
         self.side_keys.as_ref().map_or("", |l| &l.filter)
     }
 
-    fn side_zones(&self, at: PaneId, r: Rect, b: &Brush) -> Zones {
+    fn side_zones(&self, rows: &[Row], at: PaneId, r: Rect, b: &Brush) -> Zones {
         let typed = self.side_typed();
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
         let line = |i: usize| {
@@ -482,7 +482,7 @@ impl Core {
             Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| fits(*i, typed)).map(line).collect::<Vec<_>>();
-        let (head, body, foot) = (some(0, TOP), lines(&self.rows(typed), at, r.w, b), some(TOP, ENTRIES.len()));
+        let (head, body, foot) = (some(0, TOP), lines(rows, at, r.w, b), some(TOP, ENTRIES.len()));
         let alone = |body| Zones { head: Vec::new(), body, foot: Vec::new() };
         match (typed.is_empty(), r.h < SHORT) {
             (true, false) => Zones { head, body, foot },
@@ -503,7 +503,7 @@ impl Core {
         let shown = if at > 0 { at } else { self.front().unwrap_or(0) };
         let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (at, r, *brush, s.top)) && s.typed == typed && s.late == late;
         if !same(&self.side) {
-            let zones = self.side_zones(at, r, brush);
+            let zones = self.side_zones(&rows, at, r, brush);
             // What is selected, or in front, is in view when that changes, and
             // the wheel moves away from it.
             let (_, h) = zones.body(r.h);

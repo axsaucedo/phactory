@@ -440,7 +440,7 @@ impl Core {
         let set: BTreeMap<String, String> = serde_json::from_value(r["set"].clone()).unwrap_or_default();
         let name = r["name"].as_str().unwrap_or_default();
         let mut states = auto::states(&dir);
-        self.autos.read = false;
+        self.autos.read &= r["do"] == "list";
         let mut begun = Value::Null;
         // A new schedule counts from now, whatever was due by the old one.
         let mut anew = |a: Auto| {
