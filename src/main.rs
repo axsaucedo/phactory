@@ -238,7 +238,7 @@ fn main() {
         }
         "keys" => find::finder(&a[1..], "?"),
         "move-to" => say(find::move_to(&a[1..])),
-        "project" => find::project(),
+        "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
             Ok((pane, _)) if pane.is_empty() => 0,
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
