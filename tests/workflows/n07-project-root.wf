@@ -15,7 +15,9 @@ expect@10 S.text~="projects>" S.text~="~/Code/notes"
 expect S.text~="▌      folder Code" S.text~="~/Music/songs"
 type S "\r"
 expect@5 S.cwd~="/home/Code" S.cwd!~="/Code/"
-write slow.sh "cd ..; cd ..; head -1 own/index/sessions.jsonl > one; mv one own/index/sessions.jsonl\n/usr/bin/perl -e 'use Fcntl qw(:flock); open(F, \">>\", \"own/index/lock\"); flock(F, LOCK_EX); $|=1; print \"held\\n\"; sleep 12' &\n"
+# Cut short only once the lock is held: the ph index of the first pick goes on after
+# it, and would write the whole of it back.
+write slow.sh "cd ..; cd ..\n/usr/bin/perl -e 'use Fcntl qw(:flock); open(F, \">>\", \"own/index/lock\"); flock(F, LOCK_EX); system(\"head -1 own/index/sessions.jsonl > one; mv one own/index/sessions.jsonl\"); $|=1; print \"held\\n\"; sleep 12' &\n"
 # The list must come while the index is held, so it waits for the lock, not for a time.
 say S . ../../slow.sh; cd /
 expect@10 S.text~="held"

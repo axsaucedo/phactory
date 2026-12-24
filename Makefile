@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install upgrade dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -117,11 +117,22 @@ tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(HELPER)
 	cargo build --release --locked $(VIEWER)
 
-test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test, and the pictures of ph-view)
+# How many workflows run at once: see "The suite runs several workflows at once" in
+# adrs/verification.md for how it was chosen. JOBS=1 runs them one after the other.
+JOBS := 8
+comma := ,
+WORKFLOWS := $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS)
+
+test: build tools ## Run every workflow in tests/workflows against ph, 8 at once, about 2 minutes (and the binding's one test, and the pictures of ph-view)
 	@mkdir -p tmp
 	cargo test --locked --quiet
 	cargo test --locked --quiet $(VIEWER)
-	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
+	$(WORKFLOWS) --json tmp/test.json
+
+test-quick: build tools ## Run only the workflows whose names start with ONLY, for use while developing: make test-quick ONLY=q (or ONLY=q,p0)
+	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
+	@mkdir -p tmp
+	$(WORKFLOWS) --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
 lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
