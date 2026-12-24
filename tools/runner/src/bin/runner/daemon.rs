@@ -128,42 +128,9 @@ impl Daemon {
         }
     }
 
-    /// The path the daemon is started from: a link to ph in the run's folder, so
-    /// that a workflow can put another program there, as an upgrade does.
-    fn bin(&self) -> String {
-        format!("{}/ph", self.dir)
-    }
-
-    /// Put `to` at the daemon's path: a script from the run's folder, or ph.
-    pub fn install(&self, to: &str) -> Result<(), String> {
-        let to = if to == "ph" { ph_bin() } else { format!("{}/{to}", self.dir) };
-        let _ = std::fs::set_permissions(&to, std::os::unix::fs::PermissionsExt::from_mode(0o755));
-        let _ = std::fs::remove_file(self.bin());
-        std::os::unix::fs::symlink(&to, self.bin()).map_err(|e| format!("{to}: {e}"))
-    }
-
-    /// `ph reload` as the owner types it: the same daemon process with the same
-    /// programs, and nothing said against it.
-    pub fn reload(&self) -> Result<(), String> {
-        let before = self.snap()?;
-        let o = self.ph_command("", &["reload".into()]).output().map_err(|e| e.to_string())?;
-        let said = lossy(&o.stdout) + &lossy(&o.stderr);
-        if !o.status.success() || !said.contains("nothing was stopped") {
-            return Err(format!("ph reload: {said}"));
-        }
-        let after = self.snap()?;
-        let pids = |s: &Snap| s.tabs.iter().flat_map(|t| &t.panes).map(|p| (p.name.clone(), p.pid)).collect::<Vec<_>>();
-        let (a, b) = (pids(&before), pids(&after));
-        if a.iter().any(|p| !b.contains(p)) || !self.alive() {
-            return Err(format!("programs before the reload {a:?}, after it {b:?}"));
-        }
-        Ok(())
-    }
-
     /// Fill {sock} {state} {log} {dir} {restore} in the daemon command.
     fn expand(&self, restore: bool) -> String {
         self.tmpl
-            .replace(&ph_bin(), &self.bin())
             .replace("{sock}", &self.sock)
             .replace("{state}", &self.state)
             .replace("{log}", &self.log)
@@ -173,9 +140,6 @@ impl Daemon {
 
     pub fn start(&self, restore: bool) -> Result<(), String> {
         let bin = ph_bin();
-        if !std::path::Path::new(&self.bin()).exists() {
-            self.install("ph")?;
-        }
         let bin_dir = bin.rsplit_once('/').map_or(".", |(d, _)| d);
         let stderr = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(self.stderr_path()).map_err(|e| e.to_string())?;
         let child = Command::new("/bin/sh")
@@ -408,8 +372,6 @@ fn peer_gone(c: &UnixStream) -> bool {
 pub struct Flood {
     pub lines: i64,
     pub gaps: i64,
-    /// Of the gaps, those that leave lines out and do not only go back.
-    pub lost: i64,
     pub first: i64,
     pub last: i64,
 }
@@ -417,12 +379,11 @@ pub struct Flood {
 /// Count "line NNNNNN" lines from the fake's flood and how many times the
 /// numbering skips (lost or reordered output).
 pub fn flood_lines(s: &str) -> Flood {
-    let mut f = Flood { lines: 0, gaps: 0, lost: 0, first: -1, last: -1 };
+    let mut f = Flood { lines: 0, gaps: 0, first: -1, last: -1 };
     for l in s.split('\n') {
         let Some(n) = l.find("line ").and_then(|i| l.get(i + 5..i + 11)).and_then(|n| n.parse::<i64>().ok()) else { continue };
         if f.lines > 0 && n != f.last + 1 {
             f.gaps += 1;
-            f.lost += (n > f.last) as i64;
         }
         if f.lines == 0 {
             f.first = n;

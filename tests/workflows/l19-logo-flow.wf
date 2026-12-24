@@ -52,7 +52,14 @@ term H 60 30 +shader
 expect H.fx.logo=10
 # Its clock goes, and rests with the colours (on battery, as here: 5 s after his
 # last act), so it costs nothing then.
-expect H.fx.flow.at>=1
+expect H.fx.flow.at>=1 H.fx.waves=on
+# He can turn it off: then the shader draws nothing there and its clock is not sent.
+phrun L look flow=off
+expect L.code=0 H.fx.waves=off H.fx.flow.at=0 H.fx.logo=10
+phrun L look flow=waves
+expect L.code=1 L.err~="flow is one of off, on"
+phrun L look flow=on
+expect H.fx.waves=on H.fx.flow.at>=1
 expect@15 H.fx.level=0 H.quiet>=600
 # With more tabs than the shader is told of, cells draw those and nothing is there.
 termsize H 480 30

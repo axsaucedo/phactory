@@ -17,6 +17,7 @@ HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
 APP := target/helper/φactory.app
 BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
+SKILL := skills/ph/SKILL.md
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
 # The runner puts test sockets at ~/.ph-test-*.sock (macOS caps socket paths
@@ -29,7 +30,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph walkthrough start serve tests
+.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -65,28 +66,30 @@ build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
 # The app for notifications goes with it, so that `ph setup` needs no repository.
-# ph is moved into place, never written over: a daemon runs from the old file, and
-# macOS kills a program whose file has changed under it.
 install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
-	cp $(PH) $(HOME)/.local/bin/ph.new && mv -f $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
+	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
+	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
+	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
-	@echo "installed $(HOME)/.local/bin/ph. A daemon that runs goes on as it was: ph reload puts the new ph in its place."
+	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
 
-# ph reload keeps everything running. Where it cannot (a daemon from before it, or two
-# builds that do not get along) the daemon is stopped instead, as ever: SIGTERM keeps
-# the layout, so tabs and splits come back and agents are resumed, and running
-# programs and scrollback are lost. The socket is named, so test daemons are left alone.
-reinstall: install ## Install, then have the running daemon reload; if it cannot, stop it (layout kept) and run ph again
-	@PH_SOCK=$(HOME)/.ph/ph.sock $(HOME)/.local/bin/ph reload || { \
-		pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"; }
+# A bridge until ph can reload itself: install, then stop the real daemon so the
+# next `ph` starts the new build. SIGTERM keeps the layout, so tabs and splits
+# come back and agents are resumed; running programs and scrollback are lost.
+# The match names the real socket, so test daemons on other sockets are left alone.
+reinstall: install ## Install, then stop the running daemon (layout kept); run ph again
+	@pkill -TERM -f "ph daemon $(HOME)/.ph/ph.sock" && echo "stopped the old daemon; run ph to start the new build" || echo "no daemon was running; run ph"
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
-dev-reinstall: build ## Put this build beside ph as ph-dev and stop the staging copy; ph --dev starts it, next to the real ph
+# The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
+dev-reinstall: build ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
+	$(HOME)/.local/bin/ph-dev setup --shader --prompt
+	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
 helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
@@ -103,11 +106,12 @@ test: build tools ## Run every workflow in tests/workflows against ph (and the b
 	cargo test --locked --quiet
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
-lint: | $(GHOSTTY_DIR)/VERSION ## Clippy with warnings as errors and the module graph, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	python3 tools/modgraph.py check
+	@$(MAKE) -s skill-check
 
 # Not part of `make test`: it needs OpenGL and Python packages, which it puts
 # in tmp/venv. Run it after every change to the shader or to src/fx.rs.
@@ -118,6 +122,18 @@ shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and
 
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
 	python3 tools/modgraph.py
+
+skill: build ## Write skills/ph/SKILL.md again from the table of commands (src/rows.rs) and src/skill.md
+	$(PH) skill > $(SKILL)
+
+# It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of
+# the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
+skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
+	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
+
+# A target of its own, so that a workflow can run it on a file that is out of date.
+skill-check:
+	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
 
 walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
 	python3 docs/walkthrough-src/build.py

@@ -1,13 +1,11 @@
 // The socket side: refuse to replace a live daemon, accept connections, read
 // one request per connection with a deadline and a size limit, hand it to the
 // core, write the reply. A subscribe connection becomes a stream.
-pub use crate::core::reload::handover_check;
-use crate::core::reload::{self, Handover};
 use crate::core::{Config, Core, Msg};
 use crate::proto::{self, ReadErr, Reply, Req};
 use crate::pty;
 use std::io::Read;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Arc;
@@ -49,19 +47,36 @@ pub fn run(a: Args) -> i32 {
     }
 
     pty::raise_file_limit();
-    // After a `ph reload` the lock and the socket have been handed over.
-    let handover = Handover::take(&a.sock, &a.state, &a.log);
-    // The lock is held until this process ends, however it ends.
-    let (lock, listener) = match handover.as_ref().map_or_else(|| listen(&a), |h| Ok(h.own())) {
-        Ok(own) => own,
+    // Held until this process ends, however it ends.
+    let _lock = match lock(&a.sock) {
+        Ok(f) => f,
         Err(e) => {
             eprintln!("ph: {e}");
             return 1;
         }
     };
+    if let Ok(meta) = std::fs::symlink_metadata(&a.sock) {
+        if UnixStream::connect(&a.sock).is_ok() {
+            eprintln!("ph: another daemon answers on {}; leaving it alone", a.sock);
+            return 1;
+        }
+        if !meta.file_type().is_socket() {
+            eprintln!("ph: {} exists and is not a socket", a.sock);
+            return 1;
+        }
+        let _ = std::fs::remove_file(&a.sock);
+    }
+    Core::kill_orphans(&a.state);
+    let listener = match UnixListener::bind(&a.sock) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("ph: cannot listen on {}: {e}", a.sock);
+            return 1;
+        }
+    };
+    let _ = std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600));
 
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
-    let _ = tx.send(Msg::Exited); // a program may have ended during a reload
     let stx = tx.clone();
     std::thread::spawn(move || {
         let mut sig = 0;
@@ -94,44 +109,21 @@ pub fn run(a: Args) -> i32 {
         // libghostty-vt keeps about 1 KiB per row at that width.
         scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
         client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
-        own: (lock.as_raw_fd(), listener.as_raw_fd()),
     };
     let mut core = Core::new(cfg, tx.clone());
-    if handover.is_some() || a.restore {
-        let reload = handover.is_some();
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| core.restore(handover))).is_err() && reload {
-            reload::restart(&a.sock, &a.state, &a.log);
-        }
+    let kept = core.read_settings();
+    if a.restore {
+        core.restore();
     }
+    core.apply_settings(kept);
     core.index();
     core.drop_held();
     let ltx = tx.clone();
-    // Never closed: the thread ends before a reload, which hands it over.
-    let listener = std::mem::ManuallyDrop::new(UnixListener::from(listener));
-    core.accepting = Some(std::thread::spawn(move || accept_loop(&listener, ltx)));
+    std::thread::spawn(move || accept_loop(listener, ltx));
     eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);
     drop(tx);
     core.run(rx, &a.sock);
     0
-}
-
-/// Take the socket for this daemon: the lock beside it and the socket itself.
-/// The programs of a daemon that died are ended in between.
-fn listen(a: &Args) -> Result<(OwnedFd, OwnedFd), String> {
-    let lock = lock(&a.sock)?;
-    if let Ok(meta) = std::fs::symlink_metadata(&a.sock) {
-        if UnixStream::connect(&a.sock).is_ok() {
-            return Err(format!("another daemon answers on {}; leaving it alone", a.sock));
-        }
-        if !meta.file_type().is_socket() {
-            return Err(format!("{} exists and is not a socket", a.sock));
-        }
-        let _ = std::fs::remove_file(&a.sock);
-    }
-    Core::kill_orphans(&a.state);
-    let l = UnixListener::bind(&a.sock).map_err(|e| format!("cannot listen on {}: {e}", a.sock))?;
-    let _ = std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600));
-    Ok((lock.into(), l.into()))
 }
 
 /// Take the lock beside the socket. Everything after it (removing the socket,
@@ -153,16 +145,14 @@ fn lock(sock: &str) -> Result<std::fs::File, String> {
     Ok(f)
 }
 
-fn accept_loop(l: &UnixListener, tx: Sender<Msg>) {
+fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
     let live = Arc::new(AtomicUsize::new(0));
     let next_sub = Arc::new(AtomicU64::new(1));
-    // At a reload who connects waits for the new build.
-    while !pty::STOPPING.load(Ordering::SeqCst) {
-        let Ok((s, _)) = l.accept() else {
+    for s in l.incoming() {
+        let Ok(s) = s else {
             std::thread::sleep(Duration::from_millis(10)); // EMFILE and friends
             continue;
         };
-        let _ = s.set_nonblocking(false); // one that came during a reload is not
         if live.load(Ordering::SeqCst) >= MAX_CONNS {
             continue; // dropped: closes it
         }
@@ -196,7 +186,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         Ok(r) => r,
         Err(e) => return reply(&mut s, Reply::err(format!("bad request: {e}"))),
     };
-    if req.v != 0 && req.v != proto::PROTO && !proto::any_version(&req.op) {
+    if req.v != 0 && req.v != proto::PROTO && req.op != "kill-server" {
         return reply(&mut s, Reply::err(proto::mismatch(proto::PROTO)));
     }
     let is_ui = req.op == "ui";

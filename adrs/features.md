@@ -1,73 +1,170 @@
 # Features
 
+What you can do with ph today, why it is there, how, and what proves it. The other files in `adrs/` say how it is built. A change that adds, removes or changes a feature updates this file in the same change.
 
 
+**Proof.** Names like `d02` are workflows in `tests/workflows/`. A workflow runs the real `ph`, with stand-ins for the terminal, the agents and the editor around it.
+
+- "Real:" says what was also tried with real Ghostty, Claude Code, Codex, Copilot or Neovim.
+- "Fakes only" means a real agent, editor or terminal matters here, and no try with one is recorded.
+- `make shader-check` runs the Ghostty shader off screen and measures the picture. How it looks is still judged by eye.
+
+
+## Start, leave and come back
 
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Start working with one command, with nothing to set up first. | `ph` | `d10`, `d01`. Real: Ghostty. |
+| Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
+| Get a shell in the right folder where anything else ran. An editor or a build doesn't come back. | automatic | `r01`, `r02`, `r03` |
+| Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
+| Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
+| Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |
 
 ## Tabs and panes
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Open a tab, in the folder you are in now. | `C-a c` | `d12` |
+| Close a pane and give its space to its neighbour, even if the program won't quit. | `C-a x` | `w05`, `d12`, `f1c` |
 | Leave a shell and have its pane go, whatever status the shell ends with. | `ctrl-d` or `exit` | `f1a`, `f1b`, `f1d` |
+| See why a program you started by name failed. Its pane stays, marked with an error, and says how it ended. A clean exit closes it. | `ph new <program>` | `f1a`, `f1b`, `f1d` |
+| Stop a program, and leave nothing running when you stop the server. | `ctrl-c`, `ph kill-server` | `f1e` |
+| Resize a pane. | `C-a` and an arrow or `h/j/k/l`, which then repeats without `C-a`; drag the border; `ph resize` | `d12` (left only), `m02`, `j05`. Test terminal only. |
+| Move a pane, with its program, to a tab of its own or into another tab. | `C-a !`, `ph move-pane <pane> [<tab>]` | `f2a`, `f2c`, `j05` |
+| See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
+| Resize the window and have every pane and program follow, down to a tiny one. | resize it | `d05`, `w02`, `m03` |
 
+## Move around
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
+
+## Popups and zoom
 
 | What you can do, and why | How | Proof |
 |---|---|---|
 
 
+## Type and paste
+
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Paste over a slow connection, or something very long, without half of it being typed as keys. | paste | `i01`, `i02`, `i03`. Real: Claude Code and Codex, up to 2.3 MB with pauses up to 3 s. After a pause of more than 5 s the rest is still typed as keys. |
+| Keep typing while a program isn't reading, and lose nothing. | type | `i04` |
+| Have programs pick colours that match your terminal, and get one answer to each question they ask it. | automatic | `c01`, `w11`. Test terminal only. |
+| See a program's colours as in a plain terminal, in empty space too. | automatic | `d23`. Real: Neovim, the same as in Ghostty and tmux cell for cell. |
+| Print a lot in view, or have a client that is stuck, without anything else slowing down. | automatic | `w14`, `w10`, `w13`, `f4a` |
+
+## Scroll, select and copy
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Read a pane's history while new output arrives, without losing your place. | wheel; Escape, the bottom, or just typing goes back to live | `h01`, `h02`, `c04`, `m04` |
+| Scroll a full-screen program that has no mouse support. | wheel, one arrow key a row | `h03` |
+| Keep a long history per pane without the daemon growing for ever. | automatic, 48 MiB a pane; `PH_SCROLLBACK_BYTES` | `f3b` |
+| Copy from the history and stay where you were reading. Drag past the edge to select more. | scroll up, then drag | `m04` (past the top only). Real: as above. |
 | Search the history. | `/`, `?`, `n`, `N` in copy mode | `c02`, `c03` |
 | Paste what you copied anywhere on your Mac. | automatic on copy | `c05`. Real: Ghostty and the macOS clipboard. |
 
+## See what your agents do
+
+ph takes an agent's state from the agent itself and never guesses it from the screen. There are 6: idle, working, blocked (it asks you something), done, error and unknown.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
-| Scroll a full-screen program that has no mouse support. | wheel, one arrow key a row | `h03` |
+| See the ones that need you most when a tab has more than 6. The rest are a number. | automatic | `l29` |
+| Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
+| Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
+| Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
+| Know an agent by the name you gave it with its own `/rename`, a second later. | automatic, in every list | `k01`, `k03`. Real: Claude Code, Codex and Copilot, renamed while they ran, and after a restart. |
+| Have the official logos in place of ph's own marks. | your files in `~/.ph/logos/`; `ph setup` says which | `l28`, `s08` |
 
+## Notifications
+
+A macOS notification when an agent waits for you, failed or finished. ph starts with only writing down what it would send, and sends nothing until you switch it on.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
+| See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
+| Get one notification and not two when a Claude Code hook of your own shows them too. | `ph setup --hook` | `s06`, with a throwaway `~/.claude` |
 
+## The palette and past sessions
+
+One box finds everything. The first character you type says what it lists: nothing for panes and past sessions, `@` for agents, `/` for files, `>` for commands, `?` for keys.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Do something to the pane in front without knowing its key, and learn the key by it. | then `>` | `k02`, `k04` |
+| Open a file near the pane you are in with your editor, or put its name into what you type to an agent. | then `/`; Enter, or `C-o` for the name | `k01` |
+| Leave only the agents of one project or one tool, in any list. | `@project=shop`, `@harness=codex` | `k01`, `k03` |
+| Find a past session of Claude Code or Codex by words you typed in it, its title or its project. | the palette, or `ph find <words>` | `n01`, `n05`. Real: the index was made and timed on the real sessions. Copilot's past sessions are not in it. |
+| See what a session was about before you open it, where it was started from and what came out of it. | the preview, or `ph show <id>` | `n01`, `n05`, `q08` |
+| Go on with a session, in its folder, in a new tab, beside or below your pane, or in its shell. | Enter, `C-s`, `C-i`, `C-o`; `ph open <id>` | `n04`, `n05`. Fakes only. |
+| Go to a session that already runs in a pane, and be told when it is open outside ph, so that it never runs twice. | the same | `n03`. Fakes only. |
+| Search only this project, or also what agents ran by themselves. | `C-r`, `C-e`; `--project`, `--all` | `n01`, `n05` |
+| Have new sessions found at once. | automatic | `n02` |
+| Keep what you typed private. Only you can read the index, and you can delete it. | `~/.ph/index/` | `n02` |
 
+## Quick prompts and temporary work
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Have your prompt reach the agent as you wrote it, whatever quotes, dollars and lines it has. Your own `claude` function picks the profile. | automatic | `q01`. Real: Claude Code and Codex, against a stand-in for their servers. Copilot: fakes only. |
+| See which sessions are throwaways, also after a restart. | the pane's border, `ph ls`, `ph find --temporary` | `q04` |
+| Throw one away by closing it. It is in no list any more, ours or the agent's. | `C-a x`, a click outside the popup, `ph close` | `q06`. Real: Claude Code and Codex, in folders of their own. |
 | Undo that for 24 hours. | `ph tmp restore` | `q06`, `q07`. Real: as above, both resumed. |
+| Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
+| See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
 
 ## The look
 
+
 | What you can do, and why | How | Proof |
 |---|---|---|
+| See that an agent is at work: a light runs round its pane's line and over its logo. | automatic | `make shader-check`, `z03` |
+| Have your terminal's own colours back however ph ends. After `kill -9` the next `ph` in that window does it. | automatic | `l03`, `l14` |
+
+## Set up ph
+
+`ph setup` does everything ph needs outside itself. It says what it changes, and it can take all of it out again.
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
+| Be told what is missing: a window with the shader of an older ph, a prompt that nothing loads, notifications without their app. | a popup or the bottom row when you attach | `l16`, `l26`, `s04` |
+
+## Commands, for you and for agents
+
+
+| What you or an agent can do, and why | How | Proof |
+|---|---|---|
+| Wait for an agent, or for a text on the screen, on several panes at once. | `ph wait <pane>... [--all]` | `d09`, `d27`, `j02`, `s01` |
+| Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
+| Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
+| Bring a pane or a tab to the front, move, zoom, resize or close it. | `ph focus`, `move`, `zoom`, `resize`, `close` | `j05`, `e01`, `s01` |
+| Press any key of ph's own. | `ph press C-a w` | `j05` |
+| Start a throwaway agent for a side task, and keep or discard it. | `ph quick`, `ph keep`, `ph close` | `q04`, `q05`, `q06` |
+| Find and reopen past sessions. | `ph find --json`, `ph show`, `ph open` | `n01`, `n03`, `n04` |
+| Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
+| Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
+| Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
 
 ## Speed
 
 | What you can do, and why | How | Proof |
 |---|---|---|
 
+## Not built
 
-| What you can do, and why | How | Proof |
-|---|---|---|
-| Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
+Decided or wanted, and not there.
 
-
-| What you can do, and why | How | Proof |
-|---|---|---|
-
-
-
-| What you or an agent can do, and why | How | Proof |
-|---|---|---|
-| Start a throwaway agent for a side task, and keep or discard it. | `ph quick`, `ph keep`, `ph close` | `q04`, `q05`, `q06` |
-| Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
-| Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
-
-
-
+- Usage across all providers.
+- An agent that helps when the palette finds nothing.
+- Reaching you away from the desk, on your phone for example.
+- A record of what goes wrong in ph itself, kept on your Mac only.
+- Other machines.
+- An event stream for agents, and exporting a session as a workflow: not for now.

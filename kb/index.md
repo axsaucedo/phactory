@@ -42,6 +42,7 @@ What several tools learned about one subject, and what phactory does today.
 - [past sessions](concepts/past-sessions.md): where agents keep them, what is in a transcript, and what resuming needs.
 - [drawing](concepts/drawing.md): a limit on frames, and synchronised output.
 - [banners on macOS](concepts/banners-on-macos.md): what an app needs to show one, the permission, and how others keep the number down.
+- [telling agents about a tool](concepts/telling-agents.md): skills, marked sections, hooks and printed guides, and which of them agents really look at.
 - [a daemon on macOS](concepts/daemon-on-macos.md): permissions, environment, signals, limits, one daemon per socket.
 
 ## Not written yet

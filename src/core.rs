@@ -8,14 +8,13 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: pane.rs,
-// keys.rs, list.rs, popup.rs, reload.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
+// keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod keys;
 mod list;
 mod pane;
 mod popup;
-pub mod reload;
 mod render;
 mod requests;
 mod saved;
@@ -36,15 +35,19 @@ use keys::Drag;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
-use reload::Reload;
 use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
+
+/// What a pane says whose agent waits while things still run behind it.
+fn still(n: usize) -> String {
+    format!("{n} {} still running", if n == 1 { "thing" } else { "things" })
+}
 
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
@@ -63,8 +66,6 @@ pub enum Msg {
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
-    /// Whether the ph at our path can take over, or why not (reload.rs).
-    Checked(Result<(), String>),
     Shutdown,
 }
 
@@ -90,8 +91,6 @@ pub struct Config {
     pub default_argv: Vec<String>,
     pub scrollback_bytes: usize,
     pub client_buffer: usize,
-    /// The lock and the listening socket, for a reload to hand over.
-    pub own: (RawFd, RawFd),
 }
 
 pub struct Core {
@@ -115,6 +114,7 @@ pub struct Core {
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
+    last_settings: Vec<u8>,
     save_err: String,
     shutting: Option<Instant>,
     buffer: String,
@@ -139,8 +139,6 @@ pub struct Core {
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
     tab_spans: Vec<(i32, i32)>,
-    /// `ph wait` requests: pane, the states that end the wait, the deadline,
-    /// where to reply.
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
@@ -182,6 +180,8 @@ pub struct Core {
     stepped: Instant,
     /// When to look up what runs in the panes that printed.
     look_due: Option<Instant>,
+    /// When a window that he is not in gets the frame that it was not given.
+    behind_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
     /// The pane that floats over the tab in front.
@@ -192,11 +192,6 @@ pub struct Core {
     side_keys: Option<List>,
     side: Side,
     aged: Instant,
-    /// A `ph reload` under way, whether this daemon came by one, and the thread
-    /// that accepts connections, which must stop for one.
-    reload: Option<Reload>,
-    pub reloaded: bool,
-    pub accepting: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Core {
@@ -220,6 +215,7 @@ impl Core {
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
+            last_settings: Vec::new(),
             save_err: String::new(),
             shutting: None,
             buffer: String::new(),
@@ -244,6 +240,7 @@ impl Core {
             fx: Fx::new(Look::default(), None),
             logos: Logos::default(),
             look_due: None,
+            behind_due: None,
             power_seen: Instant::now(),
             working: false,
             spun: (0, Instant::now()),
@@ -255,9 +252,6 @@ impl Core {
             side_keys: None,
             side: Side::default(),
             aged: Instant::now(),
-            reload: None,
-            reloaded: false,
-            accepting: None,
             bell: false,
             clip: None,
             drag: None,
@@ -326,14 +320,21 @@ impl Core {
             // with requests or exits.
             let mut out: BTreeMap<PaneId, (Vec<u8>, i32)> = BTreeMap::new();
             for m in batch {
-                self.take_in(m, &mut out);
+                match m {
+                    Msg::PtyOut(id, b) => {
+                        let e = out.entry(id).or_default();
+                        e.0.extend_from_slice(&b);
+                        e.1 += 1;
+                    }
+                    other => {
+                        self.flush_output(&mut out);
+                        self.guard("a message", |c| c.handle(other));
+                    }
+                }
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
             self.guard("a frame", Self::render);
-            if self.reload.as_ref().is_some_and(|r| r.1) && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.hand_over(&rx))).is_err() {
-                self.restart();
-            }
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
@@ -343,20 +344,6 @@ impl Core {
                 let _ = std::fs::remove_file(sock_path);
                 eprintln!("ph: stopped");
                 std::process::exit(0);
-            }
-        }
-    }
-
-    fn take_in(&mut self, m: Msg, out: &mut BTreeMap<PaneId, (Vec<u8>, i32)>) {
-        match m {
-            Msg::PtyOut(id, b) => {
-                let e = out.entry(id).or_default();
-                e.0.extend_from_slice(&b);
-                e.1 += 1;
-            }
-            other => {
-                self.flush_output(out);
-                self.guard("a message", |c| c.handle(other));
             }
         }
     }
@@ -392,11 +379,9 @@ impl Core {
                 self.save();
             }
             Msg::Req(r, _, reply) if r.op == "wait" => {
-                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": r.pane, "state": r.state, "len": r.text.len()}));
-                self.wait(&r, reply)
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
+                self.wait(*r, reply)
             }
-            Msg::Req(r, _, reply) if r.op == "reload" => self.ask_reload(reply),
-            Msg::Checked(r) => self.checked(r),
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
                 let mut entry = (!matches!(op.as_str(), "state" | "panes" | "redraw")).then(|| {
@@ -453,7 +438,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -468,10 +453,14 @@ impl Core {
 
     fn tick(&mut self) {
         let now = Instant::now();
-        self.end_waits();
         let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
         for id in due {
             self.learn(id);
+        }
+        self.end_waits();
+        if self.behind_due.is_some_and(|t| now >= t) {
+            self.behind_due = None;
+            self.dirty = true;
         }
         if self.look_due.is_some_and(|t| now >= t) {
             self.look_due = None;
@@ -527,6 +516,7 @@ impl Core {
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
+        let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let evs = decode(&mut c.dec);
         // Leaving the window is not doing something in it.
@@ -537,6 +527,7 @@ impl Core {
         (self.from, self.typist) = (Some(id), Some(id));
         let ours = self.input_events(evs);
         self.from = None;
+        self.dirty |= self.watched() != watched; // what moves goes on in the other window
         if ours {
             self.dirty = true;
             self.save();
@@ -584,10 +575,11 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                Some((st, k, msg)) => self.reported(id, &st, &k, &msg),
                 None => {
                     if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                         self.set_status(id, "none", "", "");
+                        self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
                 }
             }
@@ -660,7 +652,7 @@ impl Core {
         }
         let ti = self.cur;
         let r = self.rects(ti).get(&id).copied().unwrap_or_default();
-        match self.start_pane(id, name, argv.clone(), argv, cwd, size(r), None) {
+        match self.start_pane(id, name, argv.clone(), argv, cwd, size(r)) {
             Ok(()) => {
                 if let Some(p) = self.panes.get_mut(&id) {
                     p.explicit = explicit;
@@ -724,6 +716,11 @@ impl Core {
     fn dir(&self) -> Option<String> {
         let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
         Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
+    }
+
+    /// Whether this is the staging copy (`ph --dev`).
+    fn staging(&self) -> bool {
+        self.dir().is_some_and(|d| d.ends_with("/.ph-dev"))
     }
 
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
@@ -904,8 +901,43 @@ impl Core {
         // the titles of their panes do it.
         let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
         let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
+    }
+
+    /// An agent's own report. Claude Code says `working` for as long as anything
+    /// runs behind it, also when it has ended its turn and waits for him; its
+    /// hook has told us which it is (`turn_ended`), and holds until the next turn.
+    fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        match (p.behind, state) {
+            (1.., "working") if p.state != "blocked" => {}
+            // He has answered something that runs behind it: it waits again.
+            (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
+            (_, "blocked") => self.set_status(id, state, kind, msg),
+            _ => {
+                p.behind = 0;
+                self.set_status(id, state, kind, msg);
+            }
+        }
+    }
+
+    /// The agent has ended its turn, and `behind` things still run. With none it
+    /// reports the end itself.
+    fn turn_ended(&mut self, id: PaneId, behind: usize) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.behind = behind;
+        if behind > 0 && p.state != "blocked" {
+            self.set_status(id, "done", "", &still(behind));
+        }
+    }
+
+    /// The agent begins a turn, whoever asked for it.
+    fn turn_began(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if std::mem::take(&mut p.behind) > 0 {
+            self.set_status(id, "working", "", "");
+        }
     }
 
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
@@ -931,6 +963,7 @@ impl Core {
         if p.state != state {
             p.since = Instant::now();
         }
+        p.asked = None;
         p.state = state.into();
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());

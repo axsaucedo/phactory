@@ -24,7 +24,7 @@ expect@5 S.text~="wrote ~/.ph/ghostty.conf" S.text~="ghostty: has Ghostty" S.tex
 type S "\r"
 expect@5 S.text~="would write ~/.ph/prompt.zsh"
 type S "\r"
-expect@5 S.text~="zshrc prompt: " S.text~="    [[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh"
+expect@5 S.text~="zshrc prompt: " S.text~="    [[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh"
 type S "\r"
 expect@5 S.text~="now: you have a cdp of your own in ~/.aliases"
 type S "\r"
@@ -41,7 +41,7 @@ expect@5 S.text~="done now: shader, prompt\n" S.text~="skipped: ghostty        l
 expect@5 S.text~="  --shader --prompt\n" S.text~="remember it, so that ph setup --again does the same after an upgrade, without asking? [Y/n]"
 type S "n\r"
 say S clear; ls home/.ph | grep -c ''; diff -r home was
-expect@5 S.text~="3\nOnly in home: .ph\n"
+expect@5 S.text~="4\nOnly in home: .ph\n"
 # Yes to all, also to a cdp in place of his own; what is not y or n is asked
 # again. What is done already is said and not asked.
 say S clear; $PH_BIN setup
@@ -72,6 +72,8 @@ say S clear; lines; basename $(cat ran); $PH_BIN setup
 expect@5 S.text~="8 3 .ph\n" S.text~="done now: nothing" S.text!~="do it?" S.text!~="remember it"
 # A hook of his own that shows notifications too: two ways out, or leave it.
 say S clear; mkdir -p home/.claude; cp n.sh home; cp hooks home/.claude/settings.json; $PH_BIN setup
+expect@5 S.text~="agents: Claude Code, Codex and Copilot know" S.text~="would add to ~/.claude/CLAUDE.md:" S.text~="do it? [y/N]"
+type S "y\r"
 expect@5 S.text~="now: ~/n.sh shows a notification too" S.text~="line: near the top of ~/n.sh, add" S.text~="skip: ph notify hook=skip" S.text~="which one? [line/skip/NO]"
 type S "both\r"
 expect@5 S.text~="  line, skip, no\n"
@@ -93,7 +95,7 @@ expect@5 S.text~="zshrc prompt: "
 type S "\x03"
 expect@5 S.text~="stopped. What was done is whole" S.text~="done now: ghostty\n" S.text~="skipped: prompt "
 say S echo "code $?"; lines; cmp home/.zshrc rc && ls -A home/.ph | grep -c ''
-expect@5 S.text~="code 130\n3 3 2\n"
+expect@5 S.text~="code 130\n3 3 3\n"
 # The end of the input is no answer either.
 say S clear; $PH_BIN setup
 expect@5 S.text~="do it?"

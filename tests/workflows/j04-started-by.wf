@@ -1,0 +1,38 @@
+# A pane opened by a command in another pane remembers that one, whatever command it
+# was. ph ls --json says it, and the sidebar and the overview have it under the one
+# that opened it, moved in, in whatever tab it is. It comes back after a restart, and
+# when the one above closes it stands on its own again.
+ref: own
+term T 140 40
+expect clients=1 tabs=1
+phrun R rename-tab 1 shop
+newtab A /bin/sh
+phrun R rename-tab 2 work
+say A $PH_BIN new -n kid -c /usr /bin/sh; $PH_BIN new --right -n side /bin/sh; $PH_BIN quick --right p1 -c /usr "help id=q-1"; echo rea''dy
+expect@5 A.text~="ready" tabs=3 tab.1.panes=p1,p5 tab.2.panes=A,side p5.session=q-1
+say kid $PH_BIN new -n grandkid -c /usr /bin/sh
+expect tabs=4
+newtab other /bin/sh
+phrun J ls --json
+expect J.out~="\"pane\":\"kid\",\"parent\":\"A\"" J.out~="\"pane\":\"side\",\"parent\":\"A\"" J.out~="\"pane\":\"p5\",\"parent\":\"A\"" J.out~="\"pane\":\"grandkid\",\"parent\":\"kid\"" J.out~="\"pane\":\"other\",\"parent\":\"\"" J.out~="\"pane\":\"A\",\"parent\":\"\""
+tab 1
+phrun L look sidebar=on
+# In the order of the layout: under A the agent, which is in the first tab beside another
+# pane and yet A's, then side, then kid with its own.
+expect T.row.3~="│ 1 shop " T.row.6~="│ 2 work " T.row.7~="│    bash" T.row.8~="│    ✻ shop · tab 1" T.row.9~="│      bash" T.row.10~="│      bash · tab 3" T.row.11~="│        bash · tab 4" T.row.13~="│ 5 "
+restart
+phrun J ls --json
+expect J.out~="\"pane\":\"grandkid\",\"parent\":\"kid\""
+# What is typed picks; one whose parent is not shown stands under the next one up.
+term U 140 40
+termkeys U C-a w g r a n d k i d
+expect list_at=grandkid
+termkeys U Escape
+phrun C close kid
+expect tabs=4
+phrun J ls --json
+expect J.out~="\"pane\":\"grandkid\",\"parent\":\"\""
+# He typed ph new outside of ph: nobody's.
+phrun N new -n mine /bin/sh
+phrun J ls --json
+expect J.out~="\"pane\":\"mine\",\"parent\":\"\""

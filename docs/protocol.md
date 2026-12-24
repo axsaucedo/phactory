@@ -13,12 +13,15 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Lock | `~/.ph/ph.sock.lock` | Held by the daemon that owns the socket. |
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Notification decisions | `~/.ph/notify.jsonl` | One JSON line for each time ph decided whether to interrupt the owner (section 11). Written next to the `{state}` file. |
+| Notification app | `~/.ph/φactory.app` | The app that shows notifications, put there by `ph setup --notify`. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
-
+| Daemon's stderr | `~/.ph/daemon.log` | What went wrong in the daemon itself. |
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
 | Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
 | Kept work | `~/.ph/kept/` (0700) | `<name>/`, folders of temporary sessions that were kept. |
+
+`ph setup` writes its own files there too, and the daemon reads the owner's logos from `~/.ph/logos/` (`adrs/README.md` has the list).
 
 
 `ph` and its commands find the daemon at `PH_SOCK`, else `~/.ph/ph.sock`, and keep state in `PH_DIR`, else `~/.ph`. When nothing answers, `ph` or `ph attach` with no pane starts `ph daemon ~/.ph/ph.sock ~/.ph/layout.json ~/.ph/log.jsonl restore` in its own session with no terminal, stdout and stderr to `~/.ph/daemon.log`, so closing the terminal leaves it running.
@@ -69,7 +72,6 @@ The command is worked out when the session is found and saved in the layout, so 
 
 The snapshot (section 4) gives each pane's `session`: the id of the agent session last seen in it.
 
-
 **Save.** Write `{state}` after every request that changes anything, including focus and tab switches, atomically (write a temporary file, then rename). The file format is the daemon's own; only the restore behaviour is tested.
 
 
@@ -105,6 +107,7 @@ Request fields (all optional except `op`):
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |
 | `cols`, `rows` | int | `ui-size` |
 | `cell_w`, `cell_h` | int | `ui-size` on a `ui` connection: a cell in pixels, 0 if not known |
+| `a`, `b` | int | `tab`, `state`, `hook` |
 | `history` | bool | `read` (feature 3) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
@@ -114,8 +117,10 @@ Request fields (all optional except `op`):
 | `tty` | string | `ui`: the client's terminal device (`/dev/ttys016`) if that terminal calls itself Ghostty, else empty |
 | `hint` | [string, string] or null | `ui`: something outside `ph` that is not set up, as a word and a sentence; the status line shows it for 10 s |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
+| `panes`, `all` | string array, bool | `wait`: the panes, and whether to wait for all of them or for the first |
 | `size`, `at` | string | `popup`: its size, and where the room it leaves goes, in percent of the window: `80x60` |
 | `temporary` | string | `newtab`, `split`: the pane is temporary, with this key |
+| `parent` | string | `newtab`, `split`, `quick`: the pane it was started from, if that is not `from` (the box of the quick prompt says the pane under it) |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
 
@@ -126,7 +131,10 @@ Request fields (all optional except `op`):
 | `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
 | `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |
 | `focus` | Focus `pane` and make its tab active. With `from` empty (the owner, or his click on a notification) he gets to see it too: the overview closes, the keys leave the sidebar, and a popup of ph's own closes. A popup he runs something in stays, and the status line says that the pane is under it. | ok, `text` = the terminal device of the Ghostty window that shows the pane, where he was last; empty if none does |
+| `tab` | `a` > 0: make tab `a` (1-based) active. Else `b` = +1 or -1: next or previous, wrapping. An error if there is no such tab. | `text` = the pane now in front |
+| `kill-tab` | Close every pane of tab `tab`, each as `kill` does. An error if there is no such tab. | ok |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
+| `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
@@ -187,6 +195,7 @@ Each of `panes`:
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
+| `shell` | Whether its own shell is in front, so that what is typed is a command. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
@@ -229,6 +238,7 @@ A pasted block goes to a program with bracketed paste on as one bracketed block;
 ## 6. Panes, programs and status
 
 A pane's program is started on a new pty with the pane's size, as a session leader with the pty as its controlling terminal, with no signal blocked or ignored, however the daemon was started, so Ctrl-C and a hangup reach it. Environment: see below. When a pane's box changes, the pty is resized (the program gets SIGWINCH) and the emulator resized to the same size.
+
 
 
 
@@ -290,7 +300,6 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 17 | since when another tab comes in, and in the low 8 bits from which side (2 bits): 1 left, 2 right, and above them how many columns a list with lit rows has |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
-| 21 | the clock of what moves at the right, in 4 ms: it goes with the colours, 1.6 times as fast while an agent works, and stands while they rest |
 | 22 | columns, rows of this client's own window |
 | 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |
 | 218 to 227 | where each of those comes from, the same way |
@@ -311,6 +320,7 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 
 
 |---|---|
+
 
 
 **The log.** `notify.jsonl` has one line for each decision: `t` (ms), `time` (local), `pane`, `tab`, `agent`, `state`, `kind`, `worked` (seconds), `decision` (`sent`, `log` for one that would have been sent, `nothing`) and `why`; `title` and `body` only for the first two. Nothing is written in `mode=off`.

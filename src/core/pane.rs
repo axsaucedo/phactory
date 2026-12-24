@@ -100,11 +100,6 @@ pub(super) struct InputQ {
 }
 
 impl InputQ {
-    /// The program's pty has taken all there was.
-    pub(super) fn empty(&self) -> bool {
-        self.pending.load(Ordering::SeqCst) == 0
-    }
-
     pub(super) fn send(&self, b: Vec<u8>) {
         if b.is_empty() {
             return;
@@ -168,8 +163,6 @@ pub struct Pane {
     pub(super) start: u64,
     pub(super) input: InputQ,
     pub(super) credit: Arc<Credit>,
-    /// The thread that reads its pty.
-    pub(super) reader: std::thread::JoinHandle<()>,
     pub cols: u16,
     pub rows: u16,
     pub state: String,
@@ -190,8 +183,10 @@ pub struct Pane {
     /// are trimmed, so new output never moves what the owner is reading.
     pub(super) hold: Option<vt::Tracked>,
     /// Which screen the hold was made on: a switch drops it.
-    pub(super) held_alt: bool,
+    held_alt: bool,
     pub(super) msg: String,
+    /// Its agent has ended its turn, and this many things still run behind it.
+    pub(super) behind: usize,
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
@@ -213,6 +208,15 @@ pub struct Pane {
     /// The session whose pane it was started from, until a session of its own
     /// is seen in it.
     pub(super) parent: String,
+    /// The pane whose command opened it, 0 for none. That pane may be gone.
+    pub(super) by: PaneId,
+    /// An agent was in front when it was looked up last.
+    pub(super) had: bool,
+    /// The agent that ran in it is gone, and nothing was typed since.
+    pub(super) quit: bool,
+    /// Something was sent to it, and it has not changed its state since: that is the
+    /// state from before, which nobody who sent something waits for.
+    pub(super) asked: Option<Instant>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -350,28 +354,16 @@ pub(super) struct Fg {
 }
 
 impl Core {
-    /// Start a program in a pane, or with `known` take one that runs already: its
-    /// pty, its pid and when it was started.
-    #[allow(clippy::too_many_arguments)] // a struct would only name them again
-    pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, cwd: String, (cols, rows): (u16, u16), known: Option<(OwnedFd, i32, u64)>) -> Result<(), String> {
-        let runs = known.is_some();
+    pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, cwd: String, (cols, rows): (u16, u16)) -> Result<(), String> {
         let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
         let _ = term.set_scrollback_max_lines(None);
         let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
         let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
-        let (master, pid, start) = match known {
-            Some(k) => {
-                pty::waits(k.0.as_raw_fd(), true);
-                pty::resize(k.0.as_raw_fd(), cols, rows); // the size it has, unless a new build measures in another way
-                k
-            }
-            None => {
-                let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
-                (sp.master, sp.pid, proc::start_time(sp.pid).unwrap_or(0))
-            }
-        };
+        let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
+        let pid = sp.pid;
+        let start = proc::start_time(pid).unwrap_or(0);
         let fail = |e: std::io::Error| {
             pty::kill_group(pid, libc::SIGKILL);
             e.to_string()
@@ -383,12 +375,9 @@ impl Core {
         // by the tty's default cooked mode first.
         let (wtx, wrx) = std::sync::mpsc::channel::<Vec<u8>>();
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
-        if runs {
-            let _ = ready_tx.try_send(());
-        }
         let pending = Arc::new(AtomicUsize::new(0));
-        let mut wf = std::fs::File::from(master.try_clone().map_err(fail)?);
-        let master = Rc::new(master);
+        let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
+        let master = Rc::new(sp.master);
         let wpending = pending.clone();
         std::thread::Builder::new()
             .name(format!("pane-{id}-in"))
@@ -404,20 +393,19 @@ impl Core {
                 }
             })
             .map_err(fail)?;
-        let input = InputQ { tx: wtx, pending, pty: master.clone(), ready: Rc::new(Cell::new(runs)) };
+        let input = InputQ { tx: wtx, pending, pty: master.clone(), ready: Default::default() };
         // Reader thread, with credits so a flooding program waits for the core.
         let credit = Arc::new(Credit { m: Mutex::new((PTY_CREDIT, false)), cv: Condvar::new() });
         let mut rf = std::fs::File::from(master.try_clone().map_err(fail)?);
         let (rtx, rcredit) = (self.tx.clone(), credit.clone());
-        let reader = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name(format!("pane-{id}-out"))
             .spawn(move || {
-                use std::io::{ErrorKind, Read};
+                use std::io::Read;
                 let mut buf = [0u8; 4 << 10]; // macOS gives at most 1 KiB of a pty at once
                 let mut ready = Some(ready_tx);
-                while !pty::STOPPING.load(Ordering::SeqCst) {
+                loop {
                     let n = match rf.read(&mut buf) {
-                        Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock) => continue,
                         Ok(0) | Err(_) => return,
                         Ok(n) => n,
                     };
@@ -451,7 +439,6 @@ impl Core {
                 start,
                 input,
                 credit,
-                reader,
                 cols,
                 rows,
                 state: "none".into(),
@@ -465,6 +452,7 @@ impl Core {
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
+                behind: 0,
                 drawn: None,
                 stale: true,
                 shape: 0,
@@ -473,6 +461,10 @@ impl Core {
                 resuming: false,
                 temp: None,
                 parent: String::new(),
+                by: 0,
+                had: false,
+                quit: false,
+                asked: None,
                 fg: None,
                 fg_old: false,
                 learn_due: None,
@@ -547,6 +539,11 @@ impl Core {
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();
             let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
+            // Not every shell prints a mark with its prompt, and without one an
+            // agent that has quit would keep its last state.
+            let runs = fg.agent.is_some();
+            let left = p.had && !runs;
+            (p.had, p.quit) = (runs, (p.quit || left) && !runs);
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
@@ -567,6 +564,10 @@ impl Core {
             self.save();
             if new {
                 self.index();
+            }
+            if left {
+                self.panes.entry(id).and_modify(|p| p.behind = 0);
+                self.set_status(id, "none", "", "");
             }
         }
     }
