@@ -181,6 +181,7 @@ pub fn flatten(s: &Snap) -> Keys {
     set("side".into(), s.side.to_string());
     set("side_at".into(), s.side_at.clone().unwrap_or_default());
     set("list_at".into(), s.list_at.clone().unwrap_or_default());
+    set("view".into(), s.view.clone().unwrap_or_default());
     // The popup's pane is in tab 0, which is none.
     let of = s.tabs.iter().enumerate().flat_map(|(i, t)| t.panes.iter().map(move |p| (i + 1, p))).chain(s.popup.iter().map(|p| (0, p)));
     for (n, p) in of {

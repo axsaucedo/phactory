@@ -131,10 +131,12 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Have an agent do something every Saturday at 9, and be told in words when that is, so that a wrong time is seen at once. | `ph auto add deps-check --when "weekly sat 09:00" -c DIR PROMPT`, or ask any agent for it | `u01` |
 | Watch a run and type in it, or not notice it at all: it takes neither your keys nor your screen. | the tab `auto` | `u02`, `u08`. Fakes only. |
 | See at a glance what ran, how it went, what is next and what is overdue. | `ph auto`, `ph auto log NAME` | `u02`, `u03`, `u04` |
+| Look through them all in one place: run, pause and remove with a key, go to a run that goes on, read what one did, and go on where its agent stopped. | `C-a a`, or `>automations` in the palette | `y01`, `y02`. Fakes only. |
 | Tell "nothing to do" from "failed", and wake no agent for nothing. | the job writes `$PH_RUN_DIR/outcome`; `--skip-if CMD` | `u03`, `u04` |
 | Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
 | Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |
 | Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07` |
+| Type a new one, or change one, and see what ph makes of the time while you type it. | `n` and `e` in `C-a a`; `ph auto add`, `ph auto edit NAME` | `y03` |
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 
@@ -151,6 +153,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | See that an agent is at work: a light runs round its pane's line and over its logo. | automatic | `make shader-check`, `z03` |
+| See everything you can set in one list, change it with a key and see what changes, and learn the command for it. | `C-a S`, or `>settings` in the palette | `y04`, `y05` |
 | Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
 | Have your terminal's own colours back however ph ends. After `kill -9` the next `ph` in that window does it. | automatic | `l03`, `l14` |
 
@@ -192,6 +195,7 @@ Decided or wanted, and not there.
 - Usage across all providers.
 - HTML as a page inside ph, and every program's Markdown drawn by itself. Tried or thought about, not decided.
 - An agent that helps when the palette finds nothing.
+- Runs that follow another run or are tried again, deleting old runs, and starting ph when you log in.
 - Reaching you away from the desk, on your phone for example.
 - A record of what goes wrong in ph itself, kept on your Mac only.
 - Other machines.

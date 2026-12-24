@@ -1,6 +1,7 @@
 // The quick prompt (`C-a Space`): a box in the popup to type a prompt in, with
 // the agent and the folder it goes to, or a command for a shell. It draws itself in the pane it is started
-// in; what it starts takes its place in the popup. Not here: starting it
+// in; what it starts takes its place in the popup. With two more lines it makes an
+// automation, or changes one (`n` and `e` in C-a a). Not here: starting it
 // (temp.rs) and the popup (core/popup.rs).
 use crate::agents;
 use crate::client;
@@ -9,7 +10,9 @@ use crate::input::{Decoder, Ev, KeyEv};
 use crate::look::{Look, Rgb, mix};
 use crate::rows;
 use crate::temp;
+use crate::{auto, draw};
 use crate::vt::{Key, Mods, clusters, columns};
+use serde_json::{Value, json};
 use std::io::Write;
 use std::time::Instant;
 
@@ -62,18 +65,20 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
     if unsafe { libc::isatty(0) } == 0 {
         return Err(format!("no prompt; {}", rows::usage("quick")));
     }
-    let tty = Raw::enter();
-    let mut l = Look::default();
-    let _ = l.change(&format!("theme={}", find::theme()));
-    let mut agents = agents::installed();
-    // Always Claude Code first, unless he said which: the box does not remember the one he took
-    // last, since one run of another tool then made that tool the default until he changed it back.
-    let first = agents.iter().position(|a| *a == agent).unwrap_or(0);
-    agents.rotate_left(first);
-    let mut b = Box { at, agents, colours: l.theme(), shell, folder, ..Box::default() };
-    let done = b.run();
-    drop(tty);
-    done.map(|p| (p, json))
+    Box { at, shell, folder, ..Box::default() }.open(agent).map(|p| (p, json))
+}
+
+/// `ph auto add` and `ph auto edit NAME` with nothing else said: the box with two
+/// more lines, when and name. `was` is the automation to change, as the daemon says it.
+pub fn automation(at: &str, was: Option<Value>) -> Result<String, String> {
+    let of = |k: &str| was.as_ref().and_then(|w| w[k].as_str()).unwrap_or("").to_string();
+    let shell = !of("cmd").is_empty();
+    let text = of(if shell { "cmd" } else { "prompt" });
+    let ends = |s: String| (s.len(), s);
+    let (lines, agent) = ([ends(of("when")), ends(of("name"))], of("agent"));
+    let folder = Some(of("folder")).filter(|f| !f.is_empty());
+    let plan = Some(Plan { on: was.is_some() as usize, lines, was });
+    Box { at: at.into(), shell, folder, cur: text.len(), text, plan, ..Box::default() }.open(&agent)
 }
 
 /// The folder it was started in, which for the box is that of the pane he came
@@ -145,10 +150,68 @@ struct Box {
     /// The folder he picked, empty for a temporary one of its own. It counts for
     /// both kinds.
     folder: Option<String>,
+    /// Not started now, but at set times.
+    plan: Option<Plan>,
     error: String,
 }
 
+/// An automation that is typed in the box.
+struct Plan {
+    /// Which line he is in: the prompt, when, or name.
+    on: usize,
+    /// When and name, each after the place of the cursor in it.
+    lines: [(usize, String); 2],
+    /// The one that is changed. Its name stays.
+    was: Option<Value>,
+}
+
 impl Box {
+    /// Show it until he starts something or leaves.
+    fn open(mut self, agent: &str) -> Result<String, String> {
+        let tty = Raw::enter();
+        let mut l = Look::default();
+        let _ = l.change(&format!("theme={}", find::theme()));
+        self.agents = agents::installed();
+        // Always Claude Code first, unless he said which: the box does not remember the one he took
+        // last, since one run of another tool would then make that tool the default.
+        let first = self.agents.iter().position(|a| *a == agent).unwrap_or(0);
+        self.agents.rotate_left(first);
+        self.colours = l.theme();
+        let done = self.run();
+        drop(tty);
+        done
+    }
+
+    /// The line he is in and the prompt change places, so that all that edits the
+    /// prompt edits it. Done again it is all as before.
+    fn swap(&mut self) {
+        if let Some((cur, text)) = self.plan.as_mut().and_then(|p| p.lines.get_mut(p.on.wrapping_sub(1))) {
+            std::mem::swap(text, &mut self.text);
+            std::mem::swap(cur, &mut self.cur);
+        }
+    }
+
+    /// The words of `ph auto` for what is typed; of a change, only what is new.
+    fn add(&self, p: &Plan) -> Result<(), String> {
+        let (when, name) = (p.lines[0].1.trim(), p.lines[1].1.trim());
+        if when.is_empty() {
+            return Err("say when, for example daily 07:00".into());
+        }
+        if name.is_empty() {
+            return Err("give it a name, like nightly-tests".into());
+        }
+        let mut set = json!({"when": when, "folder": self.project()});
+        set[if self.shell { "cmd" } else { "prompt" }] = json!(self.text.trim());
+        if !self.shell {
+            set["agent"] = json!(self.agents[0]);
+        }
+        if let (Some(was), Some(set)) = (&p.was, set.as_object_mut()) {
+            set.retain(|k, v| was[k] != *v);
+        }
+        let r = json!({"do": if p.was.is_some() { "edit" } else { "add" }, "name": name, "set": set, "show": true});
+        client::ask(&client::my_pane(), json!({"op": "auto", "text": r.to_string()})).map(|_| ())
+    }
+
     fn run(&mut self) -> Result<String, String> {
         let mut keys = Decoder::new(true);
         let mut had = size();
@@ -178,10 +241,13 @@ impl Box {
                 match e {
                     Ev::Paste(b) => {
                         let t = String::from_utf8_lossy(&b).replace("\r\n", "\n").replace('\r', "\n").replace('\t', "    ");
-                        self.insert(&t.chars().filter(|c| *c == '\n' || !c.is_control()).collect::<String>());
+                        let line = self.plan.as_ref().is_some_and(|p| p.on > 0);
+                        self.swap();
+                        self.insert(&t.chars().filter(|c| *c == '\n' && !line || !c.is_control()).collect::<String>());
+                        self.swap();
                         continue;
                     }
-                    Ev::Key(k) => match self.key(&k, had.0) {
+                    Ev::Key(k) => match self.plan_key(&k, had.0) {
                         Did::Nothing | Did::Edited => continue,
                         Did::Leave => return Ok(String::new()),
                         Did::Pick => {
@@ -189,8 +255,10 @@ impl Box {
                             out(TEARDOWN);
                             let from = (2 + self.rows(had.0).len()).min(had.1.saturating_sub(8)) + 1;
                             out(format!("\x1b[{from};1H\x1b[J").as_bytes());
-                            match find::pick_folder(&self.at, ("temporary", "a new folder, discarded when you close it"), &[&format!("--height={}", (had.1 + 1).saturating_sub(from).max(4))]) {
-                                Ok(Some(p)) => self.folder = Some(p),
+                            let here = find::short(&here());
+                            let first = if self.plan.is_some() { ("here", here.as_str()) } else { ("temporary", "a new folder, discarded when you close it") };
+                            match find::pick_folder(&self.at, first, &[&format!("--height={}", (had.1 + 1).saturating_sub(from).max(4))]) {
+                                Ok(Some(p)) => self.folder = Some(p).filter(|p| self.plan.is_none() || !p.is_empty()),
                                 Ok(None) => {}
                                 Err(e) => self.error = e,
                             }
@@ -202,8 +270,15 @@ impl Box {
                     },
                     _ => continue,
                 }
-                if self.text.trim().is_empty() && !self.shell {
+                if self.text.trim().is_empty() && (!self.shell || self.plan.is_some()) {
                     self.error = "write a prompt first".into();
+                    continue;
+                }
+                if let Some(p) = &self.plan {
+                    match self.add(p) {
+                        Ok(()) => return Ok(String::new()),
+                        Err(e) => self.error = e,
+                    }
                     continue;
                 }
                 let agent = if self.shell { "" } else { self.agents[0] };
@@ -219,7 +294,7 @@ impl Box {
     /// The folder it runs in, or none for a temporary one of its own. A shell is
     /// for something here, an agent for something on the side.
     fn project(&self) -> Option<String> {
-        self.folder.clone().or_else(|| self.shell.then(here)).filter(|f| !f.is_empty())
+        self.folder.clone().or_else(|| (self.shell || self.plan.is_some()).then(here)).filter(|f| !f.is_empty())
     }
 
     // ---- editing ----
@@ -254,6 +329,24 @@ impl Box {
         let (a, b) = (to.min(self.cur), to.max(self.cur));
         self.text.replace_range(a..b, "");
         self.cur = a;
+    }
+
+    /// A key, in the line of an automation he is in. Tab goes from line to line, and
+    /// only the prompt has more than one row.
+    fn plan_key(&mut self, k: &KeyEv, cols: usize) -> Did {
+        let Some(p) = &mut self.plan else { return self.key(k, cols) };
+        if k.key == Key::Tab {
+            let n = if p.was.is_some() { 2 } else { 3 };
+            p.on = (p.on + if k.mods == Mods::SHIFT { n - 1 } else { 1 }) % n;
+            return Did::Edited;
+        }
+        if p.on > 0 && (k.key == Key::Enter && !k.mods.is_empty() || k.is('j', Mods::CTRL)) {
+            return Did::Nothing;
+        }
+        self.swap();
+        let did = self.key(k, cols);
+        self.swap();
+        did
     }
 
     fn key(&mut self, k: &KeyEv, cols: usize) -> Did {
@@ -364,8 +457,10 @@ impl Box {
             s
         };
         let mut o = String::from("\x1b[?2026h\x1b[?25l");
-        // At the bottom a line, where it goes, and the keys.
-        let room = height.saturating_sub(5).max(1);
+        // At the bottom a line, when and how an automation is called, where it goes, and
+        // the keys.
+        let more = if self.plan.is_some() { 2 } else { 0 };
+        let room = height.saturating_sub(5 + more).max(1);
         let rows = self.rows(cols);
         let (y, x) = self.place(&rows);
         self.top = self.top.min(y).max((y + 1).saturating_sub(room)).min(rows.len().saturating_sub(room));
@@ -378,7 +473,7 @@ impl Box {
                 _ => "  ",
             };
             let more = if i == 0 && self.top > 0 || i + 1 == room && self.top + room < rows.len() { "⋮ " } else { mark };
-            let (c, t) = if self.text.is_empty() && i == 0 { (faint, if self.shell { "a command to run, or nothing for a shell" } else { "ask something, or say what to do" }) } else { (bright, text) };
+            let (c, t) = if self.text.is_empty() && i == 0 { (faint, if self.shell { if self.plan.is_some() { "a command to run" } else { "a command to run, or nothing for a shell" } } else { "ask something, or say what to do" }) } else { (bright, text) };
             o += &row(1 + i, 3, &[(lead, true, more), (c, false, t)]);
         }
         // Of a long path the end says more.
@@ -388,8 +483,25 @@ impl Box {
         });
         let line: String = "─".repeat(cols.saturating_sub(6));
         o += &row(room + 1, 3, &[(mix((30, 28, 40), lead, 0.35), false, &line)]);
+        let mut cursor = (2 + y - self.top, 6 + x);
+        if let Some(p) = &self.plan {
+            let when = p.lines[0].1.trim();
+            let (ink, says) = match auto::when::When::new(when) {
+                Ok(w) => (draw::state_color("done"), w.preview(auto::now())),
+                _ if when.is_empty() => (faint, "hourly, daily 07:00, weekly sat 09:00, or five fields of cron".into()),
+                Err(e) => (faint, e),
+            };
+            for (i, (label, after)) in [("when", says.as_str()), ("name", "")].into_iter().enumerate() {
+                let (cur, text) = &p.lines[i];
+                let on = p.on == i + 1;
+                o += &row(room + 2 + i, 3, &[(if on { lead } else { plain }, on, label), (bright, false, "   "), (bright, false, text), (ink, false, if text.is_empty() { "" } else { "   " }), (ink, false, after)]);
+                if on {
+                    cursor = (room + 3 + i, 11 + columns(&text[..*cur]));
+                }
+            }
+        }
         let mut says = match self.shell {
-            true => vec![(lead, true, "shell")],
+            true => vec![(lead, true, if self.plan.is_some() { "command" } else { "shell" })],
             false => vec![(lead, true, "agent"), (blue, true, "  "), (blue, true, self.agents[0])],
         };
         says.push((plain, false, "  in "));
@@ -400,14 +512,18 @@ impl Box {
         if !self.error.is_empty() {
             says = vec![((255, 107, 107), true, "! "), (bright, false, &self.error)];
         }
-        o += &row(room + 2, 3, &says);
+        o += &row(room + 2 + more, 3, &says);
         let (enter, tab) = if self.shell { (" run", " agent") } else { (" start", " shell") };
+        let (enter, tab) = match &self.plan {
+            Some(p) => (if p.was.is_some() { " change" } else { " add" }, " next line"),
+            None => (enter, tab),
+        };
         let mut keys = vec![("enter", enter), ("  tab", tab)];
         keys.extend((!self.shell).then_some(("  ^t", " tool")));
         keys.extend([("  ^o", " folder"), ("  shift-enter", " new line"), ("  esc", " leave")]);
-        o += &row(room + 3, 3, &keys.iter().flat_map(|k| [(pink, true, k.0), (plain, false, k.1)]).collect::<Vec<_>>());
+        o += &row(room + 3 + more, 3, &keys.iter().flat_map(|k| [(pink, true, k.0), (plain, false, k.1)]).collect::<Vec<_>>());
         o += "\x1b[0m\x1b[J";
-        o += &format!("\x1b[{};{}H\x1b[6 q\x1b[?25h\x1b[?2026l", 2 + y - self.top, 6 + x);
+        o += &format!("\x1b[{};{}H\x1b[6 q\x1b[?25h\x1b[?2026l", cursor.0, cursor.1);
         out(o.as_bytes());
     }
 }

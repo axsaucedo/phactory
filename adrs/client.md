@@ -204,6 +204,27 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+- The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
+
+
+
+
+## The automations are a second list in the overview's popup
+
+`C-a a` (`Core::toggle_view`, `src/core/views.rs`) shows them with their schedule, last outcome and next time, and beside the list what is known of the selected one, with the command of each key. Enter goes a level down, to its runs with the end of each one's log, and Escape up again. `List::what` says what the list has; the box, the split, scrolling, the filter and the lit row are the overview's, and a line of a view has a number made from its name (`id_of`) where the overview has a pane's. By its place an automation that comes or goes would move the selection to another under his finger.
+
+- **Letters are keys here,** and `/` begins the filter, unlike in the overview: there is much to do with an automation and few of them to search.
+- **The daemon uses its own data,** the same that `ph auto --json` gives, and a key goes through the same `Core::request_auto` as the command. It is read once after each change (`Autos::read`) and not at each frame, since the record of all runs is one file that only grows. A file that he changes himself is seen when the view opens.
+- **Nothing to do is not a failure:** a grey ring and grey words, against a red cross and red words. Amber is what was due and did not happen, or waits for him. "Late" is what `ph auto` calls overdue, unless it is paused or a run makes up for it now.
+- **A new one is typed in the quick prompt's box** with two lines more, when and name (`quick::automation`), which is what `ph auto add` and `ph auto edit NAME` do when nothing else is said. The box only makes words of `ph auto` from what is typed; what is wrong the daemon says. Afterwards the view is back, with that one selected. Of a change only what is new is sent, so what the box does not show stays.
+- **The log opens in a popup of its own** in place of the view, with bat or less, as `ph view` does. There is one popup at a time, so `q` there leads to his panes and not back to the list.
+
+Rejected: a trait or a type for "a view" (there are three, and a `match` on `What` is shorter), a program in a pane of its own (it would have to ask the daemon for everything and draw the logos again), and `ph auto --view` (it is `ph press C-a a`, as for the overview).
+
+## The settings are a list too, and each row is a command
+
+
+The selected row stands on cells and not on the shader's tile, also with the shader: the number for how wide that is has 6 bits (`fx::RowAt`), and this row is twice as wide. It does not glide then.
 
 
 ## Zoom is a field of the tab, and floats

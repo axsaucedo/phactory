@@ -1061,23 +1061,27 @@ pub fn move_to(a: &[String]) -> Result<String, String> {
 }
 
 /// `ph project`: pick a project. Enter prints its folder, for a shell function
-/// to go there; the finder's other keys open it, and ctrl-t in a new tab.
+/// to go there; the finder's other keys open it, and ctrl-t in a new tab. In ph's own
+/// popup (`--pane P`, the pane in front) Enter is the new tab.
 pub fn project(a: &[String]) -> i32 {
     if a.first().is_some_and(|w| w == "--list") {
         return project_list_anew(a.get(1).map_or("", String::as_str));
     }
     let run = || -> Result<Option<String>, String> {
-        let Some((key, id)) = projects_in_fzf("enter go there · ^t tab · ^s right · ^i below", &["--height=60%", "--expect=ctrl-t,ctrl-s,tab"])? else { return Ok(None) };
-        if key.is_empty() {
+        let from = a.get(1).filter(|_| a[0] == "--pane");
+        let (header, args): (_, &[&str]) = if from.is_some() { ("enter a new tab · ^s right · ^i below", &["--expect=ctrl-s,tab"]) } else { ("enter go there · ^t tab · ^s right · ^i below", &["--height=60%", "--expect=ctrl-t,ctrl-s,tab"]) };
+        let Some((key, id)) = projects_in_fzf(header, args)? else { return Ok(None) };
+        if key.is_empty() && from.is_none() {
             return Ok(Some(id));
         }
-        open_at(&index::load(), &id, place(&key), &client::my_pane(), "").map(|_| None)
+        open_at(&index::load(), &id, place(&key), from.unwrap_or(&client::my_pane()), "").map(|_| None)
     };
     match run() {
         Ok(Some(folder)) => {
             println!("{folder}");
             0
         }
+        Ok(None) if a.first().is_some_and(|w| w == "--pane") => 0, // his popup closes
         Ok(None) => 1, // so that `cd "$(ph project)"` after && does nothing
         Err(e) => {
             eprintln!("ph: {e}");

@@ -48,6 +48,22 @@ pub fn stamp(t: i64, format: &std::ffi::CStr) -> String {
     String::from_utf8_lossy(&buf[..n]).into_owned()
 }
 
+/// The day of a time as he would say it.
+pub fn day(t: i64) -> String {
+    let (now, is) = (now(), |d: i64| stamp(d, c"%Y%j") == stamp(t, c"%Y%j"));
+    match (t - now).abs() {
+        _ if is(now) => "today".into(),
+        _ if is(now + 86400) => "tomorrow".into(),
+        _ if is(now - 86400) => "yesterday".into(),
+        0..518400 => stamp(t, c"%a"),
+        _ => stamp(t, c"%e %b").trim().into(),
+    }
+}
+
+pub fn clock(t: i64) -> String {
+    stamp(t, c"%H:%M")
+}
+
 /// `90s`, `30m` or `2h` in seconds.
 fn span(s: &str) -> Option<u64> {
     let unit = match s.chars().last()? {
@@ -333,6 +349,14 @@ pub struct Run {
 impl Run {
     pub fn going(&self) -> bool {
         self.start.is_some() && self.outcome.is_empty()
+    }
+
+    /// How long it took, once it is over.
+    pub fn took(&self) -> String {
+        self.start.zip(self.end).map_or(String::new(), |(s, e)| match e - s {
+            n @ 0..60 => format!("{n} s"),
+            n => format!("{} min", (n + 30) / 60),
+        })
     }
 
     /// It did not do what it was due for. That it found nothing to do, or waits

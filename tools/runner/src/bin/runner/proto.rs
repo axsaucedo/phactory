@@ -119,6 +119,7 @@ pub struct Snap {
     pub side: i64,               // the columns of the sidebar, left of the panes
     pub side_at: Option<String>, // the pane selected in it while it has the keys
     pub list_at: Option<String>, // the same in the overview's popup
+    pub view: Option<String>,    // which list that popup has
     pub popup: Option<SPane>, // floats over the tab in front, in no tab
 }
 

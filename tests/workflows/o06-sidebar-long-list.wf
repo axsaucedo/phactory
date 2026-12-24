@@ -1,0 +1,26 @@
+# A list that is longer than the room between the fixed entries scrolls there, and the
+# entries stay. What is selected is kept in view, and the wheel moves only the list.
+ref: own
+term T 140 24
+expect clients=1 tabs=1
+newtab B fake sh
+newtab C fake sh
+newtab D fake sh
+newtab E fake sh
+newtab F fake sh
+tab 1
+termkeys T C-a g
+expect side_at=p1 T.row.3~="+  New" T.row.7~="│ 1 " T.row.20~="=  Settings" T.row.21~="?  Keys" T.screen!~="│ 6 "
+termkeys T j j j j j
+expect side_at=F T.row.3~="+  New" T.row.5~="/  Projects" T.row.6~="│ ────" T.row.19~="│ ────" T.row.18~="▌" T.row.17~="│ 6 " T.row.20~="=  Settings" T.screen!~="│ 1 "
+termkeys T j
+expect side_at=settings T.row.20~="▌=  Settings" T.row.17~="│ 6 "
+termkeys T C-k
+expect side_at=p1 T.row.7~="│ 1 "
+termraw T "\x1b[<65;6;10M\x1b[<65;6;10M\x1b[<65;6;10M"
+expect T.row.7~="│ 2 " T.row.3~="+  New" T.row.20~="=  Settings" side_at=p1
+# A click goes to what is seen there.
+termraw T "\x1b[<0;8;9M\x1b[<0;8;9m"
+expect focus=B side_at=
+termraw T "\x1b[<64;6;10M\x1b[<64;6;10M\x1b[<64;6;10M"
+expect T.row.7~="│ 1 "

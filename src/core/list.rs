@@ -1,10 +1,13 @@
 // The overview: every tab with its panes, who waits for the owner first. One
 // list of rows, shown on demand in a popup (C-a w) with the end of the selected
-// pane's screen beside it, or all the time in the sidebar (C-a g). Not here:
-// where the two are in the window (core.rs) and in the frame (render.rs).
+// pane's screen beside it, or all the time in the sidebar (C-a g), there between a
+// few fixed entries that open something else. Not here:
+// where the two are in the window (core.rs) and in the frame (render.rs), and what
+// the other lists in the same popup have in them (views.rs).
 use super::pane::Pane;
 use super::popup::LIST;
 use super::render::folder_name;
+use super::views::{What, rule, rule_ink};
 use super::Core;
 use crate::draw::{self, Brush, Grid};
 use crate::fx;
@@ -25,29 +28,85 @@ const BOTH: i32 = 70;
 /// A pane deeper down than this is not moved in further.
 const DEEP: usize = 4;
 
+/// The entries that are always in the sidebar, over the list and under it: a sign,
+/// the name, and the key after C-a that does the same. A picture for each would need
+/// five new shapes and a character for where there are none, and these say as much.
+const ENTRIES: [(&str, &str, &str); 5] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
+/// So many of them are at the top.
+const TOP: usize = 3;
+const AUTOMATIONS: usize = 1;
+/// In a sidebar of fewer rows they scroll with the list, or it would have none.
+const SHORT: i32 = 14;
+
+/// An entry has a number like a pane's, from the end: no pane gets that far.
+fn entry_id(i: usize) -> PaneId {
+    fx::SIDE - 1 - i as PaneId
+}
+
+fn entry(id: PaneId) -> Option<usize> {
+    (0..ENTRIES.len()).find(|i| entry_id(*i) == id)
+}
+
+/// An entry by its name, for the snapshot.
+pub(super) fn entry_name(id: PaneId) -> Option<String> {
+    entry(id).map(|i| ENTRIES[i].1.to_lowercase())
+}
+
+/// What the sidebar shows under the line to type in: what stays at the top, what
+/// scrolls, what stays at the bottom. Between them is a line.
+struct Zones {
+    head: Vec<Line>,
+    body: Vec<Line>,
+    foot: Vec<Line>,
+}
+
+impl Zones {
+    /// The row where the body begins, and how many it has of `h`.
+    fn body(&self, h: i32) -> (i32, usize) {
+        let with_rule = |l: &[Line]| if l.is_empty() { 0 } else { l.len() as i32 + 1 };
+        let from = 1 + with_rule(&self.head);
+        (from, (h - from - with_rule(&self.foot)).max(0) as usize)
+    }
+
+    /// Each line in view with its row; `top` is the first of the body.
+    fn placed(&self, h: i32, top: usize) -> Vec<(i32, &Line)> {
+        let (from, room) = self.body(h);
+        let at = |from: i32| move |(i, l)| (from + i as i32, l);
+        let body = self.body.iter().skip(top).take(room).enumerate().map(at(from));
+        self.head.iter().enumerate().map(at(1)).chain(body).chain(self.foot.iter().enumerate().map(at(h - self.foot.len() as i32))).collect()
+    }
+}
+
 /// The list that has the keys, in the popup or in the sidebar.
 #[derive(Default)]
 pub(super) struct List {
-    /// The pane selected.
+    /// The pane selected, or in a view the number of its line (`views::id_of`).
     pub(super) at: PaneId,
     pub(super) filter: String,
+    /// What it lists: panes, or one of the views.
+    pub(super) what: What,
+    /// In a view: he types in its filter, and a question that waits for a yes.
+    pub(super) typing: bool,
+    pub(super) ask: Option<String>,
 }
 
 /// A line of the list as drawn: whose it is, and what a click on it means.
-#[derive(Clone, PartialEq)]
-struct Line {
-    tab: usize,
-    pane: Option<PaneId>,
-    text: Vec<(String, Style)>,
-    right: (String, Style),
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Line {
+    pub(super) tab: usize,
+    pub(super) pane: Option<PaneId>,
+    pub(super) text: Vec<(String, Style)>,
+    pub(super) right: Vec<(String, Style)>,
     /// How strongly it stands on the theme's colour: selected, in front, or not.
-    wash: u8,
+    pub(super) wash: u8,
 }
 
 /// The sidebar as last drawn, and what from. `top`: the first line in view.
 #[derive(Default)]
 pub(super) struct Side {
     from: Option<(Vec<Row>, PaneId, Rect, Brush, usize)>,
+    /// How many automations are late and run now.
+    late: (usize, usize),
     /// What was typed at its top, if it had the keys.
     typed: Option<String>,
     cells: Grid,
@@ -57,7 +116,11 @@ pub(super) struct Side {
 }
 
 pub(super) fn age(since: Instant) -> String {
-    match since.elapsed().as_secs() {
+    span(since.elapsed().as_secs())
+}
+
+pub(super) fn span(secs: u64) -> String {
+    match secs {
         0..60 => "now".into(),
         s @ 60..3600 => format!("{}m", s / 60),
         s @ 3600..86400 => format!("{}h", s / 3600),
@@ -170,7 +233,7 @@ impl Core {
     /// C-a w: the list in a popup, or away with it. Who has waited longest is
     /// selected, so Enter alone goes there.
     pub(super) fn toggle_list(&mut self) {
-        let open = self.list.is_some();
+        let open = self.list.as_ref().is_some_and(|l| l.what == What::Panes);
         self.close_popup();
         if !open && self.front().is_some() {
             let oldest = self.panes.values().filter(|p| p.waits() && Some(p.id) != self.front()).min_by_key(|p| p.waiting).map(|p| p.id);
@@ -237,14 +300,18 @@ impl Core {
     /// A key while a list has them. False if it is none of the list's and goes
     /// on to ph's keys without a prefix. In the popup what is typed filters,
     /// so only arrows, C-j and C-k move there; in the sidebar j and k do too, as
-    /// long as nothing is typed in its line.
+    /// long as nothing is typed in its line, and C-j and C-k then go from zone to zone.
     pub(super) fn list_key(&mut self, e: &Ev) -> bool {
+        if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
+            return self.view_key(e);
+        }
         let popup = self.list.is_some();
         let short = matches!(e, Ev::Key(k) if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some());
         let Some(l) = self.keyed() else { return false };
         match e {
             Ev::Paste(b) => l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
             Ev::Key(k) => {
+                let zone = (!popup && l.filter.is_empty() && k.mods == Mods::CTRL).then_some(k.cp);
                 let j = if popup || !l.filter.is_empty() { Mods::CTRL } else { k.mods };
                 let step = match (k.key, k.cp) {
                     (Key::ArrowDown, _) => 1,
@@ -253,7 +320,9 @@ impl Core {
                     (_, 'k') if k.mods == j => -1,
                     _ => 0,
                 };
-                if step != 0 {
+                if let Some(c @ ('j' | 'k')) = zone {
+                    self.zone_step(c == 'j');
+                } else if step != 0 {
                     self.list_step(step);
                 } else if k.key == Key::Escape {
                     (self.list, self.side_keys) = (None, None);
@@ -276,27 +345,70 @@ impl Core {
         true
     }
 
-    /// The pane selected, or the first there is if a filter has hidden it.
-    pub(super) fn list_at(&self) -> Option<PaneId> {
-        let l = self.list.as_ref().or(self.side_keys.as_ref())?;
-        let rows = self.rows(&l.filter);
-        rows.iter().find(|r| r.id == l.at).or(rows.first()).map(|r| r.id)
+    /// What can be selected, in order.
+    fn stops(&self, l: &List) -> Vec<PaneId> {
+        if l.what != What::Panes {
+            let mut all: Vec<PaneId> = self.view_lines(l, 0, BOTH, &self.brush()).iter().filter_map(|l| l.pane).collect();
+            all.dedup();
+            return all;
+        }
+        let mut all: Vec<PaneId> = self.rows(&l.filter).iter().map(|r| r.id).collect();
+        if self.list.is_none() {
+            let typed = !l.filter.is_empty();
+            let named = (0..ENTRIES.len()).filter(|i| fits(*i, &l.filter)).map(entry_id);
+            // Filtered it is one list, the entries first.
+            let (head, foot): (Vec<_>, Vec<_>) = named.partition(|id| typed || entry(*id) < Some(TOP));
+            all = head.into_iter().chain(all).chain(foot).collect();
+        }
+        all
     }
 
-    fn list_step(&mut self, by: i32) {
+    /// C-j and C-k in the sidebar: to the first entry at the top, the pane in front,
+    /// or the first at the bottom.
+    fn zone_step(&mut self, down: bool) {
+        let zone = match self.list_at().and_then(entry) {
+            Some(i) if i < TOP => 0,
+            Some(_) => 2,
+            None => 1,
+        };
+        let to = match (zone, down) {
+            (0, true) | (2, false) => self.front(),
+            (1, false) => Some(entry_id(0)),
+            (1, true) => Some(entry_id(TOP)),
+            _ => None,
+        };
+        if let (Some(to), Some(l)) = (to, &mut self.side_keys) {
+            l.at = to;
+        }
+    }
+
+    /// What is selected, or the first there is if a filter has hidden it.
+    pub(super) fn list_at(&self) -> Option<PaneId> {
+        let l = self.list.as_ref().or(self.side_keys.as_ref())?;
+        let all = self.stops(l);
+        // The pane it was on is gone: the first pane, before any entry.
+        let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none());
+        all.iter().find(|id| **id == l.at).or_else(pane).or(all.first()).copied()
+    }
+
+    pub(super) fn list_step(&mut self, by: i32) {
         let Some(at) = self.list_at() else { return };
-        let Some(l) = self.keyed() else { return };
-        let filter = l.filter.clone();
-        let rows = self.rows(&filter);
-        let i = rows.iter().position(|r| r.id == at).unwrap_or(0) as i32;
-        let to = rows[(i + by).clamp(0, rows.len() as i32 - 1) as usize].id;
+        let Some(l) = self.list.as_ref().or(self.side_keys.as_ref()) else { return };
+        let all = self.stops(l);
+        let i = all.iter().position(|id| *id == at).unwrap_or(0) as i32;
+        let to = all[(i + by).clamp(0, all.len() as i32 - 1) as usize];
         if let Some(l) = self.keyed() {
             l.at = to;
         }
     }
 
     fn jump(&mut self, to: Option<PaneId>) {
-        if let Some(id) = to {
+        if let Some(i) = to.and_then(entry) {
+            match input::named_key(ENTRIES[i].2) {
+                Some(k) => self.binding(&Ev::Key(k)),
+                None => self.toggle_popup('P', "project", "projects", LIST),
+            }
+        } else if let Some(id) = to {
             (self.list, self.side_keys) = (None, None);
             self.focus_pane(id);
         }
@@ -317,16 +429,22 @@ impl Core {
         }
         if click {
             let r = layout::inner(bx, self.pad());
-            let (lines, top) = match popup {
-                Some(_) => {
-                    let (r, _) = split(r);
-                    let (lines, sel) = self.list_lines(r.w);
-                    let top = scroll(&lines, sel, r.h as usize - 2, 0);
-                    (lines, top as i32 - 2)
+            let hit = match (popup, &self.list) {
+                (Some(_), Some(l)) => {
+                    let (r, _) = split(r, &l.what);
+                    let sel = self.list_at().unwrap_or(0);
+                    let lines = self.lines_of(l, sel, r.w, &self.brush());
+                    let top = scroll(&lines, sel, room(r, &l.what), 0);
+                    usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y)
                 }
-                None => (lines(&self.rows(self.side_typed()), 0, r.w, &self.brush()), self.side.top as i32 - 1),
+                _ => self.side_zones(&self.rows(self.side_typed()), 0, r, &self.brush()).placed(r.h, self.side.top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone()),
             };
-            let hit = usize::try_from(m.y - r.y + top).ok().and_then(|y| lines.get(y)).filter(|_| m.x < r.x + r.w && m.y >= r.y);
+            if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
+                if let Some(id) = hit.and_then(|l| l.pane) {
+                    self.view_click(id);
+                }
+                return true;
+            }
             match hit.map(|l| (l.tab, l.pane)) {
                 Some((_, Some(id))) => self.jump(Some(id)),
                 Some((tab, None)) => {
@@ -346,14 +464,31 @@ impl Core {
         Brush { ascii: false, shader: false, look: self.fx.look, spin: 0 }
     }
 
-    fn list_lines(&self, w: i32) -> (Vec<Line>, PaneId) {
-        let at = self.list_at().unwrap_or(0);
-        let filter = self.list.as_ref().map_or("", |l| &l.filter);
-        (lines(&self.rows(filter), at, w, &self.brush()), at)
+    fn lines_of(&self, l: &List, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
+        if l.what == What::Panes { lines(&self.rows(&l.filter), at, w, b) } else { self.view_lines(l, at, w, b) }
     }
 
     fn side_typed(&self) -> &str {
         self.side_keys.as_ref().map_or("", |l| &l.filter)
+    }
+
+    fn side_zones(&self, rows: &[Row], at: PaneId, r: Rect, b: &Brush) -> Zones {
+        let typed = self.side_typed();
+        let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
+        let line = |i: usize| {
+            let (on, (sign, name, _)) = (entry_id(i) == at, ENTRIES[i]);
+            let ink = if on { draw::fg(draw::BRIGHT) } else { plain };
+            let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
+            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, ..Default::default() }
+        };
+        let some = |from: usize, to: usize| (from..to).filter(|i| fits(*i, typed)).map(line).collect::<Vec<_>>();
+        let (head, body, foot) = (some(0, TOP), lines(rows, at, r.w, b), some(TOP, ENTRIES.len()));
+        let alone = |body| Zones { head: Vec::new(), body, foot: Vec::new() };
+        match (typed.is_empty(), r.h < SHORT) {
+            (true, false) => Zones { head, body, foot },
+            (true, true) => alone([head, body, foot].concat()),
+            _ => alone([head, foot, body].concat()),
+        }
     }
 
     /// The sidebar's box and cells. They are made again only if something in
@@ -364,59 +499,82 @@ impl Core {
         let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
         let typed = self.side_keys.as_ref().map(|l| l.filter.clone());
         let rows = self.rows(self.side_typed());
+        let late = self.auto_late();
         let shown = if at > 0 { at } else { self.front().unwrap_or(0) };
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (at, r, *brush, s.top) && s.typed == typed);
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (at, r, *brush, s.top)) && s.typed == typed && s.late == late;
         if !same(&self.side) {
-            let all = lines(&rows, at, r.w, brush);
+            let zones = self.side_zones(&rows, at, r, brush);
             // What is selected, or in front, is in view when that changes, and
             // the wheel moves away from it.
-            let h = (r.h - 1).max(0) as usize; // under the title a row, to type in
-            let top = if shown != self.side.shown { scroll(&all, shown, h, self.side.top) } else { self.side.top };
-            let top = top.min(all.len().saturating_sub(h));
+            let (_, h) = zones.body(r.h);
+            let top = if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
+            let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
-            let seen = &all[top.min(all.len())..(top + h).min(all.len())];
+            let seen = zones.placed(r.h, top);
             if let Some(t) = &typed {
                 search_line(&mut g, t, "type to search", r.w, brush);
             }
-            for (y, l) in seen.iter().enumerate() {
-                l.draw(&mut g, y as i32 + 1, 0, r.w, brush);
+            for (y, l) in &seen {
+                l.draw(&mut g, *y, 0, r.w, brush);
             }
-            if all.is_empty() {
+            let rules = [(&zones.head, zones.head.len() as i32 + 1), (&zones.foot, r.h - zones.foot.len() as i32 - 1)];
+            for (_, y) in rules.into_iter().filter(|(l, _)| !l.is_empty()) {
+                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
+            }
+            if seen.is_empty() {
                 draw::put(&mut g, 3, 1, "nothing matches", draw::fg(draw::DIM), r.w);
             }
-            let row = lit(seen, shown).map(|(y, h)| fx::RowAt { y: r.y + 1 + y, h, w: r.w, popup: false, strong: at > 0 });
+            let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, at, r, *brush, top)), typed, cells: g, top, shown, row };
+            self.side = Side { from: Some((rows, at, r, *brush, top)), late, typed, cells: g, top, shown, row };
         }
         Some((bx, self.side.cells.clone(), self.side.row))
     }
 
-    /// The popup's cells, the column of the cursor in the filter, and the rows of
-    /// what is selected.
-    pub(super) fn list_cells(&self, r: Rect, brush: &Brush) -> (Grid, i32, Option<fx::RowAt>) {
+    /// The popup's cells, the column of the cursor in the filter if he types there,
+    /// and the rows of what is selected.
+    pub(super) fn list_cells(&self, r: Rect, brush: &Brush) -> (Grid, Option<i32>, Option<fx::RowAt>) {
         let mut g = draw::grid(r.w.max(0) as u16, r.h.max(0) as u16);
-        let (left, right) = split(Rect { x: 0, y: 0, ..r });
-        let Some(l) = &self.list else { return (g, 0, None) };
+        let Some(l) = &self.list else { return (g, None, None) };
+        let (left, right) = split(Rect { x: 0, y: 0, ..r }, &l.what);
         let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
-        let end = search_line(&mut g, &l.filter, "type to filter", left.w, brush);
-        let (all, at) = (lines(&self.rows(&l.filter), self.list_at().unwrap_or(0), left.w, brush), self.list_at());
-        let h = (left.h - 2).max(0) as usize;
+        let view = l.what != What::Panes;
+        let end = search_line(&mut g, &l.filter, if view && !l.typing { "/ to filter" } else { "type to filter" }, left.w, brush);
+        let end = Some(end).filter(|_| !view || l.typing);
+        let at = self.list_at();
+        let all = self.lines_of(l, at.unwrap_or(0), left.w, brush);
+        let h = room(left, &l.what);
+        // The shader's lit row is at most 63 columns wide, so this one stands on cells.
+        let cells = Brush { shader: brush.shader && l.what.beside(), ..*brush };
+        if l.what == What::Settings && !l.typing && l.filter.is_empty() {
+            self.view_head(&mut g, left);
+        }
         let top = scroll(&all, at.unwrap_or(0), h, 0);
         let seen = &all[top.min(all.len())..(top + h).min(all.len())];
         for (y, line) in seen.iter().enumerate() {
-            line.draw(&mut g, y as i32 + 2, 0, left.w, brush);
+            line.draw(&mut g, y as i32 + 2, 0, left.w, &cells);
         }
-        let row = lit(seen, at.unwrap_or(0)).map(|(y, h)| fx::RowAt { y: r.y + 2 + y, h, w: left.w, popup: true, strong: true });
+        let row = lit((2..).zip(seen), at.unwrap_or(0)).filter(|_| l.what.beside()).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: left.w, popup: true, strong: true });
         if all.is_empty() {
-            draw::put(&mut g, 3, 2, "nothing matches", dim, left.w);
+            draw::put(&mut g, 3, 2, if view && l.filter.is_empty() { l.what.empty() } else { "nothing matches" }, dim, left.w);
         }
-        let Some(p) = at.and_then(|id| self.panes.get(&id)).filter(|_| right.w > 0) else { return (g, end, row) };
+        if view {
+            self.view_foot(&mut g, l, left, brush);
+        }
+        if right.w <= 0 || !view && at.is_none() {
+            return (g, end, row);
+        }
         for y in (0..r.h).filter(|_| !brush.shader) {
             draw::put(&mut g, right.x - 2, y, if brush.ascii { "|" } else { "│" }, draw::fg(mix((0, 0, 0), lead, 0.35)), r.w);
         }
+        if view {
+            self.view_beside(&mut g, l, at.unwrap_or(0), right, brush);
+            return (g, end, row);
+        }
+        let Some(p) = at.and_then(|id| self.panes.get(&id)) else { return (g, end, row) };
         let fg = p.fg.clone().unwrap_or_default();
         let state = Self::shown(p, &fg);
         let x = draw::put(&mut g, right.x, 0, &fg.prog, Style { bold: true, ..draw::fg(draw::BRIGHT) }, r.w);
@@ -458,17 +616,29 @@ fn search_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 
     x
 }
 
-/// The lines of `at` among those in view: the first and how many. In cells they
+/// The rows of `at` among those in view: the first and how many. In cells they
 /// stand on a wash; the shader draws that, and lets it glide to the next.
-fn lit(seen: &[Line], at: PaneId) -> Option<(i32, i32)> {
-    let first = seen.iter().position(|l| l.pane == Some(at))?;
-    Some((first as i32, seen.iter().filter(|l| l.pane == Some(at)).count() as i32))
+fn lit<'a>(seen: impl Iterator<Item = (i32, &'a Line)>, at: PaneId) -> Option<(i32, i32)> {
+    let mut of = seen.filter(|(_, l)| l.pane == Some(at));
+    let (first, _) = of.next()?;
+    Some((first, 1 + of.count() as i32))
+}
+
+/// Whether an entry has a name that begins as typed. Not anywhere in it, or a few
+/// letters of a pane's name would find an entry before the pane.
+fn fits(i: usize, typed: &str) -> bool {
+    ENTRIES[i].1.to_lowercase().starts_with(&typed.trim().to_lowercase())
 }
 
 /// The popup's inside as the list and what is beside it, if there is room.
-fn split(r: Rect) -> (Rect, Rect) {
-    let w = if r.w < BOTH { r.w } else { (r.w * 42 / 100).min(52) };
+fn split(r: Rect, what: &What) -> (Rect, Rect) {
+    let w = if r.w < BOTH || !what.beside() { r.w } else { (r.w * 42 / 100).min(52) };
     (Rect { w, ..r }, Rect { x: r.x + w + 3, w: (r.w - w - 3).max(0), ..r })
+}
+
+/// The rows for lines under the filter. A view has one for its keys at the end.
+fn room(r: Rect, what: &What) -> usize {
+    (r.h - if *what == What::Panes { 2 } else { 4 }).max(0) as usize
 }
 
 /// The first line to show of `lines` in `h` rows, so that the one of `at` is in
@@ -488,15 +658,14 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::new();
     let mut tab = usize::MAX;
     for r in list {
-        let none = || (String::new(), Style::default());
         if r.depth == 0 && r.tab != tab {
             if !out.is_empty() {
-                out.push(Line { tab, pane: None, text: Vec::new(), right: none(), wash: 0 });
+                out.push(Line { tab, ..Default::default() });
             }
             tab = r.tab;
             let front = list.iter().any(|q| q.tab == tab && q.front);
             let c = if front { look::bright(lead) } else { draw::DIM };
-            out.push(Line { tab, pane: None, text: vec![(format!(" {} {}", tab + 1, r.tab_name), Style { bold: true, ..plain(c) })], right: none(), wash: 0 });
+            out.push(Line { tab, pane: None, text: vec![(format!(" {} {}", tab + 1, r.tab_name), Style { bold: true, ..plain(c) })], ..Default::default() });
         }
         let wash = if r.id == at { 2 } else { r.front as u8 };
         let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
@@ -512,12 +681,12 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
             tab,
             pane: Some(r.id),
             text: vec![(format!("  {step}"), state), sign, (icon, plain(lead)), (r.name.clone(), name), (folder, plain(draw::DIM))],
-            right: (r.age.clone(), if r.waits { state } else { plain(draw::GREY) }),
+            right: vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })],
             wash,
         });
         let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
         for l in wrap(&r.says, w - 5 - step.len() as i32, if r.waits { 3 } else { 1 }) {
-            out.push(Line { tab, pane: Some(r.id), text: vec![(format!("    {step}{l}"), words)], right: none(), wash });
+            out.push(Line { tab, pane: Some(r.id), text: vec![(format!("    {step}{l}"), words)], right: Vec::new(), wash });
         }
     }
     out
@@ -525,7 +694,7 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
 
 /// `s` in lines of at most `w` columns, broken between words, the last one cut
 /// if there are more than `max`.
-fn wrap(s: &str, w: i32, max: usize) -> Vec<String> {
+pub(super) fn wrap(s: &str, w: i32, max: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if s.is_empty() || w < 4 {
         return out;
@@ -548,12 +717,16 @@ fn wrap(s: &str, w: i32, max: usize) -> Vec<String> {
 impl Line {
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
         let lead = b.look.theme()[0];
-        let end = x + w - if self.right.0.is_empty() { 1 } else { columns(&self.right.0) + 2 };
+        let right: i32 = self.right.iter().map(|r| columns(&r.0)).sum();
+        let end = x + w - if right == 0 { 1 } else { right + 2 };
         let mut at = x;
         for (t, st) in &self.text {
             at = draw::put(g, at, y, &draw::cut(t, end - at, b.ascii), *st, end);
         }
-        draw::put(g, x + w - 1 - columns(&self.right.0), y, &self.right.0, self.right.1, x + w - 1);
+        let mut at = x + w - 1 - right;
+        for (t, st) in &self.right {
+            at = draw::put(g, at, y, t, *st, x + w - 1);
+        }
         if b.shader {
             return;
         }

@@ -107,7 +107,7 @@ pub struct KeyRow {
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum On {
-    /// The pane in front, or the tab round it: a command.
+    /// The pane in front, or the tab round it, and what ph opens beside it: a command.
     Pane,
     /// Anything else that a key alone does.
     Any,
@@ -134,6 +134,8 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a x", On::Pane, "ph close PANE", "close it"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
     d("C-a g", "C-m", On::Pane, "ph look sidebar=on", "sidebar: open it and go to it, from inside close it"),
+    k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
+    k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications and keys, to change on the spot"),
     k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
     k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
     k("C-a c", On::Any, "ph new", "new tab"),
@@ -163,6 +165,9 @@ pub const KEYS: &[KeyRow] = &[
     k("palette", On::Read, "ph open ID --right", "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
     k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
     k("overview", On::Read, "ph focus PANE", "type to filter, arrows or C-j C-k move, Enter goes there"),
+    k("sidebar", On::Read, "ph press C-a g", "j k move, C-j C-k go from zone to zone, type to filter, Enter opens: New, Automations, Projects, a pane, Settings, Keys"),
+    k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
+    k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
     k("page", On::Read, "ph view FILE", "Space b a page, / n N search, ] [ headings, click a link, Backspace goes back, drag to copy, c a note, q leave"),
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
@@ -221,17 +226,17 @@ pub const COMMANDS: &[Command] = &[
     c(ARRANGE, "swap-pane <pane> [--back]", "", "", "a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs"),
     c(ARRANGE, "move-tab <tab> <to>", "", "", "move a tab to another place in the row, both by number"),
     c(ARRANGE, "rename-tab <tab> [NAME]", "", "", "name a tab by its number (without NAME: after its first pane's folder)"),
-    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a f for the palette, C-a d to detach"),
+    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach"),
     c(TEMP, "quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [PROMPT]", PANE, PANE_JSON, "start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. Without PROMPT, a box to type it in (C-a Space)"),
     c(TEMP, "keep [<pane or session>] [--name NAME] [--to DIR]", "where it is now", r#"{"folder":"/path"}"#, "a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR"),
     c(TEMP, "tmp list", "one a line", r#"[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]"#, "temporary work that is open, was left behind, or was discarded and is still held"),
     c(TEMP, "tmp restore [NAME]", PANE, PANE_JSON, "what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted"),
     c(TEMP, "tmp clean [--older-than 7d]", "how many", r#"{"discarded":2}"#, "discard what was left behind"),
     c(AUTO, "auto", "a line for each: when, how its last run went, when the next is, whether it is overdue", r#"[{"name":"deps-check","when":"weekly sat 09:00","says":"every Saturday at 09:00","next":1790000000,"paused":false,"overdue":false,"error":"","agent":"claude","model":"","folder":"/path","prompt":"...","cmd":"","skip_if":"","timeout":7200,"resume":true,"file":"/path","registered":false,"last":{a run},"running":{a run},"pane":"deps-check","state":"working"}]"#, "agents and commands that ph starts by itself at set times"),
-    c(AUTO, "auto add NAME --when WHEN [--agent claude|codex|copilot] [--model ID] [-c DIR] [--skip-if CMD] [--timeout 2h] [--resume no] PROMPT", "when it will run, in words, and the next time", "as ph auto for this one", "run an agent with PROMPT in DIR (default: here). WHEN is hourly, \"daily 07:00\", \"weekly sat 09:00\" or five fields of cron, in local time. --model takes a whole model id. --skip-if is a cheap command that runs first: if it exits with 0 there is nothing to do and no agent is started. Over its --timeout a run is ended. A run that was cut off by a restart is resumed once, or not with --resume no. One that was missed, since the Mac slept, runs once when it is awake"),
+    c(AUTO, "auto add NAME --when WHEN [--agent claude|codex|copilot] [--model ID] [-c DIR] [--skip-if CMD] [--timeout 2h] [--resume no] PROMPT", "when it will run, in words, and the next time", "as ph auto for this one", "run an agent with PROMPT in DIR (default: here); for a person, ph auto add alone is a box to type it in. WHEN is hourly, \"daily 07:00\", \"weekly sat 09:00\" or five fields of cron, in local time. --model takes a whole model id. --skip-if is a cheap command that runs first: if it exits with 0 there is nothing to do and no agent is started. Over its --timeout a run is ended. A run that was cut off by a restart is resumed once, or not with --resume no. One that was missed, since the Mac slept, runs once when it is awake"),
     c(AUTO, "auto add NAME --when WHEN --cmd COMMAND [-c DIR]", "the same", "the same", "the same with a command in the owner's shell in place of an agent"),
     c(AUTO, "auto add FILE.conf", "the same", "the same", "take one that is declared in a file of key = value lines (when, agent, model, folder, prompt, cmd, skip-if, timeout, resume), beside a skill in a repository for example. The file stays where it is and is read at each run. Its folder is seen from the file"),
-    c(AUTO, "auto edit NAME [--when WHEN] [any option of add] [PROMPT]", "the same", "the same", "change what is said, in its file; an empty value takes an option out"),
+    c(AUTO, "auto edit NAME [--when WHEN] [any option of add] [PROMPT]", "the same", "the same", "change what is said, in its file; an empty value takes an option out. For a person, ph auto edit NAME alone is a box with what it has"),
     c(AUTO, "auto run NAME", "the id of the run", "the same, with run_id", "run it now. Its pane is in the tab auto and has its name, and nobody's focus moves"),
     c(AUTO, "auto pause|resume NAME", "", "the same", "stop starting it, and go on. What was due meanwhile is not made up for"),
     c(AUTO, "auto log NAME [RUN]", "its runs, the latest last; with RUN what was on the screen of that one", r#"[{"run_id":"deps-check-20261226-0900","name":"deps-check","trigger":"clock","scheduled_at":1790000000,"start":1790000000,"end":1790000300,"exit":0,"outcome":"ok","reason":"","agent":"claude","model":"","session":"<id>","folder":"/path","log":"/path","report":"/path","counters":{},"resumed_from":""}]"#, "how its runs went. Outcomes: ok, nothing-to-do, failed, blocked-on-owner; interrupted when ph was stopped; missed and skipped when it was due and did not run"),

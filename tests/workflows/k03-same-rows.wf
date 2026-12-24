@@ -28,7 +28,7 @@ termpaste T "@harness=codex"
 expect list_at=B T.screen~="⬢ fans" T.screen!~="✻ red lamp"
 termkeys T Escape
 termkeys T C-a g
-expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ 1 shop " T.screen~="  ✻ red lamp" T.cursor=4,2
+expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.7~="│ 1 shop " T.screen~="  ✻ red lamp" T.cursor=4,2
 termkeys T j
 expect side_at=A T.row.2~="type to search"
 termkeys T f a k
@@ -42,7 +42,7 @@ expect side_at=A
 termpaste T "zzz"
 expect T.row.2~="› @zzz" T.row.3~="nothing matches" side_at=
 termkeys T C-u f a n s Enter
-expect side_at= active=3 focus=B side=34 T.row.2!~="›" T.row.3~="│ 1 shop "
+expect side_at= active=3 focus=B side=34 T.row.2!~="›" T.row.7~="│ 1 shop "
 # A click picks from what is shown, and the line is gone with the keys.
 termkeys T C-a g r e d
 expect T.row.4~="✻ red lamp" side_at=A
@@ -50,7 +50,7 @@ termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
 expect side_at= focus=A
 
 
-expect T.screen!~="› red" T.row.3~="│ 1 shop "
+expect T.screen!~="› red" T.row.7~="│ 1 shop "
 # A name given while it is in view is there a moment later, from every agent.
 newtab C /bin/sh
 say C copilot

@@ -168,6 +168,7 @@ The window:
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
 | `pictures` | A client shows pictures (section 6). |
 | `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
+| `view` | Which list that popup has: `overview`, `automations`, `automations - NAME` (its runs) or `settings`. Null while none is open. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
@@ -226,6 +227,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
+| `a` | the automations in a popup, or away with it (section 12) |
 | `1`..`9` | tab by number |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
@@ -347,6 +349,8 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `state.json` | By name: `paused`, `seen` (seconds since 1970: every time up to it is dealt with) and `when` (the schedule that `seen` is about). |
 | `runs.jsonl` | One line for each run, missed time and skipped time, in the order they began. |
 | `runs/<run_id>/` | `prompt`, `log` (the pane's text with its history), `outcome` if the run wrote one, and `run.json`: its line, with `asked` (the prompt or command) and `resume` (its agent session). `run_id` is `<name>-<YYYYMMDD>-<HHMM>`, with `-2` and so on for more in one minute. |
+
+**The view** (`C-a a`) is a list in the overview's popup. It shows what `ph auto --json` and `ph auto log NAME --json` say and the end of a run's log, and its keys do what the commands do: `r` run, `p` pause or resume, `d` or `x` and then `y` rm, `n` and `e` the box of `ph auto add` and `ph auto edit NAME` in a popup. `j`, `k`, the arrows and the wheel move, `/` begins a filter that Enter keeps and Escape takes away, Enter lists the runs of the selected one (the last 200) and then goes to the pane of a run or opens its log in a popup, `o` resumes the session of a run, a click selects and a second one is Enter, Escape leads back and closes. An `auto` request with `"show": true` opens it on the automation that was added or changed.
 
 **The file.** Lines of `key = value`. A line that begins with a blank goes on with the value above, `#` begins a comment, and a key that is not in this list is an error.
 
