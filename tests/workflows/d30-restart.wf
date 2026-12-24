@@ -4,6 +4,11 @@
 # then two and a third on a single pane. The daemon lives in a folder of its own
 # (PH_DIR), and only there: its layout is found again, and the pane's folder.
 ref: own
+# with nothing running there is nothing to restart, and nothing is started
+phrun N @none restart
+expect N.code=0 N.out~="no ph runs"
+phrun N2 @none ls
+expect N2.code=1
 term T 100 30 @own
 termkeys T c d Space / u s r / l i b Enter
 expect T.screen~="/usr/lib"
@@ -35,6 +40,3 @@ termkeys T C-a d
 expect T.alive=false T.code=0 T.tty=cooked T.modes="alt=0 mouse=0 paste=0 focus=0 kitty=0" U.alive=true
 phrun K @own kill-server
 expect U.alive=false V.alive=false U.code=0
-# with nothing running there is nothing to restart
-phrun N @own restart
-expect N.code=0 N.out~="no ph runs"
