@@ -11,7 +11,7 @@ If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's na
 
 - A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
 - Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus, except `ph popup`.
+- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
 - A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
 - With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
 - Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
@@ -59,7 +59,7 @@ ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) 
 
 What you opened yourself is `select(.parent == env.PH_PANE)`.
 
-Work a program that has just started, a menu for example: wait until it shows something of its own, since keys sent before that are lost. Then `ph send p7 --key Down --key Enter`.
+Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
 Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 
@@ -74,14 +74,17 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | `error` | the agent, or the program the pane was opened with, failed |
 | `unknown` | an agent that has not said its state yet |
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
+| `quit`, `closed` | only from `ph wait`, with exit 1: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
 
-Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`; on the timeout it says what state each pane is in.
+Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
 
 ## Commands
 
 ### Look around
 
 - `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell). Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","shell":false,"folder":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]`
+- `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
+- `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
 
 ### Open a pane or an agent
 
@@ -124,28 +127,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### For the person at the screen
 
-These change how ph looks and works for the owner, or end it. Leave them unless he asks.
-
-- `ph attach`: attach, starting the daemon if it is not running; so does ph alone.
-- `ph attach <pane>`: one pane on its own, passed straight through.
-- `ph finder`: the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys.
-- `ph keys`: every key and what it does (C-a ?). `--json`: `[{"key":"C-a s","direct":"C-s","does":"split right","command":"ph new --right PANE"}]`
-- `ph keys direct=off`: give the keys without C-a (ctrl+p, ctrl+s, ...) back to the programs; direct=on, the default, takes them again.
-- `ph project`: pick a project with fzf. Prints its folder.
-- `ph look [glow=high sidebar=on ...]`: how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time. Prints every setting. `--json`: `{"sidebar":"on","theme":"..."}`
-- `ph notify [mode=on wait=10 ...]`: notifications when an agent needs you: what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither. Where you are and what you look at makes no difference. Prints every setting. `--json`: `{"settings":{"mode":"log"},"sent":3}`
-- `ph notify log [--since 7d]`: what was sent or would have been, and what not and why. Prints one a line. `--json`: a list of them.
-- `ph notify install [APP]`: is ph setup --notify; with APP, the app from there.
-- `ph notify test`: one notification now.
-- `ph kill-server`: stop the daemon and every pane, forget the layout.
-- `ph setup`: set up everything ph needs outside itself: asks for each piece, says first what it would change, and can remember your answers.
-- `ph setup minimal|standard|full`: the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is.
-- `ph setup --again`: once more what you chose before, for after an upgrade.
-- `ph setup --check`: how each piece stands, and what would put it right; changes nothing. Prints how each piece stands. `--json`: `[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]`
-- `ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust`: do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph.
-- `ph setup --undo [PIECE...]`: take out what ph setup put in (PIECE: shader ...).
-- `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
-- `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
+`ph attach`, `ph finder`, `ph keys`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph setup`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
 
 ## When something goes wrong
 

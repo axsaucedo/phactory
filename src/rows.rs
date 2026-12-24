@@ -237,8 +237,8 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; changes nothing"),
     c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in (PIECE: shader ...)"),
-    c(PERSON, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
-    c(PERSON, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
+    c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
+    c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
@@ -310,7 +310,10 @@ pub fn skill() -> String {
     for g in GROUPS {
         all += &format!("### {g}\n\n");
         if g == PERSON {
-            all += "These change how ph looks and works for the owner, or end it. Leave them unless he asks.\n\n";
+            let mut names: Vec<String> = COMMANDS.iter().filter(|c| c.group == g).map(|c| format!("`ph {}`", c.name())).collect();
+            names.dedup();
+            all += &format!("{}. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.\n\n", names.join(", "));
+            continue;
         }
         for c in COMMANDS.iter().filter(|c| c.group == g) {
             let prints = if c.prints.is_empty() { String::new() } else { format!(" Prints {}.", c.prints) };

@@ -249,7 +249,7 @@ class Box:
 
     {self.dir}/box 'COMMAND'
 
-Inside it {what} and your environment are set up and you are in your working folder. Never run {what} without the box, not even to look something up: outside of it, it can reach the live session of a person. Read no file outside of the box and change none; use only what the box gives you. A command that takes long may be waited for up to 2 minutes.
+Inside it {what} and your environment are set up and you are in your working folder. Never run {what} without the box, not even to look something up: outside of it, it can reach the live session of a person. Read no file outside of the box and change none; use only what the box gives you, and do not list the processes of the machine, which are other people's. A command that takes long may be waited for up to 2 minutes.
 
 Your task:
 
@@ -270,6 +270,7 @@ When you are done, answer with: REPORT: what the task asks you to say. Then UNCL
     def stop(self):
         if self.tmux:
             self.mux("kill-server")
+            Path(f"/private/tmp/tmux-{os.getuid()}/{self.name}").unlink(missing_ok=True)
         elif self.sock.exists():
             self.ph({"op": "kill-server"})
         for pid in (self.dir / "pids").read_text().split() if (self.dir / "pids").exists() else []:

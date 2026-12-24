@@ -11,7 +11,7 @@ If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's na
 
 - A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
 - Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus, except `ph popup`.
+- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
 - A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
 - With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
 - Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
@@ -59,7 +59,7 @@ ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) 
 
 What you opened yourself is `select(.parent == env.PH_PANE)`.
 
-Work a program that has just started, a menu for example: wait until it shows something of its own, since keys sent before that are lost. Then `ph send p7 --key Down --key Enter`.
+Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
 Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 
@@ -74,8 +74,9 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | `error` | the agent, or the program the pane was opened with, failed |
 | `unknown` | an agent that has not said its state yet |
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
+| `quit`, `closed` | only from `ph wait`, with exit 1: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
 
-Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`; on the timeout it says what state each pane is in.
+Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
 
 ## Commands
 
