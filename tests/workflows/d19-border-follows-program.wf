@@ -7,13 +7,18 @@ size 120 40
 newtab S /bin/bash --norc
 newtab K /bin/sh
 term T 120 40
-write later.sh "sleep 0.5\nexec tail -f /dev/null"
-write stop.sh "sleep 2.5\nkill -9 $(ps -axo pid=,command= | awk -v b=\"$PH_BIN\" '$2 == b && NF == 2 { print $1 }')"
+# The program comes 1.5 s after the last output, later than ph looks again after
+# output (1 s), and prints nothing.
+write later.sh "sleep 1.5\nexec tail -f /dev/null"
+# The client to end is this run's only one: the bare ph whose parent is the runner,
+# which is the daemon's parent. Two seconds after the program is there, which is
+# time enough to see it and draw.
+write stop.sh "daemon=$(ps -o ppid= -p $PPID | tr -d ' '); runner=$(ps -o ppid= -p $daemon | tr -d ' ')\nfor i in $(seq 150); do for t in $(pgrep -f '^tail -f /dev/null$'); do [ \"$(ps -o ppid= -p $(ps -o ppid= -p $t) | tr -d ' ')\" = $daemon ] && break 2; done; sleep 0.1; done\nsleep 2\nkill -9 $(ps -axo pid=,ppid=,command= | awk -v r=$runner -v b=\"$PH_BIN\" '$2 == r && $3 == b && NF == 3 { print $1 }')"
 focus S
 expect T.row.1~=" bash · "
 say K sh stop.sh
 say S bash later.sh
-sleep 3500
+termwait T 25
 expect T.alive=false T.row.1~=" tail · "
 # With a client that stays: into another folder and back at the prompt.
 term U 120 40

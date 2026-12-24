@@ -2,7 +2,7 @@
 // through the socket and looks at it only from outside (ps, lsof), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
-use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, kill, new_sock, rss_mb, sleep_ms, sock_prefix, thread_count};
+use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, footprint_mb, kill, new_sock, rss_mb, run_dir, sleep_ms, thread_count};
 use crate::proto::{Conn, Req, call, frame_bytes, hang_up, is_timeout, op, read_frame};
 use crate::wf::{flatten, last_lines, quote_max, same_layout, settle};
 use crate::{chosen, fake_path, make_temp};
@@ -229,8 +229,8 @@ fn one_line(s: &str) -> String {
 #[derive(Serialize)]
 struct Sample {
     t: f64,
-    #[serde(rename = "rss_mb")]
-    rss: f64,
+    rss_mb: f64,
+    footprint_mb: f64,
     fds: i64,
     threads: i64,
     cpu: f64,
@@ -242,7 +242,8 @@ fn take(d: &Daemon, t0: Instant) -> Sample {
     let pid = d.pid();
     Sample {
         t: t0.elapsed().as_secs_f64(),
-        rss: rss_mb(pid),
+        rss_mb: rss_mb(pid),
+        footprint_mb: footprint_mb(pid),
         fds: fd_count(pid),
         threads: thread_count(pid),
         cpu: cpu_pct(pid),
@@ -251,11 +252,18 @@ fn take(d: &Daemon, t0: Instant) -> Sample {
 }
 
 /// Soak: 22 panes over 8 tabs, agents cycling states with bursts.
-/// Rule: alive; no state request over 1 s; from the first quarter to the end,
-/// resident memory grows less than max(20 MB, 20 %), fds by at most 2,
+/// Rule: alive; no state request over 1 s; from the second quarter to the
+/// last, the physical footprint grows less than 5 MB, fds by at most 2,
 /// threads by at most 4.
+///
+/// Each agent fills its history before it starts (phfake soak), so the
+/// histories are at their cap from the first sample and what is left to grow
+/// is a leak. The footprint, not the resident size: macOS compresses pages of
+/// a busy machine, and the resident size then moves by tens of MB while
+/// nothing was allocated or given back. On main the footprint stays within
+/// 0.5 MB for the whole soak.
 fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
-    p.rule = "alive; state < 1 s; from 25% to end: RSS growth < max(20 MB, 20%), fds +2, threads +4".into();
+    p.rule = "alive; state < 1 s; histories full first; from 25% to end: footprint growth < 5 MB, fds +2, threads +4".into();
     d.ok(ui_size(200, 60));
     d.ok(op("attach"));
     let mut n = 0;
@@ -294,19 +302,20 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
         return;
     }
     let (a, z) = (&ss[ss.len() / 4], &ss[ss.len() - 1]);
-    p.number("rss_mb_quarter_end", [a.rss, z.rss]);
+    p.number("footprint_mb_quarter_end", [a.footprint_mb, z.footprint_mb]);
     // Memory is judged on the mean of the second quarter against the mean of
-    // the last quarter, not on two single samples: with full scrollbacks the
-    // C library frees whole pages, so resident memory saw-tooths by 30 to 40 MB
-    // and one sample at the end decides nothing.
+    // the last quarter, not on two single samples, so one sample decides nothing.
     let mean = |xs: &[Sample], f: fn(&Sample) -> f64| xs.iter().map(f).sum::<f64>() / xs.len() as f64;
     let q = ss.len() / 4;
-    let (ma, mz) = (mean(&ss[q..2 * q], |s| s.rss), mean(&ss[ss.len() - q..], |s| s.rss));
-    p.number("rss_mb_mean_q2_q4", [ma, mz]);
+    let (ma, mz) = (mean(&ss[q..2 * q], |s| s.footprint_mb), mean(&ss[ss.len() - q..], |s| s.footprint_mb));
+    p.number("footprint_mb_mean_q2_q4", [ma, mz]);
     p.number("fds_quarter_end", [a.fds, z.fds]);
     p.number("threads_quarter_end", [a.threads, z.threads]);
     p.number("mean_cpu_pct", mean(&ss, |s| s.cpu));
-    p.pass = worst < 1000.0 && mz - ma < f64::max(20.0, ma * 0.2) && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
+    if mz - ma >= 5.0 {
+        p.find(format!("the footprint grew from {ma:.1} MB to {mz:.1} MB"));
+    }
+    p.pass = worst < 1000.0 && mz - ma < 5.0 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
 }
 
 /// Churn: 320 panes opened and closed, and clients a thousand times.
@@ -533,7 +542,7 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
         d2.proc().end();
     }
     // 7. a stale socket file left by a dead daemon
-    let stale = format!("{}/.{}-stale-{}.sock", std::env::var("HOME").unwrap_or_default(), sock_prefix(), std::process::id());
+    let stale = format!("{}/stale.sock", run_dir());
     drop(UnixListener::bind(&stale)); // closing it leaves the file
     let d3 = another("third", stale);
     match d3.start(false) {

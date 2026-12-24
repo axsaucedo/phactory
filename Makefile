@@ -20,9 +20,9 @@ DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
 DEV_SOCK := $(HOME)/.ph-dev.sock
 
-# The runner puts test sockets at ~/.ph-test-*.sock (macOS caps socket paths
-# at 104 bytes, so they cannot live in the worktree; PH_SOCK_PREFIX changes
-# the name) and everything else under tmp/runner.
+# Each runner puts its sockets in a folder of its own, ~/.ph-run-<pid>, which it
+# removes when it ends, also on a signal (macOS caps socket paths at 104 bytes,
+# so they cannot live in the worktree), and everything else under tmp/runner.
 export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
 export PH_BIN := $(CURDIR)/$(PH)
@@ -163,6 +163,11 @@ run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops i
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
 
-clean: ## Remove build output and test leftovers (keeps deps/)
+# A run's socket folder goes only once its runner is gone (kill -0 fails), and
+# only a name that ends in digits, so nothing else in the home can match.
+clean: ## Remove build output and test leftovers (keeps deps/), and the socket folders of runs that died
 	cargo clean
 	rm -rf tmp/runner tmp/dev
+	@for pid in $$(ls -a $(HOME) | sed -n 's/^\.ph-run-\([0-9][0-9]*\)$$/\1/p'); do \
+		kill -0 $$pid 2>/dev/null || { rm -r -f "$(HOME)/.ph-run-$$pid"; echo "removed ~/.ph-run-$$pid, of a run that died"; }; \
+	done

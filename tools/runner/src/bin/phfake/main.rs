@@ -35,7 +35,7 @@
 //!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //!                   logic: C-h/C-l move between its splits, and at its edge (or
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
-//!   phfake soak N   an agent that cycles states by itself with output bursts (seed N).
+//!   phfake soak N   an agent that fills its history, then cycles states by itself with output bursts (seed N).
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
@@ -504,6 +504,10 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
 /// An agent cycling through states on its own, with output bursts.
 fn soak(seed: u64) {
     let mut r = Rng(seed);
+    // Fill the history first, so that the memory the soak watches is the
+    // daemon's own from the start and not that of histories still filling.
+    let fill: String = (0..20000).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
+    out(fill);
     for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
         let mut b = osc7501(st, if *st == "blocked" { "permission" } else { "" });
         for j in (1..=r.intn(400)).rev() {

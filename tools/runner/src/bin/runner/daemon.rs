@@ -10,8 +10,9 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, Once};
+use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::Duration;
 
 pub type Keys = BTreeMap<String, String>;
@@ -26,6 +27,45 @@ pub fn env_or(name: &str, default: &str) -> String {
     std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.into())
 }
 
+/// Every child of the runner that has not ended yet, so that a runner
+/// stopped by a signal can stop them too.
+static LIVE: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+
+/// This run's own folder, `~/.ph-run-<pid>`. Every socket and lock the run
+/// makes goes in it (macOS caps a socket's path at 104 bytes, so they cannot
+/// live in the worktree), workflows find it as PH_RUN_DIR, and the runner
+/// removes it whole when it ends, also on a signal. So no run can touch
+/// another's files, and none is left in the home. `make clean` removes the
+/// folders of runs that died without that.
+pub fn run_dir() -> &'static str {
+    static DIR: OnceLock<String> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let d = format!("{}/.ph-run-{}", env_or("HOME", ""), std::process::id());
+        mkdir_all(&d, 0o700);
+        d
+    })
+}
+
+/// Stop every child still running (SIGTERM, then SIGKILL after half a
+/// second) and remove the run's folder.
+pub fn end_run() {
+    let live: Vec<i32> = LIVE.lock().unwrap().iter().copied().collect();
+    for pid in &live {
+        let _ = kill(*pid, libc::SIGTERM);
+    }
+    for _ in 0..50 {
+        if LIVE.lock().unwrap().is_empty() {
+            break;
+        }
+        sleep_ms(10);
+    }
+    for pid in LIVE.lock().unwrap().iter() {
+        let _ = kill(*pid, libc::SIGKILL);
+    }
+    crate::tmuxref::end_tmux();
+    let _ = std::fs::remove_dir_all(run_dir());
+}
+
 /// A child process that a thread of its own waits for.
 pub struct Proc {
     pub pid: i32,
@@ -37,8 +77,10 @@ impl Proc {
     pub fn watch(mut child: Child) -> Arc<Proc> {
         let p = Arc::new(Proc { pid: child.id() as i32, status: Mutex::new(None), ended: Condvar::new() });
         let q = p.clone();
+        LIVE.lock().unwrap().insert(p.pid);
         std::thread::spawn(move || {
             let status = child.wait().ok();
+            LIVE.lock().unwrap().remove(&q.pid);
             *q.status.lock().unwrap() = status;
             q.ended.notify_all();
         });
@@ -68,6 +110,12 @@ impl Proc {
         kill(self.pid, sig)
     }
 
+    /// How it ended, "exit N" or "signal N", or empty while it runs.
+    pub fn how(&self) -> String {
+        use std::os::unix::process::ExitStatusExt;
+        self.status.lock().unwrap().map_or(String::new(), |s| s.code().map_or(format!("signal {}", s.signal().unwrap_or(0)), |c| format!("exit {c}")))
+    }
+
     /// The exit code, -1 for a signal, or empty while it runs.
     pub fn code(&self) -> String {
         self.status.lock().unwrap().map_or(String::new(), |s| s.code().unwrap_or(-1).to_string())
@@ -93,6 +141,9 @@ pub struct Daemon {
     proc: Mutex<Option<Arc<Proc>>>,
     conns: Mutex<Vec<BufReader<Conn>>>,
     pub pids: Mutex<BTreeMap<String, i32>>,
+    /// When each of those processes started, as first seen, so a pid that
+    /// went to another program meanwhile is told apart (see close).
+    starts: Mutex<BTreeMap<i32, u64>>,
     pub extra: Mutex<Keys>,
     streams: Mutex<BTreeMap<String, Arc<Stream>>>,
     pub terms: Mutex<BTreeMap<String, Arc<Term>>>,
@@ -103,7 +154,7 @@ pub struct Daemon {
 
 pub fn new_sock() -> String {
     let n = SOCK_N.fetch_add(1, Ordering::SeqCst) + 1;
-    format!("{}/.{}-{}-{n}.sock", env_or("HOME", ""), sock_prefix(), std::process::id())
+    format!("{}/{n}.sock", run_dir())
 }
 
 impl Daemon {
@@ -119,6 +170,7 @@ impl Daemon {
             proc: Default::default(),
             conns: Default::default(),
             pids: Default::default(),
+            starts: Default::default(),
             extra: Default::default(),
             streams: Default::default(),
             terms: Default::default(),
@@ -162,6 +214,10 @@ impl Daemon {
             .env("PH_DIR", &self.dir)
             // Banners go to a file, never to the owner's screen.
             .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
+            // A bash in a pane would write what was typed to his own.
+            .env("HISTFILE", "/dev/null")
+            // Where a workflow puts a socket of its own.
+            .env("PH_RUN_DIR", run_dir())
             // What a daemon started from inside a tmux would inherit;
             // no pane may see it.
             .env("TMUX", "/tmp/tmux-501/default,1,0")
@@ -174,8 +230,13 @@ impl Daemon {
             .map_err(|e| e.to_string())?;
         let p = Proc::watch(child);
         *self.proc.lock().unwrap() = Some(p.clone());
-        for _ in 0..2500 {
-            if UnixStream::connect(&self.sock).is_ok() {
+        // Up when it answers, not when a connection goes through: the socket
+        // takes connections from its bind on, before the restore is done and
+        // they are read, and after a crash one can even reach the dying
+        // daemon. Then the next request found nobody listening (r01, r06).
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < deadline {
+            if call(&self.sock, &op("version"), Duration::from_secs(1)).is_ok_and(|(rep, _)| rep.ok) {
                 return Ok(());
             }
             if !p.alive() {
@@ -184,7 +245,7 @@ impl Daemon {
             sleep_ms(2);
         }
         p.end(); // the callers give up on it, so it must not stay behind
-        Err("daemon did not open its socket in 5 s".into())
+        Err("daemon did not answer in 15 s".into())
     }
 
     pub fn proc(&self) -> Arc<Proc> {
@@ -227,8 +288,12 @@ impl Daemon {
         }
         let s: Snap = serde_json::from_str(&rep.text).map_err(|e| e.to_string())?;
         let mut pids = self.pids.lock().unwrap();
+        let mut starts = self.starts.lock().unwrap();
         for p in s.tabs.iter().flat_map(|t| &t.panes).chain(&s.popup).filter(|p| p.pid != 0) {
             pids.insert(p.name.clone(), p.pid);
+            if let (std::collections::btree_map::Entry::Vacant(e), Some(t)) = (starts.entry(p.pid), start_time(p.pid)) {
+                e.insert(t);
+            }
         }
         Ok(s)
     }
@@ -289,8 +354,14 @@ impl Daemon {
         }
         let _ = std::fs::remove_file(&self.sock);
         let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
+        // Only the processes that are still the ones the daemon started: a
+        // pane that ended long ago may have left its pid to another program,
+        // another run's or one of the owner's.
+        let starts = self.starts.lock().unwrap().clone();
         for pid in self.pids.lock().unwrap().values() {
-            let _ = kill(*pid, libc::SIGKILL); // stop pane programs a daemon left behind
+            if starts.get(pid).is_some_and(|t| start_time(*pid) == Some(*t)) {
+                let _ = kill(*pid, libc::SIGKILL); // stop pane programs a daemon left behind
+            }
         }
     }
 
@@ -404,6 +475,18 @@ fn ps(what: &str, pid: i32) -> String {
     output("ps", &["-o", what, "-p", &pid.to_string()]).trim().to_string()
 }
 
+/// When a process started, in microseconds, from the kernel's own record
+/// (no ps: a ps that reads other processes can hang on a busy machine, seen
+/// for minutes with ps -E).
+fn start_time(pid: i32) -> Option<u64> {
+    // SAFETY: plain data, filled by a call that writes at most its size.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    // SAFETY: a valid pointer and its size.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (n == size).then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+}
+
 /// "" if no such process, else ps's STAT (Z = zombie).
 pub fn proc_state(pid: i32) -> String {
     ps("stat=", pid)
@@ -411,6 +494,20 @@ pub fn proc_state(pid: i32) -> String {
 
 pub fn rss_mb(pid: i32) -> f64 {
     atoi(&ps("rss=", pid)) as f64 / 1024.0
+}
+
+/// The physical footprint in MB, which Activity Monitor shows. Unlike the
+/// resident size it counts what macOS has compressed, so it does not move
+/// with how busy the machine is.
+pub fn footprint_mb(pid: i32) -> f64 {
+    // SAFETY: plain data, filled by a call that writes one of it.
+    unsafe {
+        let mut r: libc::rusage_info_v2 = std::mem::zeroed();
+        if libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V2, (&raw mut r).cast()) != 0 {
+            return 0.0;
+        }
+        r.ri_phys_footprint as f64 / (1 << 20) as f64
+    }
 }
 
 pub fn cpu_pct(pid: i32) -> f64 {
@@ -463,10 +560,4 @@ pub fn fake_bin(fake: &str) -> String {
         }
     });
     dir
-}
-
-/// Names the sockets under $HOME; PH_SOCK_PREFIX lets two people running the
-/// runner on one machine tell their sockets apart.
-pub fn sock_prefix() -> String {
-    env_or("PH_SOCK_PREFIX", "ph-test")
 }

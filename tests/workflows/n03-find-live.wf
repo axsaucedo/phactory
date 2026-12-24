@@ -23,6 +23,9 @@ expect S.text~="A\n" focus=S tabs=2
 phrun O open aaa-1
 expect O.code=0 O.out=A focus=A tabs=2
 focus S
-write else.sh "cd shop; sleep 20 | claude --session-id bbb-2 > /dev/null &\nP=$!\nfor i in 1 2 3 4 5 6 7 8 9 10; do $PH_BIN find login | grep -q \"open outside ph\" && break; sleep 0.2; done; $PH_BIN find login | grep -c \"open outside ph\"; $PH_BIN open bbb-2; kill $P; echo ended"
+write else.sh "cd shop; set -m; sleep 20 | claude --session-id bbb-2 > /dev/null &\nP=$!; set +m\nfor i in $(seq 75); do $PH_BIN find login | grep -q \"open outside ph\" && break; sleep 0.2; done; $PH_BIN find login | grep -c \"open outside ph\"; $PH_BIN open bbb-2; kill $P; echo ended"
 say S clear; sh else.sh
-expect@10 S.text~="ended" S.text~="is open in a terminal outside ph" tabs=2
+# The agent outside ph is in a job of its own (set -m): in the script's own job it is in
+# the pane's foreground job, and ph rightly finds it in S a second after S prints. The
+# script waits up to 15 s for find to see it: on a loaded machine 2 s were not enough.
+expect@25 S.text~="ended" S.text~="is open in a terminal outside ph" tabs=2

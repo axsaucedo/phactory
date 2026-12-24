@@ -37,56 +37,83 @@ say F work
 expect@8 banners.lines=8
 say F fail
 expect banners.lines=9 notify.jsonl.last~="\"decision\":\"sent\""
-# More in a day than there were ever allowed.
+# More in a day than there were ever allowed. Each failure is decided before the
+# next work: a failure that is followed by work in the same read went on by
+# itself, and is rightly not sent.
 phrun M notify wait=0
 say A work
 say A fail
+expect notify.jsonl.lines=8
 say A work
 say A fail
+expect notify.jsonl.lines=9
 say A work
 say A fail
+expect notify.jsonl.lines=10
 say A work
 say A fail
+expect notify.jsonl.lines=11
 say A work
 say A fail
+expect notify.jsonl.lines=12
 say A work
 say A fail
+expect notify.jsonl.lines=13
 say A work
 say A fail
+expect notify.jsonl.lines=14
 say A work
 say A fail
+expect notify.jsonl.lines=15
 say A work
 say A fail
+expect notify.jsonl.lines=16
 say A work
 say A fail
+expect notify.jsonl.lines=17
 say A work
 say A fail
+expect notify.jsonl.lines=18
 say A work
 say A fail
+expect notify.jsonl.lines=19
 say A work
 say A fail
+expect notify.jsonl.lines=20
 say A work
 say A fail
+expect notify.jsonl.lines=21
 say A work
 say A fail
+expect notify.jsonl.lines=22
 say A work
 say A fail
+expect notify.jsonl.lines=23
 say A work
 say A fail
+expect notify.jsonl.lines=24
 say A work
 say A fail
+expect notify.jsonl.lines=25
 say A work
 say A fail
+expect notify.jsonl.lines=26
 say A work
 say A fail
+expect notify.jsonl.lines=27
 say A work
 say A fail
+expect notify.jsonl.lines=28
 say A work
 say A fail
+expect notify.jsonl.lines=29
 say A work
 say A fail
+expect notify.jsonl.lines=30
 say A work
 say A fail
+expect notify.jsonl.lines=31
 say A work
 say A fail
+expect notify.jsonl.lines=32
 expect@20 notify.jsonl.lines>=31 notify.jsonl.last~="\"decision\":\"sent\"" notify.jsonl!~="\"decision\":\"nothing\""

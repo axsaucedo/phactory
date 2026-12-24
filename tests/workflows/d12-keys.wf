@@ -19,9 +19,9 @@ termkeys T C-j
 expect focus=p3
 termkeys T C-k
 expect focus=p2
-termkeys T C-a Left
-expect p1.size=53x36 p2.size=63x17
-termkeys T Left
+# A resize key repeats without the prefix for 0.6 s, so the second one is sent with
+# the first: a step in between can take longer than that on a loaded machine.
+termkeys T C-a Left Left
 expect p1.size=48x36 p2.size=68x17
 termkeys T C-a c
 expect tabs=2 active=2 p4.cwd=/usr tab.2.name=usr

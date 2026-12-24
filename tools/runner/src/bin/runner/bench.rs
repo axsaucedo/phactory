@@ -12,7 +12,7 @@
 use crate::daemon::{Daemon, Proc, new_sock, sleep_ms};
 use crate::proto::{Req, op};
 use crate::term::{answer, find, ready, spawn_in_pty, write_all};
-use crate::tmuxref::{tmux, tmux_command};
+use crate::tmuxref::{kill_server, tmux, tmux_command};
 use crate::{fake_path, make_temp};
 use ph_tools::write_file;
 use serde_json::{Map, Value, json};
@@ -392,7 +392,7 @@ fn measure_once(cmd: &str) -> Result<Results, String> {
     let d = Daemon::new(&format!("env PH_SCROLLBACK_BYTES=50331648 {cmd}"), new_sock(), &dir, &fake_path(), Duration::from_secs(5));
     let measured = d.start(false).and_then(|()| measure(&d, &dir));
     d.close();
-    let _ = tmux(&["kill-server"]);
+    kill_server();
     let _ = std::fs::remove_dir_all(&dir);
     measured
 }
