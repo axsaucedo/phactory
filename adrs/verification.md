@@ -7,6 +7,14 @@
 
 Why: a multi-step workflow catches the bugs that live between features (a restart after a move, a paste after a resize), and it cannot be written against internals that change.
 
+## The suite runs several workflows at once
+
+
+A suite, battery or bench that begins with more than 2 programs for each processor says so in its last line, since its times then say little. It neither waits nor refuses.
+
+
+A workflow that fails only when others run beside it has found something: two that share what they should not, or an order of events that was luck. Find which. Never raise its patience for it.
+
 ## Invariants are checked after every step
 
 
