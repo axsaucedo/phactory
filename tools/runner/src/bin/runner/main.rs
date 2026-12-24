@@ -2,10 +2,11 @@
 //! its socket and looks at it from outside (ps, lsof). It shares no code with
 //! ph; src/lib.rs says why.
 //!
-//!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME] [--repeat N] [--json FILE]
+//!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME,'PREFIX*'] [--jobs N] [--repeat N] [--json FILE]
 //!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
+//!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
 //! CMD starts a daemon in the foreground. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
@@ -18,10 +19,11 @@ mod term;
 mod tmuxref;
 mod wf;
 
-use daemon::{Daemon, end_run, env_or, new_sock, run_dir};
+use daemon::{Daemon, Proc, STARTING, end_run, env_or, fake_bin, new_sock};
 use serde::Serialize;
 use std::os::unix::fs::DirBuilderExt;
-use std::sync::Arc;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
@@ -114,7 +116,7 @@ fn main() {
     leave_his_ph();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
-    let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
+    let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let mut baseline = String::new();
     let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
@@ -132,6 +134,7 @@ fn main() {
             "daemon-cmd" => cmd = value,
             "workflows" => dirs.push(value), // repeatable
             "only" => only = value,
+            "jobs" => jobs = number(a, &value),
             "repeat" => repeat = number(a, &value),
             "json" => json = value,
             "baseline" => baseline = value,
@@ -146,11 +149,14 @@ fn main() {
         usage("--daemon-cmd is required");
     }
     finish_on_signals();
-    run_dir();
+    if command == "one" {
+        finish(one_workflow(&cmd, &dirs[0], &only, &json));
+    }
+    let load = bench::load();
     let start = Instant::now();
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
-            let s = run_workflows(&cmd, &dirs, &only, repeat);
+            let s = run_workflows(&cmd, &dirs, &only, jobs, repeat);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
@@ -175,12 +181,20 @@ fn main() {
         eprintln!("{json}: {e}");
     }
     println!("{passed} passed, {failed} failed in {:.1} s", start.elapsed().as_secs_f64());
+    if load > BUSY {
+        println!("The machine was busy when this began, with {load:.1} programs for each processor: its times are not comparable.");
+    }
     finish(if failed > 0 { 1 } else { 0 });
 }
 
-/// Whether `name` is in the comma separated list `only`, or the list is empty.
+/// With more programs than this for each processor at the start, a slow or
+/// failed run says so, or it would be read as the change's doing.
+const BUSY: f64 = 2.0;
+
+/// Whether `name` is in the comma separated list `only`, where `q*` is every
+/// name that starts with q, or the list is empty.
 fn chosen(only: &str, name: &str) -> bool {
-    only.is_empty() || only.split(',').any(|o| o == name)
+    only.is_empty() || only.split(',').any(|o| o.strip_suffix('*').map_or(o == name, |start| name.starts_with(start)))
 }
 
 #[derive(Default, Serialize)]
@@ -188,34 +202,81 @@ struct RunSummary {
     passed: usize,
     failed: usize,
     total_ms: f64,
-    results: Vec<Outcome>,
+    results: Vec<serde_json::Value>,
 }
 
-fn run_workflows(cmd: &str, dirs: &[String], only: &str, repeat: usize) -> RunSummary {
-    let mut wfs = Vec::new();
+/// Run the workflows, `jobs` at a time, each in a runner of its own. A process
+/// and not a thread, because a workflow owns more than its daemon: d19 kills
+/// "the client whose parent is the runner", the tmux to compare with is one
+/// per run, and a pty or socket opened by one thread leaks into what another
+/// starts at that moment, which then keeps it open.
+fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: usize) -> RunSummary {
+    let mut names = Vec::new();
     for dir in dirs {
-        wfs.extend(load_workflows(dir).unwrap_or_else(|e| usage(&e)).into_iter().map(Arc::new));
+        let wfs = load_workflows(dir).unwrap_or_else(|e| usage(&e));
+        names.extend(wfs.into_iter().filter(|wf| chosen(only, &wf.name)).map(|wf| (dir, wf.name)));
     }
-    let mut sum = RunSummary::default();
+    if names.is_empty() {
+        usage(&format!("no workflow is called {only}"));
+    }
+    fake_bin(&fake_path()); // before anything runs from it
     let start = Instant::now();
-    for _ in 0..repeat.max(1) {
-        for wf in wfs.iter().filter(|wf| chosen(only, &wf.name)) {
-            let res = run_one(cmd, wf);
-            if res.ok {
-                sum.passed += 1;
-                println!("PASS {:<34} steps={:<3} ms={:.0}", wf.name, res.steps, res.ms);
-            } else {
-                sum.failed += 1;
-                println!("FAIL {:<34} line {}: {} -- {}", wf.name, res.line.unwrap_or(0), res.step, first_line(&res.msg));
-                if let Some(f) = res.failure.as_ref().filter(|_| !env_or("PH_VERBOSE", "").is_empty()) {
-                    println!("{f}");
+    let queue = Mutex::new(names.iter().cycle().take(names.len() * repeat.max(1)));
+    let results = Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..jobs.max(1) {
+            s.spawn(|| {
+                loop {
+                    let Some((dir, name)) = queue.lock().unwrap().next() else { return };
+                    let res = start_one(cmd, dir, name);
+                    results.lock().unwrap().push(res);
                 }
-            }
-            sum.results.push(res);
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|r| r["name"].to_string());
+    let passed = results.iter().filter(|r| r["ok"] == true).count();
+    RunSummary { passed, failed: results.len() - passed, total_ms: ms_since(start), results }
+}
+
+/// One workflow in a process of its own, which prints its line itself.
+fn start_one(cmd: &str, dir: &str, name: &str) -> serde_json::Value {
+    let tmp = make_temp("result-");
+    let json = format!("{tmp}/result.json");
+    let mut one = Command::new(std::env::current_exe().unwrap_or_default());
+    one.args(["one", "--daemon-cmd", cmd, "--workflows", dir, "--only", name, "--json", &json]);
+    let starting = STARTING.lock();
+    let child = one.spawn().map(Proc::watch);
+    drop(starting);
+    let how = child.map_or_else(|e| e.to_string(), |p| {
+        p.wait(Duration::MAX);
+        p.how()
+    });
+    let res = std::fs::read(&json).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| {
+        println!("FAIL {name:<34} its runner ended without a result: {how}");
+        serde_json::json!({"name": name, "ok": false, "message": format!("its runner ended without a result: {how}")})
+    });
+    let _ = std::fs::remove_dir_all(tmp);
+    res
+}
+
+fn one_workflow(cmd: &str, dir: &str, name: &str, json: &str) -> i32 {
+    let wfs = load_workflows(dir).unwrap_or_else(|e| usage(&e));
+    let wf = wfs.into_iter().find(|wf| wf.name == name).unwrap_or_else(|| usage(&format!("no workflow is called {name}")));
+    let res = run_one(cmd, &Arc::new(wf));
+    if res.ok {
+        println!("PASS {name:<34} steps={:<3} ms={:.0}", res.steps, res.ms);
+    } else {
+        println!("FAIL {name:<34} line {}: {} -- {}", res.line.unwrap_or(0), res.step, first_line(&res.msg));
+        if let Some(f) = res.failure.as_ref().filter(|_| !env_or("PH_VERBOSE", "").is_empty()) {
+            println!("{f}");
         }
     }
-    sum.total_ms = ms_since(start);
-    sum
+    if let Err(e) = std::fs::write(json, serde_json::to_string(&res).unwrap_or_default()) {
+        eprintln!("{json}: {e}");
+    }
+    i32::from(!res.ok)
 }
 
 fn first_line(s: &str) -> String {
