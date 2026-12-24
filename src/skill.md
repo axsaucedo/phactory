@@ -57,7 +57,11 @@ See who needs something, and what:
 ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) \(.kind): \(.message)"'
 ```
 
-What you opened yourself is `select(.parent == env.PH_PANE)`.
+List the panes that you opened, to close them when you are done:
+
+```sh
+ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
+```
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
