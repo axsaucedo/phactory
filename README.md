@@ -11,7 +11,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
-make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications to ~/.local/share/ph
+make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications and its reader of Markdown to ~/.local/share/ph
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
@@ -139,6 +139,25 @@ Both are there so that you can find out which one you like better.
 ph popup --size 60x40 --title "scratch" -c ~/notes   # 60% of the width, 40% of the height, in the middle
 ph popup --at 100x0 htop                             # in the top right corner
 ```
+
+## Reading a file
+
+```sh
+ph view notes.md                  # Markdown as a page with real type, in a popup
+ph view notes.md --split          # beside this pane (--tab: in a tab), --line 40 starts there
+ph view src/main.rs               # code, with bat or less
+ph view --diff HEAD               # what has changed; a file after it for only that one
+ph view --print notes.md          # printed here, as cat would; also from a pipe
+ph view notes.md --wait           # returns when you close it, with the notes you left
+```
+
+In a page `Space` and `b` go a page on and back, `d` and `u` half of one, `g` and `G` to the ends, `]` and `[` to the next and previous heading. `/` searches, and `n` and `N` go on from there. A click follows a link, and `Backspace` goes back. What you drag over is copied; two clicks take a word, three a line. `q` closes it.
+
+Ask an agent to open something for you to review, and it runs the last of those. Then `c` leaves a note on what you clicked or selected, and the agent gets each note with its line when you close the page.
+
+A printed page scrolls away with the rest and comes back when you scroll. A long one ends after 240 rows and says how many are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
+
+Pages need Ghostty. Elsewhere you get the Markdown as it is written. HTML and pictures open outside of ph.
 
 ## Temporary work
 
@@ -418,6 +437,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
 make helper         # φactory.app, which shows the notifications
+make view           # ph-view, which draws the pages of ph view
 make lint           # clippy with warnings as errors, the module graph in adrs/README.md, and the skill
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak

@@ -163,6 +163,7 @@ The window:
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
+| `pictures` | A client shows pictures (section 6). |
 | `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
@@ -234,6 +235,8 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 **Input in pieces.** A paste or an escape sequence that has started is held until it completes, and none of it is typed into the pane. After 5 s without any input its end is taken as lost: a paste is pasted as far as it came, a sequence is dropped. A paste over 1 MiB is passed on as it comes, in several blocks. A lone ESC is the Escape key after 50 ms on a `ui` connection without `kitty` and in the `input` request; with `kitty` it is held like any other sequence.
 
+**The mouse in pixels.** While a pane on screen has mode 1016, a client with `pictures` is sent `ESC [ ? 1016 h`, and its mouse reports are read as pixels of the window. The program gets pixels from the corner of its pane, or the middle of the cell from any other client.
+
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
 
 ## 6. Panes, programs and status
@@ -244,6 +247,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
+
 
 
 ## 7. Streams

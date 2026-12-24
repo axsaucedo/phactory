@@ -15,6 +15,9 @@ TOOLS := --manifest-path tools/runner/Cargo.toml
 # macOS bindings in it.
 HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
 APP := target/helper/φactory.app
+# The reader of Markdown, a crate that knows nothing of ph.
+VIEWER := --manifest-path view/Cargo.toml --target-dir target/view
+VIEW := target/view/release/ph-view
 BASELINE := tools/runner/bench-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
@@ -28,9 +31,10 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 # The tests run the helper without its app, where it can only write to a file.
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
+export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -56,6 +60,7 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 	cargo fetch --locked
 	cargo fetch --locked $(TOOLS)
 	cargo fetch --locked --manifest-path helper/Cargo.toml
+	cargo fetch --locked --manifest-path view/Cargo.toml
 
 # A fresh clone has no libghostty-vt yet, and build.rs cannot link without
 # it, so anything that compiles fetches it first (once).
@@ -66,7 +71,7 @@ build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
 # The app for notifications goes with it, so that `ph setup` needs no repository.
-install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications to ~/.local/share/ph
+install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and ph-view to ~/.local/share/ph
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
@@ -74,6 +79,7 @@ install: build helper ## Copy ph to ~/.local/bin (it must exist and be on your P
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
+	@cp $(VIEW) $(HOME)/.local/share/ph/ph-view.new && mv $(HOME)/.local/share/ph/ph-view.new $(HOME)/.local/share/ph/ph-view
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running: ph tells you how to stop it."
 
 # A bridge until ph can reload itself: install, then stop the real daemon so the
@@ -85,10 +91,11 @@ reinstall: install ## Install, then stop the running daemon (layout kept); run p
 	@echo "then: ph setup --again does what you chose before, for this version (ph setup, if you have chosen nothing yet)"
 
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
-dev-reinstall: build ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
+dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and stop the staging copy; ph --dev opens it in a window of its own
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	@pkill -TERM -f "ph-dev daemon $(HOME)/.ph-dev/ph.sock" && echo "stopped the staging copy" || true
 	$(HOME)/.local/bin/ph-dev setup --shader --prompt
+	@cp $(VIEW) $(HOME)/.ph-dev/ph-view.new && mv $(HOME)/.ph-dev/ph-view.new $(HOME)/.ph-dev/ph-view
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
@@ -97,19 +104,25 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 	@helper/bundle.sh target/helper/release/phactory-notify target/helper
 	@echo "ph setup --notify signs and installs it"
 
+view: ## Build ph-view, which draws the pages of ph view (target/view)
+	cargo build --release --locked $(VIEWER)
+
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
 	cargo build --release --locked $(HELPER)
+	cargo build --release --locked $(VIEWER)
 
-test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test)
+test: build tools ## Run every workflow in tests/workflows against ph (and the binding's one test, and the pictures of ph-view)
 	@mkdir -p tmp
 	cargo test --locked --quiet
+	cargo test --locked --quiet $(VIEWER)
 	$(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --json tmp/test.json
 
 lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
+	cargo clippy --all-targets --locked $(VIEWER) -- -D warnings
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
 

@@ -12,7 +12,9 @@ macOS gives permissions such as the local network to an app, not to a program. O
 - `setsid` is not enough. macOS can still end the daemon together with the app that started it. The reason is at the top of `platform/macos_launchd.rs` in herdr-core. `[src]`
 - Signing must stay the same between versions, or macOS asks again. `[issue]`
 
-**In phactory** the daemon is started with `setsid` from the client, as in the tools that had this. We have not tested it here. To test: start `ph` from a terminal, quit that terminal, attach from another, and reach a device on the local network from a pane. Do not use Apple's `curl` for the check.
+**In phactory** the daemon is started with `setsid` from the client, and macOS does end it with its app: a Ghostty that was told to quit (SIGTERM) took a daemon with it that its client had started, about 1 s later, by SIGTERM, on macOS 27.3, 2 times out of 2. A daemon started from another terminal was not touched. `[run]`
+
+The network part we have not tested here. To test: start `ph` from a terminal, quit that terminal, attach from another, and reach a device on the local network from a pane. Do not use Apple's `curl` for the check.
 
 After a logout and login an old daemon can no longer look up the user, so ssh fails in new panes ([herdr-core #210](https://github.com/herdrdev/herdr-core/issues/210)). `[issue]`
 

@@ -142,12 +142,13 @@ pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String
     let m = |x| t.mode(x).unwrap_or(false);
     d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
     d["modes"] = json!(format!(
-        "alt={} mouse={} paste={} focus={} kitty={}",
+        "alt={} mouse={} paste={} focus={} kitty={}{}",
         t.alt_screen().unwrap_or(false) as u8,
         t.mouse_tracking().unwrap_or(false) as u8,
         m(vt::Mode::BRACKETED_PASTE) as u8,
         m(vt::Mode::FOCUS_EVENTS) as u8,
-        t.kitty_flags().unwrap_or(0)
+        t.kitty_flags().unwrap_or(0),
+        if m(vt::Mode::MOUSE_PIXELS) { " pixels=1" } else { "" }
     ));
     Ok(d)
 }

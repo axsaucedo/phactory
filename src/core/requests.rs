@@ -124,7 +124,7 @@ impl Core {
         if !old && p.state == "done" && wants("done") {
             return end("done");
         }
-        if !w.text.is_empty() && screen::screen_text(&p.term).contains(w.text.as_str()) {
+        if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
             return Some(Met { state: self.shown_now(p).into(), text: true, ok: true });
         }
         if !p.exit.is_empty() {
@@ -387,7 +387,7 @@ impl Core {
                 }
                 let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), win, sent: Vec::new(), drew: None });
+                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, win, sent: Vec::new(), drew: None });
                 self.clients += 1;
                 if pane.is_none() && self.tabs.is_empty() {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
@@ -453,8 +453,7 @@ impl Core {
             }
             "read" => match need(target) {
                 Ok(id) => {
-                    let t = &self.panes[&id].term;
-                    Reply::text(if r.history { screen::history_text(t) } else { screen::screen_text(t) })
+                    Reply::text(self.panes[&id].text(r.history))
                 }
                 Err(e) => e,
             },
@@ -608,7 +607,7 @@ impl Core {
                 "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h], "shell": self.at_shell(p),
                 "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
                 "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
-                "text": screen::screen_text(&p.term),
+                "text": p.text(false),
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
@@ -659,7 +658,7 @@ impl Core {
         }
         let area = self.area();
         let mut s = json!({
-            "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients,
+            "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients, "pictures": self.ui.iter().any(|c| c.pictures),
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
             "looking": self.clients > 0 && self.term_focus,
         });

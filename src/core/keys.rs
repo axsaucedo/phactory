@@ -142,6 +142,7 @@ impl Core {
                         Outcome::Copied(text) => {
                             // As the mouse's: it stays for a moment, if the
                             // live screen has it.
+                            let text = p.copy.as_ref().map_or(String::new(), |c| p.copied(c, text));
                             p.sel = p.copy.take().map(Copy::picked);
                             self.leave = Some((p.id, Instant::now() + FLASH));
                             self.clip = Some(text.clone().into_bytes());
@@ -648,6 +649,15 @@ impl Core {
                 return;
             }
             let (x, y) = ((m.x - r.x).clamp(0, r.w - 1), (m.y - r.y).clamp(0, r.h - 1));
+            let cell = (self.facts.cell_w as i32, self.facts.cell_h as i32);
+            if cell.0 > 0 && cell.1 > 0 && t.mode(Mode::MOUSE_PIXELS).unwrap_or(false) {
+                // The middle of the cell, where the terminal says no more.
+                let px = m.px.unwrap_or((m.x * cell.0 + cell.0 / 2, m.y * cell.1 + cell.1 / 2));
+                let at = |v: i32, from: i32, n: i32, c: i32| (v - from * c).clamp(0, n * c - 1);
+                let (x, y) = (at(px.0, r.x, r.w, cell.0), at(px.1, r.y, r.h, cell.1));
+                p.input.send(format!("\x1b[<{};{x};{y}{}", m.b, if m.press { 'M' } else { 'm' }).into_bytes());
+                return;
+            }
             p.input.send(mouse_bytes(t.mode(Mode::MOUSE_SGR).unwrap_or(false), m.b, x, y, m.press));
         } else if wheel && t.alt_screen().unwrap_or(false) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
             let key = if m.b & 1 == 0 { Key::ArrowUp } else { Key::ArrowDown };
@@ -725,7 +735,7 @@ impl Core {
     fn copy_selection(&mut self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(c) = &p.sel else { return };
-        let text = c.text(&p.term);
+        let text = p.copied(c, c.text(&p.term));
         self.clip = Some(text.clone().into_bytes());
         self.buffer = text;
         self.leave = Some((id, Instant::now() + FLASH));

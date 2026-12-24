@@ -27,6 +27,13 @@
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
+//!   phfake pictures sends pictures by the kitty graphics protocol. Lines:
+//!                   send ID DATA MORE [KEYS]: a picture of one pixel in two pieces;
+//!                   show ID COLS ROWS: the characters that stand for it, then "shown ID";
+//!                   put ID KEYS DATA: any other command, with a=q or a=d and the like;
+//!                   flood ID N: N pictures of a megabyte, from that number on;
+//!                   say ID TEXT/TEXT: what its rows say; clear. Prints each answer
+//!                   as got "...".
 //!   phfake query    sends DA1 on start and prints the replies.
 //!   phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
 //!   phfake colours  asks for the background, foreground and cursor colours,
@@ -61,6 +68,34 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// What `phfake pictures` prints for a line.
+fn picture(line: &str) -> String {
+    let w: Vec<&str> = line.split_whitespace().collect();
+    let arg = |i: usize| w.get(i).copied().unwrap_or("");
+    let id = atoi(arg(1));
+    match arg(0) {
+        "send" => {
+            let keys = if arg(4).is_empty() { "a=T,U=1" } else { arg(4) };
+            format!("\x1b_Gi={id},{keys},f=32,s=1,v=1,m=1;{}\x1b\\\x1b_Gm=0;{}\x1b\\", arg(2), arg(3))
+        }
+        "put" => format!("\x1b_Gi={id},{};{}\x1b\\", arg(2), arg(3)),
+        "say" => format!("\x1b_ph;{id};{}\x1b\\", ph_tools::b64_encode(w[2..].join(" ").replace('/', "\n").as_bytes())),
+        "show" => {
+            // The marks of rows and columns 0 to 7. Only the first cell of a row has its own.
+            const MARKS: [char; 8] = ['\u{305}', '\u{30d}', '\u{30e}', '\u{310}', '\u{312}', '\u{33d}', '\u{33e}', '\u{33f}'];
+            let row = |r: &char| format!("\x1b[38;2;{};{};{}m\u{10eeee}{r}\u{305}{}\x1b[0m\r\n", id >> 16 & 255, id >> 8 & 255, id & 255, "\u{10eeee}".repeat(atoi(arg(2)) as usize - 1));
+            MARKS.iter().take(atoi(arg(3)) as usize).map(row).collect::<String>() + &format!("shown {id}\r\n")
+        }
+        "flood" => {
+            let part = "A".repeat(4000);
+            let one = |n: i64| (0..250).map(|i| format!("\x1b_G{}m={};{part}\x1b\\", if i == 0 { format!("i={},a=T,U=1,f=32,s=1,v=1,q=2,", id + n) } else { String::new() }, (i < 249) as u8)).collect::<String>();
+            (0..atoi(arg(2))).map(one).collect::<String>() + &format!("flooded {}\r\n", arg(2))
+        }
+        "clear" => "\x1b[H\x1b[2J".into(),
+        _ => String::new(),
+    }
+}
 
 fn size() -> (u16, u16) {
     // SAFETY: winsize is plain data and TIOCGWINSZ fills it.
@@ -303,6 +338,7 @@ impl FakeProg {
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
             "mouse" => out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n",
+            "pictures" => out + "pictures ready\r\n",
             "query" => out + "query\r\n\x1b[c",
             "hupless" => out + "hupless ready\r\n",
             "editor" => out + "editor ready split=left\r\n",
@@ -324,6 +360,7 @@ impl FakeProg {
                 self.all.lock().unwrap().extend_from_slice(b);
                 return (Vec::new(), false);
             }
+            "pictures" if b.starts_with(b"\x1b_") => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
             "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
@@ -337,7 +374,7 @@ impl FakeProg {
                     if !self.agent && ["claude", "codex", "copilot"].iter().any(|a| line.starts_with(a)) {
                         out(std::mem::take(&mut echo)); // what comes next is another program's
                     }
-                    let (s, exit) = self.run(&line);
+                    let (s, exit) = if self.kind == "pictures" { (picture(&line), false) } else { self.run(&line) };
                     echo.extend_from_slice(s.as_bytes());
                     if exit {
                         return (echo, true);
