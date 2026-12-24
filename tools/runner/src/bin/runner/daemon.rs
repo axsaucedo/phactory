@@ -141,6 +141,9 @@ pub struct Daemon {
     proc: Mutex<Option<Arc<Proc>>>,
     conns: Mutex<Vec<BufReader<Conn>>>,
     pub pids: Mutex<BTreeMap<String, i32>>,
+    /// When each of those processes started, as first seen, so a pid that
+    /// went to another program meanwhile is told apart (see close).
+    starts: Mutex<BTreeMap<i32, u64>>,
     pub extra: Mutex<Keys>,
     streams: Mutex<BTreeMap<String, Arc<Stream>>>,
     pub terms: Mutex<BTreeMap<String, Arc<Term>>>,
@@ -167,6 +170,7 @@ impl Daemon {
             proc: Default::default(),
             conns: Default::default(),
             pids: Default::default(),
+            starts: Default::default(),
             extra: Default::default(),
             streams: Default::default(),
             terms: Default::default(),
@@ -282,8 +286,12 @@ impl Daemon {
         }
         let s: Snap = serde_json::from_str(&rep.text).map_err(|e| e.to_string())?;
         let mut pids = self.pids.lock().unwrap();
+        let mut starts = self.starts.lock().unwrap();
         for p in s.tabs.iter().flat_map(|t| &t.panes).chain(&s.popup).filter(|p| p.pid != 0) {
             pids.insert(p.name.clone(), p.pid);
+            if let (std::collections::btree_map::Entry::Vacant(e), Some(t)) = (starts.entry(p.pid), start_time(p.pid)) {
+                e.insert(t);
+            }
         }
         Ok(s)
     }
@@ -344,9 +352,14 @@ impl Daemon {
         }
         let _ = std::fs::remove_file(&self.sock);
         let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
-        let pids: Vec<i32> = self.pids.lock().unwrap().values().copied().collect();
-        for pid in started_by(&pids, &self.sock) {
-            let _ = kill(pid, libc::SIGKILL); // stop pane programs a daemon left behind
+        // Only the processes that are still the ones the daemon started: a
+        // pane that ended long ago may have left its pid to another program,
+        // another run's or one of the owner's.
+        let starts = self.starts.lock().unwrap().clone();
+        for pid in self.pids.lock().unwrap().values() {
+            if starts.get(pid).is_some_and(|t| start_time(*pid) == Some(*t)) {
+                let _ = kill(*pid, libc::SIGKILL); // stop pane programs a daemon left behind
+            }
         }
     }
 
@@ -460,19 +473,16 @@ fn ps(what: &str, pid: i32) -> String {
     output("ps", &["-o", what, "-p", &pid.to_string()]).trim().to_string()
 }
 
-/// Those of `pids` whose process a daemon on `sock` started: every pane's
-/// program has PH_SOCK set to it. The pids come from snapshots taken during
-/// the whole workflow, and a pane that ended long ago may have left its pid
-/// to another program by now, another run's daemon or one of the owner's,
-/// which must not be killed in its place.
-fn started_by(pids: &[i32], sock: &str) -> Vec<i32> {
-    if pids.is_empty() {
-        return Vec::new();
-    }
-    let list = pids.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",");
-    let mark = format!(" PH_SOCK={sock} ");
-    let out = output("ps", &["-wwE", "-o", "pid=,command=", "-p", &list]);
-    out.lines().filter(|l| format!("{l} ").contains(&mark)).filter_map(|l| l.split_whitespace().next()?.parse().ok()).collect()
+/// When a process started, in microseconds, from the kernel's own record
+/// (no ps: a ps that reads other processes can hang on a busy machine, seen
+/// for minutes with ps -E).
+fn start_time(pid: i32) -> Option<u64> {
+    // SAFETY: plain data, filled by a call that writes at most its size.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    // SAFETY: a valid pointer and its size.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (n == size).then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
 /// "" if no such process, else ps's STAT (Z = zombie).
