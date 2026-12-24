@@ -178,6 +178,7 @@ Why: he wants a discarded session gone from the folder and from the agent's sess
 
 ## Moving one to a folder leaves a link
 
+`C-o` in the popup (if what runs there is temporary, else the key is the program's), `C-a K` in a pane and `ph keep` take the mark away, give the session a name (the words of its prompt, unless `--name` says one) and move its own folder into the one he picks, or to `~/.ph/kept/<name>`. The picker is the box's list of folders (`ph move-to`), in a popup that lies over the agent's own: `Popup::under` holds that one until the list goes. The old path becomes a link to the new folder, for good. What that does, tried with the real agents on 2026-12-22 against a stand-in for their servers:
 
 | | Claude Code 2.1.356 | Codex 0.177.3 |
 |---|---|---|

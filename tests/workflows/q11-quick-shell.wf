@@ -47,6 +47,12 @@ expect popup= tabs=3 tab.3.panes=p8 tab.3.name=shop focus=p8
 focus S
 termkeys T C-a Space Tab f i v e Enter
 expect@5 popup=p10 p10.text~="$ five"
+# C-o is its program's, since it has no folder of its own to move: nano saves with
+# it. (`claude keys` is a fake that says which keys it gets.)
+termkeys T c l a u d e Space k e y s Enter
+expect@5 p10.text~="claude keys"
+termkeys T C-o
+expect popup=p10 p10.text~="got"
 termkeys T C-a x
 expect popup= focus=S T.row.39!~="discarded"
 gone p10

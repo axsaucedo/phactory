@@ -161,7 +161,7 @@ While the agent or the shell runs in the popup, the keys that make a split or a 
 |---|---|
 | `C-a s`, `C-a i` | it goes to the right of the pane you came from, or below it |
 | `C-a c`, `C-a !` | it goes to a tab of its own |
-| `C-o` | move it, with its files, to a folder you pick from the same list. In a pane this is `C-a K` |
+| `C-o` | move it, with its files, to a folder you pick from the same list, if it is temporary. In a pane this is `C-a K` |
 | `C-a x`, or a click outside | close it |
 
 A quick shell is not temporary unless you pick the temporary folder: closing it ends the shell and keeps nothing.
