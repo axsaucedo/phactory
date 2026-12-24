@@ -206,6 +206,8 @@ pub struct Pane {
     /// The session whose pane it was started from, until a session of its own
     /// is seen in it.
     pub(super) parent: String,
+    /// The pane whose command opened it, 0 for none. That pane may be gone.
+    pub(super) by: PaneId,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -449,6 +451,7 @@ impl Core {
                 resuming: false,
                 temp: None,
                 parent: String::new(),
+                by: 0,
                 fg: None,
                 fg_old: false,
                 learn_due: None,

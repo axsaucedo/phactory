@@ -360,7 +360,7 @@ fn ls(as_json: bool) -> i32 {
             panes.iter().map(move |p| {
                 json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "temporary": p["temporary"] != "",
                 })
             })

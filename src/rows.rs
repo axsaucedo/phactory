@@ -25,6 +25,9 @@ pub struct Row {
     /// All of that folder's path.
     pub path: String,
     pub temporary: bool,
+    /// How many panes it is under in the list: the one whose command opened it,
+    /// the one that opened that, and so on.
+    pub depth: usize,
     pub state: String,
     pub waits: bool,
     /// What it asks or is doing, in its own words.

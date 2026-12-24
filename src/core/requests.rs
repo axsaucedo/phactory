@@ -123,7 +123,7 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
-            "popup" => match self.request_popup(&r) {
+            "popup" => match self.request_popup(&r).inspect(|id| self.opened(*id, &r)) {
                 Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
                 Err(e) => Reply::err(e),
             },
@@ -435,6 +435,7 @@ impl Core {
                 "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(),
+                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(),
             });
             if check_redraw {
                 v["redraw"] = json!(screen::redraw_check(&p.term));
