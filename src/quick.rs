@@ -501,7 +501,7 @@ impl Box {
             }
         }
         let mut says = match self.shell {
-            true => vec![(lead, true, "shell")],
+            true => vec![(lead, true, if self.plan.is_some() { "command" } else { "shell" })],
             false => vec![(lead, true, "agent"), (blue, true, "  "), (blue, true, self.agents[0])],
         };
         says.push((plain, false, "  in "));
