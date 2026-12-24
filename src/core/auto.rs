@@ -2,6 +2,7 @@
 // end. Not here: what an automation is, its schedule and the record of its runs
 // (src/auto.rs), and the `ph auto` command (src/auto/cli.rs).
 use super::{Core, Dir};
+use super::views::What;
 use crate::agents::Session;
 use crate::auto::{self, Auto, Run, Trigger};
 use crate::layout::PaneId;
@@ -179,12 +180,18 @@ impl Core {
         }
     }
 
+    /// The pane of a run that goes on.
+    pub(super) fn pane_of(&self, run_id: &str) -> Option<PaneId> {
+        self.panes.values().find(|p| p.run.as_ref().is_some_and(|l| l.run.run_id == run_id)).map(|p| p.id)
+    }
+
     /// Since when a run of it goes on, if one does.
     fn going(&self, name: &str) -> Option<i64> {
         self.panes.values().filter_map(|p| Some(&p.run.as_ref()?.run)).chain(self.checks.iter().map(|c| &c.run)).find(|r| r.name == name).and_then(|r| r.start)
     }
 
-    fn record(&self, dir: &str, r: &Run) {
+    fn record(&mut self, dir: &str, r: &Run) {
+        (self.autos.read, self.dirty) = (false, true);
         if let Err(e) = auto::record(dir, r) {
             eprintln!("ph: {e}");
         }
@@ -433,6 +440,7 @@ impl Core {
         let set: BTreeMap<String, String> = serde_json::from_value(r["set"].clone()).unwrap_or_default();
         let name = r["name"].as_str().unwrap_or_default();
         let mut states = auto::states(&dir);
+        self.autos.read = false;
         let mut begun = Value::Null;
         // A new schedule counts from now, whatever was due by the old one.
         let mut anew = |a: Auto| {
@@ -481,6 +489,10 @@ impl Core {
             o => return Err(format!("no such thing to do: {o:?}")),
         };
         self.auto_due = Some(Instant::now()); // there may have been none until now
+        // From the box to type one in: he sees what he made.
+        if r["show"] == true {
+            self.toggle_view(What::Autos, &name);
+        }
         let mut v = self.describe(&dir, &name, &states, &auto::runs(&dir));
         if !begun.is_null() {
             v["run_id"] = begun;
@@ -489,7 +501,7 @@ impl Core {
     }
 
     /// Everything about one, for the list and for whatever shows it.
-    fn describe(&self, dir: &str, name: &str, states: &auto::States, runs: &[Run]) -> Value {
+    pub(super) fn describe(&self, dir: &str, name: &str, states: &auto::States, runs: &[Run]) -> Value {
         let s = states.get(name).cloned().unwrap_or_default();
         let (a, error) = match auto::read(dir, name) {
             Ok(a) => (a, String::new()),

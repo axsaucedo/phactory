@@ -8,7 +8,7 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs. Same struct, same thread; they
+// pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
@@ -20,6 +20,7 @@ mod render;
 mod requests;
 mod saved;
 mod temp;
+mod views;
 
 use crate::draw;
 use crate::input::{Decoder, Ev};
@@ -38,6 +39,7 @@ use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
 use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
+use views::Autos;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::os::fd::AsRawFd;
@@ -200,6 +202,8 @@ pub struct Core {
     /// `skip-if` runs.
     auto_due: Option<Instant>,
     checks: Vec<auto::Check>,
+    /// What the views and the sidebar show of them, read when it is drawn after a change.
+    autos: Autos,
 }
 
 impl Core {
@@ -264,6 +268,7 @@ impl Core {
             aged: Instant::now(),
             auto_due: None,
             checks: Vec::new(),
+            autos: Autos::default(),
             bell: false,
             clip: None,
             drag: None,

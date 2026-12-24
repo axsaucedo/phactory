@@ -94,6 +94,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
+| `C-a a` | your automations: when each runs, how it went, its runs and their logs ([Automations](#automations)) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
 | `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |
@@ -221,6 +222,8 @@ ph auto rm deps-check
 **ph has to run,** but the Mac may sleep. What was due meanwhile runs once when it is awake again, however often it was missed. While a run goes on the Mac does not go to sleep by itself; closing the lid still does it. A run that a restart of ph cuts off is started again once, in the same conversation.
 
 **How a run went** is what it writes to `$PH_RUN_DIR/outcome`: first `ok`, `nothing-to-do`, `failed` or `blocked-on-owner`, then what you like, such as the path of a report and numbers as JSON. Tell the agent so in the prompt or in the skill it runs. Without that file a run is `ok` when the agent has finished its turn, or its command ended with 0. `--skip-if "test ! -s queue.txt"` looks first if there is anything to do, and starts no agent if that command succeeds.
+
+**`C-a a`** shows them all in a popup, with what is known of the selected one beside the list. `r` runs it now, `p` pauses it or goes on, `d` removes it after a `y`, and `/` filters. Enter shows its runs, and Enter there goes to the pane of a run that goes on, or opens the log of one that is over. `o` goes on in the session of its agent. Escape leads back. A run that found nothing to do has a grey ring, one that failed a red cross, and amber is what was due and did not happen, or needs you.
 
 **In a repository** an automation is a file beside the skill it runs, and `ph auto add skills/scan.conf` takes it from there. ph reads it at each run, so a commit changes it:
 

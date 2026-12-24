@@ -137,12 +137,8 @@ fn log(name: &str, as_json: bool) -> Result<String, String> {
         return Ok(format!("{name} has not run yet"));
     }
     let row = |r: &Run| {
-        let took = r.start.zip(r.end).map_or(String::new(), |(s, e)| match e - s {
-            n @ 0..60 => format!("{n} s"),
-            n => format!("{} min", (n + 30) / 60),
-        });
         let more = [&r.report, &r.reason].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join("  ");
-        vec![day(&json!(r.start.or(r.scheduled_at))), if r.going() { "running".into() } else { r.outcome.clone() }, took, if r.run_id.is_empty() { "-".into() } else { r.run_id.clone() }, more]
+        vec![day(&json!(r.start.or(r.scheduled_at))), if r.going() { "running".into() } else { r.outcome.clone() }, r.took(), if r.run_id.is_empty() { "-".into() } else { r.run_id.clone() }, more]
     };
     Ok(format!("{}\n\nph auto log {name} RUN prints what was on its screen; {} has them all", columns(&mine.iter().map(row).collect::<Vec<_>>()), ledger(&dir)))
 }

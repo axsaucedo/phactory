@@ -70,7 +70,7 @@ flowchart TD
   auto --> agents & client & rows
   client --> fx & proc & proto
   copy --> input & screen & vt
-  core --> agents & auto & copy & draw & fx & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & vt
+  core --> agents & auto & copy & draw & find & fx & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> draw & layout & look

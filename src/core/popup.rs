@@ -101,7 +101,7 @@ impl Core {
             return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
         }
         if self.list.is_some() {
-            return Err("the overview is open; one popup at a time".into());
+            return Err("one of ph's own lists is open; one popup at a time".into());
         }
         self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
     }

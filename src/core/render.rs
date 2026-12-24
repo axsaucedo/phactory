@@ -466,6 +466,7 @@ impl Core {
     }
 
     fn compose(&mut self, ascii: bool, shader: bool) -> (Grid, Cursor) {
+        self.load_autos();
         let brush = Brush { ascii, shader, look: self.fx.look, spin: if shader { 0 } else { self.spun.0 } };
         let (cols, rows) = (self.ui_cols, self.ui_rows);
         let mut top = draw::grid(cols, 1);
@@ -618,8 +619,9 @@ impl Core {
             let r = layout::inner(bx, self.pad());
             let (cells, x, row) = self.list_cells(r, &brush);
             scene.row = row;
-            cursor = Cursor { x: r.x + x, y: r.y, visible: true, shape: 6 };
-            above.push((((0, bx, "none", false, false), named(bx, true, 1.0)), cells));
+            cursor = Cursor { x: r.x + x.unwrap_or(0), y: r.y, visible: x.is_some(), shape: 6 };
+            let title = self.list.as_ref().map(|l| l.what.title(ascii)).unwrap_or_default();
+            above.push((((0, bx, "none", false, false), draw::PaneView { prog: title, ..named(bx, true, 1.0) }), cells));
         }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);

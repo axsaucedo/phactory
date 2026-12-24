@@ -226,6 +226,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
+| `a` | the automations in a popup, or away with it (section 12) |
 | `1`..`9` | tab by number |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
@@ -347,6 +348,7 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `state.json` | By name: `paused`, `seen` (seconds since 1970: every time up to it is dealt with) and `when` (the schedule that `seen` is about). |
 | `runs.jsonl` | One line for each run, missed time and skipped time, in the order they began. |
 | `runs/<run_id>/` | `prompt`, `log` (the pane's text with its history), `outcome` if the run wrote one, and `run.json`: its line, with `asked` (the prompt or command) and `resume` (its agent session). `run_id` is `<name>-<YYYYMMDD>-<HHMM>`, with `-2` and so on for more in one minute. |
+
 
 **The file.** Lines of `key = value`. A line that begins with a blank goes on with the value above, `#` begins a comment, and a key that is not in this list is an error.
 

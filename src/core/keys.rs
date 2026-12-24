@@ -4,6 +4,7 @@
 // to panes and tabs (core.rs).
 use super::Core;
 use super::popup::{Kind, LIST};
+use super::views::What;
 use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
@@ -400,7 +401,7 @@ impl Core {
             return;
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a"].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -483,6 +484,8 @@ impl Core {
             }
         } else if k.is('w', none) {
             self.toggle_list();
+        } else if k.is('a', none) {
+            self.toggle_view(What::Autos, "");
         } else if k.is('g', none) {
             self.toggle_side();
         } else if k.text == "N" {

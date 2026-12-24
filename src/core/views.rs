@@ -1,0 +1,524 @@
+// The other lists in the overview's popup: his automations with their runs (C-a a).
+// The box, the split, the scrolling and the filter are the overview's
+// (list.rs); here is what is in them and what their keys do. Everything a key does
+// is a command too, and goes the way that takes. Letters are keys here, so a filter
+// begins with /.
+use super::Core;
+use super::list::{Line, List, wrap};
+use super::popup::Shape;
+use crate::auto::{self, Run};
+use crate::draw::{self, Brush, Grid};
+use crate::input::{self, Ev};
+use crate::layout::{PaneId, Rect};
+use crate::look::{self, mix};
+use crate::vt::{Key, Mods, Style, columns};
+use crate::{find, rows, view};
+use serde_json::{Value, json};
+use std::hash::{Hash, Hasher};
+
+/// Of one automation the runs that are listed: the latest. All are counted.
+const LISTED: usize = 200;
+/// Of a log what is read to show its end.
+const TAIL: u64 = 64 << 10;
+
+/// Which list the popup has.
+#[derive(Clone, Default, PartialEq)]
+pub(super) enum What {
+    #[default]
+    Panes,
+    Autos,
+    /// The runs of one automation.
+    Runs(String),
+}
+
+impl What {
+    pub(super) fn title(&self, ascii: bool) -> String {
+        match self {
+            What::Panes => "overview".into(),
+            What::Autos => "automations".into(),
+            What::Runs(name) => format!("automations {} {name}", if ascii { "-" } else { "·" }),
+        }
+    }
+
+    pub(super) fn empty(&self) -> &'static str {
+        if *self == What::Autos { "no automations yet; n makes one" } else { "it has not run yet" }
+    }
+
+    /// Whether what is known of the selected line is beside the list.
+    pub(super) fn beside(&self) -> bool {
+        true
+    }
+}
+
+/// All automations, as `ph auto --json` has them, and all runs, the latest last.
+#[derive(Default)]
+pub(super) struct Autos {
+    list: Vec<Value>,
+    runs: Vec<Run>,
+    /// Nothing has changed since.
+    pub(super) read: bool,
+}
+
+/// What stands for a line of a view where a list has the numbers of panes. Not its
+/// place: that is another's when one comes or goes, and a key would hit the wrong one.
+fn id_of(name: &str) -> PaneId {
+    let mut h = std::hash::DefaultHasher::new();
+    name.hash(&mut h);
+    h.finish() as PaneId | 1 << 31
+}
+
+fn run_key(r: &Run) -> String {
+    if r.run_id.is_empty() { format!("{} {:?} {}", r.name, r.scheduled_at, r.outcome) } else { r.run_id.clone() }
+}
+
+fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or("")
+}
+
+/// When a run began, or should have.
+fn time(r: &Run) -> i64 {
+    r.start.or(r.scheduled_at).unwrap_or(0)
+}
+
+fn at(t: i64) -> String {
+    format!("{} {}", auto::day(t), auto::clock(t))
+}
+
+/// Late, and nothing makes up for it now.
+fn late(a: &Value) -> bool {
+    a["overdue"] == true && a["running"].is_null() && a["paused"] != true
+}
+
+/// The mark and the word of an outcome. That there was nothing to do is no failure: it
+/// differs from one in shape, colour and word.
+fn outcome(o: &str, b: &Brush) -> [(String, Style); 2] {
+    let (state, mark) = match o {
+        "ok" => ("done", draw::mark("done", b.ascii)),
+        "failed" => ("error", draw::mark("error", b.ascii)),
+        "blocked-on-owner" => ("blocked", draw::mark("blocked", b.ascii)),
+        "running" => ("working", b.mark("working")),
+        "nothing-to-do" => ("", draw::mark("idle", b.ascii)),
+        _ => ("blocked", if b.ascii { "~" } else { "◌" }), // it was due and was not done
+    };
+    let dim = draw::fg(draw::DIM);
+    let ink = if state.is_empty() { draw::fg(draw::GREY) } else { b.state(state) };
+    [(format!("{mark} "), ink), (o.into(), if matches!(state, "" | "done") { dim } else { ink })]
+}
+
+/// An agent's logo, or a character for it; a command has the shell's.
+fn sign(agent: &str, b: &Brush) -> (String, Style) {
+    match agent {
+        "" => ("$ ".into(), draw::fg(draw::DIM)),
+        _ if b.logos() => b.sign(agent, "idle", false),
+        _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(b.look.theme()[0])),
+    }
+}
+
+/// The pieces one after another; the column after them.
+fn puts(g: &mut Grid, x: i32, y: i32, parts: &[(String, Style)], b: &Brush, end: i32) -> i32 {
+    parts.iter().fold(x, |x, (t, st)| draw::put(g, x, y, &draw::cut(t, end - x, b.ascii), *st, end))
+}
+
+/// The end of a log that is kept.
+fn tail(path: &str) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut b = Vec::new();
+    let _ = std::fs::File::open(path).and_then(|mut f| {
+        let from = f.metadata()?.len().saturating_sub(TAIL);
+        f.seek(SeekFrom::Start(from))?;
+        f.read_to_end(&mut b)
+    });
+    String::from_utf8_lossy(&b).into_owned()
+}
+
+impl Core {
+    /// Read what there is of automations, if something has changed since. The runs of
+    /// years are one file, so not at every frame.
+    pub(super) fn load_autos(&mut self) {
+        if self.autos.read {
+            return;
+        }
+        let (mut list, mut runs) = (Vec::new(), Vec::new());
+        if let Some(dir) = self.dir() {
+            let names = auto::names(&dir);
+            if !names.is_empty() {
+                runs = auto::runs(&dir);
+                let states = auto::states(&dir);
+                list = names.iter().map(|n| self.describe(&dir, n, &states, &runs)).collect();
+            }
+        }
+        self.autos = Autos { list, runs, read: true };
+    }
+
+    fn runs_of(&self, name: &str) -> impl Iterator<Item = &Run> {
+        self.autos.runs.iter().rev().filter(move |r| r.name == name)
+    }
+
+    // ---- opening, and what is selected ----
+
+    /// C-a a: a view in the popup, or away with it. `name` is selected in it, else the
+    /// first that is late.
+    pub(super) fn toggle_view(&mut self, what: What, name: &str) {
+        let open = self.list.as_ref().is_some_and(|l| l.what != What::Panes) && name.is_empty();
+        self.close_popup();
+        if open || self.front().is_none() {
+            return;
+        }
+        self.autos.read = false; // he may have changed a file himself
+        self.load_autos();
+        let first = || self.autos.list.iter().find(|a| late(a)).map_or("", |a| text(a, "name"));
+        let at = id_of(if name.is_empty() { first() } else { name });
+        self.list = Some(List { what, at, ..Default::default() });
+    }
+
+    /// What is selected, by name, for the snapshot.
+    pub(super) fn list_name(&self, id: PaneId) -> Option<String> {
+        match self.list.as_ref().map_or(&What::Panes, |l| &l.what) {
+            What::Panes => self.panes.get(&id).map(|p| p.name.clone()),
+            What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
+            What::Runs(n) => self.run_at(n, id).map(run_key),
+        }
+    }
+
+    fn auto_at(&self, id: PaneId) -> Option<&Value> {
+        self.autos.list.iter().find(|a| id_of(text(a, "name")) == id)
+    }
+
+    fn run_at(&self, name: &str, id: PaneId) -> Option<&Run> {
+        self.runs_of(name).find(|r| id_of(&run_key(r)) == id)
+    }
+
+    // ---- keys and clicks ----
+
+    /// A key while a view has them; false if it goes on to ph's keys without a prefix.
+    pub(super) fn view_key(&mut self, e: &Ev) -> bool {
+        let id = self.list_at().unwrap_or(0);
+        let Some(l) = &mut self.list else { return false };
+        let k = match e {
+            Ev::Paste(b) if l.typing => {
+                l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control()));
+                return true;
+            }
+            Ev::Key(k) => k,
+            _ => return true,
+        };
+        if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some() || k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+            return false;
+        }
+        if let Some(name) = l.ask.take() {
+            if k.text == "y" {
+                self.auto_do("rm", &name);
+            }
+            return true;
+        }
+        let j = if l.typing { Mods::CTRL } else { k.mods };
+        match (k.key, k.cp) {
+            (Key::ArrowDown, _) => self.list_step(1),
+            (Key::ArrowUp, _) => self.list_step(-1),
+            (_, 'j') if k.mods == j => self.list_step(1),
+            (_, 'k') if k.mods == j => self.list_step(-1),
+            (Key::Escape, _) if l.typing || !l.filter.is_empty() => (l.typing, l.filter) = (false, String::new()),
+            (Key::Escape, _) => match &l.what {
+                What::Runs(n) => *l = List { what: What::Autos, at: id_of(n), ..Default::default() },
+                _ => self.close_popup(),
+            },
+            (Key::Enter, _) if l.typing => l.typing = false,
+            _ if l.typing => input::edit_line(&mut l.filter, k),
+            (Key::Enter, _) => self.view_enter(id),
+            _ if k.text == "/" => l.typing = true,
+            _ if k.mods.is_empty() => self.view_letter(id, &k.text),
+            _ => {}
+        }
+        true
+    }
+
+    /// A click selects, and one on what is selected is Enter.
+    pub(super) fn view_click(&mut self, id: PaneId) {
+        if self.list_at() == Some(id) {
+            return self.view_enter(id);
+        }
+        if let Some(l) = &mut self.list {
+            (l.at, l.ask) = (id, None);
+        }
+    }
+
+    fn view_enter(&mut self, id: PaneId) {
+        match self.list.as_ref().map(|l| l.what.clone()) {
+            Some(What::Autos) => {
+                let Some(name) = self.auto_at(id).map(|a| text(a, "name").to_string()) else { return };
+                self.list = Some(List { what: What::Runs(name), ..Default::default() }); // the latest
+            }
+            Some(What::Runs(n)) => {
+                let Some(r) = self.run_at(&n, id).cloned() else { return };
+                if let Some(pane) = self.pane_of(&r.run_id) {
+                    self.close_popup();
+                    self.focus_pane(pane);
+                } else if std::path::Path::new(&r.log).is_file() {
+                    self.close_popup();
+                    let title = format!("{n} {} {}", if self.ui.iter().any(|c| c.ascii) { "-" } else { "·" }, at(time(&r)));
+                    if let Err(e) = view::reading(&r.log).and_then(|argv| self.open_popup(argv, "", &title, Shape { size: (90, 92), at: (50, 50) })) {
+                        self.say("ph view", e);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn view_letter(&mut self, id: PaneId, key: &str) {
+        match self.list.as_ref().map(|l| l.what.clone()) {
+            Some(What::Runs(n)) if key == "o" => {
+                if let Some(r) = self.run_at(&n, id).cloned() {
+                    self.go_on(&r);
+                }
+            }
+            Some(What::Autos) => {
+                let Some(a) = self.auto_at(id) else { return };
+                let (name, paused) = (text(a, "name").to_string(), a["paused"] == true);
+                match key {
+                    "r" => self.auto_do("run", &name),
+                    "p" => self.auto_do(if paused { "resume" } else { "pause" }, &name),
+                    "d" | "x" => self.list.iter_mut().for_each(|l| l.ask = Some(name.clone())),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// As `ph auto run NAME` and the like.
+    fn auto_do(&mut self, what: &str, name: &str) {
+        self.log(json!({"op": "auto", "do": what, "name": name, "from": format!("client {}", self.from.unwrap_or(0))}));
+        if let Err(e) = self.request_auto(&json!({"do": what, "name": name}).to_string()) {
+            self.say(&format!("ph auto {what} {name}"), e);
+        }
+    }
+
+    /// The agent of a run that is over, in its session: where it is open, else in a
+    /// new tab, as `ph open` does.
+    fn go_on(&mut self, r: &Run) {
+        let open = self.panes.values().find(|p| !r.session.is_empty() && p.agent.as_ref().is_some_and(|a| a.id == r.session)).map(|p| p.id);
+        if let Some(id) = open {
+            self.close_popup();
+            return self.focus_pane(id);
+        }
+        let Some(s) = self.dir().and_then(|d| auto::session(&d, &r.run_id)) else { return self.say("cannot go on with it", "the run has no session of an agent".into()) };
+        self.close_popup();
+        match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, &[]) {
+            Ok(id) => self.panes[&id].input.send((s.back() + "\r").into_bytes()),
+            Err(e) => self.say("ph open", e),
+        }
+    }
+
+    // ---- the list ----
+
+    pub(super) fn view_lines(&self, l: &List, sel: PaneId, b: &Brush) -> Vec<Line> {
+        let words: Vec<String> = l.filter.split_whitespace().map(str::to_lowercase).collect();
+        let has = |all: &str| words.iter().all(|w| all.to_lowercase().contains(w.as_str()));
+        let wash = |id| if id == sel { 2 } else { 0 };
+        let (dim, grey, name_ink) = (draw::fg(draw::DIM), draw::fg(draw::GREY), draw::fg(draw::NAME));
+        let bright = draw::fg(draw::BRIGHT);
+        let mut out = Vec::new();
+        match &l.what {
+            What::Panes => {}
+            What::Autos => {
+                for a in &self.autos.list {
+                    let (name, paused) = (text(a, "name"), a["paused"] == true);
+                    let last = if a["running"].is_null() { text(&a["last"], "outcome") } else { "running" };
+                    let broken = !text(a, "error").is_empty();
+                    let state = if broken { "cannot run" } else if paused { "paused" } else if late(a) { "overdue" } else { "" };
+                    if !has(&[name, text(a, "says"), text(a, "agent"), last, state].join(" ")) {
+                        continue;
+                    }
+                    let id = id_of(name);
+                    let ink = if id == sel { bright } else if paused { grey } else if late(a) || last == "running" || broken { bright } else { name_ink };
+                    let right = if last.is_empty() { vec![("has not run".into(), grey)] } else { outcome(last, b).into() };
+                    if !out.is_empty() {
+                        out.push(Line::default());
+                    }
+                    out.push(Line { pane: Some(id), text: vec![("  ".into(), dim), sign(text(a, "agent"), b), (name.into(), ink)], right, wash: wash(id), ..Default::default() });
+                    let next = a["next"].as_i64().map(|t| if auto::day(t) == "today" { auto::clock(t) } else { auto::day(t) }).unwrap_or_default();
+                    let mut right = Vec::new();
+                    match state {
+                        "cannot run" => right.push((state.into(), b.state("error"))),
+                        "paused" => right.push((state.into(), grey)),
+                        "overdue" => {
+                            let l = &a["last"];
+                            let since = l["scheduled_at"].as_i64().or(l["start"].as_i64()).unwrap_or(0);
+                            right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state("blocked")));
+                            right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
+                        }
+                        _ => right.push((next, dim)),
+                    }
+                    out.push(Line { pane: Some(id), text: vec![(format!("    {}", text(a, "says")), if paused { grey } else { dim })], right, wash: wash(id), ..Default::default() });
+                }
+            }
+            What::Runs(n) => {
+                for r in self.runs_of(n).take(LISTED) {
+                    let o = if r.going() { "running" } else { &r.outcome };
+                    let when = at(time(r));
+                    if !has(&[&when, o, &r.reason].join(" ")) {
+                        continue;
+                    }
+                    let id = id_of(&run_key(r));
+                    let ink = if id == sel { bright } else { name_ink };
+                    let [mark, word] = outcome(o, b);
+                    out.push(Line { pane: Some(id), text: vec![(format!(" {when:<16}"), ink), mark, word], right: vec![(r.took(), grey)], wash: wash(id), ..Default::default() });
+                }
+            }
+        }
+        out
+    }
+
+    /// The last row of the list: its keys, or what it asks.
+    pub(super) fn view_foot(&self, g: &mut Grid, l: &List, r: Rect, b: &Brush) {
+        let keys: &[(&str, &str)] = match &l.what {
+            _ if l.typing => &[("enter", "keep it"), ("esc", "show all")],
+            What::Runs(_) => &[("enter", "read it"), ("o", "go on with it"), ("esc", "back")],
+            _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
+        };
+        if let Some(name) = &l.ask {
+            let ask = [(format!("remove {name}? "), b.state("blocked")), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
+            puts(g, 1, r.h - 1, &ask, b, r.w);
+            return;
+        }
+        foot(g, 1, r.h - 1, keys, b, r.w);
+    }
+
+    // ---- what is beside it ----
+
+    pub(super) fn view_beside(&self, g: &mut Grid, l: &List, id: PaneId, r: Rect, b: &Brush) {
+        match &l.what {
+            What::Autos => self.about_auto(g, id, r, b),
+            What::Runs(n) => self.about_run(g, n, id, r, b),
+            _ => {}
+        }
+    }
+
+    fn about_auto(&self, g: &mut Grid, id: PaneId, r: Rect, b: &Brush) {
+        let Some(a) = self.auto_at(id) else { return };
+        let (bright, dim, grey) = (draw::fg(draw::BRIGHT), draw::fg(draw::DIM), draw::fg(draw::GREY));
+        let end = r.x + r.w;
+        let name = text(a, "name");
+        puts(g, r.x, 0, &[(name.into(), Style { bold: true, ..bright }), (format!("  {}", find::short(text(a, "folder"))), dim)], b, end);
+        let mut y = 2;
+        let mut row = |k: &str, v: &[(String, Style)]| {
+            draw::put(g, r.x, y, k, grey, end);
+            puts(g, r.x + 9, y, v, b, end);
+            y += 1;
+        };
+        if !text(a, "error").is_empty() {
+            for (i, l) in wrap(text(a, "error"), r.w - 9, 3).into_iter().enumerate() {
+                row(if i == 0 { "error" } else { "" }, &[(l, b.state("error"))]);
+            }
+        }
+        row("when", &[(text(a, "says").into(), bright)]);
+        let run = |v: &Value| serde_json::from_value::<Run>(v.clone()).ok();
+        let (last, now) = (run(&a["last"]), run(&a["running"]));
+        if let Some(l) = &now {
+            let [mark, word] = outcome("running", b);
+            row("now", &[mark, word, (format!("  since {}", at(time(l))), dim)]);
+        }
+        if let Some(l) = &last {
+            let [mark, word] = outcome(&l.outcome, b);
+            let why = if l.reason.is_empty() { String::new() } else { format!(", {}", l.reason) };
+            row("last", &[mark, word, (format!("  {}{why}", at(time(l))), dim)]);
+        }
+        row("next", &[a["next"].as_i64().map_or(("paused".into(), grey), |t| (at(t), bright))]);
+        let model = Some(text(a, "model")).filter(|m| !m.is_empty()).map(|m| format!("  {m}")).unwrap_or_default();
+        let (agent, cmd) = (text(a, "agent"), text(a, "cmd"));
+        if !agent.is_empty() {
+            row("agent", &[sign(agent, b), (agent.into(), bright), (model, dim)]);
+        }
+        for (i, l) in wrap(if cmd.is_empty() { text(a, "prompt") } else { cmd }, r.w - 9, 3).into_iter().enumerate() {
+            row(if i > 0 { "" } else if cmd.is_empty() { "prompt" } else { "command" }, &[(l, bright)]);
+        }
+        if !text(a, "skip_if").is_empty() {
+            row("skip-if", &[(text(a, "skip_if").into(), bright)]);
+        }
+        row("file", &[(find::short(text(a, "file")), dim)]);
+        let kept = self.runs_of(name).filter(|r| !r.run_id.is_empty()).count();
+        let folder = self.dir().map(|d| find::short(&auto::folder(&d, ""))).unwrap_or_default();
+        row("runs", &[(kept.to_string(), bright), (format!(", kept in {}", folder.trim_end_matches('/')), dim)]);
+        y += 1;
+        let paused = a["paused"] == true;
+        let does = [
+            ("enter", "its runs", format!("ph auto log {name}")),
+            ("r", "run it now", format!("ph auto run {name}")),
+            ("p", if paused { "go on with it" } else { "pause it" }, format!("ph auto {} {name}", if paused { "resume" } else { "pause" })),
+            ("e", "edit it", format!("ph auto edit {name}")),
+            ("n", "a new one", "ph auto add".into()),
+            ("d", "remove it", format!("ph auto rm {name}")),
+        ];
+        for (k, what, command) in &does {
+            draw::put(g, r.x, y, k, key_ink(b), end);
+            draw::put(g, r.x + 7, y, what, bright, end);
+            draw::put(g, r.x + 23, y, &draw::cut(command, r.w - 23, b.ascii), grey, end);
+            y += 1;
+        }
+        let Some(of) = now.as_ref().or(last.as_ref()).filter(|l| !l.run_id.is_empty()) else { return };
+        if y + 4 <= r.h {
+            draw::put(g, r.x, y + 1, if now.is_some() { "what it shows now" } else { "the end of the last run" }, grey, end);
+            draw::put(g, r.x, y + 2, &rule(r.w - 1, b), rule_ink(b), end);
+            self.end_of(g, of, Rect { y: y + 3, h: r.h - y - 3, ..r });
+        }
+    }
+
+    fn about_run(&self, g: &mut Grid, name: &str, id: PaneId, r: Rect, b: &Brush) {
+        let Some(run) = self.run_at(name, id) else { return };
+        let (bright, dim, grey) = (draw::fg(draw::BRIGHT), draw::fg(draw::DIM), draw::fg(draw::GREY));
+        let end = r.x + r.w;
+        puts(g, r.x, 0, &[(at(time(run)), Style { bold: true, ..bright }), (format!("  {}", run.run_id), dim)], b, end);
+        let [mark, word] = outcome(if run.going() { "running" } else { &run.outcome }, b);
+        let dot = if b.ascii { " - " } else { " · " };
+        let more = [run.took(), run.exit.map(|e| format!("exit {e}")).unwrap_or_default(), if run.trigger == auto::Trigger::Manual { "started by hand".into() } else { String::new() }, run.agent.clone(), run.model.clone()];
+        let more: String = more.iter().filter(|m| !m.is_empty()).map(|m| format!("{dot}{m}")).collect();
+        puts(g, r.x, 1, &[mark, word, (more, dim)], b, end);
+        let mut y = 2;
+        for l in wrap(&run.reason, r.w, 3) {
+            draw::put(g, r.x, y, &l, bright, end);
+            y += 1;
+        }
+        if run.run_id.is_empty() {
+            return;
+        }
+        self.end_of(g, run, Rect { y: y + 1, h: r.h - y - 3, ..r });
+        let what = if self.pane_of(&run.run_id).is_some() { [" goes to its pane".to_string(), String::new()] } else { [" reads it: ".into(), format!("ph view {}", find::short(&run.log))] };
+        let [says, command] = what;
+        puts(g, r.x, r.h - 1, &[("enter".into(), key_ink(b)), (says, dim), (command, grey)], b, end);
+    }
+
+    /// The last lines of a run: of its log, or of its pane while it goes on.
+    fn end_of(&self, g: &mut Grid, run: &Run, r: Rect) {
+        let pane = self.pane_of(&run.run_id).and_then(|id| self.panes.get(&id));
+        let all = pane.map_or_else(|| tail(&run.log), |p| p.text(false));
+        let lines: Vec<&str> = all.trim_end().lines().collect();
+        for (i, l) in lines[lines.len().saturating_sub(r.h.max(0) as usize)..].iter().enumerate() {
+            draw::put(g, r.x, r.y + i as i32, l, draw::fg(draw::NAME), r.x + r.w);
+        }
+    }
+}
+
+fn key_ink(b: &Brush) -> Style {
+    Style { bold: true, ..draw::fg(look::bright(b.look.theme()[2])) }
+}
+
+fn rule_ink(b: &Brush) -> Style {
+    draw::fg(mix((0, 0, 0), b.look.theme()[0], 0.35))
+}
+
+fn rule(w: i32, b: &Brush) -> String {
+    (if b.ascii { "-" } else { "─" }).repeat(w.max(0) as usize)
+}
+
+/// Keys and what they do, as many as fit.
+fn foot(g: &mut Grid, x: i32, y: i32, keys: &[(&str, &str)], b: &Brush, end: i32) {
+    let mut x = x;
+    for (k, what) in keys {
+        if x + columns(k) + 1 + columns(what) > end {
+            return;
+        }
+        x = draw::put(g, x, y, k, key_ink(b), end);
+        x = draw::put(g, x + 1, y, what, draw::fg(draw::DIM), end) + 2;
+    }
+}

@@ -124,6 +124,11 @@ fn shows() -> bool {
     state.is_some_and(|s| s["pictures"] == true)
 }
 
+/// What shows the log of a run, in a popup the daemon opens itself.
+pub fn reading(file: &str) -> Result<Vec<String>, String> {
+    reader(&Asked { file: file.into(), ..Default::default() })
+}
+
 /// bat has colours and numbers, less is on every Mac, and `q` leaves both. Not his
 /// editor: it takes longer to start, and a file to read should not be one to change.
 fn reader(r: &Asked) -> Result<Vec<String>, String> {

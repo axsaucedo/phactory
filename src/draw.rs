@@ -33,7 +33,7 @@ const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
 pub const GREY: (u8, u8, u8) = (88, 88, 92);
 /// A tab that is not in front.
 const NUMBER: Rgb = (112, 112, 120);
-const NAME: Rgb = (176, 176, 186);
+pub const NAME: Rgb = (176, 176, 186);
 pub const DIM: (u8, u8, u8) = (150, 150, 150);
 pub const BRIGHT: (u8, u8, u8) = (230, 230, 230);
 /// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
