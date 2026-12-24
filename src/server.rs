@@ -129,15 +129,17 @@ pub fn run(a: Args) -> i32 {
 /// Take the lock beside the socket. Everything after it (removing the socket,
 /// ending the programs the last daemon left) would harm a daemon that is
 /// alive, and a failed connection does not prove that it is dead. One that
-/// is just stopping gets a moment to finish.
+/// is just stopping gets a moment to finish, also while connections still go
+/// through: a program that it was just starting has a copy of its socket and
+/// of this lock until its exec, and answers nothing.
 fn lock(sock: &str) -> Result<std::fs::File, String> {
     let path = format!("{sock}.lock");
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
     let until = Instant::now() + LOCK_WAIT;
     // SAFETY: flock(2) on a file we own; the lock goes with the last copy of
-    // the descriptor, which no program inherits (it is close-on-exec).
+    // the descriptor, which no program keeps (it is close-on-exec).
     while unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        if UnixStream::connect(sock).is_ok() || Instant::now() > until {
+        if Instant::now() > until {
             return Err(format!("another daemon holds {path}; leaving it alone"));
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -173,6 +175,10 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     let reply = |s: &mut UnixStream, mut r: Reply| {
         r.v = proto::PROTO;
         let _ = proto::write_json(s, &r);
+        // A client reads until the end, and closing is not one while anybody
+        // else has a copy. A pane started between accept and the close-on-exec
+        // that follows it keeps one for as long as it is open.
+        let _ = s.shutdown(std::net::Shutdown::Write);
     };
     let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + REQUEST_DEADLINE) {
         Ok(f) => f,

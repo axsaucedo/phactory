@@ -11,7 +11,9 @@ expect T.row.0~=" 1 " A.size=118x36
 # A pane lets the client go on, not a step, and says nothing for a while
 # after: a request or output in the moment the client catches up would hide
 # a daemon that ends just then.
-write go-on.sh "sleep 2.5\nkill -CONT $(ps -axo pid=,stat=,command= | awk -v b=\"$PH_BIN\" '$2 ~ /^T/ && $3 == b && NF == 3 { print $1 }')\nsleep 2"
+# The client is this run's: the stopped bare ph whose parent is the runner, the
+# daemon's parent (go-on.sh's parent is S's shell, whose parent is the daemon).
+write go-on.sh "r=$(ps -o ppid= -p $(ps -o ppid= -p $PPID) | tr -d ' ')\nsleep 2.5\nkill -CONT $(ps -axo pid=,ppid=,stat=,command= | awk -v r=$r -v b=\"$PH_BIN\" '$2 == r && $3 ~ /^T/ && $4 == b && NF == 4 { print $1 }')\nsleep 2"
 termkill T 17
 say A flood 60000
 expect@20 A.text~="END"

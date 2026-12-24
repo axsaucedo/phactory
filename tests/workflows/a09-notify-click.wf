@@ -11,7 +11,9 @@ split A h B /bin/sh
 newtab C fake:claude agent
 say A mkdir -p blue; cd blue; exec claude agent
 say B mkdir -p green; cd green; exec claude agent
-expect@5 A.shown=unknown B.shown=unknown
+# Both agents are up: each has said it is ready and reported idle. ("unknown", the
+# state before the first report, lasts only until the agent prints its first line.)
+expect@5 A.text~="agent  ready" B.text~="agent  ready" A.shown=idle B.shown=idle
 phrun R rename-tab 2 shop
 phrun N notify mode=on wait=1
 write click.sh "$PH_NOTIFY_HELPER click $1@$PH_SOCK 2> said; echo went to $1"

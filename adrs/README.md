@@ -38,7 +38,7 @@ The design record in `.github/adrs/001-agentic-multiplexer/` is how the decision
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. The palette and the pickers are `fzf` in a popup. |
 | `ph-dev daemon` | Only for the staging copy: the same daemon from another build, with everything in `~/.ph-dev/`. |
-| `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on `~/.ph-test-*.sock` and their files under `tmp/runner`. |
+| `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on sockets in `~/.ph-run-<pid>/` and their files under `tmp/runner`. |
 
 Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move it:
 

@@ -28,6 +28,11 @@ pub(super) const FRAME: Duration = Duration::from_millis(8);
 const SPIN: Duration = Duration::from_millis(200);
 /// How often the power source is looked at.
 const POWER: Duration = Duration::from_secs(30);
+/// How often the panes on screen are looked at again for what runs in front.
+/// A program that comes later than ph looks after output (LEARN_AFTER), and
+/// prints nothing, is seen this way. Not the job's process group, which an
+/// exec keeps: `sh later.sh` that execs tail is the same job.
+const FRONT: Duration = Duration::from_secs(1);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
 /// A window with the shader that he is not in gets a frame at most this often:
@@ -365,6 +370,19 @@ impl Core {
 
     pub(super) fn shader_due(&self) -> Option<Instant> {
         if (0..self.ui.len()).any(|i| self.ui[i].draws(true) && self.shader_on(i)) { self.fx.due() } else { None }
+    }
+
+    /// When to look at the panes on screen again (FRONT).
+    pub(super) fn front_due(&self) -> Option<Instant> {
+        self.ui.iter().any(|c| c.pane.is_none()).then(|| self.front_seen + FRONT)
+    }
+
+    /// Look at the panes on screen again; a frame follows only if one changed.
+    pub(super) fn check_front(&mut self) {
+        self.front_seen = Instant::now();
+        let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
+        front.extend(self.popup_box());
+        self.dirty |= self.look_up(|p| p.pid > 0 && front.contains_key(&p.id));
     }
 
     /// The status line shows the power, and with `colours=auto` it decides

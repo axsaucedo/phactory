@@ -18,10 +18,11 @@ mod term;
 mod tmuxref;
 mod wf;
 
-use daemon::{Daemon, env_or, new_sock};
+use daemon::{Daemon, end_run, env_or, new_sock, run_dir};
 use serde::Serialize;
 use std::os::unix::fs::DirBuilderExt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 use wf::{Outcome, Workflow, load_workflows, ms_since};
@@ -47,9 +48,62 @@ fn make_temp(prefix: &str) -> String {
     }
 }
 
+/// Stop what the run started, remove its folder, and exit.
+fn finish(code: i32) -> ! {
+    end_run();
+    std::process::exit(code);
+}
+
+static SIGNALLED: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn on_signal(sig: i32) {
+    let b = sig as u8;
+    // SAFETY: write(2) is async-signal-safe, and the byte lives on this stack.
+    unsafe { libc::write(SIGNALLED.load(Ordering::SeqCst), (&raw const b).cast(), 1) };
+}
+
+/// On Ctrl-C, SIGTERM or a closed terminal, end the run as at its end. The
+/// handler only writes to a pipe, and a thread does the work. A handler is
+/// reset by exec, so the children still get these signals as usual (a mask
+/// would be inherited and keep the daemons from stopping).
+fn finish_on_signals() {
+    let mut fds = [0; 2];
+    // SAFETY: pipe(2) fills two fds; fcntl and signal take plain values.
+    unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            return;
+        }
+        for fd in fds {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+        SIGNALLED.store(fds[1], Ordering::SeqCst);
+        for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            libc::signal(sig, on_signal as *const () as libc::sighandler_t);
+        }
+    }
+    std::thread::spawn(move || {
+        let mut b = [0u8];
+        // SAFETY: reads one byte into b.
+        while unsafe { libc::read(fds[0], b.as_mut_ptr().cast(), 1) } != 1 {}
+        eprintln!("runner: signal {}, stopping the run", b[0]);
+        finish(128 + b[0] as i32);
+    });
+}
+
 fn usage(msg: &str) -> ! {
     eprintln!("{msg}\nusage: runner run|battery|bench --daemon-cmd CMD ...");
     std::process::exit(2);
+}
+
+/// The runner is often started in a pane of the owner's own ph, whose PH_SOCK,
+/// PH_DIR and PH_PANE lead to his session. Nothing a test starts may inherit
+/// them, so only what is meant for the runner itself stays.
+fn leave_his_ph() {
+    const OURS: [&str; 4] = ["PH_BIN", "PH_RUNNER_TMP", "PH_NOTIFY_HELPER", "PH_VERBOSE"];
+    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("PH_") && !OURS.contains(&k))) {
+        // SAFETY: the first thing main does, so there is no other thread.
+        unsafe { std::env::remove_var(k) };
+    }
 }
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {
@@ -57,6 +111,7 @@ fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {
 }
 
 fn main() {
+    leave_his_ph();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
@@ -90,6 +145,8 @@ fn main() {
     if cmd.is_empty() {
         usage("--daemon-cmd is required");
     }
+    finish_on_signals();
+    run_dir();
     let start = Instant::now();
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
@@ -104,7 +161,7 @@ fn main() {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
                 eprintln!("bench: {e}");
-                std::process::exit(1);
+                finish(1);
             }
         },
         _ => usage(&format!("unknown command {command}")),
@@ -118,9 +175,7 @@ fn main() {
         eprintln!("{json}: {e}");
     }
     println!("{passed} passed, {failed} failed in {:.1} s", start.elapsed().as_secs_f64());
-    if failed > 0 {
-        std::process::exit(1);
-    }
+    finish(if failed > 0 { 1 } else { 0 });
 }
 
 /// Whether `name` is in the comma separated list `only`, or the list is empty.

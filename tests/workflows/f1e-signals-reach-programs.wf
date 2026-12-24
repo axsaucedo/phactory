@@ -20,7 +20,7 @@ gone D
 # A daemon of its own, so stopping it leaves S here to look for the program.
 term T 100 30 @own
 expect@5 T.row.0~=" 1 "
-phrun N @own new -n bg /bin/sh
+phrun N @own new -n bg /usr/bin/env HISTFILE=/dev/null /bin/sh
 phrun G @own send bg "sleep 60 & echo $! > bgpid" --enter
 expect N.code=0 G.code=0
 say S until test -s bgpid; do sleep 0.1; done; echo pid-$((1+1))
