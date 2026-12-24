@@ -1,6 +1,8 @@
-# C-t goes round the agents that are installed, and the box starts with the one he
-# took last, also after a restart. Tab leaves the agent alone: it goes to a shell
-# and back (q11). ph quick says it with --agent.
+# C-t goes round the agents that are installed, and the box always starts with
+# Claude Code, also after he took another and after a restart (the owner, 24
+# December 2026: "claude should be default"; it had started with the one he took
+# last). Tab leaves the agent alone: it goes to a shell and back (q11). ph quick
+# says it with --agent.
 ref: own
 term T 120 40
 expect clients=1 tabs=1
@@ -24,14 +26,14 @@ expect@5 popup=p3 p3.text~="copilot -i \"$(/bin/cat" p3.text~="prompt \"count th
 termkeys T C-a s
 expect popup= focus=p3
 termkeys T C-a Space
-expect popup=p4 p4.text~="copilot  in temporary"
+expect popup=p4 p4.text~="claude  in temporary" p4.text!~="copilot  in"
 termkeys T C-t Escape
 expect popup=
 restart
 term U 120 40
 expect@5 p3.session=cop-1 p3.text~="copilot --resume=cop-1" p3.text~="resumed cop-1"
 termkeys U C-a Space
-expect popup=p5 p5.text~="copilot  in temporary"
+expect popup=p5 p5.text~="claude  in temporary"
 termkeys U Escape
 phrun A quick --agent codex "one id=tmp-1"
 expect@5 A.out=p6 p6.session~="tmp-10000" p6.text~="codex \"$(/bin/cat"

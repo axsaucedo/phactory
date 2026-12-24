@@ -48,7 +48,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. |
 | `settings.json` | What he set with `ph look` and `ph notify`. `ph kill-server` leaves it. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
-| `sessions.json`, `tmp/`, `held/`, `kept/`, `last-agent` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, what was kept, and the agent of the last quick prompt. |
+| `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
 | `index/` | The index of past sessions. It can be deleted, and is made again. |
 | `setup.conf`, `ghostty.conf`, `phactory-*.glsl`, `prompt.zsh`, `φactory.app` | What `ph setup` was told and what it wrote. |
 | `resume.conf`, `logos/` | Optional, from him: how to resume an agent, and official logos. |

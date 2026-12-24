@@ -66,9 +66,9 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
     let mut l = Look::default();
     let _ = l.change(&format!("theme={}", find::theme()));
     let mut agents = agents::installed();
-    // The one he took last, unless he said which.
-    let last = std::fs::read_to_string(last()).unwrap_or_default();
-    let first = agents.iter().position(|a| if agent.is_empty() { *a == last } else { *a == agent }).unwrap_or(0);
+    // Always Claude Code first, unless he said which: the box does not remember the one he took
+    // last, since one run of another tool then made that tool the default until he changed it back.
+    let first = agents.iter().position(|a| *a == agent).unwrap_or(0);
     agents.rotate_left(first);
     let mut b = Box { at, agents, colours: l.theme(), shell, folder, ..Box::default() };
     let done = b.run();
@@ -80,11 +80,6 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
 /// from.
 fn here() -> String {
     std::env::current_dir().map_or(String::new(), |d| d.to_string_lossy().into_owned())
-}
-
-/// The file with the agent he took last.
-fn last() -> String {
-    format!("{}/last-agent", client::dir())
 }
 
 /// The terminal as the box needs it, until it is dropped.
@@ -212,9 +207,6 @@ impl Box {
                     continue;
                 }
                 let agent = if self.shell { "" } else { self.agents[0] };
-                if !self.shell {
-                    let _ = std::fs::write(last(), agent); // before, since the box may be gone after
-                }
                 match temp::start(&temp::Start { agent, prompt: &self.text, project: self.project().as_deref(), place: "--popup", at: &self.at, from: "" }) {
                     Ok(_) => return Ok(String::new()),
                     Err(e) => self.error = e,
