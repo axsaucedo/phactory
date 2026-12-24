@@ -1062,28 +1062,18 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         StyleColor::Palette(i) if numbers && i >= 16 => rgb(fx::xterm(i)),
         c => c,
     };
+    let pictures = logos.is_some();
+    let shown = |cell| match logo_in(cell) {
+        _ if cell.ch != marks::PLACE => Cow::Borrowed(cell),
+        Some(_) if pictures => Cow::Borrowed(cell),
+        Some(m) => Cow::Owned(logo_char(cell, m)),
+        // Selected, or some program's: there is no such picture.
+        None => Cow::Owned(Cell { st: cell.st, ..Default::default() }),
+    };
     let mut out = Vec::new();
     for (y, row) in next.iter().enumerate() {
         if prev.get(y) == Some(row) {
             continue;
-        }
-        let mut cells = Vec::with_capacity(row.len());
-        let mut x = 0;
-        while let Some(cell) = row.get(x) {
-            let other = match logo_in(cell) {
-                _ if cell.ch != marks::PLACE => None,
-                Some(m) => match &mut logos {
-                    Some(l) => {
-                        l.push(m);
-                        None
-                    }
-                    None => Some(logo_char(cell, m)),
-                },
-                // Selected, or some program's: there is no such picture.
-                None => Some(Cell { st: cell.st, ..Default::default() }),
-            };
-            cells.push((x, other.map_or(Cow::Borrowed(cell), Cow::Owned)));
-            x += 1 + cell.wide as usize;
         }
         let mut cur: Option<Style> = None;
         let mut write = |out: &mut Vec<u8>, cell: &Cell| {
@@ -1110,20 +1100,28 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         // too much. On a row that is clear, and from the right: a terminal joins
         // what it prints to the cell at its left if the two make one character.
         let mut at = 0;
-        if cells.iter().any(|(_, c)| c.disputed()) {
+        if row.iter().any(|c| shown(c).disputed()) {
             out.extend_from_slice(b"\x1b[2K");
-            for (x, c) in cells.iter().rev().filter(|(_, c)| c.disputed()) {
+            for (x, c) in row.iter().map(shown).enumerate().rev().filter(|(x, c)| c.disputed() && !(*x > 0 && row[x - 1].wide)) {
                 out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
-                write(&mut out, c);
+                write(&mut out, &c);
             }
             at = usize::MAX;
         }
-        for (x, c) in cells.iter().filter(|(_, c)| !c.disputed()) {
-            if at != *x {
-                out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
+        let mut x = 0;
+        while let Some(cell) = row.get(x) {
+            let c = shown(cell);
+            if !c.disputed() {
+                if at != x {
+                    out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
+                }
+                write(&mut out, &c);
+                at = x + 1;
+                if let Some(l) = logos.as_mut().filter(|_| c.ch == marks::PLACE) {
+                    l.extend(logo_in(&c));
+                }
             }
-            write(&mut out, c);
-            at = x + 1;
+            x += 1 + cell.wide as usize;
         }
         out.extend_from_slice(b"\x1b[0m");
     }
