@@ -94,6 +94,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 - `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]`: a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph view --rich FILE [--wait]`: a Markdown or HTML file as a page, in a popup over what is in front, for him to read. With --wait it returns when he closes it. Needs Ghostty. Prints the pane's name; with --wait the notes he left, each with its line.
 
 ### Type, wait, read
 

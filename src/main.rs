@@ -24,6 +24,7 @@ mod server;
 mod setup;
 mod stream;
 mod temp;
+mod view;
 mod vt;
 
 use serde_json::{Value, json};
@@ -296,6 +297,7 @@ fn main() {
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => a[1..].iter().map(|p| quiet(json!({"op": "kill", "pane": client::pane(p)}))).max().unwrap_or(0),
         "keep" => say(find::keep(&a[1..])),
+        "view" if a.len() > 1 => say(view::view(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
             ("" | "list", rest) => say(find::tmp_list(rest)),
             ("restore", rest) => told(find::tmp_restore(&without_json(rest)), json, "pane"),
