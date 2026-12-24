@@ -47,6 +47,7 @@ Why: the battery's fuzzers and the workflows can drive any daemon through it, an
 
 
 
+
 ## Each tab is a binary split tree, and every pane has a whole box
 
 

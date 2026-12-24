@@ -348,7 +348,7 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 
 ## What comes back after a crash or a reboot
 
-The daemon saves the layout in `~/.ph/layout.json` as it changes. When `ph` starts the daemon again it brings back:
+The daemon saves the layout in `~/.ph/layout.json` as it changes. What you have set with `ph look` and `ph notify` is in `~/.ph/settings.json`, and stays when the layout is forgotten. When `ph` starts the daemon again it brings back:
 
 - every tab, split, pane name, the focus and the window size;
 - every pane as a shell (yours if the pane was a shell, else your default shell), in the folder it was last in; if that folder is gone, in your home folder with a note in the pane;
