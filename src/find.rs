@@ -974,31 +974,52 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
 
 /// fzf over the projects: the key that ended it and the project's folder. The
 /// first is the folder that all of them are in, and it is there at once, so
-/// that Enter goes there. The rest follows when the index is read, as it is: it
-/// is brought up to date meanwhile, for the next time.
+/// that Enter goes there. The rest follows when the index is read, as it is.
+/// Then the index is brought up to date and the list made of it takes the
+/// place of the first one, in one go (`reload-sync`), so a new project is there
+/// without opening the picker again. What he typed stays.
 fn projects_in_fzf(header: &str, args: &[&str]) -> Result<Option<(String, String)>, String> {
     let theme = theme();
     let mut cmd = fzf(&theme, &["--prompt=projects> ", &format!("--header={header}"), &format!("--preview={} show {{1}} --for-finder {theme}", exe())])?;
-    pick_from({ cmd.args(args); cmd }, move |w| {
-        let paint = Paint::new(Some(&theme));
-        let row = |root: &str| if root.is_empty() { String::new() } else { format!("{root}\t     {} {} {}\n", paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(root))), short(root)) };
-        let mut root = index::root();
-        let _ = w.write_all(row(&root).as_bytes());
+    // Once only: a reload ends with `load` too.
+    cmd.args(args).arg(format!("--bind=load:unbind(load)+reload-sync:{} project --list {theme}", exe()));
+    pick_from(cmd, move |w| {
+        let root = index::root();
+        let head = root_row(&theme, &root);
+        let _ = w.write_all(head.as_bytes());
         let mut index = index::load();
         if index.sessions.is_empty() {
             index = index::update(false).unwrap_or(index);
-        } else if let Ok(exe) = std::env::current_exe() {
-            let _ = Command::new(exe).arg("index").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
         }
-        let mut first = String::new();
-        if root.is_empty() {
-            root = index::root_of(&index);
-            first = row(&root);
-        }
-        let q = Query { projects: true, theme: Some(theme), ..Default::default() };
-        let list: String = hits(&q, &index).iter().filter(|h| h.id != root).map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
-        let _ = w.write_all((first + &list).as_bytes());
+        let _ = w.write_all(&project_list(&theme, &index, &root).as_bytes()[head.len()..]);
     })
+}
+
+/// The line of the folder his projects are in, or nothing if there is none.
+fn root_row(theme: &str, root: &str) -> String {
+    let paint = Paint::new(Some(theme));
+    if root.is_empty() { String::new() } else { format!("{root}\t     {} {} {}\n", paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(root))), short(root)) }
+}
+
+/// The lines of the project picker. `root` is the first; if nobody knew it, it
+/// is found in the index.
+fn project_list(theme: &str, index: &Index, root: &str) -> String {
+    let root = if root.is_empty() { index::root_of(index) } else { root.to_string() };
+    let q = Query { projects: true, theme: Some(theme.to_string()), ..Default::default() };
+    let rest: String = hits(&q, index).iter().filter(|h| h.id != root).map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
+    root_row(theme, &root) + &rest
+}
+
+/// `ph project --list THEME`, which the picker runs: the list again, once the
+/// index is up to date. `ph index` does that in a process group of its own, so
+/// that it gets to the end if he has picked by then.
+fn project_list_anew(theme: &str) -> i32 {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = Command::new(exe).arg("index").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).status();
+    }
+    let list = project_list(theme, &index::load(), &index::root());
+    let _ = std::io::stdout().write_all(list.as_bytes()); // he may have left
+    0
 }
 
 /// The folders a quick prompt can go to, with fzf: `first`, then the folder of
@@ -1041,7 +1062,10 @@ pub fn move_to(a: &[String]) -> Result<String, String> {
 
 /// `ph project`: pick a project. Enter prints its folder, for a shell function
 /// to go there; the finder's other keys open it, and ctrl-t in a new tab.
-pub fn project() -> i32 {
+pub fn project(a: &[String]) -> i32 {
+    if a.first().is_some_and(|w| w == "--list") {
+        return project_list_anew(a.get(1).map_or("", String::as_str));
+    }
     let run = || -> Result<Option<String>, String> {
         let Some((key, id)) = projects_in_fzf("enter go there · ^t tab · ^s right · ^i below", &["--height=60%", "--expect=ctrl-t,ctrl-s,tab"])? else { return Ok(None) };
         if key.is_empty() {
