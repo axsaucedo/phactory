@@ -2,12 +2,12 @@
 # settings.json, beside the layout. `ph kill-server` forgets the layout, and a
 # layout file can be set aside for a clean start: his settings stay either way.
 # Before, they were in the layout and went with it, and his notifications were
-# silently back at "log". The daemon here is one of the test's own, in a folder in
+# silently back at "log". The daemon here is one of the test's own, in the run's folder in
 # the real home because a socket's path is short.
 ref: own
 size 140 40
 newtab S /bin/sh
-write try.sh "D=$HOME/.ph-test-set-$$; mkdir -p $D; E=\"env -u PH_SOCK -u PH_PANE PH_DIR=$D\"\nup() { ($E $PH_BIN daemon $D/ph.sock $D/layout.json $D/log.jsonl restore >/dev/null 2>&1 &); sleep 2; }\nup; $E $PH_BIN look glow=high >/dev/null; $E $PH_BIN notify mode=on wait=9 >/dev/null; sleep 1\n$E $PH_BIN kill-server >/dev/null 2>&1; sleep 1\necho A layout:$(ls $D | grep -c '^layout.json$') settings:$(ls $D | grep -c '^settings.json$')\nup; echo B; $E $PH_BIN look | grep '^glow'; $E $PH_BIN notify | grep -E '^(mode|wait)'\n$E $PH_BIN kill-server >/dev/null 2>&1; sleep 1; rm -rf $D; echo done\n"
+write try.sh "D=$PH_RUN_DIR/set-$$; mkdir -p $D; E=\"env -u PH_SOCK -u PH_PANE PH_DIR=$D\"\nup() { ($E $PH_BIN daemon $D/ph.sock $D/layout.json $D/log.jsonl restore >/dev/null 2>&1 &); sleep 2; }\nup; $E $PH_BIN look glow=high >/dev/null; $E $PH_BIN notify mode=on wait=9 >/dev/null; sleep 1\n$E $PH_BIN kill-server >/dev/null 2>&1; sleep 1\necho A layout:$(ls $D | grep -c '^layout.json$') settings:$(ls $D | grep -c '^settings.json$')\nup; echo B; $E $PH_BIN look | grep '^glow'; $E $PH_BIN notify | grep -E '^(mode|wait)'\n$E $PH_BIN kill-server >/dev/null 2>&1; sleep 1; rm -rf $D; echo done\n"
 say S clear; sh try.sh
 expect@25 S.text~="done"
 # the layout is forgotten, the settings are not
