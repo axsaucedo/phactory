@@ -134,6 +134,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | What you can do, and why | How | Proof |
 |---|---|---|
 | See that an agent is at work: a light runs round its pane's line and over its logo. | automatic | `make shader-check`, `z03` |
+| Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
 | Have your terminal's own colours back however ph ends. After `kill -9` the next `ph` in that window does it. | automatic | `l03`, `l14` |
 
 ## Set up ph

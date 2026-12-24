@@ -149,9 +149,12 @@ fn main() {
             },
             _ => fail("usage: ph screen-text COLS ROWS < bytes"),
         },
-        "attach" if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
         "" | "attach" => match client::ensure_daemon() {
-            Ok(()) => client::attach(None, setup::hint),
+            Ok(()) if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
+            Ok(()) => {
+                setup::renew_shader();
+                client::attach(None, setup::hint)
+            }
             Err(e) => fail(&e),
         },
         "ls" => ls(json),
@@ -305,6 +308,7 @@ fn main() {
             _ => wrong(),
         },
         "kill-server" => quiet(json!({"op": "kill-server"})),
+        "restart" => say(client::restart()),
         "--skill" | "skill" => {
             print!("{}", rows::skill());
             0

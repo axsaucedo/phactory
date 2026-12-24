@@ -117,6 +117,8 @@ pub struct Core {
     last_settings: Vec<u8>,
     save_err: String,
     shutting: Option<Instant>,
+    /// It stops to be started again (`ph restart`).
+    restarting: bool,
     buffer: String,
     ui: Vec<Client>,
     /// Whether the client's own terminal window has focus (focus events).
@@ -219,6 +221,7 @@ impl Core {
             last_settings: Vec::new(),
             save_err: String::new(),
             shutting: None,
+            restarting: false,
             buffer: String::new(),
             ui: Vec::new(),
             term_focus: true,
@@ -344,9 +347,26 @@ impl Core {
                     pty::kill_group(*pid, libc::SIGKILL);
                 }
                 let _ = std::fs::remove_file(sock_path);
+                if self.restarting {
+                    self.send_restart();
+                }
                 eprintln!("ph: stopped");
                 std::process::exit(0);
             }
+        }
+    }
+
+    /// Tell the attached clients to start again, as the last thing: the socket is
+    /// gone, so none finds this daemon once more. A client that does not read
+    /// is not waited for.
+    fn send_restart(&self) {
+        let f = frame(b'X', std::env::var("PATH").unwrap_or_default().as_bytes());
+        for c in &self.ui {
+            c.sub.push(&f);
+        }
+        let until = Instant::now() + Duration::from_millis(500);
+        while self.ui.iter().any(|c| c.sub.queued() > 0) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
 
@@ -746,8 +766,9 @@ impl Core {
             self.dying.push((p.pid, Instant::now() + KILL_GRACE, false));
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
-        // Clients attached to this one pane have nothing left to show.
-        let ids: Vec<u64> = self.ui.iter().filter(|c| c.pane == Some(id)).map(|c| c.sub.id).collect();
+        // Clients attached to this one pane have nothing left to show, but on
+        // a restart it comes back.
+        let ids: Vec<u64> = self.ui.iter().filter(|c| c.pane == Some(id) && !self.restarting).map(|c| c.sub.id).collect();
         for c in ids {
             self.client_gone(c);
         }

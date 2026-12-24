@@ -90,6 +90,7 @@ A Unix stream socket. Every message in both directions is a frame:
 | `O` | daemon to stream client | Raw pane output bytes. |
 | `E` | daemon to stream client | JSON status event `{"pane":"A","state":"blocked","kind":"permission"}`. |
 | `R` | daemon to stream client | Feature 4: bytes that redraw one pane on a blank terminal. |
+| `X` | daemon to `ui` client | The daemon stops to be started again (`restart`): the client gives its terminal back and becomes (exec) the `ph` on disk at its own path, with its own arguments. The payload is the daemon's `PATH`, which the client passes on, since it may be the one that starts the next daemon and a window without a shell has none of the owner's folders. A client that does not know the frame ignores it and is detached. |
 | `I` | client to daemon | Bytes typed in an attached client's terminal (on a `ui` connection). |
 
 **One request per connection.** The client connects, sends one `J` frame, reads one `J` reply, and the daemon closes the connection. The exceptions are `subscribe` and `ui`, after whose reply the connection becomes a stream (section 7). On a `ui` connection the client keeps sending: `I` frames of typed bytes and `J` frames of `ui-size` when its window changes, with no replies.

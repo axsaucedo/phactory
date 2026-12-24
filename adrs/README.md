@@ -66,7 +66,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 flowchart TD
   main --> client & find & input & notify & quick & rows & screen & server & setup & view
   agents --> proc
-  client --> fx & proto
+  client --> fx & proc & proto
   copy --> input & screen & vt
   core --> agents & copy & draw & fx & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
@@ -86,7 +86,7 @@ flowchart TD
   rows --> layout
   screen --> vt
   server --> core & proto & pty
-  setup --> client & fx & marks & notify
+  setup --> client & fx & marks & notify & proc
   stream --> layout
   temp --> agents & client
   view --> client & find & look & rows
@@ -128,7 +128,7 @@ flowchart TD
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
-make reinstall      # install, then stop the owner's daemon: only he runs it
+make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
 make view           # ph-view, which draws the pages of ph view

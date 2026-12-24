@@ -12,14 +12,14 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
 make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications and its reader of Markdown to ~/.local/share/ph
-make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
+make upgrade    # after an upgrade: install, do again what ph setup did, and restart ph; your window stays, tabs and agents come back
 ```
 
-To try a build without touching the ph you work in, `make dev-reinstall` and then `ph --dev`: a second Ghostty opens with your settings and that build in it, with its own shader, prompt, tabs and settings in `~/.ph-dev`. `ph --dev ls`, and any other command after `--dev`, asks that copy from where you are. `make dev-reinstall` stops the copy, which closes its window; `ph --dev` opens it again. After changing the build, always do both.
+To try a build without touching the ph you work in, `make dev-reinstall` and then `ph --dev`: a second Ghostty opens with your settings and that build in it, with its own shader, prompt, tabs and settings in `~/.ph-dev`. `ph --dev ls`, and any other command after `--dev`, asks that copy from where you are. After changing the build, `make dev-reinstall` again: an open window of the copy comes back with the new build, and `ph --dev` opens one if there is none.
 
 Then see "Setting up".
 
-After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.
+After an upgrade, a daemon from the older build keeps running. `ph restart` puts the installed one in its place: your window stays, tabs, splits and folders come back and agents are resumed. `ph kill-server` stops it and forgets the layout.
 
 ## Setting up
 
@@ -245,7 +245,7 @@ In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In 
 ph setup --ghostty
 ```
 
-Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade of ph, `ph setup --check` says whether the shader changed; if so, do the same again: `ph setup --shader`, reload, new window. A window that still has the older shader is drawn in plain cells, and ph says so.
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says at its end who draws now. After an upgrade you do nothing: when `ph` starts in a window that has the older shader, it has Ghostty read its config again (Ghostty 1.2 or later). If that cannot be, the window is drawn in plain cells and ph says what to do.
 
 **Your prompt in the same colours.** `ph setup --zshrc` loads colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others.
 

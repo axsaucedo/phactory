@@ -20,6 +20,24 @@ pub fn start_time(pid: i32) -> Option<u64> {
     Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
+/// The parent of a process, also of one of root's, as `login` is.
+fn parent(pid: i32) -> i32 {
+    // SAFETY: proc_bsdshortinfo is plain data; proc_pidinfo fills at most `size` bytes of it.
+    let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdshortinfo>() as i32;
+    // SAFETY: valid pointer and size for PROC_PIDT_SHORTBSDINFO.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, (&mut info as *mut libc::proc_bsdshortinfo).cast(), size) };
+    if n == size { info.pbsi_ppid as i32 } else { 0 }
+}
+
+/// The program that shows the terminal we run in: what started the first
+/// process of our session, which is often `login` with the shell under it. In a
+/// pane that is ph and in tmux it is tmux, never the terminal further out.
+pub fn terminal() -> i32 {
+    // SAFETY: getsid of ourselves.
+    parent(unsafe { libc::getsid(0) })
+}
+
 /// A process's short name ("zsh", "claude", "nvim").
 pub fn name(pid: i32) -> String {
     let mut buf = [0u8; 256];

@@ -51,6 +51,11 @@
 //!                   (seed N): held frames, a table, a growing list of agents, a
 //!                   spinner, a status line of emoji, scrolls, reports with emoji
 //!                   in the message. Then "painted" and the line.
+//!   phfake ghostty PROGRAM [ARG...]
+//!                   a terminal round a program: a pty of its own, what is typed and
+//!                   printed passed on, and Ghostty's name when it is asked. Each
+//!                   SIGUSR2 adds a line to the file "reloads", as Ghostty reads its
+//!                   config again.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -692,6 +697,67 @@ fn watch_size(tx: SyncSender<Event>) {
     });
 }
 
+/// See `phfake ghostty` at the top.
+fn ghostty(argv: &[String]) {
+    static RELOADS: AtomicI32 = AtomicI32::new(0);
+    extern "C" fn reload(_: libc::c_int) {
+        RELOADS.fetch_add(1, Ordering::SeqCst);
+    }
+    raw_mode();
+    let (mut m, mut size) = (0, unsafe { std::mem::zeroed::<libc::winsize>() });
+    // SAFETY: forkpty with a window size we own; the child only sets one signal and runs the program.
+    let pid = unsafe {
+        libc::ioctl(0, libc::TIOCGWINSZ, &mut size);
+        libc::forkpty(&mut m, std::ptr::null_mut(), std::ptr::null_mut(), &mut size)
+    };
+    if pid == 0 {
+        use std::os::unix::process::CommandExt;
+        let e = Command::new(&argv[0]).args(&argv[1..]).exec();
+        eprintln!("{}: {e}", argv[0]);
+        std::process::exit(127);
+    }
+    // SAFETY: a handler that only counts.
+    unsafe { libc::signal(libc::SIGUSR2, reload as *const () as libc::sighandler_t) };
+    // SAFETY: the pty's end is ours alone.
+    let pty = unsafe { File::from_raw_fd(m) };
+    let typed = pty.try_clone().expect("a second descriptor");
+    std::thread::spawn(move || {
+        let (mut b, mut stdin) = ([0; 4096], std::io::stdin());
+        while let Ok(n) = stdin.read(&mut b) {
+            if n == 0 || (&typed).write_all(&b[..n]).is_err() {
+                return;
+            }
+        }
+    });
+    std::thread::spawn(|| {
+        for told in 1.. {
+            while RELOADS.load(Ordering::SeqCst) < told {
+                sleep_ms(10);
+            }
+            let _ = std::fs::OpenOptions::new().create(true).append(true).open("reloads").and_then(|mut f| f.write_all(b"reload\n"));
+        }
+    });
+    let mut b = [0; 4096];
+    loop {
+        match (&pty).read(&mut b) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                // Asked for its name, it answers, and not the pane it runs in.
+                let asked = b[..n].windows(4).position(|w| w == b"\x1b[>q");
+                if asked.is_some() {
+                    let _ = (&pty).write_all(b"\x1bP>|ghostty 1.4.0\x1b\\");
+                }
+                out([&b[..asked.unwrap_or(n)], &b[asked.map_or(n, |i| i + 4)..n]].concat());
+            }
+        }
+    }
+    let mut status = 0;
+    // SAFETY: our own child.
+    unsafe { libc::waitpid(pid, &mut status, 0) };
+    std::process::exit(libc::WEXITSTATUS(status));
+}
+
 fn main() {
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
@@ -699,6 +765,9 @@ fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "transcript") {
         return transcript(&argv[2..], &std::env::var("STORE").unwrap_or(argv.get(2).cloned().unwrap_or_default()));
+    }
+    if argv.get(1).is_some_and(|a| a == "ghostty") {
+        return ghostty(&argv[2..]);
     }
     let mut f = FakeProg { kind: argv.get(1).cloned().unwrap_or("sh".into()), ..Default::default() };
     // Started under an agent's name with no mode (`claude --resume S`, as a

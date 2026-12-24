@@ -554,7 +554,7 @@ pub fn fake_bin(fake: &str) -> String {
     let dir = format!("{}/fakebin", fake.rsplit_once('/').map_or(".", |(d, _)| d));
     ONCE.call_once(|| {
         mkdir_all(&dir, 0o755);
-        for n in ["claude", "claude.exe", "codex", "copilot", "nvim"] {
+        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty"] {
             let _ = std::fs::remove_file(format!("{dir}/{n}"));
             let _ = std::fs::hard_link(fake, format!("{dir}/{n}"));
         }

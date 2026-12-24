@@ -146,7 +146,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### For the person at the screen
 
-`ph attach`, `ph finder`, `ph keys`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph setup`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
+`ph attach`, `ph finder`, `ph keys`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph restart`, `ph setup`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
 
 ## When something goes wrong
 

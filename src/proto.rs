@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 pub const MAX_FRAME: usize = 16 << 20;
 
 /// The protocol a ph binary speaks. A client and a daemon that disagree
-/// refuse to talk (except kill-server), so an old daemon left running after
+/// refuse to talk (except kill-server and restart), so an old daemon left running after
 /// an upgrade says so instead of misbehaving. Change it whenever requests,
 /// replies or frames change meaning. Daemons from before it say nothing,
 /// which reads as 1.
@@ -17,7 +17,7 @@ pub const PROTO: u32 = 4;
 
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
-    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). Stop it with `ph kill-server` (forgets the layout), or with `pkill -TERM -f \"ph daemon\"` to keep the layout for the next start, then run ph again.")
+    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). `ph restart` starts this one in its place; the layout is kept.")
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {

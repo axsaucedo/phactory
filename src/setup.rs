@@ -12,6 +12,7 @@ use crate::client;
 use crate::fx;
 use crate::marks;
 use crate::notify;
+use crate::proc;
 use serde_json::Value;
 use std::fs;
 use std::io::{IsTerminal, Write};
@@ -53,7 +54,7 @@ const GUARD: &str = "[ -n \"$PH_PANE\" ] && exit 0";
 /// The section of a .zshrc that has sections.
 const SECTION: &str = "phactory (ph)";
 const AD_HOC: &str = "Signed ad hoc means signed by nobody: fine on the Mac it was built on, but software that guards\na company's Mac may stop it.";
-const RELOAD: &str = "Reload Ghostty's config (cmd+shift+,), open a new window and run ph in it. Windows that\nare open already do not know the shader.";
+const RELOAD: &str = "The first time: reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nAfter that ph does it by itself: a window with an older shader gets this one when ph starts in it.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Piece {
@@ -1892,6 +1893,38 @@ pub fn shader_note() -> i32 {
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
     0
+}
+
+/// A window whose Ghostty began with the shader of an older ph, after `ph setup`
+/// has written ours: have that Ghostty read its config again, which gives every
+/// window of it the new shader. On SIGUSR2 it does, from 1.2 on; to one before
+/// that the signal would be the end. PH_SHADER of a window stays what it was, so
+/// which Ghostty was told of which shader is written down, and is true for all of
+/// its windows. Only the Ghostty that shows this very terminal, and only if it
+/// loads our file.
+pub fn renew_shader() {
+    let id = fx::shader_id();
+    if std::env::var("PH_SHADER").is_ok_and(|v| v.is_empty() || v == id) || std::env::var_os("PH_SHADER").is_none() {
+        return;
+    }
+    let (ghostty, conf) = (proc::terminal(), ours("ghostty.conf"));
+    let version: Vec<u32> = std::env::var("TERM_PROGRAM_VERSION").unwrap_or_default().split('.').map_while(|n| n.parse().ok()).collect();
+    if proc::name(ghostty) != "ghostty" || version < vec![1, 2] || !look(Shader).is_ok_and(|s| s.0 == Done) {
+        return;
+    }
+    if !proc::args(ghostty).contains(&format!("--config-file={conf}")) && (apart() || !loaded_by(&conf).is_ok_and(|f| f.is_some())) {
+        return;
+    }
+    let (note, told) = (ours("ghostty.told"), format!("{ghostty} {} {id}\n", proc::start_time(ghostty).unwrap_or(0)));
+    if fs::read_to_string(&note).ok().as_ref() != Some(&told) {
+        // SAFETY: a signal to the Ghostty found above, which handles it.
+        if unsafe { libc::kill(ghostty, libc::SIGUSR2) } != 0 || write(&note, &told).is_err() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(500)); // it compiles the shader, 0.4 s in a try
+    }
+    // SAFETY: nothing else runs yet.
+    unsafe { std::env::set_var("PH_SHADER", id) };
 }
 
 /// What to tell him on the status line when he attaches: something ph has is
