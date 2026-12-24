@@ -51,5 +51,6 @@ The kitty graphics protocol can tie a picture to characters: the terminal is sen
 - **Nothing may recolour those cells.** A dimmed or selected one names another picture, and the terminal shows a hole. `[run]`
 - **Combining characters take no column.** Whatever counts columns by characters is off by four a picture. Our test runner was. `[run]`
 - Ghostty and kitty have it. iTerm2 and tmux do not, so ask the terminal for its name. `[study]`
+- A picture that a program in a pane sends needs more than passing it on: only one shown by placeholders lands in the right place, its number must not meet another program's, and its colour must not be changed, since that is the number. Tried with a patched ph (`research/spikes/file-view/`): a page of HTML in a popup, as sharp as in a browser, at about 370 MB of Ghostty's memory for 23 strips of 2128 by 1056 pixels. `[measured]`
 
 What we decided is in [adrs/client.md](../../adrs/client.md).
