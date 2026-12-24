@@ -11,6 +11,8 @@ A file name ending in :2 is the file with `#define PART 1` turned into `#define 
 """
 import json, pathlib, sys, time
 import moderngl, numpy as np
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import mkmask
 from PIL import Image
 
 # Ghostty's own prefix (src/renderer/shaders/shadertoy_prefix.glsl in 1.4), for OpenGL 4.1: the numbers come
@@ -40,7 +42,7 @@ def source(name):
 
 class Chain:
     def __init__(self, files, size):
-        self.progs = []
+        self.progs = []; self.files = files
         for f in files:
             p = ctx.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=HEAD + source(f))
             self.progs.append((p, ctx.vertex_array(p, corners, "v")))
@@ -48,13 +50,16 @@ class Chain:
         self.sets = [[(t := ctx.texture(size, 4), ctx.framebuffer([t])) for _ in files] for _ in range(2)]
         self.n = 0
     def uniforms(self, size, pal, **k):
-        self.ubo = getattr(self, "ubo", None) or ctx.buffer(reserve=4496); self.ubo.write(block(size, pal, **k)); self.ubo.bind_to_uniform_block(1)
-        for p, _ in self.progs:
-            if "Globals" in p: p["Globals"].binding = 1
+        """One block of numbers for each file: mask.glsl gets the bits its gate reads, for its part."""
+        self.ubos = getattr(self, "ubos", None) or [ctx.buffer(reserve=4496) for _ in self.progs]
+        for (p, _), u, f in zip(self.progs, self.ubos, self.files):
+            q = list(pal)
+            if "mask" in f: q[16 + mkmask.MASKX:16 + mkmask.MASKX + 14] = mkmask.quiet(pal)
+            u.write(block(size, q, **k))
     def picture(self, tex):
         self.n ^= 1; src = tex
-        for (p, va), (t, f) in zip(self.progs, self.sets[self.n]):
-            f.use(); src.use(0); va.render(); src = t
+        for (p, va), (t, f), u in zip(self.progs, self.sets[self.n], self.ubos):
+            u.bind_to_uniform_block(1); p["Globals"].binding = 1; f.use(); src.use(0); va.render(); src = t
         return f
 
 def load(d):
