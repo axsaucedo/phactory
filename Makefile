@@ -30,7 +30,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check walkthrough start serve tests
+.PHONY: help setup build install reinstall dev-reinstall helper tools test lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -120,6 +120,11 @@ modgraph: ## Write the module graph in adrs/README.md again from src/ (say why i
 
 skill: build ## Write skills/ph/SKILL.md again from the table of commands (src/rows.rs) and src/skill.md
 	$(PH) skill > $(SKILL)
+
+# It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of
+# the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
+skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
+	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:

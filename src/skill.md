@@ -59,6 +59,8 @@ ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) 
 
 What you opened yourself is `select(.parent == env.PH_PANE)`.
 
+Work a program that has just started, a menu for example: wait until it shows something of its own, since keys sent before that are lost. Then `ph send p7 --key Down --key Enter`.
+
 Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 
 ## States
