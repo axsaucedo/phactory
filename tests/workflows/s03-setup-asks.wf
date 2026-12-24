@@ -72,6 +72,8 @@ say S clear; lines; basename $(cat ran); $PH_BIN setup
 expect@5 S.text~="8 3 .ph\n" S.text~="done now: nothing" S.text!~="do it?" S.text!~="remember it"
 # A hook of his own that shows notifications too: two ways out, or leave it.
 say S clear; mkdir -p home/.claude; cp n.sh home; cp hooks home/.claude/settings.json; $PH_BIN setup
+expect@5 S.text~="agents: Claude Code, Codex and Copilot know" S.text~="would add to ~/.claude/CLAUDE.md:" S.text~="do it? [y/N]"
+type S "y\r"
 expect@5 S.text~="now: ~/n.sh shows a notification too" S.text~="line: near the top of ~/n.sh, add" S.text~="skip: ph notify hook=skip" S.text~="which one? [line/skip/NO]"
 type S "both\r"
 expect@5 S.text~="  line, skip, no\n"

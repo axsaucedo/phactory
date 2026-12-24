@@ -27,98 +27,17 @@ mod vt;
 
 use serde_json::{Value, json};
 
-const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
-
-  ph, ph attach               attach, starting the daemon if it is not running
-  ph attach <pane>            one pane on its own, passed straight through
-  ph ls [--json]              the session, its tabs and their panes: program, state,
-                              folder, message (--json: a flat list for agents)
-  ph new [-c DIR] [-n NAME] [--json] [CMD ARGS...]
-                              a new tab in DIR (default: here) running CMD
-                              (default: your shell); prints the pane's name.
-                              Its own options come before CMD
-  ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [--json] [CMD ARGS...]
-                              a pane that floats over the tab in front and takes
-                              the keys until CMD ends (default: your shell) or
-                              Escape closes it. Size and place in percent
-  ph send <pane> <text> [--enter]
-                              type text into a pane (--enter presses Enter after)
-  ph read <pane> [--history]  the pane's visible text (--history: scrollback too)
-  ph wait <pane> --state S[,S2] [--text TEXT] [--timeout SECS] [--json]
-                              wait until the pane is in one of the states, as ph ls
-                              shows them (working blocked done idle error unknown
-                              none), or until TEXT is on the pane's screen; exit 1
-                              on timeout
-  ph close <pane>             close a pane and end its program; a temporary one is
-                              discarded, and held for a day
-  ph quick [--right | --below | --tab] [--agent claude|codex|copilot] [-c DIR] [PROMPT]
-                              start an agent with PROMPT in a new tab: Claude Code in
-                              a temporary folder (or in DIR); prints the pane's name.
-                              Without PROMPT, a box to type it in (C-a Space)
-  ph keep [<pane or session>] [--name NAME] [--to DIR]
-                              a temporary session stays: it gets a name, and its
-                              folder moves to ~/.ph/kept, or to DIR
-  ph tmp list [--json]        temporary work that is open, was left behind, or was
-                              discarded and is still held
-  ph tmp restore [NAME]       what was discarded comes back in a new tab (without
-                              NAME, the latest); after a day it is deleted
-  ph tmp clean [--older-than 7d]
-                              discard what was left behind
-  ph find [words] [--sessions | --projects] [--agent A] [--project DIR]
-          [--live] [--temporary] [--all] [--json]
-                              agent sessions, past and running, and projects that
-                              have all the words, one a line, its id first. Looks in
-                              titles, folders and all you typed (--all: also what
-                              agents ran by themselves)
-  ph show <id>                what a session was about, or what happened in a project
-  ph open <id> [--tab | --right | --below | --here]
-                              resume a session, or open a shell in a project; one
-                              that runs in a pane is shown there
-  ph finder                   the palette (C-a f): panes and sessions with fzf, or by
-                              its first character @ agents, / files, > commands, ? keys
-  ph keys                     every key and what it does (C-a ?)
-  ph keys direct=off          give the keys without C-a (ctrl+p, ctrl+s, ...) back to
-                              the programs; direct=on, the default, takes them again
-  ph project                  pick a project with fzf and print its folder
-  ph move left|right|up|down  focus the pane next to this one (for an editor at
-                              its edge; see the README for Neovim)
-  ph rename-tab <tab> [NAME]  name a tab by its number (without NAME: after its
-                              first pane's folder)
-  ph look [glow=high pad=2 ...]
-                              how ph looks: what is set and what there is to choose
-                              from, or change some of it at once, kept for next time
-  ph notify [mode=on wait=10 ...]
-                              notifications when an agent needs you: what is set, or
-                              change it. mode=log, the default, only writes down
-                              what it would send; mode=off does neither. Where
-                              you are and what you look at makes no difference
-  ph notify log [--since 7d] [--json]
-                              what was sent or would have been, and what not and why
-  ph notify install [APP]     is ph setup --notify; with APP, the app from there
-  ph notify test              one notification now
-  ph kill-server              stop the daemon and every pane, forget the layout
-  ph setup                    set up everything ph needs outside itself: asks for
-                              each piece, says first what it would change, and can
-                              remember your answers
-  ph setup minimal|standard|full
-                              the same without questions: only files in ~/.ph; with
-                              your Ghostty, zsh and Neovim configs; all there is
-  ph setup --again            once more what you chose before, for after an upgrade
-  ph setup --check            how each piece stands, and what would put it right;
-                              changes nothing
-  ph setup --all, or --shader --ghostty --prompt --zshrc --neovim --notify --hook
-           --trust
-                              do these at once. --ghostty and --zshrc add lines to
-                              your own configs, --neovim a file to yours
-  ph setup --undo [PIECE...]  take out what ph setup put in (PIECE: shader ...)
-  ph --skill                  print the skill that teaches an agent to use ph
-
-Panes are named p1, p2, ... (a bare number works too). Inside a pane,
+/// Round the commands (rows::COMMANDS) in `ph help`.
+const HELP: [&str; 2] = [
+    "φactory (ph): tabs and panes for agents, in your terminal.",
+    "Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
+A command that fails says why on one line, and exits with 1 (2: no such command).
 State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
 ph --dev opens the staging copy, the build from make dev-reinstall, in a Ghostty window of
 its own, with its own shader and prompt. It lives in ~/.ph-dev, beside this one.
-ph --dev COMMAND ... is that command for the staging copy, here (ph --dev ls).";
+ph --dev COMMAND ... is that command for the staging copy, here (ph --dev ls).",
+];
 
 /// The staging copy: `ph --dev` is the build that `make dev-reinstall` put beside
 /// ph as `ph-dev`, on a folder of its own, so it runs next to the real one and
@@ -190,10 +109,25 @@ fn main() {
     dev(&mut a);
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
-    let opt = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)).cloned();
     if arg(0) == "look" {
         client::mend_palette();
     }
+    // What is not in the table of commands is not run, so none can be added
+    // without it, and with it `ph help` and the skill have it.
+    let name = arg(0).trim_start_matches('-').to_string();
+    let documented = rows::COMMANDS.iter().any(|c| c.name() == name);
+    if !name.is_empty() && !documented && !rows::HIDDEN.contains(&name.as_str()) && name != "h" {
+        eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
+        std::process::exit(2);
+    }
+    if documented && ["--help", "-h"].contains(&arg(1).as_str()) {
+        print!("{}", rows::help(&name));
+        std::process::exit(0);
+    }
+    let json = flag("--json");
+    let me = client::my_pane();
+    let wrong = || fail(&rows::usage(&name));
+    let quiet = |r: Value| done(call(r), false, |_| String::new());
     let code = match arg(0).as_str() {
         "daemon" => {
             let restore = a.iter().skip(3).any(|x| x == "restore");
@@ -213,21 +147,26 @@ fn main() {
             },
             _ => fail("usage: ph screen-text COLS ROWS < bytes"),
         },
-        "attach" if a.len() > 1 => client::attach(Some(&pane(&arg(1))), |_| None),
+        "attach" if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
         "" | "attach" => match client::ensure_daemon() {
             Ok(()) => client::attach(None, setup::hint),
             Err(e) => fail(&e),
         },
-        "ls" => ls(flag("--json")),
+        "ls" => ls(json),
         "new" => {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
-            let (mut dir, mut name, mut as_json) = (".".to_string(), String::new(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--")) {
+            let (mut dir, mut name, mut as_json, mut split, mut at) = (".".to_string(), String::new(), false, "", me.clone());
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
+                    "--tab" => split = "",
+                    "--right" | "--below" => {
+                        split = if o == "--right" { "h" } else { "v" };
+                        at = rest.next_if(|w| client::is_pane(w)).map_or(at, |p| client::pane(p));
+                    }
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
                         Some(v) => name = v.clone(),
@@ -237,8 +176,8 @@ fn main() {
             }
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
-            let r = call(json!({"op": "newtab", "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": client::my_pane()}));
-            done(r, as_json, |v| v["text"].as_str().unwrap_or("").to_string())
+            let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
@@ -257,75 +196,130 @@ fn main() {
             }
             r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
             r["argv"] = json!(rest.collect::<Vec<_>>());
-            done(call(r), as_json, |v| v["text"].as_str().unwrap_or("").to_string())
+            opened(call(r), as_json)
         }
         "send" if a.len() > 2 => {
-            let text: Vec<&str> = a[2..].iter().filter(|x| *x != "--enter").map(String::as_str).collect();
-            let b64 = |s: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s);
-            let mut r = call(json!({"op": "send", "pane": pane(&arg(1)), "data": b64(text.join(" ").as_bytes())}));
-            if flag("--enter") && r.as_ref().is_ok_and(|v| v["ok"] == true) {
-                r = call(json!({"op": "key", "pane": pane(&arg(1)), "data": b64(b"Enter")}));
+            let (mut words, mut keys) = (Vec::new(), Vec::new());
+            let mut rest = a[2..].iter();
+            // After -- it is all text, as it stands.
+            if arg(2) == "--" {
+                words.extend(rest.by_ref().skip(1).map(String::as_str));
             }
-            done(r, false, |_| String::new())
+            while let Some(w) = rest.next() {
+                match w.as_str() {
+                    "--enter" => keys.push(("key", "Enter")),
+                    "--key" => match rest.next() {
+                        // Before anything is typed.
+                        Some(k) if input::named_key(k).is_none() => fail_exit(&format!("no key {k:?}; ph send --help says how they are written")),
+                        Some(k) => keys.push(("key", k)),
+                        None => fail_exit("--key needs a value"),
+                    },
+                    w => words.push(w),
+                }
+            }
+            let words = words.join(" ");
+            let text = Some(("send", words.as_str())).filter(|t| !t.1.is_empty());
+            text.into_iter().chain(keys).map(|(op, d)| quiet(json!({"op": op, "pane": client::pane(&arg(1)), "data": client::b64(d)}))).find(|c| *c != 0).unwrap_or(0)
         }
-        "read" if a.len() > 1 => done(call(json!({"op": "read", "pane": pane(&arg(1)), "history": flag("--history")})), flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string()),
-        "wait" if a.len() > 1 => {
-            let secs: f64 = opt("--timeout").and_then(|t| t.parse().ok()).unwrap_or(0.0);
-            let r = call(json!({"op": "wait", "pane": pane(&arg(1)), "state": opt("--state").unwrap_or_default(), "text": opt("--text").unwrap_or_default(), "timeout_ms": (secs * 1000.0) as i64}));
-            done(r, flag("--json"), |v| v["text"].as_str().unwrap_or("").to_string())
-        }
+        "read" if a.len() > 1 => match a[1..].iter().find(|w| !w.starts_with("--")) {
+            Some(p) => told(client::ask(&me, json!({"op": "read", "pane": client::pane(p), "history": flag("--history")})), json, "text"),
+            None => wrong(),
+        },
+        "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
+        "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
         "show" if a.len() > 1 => say(find::show(&a[1..])),
-        "open" if a.len() > 1 => say(find::open(&a[1..])),
+        "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
         "keys" if arg(1).starts_with("direct=") => done(call(json!({"op": "look", "text": arg(1)})), false, |_| format!("the keys without C-a are {}", &arg(1)[7..])),
+        "keys" if json => {
+            println!("{}", Value::Array(rows::KEYS.iter().map(|k| json!({"key": k.key, "direct": k.direct, "does": k.does, "command": k.command})).collect()));
+            0
+        }
         "keys" => find::finder(&a[1..], "?"),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(),
         "quick" => match quick::quick(&a[1..]) {
-            Ok(pane) if pane.is_empty() => 0,
-            r => say(r),
+            Ok((pane, _)) if pane.is_empty() => 0,
+            Ok((pane, json)) => told(Ok(pane), json, "pane"),
+            Err(e) => fail(&e),
         },
         "index" => say(find::index()),
-        "move" if a.len() > 1 => {
-            let d = match arg(1).as_str() {
-                "left" => "L",
-                "right" => "R",
-                "up" => "U",
-                "down" => "D",
-                _ => fail_exit("ph move left|right|up|down"),
+        "move" => match direction(&arg(1)) {
+            Some(d) => quiet(json!({"op": "move-focus", "pane": a.get(2).map_or(me, |p| client::pane(p)), "dir": d})),
+            None => wrong(),
+        },
+        "focus" if a.len() > 1 => {
+            let ask = |r: Value| client::ask(&me, r);
+            let to = match (arg(1).as_str(), arg(2).as_str()) {
+                ("--waiting", _) => ask(json!({"op": "next-needy"})).and_then(|p| if p.is_empty() { Err("no other pane is waiting".into()) } else { Ok(p) }),
+                ("--tab", "next") => ask(json!({"op": "tab", "b": 1})),
+                ("--tab", "previous") => ask(json!({"op": "tab", "b": -1})),
+                ("--tab", n) => match n.parse::<u16>() {
+                    Ok(n) if n > 0 => ask(json!({"op": "tab", "a": n})),
+                    _ => std::process::exit(wrong()),
+                },
+                (p, _) => ask(json!({"op": "focus", "pane": client::pane(p)})).map(|_| client::pane(p)),
             };
-            done(call(json!({"op": "move-focus", "pane": client::my_pane(), "dir": d})), false, |_| String::new())
+            told(to, json, "pane")
         }
+        "zoom" if a.len() > 1 => quiet(json!({"op": "zoom", "pane": client::pane(&arg(1)), "state": if flag("--off") { "off" } else { "on" }})),
+        "resize" => match (direction(&arg(2)), a.get(3).map_or(Ok(5), |n| n.parse::<u16>())) {
+            (Some(d), Ok(n)) => quiet(json!({"op": "resize-pane", "pane": client::pane(&arg(1)), "data": client::b64(d), "a": n})),
+            _ => wrong(),
+        },
+        "move-pane" if a.len() > 1 => match a[2..].iter().find(|w| !w.starts_with("--")).map_or(Ok(0), |t| t.parse::<u16>()) {
+            Ok(tab) => told(client::ask(&me, json!({"op": "move-pane", "pane": client::pane(&arg(1)), "tab": tab, "dir": if flag("--below") { "v" } else { "h" }})), json, "tab"),
+            Err(_) => wrong(),
+        },
+        "move-tab" => match (arg(1).parse::<u16>(), arg(2).parse::<u16>()) {
+            (Ok(tab), Ok(to)) => quiet(json!({"op": "move-tab", "tab": tab, "to": to})),
+            _ => wrong(),
+        },
+        "close-tab" => match arg(1).parse::<u16>() {
+            Ok(tab) => quiet(json!({"op": "kill-tab", "tab": tab})),
+            Err(_) => wrong(),
+        },
+        "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
-            Err(_) => fail("ph rename-tab <tab number> [name]"),
+            Err(_) => wrong(),
         },
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
+        "look" if json => say(client::ask("", json!({"op": "look", "text": without_json(&a[1..]).join(" "), "a": 1}))),
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
-        "close" if a.len() > 1 => done(call(json!({"op": "kill", "pane": pane(&arg(1))})), false, |_| String::new()),
+        "close" if a.len() > 1 => a[1..].iter().map(|p| quiet(json!({"op": "kill", "pane": client::pane(p)}))).max().unwrap_or(0),
         "keep" => say(find::keep(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
             ("" | "list", rest) => say(find::tmp_list(rest)),
-            ("restore", rest) => say(find::tmp_restore(rest)),
-            ("clean", rest) => say(find::tmp_clean(rest)),
-            _ => fail("ph tmp list [--json], ph tmp restore [NAME], or ph tmp clean [--older-than 7d]"),
+            ("restore", rest) => told(find::tmp_restore(&without_json(rest)), json, "pane"),
+            ("clean", rest) => say(find::tmp_clean(&without_json(rest), json)),
+            _ => wrong(),
         },
-        "kill-server" => done(call(json!({"op": "kill-server"})), false, |_| String::new()),
+        "kill-server" => quiet(json!({"op": "kill-server"})),
         "--skill" | "skill" => {
-            print!("{}", include_str!("../skills/ph/SKILL.md"));
+            print!("{}", rows::skill());
             0
         }
+        "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
+            t if t.is_empty() => fail(&format!("unknown command {:?}; ph help lists them", arg(1))),
+            t => {
+                print!("{t}");
+                0
+            }
+        },
         "-h" | "--help" | "help" => {
-            println!("{HELP}");
+            println!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]);
             0
         }
+        // In the table, but without the arguments it needs.
+        _ if documented => wrong(),
         other => {
-            eprintln!("ph: unknown command {other:?}\n\n{HELP}");
+            eprintln!("ph: unknown command {other:?}; ph help lists them");
             2
         }
     };
@@ -352,9 +346,79 @@ fn say(r: Result<String, String>) -> i32 {
     }
 }
 
-/// "3" means pane p3.
-fn pane(s: &str) -> String {
-    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
+/// The same with a name for it in JSON. A number is one there too.
+fn told(r: Result<String, String>, as_json: bool, what: &str) -> i32 {
+    say(r.map(|t| if as_json { json!({what: t.parse::<u32>().map_or(json!(t), |n| json!(n))}).to_string() } else { t.trim_end_matches('\n').to_string() }))
+}
+
+/// The words but --json, for a command whose others are all its own.
+fn without_json(a: &[String]) -> Vec<String> {
+    a.iter().filter(|w| *w != "--json").cloned().collect()
+}
+
+fn direction(word: &str) -> Option<&'static str> {
+    [("left", "L"), ("right", "R"), ("up", "U"), ("down", "D")].into_iter().find(|d| d.0 == word).map(|d| d.1)
+}
+
+/// `ph wait`: 0 if what was waited for came, 1 if it cannot come any more or
+/// did not in time, and why.
+fn wait(a: &[String]) -> i32 {
+    let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
+    let (mut state, mut text) = (String::new(), String::new());
+    let mut it = a.iter();
+    while let Some(w) = it.next() {
+        let mut value = || it.next().cloned().unwrap_or_else(|| fail_exit(&format!("{w} needs a value")));
+        match w.as_str() {
+            "--state" => state = value(),
+            "--text" => text = value(),
+            "--timeout" => secs = value().parse::<f64>().unwrap_or_else(|_| fail_exit("--timeout is in seconds, like 60")),
+            "--all" => all = true,
+            "--any" => all = false,
+            "--json" => as_json = true,
+            o if o.starts_with("--") => fail_exit(&format!("unknown option {o}; {}", rows::usage("wait"))),
+            _ => panes.push(client::pane(w)),
+        }
+    }
+    if panes.is_empty() {
+        return fail(&rows::usage("wait"));
+    }
+    if state.is_empty() && text.is_empty() {
+        state = "done,blocked,error".into();
+    }
+    let r = match client::ask(&client::my_pane(), json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+        Ok(r) => r,
+        Err(e) => return fail(&e),
+    };
+    if as_json {
+        println!("{r}");
+    }
+    let mut code = 0;
+    for m in serde_json::from_str::<Vec<Value>>(&r).unwrap_or_default() {
+        let name = m["pane"].as_str().unwrap_or("");
+        let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
+        if !as_json {
+            println!("{}{got}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
+        }
+        if m["ok"] != true {
+            code = fail(&match got {
+                "closed" => format!("{name} was closed"),
+                "quit" => format!("the agent in {name} has quit"),
+                _ => format!("the program in {name} failed; ph read {name} shows why"),
+            });
+        }
+    }
+    code
+}
+
+/// The reply to a request that opens a pane, with its name under that name too.
+fn opened(r: Result<Value, String>, as_json: bool) -> i32 {
+    let r = r.map(|mut v| {
+        if v["ok"] == true {
+            v["pane"] = v["text"].clone();
+        }
+        v
+    });
+    done(r, as_json, |v| v["text"].as_str().unwrap_or("").to_string())
 }
 
 /// One request from here, which may be a pane.
@@ -398,9 +462,9 @@ fn ls(as_json: bool) -> i32 {
         let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
             panes.iter().map(move |p| {
                 json!({
-                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "folder": p["cwd"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"],
-                    "focused": focused(t, p), "temporary": p["temporary"] != "",
+                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "shell": p["shell"], "folder": p["cwd"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
+                    "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 })
             })
         });

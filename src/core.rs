@@ -134,8 +134,6 @@ pub struct Core {
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
     tab_spans: Vec<(i32, i32)>,
-    /// `ph wait` requests: pane, the states that end the wait, the deadline,
-    /// where to reply.
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
@@ -376,8 +374,8 @@ impl Core {
                 self.save();
             }
             Msg::Req(r, _, reply) if r.op == "wait" => {
-                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": r.pane, "state": r.state, "len": r.text.len()}));
-                self.wait(&r, reply)
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
+                self.wait(*r, reply)
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
@@ -435,7 +433,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -450,11 +448,11 @@ impl Core {
 
     fn tick(&mut self) {
         let now = Instant::now();
-        self.end_waits();
         let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
         for id in due {
             self.learn(id);
         }
+        self.end_waits();
         if self.behind_due.is_some_and(|t| now >= t) {
             self.behind_due = None;
             self.dirty = true;
@@ -576,6 +574,7 @@ impl Core {
                 None => {
                     if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                         self.set_status(id, "none", "", "");
+                        self.panes.entry(id).and_modify(|p| p.quit = true);
                     }
                 }
             }
@@ -924,6 +923,7 @@ impl Core {
         if p.state != state {
             p.since = Instant::now();
         }
+        p.asked = None;
         p.state = state.into();
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());
