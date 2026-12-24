@@ -185,6 +185,8 @@ pub struct Pane {
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
+    /// Its agent has ended its turn, and this many things still run behind it.
+    pub(super) behind: usize,
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
@@ -206,6 +208,15 @@ pub struct Pane {
     /// The session whose pane it was started from, until a session of its own
     /// is seen in it.
     pub(super) parent: String,
+    /// The pane whose command opened it, 0 for none. That pane may be gone.
+    pub(super) by: PaneId,
+    /// An agent was in front when it was looked up last.
+    pub(super) had: bool,
+    /// The agent that ran in it is gone, and nothing was typed since.
+    pub(super) quit: bool,
+    /// Something was sent to it, and it has not changed its state since: that is the
+    /// state from before, which nobody who sent something waits for.
+    pub(super) asked: Option<Instant>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -441,6 +452,7 @@ impl Core {
                 hold: None,
                 held_alt: false,
                 msg: String::new(),
+                behind: 0,
                 drawn: None,
                 stale: true,
                 shape: 0,
@@ -449,6 +461,10 @@ impl Core {
                 resuming: false,
                 temp: None,
                 parent: String::new(),
+                by: 0,
+                had: false,
+                quit: false,
+                asked: None,
                 fg: None,
                 fg_old: false,
                 learn_due: None,
@@ -516,20 +532,30 @@ impl Core {
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
-            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy()));
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
             (fg, agent)
         });
         let Some(p) = self.panes.get_mut(&id) else { return };
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();
             let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
+            // Not every shell prints a mark with its prompt, and without one an
+            // agent that has quit would keep its last state.
+            let runs = fg.agent.is_some();
+            let left = p.had && !runs;
+            (p.had, p.quit) = (runs, (p.quit || left) && !runs);
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
-            let new = agent.is_some() && agent != p.agent;
-            if agent.is_some() || !p.resuming {
+            let id_of = |a: &Option<agents::Session>| a.as_ref().map(|a| a.id.clone());
+            let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);
+            // A session that did not come back stays noted, but not once he has
+            // started another agent there: its command is not for that one.
+            let other = p.fg.as_ref().and_then(|f| f.agent).is_some_and(|(_, k)| p.agent.as_ref().is_some_and(|s| s.agent != k));
+            if agent.is_some() || !p.resuming || other {
                 p.resuming = false;
+                self.dirty |= p.agent != agent; // a list may show its new name
                 p.agent = agent;
             }
             if let Some(pid) = pid {
@@ -538,6 +564,10 @@ impl Core {
             self.save();
             if new {
                 self.index();
+            }
+            if left {
+                self.panes.entry(id).and_modify(|p| p.behind = 0);
+                self.set_status(id, "none", "", "");
             }
         }
     }

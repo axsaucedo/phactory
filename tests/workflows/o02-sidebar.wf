@@ -1,7 +1,8 @@
 # The sidebar has the same rows all the time, at the left. C-a g opens it and
 # goes to it, and from inside it closes it: the panes give it the columns and
-# get them back. C-h from the pane beside it goes into it and C-l out again, as
-# between panes. It is kept over a restart, its width can be set, and a window
+# get them back. C-h and C-l go round through it as if it were one more pane at the
+# left: from the leftmost pane, from the rightmost, and out at either end, also from
+# an editor at its edge. It is kept over a restart, its width can be set, and a window
 # under 110 columns has none: there C-a g opens the popup.
 ref: own
 term T 140 40
@@ -20,13 +21,13 @@ expect side=34 side_at= focus=p1 unhandled=1
 expect T.row.1~="╭─ overview ─" T.row.3~="│ 1 shop " T.row.7~="│ 2 docs "
 # It says what happens as it happens, also in another tab, and nothing is typed.
 say B ask
-expect T.row.8~="  ▲ phfake" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
+expect T.row.8~="  › phfake" T.sgr.4.8~="38;2;251;183;41" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
 say A work
 expect A.state=working T.row.5~="phfake"
 termkeys T e c h o Space h i Enter
 expect p1.text~="hi" side_at=
 tab 2
-expect T.row.3~="│ 1 shop " T.row.8~="▲ phfake" B.pos=35,2
+expect T.row.3~="│ 1 shop " T.row.8~="› phfake" B.pos=35,2
 tab 1
 # Splits, zoom and a divider keep to their part of the window.
 termkeys T C-a z
@@ -37,10 +38,8 @@ termkeys T C-a z
 expect p1.size=51x36
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
 expect p1.size=61x36 A.size=41x36
-termraw T "\x1b[<0;35;10M\x1b[<32;45;10M\x1b[<0;45;10m"
-expect p1.size=61x36 side=34
 # From the pane beside it C-h goes into it, and C-l back to that pane. From
-# another pane C-h goes to the next pane, and C-l wraps past it.
+# another pane C-h goes to the next pane.
 termkeys T C-h
 expect side_at=p1 focus=p1
 termkeys T C-l
@@ -49,13 +48,39 @@ termkeys T C-l
 expect side_at= focus=A
 termkeys T C-h
 expect side_at= focus=p1
+# C-l goes on from the rightmost pane into it and from it to the leftmost, and C-h
+# the other way: from it to the rightmost.
 termkeys T C-l C-l
+expect side_at=A focus=A
+termkeys T C-l
 expect side_at= focus=p1
+termkeys T C-h C-h
+expect side_at= focus=A
+termkeys T C-h C-h C-h
+expect side_at= focus=A
+# Two above each other at the right: to the one level with where he was. A pane
+# that is alone in its tab goes in and out at both ends.
+split A v D fake agent
+focus D
+termkeys T C-l
+expect side_at=D focus=D
+termkeys T C-h
+expect side_at= focus=D
+kill D
+tab 2
+termkeys T C-l
+expect side_at=B
+termkeys T C-l C-h
+expect side_at=B
+termkeys T C-h
+expect side_at= focus=B
+tab 1
+focus p1
 # C-a g goes to it when it is open, and Enter or Escape leads out of it again.
 termkeys T C-a g
 expect side=34 side_at=p1 focus=p1
 termkeys T j j
-expect side_at=B p1.text!~="jj" T.row.8~="▌ ▲ phfake"
+expect side_at=B p1.text!~="jj" T.row.8~="▌ › phfake"
 termkeys T k
 expect side_at=A
 termkeys T Escape

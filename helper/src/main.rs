@@ -1,36 +1,39 @@
-// phactory-notify: the little app that shows ph's banners. macOS lets only an
-// app bundle with an identifier of its own post them, and names the banners
+// phactory-notify: the little app that shows ph's notifications. macOS lets only an
+// app bundle with an identifier of its own post them, and names the notifications
 // and their entry in System Settings after it, so ph cannot do it itself.
 //
 // It decides nothing: the daemon says what to show (src/notify.rs in ph). It
-// runs once per banner and leaves. When a banner is clicked macOS starts it
+// runs once per notification and leaves. When a notification is clicked macOS starts it
 // again, with no arguments, and it asks the daemon to focus the pane and
-// brings Ghostty forward. So nothing has to stay running, and a click works
+// Ghostty to bring the window with ph to the front. So nothing has to stay running, and a click works
 // after the daemon was restarted.
 //
-//   phactory-notify post ID PANE SOCK SOUND TITLE BODY   show a banner, in place of the last with this ID
-//   phactory-notify clear ID...          take those banners away; `all` for every one
+//   phactory-notify post ID PANE SOCK SOUND TITLE BODY   show a notification, in place of the last with this ID
+//   phactory-notify clear ID...          take those notifications away; `all` for every one
 //   phactory-notify ask                  have macOS ask the owner for permission, and wait for the answer
 //   phactory-notify status               the permission, without asking
-//   phactory-notify list                 the banners in Notification Centre now
-//   phactory-notify click TARGET         what a click on a banner does; TARGET is PANE@SOCK
+//   phactory-notify list                 the notifications in Notification Centre now
+//   phactory-notify click TARGET         what a click on a notification does; TARGET is PANE@SOCK
 //   phactory-notify                      started by macOS for a click
 //
-// Two more things for `post` come in the environment, so that a ph and an app
-// of different versions still understand each other: PH_BANNER_SUBTITLE, and
-// PH_BANNER_BUTTON, the words of a button that does what a click does.
+// Three more things for `post` come in the environment, so that a ph and an app
+// of different versions still understand each other: PH_BANNER_SUBTITLE,
+// PH_BANNER_BUTTON, the words of a button that does what a click does, and
+// PH_BANNER_QUIET, for a change of one that is up, which is not to alert him.
 //
 // With PH_NOTIFY_DRY=FILE it writes a line to FILE instead of asking macOS
-// for anything: the tests run on the owner's machine while he works.
+// or Ghostty for anything, so that a test shows nothing on the screen.
+// PH_NOTIFY_REFUSED=1 is then a macOS that does not let us control Ghostty.
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{AllocAnyThread, class, define_class, msg_send};
-use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSError, NSSet, NSString};
+use objc2::{AllocAnyThread, class, define_class, msg_send, sel};
+use objc2_foundation::{NSAppleScript, NSAppleScriptErrorMessage, NSAppleScriptErrorNumber, NSArray, NSBundle, NSDictionary, NSError, NSSet, NSString};
 use objc2_user_notifications::*;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -39,11 +42,13 @@ use std::time::{Duration, Instant};
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {}
 
-/// The key under which a banner carries PANE@SOCK for its click.
+/// The key under which a notification carries PANE@SOCK for its click.
 const TARGET: &str = "target";
-/// The kind of banner that has a button. macOS wants the kinds named first.
+/// The kind of notification that has a button. macOS wants the kinds named first.
 const KIND: &str = "button";
 const GHOSTTY: &str = "com.mitchellh.ghostty";
+/// macOS's error for "may not control this app" (errAEEventNotPermitted).
+const REFUSED: i32 = -1743;
 /// Longest any one call to macOS may take.
 const PATIENCE: Duration = Duration::from_secs(5);
 /// How long the owner has to answer the question for permission.
@@ -79,13 +84,13 @@ fn main() {
 fn dry(line: &str) -> bool {
     let Some(file) = std::env::var_os("PH_NOTIFY_DRY") else { return false };
     let f = std::fs::OpenOptions::new().create(true).append(true).open(file);
-    let more: String = [extra("SUBTITLE"), extra("BUTTON")].iter().filter(|w| !w.is_empty()).map(|w| format!("\t{w}")).collect();
+    let more: String = [extra("SUBTITLE"), extra("BUTTON"), extra("QUIET")].iter().filter(|w| !w.is_empty()).map(|w| format!("\t{w}")).collect();
     // One write for the line, so two of us at once do not mix theirs.
     let _ = f.and_then(|mut f| f.write_all(format!("{line}{more}\n").as_bytes()));
     true
 }
 
-/// What the environment says of a banner, empty if nothing.
+/// What the environment says of a notification, empty if nothing.
 fn extra(what: &str) -> String {
     std::env::var(format!("PH_BANNER_{what}")).unwrap_or_default()
 }
@@ -107,7 +112,7 @@ fn status() -> Result<(bool, String), String> {
             UNAuthorizationStatus::Denied => "denied",
             UNAuthorizationStatus::Provisional => "allowed, but only in Notification Centre",
             _ if s.alertSetting() == UNNotificationSetting::Enabled => "allowed",
-            _ => "allowed, but banners are off",
+            _ => "allowed, but notifications are off",
         };
         let _ = tx.send((ok, word.to_string()));
     });
@@ -118,7 +123,7 @@ fn status() -> Result<(bool, String), String> {
 /// Ask, and wait for the owner. The first answer macOS gives can be a "no"
 /// while its question is still on the screen, so the settings decide.
 fn ask() -> Result<(), String> {
-    let quiet = std::env::var_os("PH_NOTIFY_QUIET").is_some(); // no question, no banners: for trying things out
+    let quiet = std::env::var_os("PH_NOTIFY_QUIET").is_some(); // no question, no notifications: for trying things out
     let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | if quiet { UNAuthorizationOptions::Provisional } else { UNAuthorizationOptions(0) };
     let (tx, rx) = channel();
     let answered = RcBlock::new(move |_: Bool, e: *mut NSError| {
@@ -169,6 +174,9 @@ fn post(id: &str, target: &str, sound: bool, title: &str, body: &str) -> Result<
     if sound {
         c.setSound(Some(&UNNotificationSound::defaultSound()));
     }
+    if !extra("QUIET").is_empty() {
+        c.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
+    }
     let r = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(id), &c, None);
     let (tx, rx) = channel();
     let added = RcBlock::new(move |e: *mut NSError| {
@@ -195,7 +203,7 @@ fn clear(ids: &[&str]) -> Result<(), String> {
     delivered().map(|_| ())
 }
 
-/// What a banner carries for its click, empty if it has none.
+/// What a notification carries for its click, empty if it has none.
 fn target(c: &UNNotificationContent) -> String {
     let t = c.userInfo().objectForKey(&NSString::from_str(TARGET));
     t.and_then(|t| t.downcast::<NSString>().ok()).map(|t| t.to_string()).unwrap_or_default()
@@ -221,26 +229,77 @@ fn list() -> Result<(), String> {
     Ok(())
 }
 
-/// Focus the pane, then bring Ghostty forward: in this order the window comes
-/// up with the pane already in it. `open` is what a click in the Dock does; it
-/// needs no permission to control another app, as Apple events would.
+/// Focus the pane, then bring its window to the front: in this order it comes
+/// up with the pane already in it. If Ghostty will not say which window that is,
+/// `open` does what a click in the Dock does, which needs no permission.
 fn click(target: &str) {
-    if let Some((pane, sock)) = target.split_once('@')
-        && let Err(e) = focus(pane, sock)
-    {
-        // The daemon may be gone, or the pane: Ghostty still comes forward.
-        eprintln!("phactory-notify: cannot focus {pane}: {e}");
+    if let Some((pane, sock)) = target.split_once('@') {
+        match focus(pane, sock) {
+            Ok(tty) if !tty.is_empty() => {
+                let done = raise(&tty);
+                let why = match &done {
+                    Ok(()) => "",
+                    Err((REFUSED, _)) => "refused",
+                    Err((_, e)) => e,
+                };
+                // `ph notify` says it; a daemon from before this does not know it.
+                let _ = ask_daemon(sock, &format!(r#"{{"op":"clicked","text":"{}"}}"#, plain(why)));
+                if done.is_ok() {
+                    return;
+                }
+            }
+            Ok(_) => {} // no window of ph's in Ghostty, or an older daemon
+            // The daemon may be gone, or the pane: Ghostty still comes forward.
+            Err(e) => eprintln!("phactory-notify: cannot focus {pane}: {e}"),
+        }
     }
     if !dry(&format!("open\t{GHOSTTY}")) {
         let _ = std::process::Command::new("/usr/bin/open").args(["-b", GHOSTTY]).status();
     }
 }
 
+/// Have Ghostty focus the terminal on this device, which brings its window, tab
+/// and split to the front. The first time macOS asks the owner whether we may,
+/// and this waits for his answer. On the main thread only, as NSAppleScript is.
+/// The error is its number and what it says.
+fn raise(tty: &str) -> Result<(), (i32, String)> {
+    let script = format!(r#"tell application id "{GHOSTTY}" to focus (first terminal whose tty is "{}")"#, plain(tty));
+    if dry(&format!("script\t{script}")) {
+        return if std::env::var_os("PH_NOTIFY_REFUSED").is_some() { Err((REFUSED, String::new())) } else { Ok(()) };
+    }
+    let failed = |e: &str| (0, e.to_string());
+    let s = NSAppleScript::initWithSource(NSAppleScript::alloc(), &NSString::from_str(&script)).ok_or(failed("no script"))?;
+    let mut e: Option<Retained<NSDictionary<NSString, AnyObject>>> = None;
+    // SAFETY: the types are Apple's. By hand, since the binding takes the answer
+    // for one that is always there, and after an error it is not.
+    let answer: Option<Retained<AnyObject>> = unsafe { msg_send![&*s, executeAndReturnError: &mut e] };
+    if answer.is_some() {
+        return Ok(());
+    }
+    let e = e.ok_or(failed("no reason given"))?;
+    // SAFETY: two constants of Foundation's; the first is the key of a number.
+    let (number, words) = unsafe { (e.objectForKey(NSAppleScriptErrorNumber), e.objectForKey(NSAppleScriptErrorMessage)) };
+    let number = number.map_or(0, |n| unsafe { msg_send![&*n, intValue] });
+    let words = words.and_then(|w| w.downcast::<NSString>().ok()).map(|w| w.to_string());
+    Err((number, words.unwrap_or_else(|| format!("error {number}"))))
+}
+
+/// Text that can stand between quotes, in JSON and in AppleScript.
+fn plain(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect()
+}
+
+/// Focus the pane. The answer is the terminal device of the Ghostty window that
+/// shows it, empty if none does.
+fn focus(pane: &str, sock: &str) -> std::io::Result<String> {
+    let reply = ask_daemon(sock, &format!(r#"{{"op":"focus","pane":"{}"}}"#, plain(pane)))?;
+    // A device's name has nothing in it that JSON writes in another way.
+    Ok(reply.split_once(r#""text":""#).and_then(|(_, t)| t.split_once('"')).map(|(t, _)| t.to_string()).unwrap_or_default())
+}
+
 /// One request to the daemon (docs/protocol.md section 2). It says no
-/// protocol version, so a banner from before an upgrade still works.
-fn focus(pane: &str, sock: &str) -> std::io::Result<()> {
-    let name: String = pane.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\')).collect();
-    let req = format!(r#"{{"op":"focus","pane":"{name}"}}"#);
+/// protocol version, so a notification from before an upgrade still works.
+fn ask_daemon(sock: &str, req: &str) -> std::io::Result<String> {
     let mut s = UnixStream::connect(sock)?;
     s.set_read_timeout(Some(PATIENCE))?;
     s.write_all(b"J")?;
@@ -249,7 +308,7 @@ fn focus(pane: &str, sock: &str) -> std::io::Result<()> {
     let mut reply = Vec::new();
     s.read_to_end(&mut reply)?;
     let reply = String::from_utf8_lossy(&reply[5.min(reply.len())..]).into_owned();
-    if reply.contains(r#""ok":true"#) { Ok(()) } else { Err(std::io::Error::other(reply)) }
+    if reply.contains(r#""ok":true"#) { Ok(reply) } else { Err(std::io::Error::other(reply)) }
 }
 
 define_class!(
@@ -262,12 +321,27 @@ define_class!(
     unsafe impl UNUserNotificationCenterDelegate for Clicks {
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn clicked(&self, _: &UNUserNotificationCenter, r: &UNNotificationResponse, done: &DynBlock<dyn Fn()>) {
-            click(&target(&r.notification().request().content()));
+            CLICKED.store(true, Ordering::Relaxed);
+            leave_in(ANSWER);
+            let target = NSString::from_str(&target(&r.notification().request().content()));
+            // SAFETY: `go` below, which takes a string. Apple does not say which
+            // thread this is on, and a script needs the main one.
+            let _: () = unsafe { msg_send![self, performSelectorOnMainThread: sel!(go:), withObject: &*target, waitUntilDone: true] };
             done.call(());
             leave_in(Duration::from_millis(500));
         }
     }
+
+    impl Clicks {
+        #[unsafe(method(go:))]
+        fn go(&self, target: &NSString) {
+            click(&target.to_string());
+        }
+    }
 );
+
+/// A click has come: from then on it may take as long as his answer to macOS.
+static CLICKED: AtomicBool = AtomicBool::new(false);
 
 fn leave_in(t: Duration) {
     std::thread::spawn(move || {
@@ -281,7 +355,12 @@ fn wait_for_click() -> Result<(), String> {
     let clicks: Retained<Clicks> = unsafe { msg_send![Clicks::alloc(), init] };
     // Before the event loop starts, or the click that started us is lost.
     centre().setDelegate(Some(ProtocolObject::from_ref(&*clicks)));
-    leave_in(Duration::from_secs(10));
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(10));
+        if !CLICKED.load(Ordering::Relaxed) {
+            std::process::exit(0);
+        }
+    });
     // SAFETY: on the main thread, as AppKit demands; `run` takes nothing.
     unsafe {
         let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];

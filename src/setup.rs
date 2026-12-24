@@ -1,14 +1,16 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
-// and the lines in .zshrc, Neovim's keys, the app that shows banners, his own
-// Claude Code hook that shows them too, and the folder that Claude Code must
+// and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app
+// that shows notifications, two hooks by which Claude Code says when it has ended
+// a turn, his own hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
 // changed only when he says so, by whole lines under a comment that names this
-// command, and every change is said and can be taken out again. Not here: what
-// the shader is told (fx.rs), and the app itself (notify/cli.rs).
+// command (Claude Code's settings, which can have no comment, by two whole hooks), and every change is said and can be taken out again. Not here: what
+// the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;
+use crate::marks;
 use crate::notify;
 use serde_json::Value;
 use std::fs;
@@ -19,8 +21,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const COMMENT: &str = "# Added by `ph setup`. `ph setup --undo` takes it out again.";
-/// What ph wrote before there was `ph setup`.
+/// What ph wrote before there was `ph setup`, still in configs of then: a line under it is ours to take out.
 const OLD_COMMENT: &str = "# Added by `ph look install`. `ph look uninstall` takes it out again.";
+/// Loads the prompt's colours: in a pane of the staging copy those of the staging copy.
+/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
+/// behind in every other terminal, and his prompt shows those.
+const SOURCE: &str = "[[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh";
+/// The same from before the staging copy had colours of its own. It still counts.
+const OLD_SOURCE: &str = "[[ -z $PH_PANE ]] || source ~/.ph/prompt.zsh";
+const RETIRED: &str = "# `ph setup` switched the next line off: another one does the same. `ph setup --undo` puts it back.";
 const CHANGED: &str = "# `ph setup` put the test of PH_PANE in the next line. `ph setup --undo` takes it out again.";
 /// The function without `cdp()`: where cdp is an alias, that is a syntax error
 /// that ends the .zshrc. The alias would win over the function, so it goes.
@@ -28,16 +37,16 @@ const CDP: &str = "unalias cdp 2>/dev/null; function cdp { local d; d=$(ph proje
 const NVIM: &str = include_str!("../shell/nvim.lua");
 const PROMPT: &str = include_str!("../shell/prompt.zsh");
 const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --again] [FLAG...]
-  FLAG: --shader --ghostty --prompt --zshrc --neovim --notify --hook --trust, or --all of them
-        --sign or --ad-hoc, --banners (with --notify), --hook=line or --hook=skip
+  FLAG: --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust, or --all of them
+        --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
-ph setup --undo [shader ghostty prompt zshrc neovim notify hook]";
+ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook]";
 /// A word for some flags. What is in none of them: a cdp of his own is
 /// replaced only by his yes, and the look's defaults are what ph has anyway.
 const PROFILES: [(&str, &str); 3] = [
     ("minimal", "--shader --prompt"),
-    ("standard", "--shader --ghostty --prompt --zshrc --neovim"),
-    ("full", "--shader --ghostty --prompt --zshrc --neovim --notify --sign --banners --hook=line --trust"),
+    ("standard", "--shader --ghostty --prompt --zshrc --neovim --agents"),
+    ("full", "--shader --ghostty --prompt --zshrc --neovim --agents --notify --sign --notifications --hook=line --trust"),
 ];
 /// Near the top of his own hook script: in a pane of ph it says nothing.
 const GUARD: &str = "[ -n \"$PH_PANE\" ] && exit 0";
@@ -56,18 +65,19 @@ enum Piece {
     Cdp,
     Tmux,
     Neovim,
+    Agents,
     Notify,
     Hook,
     Trust,
 }
 use Piece::*;
 
-const ALL: [Piece; 10] = [Shader, Ghostty, Prompt, Colours, Cdp, Tmux, Neovim, Notify, Hook, Trust];
+const ALL: [Piece; 11] = [Shader, Ghostty, Prompt, Colours, Cdp, Tmux, Neovim, Agents, Notify, Hook, Trust];
 
 /// How to do a piece, where there is more than one way.
 #[derive(Default)]
 struct How {
-    /// Sign the app for banners with his identity. None: ask, if we can.
+    /// Sign the app for notifications with his identity. None: ask, if we can.
     sign: Option<bool>,
     banners: bool,
     /// `line` or `skip`. None: ask, if we can.
@@ -93,6 +103,7 @@ impl Piece {
             Prompt => "prompt",
             Colours | Cdp | Tmux => "zshrc",
             Neovim => "neovim",
+            Agents => "agents",
             Notify => "notify",
             Hook => "hook",
             Trust => "trust",
@@ -122,8 +133,9 @@ impl Piece {
             Cdp => "cdp goes to a project that you pick",
             Tmux => "a shell in a pane of ph does not attach to tmux",
             Neovim => "C-h/j/k/l leave Neovim at its edge into the next pane",
-            Notify => "the app that shows a banner when an agent needs you",
-            Hook => "one banner, not two, when Claude Code needs you and a hook of yours says so as well",
+            Agents => "Claude Code, Codex and Copilot know that they are in ph, and how to use it",
+            Notify => "the app that shows a notification when an agent needs you",
+            Hook => "one notification, not two, when Claude Code needs you and a hook of yours says so as well",
             Trust => "Claude Code trusts the new folders of the quick prompt (C-a Space)",
         }
     }
@@ -151,6 +163,17 @@ fn folder(var: &str, default: String) -> String {
 
 fn ours(name: &str) -> String {
     format!("{}/{name}", client::dir())
+}
+
+/// Whether ph is told to live elsewhere than in `~/.ph`, as the staging copy and
+/// a test are. Setup then writes in that folder and nowhere else: his own
+/// configs belong to the real ph.
+fn apart() -> bool {
+    client::dir().trim_end_matches('/') != format!("{}/.ph", home())
+}
+
+fn kept_out(p: Piece) -> bool {
+    apart() && !matches!(p, Shader | Prompt)
 }
 
 /// A path as he would write it, with `~` for his home folder.
@@ -321,14 +344,15 @@ fn config_line() -> String {
 /// The shaders in our folder that ph wrote, now or in an older version.
 fn shaders() -> Vec<String> {
     let dir = client::dir();
-    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phactory-").and_then(|n| n.strip_suffix(".glsl")).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phactory-").and_then(|n| n.strip_suffix(".glsl")).map(|n| n.strip_suffix("-bars").unwrap_or(n)).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
     let mut found: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| ours(n)).map(|n| format!("{dir}/{n}")).collect();
     found.sort();
     found
 }
 
-fn shader() -> String {
-    ours(&format!("phactory-{}.glsl", fx::shader_id()))
+/// Those of this build, where they go and what is in them.
+fn our_shaders() -> [(String, String); 2] {
+    fx::shaders().map(|(name, text)| (ours(&name), text))
 }
 
 /// The file that loads the shader. PH_SHADER comes with it into every window
@@ -337,8 +361,46 @@ fn shader() -> String {
 /// shaders again on a reload only when their names changed. 1.4 loads them
 /// always, because it compares where the names are in memory, and we should not
 /// depend on that.
+///
+/// Ours needs no animation loop: the daemon's numbers ask for a picture whenever
+/// something moves. With the loop, which Ghostty has on by default for any
+/// shader, the window in front is drawn anew every 8 ms for nothing. A shader
+/// of his own may need it, and what he wrote about it himself stays.
 fn conf_text() -> String {
-    format!("# Written by `ph setup`, and written over by the next one.\ncustom-shader = {}\nenv = PH_SHADER={}\n", shader(), fx::shader_id())
+    let head = "# Written by `ph setup`, and written over by the next one.\n";
+    // The staging window takes his own shaders back, so there it is always off.
+    let still = if !client::staging() && configs().1.iter().any(|f| has_shaders(f, 0)) { "" } else { "custom-shader-animation = false\n" };
+    let shaders = our_shaders().map(|s| format!("custom-shader = {}\n", s.0)).concat();
+    let ours = format!("{shaders}{still}env = PH_SHADER={}\n", fx::shader_id());
+    if !client::staging() {
+        return format!("{head}{ours}");
+    }
+    // The Ghostty that `ph --dev` opens reads his config and then this. Its
+    // command is the staging copy and no shell, so his .zshrc, which may attach to the
+    // real ph, does not run. It must not bring back his windows, or save over them.
+    let exe = std::env::current_exe().unwrap_or_default();
+    format!(
+        "{head}# Only for the window of `ph --dev`, after your own config: an empty value takes back what that set.\ncustom-shader =\n{ours}env = PH_DIR={}\ninitial-command =\ncommand = direct:{} attach\nwindow-save-state = never\nquit-after-last-window-closed = true\n",
+        client::dir(),
+        exe.display()
+    )
+}
+
+/// Whether a Ghostty config, or one that it loads, has shaders of his own or
+/// says when they are drawn. Ours is not one of them.
+fn has_shaders(file: &str, deep: u8) -> bool {
+    let dir = file.rsplit_once('/').map_or("", |f| f.0);
+    fs::read_to_string(file).unwrap_or_default().lines().filter_map(|l| l.split_once('=')).any(|(key, value)| {
+        let value = value.trim().trim_matches('"').trim_start_matches('?').trim_matches('"');
+        match key.trim() {
+            "custom-shader" | "custom-shader-animation" => !value.is_empty(),
+            "config-file" if deep < 4 && value != ours("ghostty.conf") && value != short(&ours("ghostty.conf")) => {
+                let path = value.strip_prefix("~/").map_or_else(|| if value.starts_with('/') { value.into() } else { format!("{dir}/{value}") }, |r| format!("{}/{r}", home()));
+                has_shaders(&path, deep + 1)
+            }
+            _ => false,
+        }
+    })
 }
 
 // ---- .zshrc ----
@@ -346,12 +408,6 @@ fn conf_text() -> String {
 /// The file zsh reads for every shell he types in.
 fn rc() -> String {
     format!("{}/.zshrc", folder("ZDOTDIR", home()))
-}
-
-/// `||`, not `&&`: as the last line of a .zshrc that would leave a failure
-/// behind in every other terminal, and his prompt shows those.
-fn source_line() -> String {
-    format!("[[ -z $PH_PANE ]] || source {}", short(&ours("prompt.zsh")))
 }
 
 fn comment(line: &str) -> bool {
@@ -510,7 +566,39 @@ const TRY: Duration = Duration::from_secs(20);
 /// Whether a line of a .zshrc sources our colours, however it is written.
 fn sources(line: &str) -> bool {
     let prompt = ours("prompt.zsh");
-    !comment(line) && words(line).any(|w| w == prompt)
+    !comment(line) && words(&line.replace("${PH_DIR:-$HOME/.ph}", &client::dir())).any(|w| w == prompt)
+}
+
+/// The old line that loads the colours, by its number from 0, if the new one is there too.
+fn doubled(text: &str) -> Option<usize> {
+    let new = text.lines().any(|l| sources(l) && l.contains("${PH_DIR:-"));
+    text.lines().position(|l| new && l.starts_with(OLD_SOURCE))
+}
+
+/// Take the old line out if it is ours, else switch it off, so that `--undo` can put it back.
+fn retire(at: usize) -> Result<String, String> {
+    let said = take(&rc(), OLD_SOURCE)?;
+    if !said.is_empty() {
+        return Ok(said);
+    }
+    let new = edit(&read(&rc())?, |lines| {
+        lines[at].insert_str(0, "# ");
+        lines.insert(at, RETIRED.into());
+    });
+    reaches_end(&new)?;
+    write(&rc(), &new)?;
+    Ok(format!("switched off in {}:\n\n  {RETIRED}\n  # {OLD_SOURCE}\n\n", told(&rc())))
+}
+
+fn undo_colours() -> Result<String, String> {
+    let said = take(&rc(), SOURCE)? + &take(&rc(), OLD_SOURCE)?;
+    let text = read(&rc())?;
+    let new = text.replace(&format!("{RETIRED}\n# {OLD_SOURCE}"), OLD_SOURCE);
+    if new == text {
+        return Ok(said);
+    }
+    write(&rc(), &new)?;
+    Ok(said + &format!("put back in {}:\n\n  {OLD_SOURCE}\n\n", told(&rc())))
 }
 
 /// Whether a line is what loads or configures powerlevel10k, which sets its
@@ -662,6 +750,79 @@ fn moves(dir: &Path, deep: usize) -> Option<String> {
     })
 }
 
+// ---- what agents read ----
+
+const BEGIN: &str = "<!-- Added by `ph setup --agents`. `ph setup --undo agents` takes it out again. -->";
+const END: &str = "<!-- /ph -->";
+/// A few lines that every session has from its start, and no copy of the skill:
+/// that comes from the ph that runs, so it is never out of date. A skill in the
+/// tools' own folders is not always looked at (Codex lists only its name).
+const ABOUT: &str = "When the environment variable PH_PANE is set, you run in a pane of ph, a terminal multiplexer for agents. Use the `ph` command, and not tmux, to open panes or tabs, run something beside you, start other agents and wait for them, read or type into another pane, see which agent is blocked or done, or find and resume a past session. Run `ph skill` before the first of these: it prints every command and how to use them.";
+
+/// The instructions that each agent he has reads in every project, whether they
+/// are there or not. Codex reads one of two.
+fn instructions() -> Vec<String> {
+    let home = home();
+    let dir = |var: &str, name: &str| Some(folder(var, format!("{home}/{name}"))).filter(|d| Path::new(d).is_dir());
+    let codex = |d: String| {
+        let over = format!("{d}/AGENTS.override.md");
+        if fs::metadata(&over).is_ok_and(|m| m.len() > 0) { over } else { format!("{d}/AGENTS.md") }
+    };
+    let claude = dir("CLAUDE_CONFIG_DIR", ".claude").map(|d| format!("{d}/CLAUDE.md"));
+    claude.into_iter().chain(dir("CODEX_HOME", ".codex").map(codex)).chain(dir("COPILOT_HOME", ".copilot").map(|d| format!("{d}/copilot-instructions.md"))).collect()
+}
+
+/// Where our lines are in a file of his, the two marks included.
+fn section(text: &str) -> Option<(usize, usize)> {
+    let lines: Vec<&str> = text.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let from = lines.iter().position(|l| *l == BEGIN)?;
+    Some((from, from + lines[from..].iter().position(|l| *l == END)?))
+}
+
+/// Whether he has them there as this ph writes them. None: not at all.
+fn knows(file: &str) -> Result<Option<bool>, String> {
+    let text = read(file)?;
+    match section(&text) {
+        None if text.contains(BEGIN) => Err(format!("{} has the first line of what ph setup adds and not the last, {END}. Put that back, or take the rest out", told(file))),
+        s => Ok(s.map(|(a, b)| text.split('\n').skip(a + 1).take(b - a - 1).eq([ABOUT]))),
+    }
+}
+
+fn tell(file: &str) -> Result<String, String> {
+    let new = [BEGIN, ABOUT, END].map(String::from);
+    let had = knows(file)?;
+    if had == Some(true) {
+        return Ok(format!("already there, not changed: {}\n", told(file)));
+    }
+    let text = read(file)?;
+    write(file, &edit(&text, |lines| match section(&text) {
+        Some((a, b)) => drop(lines.splice(a..=b, new)),
+        None => {
+            if !lines.is_empty() {
+                lines.push(String::new());
+            }
+            lines.extend(new);
+        }
+    }))?;
+    Ok(format!("{} {}:\n\n  {ABOUT}\n\n", if had.is_some() { "changed in" } else { "added to the end of" }, told(file)))
+}
+
+fn untell(file: &str) -> Result<String, String> {
+    let text = read(file)?;
+    let Some((a, b)) = section(&text) else { return Ok(String::new()) };
+    let new = edit(&text, |lines| {
+        // With the blank line that came with it.
+        let a = a - (a > 0 && lines[a - 1].is_empty()) as usize;
+        lines.drain(a..=b);
+    });
+    // One that has nothing else was made for it, unless a link of his leads there.
+    if new.is_empty() && fs::symlink_metadata(file).is_ok_and(|m| m.is_file()) {
+        return delete(file);
+    }
+    write(file, &new)?;
+    Ok(format!("took ph's lines out of {}\n", told(file)))
+}
+
 // ---- Claude Code ----
 
 /// The folder whose trust covers ph's own: Claude Code asks for a folder
@@ -675,7 +836,156 @@ fn trusted() -> Option<String> {
     dir.ancestors().take(top.saturating_add(1)).map(|d| d.to_string_lossy().into_owned()).find(|d| known["projects"][d]["hasTrustDialogAccepted"] == true)
 }
 
-/// What shows him a banner when Claude Code waits or has finished.
+/// Claude Code reports `working` while anything runs behind it, also when it has
+/// ended its turn. These two events tell ph (client.rs, `hook`). In the
+/// background, so that a turn never waits for us; nothing outside a pane.
+const TURNS: [&str; 2] = ["UserPromptSubmit", "Stop"];
+const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
+
+/// Claude Code's settings, if he has Claude Code and this is the real ph.
+fn settings() -> Option<String> {
+    let dir = folder("CLAUDE_CONFIG_DIR", format!("{}/.claude", home()));
+    (!apart() && Path::new(&dir).is_dir()).then(|| format!("{dir}/settings.json"))
+}
+
+/// A member of an object or an array in a JSON text, and where it is.
+struct Member {
+    key: String,
+    start: usize,
+    value: usize,
+    end: usize,
+}
+
+/// The members of the object or array that begins at `at`. His settings are
+/// changed as text, since written anew they would lose how he laid them out.
+/// The text has been parsed as JSON before.
+fn members(t: &str, at: usize) -> Vec<Member> {
+    let skip = |i: usize| i + t[i..].len() - t[i..].trim_start().len();
+    let end_of = |i: usize| {
+        let mut one = serde_json::Deserializer::from_str(&t[i..]).into_iter::<serde::de::IgnoredAny>();
+        one.next();
+        i + one.byte_offset()
+    };
+    let (mut all, mut i) = (Vec::new(), skip(at + 1));
+    while !t[i..].starts_with(['}', ']']) {
+        let start = i;
+        let mut key = String::new();
+        if t[at..].starts_with('{') {
+            let end = end_of(i);
+            key = serde_json::from_str(&t[i..end]).unwrap_or_default();
+            i = skip(skip(end) + 1);
+        }
+        let end = end_of(i);
+        all.push(Member { key, start, value: i, end });
+        i = skip(end);
+        i = if t[i..].starts_with(',') { skip(i + 1) } else { i };
+    }
+    all
+}
+
+/// Put `new` last in the object or array at `at`, laid out as its others are.
+fn insert(t: &mut String, at: usize, new: &str) {
+    let all = members(t, at);
+    match (all.first(), all.last()) {
+        (Some(first), Some(last)) => t.insert_str(last.end, &format!(",{}{new}", &t[at + 1..first.start])),
+        _ => t.insert_str(at + 1, new),
+    }
+}
+
+/// Take member `i` out, with its comma.
+fn remove(t: &mut String, at: usize, i: usize) {
+    let all = members(t, at);
+    let from = if i > 0 { all[i - 1].end } else if all.len() > 1 { all[0].start } else { at + 1 };
+    let to = if i == 0 && all.len() > 1 { all[1].start } else { all[i].end };
+    t.replace_range(from..to, "");
+}
+
+/// Where the settings begin, once it is sure that they are what we can change.
+fn root(file: &str, t: &str) -> Result<usize, String> {
+    let v: Value = serde_json::from_str(t).map_err(|e| format!("{} is no JSON: {e}", told(file)))?;
+    let odd = v.get("hooks").is_some_and(|h| !h.is_object() || TURNS.iter().any(|e| h.get(e).is_some_and(|g| !g.is_array())));
+    if !v.is_object() || odd {
+        return Err(format!("the hooks in {} are not laid out as Claude Code has them", told(file)));
+    }
+    Ok(t.len() - t.trim_start().len())
+}
+
+fn member(t: &str, at: usize, key: &str) -> Option<(usize, Member)> {
+    members(t, at).into_iter().enumerate().find(|m| m.1.key == key)
+}
+
+/// The place of our hook among those of an event.
+fn ours_in(t: &str, list: usize) -> Option<usize> {
+    let is = |v: &Value| v["hooks"].as_array().is_some_and(|h| h.len() == 1 && h[0]["command"].as_str().is_some_and(|c| c.contains("ph hook")));
+    members(t, list).iter().position(|m| serde_json::from_str(&t[m.value..m.end]).is_ok_and(|v| is(&v)))
+}
+
+/// The settings with our hooks, and with those that were missing in a list.
+fn with_hooks(file: &str) -> Result<(String, Vec<&'static str>), String> {
+    let mut t = read(file)?;
+    if t.trim().is_empty() {
+        t = "{}\n".into();
+    }
+    let top = root(file, &t)?;
+    let mut new = Vec::new();
+    for event in TURNS {
+        if member(&t, top, "hooks").is_none() {
+            insert(&mut t, top, "\"hooks\": {}");
+        }
+        let hooks = member(&t, top, "hooks").map_or(top, |m| m.1.value);
+        match member(&t, hooks, event) {
+            Some((_, m)) if ours_in(&t, m.value).is_some() => continue,
+            Some((_, m)) => insert(&mut t, m.value, TELL),
+            None => insert(&mut t, hooks, &format!("\"{event}\": [{TELL}]")),
+        }
+        new.push(event);
+    }
+    Ok((t, new))
+}
+
+/// What Claude Code does not tell ph yet: empty if nothing is missing.
+fn untold() -> Result<String, String> {
+    let Some(file) = settings() else { return Ok(String::new()) };
+    let (_, new) = with_hooks(&file)?;
+    Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell that Claude Code waits for you while something runs behind it", told(&file)) })
+}
+
+fn hear() -> Result<String, String> {
+    let Some(file) = settings() else { return Ok(String::new()) };
+    let (text, new) = with_hooks(&file)?;
+    if new.is_empty() {
+        return Ok(format!("already there, not changed: {}\n", told(&file)));
+    }
+    write(&file, &text)?;
+    Ok(format!("added to the hooks {} in {}:\n\n  {TELL}\n\n", new.join(" and "), told(&file)))
+}
+
+fn unhear() -> Result<String, String> {
+    let Some(file) = settings() else { return Ok(String::new()) };
+    let was = read(&file)?;
+    // What is no JSON has nothing of ours that we could find.
+    let Ok(top) = root(&file, &was) else { return Ok(String::new()) };
+    let mut t = was.clone();
+    for event in TURNS {
+        let Some((h, hooks)) = member(&t, top, "hooks") else { break };
+        let Some((e, list)) = member(&t, hooks.value, event) else { continue };
+        let Some(i) = ours_in(&t, list.value) else { continue };
+        remove(&mut t, list.value, i);
+        if members(&t, list.value).is_empty() {
+            remove(&mut t, hooks.value, e);
+        }
+        if members(&t, hooks.value).is_empty() {
+            remove(&mut t, top, h);
+        }
+    }
+    if t == was {
+        return Ok(String::new());
+    }
+    write(&file, &t)?;
+    Ok(format!("took ph's hooks out of {}\n", told(&file)))
+}
+
+/// What shows him a notification when Claude Code waits or has finished.
 #[derive(Default)]
 struct Own {
     /// Shell scripts, where a line can stop it.
@@ -731,20 +1041,20 @@ fn hook_state() -> (State, String) {
     let (own, on, skip) = (own_hooks(), notify::cli::setting("mode") == "on", notify::cli::setting("hook") == "skip");
     let names = own.names();
     match (on, own.silent(), skip) {
-        _ if names.is_empty() => (NotApplicable, "no hook of yours for Claude Code shows a banner".into()),
-        (true, true, false) => (Done, format!("{names} says nothing in ph, so ph's banner is the only one")),
+        _ if names.is_empty() => (NotApplicable, "no hook of yours for Claude Code shows a notification".into()),
+        (true, true, false) => (Done, format!("{names} says nothing in ph, so ph's notification is the only one")),
         (true, false, true) => (Done, format!("ph leaves Claude Code's questions and ends to {names} (ph notify hook=skip)")),
-        (true, false, false) => (Missing, format!("{names} shows a banner too, so in ph you get two for one event")),
+        (true, false, false) => (Missing, format!("{names} shows a notification too, so in ph you get two for one event")),
         (true, true, true) => (Differs, format!("{names} says nothing in ph, and ph leaves it to that script (ph notify hook=skip): nothing tells you that Claude Code waits")),
-        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own banners are not on: nothing tells you that Claude Code waits. Turn them on, ph notify mode=on, or take the line out")),
-        (false, false, _) => (NotApplicable, format!("ph's banners are not on, so {names} is the only one that tells you")),
+        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own notifications are not on: nothing tells you that Claude Code waits. Turn them on, ph notify mode=on, or take the line out")),
+        (false, false, _) => (NotApplicable, format!("ph's notifications are not on, so {names} is the only one that tells you")),
     }
 }
 
 /// The two ways out, and exactly what each changes.
 fn hook_plan(own: &Own) -> String {
     let line = match own.others.is_empty() {
-        true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's banner comes, which leads to the pane. Elsewhere it stays as it is.\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and ")),
+        true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's notification comes, which leads to the pane. Elsewhere it stays as it is.\n      ph also has to hear when Claude Code ends a turn, so to the hooks {} in its settings, add\n\n    {TELL}\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and "), TURNS.join(" and ")),
         false => format!("not possible here: {} is no shell script where a line could go\n", own.others[0]),
     };
     format!("one of the two has to stop, in one of two ways:\n\nline: {line}\nskip: ph notify hook=skip. No file changes. ph leaves those two to your hook, and still tells you of\n      errors, of logins and of other agents.\n")
@@ -761,7 +1071,7 @@ fn hook(how: &How) -> Result<String, String> {
                 return Err(format!("{} is no shell script where a line could go. ph setup --hook=skip is the other way", own.others[0]));
             }
             if notify::cli::setting("mode") != "on" {
-                return Err(format!("not changed: ph's banners are not on, so without {} nothing would tell you that Claude Code waits.\nFirst turn them on: ph notify mode=on, or ph setup --notify --banners", own.names()));
+                return Err(format!("not changed: ph's notifications are not on, so without {} nothing would tell you that Claude Code waits.\nFirst turn them on: ph notify mode=on, or ph setup --notify --notifications", own.names()));
             }
             let mut said = String::new();
             for f in &own.scripts {
@@ -780,6 +1090,8 @@ fn hook(how: &How) -> Result<String, String> {
                 notify::cli::change("hook=send")?;
                 said += "set ph notify hook=send, so that ph tells you instead\n";
             }
+            // With his script silent, ph has to hear all that it heard.
+            said += &hear()?;
             Ok(said)
         }
         Some(_) => {
@@ -801,10 +1113,14 @@ fn undo_hook() -> Result<String, String> {
         notify::cli::change("hook=send")?;
         said += "set ph notify hook=send again\n";
     }
+    // Those two belong to the app as well, while it is there.
+    if !Path::new(&notify::cli::app()).exists() {
+        said += &unhear()?;
+    }
     Ok(said)
 }
 
-// ---- banners ----
+// ---- notifications ----
 
 /// The identity to sign with, if he wants that. Names it first, and what will
 /// happen: it is his keychain.
@@ -836,12 +1152,12 @@ fn banners(how: &mut How) -> Result<String, String> {
     let app = cli::app();
     // Asked to sign what nobody has signed: once more, if there is someone.
     let again = how.sign == Some(true) && cli::ad_hoc(&app) && cli::identity().is_ok();
-    let mut said = if state(Notify).0 == Done && !again {
+    let mut said = if app_state().0 == Done && !again {
         format!("already there, not changed: {}\n", short(&app))
     } else {
         if cli::source().is_none() {
             if !cli::repository() {
-                return Err(state(Notify).1);
+                return Err(app_state().1);
             }
             println!("building the app: make helper");
             cli::build()?;
@@ -849,9 +1165,13 @@ fn banners(how: &mut How) -> Result<String, String> {
         let from = cli::source().unwrap_or_default();
         cli::install(&from, identity(how).as_ref(), stopped)? + "\n"
     };
+    said += &hear()?;
     if how.banners && cli::setting("mode") != "on" {
         cli::change("mode=on")?;
-        said += "banners are on (ph notify mode=on); ph notify mode=log only writes them down\n";
+        said += "notifications are on (ph notify mode=on); ph notify mode=log only writes them down\n";
+    }
+    if how.banners {
+        said += "The first time you click a notification, macOS asks once whether φactory may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
     }
     Ok(said)
 }
@@ -870,6 +1190,22 @@ fn trust_step() -> String {
 
 // ---- each piece ----
 
+/// How the app that shows notifications stands.
+fn app_state() -> (State, String) {
+    let app = short(&notify::cli::app());
+    match (notify::cli::installed(), notify::cli::setting("mode").as_str()) {
+        (Some(false), _) => (Differs, format!("{app} is from another ph")),
+        (Some(true), mode) => match (notify::cli::refused(), mode) {
+            (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
+            (_, "on") => (Done, app),
+            _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph notify mode=on")),
+        },
+        _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
+        _ if notify::cli::repository() => (Missing, "not built yet".into()),
+        _ => (Missing, "this ph came without its app. In ph's repository, make install puts it beside ph\n(make helper only builds it)".into()),
+    }
+}
+
 /// How a piece stands, and what there is to know of it.
 fn state(p: Piece) -> (State, String) {
     look(p).unwrap_or_else(|e| (Differs, e))
@@ -878,11 +1214,12 @@ fn state(p: Piece) -> (State, String) {
 fn look(p: Piece) -> Result<(State, String), String> {
     let no_zsh = || !std::env::var("SHELL").unwrap_or_default().ends_with("zsh") && fs::symlink_metadata(rc()).is_err();
     Ok(match p {
+        _ if kept_out(p) => (NotApplicable, format!("this ph lives in {} and sets up nothing outside it", short(&client::dir()))),
         Shader => {
             let conf = ours("ghostty.conf");
             match fs::read_to_string(&conf) {
                 Err(_) => (Missing, format!("no {}", short(&conf))),
-                Ok(t) if t == conf_text() && fs::read_to_string(shader()).is_ok_and(|t| t == fx::SHADER) => (Done, short(&shader())),
+                Ok(t) if t == conf_text() && our_shaders().iter().all(|(f, text)| fs::read_to_string(f).is_ok_and(|t| t == *text)) => (Done, short(&our_shaders()[0].0)),
                 Ok(_) => (Differs, format!("{} is from another ph", short(&conf))),
             }
         }
@@ -903,6 +1240,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
             let text = read(&rc())?;
             let last = |is: fn(&str) -> bool| text.lines().enumerate().filter(|l| is(l.1)).last().map(|l| l.0);
             match (last(sources), last(loads_p10k)) {
+                _ if doubled(&text).is_some() => (Differs, format!("two lines of {} load the colours; the older one, line {}, can go", told(&rc()), doubled(&text).unwrap_or(0) + 1)),
                 (Some(us), Some(p10k)) if us < p10k => (Differs, format!("line {} of {} loads the colours before line {} loads powerlevel10k, which sets its own", us + 1, short(&rc()), p10k + 1)),
                 (Some(_), _) => (Done, told(&rc())),
                 _ => match rc_has(sources)? {
@@ -933,20 +1271,25 @@ fn look(p: Piece) -> Result<(State, String), String> {
                 _ => (Differs, format!("{} is there and is not from ph setup", short(&file))),
             }
         }
-        Notify => {
-            let app = short(&notify::cli::app());
-            match (notify::cli::installed(), notify::cli::setting("mode").as_str()) {
-                (Some(false), _) => (Differs, format!("{app} is from another ph")),
-                (Some(true), mode) => match (notify::cli::refused(), mode) {
-                    (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
-                    (_, "on") => (Done, app),
-                    _ => (Done, format!("{app}\nBanners are only written down, not sent, until you say ph notify mode=on")),
-                },
-                _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
-                _ if notify::cli::repository() => (Missing, "not built yet".into()),
-                _ => (Missing, "this ph came without its app. In ph's repository, make install puts it beside ph\n(make helper only builds it)".into()),
+        Agents => {
+            let files = instructions();
+            let has = files.iter().map(|f| knows(f)).collect::<Result<Vec<_>, _>>()?;
+            let of = |is: Option<bool>| files.iter().zip(&has).filter(|f| *f.1 == is).map(|f| told(f.0)).collect::<Vec<_>>().join("\n");
+            match () {
+                _ if files.is_empty() => (NotApplicable, "you have no folder of Claude Code, Codex or Copilot".into()),
+                _ if has.contains(&None) => (Missing, format!("nothing about ph in {}", of(None))),
+                _ if has.contains(&Some(false)) => (Differs, format!("from another ph: {}", of(Some(false)))),
+                _ => (Done, of(Some(true))),
             }
         }
+        Notify => match (app_state(), untold()) {
+            // A script of his own still tells him; what is to be done about that
+            // is the next piece, and asks first.
+            (app, _) if hook_state().0 == Missing => app,
+            ((Done, _), Ok(what)) if !what.is_empty() => (Differs, what),
+            ((Done, _), Err(e)) => (Differs, e),
+            (app, _) => app,
+        },
         Hook => hook_state(),
         Trust => match trusted() {
             _ if !on_path("claude") => (NotApplicable, "claude is not on your PATH".into()),
@@ -960,17 +1303,19 @@ fn look(p: Piece) -> Result<(State, String), String> {
 fn plan(p: Piece) -> String {
     let add = |file: &str, line: &str| format!("add {} {}:\n\n  {COMMENT}\n  {line}\n", with_line(file, &read(file).unwrap_or_default(), line).1, told(file));
     match p {
-        Shader => format!("write {} and {}", short(&shader()), short(&ours("ghostty.conf"))),
+        Shader => format!("write {}, {} and {}", short(&our_shaders()[0].0), short(&our_shaders()[1].0), short(&ours("ghostty.conf"))),
         Ghostty => add(&config(), &config_line()),
         Prompt => format!("write {}", short(&ours("prompt.zsh"))),
-        Colours => add(&rc(), &source_line()) + "\n  After powerlevel10k, which sets its own colours when it is loaded.\n",
+        Colours if read(&rc()).is_ok_and(|t| doubled(&t).is_some()) => format!("take out of {}, or switch off if it is your own:\n\n  {OLD_SOURCE}\n", told(&rc())),
+        Colours => add(&rc(), SOURCE) + "\n  After powerlevel10k, which sets its own colours when it is loaded.\n",
         Cdp => add(&rc(), CDP),
         Tmux => match read(&rc()).map(|t| attaches(&t)) {
             Ok(Attaches::Change(c)) => format!("change in {}:\n\n{}", told(&rc()), c.iter().map(|(i, l)| format!("  line {}, to: {}\n", i + 1, l.trim())).collect::<String>()),
             _ => String::new(),
         },
         Neovim => format!("write {}/after/plugin/ph.lua", short(&nvim())),
-        Notify => format!("{}copy it to {}, sign it, and start it once, so that macOS asks you whether it may send notifications", if notify::cli::source().is_none() { "build the app (make helper), " } else { "" }, short(&notify::cli::app())),
+        Agents => format!("add to {}:\n\n  {BEGIN}\n  {ABOUT}\n  {END}\n", instructions().iter().filter(|f| knows(f) != Ok(Some(true))).map(|f| told(f)).collect::<Vec<_>>().join("\nand to ")),
+        Notify => format!("{}copy it to {}, sign it, and start it once, so that macOS asks you whether it may send notifications{}", if notify::cli::source().is_none() { "build the app (make helper), " } else { "" }, short(&notify::cli::app()), settings().map(|f| format!(".\nAdd to the hooks {} in {}:\n\n  {TELL}\n", TURNS.join(" and "), told(&f))).unwrap_or_default()),
         Hook => hook_plan(&own_hooks()),
         Trust => format!("start claude once in {}, where you say yes to its question and leave with /exit", short(&client::dir())),
     }
@@ -978,7 +1323,7 @@ fn plan(p: Piece) -> String {
 
 /// Do a piece.
 fn apply(p: Piece, how: &mut How) -> Result<String, String> {
-    if p == Hook {
+    if p == Hook && !kept_out(p) {
         if how.hook.is_none() && terminal() && hook_state().0 != NotApplicable {
             println!("{}\n{}", hook_state().1, hook_plan(&own_hooks()));
             how.hook = which_hook();
@@ -998,8 +1343,9 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
     let there = |f: &str| format!("already there, not changed: {}\n", told(f));
     match p {
         Shader => {
-            let mut said = put(&shader(), fx::SHADER)? + &put(&ours("ghostty.conf"), &conf_text())?;
-            for old in shaders().iter().filter(|f| **f != shader()) {
+            let new = our_shaders();
+            let mut said = put(&new[0].0, &new[0].1)? + &put(&new[1].0, &new[1].1)? + &put(&ours("ghostty.conf"), &conf_text())?;
+            for old in shaders().iter().filter(|f| new.iter().all(|n| n.0 != **f)) {
                 said += &delete(old)?;
             }
             Ok(said)
@@ -1013,13 +1359,14 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
             append(&config(), &config_line()).map(|s| s + why).map_err(by_hand)
         }
         Prompt => put(&ours("prompt.zsh"), PROMPT),
-        Colours => match state {
-            Done => Ok(there(&rc())),
-            Differs => match take(&rc(), &source_line())? {
+        Colours => match (state, doubled(&read(&rc())?)) {
+            (Done, _) => Ok(there(&rc())),
+            (_, Some(at)) => retire(at),
+            (Differs, _) => match take(&rc(), SOURCE)? + &take(&rc(), OLD_SOURCE)? {
                 said if said.is_empty() => Err(format!("{about}. That line is your own: move it to the end")),
-                said => append(&rc(), &source_line()).map(|a| said.clone() + &a).map_err(|e| said + &e),
+                said => append(&rc(), SOURCE).map(|a| said.clone() + &a).map_err(|e| said + &e),
             },
-            _ => append(&rc(), &source_line()),
+            _ => append(&rc(), SOURCE),
         },
         Cdp => match state {
             Done => Ok(there(&rc())),
@@ -1043,6 +1390,7 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
                 _ => put(&file, NVIM),
             }
         }
+        Agents => instructions().iter().map(|f| tell(f)).collect(),
         Notify => banners(how),
         Hook => unreachable!("above"),
         Trust if state == Done => Ok(format!("nothing to do: {about}\n")),
@@ -1063,6 +1411,7 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
 /// Take a piece out, and what cannot be without it. Empty if there was nothing.
 fn undo(p: Piece) -> Result<String, String> {
     match p {
+        _ if kept_out(p) => Ok(String::new()),
         Shader => shaders().into_iter().chain([ours("ghostty.conf")]).map(|f| delete(&f)).collect(),
         Ghostty => {
             let mut said = String::new();
@@ -1079,7 +1428,7 @@ fn undo(p: Piece) -> Result<String, String> {
             Some(f) => Ok(format!("{} is not deleted: {} loads it, in a line of your own. Take that out first\n", short(&ours("prompt.zsh")), told(&f))),
             None => delete(&ours("prompt.zsh")),
         },
-        Colours => take(&rc(), &source_line()),
+        Colours => undo_colours(),
         Cdp => take(&rc(), CDP),
         Tmux => undo_tmux(),
         Neovim => {
@@ -1092,13 +1441,18 @@ fn undo(p: Piece) -> Result<String, String> {
             let _ = fs::remove_dir(format!("{}/after/plugin", nvim())).and_then(|_| fs::remove_dir(format!("{}/after", nvim())));
             Ok(said)
         }
+        Agents => {
+            // Codex may read the other one now.
+            let other = instructions().iter().filter_map(|f| f.strip_suffix("AGENTS.override.md").map(|d| format!("{d}AGENTS.md"))).collect::<Vec<_>>();
+            instructions().iter().chain(&other).map(|f| untell(f)).collect()
+        }
         Notify => {
-            // Without ph's banners his own hook has to tell him again.
-            let mut said = undo_hook()?;
+            // Without ph's notifications his own hook has to tell him again.
+            let mut said = undo_hook()? + &unhear()?;
             let app = notify::cli::app();
             if Path::new(&app).exists() && notify::cli::setting("mode") == "on" {
                 notify::cli::change("mode=log")?;
-                said += "banners are only written down again (ph notify mode=log)\n";
+                said += "notifications are only written down again (ph notify mode=log)\n";
             }
             match fs::remove_dir_all(&app) {
                 Ok(()) => Ok(said + &format!("deleted {}\n", short(&app))),
@@ -1197,18 +1551,46 @@ fn fix(p: Piece, s: State) -> Option<String> {
     }
 }
 
+/// Whether the official logos are there. Not a piece of the setup: each belongs
+/// to its company, so ph does not ship them and never fetches them. It draws
+/// its own marks for those that are missing.
+fn logos() -> String {
+    let dir = client::dir();
+    let read = marks::Logos::read(&dir).found();
+    let list = |l: &[&str]| l.join(", ");
+    let (bad, missing): (Vec<&str>, Vec<&str>) = marks::TOOLS.into_iter().filter(|t| !read.contains(t)).partition(|t| Path::new(&marks::path(&dir, t)).exists());
+    let mut out = format!("\nlogos: {}\n", if read.is_empty() { "none of the official ones, so ph draws marks of its own".into() } else { format!("official for {}", list(&read)) });
+    if !bad.is_empty() {
+        out += &format!("  cannot read that of {}\n", list(&bad));
+    }
+    if !(missing.is_empty() && bad.is_empty()) {
+        let files: Vec<String> = [bad, missing].concat().iter().map(|t| format!("{t}.pam")).collect();
+        out += &format!("  for the official ones put {} in {}/logos, then attach again.\n  PAM with transparency, square, 64 pixels or more; from a PNG: magick logo.png {}\n  They belong to their companies, so ph neither ships nor fetches them.\n", files.join(", "), short(&dir), files[0]);
+    }
+    out
+}
+
 /// `ph setup --check`: how every piece stands. Changes nothing.
-fn check() -> i32 {
+fn check(json: bool) -> i32 {
+    let word = |s| match s {
+        Done => "done",
+        Missing => "missing",
+        Differs => "differs",
+        NotApplicable => "not applicable",
+    };
+    if json {
+        let one = |p: Piece| {
+            let (s, about) = state(p);
+            serde_json::json!({"piece": p.name(), "state": word(s), "about": about, "fix": fix(p, s)})
+        };
+        println!("{}", ALL.into_iter().map(one).collect::<Value>());
+        return 0;
+    }
     let (mut left, mut apply) = (Vec::new(), 0);
     for p in ALL {
         let (s, about) = state(p);
         apply += (s != NotApplicable) as usize;
-        let word = match s {
-            Done => "done",
-            Missing => "missing",
-            Differs => "differs",
-            NotApplicable => "not applicable",
-        };
+        let word = word(s);
         println!("{:<14} {word:<15} {}", p.name(), under(&about, 31));
         if let Some(f) = fix(p, s) {
             println!("{:31}-> {f}", "");
@@ -1219,6 +1601,7 @@ fn check() -> i32 {
     if let Ok(mine) = remembered() {
         println!("ph setup --again does what you chose before: {}", mine.join(" "));
     }
+    print!("{}", logos());
     0
 }
 
@@ -1248,7 +1631,7 @@ fn run(pieces: &[Piece], asked: bool, how: &mut How) -> Vec<Piece> {
 /// What is left to do outside ph for these pieces to show.
 fn next(done: &[Piece]) {
     if done.contains(&Shader) || done.contains(&Ghostty) {
-        println!("{RELOAD}");
+        println!("{}", if client::staging() { "ph --dev opens a window with it." } else { RELOAD });
     }
     if done.iter().any(|p| matches!(p, Colours | Cdp | Tmux)) {
         println!("New shells have the new lines; exec zsh in one that is open.");
@@ -1300,7 +1683,7 @@ fn walk() -> i32 {
             f => failed.extend(f),
         }
         if p == Notify && !stopped() && !failed.contains(&p) && notify::cli::setting("mode") != "on" {
-            how.banners = choose("  turn banners on now? Until then ph only writes them down (ph notify log). [y/N] ", &["yes", "no"], "no").as_deref() == Some("yes");
+            how.banners = choose("  turn notifications on now? Until then ph only writes them down (ph notify log). [y/N] ", &["yes", "no"], "no").as_deref() == Some("yes");
             if how.banners {
                 println!();
                 failed.extend(run(&[p], true, &mut how));
@@ -1328,6 +1711,9 @@ fn walk() -> i32 {
             remember(&mine);
         }
     }
+    if !stopped() {
+        print!("{}", logos());
+    }
     if stopped() { 130 } else { !failed.is_empty() as i32 }
 }
 
@@ -1341,7 +1727,7 @@ fn chosen(failed: &[Piece], how: &How) -> Vec<String> {
         flags.push(if p == Hook { format!("{flag}={}", if own_hooks().silent() { "line" } else { "skip" }) } else { flag });
         if p == Notify {
             flags.push(if how.sign.unwrap_or_else(|| !notify::cli::ad_hoc(&notify::cli::app())) { "--sign" } else { "--ad-hoc" }.into());
-            flags.extend((notify::cli::setting("mode") == "on").then(|| "--banners".into()));
+            flags.extend((notify::cli::setting("mode") == "on").then(|| "--notifications".into()));
         }
     }
     flags
@@ -1407,8 +1793,8 @@ pub fn main(a: &[String]) -> i32 {
     catch_stop();
     match a.first().map(String::as_str) {
         None if terminal() => return walk(),
-        None => return check(),
-        Some("--check" | "check") if a.len() == 1 => return check(),
+        None => return check(false),
+        Some("--check" | "check") if a[1..].iter().all(|w| w == "--json") => return check(a.len() > 1),
         Some("--undo") => {
             let named: Vec<Vec<Piece>> = a[1..].iter().map(|w| Piece::named(w.trim_start_matches("--"))).collect();
             if let Some(i) = named.iter().position(Vec::is_empty) {
@@ -1441,10 +1827,11 @@ pub fn main(a: &[String]) -> i32 {
     for w in &flags {
         match *w {
             "--all" => pieces.extend(ALL),
-            "--sign" | "--ad-hoc" | "--banners" => {
+            "--sign" | "--ad-hoc" | "--notifications" | "--banners" => {
                 pieces.push(Notify);
                 match *w {
-                    "--banners" => how.banners = true,
+                    // --banners is what a setup.conf from before 2026-12-23 may say.
+                    "--notifications" | "--banners" => how.banners = true,
                     _ => how.sign = Some(*w == "--sign"),
                 }
             }
@@ -1476,42 +1863,12 @@ pub fn main(a: &[String]) -> i32 {
     if stopped() { 130 } else { !failed.is_empty() as i32 }
 }
 
-/// `ph look install` and `uninstall`, from before `ph setup`: the same pieces
-/// as they did then. To go after one version.
-pub fn old(a: &[String]) -> i32 {
-    let words: Vec<&str> = a.iter().map(String::as_str).collect();
-    let (pieces, now): (&[Piece], &str) = match words[..] {
-        ["install"] => (&[Shader, Prompt, Ghostty], "ph setup --ghostty --prompt"),
-        ["install", "--no-config"] => (&[Shader, Prompt], "ph setup --shader --prompt"),
-        ["install", "--zshrc"] => (&[Shader, Prompt, Ghostty, Colours], "ph setup --ghostty --zshrc"),
-        ["uninstall"] => (&[Shader, Prompt], "ph setup --undo ghostty shader prompt"),
-        _ => {
-            eprintln!("ph: use ph setup:\n{USAGE}");
-            return 1;
-        }
-    };
-    println!("use ph setup: this is now {now}\n");
-    catch_stop();
-    if words[0] == "uninstall" {
-        return undo_all(pieces);
-    }
-    let failed = run(pieces, false, &mut How::default());
-    if !pieces.contains(&Ghostty) {
-        println!("Your Ghostty config is not changed. ph setup --ghostty adds this line to its end:\n\n  {}\n", config_line());
-    }
-    if !pieces.contains(&Colours) && state(Colours).0 == Missing {
-        println!("Your .zshrc is not changed. ph setup --zshrc adds this line to its end:\n\n  {}\n", source_line());
-    }
-    println!("{RELOAD}");
-    !failed.is_empty() as i32
-}
-
 /// `ph notify install [APP]`, from before it was a part of `ph setup`. With
 /// APP it installs that one.
 pub fn notify_install(app: Option<&String>) -> i32 {
     println!("this is now ph setup --notify\n");
     catch_stop();
-    let Some(app) = app else { return !run(&[Notify], false, &mut How::default()).is_empty() as i32 };
+    let Some(app) = app.filter(|_| !client::staging()) else { return !run(&[Notify], false, &mut How::default()).is_empty() as i32 };
     match notify::cli::install(app, None, stopped) {
         Ok(said) => println!("{said}"),
         Err(e) => {
@@ -1525,8 +1882,13 @@ pub fn notify_install(app: Option<&String>) -> i32 {
 /// `ph shader-note`, in the popup that a window with the shader of another ph
 /// gets when he attaches. It stays until that is closed.
 pub fn shader_note() -> i32 {
+    let text = if client::staging() {
+        "   This window has the shader of the real ph, so the\n   staging copy draws plainly here.\n\n   ph --dev opens a window with the staging shader."
+    } else {
+        "   This window has the shader of another ph, most\n   often an older one, so ph draws plainly here.\n{first}\n   Reload Ghostty's config (cmd+shift+,), open a new\n   window (cmd+n) and run ph there."
+    };
     let first = if look(Shader).is_ok_and(|s| s.0 == Done) { "" } else { "\n   Run ph setup first." };
-    print!("\x1b[?25l\n   This window has the shader of another ph, most\n   often an older one, so ph draws plainly here.\n{first}\n   Reload Ghostty's config (cmd+shift+,), open a new\n   window (cmd+n) and run ph there.\n   Your sessions keep running.\n\n   \x1b[2mAny key closes this.\x1b[0m");
+    print!("\x1b[?25l\n{}\n   Your sessions keep running.\n\n   \x1b[2mAny key closes this.\x1b[0m", text.replace("{first}", first));
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
     0
@@ -1536,6 +1898,9 @@ pub fn shader_note() -> i32 {
 /// not set up, so that it does not stay unseen. `other`: this window has the
 /// shader of another ph.
 pub fn hint(other: bool) -> Option<(&'static str, &'static str)> {
+    if other && client::staging() {
+        return Some(("shader", "this window has that of the real ph; ph --dev opens one with the staging shader"));
+    }
     if other && look(Shader).is_ok_and(|s| s.0 == Done) {
         return Some(("shader", "this window has an older one; reload Ghostty's config and open a new window"));
     }

@@ -17,11 +17,14 @@ Run everything through `make`; `make` alone lists the targets.
 
 - `make setup`: fetch the pinned libghostty-vt into `deps/` and the crates. `build`, `test` and `lint` run it on a fresh clone.
 - `make build`: `target/release/ph`. `make install` copies it to `~/.local/bin`. `make reinstall` also stops the owner's running daemon, so only he runs it.
-- `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy.
-- `make helper`: `φactory.app`, which shows the banners, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Banners never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
+- `make test`: every workflow in `tests/workflows/` plus the binding's one test. `make lint`: clippy, the module graph and the skill.
+- `make dev-reinstall`: put this build beside `ph` as `ph-dev`, write its shader, prompt and Ghostty file to `~/.ph-dev`, and stop the staging copy. `ph --dev` then opens it in a Ghostty window of its own, next to the owner's real `ph` and apart from it, so a build and its look can be tried without stopping his sessions; `ph --dev ls` and other commands open nothing. Only he runs it. `PH_DEV_DRY=1` prints the `open` command instead.
+- `make helper`: `φactory.app`, which shows the notifications, from the crate in `helper/`. `make install` ships it beside `ph`. `ph setup` signs and installs it, with the owner's keychain, so only he runs that. Notifications never go to his screen from a test: `PH_NOTIFY_DRY` sends them to a file.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
+- `make skill`: write `skills/ph/SKILL.md` again, after a change of `rows::COMMANDS` or `src/skill.md`; `make lint` fails when it is stale. A new command goes into that table first, or ph does not run it.
+- `make skill-eval`: small tasks for a model with only the skill, in a ph of its own. It costs tokens, so only when a person asks.
 - `make walkthrough`: rebuild `docs/walkthrough.html`, the guided tour of the code, from `docs/walkthrough-src/`.
 - `make ffi`: regenerate `src/vt/ffi.rs` after moving to a new libghostty-vt release; read the diff.
 - `make clean`: remove build output and test leftovers.

@@ -7,6 +7,9 @@ What agents keep of a session, and what it takes to find and resume one. Last re
 - **Claude Code:** `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<folder>/<id>.jsonl`. `<folder>` is the working folder with everything but letters and digits replaced by `-`. Subagents are in `<id>/subagents/` beside it. `sessions/<pid>.json` names the session of each running process; one that was killed leaves its file behind. `[run]`
 - **Codex:** `<CODEX_HOME or ~/.codex>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`. Names the owner gave are in `session_index.jsonl`. A table of threads is in a SQLite file whose name and columns change between versions. `[run]`
 
+- **Copilot:** `<COPILOT_HOME or ~/.copilot>/session-state/<id>/`, with `events.jsonl` after the first prompt and an `inuse.<pid>.lock` while a process has it open. Read in 1.0.130. `--resume=<id>` needs that `events.jsonl` (else "No session, task, or name matched"); `--session-id=<id>` resumes if it is there and begins a session with that id if not. `[run]`
+
+- **A name given with `/rename`:** Claude Code has it in `sessions/<pid>.json` (`name`, with `nameSource` `user`) and as `custom-title` in the transcript, Codex as a line in `session_index.jsonl`, Copilot in the session's `workspace.yaml` (`name`, with `user_named: true`). All three write it at once. `[run]`
 
 Neither format is documented for others to read, so skip every line that does not parse. `[study]`
 

@@ -10,7 +10,7 @@ use crate::fx::{self, SIDE};
 use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::look;
-use crate::marks;
+use crate::marks::Mark;
 use crate::proto::frame;
 use crate::stream::Sub;
 use std::time::{Duration, Instant};
@@ -27,6 +27,9 @@ const SPIN: Duration = Duration::from_millis(200);
 const POWER: Duration = Duration::from_secs(30);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
+/// A window with the shader that he is not in gets a frame at most this often:
+/// each makes its Ghostty draw the whole window, and he is looking elsewhere.
+const BEHIND: Duration = Duration::from_millis(250);
 /// Over this many unread bytes a client gets no ticks: what moves skips to its
 /// end instead of piling up.
 const TICK_BEHIND: usize = 4 << 10;
@@ -41,6 +44,10 @@ const SYNC: &[u8] = b"\x1b[?2026h";
 /// pane's own output passed straight through, no chrome.
 pub(super) struct Client {
     pub(super) sub: Sub,
+    /// Its terminal device if that is Ghostty, else empty, and when he last did
+    /// something in it or came to it: a click raises the last one.
+    pub(super) tty: String,
+    pub(super) used: Instant,
     pub(super) dec: Decoder,
     pub(super) ascii: bool,
     pub(super) pane: Option<PaneId>,
@@ -52,13 +59,15 @@ pub(super) struct Client {
     pub(super) shader: bool,
     /// It has the shader of another ph, so it is drawn in cells.
     pub(super) other_shader: bool,
-    /// It shows pictures; and those it has, for which size of a cell and which
-    /// colour of the line under the tabs.
+    /// It shows pictures, and the logos it has, for which size of a cell and
+    /// which colour of the line under the tabs.
     pub(super) pictures: bool,
-    pub(super) marks: (((u32, u32), look::Rgb), Vec<marks::Id>),
+    pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
+    /// When it last got a frame.
+    pub(super) drew: Option<Instant>,
 }
 
 impl Client {
@@ -116,7 +125,14 @@ impl Core {
         if ready.iter().any(|&i| self.ui[i].sub.queued() > CLIENT_BEHIND) {
             self.dirty = true;
         }
-        let ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        let mut ready: Vec<usize> = ready.into_iter().filter(|&i| self.ui[i].sub.queued() <= CLIENT_BEHIND).collect();
+        let watched = self.watched();
+        ready.retain(|&i| {
+            let c = &self.ui[i];
+            let next = c.drew.filter(|_| self.shader_on(i) && watched != Some(c.sub.id)).map(|t| t + BEHIND).filter(|t| *t > Instant::now());
+            self.behind_due = self.behind_due.into_iter().chain(next).min();
+            next.is_none()
+        });
         if ready.is_empty() {
             return;
         }
@@ -142,7 +158,6 @@ impl Core {
             }
             let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
-            let dir = self.dir().unwrap_or_default();
             let lead = self.fx.look.theme()[0];
             let cl = &mut self.ui[i];
             let fitted;
@@ -153,23 +168,25 @@ impl Core {
                 fitted = draw::fit(g, own.0, own.1);
                 &fitted
             };
-            let (pictures, mut seen) = (cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0, Vec::new());
-            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, pictures.then_some(&mut seen), lead);
+            let mut logos = Vec::new();
+            let pictures = cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0;
+            let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, lead, pictures.then_some(&mut logos));
             let cells = !bytes.is_empty();
-            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
+            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win, watched == Some(cl.sub.id)) } else { Vec::new() };
             if !numbers.is_empty() {
                 // In the same synchronised update, so cells and numbers land together.
                 let end = if cells { bytes.split_off(SYNC.len()) } else { b"\x1b[?2026l".to_vec() };
                 bytes = [SYNC, &numbers, &end].concat();
             }
-            // A picture goes out once, with the first frame that shows it.
-            if cl.marks.0 != (cl.win.cell, lead) {
-                cl.marks = ((cl.win.cell, lead), Vec::new());
+            // A logo goes out once, before the first frame that shows it.
+            let line = draw::quiet(lead);
+            if (cl.logos.0, cl.logos.1) != (cl.win.cell, line) {
+                cl.logos = (cl.win.cell, line, Vec::new());
             }
-            for id in seen {
-                if !cl.marks.1.contains(&id) {
-                    bytes = [marks::upload(id, cl.win.cell, draw::quiet(lead), &dir), bytes].concat();
-                    cl.marks.1.push(id);
+            for m in logos {
+                if !cl.logos.2.contains(&m) {
+                    bytes = [self.logos.upload(m, draw::logo_ink(m), cl.win.cell, line), bytes].concat();
+                    cl.logos.2.push(m);
                 }
             }
             // The window title names the tab in front; ST, not BEL, ends it.
@@ -189,6 +206,7 @@ impl Core {
             if !cl.sub.push(&frame(b'O', &bytes)) {
                 dropped.push(cl.sub.id);
             }
+            cl.drew = Some(Instant::now());
             // Only a frame with something in it starts the wait: a key makes
             // an empty one before its echo comes, which must not hold the
             // echo back. Nor may one with nothing but numbers.
@@ -255,6 +273,13 @@ impl Core {
         self.ui[i].shader && self.fx.look.on(look::SHADER)
     }
 
+    /// The window he is in, if he is in one of ours. Only there does anything
+    /// move: each tick makes a Ghostty draw all of its window anew, and a second
+    /// one, often behind the first, cost as much as the one he looks at.
+    pub(super) fn watched(&self) -> Option<u64> {
+        self.ui.iter().filter(|_| self.term_focus).filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
+    }
+
     /// Something moves: tell the shaders the time. No cell changes, and it
     /// never makes a frame wait.
     fn tick_shader(&mut self) {
@@ -264,12 +289,13 @@ impl Core {
         let moving = !self.fx.settled();
         self.fx.advance();
         let mut behind = false;
-        for c in self.ui.iter_mut().filter(|c| c.draws(true)) {
+        let watched = self.watched();
+        for c in self.ui.iter_mut().filter(|c| c.draws(true) && watched == Some(c.sub.id)) {
             if c.sub.queued() > TICK_BEHIND {
                 behind = true;
                 continue;
             }
-            let b = self.fx.bytes(&mut c.sent, c.win);
+            let b = self.fx.bytes(&mut c.sent, c.win, true);
             if !b.is_empty() {
                 c.sub.push(&frame(b'O', &b));
             }
@@ -337,7 +363,7 @@ impl Core {
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
-    /// Change the settings (`ph look`, the trial keys), for everyone at once.
+    /// Change the settings (`ph look`), for everyone at once.
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {
@@ -363,31 +389,32 @@ impl Core {
         let mut top = draw::grid(cols, 1);
         let mut tabs = Vec::new();
         let unknown = Fg::default(); // never drawn: render() looked every pane up
-        let mut counts = [("blocked", 0), ("error", 0), ("done", 0)];
+        let mut counts = [("blocked", 0), ("error", 0), ("done", 0), ("working", 0)];
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
-            let shown = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| (p.fg.as_ref().unwrap_or(&unknown), p));
-            let (marks, tools): (Vec<&'static str>, Vec<usize>) = shown.map(|(fg, p)| (Self::shown(p, fg), marks::of(fg.agent.map(|a| a.1)))).unzip();
+            let fgs = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| (p, p.fg.as_ref().unwrap_or(&unknown)));
+            let marks: Vec<draw::Agent> = fgs.map(|(p, fg)| (Self::shown(p, fg), agent_of(fg))).filter(|m| m.0 != "none").collect();
             for m in &marks {
-                if let Some(c) = counts.iter_mut().find(|c| c.0 == *m) {
+                if let Some(c) = counts.iter_mut().find(|c| c.0 == m.0) {
                     c.1 += 1;
                 }
             }
-            let (marks, more) = if brush.logos() { marks::few(marks.into_iter().zip(tools).filter(|m| m.0 != "none").collect()) } else { (marks.into_iter().zip(tools).collect(), 0) };
+            let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        self.working = tabs.iter().any(|t| t.marks.iter().any(|m| m.0 == "working"));
+        let [counts @ .., (_, working)] = counts;
+        self.working = working > 0;
         let bar = draw::tab_bar(&mut top, &tabs, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
-        let dragging = matches!(self.drag, Some(Drag::Border { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, tab: self.cur, ..Default::default() };
+        let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().map(|m| m.0).max_by_key(|s| draw::rank(s)).unwrap_or("none");
-            // What stands after the logos, `+3`, has the place of one or two of them.
+            // The two columns of `+3` have the place of one logo or of two.
             let more = if v.more == 0 { 0 } else if bar.apart { 1 } else { 2 };
-            let marks = v.marks.iter().map(|m| m.0).filter(|m| *m != "none").chain(std::iter::repeat_n("none", more)).collect();
+            let marks = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n("none", more)).collect();
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
         // What has the light: the list, the sidebar, or the pane with the keys.
@@ -398,26 +425,31 @@ impl Core {
             glide = self.glide((focus, span)).filter(|_| !shader);
             let to = |a: i32, b: i32| glide.map_or(b, |g| a + ((b - a) as f32 * g.2).round() as i32);
             let from = glide.map_or(span, |g| g.1);
-            draw::tab_cells(&mut top, (to(from.0, span.0), to(from.1, span.1)), None, &brush);
+            draw::front_tab(&mut top, (to(from.0, span.0), to(from.1, span.1)), &brush);
         }
+        // The light round the box in front, on its way from the last one.
+        let lit = |id| match glide {
+            Some((was, _, u)) if was != focus => if Some(id) == focus { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
+            _ => (Some(id) == focus) as u8 as f32,
+        };
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
-        let mut says: &[(&str, &str)] = &[];
+        // The staging copy says so whenever the line has nothing else to say.
+        let mut says: &[(&str, &str)] = if self.staging() { &[("dev", "the staging copy")] } else { &[] };
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { tool: 0, bx, focused, lit, state: "none", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row)) = self.side_cells(&brush) {
             scene.row = row;
             let focused = focus == Some(SIDE);
-            let lit = match glide {
-                Some((was, _, u)) if was != focus => if focused { u } else if was == Some(SIDE) { 1.0 - u } else { 0.0 },
-                _ => focused as u8 as f32,
-            };
-            views.push(named(bx, focused, lit));
+            views.push(named(bx, focused, lit(SIDE)));
             contents.push(cells);
             ids.push((SIDE, bx, "none", false, false));
             if focused {
                 scene.active = SIDE;
+                let r = layout::inner(bx, self.pad());
+                let typed = self.side_keys.as_ref().map_or("", |l| &l.filter);
+                cursor = Cursor { x: (r.x + 3 + draw::columns(typed)).min(r.x + r.w - 1), y: r.y, visible: true, shape: 6 };
             }
         }
         self.aged = Instant::now();
@@ -453,7 +485,6 @@ impl Core {
                 }
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
                 let title = self.popup.as_ref().filter(|p| p.id == id).map_or("", |p| &p.title);
-                let tool = marks::of(fg.agent.map(|a| a.1));
                 let (prog, folder) = if title.is_empty() { (fg.prog.clone(), folder_name(&fg.cwd)) } else { (title.into(), String::new()) };
                 // First, so that a long message does not push it off the edge.
                 let (prog, folder) = match &p.temp {
@@ -469,13 +500,12 @@ impl Core {
                     (false, None) if self.running() == Some(id) => format!("{}C-a s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }),
                     (false, None) => String::new(),
                 };
-                let lit = match glide {
-                    Some((was, _, u)) if was != focus => if focused { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
-                    _ => focused as u8 as f32,
-                };
+                let lit = lit(id);
                 // Scrolled back, the rows are history and all of them show.
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
-                views.push(draw::PaneView { tool, bx, focused, lit, state, prog, folder, msg, mode, exit, matches, picked });
+                // The shader puts it to rest with the window too.
+                let awake = if shader && !self.term_focus { 0.0 } else { lit };
+                views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
                 ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
@@ -555,6 +585,7 @@ impl Core {
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
+            scene.neon = draw::neon_rows(&g);
             self.fx.update(scene);
         }
         self.kept[kind] = Some(panes);
@@ -563,6 +594,10 @@ impl Core {
         }
         (g, cursor)
     }
+}
+
+fn agent_of(fg: &Fg) -> &'static str {
+    fg.agent.map_or("", |a| a.1)
 }
 
 /// The clients that see the same frame, so it is made once.

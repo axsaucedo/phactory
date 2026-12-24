@@ -1,4 +1,4 @@
-// phactory's chrome, drawn by stock Ghostty. `ph look install` writes this file to ~/.ph.
+// phactory's chrome, drawn by stock Ghostty. `ph setup --shader` writes this file to ~/.ph.
 //
 // The daemon writes numbers into the palette entries 16 to 255: the box of every pane now and before,
 // its state, the tabs, the status line, the selection, and when each of them changed. Ghostty hands the
@@ -7,27 +7,30 @@
 // theme, other shaders and what programs print cannot confuse it. Without the numbers, in any other window or when they do not fit
 // this one, the picture passes through untouched. Dark backgrounds only.
 //
+// Ghostty runs it twice, one after the other, as two files that differ in PART: first the panes with their lines
+// and what floats over them, then the tab bar, the status line and the light of the cursor over what that drew.
+// In one, every pixel paid for code that only a few of them run, and a picture took twice as long.
+//
 // Motion is one language: everything goes from where it was to where it goes in MOVE, at once and then
 // settling (`ease`); what leads arrives first and what trails catches up.
-//
-// TRIAL: the grounds of the logo and the pieces at the right of the tab bar are here to be compared. To prune
-// one, delete its block and its line in the switch below it, then the setting in src/look.rs. docs/look.md
-// says how.
 
-#define VERSION 8
+#define PART 1                  // 2 in the second file (fx::shaders)
+#define VERSION 11
 #define BASE 16
 #define TABS 24
 #define PANES 88
 #define MAXPANES 20
+#define NEONROWS 202           // the place of the 20th pane while there is none
 #define SEGS 208
 #define SEGS_OLD 218
 #define NSEGS 10
 #define PICK 232
 #define POPUP 236
 const float MOVE = 200.0, COPY = 300.0;     // ms, as in src/look.rs
+const float TURN = 56.0;                    // cells that one turn of the colours takes along a line: SPAN there
 const float TAU = 6.28318;
 
-int W(int i) { vec3 c = floor(iPalette[BASE + i] * 255.0 + 0.5); return (int(c.r) << 16) | (int(c.g) << 8) | int(c.b); }
+int W(int i) { return int(dot(floor(iPalette[BASE + i] * 255.0 + 0.5), vec3(65536.0, 256.0, 1.0))); }   // 24 bits fit a float exactly
 float hi12(int w) { return float((w >> 12) & 0xfff); }
 float lo12(int w) { return float(w & 0xfff); }
 vec4 rectOf(int a, int b) { return vec4(hi12(a), lo12(a), float((b >> 14) & 0x3ff), float((b >> 4) & 0x3ff)); }  // x y w h, in cells
@@ -35,9 +38,10 @@ vec4 rectOf(int a, int b) { return vec4(hi12(a), lo12(a), float((b >> 14) & 0x3f
 float NOW, DRIFT;               // the daemon's clock, ms; where the colours are in their turn
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
-bool LOGOS;                     // an agent's state is on the logo of its tool, a picture in two cells
+bool MORE;                      // there are more tabs than the 16 we are told of; cells draw those
+bool LOGOS;                     // an agent's state is the colour of its tool's logo, a picture in the cells of the marks
 vec3 PAPER, C1, C2, C3, HAZE;
-int PAD, LOGO, PIECE;
+int PAD;
 float SPAN;                     // how many pixels of a line one turn of the colours takes
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
@@ -181,15 +185,17 @@ vec2 neonBy(vec3 v, vec3 k) {
 vec2 neonOf(vec3 c) { vec2 a = neonBy(c - PAPER, NEON), b = neonBy(c - PAPER, NEON_P3); return a.y > b.y ? a : b; }
 // Its deep form, a ground under letters. Another shader before ours may light it up round every letter, for a
 // second or two after the cursor moves, and that takes it off the hue. A ground fills whole cells, so the
-// sides of the cell still say what it is, also of one that a separator shares with the next segment.
-const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0;
+// sides of the cell still say what it is, also of one that a separator shares with the next segment. ph's
+// selection (draw::PICKED), which programs paint too, is so near it that only its exact colour tells it apart,
+// in either space.
+const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0, PICKED = vec3(50.0, 34.0, 77.0) / 255.0, PICKED_P3 = vec3(48.0, 35.0, 74.0) / 255.0;
 const float DEEP_PART = 0.30;   // of NEON
 bool onDeep(vec2 s) {
     vec2 at = ORG + floor((s - ORG) / CELL) * CELL;
     bool found = false;
     for (int i = 0; i < 6; i++) {                             // three down each side
         vec3 v = src(at + vec2((i & 1) == 0 ? 1.5 : CELL.x - 1.5, mix(1.5, CELL.y - 1.5, float(i / 2) * 0.5))), d = v - DEEP;
-        if (inkOf(v) < 0.2) return false;                     // the plain ground, or a picture on it
+        if (inkOf(v) < 0.2 || min(inkOf(abs(v - PICKED)), inkOf(abs(v - PICKED_P3))) < 1.6 / 255.0) return false;   // the plain ground, or a picture on it; a selection
         if (d.r > -0.03 && d.r < 0.25 && abs(d.g) < 0.12 && d.b > -0.04 && d.b < 0.30) found = true;
     }
     return found;
@@ -226,14 +232,21 @@ vec3 neon(vec3 c, vec2 s, float lit) {
     return shines ? shine(c, hue, light * GLOW * mix(0.7, 1.0, LEVEL) * lit) : c;
 }
 
-// A pixel of a pane: the picture, the name in front in the turning colours, and the selection.
-vec3 pane(vec2 s, bool glows, float lit) {
+// Whether something in neon is in this row of the window or so near that its light gets here. Neon reads the
+// picture 19 times where all else reads it once, and most rows have none.
+bool neonRow(float y) { int k = int(y / 24.0); return y >= 144.0 || (y >= 0.0 && ((W(NEONROWS + k) >> (int(y) - k * 24)) & 1) != 0); }
+bool neonAt(vec2 s) {
+    if (((W(4) >> 16) & 0xff) == MAXPANES) return true;       // we are not told where
+    vec2 y = floor((s.y - ORG.y + vec2(-1.0, 1.0) * (6.0 * REACH + 1.0)) / CELL.y);
+    return neonRow(y.x) || (y.y > y.x && neonRow(y.y));
+}
+
+// A pixel of a title: the name in front in the turning colours.
+vec3 title(vec2 s) {
     vec3 c = src(s);
-    if (inside(s, NAME)) {
-        float on = smoothstep(0.0, 60.0, ease(NAMEAGE, MOVE) * (NAME.z - NAME.x + 60.0) - (s.x - NAME.x));   // it lights up from the left
-        return mix(behind(c), mix(vec3(0.72), mix(field(s), vec3(1.0), 0.25), on), letter(c));
-    }
-    return selection(glows ? neon(c, s, lit) : c, s);
+    if (!inside(s, NAME)) return c;
+    float on = smoothstep(0.0, 60.0, ease(NAMEAGE, MOVE) * (NAME.z - NAME.x + 60.0) - (s.x - NAME.x));   // it lights up from the left
+    return mix(behind(c), mix(vec3(0.72), mix(field(s), vec3(1.0), 0.25), on), letter(c));
 }
 
 // ---- a working agent -----------------------------------------------------------------------------------------
@@ -257,15 +270,15 @@ vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
     vec2 h = mid + r * vec2(cos(turn * TAU), sin(turn * TAU));
     return shine(ink(col, mix(c, vec3(1.0), 0.6), aa(length(p - h), 1.6)), BLUE, exp(-length(p - h) / 1.8) * 0.45);
 }
-// Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
-// has the line there: he mostly watches the one agent he is with.
 // A logo, which is a picture: it stays as it is, but for a light that runs over the one of a working agent.
 // u: 0 to 1 over its cells.
 vec3 logoOf(vec3 pic, float u, int st) {
     if (st != 2 || STILL) return pic;
     float d = (u - fract(NOW / 1500.0) * 2.4 + 0.7) * 3.2;
-    return min(pic * 0.70 + smoothstep(0.0, 0.30, inkOf(pic)) * mix(BLUE, vec3(1.0), 0.6) * exp(-d * d) * 0.75, vec3(1.0));
+    return min(pic * 0.70 + smoothstep(0.0, 0.30, inkOf(pic)) * mix(BLUE, vec3(1.0), 0.6) * exp(-d * d) * 0.75 * inkOf(pic), vec3(1.0));
 }
+// Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
+// has the line there: he mostly watches the one agent he is with.
 vec3 workLine(vec3 col, float d, float per, bool act, float free, float w, int i) {
     float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
     vec3 c = mix(BLUE, vec3(1.0), 0.75 * exp(-h * 30.0));
@@ -359,107 +372,40 @@ float sdWord(vec2 v, float r) {  // "actory", from the middle of the a
     v.x -= 2.12 * r; return min(d, min(sdSeg(v, vec2(-0.86 * r, -r), vec2(0.0, 0.94 * r)), sdSeg(v, vec2(0.86 * r, -r), vec2(-0.40 * r, 1.95 * r))));
 }
 float grain(vec2 p) { return (fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }   // hides the steps of a faint light
-// Now and then, while the colours turn, a soft light passes over the name.
-float sheen(vec2 v, float r) {
-    float go = fract(NOW / 21000.0) * 21.0 / 2.6, near = (v.x + v.y * 0.35) / (r * 5.0) + 1.2 - go * 6.0;
-    return go < 1.0 && FOCUSED && !STILL ? exp(-near * near) * LEVEL * 0.45 : 0.0;
-}
-// TRIAL, logo=neon: a tube of light, with a bloom round it. logo=plate: white letters on a dark pane of the
-// theme's glass, whose edge shines. logo=drift: white letters on the turning colours. logo=plain: only letters.
-// A ground stands on the line under the tabs, as a folder does, so the letters have all of the row.
+// White letters on the turning colours, on a ground that stands on the line under the tabs, as a folder does, so
+// the letters have all of the row.
 vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
     float r = CELL.y * 0.198, w = max(CELL.y * 0.038, 0.8);
     vec2 at = floor(vec2(ORG.x + CELL.x * 0.75 + r, ORG.y + CELL.y * MARKY)) + 0.5, v = p - at;
-    float phi = sdPhi(v, r), word = whole ? sdWord(v - vec2(r * 2.80, 0.0), r) : 1e3, d = min(phi, word), sh = sheen(v, r);
-    if (LOGO == 0) {
-        float light = exp(-dot(v, v) / (r * r * 5.5)) * GLOW * 0.20;     // one even light, behind the phi only
-        col = col + C1 * light * (1.0 + 60.0 * grain(p));
-        col = ink(col, mix(C1 * vec3(0.90, 0.84, 1.0), vec3(1.0), 0.06 + sh), aa(word, w));
-        return ink(col, mix(mix(C1, vec3(1.0), 0.34 - 0.10 * v.y / r), vec3(1.0), sh), aa(phi, w * 1.12));
-    }
-    vec3 c = field(p);
-    if (LOGO == 1) {
-        float g = GLOW * mix(0.75, 1.0, LEVEL);
-        vec3 air = mix(C1, c, 0.35);
-        float ground = sdRound(p, vec4(at.x - r, at.y - r, at.x + r * (whole ? 15.6 : 1.0), at.y + r), r);
-        col = col + air * g * exp(-max(ground, 0.0) / (r * 1.3)) * 0.13 * smoothstep(base, base - 3.0, p.y);
-        col = col + air * g * (exp(-d * d / (r * r * 0.9)) * 0.34 + exp(-d / (r * 1.15)) * 0.20) * smoothstep(base, base - 3.0, p.y) + grain(p) * 2.0;
-        col = ink(col, mix(air, vec3(1.0), 0.18), aa(d, w * 1.55));
-        return ink(col, mix(air, vec3(1.0), 0.86 + sh * 0.3), aa(d, w * 0.72));     // the gas in the tube is nearly white
-    }
+    float d = min(sdPhi(v, r), whole ? sdWord(v - vec2(r * 2.80, 0.0), r) : 1e3);
     vec4 e = vec4(ORG.x + 1.5, ridge, ORG.x + CELL.x * (whole ? 8.0 : 2.6), base + 20.0);
     float sd = sdRound(p, e, CELL.y * 0.24), in_ = aa(sd, 0.0) * step(p.y, base), up = clamp((base - p.y) / (base - ridge), 0.0, 1.0), above = step(p.y, base);
-    if (LOGO == 2) {
-        col = mix(col, mix(PAPER, mix(C1, c, 0.5), 0.10 + 0.20 * up * up), in_);
-        col = stroke(col, mix(C1, c, 0.6), aa(abs(sd), HAIR * 0.8) * above * 0.85, halo(abs(sd)) * 1.3 * above);
-        col = col + C1 * in_ * exp(-d / (r * 0.8)) * 0.24 * GLOW;
-        return ink(col, mix(mix(C1, vec3(1.0), 0.72), vec3(1.0), sh), aa(d, w * 1.06));
-    }
     // Blue at full is too light for white letters, so the ground is deep, and light only at its upper edge.
     vec3 fill = cycle(DRIFT + (p.x * 1.6 + p.y) / SPAN) * mix(0.42, 0.62, up);
-    col = shine(col, c, fall(max(sd, 0.0), 4.0) * (1.0 - in_) * above * 0.28);
+    col = shine(col, field(p), fall(max(sd, 0.0), 4.0) * (1.0 - in_) * above * 0.28);
     col = mix(col, fill + grain(p) * 3.0, in_);
     col = shine(col, vec3(1.0), aa(abs(sd + 1.0), 0.5) * up * up * 0.35 * above);
     return ink(col, vec3(1.0), aa(d, w * 1.10));
 }
 
 // ---- the piece at the right -------------------------------------------------------------------------------------
-// TRIAL: something that only moves, from the last tab to the end of the window. It comes out of the line under
+// Something that only moves, from the last tab to the end of the window. It comes out of the line under
 // the tabs. FLOW is its own clock: the daemon runs it a little faster while agents work, and rests it with the
 // colours. While one of them waits for the owner, a warm light is in it. It is no meter: the marks count.
 const float WIDEST = 64.0;      // of the window's cells at most
 float FLOW, BUSY, ASKS;         // seconds; how many work and wait, 0 to 1, on their way
-float hash(float n) { n = fract(n * 0.1031); n *= n + 33.33; return fract(n * (n + n)); }
-float noise(float x) { float i = floor(x), f = x - i; return mix(hash(i + 500.0), hash(i + 501.0), f * f * (3.0 - 2.0 * f)); }
-vec3 warm(vec3 c, float x, float much) { return mix(c, stateHue(3, x / (CELL.x * 20.0)), ASKS * much); }
-// flow=waves: five strings that leave the line, swing, and share the colours of every other line.
+// Five strings that leave the line, swing, and share the colours of every other line.
 float string_(float x, float i, float base, float high) {
     float on = smoothstep(2.0, 16.0, x), k = i * 0.62;
     float swing = 0.60 * sin(x / 5.6 - FLOW * 0.60 + k) + 0.40 * sin(x / 2.7 + FLOW * 0.38 + k * 1.9);
     return base - on * high * (0.53 - (0.30 + 0.05 * BUSY + 0.11 * sin(x / 15.0 - FLOW * 0.21 + i)) * swing);
 }
-vec3 pieceWaves(vec3 col, vec2 p, float x, float base, float high) {
+vec3 strings(vec3 col, vec2 p, float x, float base, float high) {
     for (int n = 4; n >= 0; n--) {
         float i = float(n), y = string_(x, i, base, high), s = (string_(x + 0.1, i, base, high) - y) / (0.1 * CELL.x);
         float d = abs(p.y - y) / sqrt(1.0 + s * s), k = (n == 0 ? 1.0 : 0.62 - 0.10 * i) * (0.80 + 0.20 * BUSY);
-        vec3 c = warm(field(p + vec2(i * CELL.x * 5.0, 0.0)), x, n == 0 ? 0.9 : 0.15);
+        vec3 c = mix(field(p + vec2(i * CELL.x * 5.0, 0.0)), stateHue(3, x / (CELL.x * 20.0)), ASKS * (n == 0 ? 0.9 : 0.15));
         col = stroke(col, c, aa(d, 0.80) * k, (exp(-d / (4.0 * REACH)) * 0.26 + exp(-d / (11.0 * REACH)) * 0.08) * GLOW * k);
-    }
-    return col;
-}
-// flow=aurora: two curtains of light that hang over the line, with fine rays in them.
-vec3 pieceAurora(vec3 col, vec2 p, float x, float base, float high) {
-    float on = smoothstep(0.0, 12.0, x);
-    for (int n = 0; n < 2; n++) {
-        float i = float(n), foot = base - high * (0.10 + 0.13 * i + 0.09 * sin(x / 6.5 + FLOW * (0.30 - 0.5 * i) + i * 2.0)), up = (foot - p.y) / high;
-        float tall = 0.30 + 0.55 * noise(x / 4.2 - FLOW * (0.16 + 0.10 * i) + i * 31.0), ray = 0.50 + 0.50 * noise(x * 1.7 + FLOW * (0.9 - 1.6 * i) + i * 17.0);
-        float light = smoothstep(-0.16, 0.06, up) * exp(-max(up, 0.0) * max(up, 0.0) / (tall * tall)) * ray * (0.66 + 0.18 * BUSY - 0.20 * i) * on;
-        vec3 c = warm(cycle(DRIFT + x / 40.0 + up * 0.30 + i * 0.33), x, 0.45 * noise(x / 7.0 + FLOW * 0.1 + 90.0) + 0.10);
-        col = col + c * light * (1.0 - col * 0.7) + grain(p) * 2.0 * light;
-    }
-    return col;
-}
-// flow=reeds: a field of fine upright lines; two slow winds go through it.
-vec3 pieceReeds(vec3 col, vec2 p, float x, float base, float high, float right) {
-    float pitch = max(floor(CELL.x * 0.375 + 0.5), 4.0), k = floor((right - p.x) / pitch), mid = right - (k + 0.5) * pitch;
-    float at = x + (mid - p.x) / CELL.x, on = smoothstep(0.0, 12.0, at);
-    float wind = 0.5 + 0.5 * sin(at / 4.4 - FLOW * 0.85) * cos(at / 11.0 + FLOW * 0.27), tall = high * (0.07 + (0.30 + 0.08 * BUSY) * wind * wind) * on;
-    vec2 v = p - vec2(floor(mid) + 0.5, base - high * 0.52);
-    float d = sdSeg(v, vec2(0.0, -tall), vec2(0.0, tall));
-    vec3 c = warm(field(vec2(mid, p.y)), at, wind * wind * 0.8);
-    return stroke(col, mix(c, vec3(1.0), 0.25 * wind * wind), aa(d, 0.72) * mix(0.34, 1.0, wind) * on, exp(-d / 3.5) * 0.22 * GLOW * wind * on);
-}
-// flow=liquid: the colours as a liquid that stands on the line, with a second surface behind the first.
-vec3 pieceLiquid(vec3 col, vec2 p, float x, float base, float high) {
-    float on = smoothstep(0.0, 14.0, x);
-    for (int n = 1; n >= 0; n--) {
-        float i = float(n), a = x / 7.5 - FLOW * (0.42 - 0.75 * i) + i * 2.0, b = x / 3.1 + FLOW * 0.33 + i;
-        float level = on * high * (0.50 + 0.14 * i + (0.24 + 0.05 * BUSY) * sin(a) + 0.07 * sin(b)), s = on * high * (0.24 * cos(a) / 7.5 + 0.07 * cos(b) / 3.1) / CELL.x;
-        float sd = (base - level - p.y) / sqrt(1.0 + s * s), deep = clamp((p.y - base + level) / max(level, 1.0), 0.0, 1.0);
-        float bend = sin(x / 5.0 + FLOW * 0.25 + 1.6 * sin(p.y / high * 2.4 - FLOW * 0.4 + x / 9.0));
-        vec3 c = warm(cycle(DRIFT + x / 34.0 + 0.16 * bend + i * 0.3), x, 0.18 + 0.30 * bend * bend);
-        col = mix(col, c * mix(0.72, 0.16, deep) * (1.0 - 0.45 * i) + grain(p) * 2.0, aa(sd, 0.0) * on);
-        col = stroke(col, mix(c, vec3(1.0), 0.20), aa(abs(sd), 0.75) * on * (1.0 - 0.5 * i), exp(-abs(sd) / 4.0) * 0.20 * GLOW * on * (1.0 - 0.5 * i));
     }
     return col;
 }
@@ -469,10 +415,7 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
     int n = W(231);
     BUSY = min(float((n >> 14) & 0x3ff) / 64.0, 1.0); ASKS = min(float((n >> 4) & 0x3ff) / 64.0, 1.0);
     FLOW = float(W(21)) / 250.0;
-    float high = base - ridge;
-    vec3 c = PIECE == 1 ? pieceWaves(col, p, x, base, high) : PIECE == 2 ? pieceAurora(col, p, x, base, high)
-        : PIECE == 3 ? pieceReeds(col, p, x, base, high, right) : PIECE == 4 ? pieceLiquid(col, p, x, base, high) : col;
-    return mix(col, c, smoothstep(6.0, 12.0, room) * smoothstep(0.0, 6.0, x) * mix(0.72, 1.0, LEVEL) * (FOCUSED ? 1.0 : 0.6));   // it goes before it is a stub
+    return mix(col, strings(col, p, x, base, base - ridge), smoothstep(6.0, 12.0, room) * smoothstep(0.0, 6.0, x) * mix(0.72, 1.0, LEVEL) * (FOCUSED ? 1.0 : 0.6));   // it goes before it is a stub
 }
 
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
@@ -532,7 +475,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if (!LOGOS && m > 0 && m < 6) { cov = 0.0; at = m; sign_ = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, floor(top + CELL.y * MARKY) + 0.5); }
     }
     float word = ORG.x + float(W(16) & 0x7f) * CELL.x;
-    if (nTabs == 16 && p.x >= last && PIECE == 0) return raw;             // the tabs past the 16th
+    if (MORE && p.x >= last) return raw;
     int gw = W(20);
     if (gw != 0) {              // a tab that closed: its light goes out while the others move up
         vec4 t = vec4(ORG.x + hi12(gw) * CELL.x, top, 0.0, bot); t.z = t.x + lo12(gw) * CELL.x * (1.0 - gu);
@@ -552,7 +495,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     vec3 lc = mix(c * mix(DIMMED, 1.0, near), state, nw * (1.0 - in_));
     col = stroke(col, lc, aa(d, HAIR), halo(d) * max(near, nw));
     if (p.x < word) col = logo(col, p, word - ORG.x > 5.0 * CELL.x, ridge, base);
-    if (PIECE > 0 && p.x > last) col = piece(col, p, last, base, ridge);
+    if (p.x > last && (W(15) & 256) == 0) col = piece(col, p, last, base, ridge);
     col = mix(col, text, cov);
     col = col * (1.0 - smoothstep(0.0, 0.30, inkOf(pic))) + pic;
     if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
@@ -560,7 +503,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
 }
 
 // ---- the status line ------------------------------------------------------------------------------------------
-// A small battery at the right end says what the machine runs on. On mains power a bolt stands over it. On
+// A small battery at the right end says what the machine runs on. On mains power a bolt stands in it. On
 // battery a light in it, which wanes to a crescent moon and goes grey as the colours come to rest.
 float sdBolt(vec2 v, float s) {
     vec2 a[6] = vec2[6](vec2(0.30, -1.0), vec2(-0.62, 0.16), vec2(-0.06, 0.16), vec2(-0.30, 1.0), vec2(0.62, -0.16), vec2(0.06, -0.16));
@@ -572,16 +515,18 @@ float sdBolt(vec2 v, float s) {
     }
     return d * in_;
 }
-vec3 powerMark(vec3 col, vec2 v, float mains) {
-    float h = floor(CELL.y * 0.19) + 0.5, w = floor(CELL.y * 0.31) + 0.5, awake = clamp((LEVEL - 0.55) / 0.45, 0.0, 1.0), r = h * 0.62;
+// v: from the middle of its three cells; h: half of its height, which is that of the pieces beside it.
+vec3 powerMark(vec3 col, vec2 v, float h, float mains) {
+    float w = CELL.x * 1.5 - 6.0, awake = clamp((LEVEL - 0.55) / 0.45, 0.0, 1.0), r = h * 0.46;
     vec3 quiet = mix(vec3(0.40, 0.38, 0.46), C1, 0.35);
-    float body = min(abs(sdRound(v, vec4(-w, -h, w, h), h * 0.55)), sdSeg(v, vec2(w + 2.6, -h * 0.28), vec2(w + 2.6, h * 0.28)));
-    col = ink(col, quiet, aa(body, HAIR * 0.75));
-    vec2 o = v + vec2(0.0, (1.0 - mains) * h * 0.8);                 // the bolt comes down into it
-    float bolt = sdBolt(o, h * 1.45), moon = max(length(v) - r, r * 0.94 - length(v - vec2(0.62, -0.36) * r * (1.0 + 3.0 * awake)));
+    v.x += 2.0;                                                      // its contact stands out at the right
+    float sd = sdRound(v, vec4(-w, -h, w, h), h * 0.45);
+    col = ink(col, quiet * 0.30, aa(sd, 0.0));
+    col = ink(col, quiet, aa(min(abs(sd + 0.75), sdSeg(v, vec2(w + 3.0, -h * 0.28), vec2(w + 3.0, h * 0.28)) - 0.8), HAIR * 0.75));
+    vec2 o = v + vec2(0.0, (1.0 - mains) * h * 0.6);                 // the bolt comes down into it
+    float bolt = sdBolt(o, h * 0.74), moon = max(length(v) - r, r * 0.94 - length(v - vec2(0.62, -0.36) * r * (1.0 + 3.0 * awake)));
     vec3 lamp = mix(quiet, mix(cycle(DRIFT), vec3(1.0), 0.25), awake);
     col = ink(col, lamp, aa(moon, -0.1) * (1.0 - mains));
-    col = mix(col, PAPER, aa(bolt, 2.2) * mains);                    // it stands clear of the line
     return ink(col, mix(C1, vec3(1.0), 0.40), aa(bolt, 0.0) * mains);
 }
 vec3 segColor(int kind, float u) { return kind == 6 ? cycle(DRIFT) : kind == 1 ? HAZE : stateHue(kind, u); }
@@ -600,8 +545,9 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
         float x = ORG.x + at.x * CELL.x, w = at.y * CELL.x, k = kn == 0 ? 1.0 - u : ko == 0 ? u : 1.0;
         if (p.x < x - 14.0 || p.x > x + w + 14.0) continue;
         if (kind == 7) {
-            vec2 mid = floor(vec2(x + w * 0.5, top + CELL.y * 0.5)) + 0.5;
-            if (abs(p.x - mid.x) < CELL.x * 1.5) { cov = 0.0; under = mix(under, powerMark(under, p - mid, float(W(228) & 0xff) / 255.0), k); }
+            // A little to the left: at the very end the round corner of the window would cut it.
+            vec2 mid = vec2(floor(x + w * 0.5 - CELL.x * 0.6) + 0.5, (top + 1.0 + bot + under_) * 0.5);
+            if (abs(p.x - mid.x) < CELL.x * 1.5) { cov = 0.0; under = mix(under, powerMark(under, p - mid, (bot + under_ - top - 1.0) * 0.5, float(W(228) & 0xff) / 255.0), k); }
             continue;
         }
         vec4 e = vec4(x + 1.0, top + 1.0, x + w - 1.0, bot + under_);
@@ -665,8 +611,8 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     col = mix(col, PAPER, (0.50 + 0.30 * exp(-max(sdRound(p - vec2(0.0, CELL.y * 0.6), e, CELL.x), 0.0) / (CELL.y * 0.9))) * lift);   // dimmed, and its shadow
     vec2 c = floor((s - box.xy) / CELL), n = floor((box.zw - box.xy) / CELL + 0.5);
     bool lab = open && c.y == 0.0 && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + float(label)) || c.x >= n.x - 2.0 - note);
-    if (lab) col = mix(PAPER, plain(pane(s, false, 0.0)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
-    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(pane(s, true, float(FOCUSED)), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
+    if (lab) col = mix(PAPER, plain(title(s)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
+    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(selection(neonAt(s) ? neon(src(s), s, float(FOCUSED)) : src(s), s), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
     else if (open && inside(p, box)) col = PAPER;                               // what it covers is not in the picture
     if (lab) d = max(d, smoothstep(0.80, 1.0, lift) * (c.x < 2.0 + float(label) ? min(s.x - box.x - 2.0 * CELL.x, box.x + (2.0 + float(label)) * CELL.x - s.x) : min(s.x - box.z + (2.0 + note) * CELL.x, box.z - 2.0 * CELL.x - s.x)));
     // The same line as round a pane in front, and a soft light outside that lifts it off the rest.
@@ -677,23 +623,30 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
 }
 
 // ---- the cursor -------------------------------------------------------------------------------------------------
-// TRIAL. Ghostty says where the cursor is, where it was and when it moved; the daemon, by two bits, for how long
+// Ghostty says where the cursor is, where it was and when it moved; the daemon, by two bits, for how long
 // there is something to draw, or the last frame of a program that prints would keep half a smear. All of it is
 // light behind the letters: they stay as they are.
 const float SMEAR = 0.25, FLARE = 0.45;       // seconds, as in src/fx.rs
+float hash(float n) { n = fract(n * 0.1031); n *= n + 33.33; return fract(n * (n + n)); }
 vec4 cursorBox(vec4 c) { return vec4(c.x, c.y - c.w, c.x + c.z, c.y); }
 // Near the edge of all that a box (half its size: h) covers on its way from a to b, how far p is from it.
 float sdSwept(vec2 p, vec2 a, vec2 b, vec2 h) {
     vec2 v = p - (a + b) * 0.5, D = (b - a) * 0.5, q = abs(v) - abs(D) - h, n = vec2(-D.y, D.x) / max(length(D), 0.01);
     return max(max(q.x, q.y), abs(dot(v, n)) - dot(h, abs(n)));
 }
-vec3 cursorLight(vec3 col, vec2 p, int style, bool typed, bool moves) {
+// Whether any of that can be here.
+bool nearCursor(vec2 p) {
+    vec4 e = cursorBox(iCurrentCursor), o = cursorBox(iPreviousCursor);
+    vec2 v = abs(p - (e.xy + e.zw) * 0.5);
+    return max(v.x, v.y) <= CELL.y * 3.0 || inside(p, vec4(min(e.xy, o.xy) - 18.0, max(e.zw, o.zw) + 18.0));
+}
+vec3 cursorLight(vec3 col, vec2 p, bool typed, bool moves) {
     vec4 e = cursorBox(iCurrentCursor), o = cursorBox(iPreviousCursor);
     float t = iTime - iTimeCursorChange, under = 1.0 - min(inkOf(col - PAPER) / 0.6, 1.0);       // as much as there is no letter
     vec2 to = (e.xy + e.zw) * 0.5, from = (o.xy + o.zw) * 0.5, h = max((e.zw - e.xy) * 0.5, vec2(1.0));
     if (inside(p, e) || t < 0.0) return col;                                                     // the cursor itself is Ghostty's
     float far = length((to - from) / CELL);
-    if (moves && style != 2 && t < SMEAR && far > 0.5 && o.z > 0.0) {
+    if (moves && t < SMEAR && far > 0.5 && o.z > 0.0) {
         // The cursor is there at once; what trails starts to catch up at once too, or it seems to hang.
         float left = 1.0 - t / SMEAR;
         vec2 tail = mix(to, from, left * left * left), lo = min(tail, to) - h - 16.0, hi = max(tail, to) + h + 16.0;
@@ -706,24 +659,17 @@ vec3 cursorLight(vec3 col, vec2 p, int style, bool typed, bool moves) {
         }
     }
     float u = t / FLARE;
-    if (!typed || style < 2 || u >= 1.0) return col;
+    if (!typed || u >= 1.0) return col;
     vec2 v = p - to;
     if (max(abs(v.x), abs(v.y)) > CELL.y * 3.0) return col;
     float d = sdRound(p, e, 2.0), k = (1.0 - u) * (1.0 - u);
     vec3 c = field(to);
-    if (style == 4) {                              // ripple: a ring that runs out from it
-        float reach = CELL.y * 1.5 * ease(u, 1.0), w = abs(length(v) - reach);
-        col = stroke(col, mix(c, vec3(1.0), 0.25 * k), aa(w, 0.8) * k * under, exp(-w / 4.0) * 0.35 * k * GLOW * under);
-        k *= 0.5;
-    }
     col = shine(col, c, (exp(-max(d, 0.0) / (3.0 * REACH)) * 0.55 + exp(-d * d / (CELL.y * CELL.y * 0.55 * REACH)) * 0.34) * k * GLOW * under);
-    if (style == 5) {                              // sparks: nine of them, thrown up and back, that fall and go out
-        for (int i = 0; i < 9; i++) {
-            float n = float(i) + floor(iTimeCursorChange * 60.0) * 9.0, a = -1.571 + (hash(n) - 0.62) * 2.2, fast = CELL.y * (1.6 + 2.6 * hash(n + 0.37));
-            vec2 q = to + vec2(cos(a), sin(a)) * fast * u + vec2(0.0, CELL.y * 2.6 * u * u);
-            float w = length(p - q);
-            col = stroke(col, mix(cycle(DRIFT + hash(n + 0.71)), vec3(1.0), 0.45 * (1.0 - u)), aa(w, 2.3 * (1.0 - u * 0.6)) * (1.0 - u * u) * under, exp(-w / 4.0) * 0.6 * k * GLOW * under);
-        }
+    for (int i = 0; i < 9; i++) {                      // nine sparks, thrown up and back, that fall and go out
+        float n = float(i) + floor(iTimeCursorChange * 60.0) * 9.0, a = -1.571 + (hash(n) - 0.62) * 2.2, fast = CELL.y * (1.6 + 2.6 * hash(n + 0.37));
+        vec2 q = to + vec2(cos(a), sin(a)) * fast * u + vec2(0.0, CELL.y * 2.6 * u * u);
+        float w = length(p - q);
+        col = stroke(col, mix(cycle(DRIFT + hash(n + 0.71)), vec3(1.0), 0.45 * (1.0 - u)), aa(w, 2.3 * (1.0 - u * 0.6)) * (1.0 - u * u) * under, exp(-w / 4.0) * 0.6 * k * GLOW * under);
     }
     return col;
 }
@@ -747,15 +693,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (spare.x < -0.4 * iResolution.x || spare.y < -0.4 * iResolution.y || spare.x > 200.0 + CELL.x || spare.y > 200.0 + CELL.y) return;
     spare = max(spare, vec2(0.0));   // a window just made smaller still shows the old layout, cut off, until ph draws again
 
-    LOGOS = (hdr & 64) != 0; STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
+    MORE = (hdr & 128) != 0; LOGOS = (hdr & 64) != 0; STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
     bool moving = (hdr & 8) != 0;
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-    PIECE = (styles >> 20) & 0xf; LOGO = (styles >> 8) & 0xf; PAD = (styles >> 16) & 0xf;
+    PAD = (styles >> 4) & 0xf;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13];
-    SPAN = max(float(W(229) & 0xff), 8.0) * CELL.x;
+    SPAN = TURN * CELL.x;
     HAZE = mix(vec3(0.8, 0.85, 1.0), C1, 0.45);
     float pu = ease(age(W(229) >> 8), MOVE), prefix = (hdr & 4) != 0 ? pu : 1.0 - pu;   // C-a pressed: the ring wakes up
     // Where cell 0,0 starts: the window's spare pixels, exact from the cursor when it is a full cell.
@@ -785,6 +731,16 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (lift > 0.0 && !popOpen) lift = 1.0 - lift;
     pop = px(pop);
 
+#if PART == 2
+    if (!body) {
+        if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
+        else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
+            col = statusBar(col, p, foot);
+            if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
+        }
+    }
+    if ((hdr & 48) != 0 && FOCUSED && nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0, (hdr & 32) != 0);
+#else
     // ---- which pane is here, and which pixel of it ---------------------------------------------
     if (body) {
         int sw = W(17);
@@ -804,18 +760,59 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (pop.x >= sideEnd - 0.5) lift = 0.0;                   // what floats beside it leaves it clear: a zoomed pane does for hours
         }
         vec2 q = p - slide;
-        int hit = -1;
-        bool ghost = false, known = false;
-        vec4 now = vec4(0.0), fin = vec4(0.0);
         ivec2 qc = ivec2(floor((q - ORG) / CELL));
+        // The ring round the pane in front: where it is on its way from the last one.
+        float ra = age(W(7) >> 8), smear = 0.0;
+        bool ring = actI < nPanes && FOCUSED;
+        vec4 ringTo = vec4(0.0), ringR = ringTo, ringL = ringTo;
+        if (ring) {
+            int o = PANES + actI * 6;
+            float a = moving ? age(W(o + 4) >> 8) : 1e6;
+            vec4 to = px(rectOf(W(o), W(o + 1)));
+            if (a < MOVE) to = mix(px(rectOf(W(o + 2), W(o + 3))), to, ease(a, MOVE));
+            vec4 r = to;
+            if (ra < MOVE) {    // edges that lead get there fast, edges that trail catch up: that stretch is the smear
+                vec4 from = px(rectOf(W(5), W(6)));
+                float f = ease(ra, MOVE * 0.7), l = trail(ra, MOVE);
+                r = mix(from, to, vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l));
+                smear = 1.0 - l;
+            }
+            ringTo = to; ringR = r; ringL = lineOf(r);
+        }
+        // Text with no line, no neon and nothing else of ours near it is most of the screen, and it is done here:
+        // as it is, or while a tab comes in or the ring flies with only what those do to it. Ghostty runs all of
+        // this for every pixel of every picture, so what a move costs is what these pixels cost. The boxes are
+        // read by numbers that the compiler knows: one that is computed takes the GPU several times as long.
+        int lit = W(23);
+        float litY = ORG.y + float(lit >> 12) / 16.0 * CELL.y, litH = float((lit >> 5) & 127) / 16.0 * CELL.y;
+        bool sideRow = (lit & 1) == 0 && p.y > litY - 2.0 && p.y < litY + litH + 2.0;
+        if (!moving && lift <= 0.0 && (W(PICK + 3) & 3) == 0 && !neonAt(p)) for (int i = 0; i < 4; i++) {
+            int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1);
+            ivec2 a = qc - ivec2(at >> 12, at & 0xfff), b = ivec2((wh >> 14) & 0x3ff, (wh >> 4) & 0x3ff) - 1 - a;
+            int in_ = min(min(a.x, a.y), min(b.x, b.y));
+            if (i >= nPanes || in_ < 0 || (i == 0 && side && slide.x != 0.0)) continue;
+            if (in_ < (PAD > 0 ? 2 : 1) || (i == 0 && side && sideRow) || (((W(PANES + i * 6 + 4) >> 4) & 0xf) == 3 && age(W(PANES + i * 6 + 5) >> 8) < 700.0)) break;
+            if (ring && ra < MOVE) {
+                if (abs(sdRound(q, ringL, CELL.x * 0.8)) < 60.0) break;
+            } else if (swA >= MOVE) return;
+            if (slide.x != 0.0 || fade < 1.0) col = mix(PAPER, src(q), fade);
+            if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
+            fragColor = vec4(col, rawA.a);
+            return;
+        }
+        int hit = -1;
+        bool ghost = false, known = false, text = false;         // text: here is what a program wrote, and no line's light falls on it
+        vec4 now = vec4(0.0), fin = vec4(0.0);
         for (int i = 0; i < MAXPANES; i++) {
             if (i >= nPanes) break;
             int o = PANES + i * 6, at = W(o);
             if (i == 0 && side && slide.x != 0.0) { known = true; continue; }
             if (!moving && (qc.x < (at >> 12) || qc.y < (at & 0xfff))) continue;   // most panes stop here
             int wh = W(o + 1);
-            vec4 cells = rectOf(at, wh), n = px(cells), r = n;
-            if (cells.x + cells.z > GRID.x + 0.5 || cells.y + cells.w > GRID.y + 0.5) return;   // not a pane of this window
+            ivec4 b = ivec4(at >> 12, at & 0xfff, (wh >> 14) & 0x3ff, (wh >> 4) & 0x3ff);
+            if (float(b.x + b.z) > GRID.x + 0.5 || float(b.y + b.w) > GRID.y + 0.5) return;   // not a pane of this window
+            if (!moving && (qc.x >= b.x + b.z || qc.y >= b.y + b.w)) continue;
+            vec4 n = px(vec4(b)), r = n;
             known = known || inside(q, n);
             float a = moving ? age(W(o + 4) >> 8) : 1e6;
             if (a < MOVE) r = floor(mix(px(rectOf(W(o + 2), W(o + 3))), n, ease(a, MOVE)) + 0.5);
@@ -827,6 +824,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         } else {
             int o = PANES + hit * 6, sb = W(o + 4), sv = W(o + 5), st = (sb >> 4) & 0xf;
             vec2 s = q - now.xy + fin.xy;                             // same pixel of the settled pane
+            text = !ghost && inside(s, textOf(fin));
+            float turn = ease(ra, MOVE), front = !FOCUSED ? 0.0 : hit == actI ? turn : swA >= MOVE && fin == px(rectOf(W(5), W(6))) ? 1.0 - turn : 0.0;   // the pane that was in front lets go as the next one lights up
             float low = dropOf(now);
             if (s.y < fin.y + CELL.y + low) s.y -= low;               // the title comes down with its line
             bool shown = inside(s, fin) && !ghost;
@@ -835,13 +834,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             bool top = c.y < 0.5, rim = top || c.y > n.y - 1.5 || c.x < 0.5 || c.x > n.x - 1.5;
             bool lab = top && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + label) || at.x >= n.x - 2.0 - note);
             if (!shown || (rim && !lab)) col = PAPER;                 // the cell-drawn line gives way to ours
-            else if (lift > 0.0) col = neon(soft(s, fin, pop, popOpen, lift), s, 0.0);
-            else if (lab) col = plain(pane(s, false, 0.0));
+            else if (lab && lift <= 0.0) col = plain(title(s));
             else {
-                float turn = ease(age(W(7) >> 8), MOVE), lit = !FOCUSED ? 0.0 : hit == actI ? turn : swA >= MOVE && fin == px(rectOf(W(5), W(6))) ? 1.0 - turn : 0.0;   // the pane that was in front lets go as the next one lights up
-                col = pane(s, (W(o + 1) & 4) != 0 && inside(s, textOf(fin)), lit);
+                col = lift > 0.0 ? soft(s, fin, pop, popOpen, lift) : src(s);
+                if (text && (W(o + 1) & 4) != 0 && neonAt(s)) col = neon(col, s, lift > 0.0 ? 0.0 : front);
+                if (text && lift <= 0.0) col = selection(col, s);
+                if (text && hit == 0 && side) col = litRow(col, s, textOf(fin), false);
             }
-            if (shown && !lab && hit == 0 && side) col = litRow(col, s, textOf(fin), false);
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
                 float sa = age(sv >> 8);
                 if (sa < MOVE && c.x >= 2.0 && c.x < 18.0) col = mix(mix(behind(col), vec3(1.0), letter(col)), col, ease(sa, MOVE));   // a new state flares up
@@ -862,7 +861,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // pixels none does. Most of the screen stops here, whatever the number of panes.
         vec2 into = hit >= 0 ? min(q - now.xy, now.zw - q) : vec2(0.0);
         float deep = min(into.x, into.y), free;
-        if (hit >= 0 && deep <= 60.0 + CELL.y) {                      // light stays in its own pane
+        int o_ = PANES + max(hit, 0) * 6;
+        bool ripple = ((W(o_ + 4) >> 4) & 0xf) == 3 && age(W(o_ + 5) >> 8) < 700.0;      // the one light that crosses text
+        if (hit >= 0 && deep <= 60.0 + CELL.y && (moving || !text || ripple)) {          // light stays in its own pane
             int o = PANES + hit * 6, g = W(o + 4), sv = W(o + 5);
             float a = moving ? age(g >> 8) : 1e6;
             vec4 r = px(rectOf(W(o), W(o + 1)));
@@ -883,39 +884,26 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
 
         // ---- the ring round the pane in front, flying from the last one ---------------------------
-        float ra = age(W(7) >> 8);
-        if (actI < nPanes && FOCUSED && (moving || ra < MOVE || (hit == actI && deep < 60.0 + CELL.y))) {
+        if (ring && (moving || ra < MOVE || (hit == actI && deep < 60.0 + CELL.y && !text))) {
             int o = PANES + actI * 6;
-            vec4 to = px(rectOf(W(o), W(o + 1))), r;
-            float a = age(W(o + 4) >> 8), smear = 0.0;
-            if (a < MOVE) to = mix(px(rectOf(W(o + 2), W(o + 3))), to, ease(a, MOVE));
-            r = to;
-            if (ra < MOVE) {    // edges that lead get there fast, edges that trail catch up: that stretch is the smear
-                vec4 from = px(rectOf(W(5), W(6)));
-                float f = ease(ra, MOVE * 0.7), l = trail(ra, MOVE);
-                r = mix(from, to, vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l));
-                smear = 1.0 - l;
+            vec4 to = ringTo, L = ringL;
+            if (abs(sdRound(q, L, CELL.x * 0.8)) < 60.0) {       // further off none of it can be seen
+                float d = edge(q, ringR, L, gapOf(to, W(o + 5)), noteOf(to, noteCells(actI, W(o + 4))), free);
+                // while it flies over other panes, their titles stay clear too
+                if (hit >= 0 && hit != actI && q.y < now.y + dropOf(now) + CELL.y) { vec2 g = gapOf(now, W(PANES + hit * 6 + 5)); free *= 1.0 - smoothstep(0.0, CELL.x * 0.8, min(q.x - g.x, g.y - q.x)); }
+                vec3 rc = field(q);
+                float up = 1.0 + 0.6 * prefix;
+                col = stroke(col, rc, aa(d, HAIR * up) * free, halo(d) * up * free * LEVEL);
+                if (((W(o + 4) >> 4) & 0xf) == 2) col = workLine(col, d, around(q, L), true, free, 1.0, actI);
             }
-            vec4 L = lineOf(r);
-            float d = edge(q, r, L, gapOf(to, W(o + 5)), noteOf(to, noteCells(actI, W(o + 4))), free);
-            // while it flies over other panes, their titles stay clear too
-            if (hit >= 0 && hit != actI && q.y < now.y + dropOf(now) + CELL.y) { vec2 g = gapOf(now, W(PANES + hit * 6 + 5)); free *= 1.0 - smoothstep(0.0, CELL.x * 0.8, min(q.x - g.x, g.y - q.x)); }
-            vec3 rc = field(q);
-            float up = 1.0 + 0.6 * prefix;
-            col = stroke(col, rc, aa(d, HAIR * up) * free, halo(d) * up * free * LEVEL);
-            if (((W(o + 4) >> 4) & 0xf) == 2) col = workLine(col, d, around(q, L), true, free, 1.0, actI);
-            if (inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
+            if (smear > 0.0 && inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
         if (lift > 0.0) {
             NAME = vec4(0.0);
             if (popOpen && FOCUSED) { NAME = vec4(ORG.x + hi12(W(14)) * CELL.x, pop.y, ORG.x + lo12(W(14)) * CELL.x, pop.y + CELL.y); NAMEAGE = 1e6; }
             col = popup(col, p, pop, popOpen, lift, popSince & 127, float(popBox & 0xf) * 2.0);
         }
-    } else if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
-    else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
-        col = statusBar(col, p, foot);
-        if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
     }
-    if ((hdr & 48) != 0 && FOCUSED) col = cursorLight(col, p, (styles >> 12) & 0xf, (hdr & 16) != 0, (hdr & 32) != 0);
+#endif
     fragColor = vec4(col, rawA.a);
 }

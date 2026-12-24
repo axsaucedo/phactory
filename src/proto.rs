@@ -13,7 +13,7 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// an upgrade says so instead of misbehaving. Change it whenever requests,
 /// replies or frames change meaning. Daemons from before it say nothing,
 /// which reads as 1.
-pub const PROTO: u32 = 3;
+pub const PROTO: u32 = 4;
 
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
@@ -119,6 +119,9 @@ pub struct Req {
     pub kitty: bool,
     pub state: String,
     pub timeout_ms: i64,
+    /// `wait`: the panes, and whether for all of them or the first.
+    pub panes: Vec<String>,
+    pub all: bool,
     /// `popup`: its size and place, in percent (`80x60`), and its title.
     pub size: String,
     pub at: String,
@@ -137,8 +140,11 @@ pub struct Req {
     pub shader: bool,
     /// `ui`: it is Ghostty, but with the shader of another ph.
     pub other_shader: bool,
-    /// `ui`: it shows pictures (kitty graphics with placeholder characters).
+    /// `ui`: it is Ghostty, which shows pictures in place of characters (marks.rs).
     pub pictures: bool,
+    /// `ui`: the client's terminal device, if that terminal is Ghostty: by it
+    /// a click on a notification finds the window.
+    pub tty: String,
     /// `ui`: what the status line shows first: a word and what it is about.
     pub hint: Option<(String, String)>,
     /// `ui-size` of a client: a cell in pixels, 0 if not known.

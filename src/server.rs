@@ -111,9 +111,11 @@ pub fn run(a: Args) -> i32 {
         client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
     };
     let mut core = Core::new(cfg, tx.clone());
+    let kept = core.read_settings();
     if a.restore {
         core.restore();
     }
+    core.apply_settings(kept);
     core.index();
     core.drop_held();
     let ltx = tx.clone();

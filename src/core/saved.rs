@@ -57,10 +57,54 @@ struct SavedPane {
     temp: Option<Temp>,
     #[serde(default)]
     parent: String,
+    #[serde(default)]
+    by: PaneId,
+}
+
+/// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
+/// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
+/// for a clean start, and his settings must not go with it: they did once, and
+/// notifications were silently back at their default.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Settings {
+    #[serde(default)]
+    look: BTreeMap<String, String>,
+    #[serde(default)]
+    notify: BTreeMap<String, String>,
 }
 
 impl Core {
     // ---- save and restore ----
+
+    fn settings_path(&self) -> Option<String> {
+        Some(format!("{}/settings.json", self.dir()?))
+    }
+
+    /// At every start this file wins over what a layout says. It is read BEFORE
+    /// the layout is restored and applied after: restoring saves, and that save
+    /// would write the layout's older copy over the file (it did, and `glow=low`
+    /// came back as `high`). Without the file, what the layout said stays.
+    pub fn read_settings(&self) -> Option<Settings> {
+        serde_json::from_slice(&std::fs::read(self.settings_path()?).ok()?).ok()
+    }
+
+    pub fn apply_settings(&mut self, kept: Option<Settings>) {
+        let Some(s) = kept else { return };
+        self.fx.look = Look::restored(&s.look);
+        self.notify.set(&s.notify);
+    }
+
+    fn save_settings(&mut self) {
+        let Some(path) = self.settings_path() else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings() }) else { return };
+        if b == self.last_settings {
+            return;
+        }
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
+            self.last_settings = b;
+        }
+    }
 
     fn saved(&self) -> Saved {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
@@ -79,7 +123,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by }))
                 .collect(),
         }
     }
@@ -90,6 +134,7 @@ impl Core {
         if self.cfg.state_path.is_empty() || self.shutting.is_some() {
             return;
         }
+        self.save_settings();
         let Ok(b) = serde_json::to_vec(&self.saved()) else { return };
         if b == self.last_saved && self.save_err.is_empty() {
             return;
@@ -213,6 +258,7 @@ impl Core {
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
+                p.by = sp.by;
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.
@@ -247,7 +293,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     let i = argv.iter().position(|a| a == "--session-id")?;
     let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
-    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default() });
+    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
     let mut out = argv.to_vec();
     if known.is_none_or(|s| !s.transcripts().is_empty()) {
         out[i] = "--resume".into();

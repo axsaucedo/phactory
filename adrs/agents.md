@@ -2,10 +2,23 @@
 
 
 
+
 ## Status comes from the agent's own OSC 7501 report
 
 
 Why: the agent's own report is the only source that is exact and needs nothing installed; a prompt mark is the cheap proof that it has exited.
+
+## A turn that has ended is his turn, whatever runs behind it
+
+Claude Code's root record stays `working` while a background command, a monitor or a subagent runs, on purpose (its changelog: "a session waiting on them shows as working instead of done"). So it says nothing when it has replied and waits for him, and he would hear nothing of the sessions that matter most, those that lead subagents. The records with ids are the things behind it, not the turn. Two hooks of Claude Code tell ph instead: `Stop`, which runs at the end of every turn of the main agent and lists `background_tasks`, and `UserPromptSubmit`, which runs at the start of every turn, also of one that a subagent's result starts.
+
+After a `Stop` with something behind it the pane is `done` (`Core::turn_ended`), its message is `2 things still running`, and `working` is not believed until the next turn begins (`Core::reported`). A pane that asks him something stays `blocked`. Any other report of the agent counts as always. Tab, title, sidebar, logo and `ph ls` follow from the state; there is no state of its own for it, and `ph wait` ends there too. Without the hooks such a pane shows `working`.
+
+
+Why hooks: they are documented. The message of the root record changes at that moment, but that is prose of one version; the session file stays `busy` with subagents; the transcript has the count, but would have to be watched. `idle_prompt` is not sent while a subagent runs.
+
+
+Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
 
 ## One state per pane, and what the owner sees of it
 
@@ -25,14 +38,29 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 
 
 
+## Notifications begin as a log
 
 
+
+Why: he can look at a few of his own days and set the rule before it interrupts him.
+
+## One notification per event, also with a hook of his own
+
+
+
+## An app of our own shows the notifications, once per notification
+
+macOS takes notifications only from an app bundle with an identifier. `helper/` is a small Rust program, a crate of its own with its own lock file, that `make helper` wraps into φactory.app (`dev.phiactory.notify`). It decides nothing. The daemon runs it once for each notification to show or take away, from one thread, so that they stay in order and the core never waits. When a notification is clicked macOS starts the app again; it sends `focus` to the socket whose path the notification carries, then has Ghostty raise the window (below). A notification is named after its pane, so the next one of that pane takes its place.
+
+**The click shows the pane and raises its window.** `focus` without a `from` also takes away what of ph's own would cover the pane: the overview, the palette, the sidebar's hold on the keys (`Core::uncover`). A popup he runs something in stays, and the status line says where the pane is. It answers with the terminal device of the Ghostty window that shows it: a client whose terminal calls itself Ghostty sends its device when it attaches, and of several the one he last typed in or came to counts. The app then has Ghostty focus the terminal with that `tty`, through Ghostty 1.4's scripting dictionary, which brings its window, tab and split to the front. That is an Apple event, so macOS asks him once whether φactory may control Ghostty, which he chose. The app sends it itself, not `osascript`, so the permission is φactory's own. If he refuses, or Ghostty has no such terminal, the app opens Ghostty by its bundle identifier, which does nothing when Ghostty is in front already with another window, and `ph notify` says what was in the way. The ways that need no permission do not work; they are in `kb/concepts/banners-on-macos.md`. The app is not signed with the hardened runtime, so it needs no entitlement for this, only `NSAppleEventsUsageDescription`. No worker may send Ghostty such an event, so only he can try a real click.
 
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.
 
 
 
+**No answering from a notification.** A button "Allow" or a text field could send keys to the pane. It is not built: a notification shows a part of the question, the pane may show another by the time he clicks, and nothing types into an agent's permission prompt unless he does it there.
 
+Why once per notification and not one process with a pipe: nothing has to be kept alive, and a click works whether or not the daemon was restarted in between. Showing one takes 30 ms. Why not `terminal-notifier`: he wants notifications with our own name, icon and entry in the settings.
 
 **Not built: reaching him away from the desk.** The one place for it is in `Notify::send`, marked by a comment, where a decision has become a title and a text: another program would be run with the same words. It would need a rule for "away" (his keyboard idle, or the screen locked), which focus events do not tell, a service with its secret in a file of his, and a setting. For Claude Code its own push to the phone exists already.
 
@@ -49,12 +77,15 @@ Why: the owner starts agents by hand, with his own profiles, and the session mus
 
 ## Agents come back by typing their resume command into a shell
 
+On restore, a pane where an agent session was last seen comes back as a shell in its folder with the resume command typed into it, followed by Enter. An agent started by `ph new ... --session-id X` comes back as its own program with `--resume X`, or as it was started if nothing was said in it. A restored pane keeps the saved session until an agent is seen running in it (`Pane::resuming`), so a resume that fails (the agent's binary briefly missing during an update) is tried again at the next restore. An agent that exited on its own is forgotten the next time the pane is looked at.
 
+A session in which nothing was said has no transcript: Claude Code and Codex write the first line with the first prompt, and refuse to resume without one ("No conversation found with session ID"). `agents::Session::back` looks for the transcript when the daemon starts, and if there is none begins the agent again in its folder, Claude Code under the same id and Copilot without one. Codex names no session before the first prompt (0.177.3, tried on 2026-12-23), so ph never learns of one, and that pane comes back as a shell.
 
 Why: typing the command into the owner's own shell resumes the agent through his functions and profiles, exactly as if he had typed it.
 
 ## Past sessions are indexed in one plain file
 
+`src/index.rs` keeps `~/.ph/index/sessions.jsonl` (folder 0700, file 0600): one line of JSON per transcript of Claude Code (`projects/<folder>/<id>.jsonl`) and Codex (`sessions/YYYY/MM/DD/rollout-*.jsonl`). A line has the agent, id, folder, project, first and last time, title, every prompt the owner typed (4,000 characters of each), how the last answer began, and how far the transcript was read. Left out are what tools printed (most of the bytes, and it matches every search), the agent's other answers, its thinking, and Claude Code's subagents. Past sessions of Copilot are not in it. The stores are `~/.claude`, `~/.codex`, what `CLAUDE_CONFIG_DIR` and `CODEX_HOME` say, and every folder a command in `resume.conf` sets. They are only read.
 
 
 
@@ -62,6 +93,7 @@ Why: the spike's SQLite with full-text search answers in 5 ms, but at this size 
 
 ## Sessions that agents ran by themselves are hidden
 
+`claude -p`, `codex exec`, SDK runs and Codex subagents are in the index, but `ph find` shows them only with `--all` or while they are open in a pane, and they do not make a project recent.
 
 
 ## A project is derived, never listed
@@ -76,18 +108,56 @@ Why: his own picker already derived its list, and a list to maintain is one more
 
 Why: two agents on one transcript lose messages, and there is one set of rules for how he resumes agents.
 
+## The palette is fzf over the `ph` commands
 
+`ph finder` runs fzf with `ph find` as its list, `ph show` as its preview, and `ph open`'s code for what is picked. `C-a f` gives it a popup (`Core::toggle_popup`, `client.md`), so that no program is resized. The first character typed says what it lists (`find::palette`):
 
+| First | Lists | Enter |
+|---|---|---|
+| nothing | the panes, those that wait first and the one in front last, then past sessions | goes there, or resumes in a new tab |
+| `@` | the same, agents only | the same |
+| `/` | the files under the folder of the pane in front: what git would take, or without a repository all but hidden ones | opens it in `$VISUAL` or `$EDITOR` in a new tab; `C-o` types its name into the pane in front |
+| `>` | commands on the pane in front | does it |
+| `?` | every key; `C-a ?` opens the palette on it | does it, if a key alone does something |
+
+`C-s` and `C-i` open to the right and below, and `C-t`, `C-r` and `C-e` switch to projects, to this project and to what agents ran themselves.
+
+**A command is a key, pressed.** `rows::KEYS` is the one list of ph's keys. `>` shows those of its rows that are about a pane, `?` all, and a pick sends the key to the daemon (`press`, `Core::press`), which does what the key does. So a label and what it runs cannot drift, and there is no second set of commands. Several keys in one row, and keys of a place that must be open first, are only to read.
+
+**Over a quick prompt's agent** the palette is about that agent, and closing it leads back (`Popup::under`).
+
+**The line under the cursor may be old.** Sessions are searched by us at every letter, so the list follows what he types by some 50 ms, and an Enter in that time would run a line he did not ask for. fzf says what was typed (`--print-query`), and if the line is not among what that finds, the first that is counts.
+
+Sessions are searched in all the prompts, the few projects by fzf, which forgives a letter left out, and files by `fzf --filter`.
+
+Why: the owner wants fzf unless we need our own, and one palette with the first character as in VS Code. The overview and the sidebar are drawn by ph (`client.md` says why fzf cannot), so what the three share is not the drawing but the rows and the filter: `rows::Row`, made by `Core::row`, and `rows::Filter`.
+
+**A row begins with what it is called,** and where it is comes after that, dim, in no columns. An agent has the logo of its tool in place of its name, in the colour of its state (`client.md`); without pictures a character, `✻` Claude Code, `⬢` Codex, `∞` Copilot. A past session has it in a quiet grey. It is called what he called it in the agent (`/rename`), else as its tab, else as its folder. A past session is called by its title, which is that name if it has one.
+
+**Where the name is,** seen with the real agents on 2026-12-23. All three write it at once, so `Core::learn` has it a second after the agent said so, and the lists are drawn again:
+
+| Agent | Where |
+|---|---|
+| Claude Code 2.1.357 | `sessions/<pid>.json`: `name`, his if `nameSource` is `user`; it is there again after `--resume`. Also a `custom-title` line in the transcript |
+| Codex 0.180.0 | a line in `session_index.jsonl` with the session's id |
+| Copilot 1.0.130 | `session-state/<id>/workspace.yaml`: `name`, his if `user_named` is `true` |
+
+The terminal's title has the name too, but each adds something else to it, and any program can set it.
+
+**One small parser** for what is typed (`Filter::new`): words, all of which must be there, an `@` before them for agents only, and after that also `project=<part of a path>` and `harness=<agent>`, or `tool=`.
 
 ## A quick prompt runs in the popup, and he takes it out
 
 
+Why start first and place later: he does not know where he wants an answer before he has seen it.
 
+Why a program in the popup and not a box drawn by the daemon: the box is an ordinary pane that way, so keys, pastes and the cursor work already, the core has no text editor in it, and it runs in any terminal. It is on screen with what was typed 13 to 28 ms after the key, with 22 panes open. Why the prompt goes through a file: the output of a command inside double quotes is not read by the shell again, so nothing in a prompt can run, and the agent gets it as its first argument. Typing it into the agent once that is ready would need to know when that is, and Claude Code asks first whether a new folder is trusted; the argument survives that question (seen in 2.1.356). `ph setup --trust` has him trust `~/.ph` once, and then no quick prompt asks. A single word or a leading dash gets a blank in front, or `update` would be a command of the agent's. Copilot takes its prompt after `-i`.
 
 
 
 ## Temporary is a property of the pane, and a note on its session
 
+Temporary means one thing: the session has a folder of its own in `~/.ph/tmp`. One started in a real folder is an ordinary session, and closing it only ends the agent. `Pane::temp` is saved with the layout, so it survives a restart. What must be known when no pane has the session is in `~/.ph/sessions.json`, by session id (`temp::Note`): that it is temporary, that it was discarded, the name and folder it was kept with, and the session it was started from. The daemon writes it when it learns, keeps, discards or deletes a session, `ph keep` and `ph tmp restore` when they change something, one at a time by a lock. `index::load` lays the notes over the index. A session in `~/.ph/tmp` is temporary without a note.
 
 A temporary pane marks the first session seen in it and those that the same process goes on with. One he resumes himself in its shell is not marked.
 
@@ -98,7 +168,9 @@ Why a file of its own: the index can be deleted and is made again from the trans
 However it goes, by a key, a click outside the popup, `ph close` or its program ending, `Core::discard` notes its sessions as discarded and, when its programs have ended, `temp::hold` renames its folder and what the agents kept of its sessions (`agents::Session::records`) into `~/.ph/held/<key>/`. So no finder shows it, ours or the agent's own. `ph tmp restore` puts all of it back where it was and resumes the session. After `temp::HELD`, 24 hours, it is deleted. The daemon looks when it starts and every hour (`Core::drop_held`), on a thread of its own.
 
 
+This is the one place where ph touches what an agent keeps of its sessions, and only files that are of that one session: Claude Code's `<id>.jsonl` and the folder of that name, Codex's rollout, Copilot's `session-state/<id>`. Lines about it in files the agents share between sessions stay (Codex's and Copilot's databases, Claude Code's `history.jsonl`). Only folders directly in `~/.ph/tmp` are ever moved.
 
+Why: he wants a discarded session gone from the folder and from the agent's sessions, so that it is no noise. He confirmed the 24 hours; they are one constant.
 
 ## Moving one to a folder leaves a link
 
@@ -119,12 +191,33 @@ A session started from a pane where an agent runs remembers that agent's session
 
 Why: "where did this come from" is the one question he had; a tree of kinds of relations would have to be kept up.
 
+## A pane remembers the pane whose command opened it
 
+
+Why: with agents that start agents, "who started this" is the first question about a pane he does not know, and the first an agent has when it cleans up after itself. This link is between panes. The one above is between sessions, and outlives them.
+
+## The commands are everything the keys and the mouse do, for the owner and for agents alike
+
+
+
+
+`src/main.rs` turns most commands into one request each. Those of the palette (`find`, `show`, `open`, `finder`, `project`) and of temporary work (`quick`, `tmp`, and `keep` for a session that is closed) work on the index and on files too. `ls` without `--json` is for a person and may change; `ls --json` is a stable flat list, and what agents and workflows read. `ph do SOCK JSON`, `daemon`, `screen-text` and a few more are hidden (`rows::HIDDEN`), for ph itself and the tests.
 
 Why: one small command set that an agent and the owner share is easier to teach and to test than a tool server, which is not planned.
 
+## Waiting is an event, and says when it is hopeless
+
+`ph wait` takes several panes and ends with the first, or with `--all` when every one is there. It is answered when a pane's state or screen changes, never by polling, and means the states that `ph ls` shows (`Core::shown`); only `done` also matches after the owner has seen it, so an agent waiting for another does not miss the end because he was watching. Without `--state` or `--text` it waits for `done`, `blocked` or `error`, which is every way for an agent to need somebody.
+
+- **It ends when nothing more can come,** with exit 1: the pane is `closed`, its agent has `quit`, or its program failed (`Core::met`). A timeout says what each pane is doing.
+- **The state from before is no answer.** After `ph send` or a key from a command, an agent's state does not count until it has reported another, for at most 3 seconds (`REACTS`). An agent that was done would otherwise end the wait for its next answer at once.
+
+Why: an agent that waits for ever, or that reads an old answer as the new one, is the most expensive mistake there is here, and a model cannot see either.
+
+## The skill is generated, and a setup step tells every agent where it is
 
 
 
+Not a skill folder: Codex since 0.176 lists only the name and place of a skill, not its description, and in other people's measurements a skill alone was often not opened. Not the whole text: it would be in every session, also outside ph, and out of date after an upgrade. Not a hook at the start of a session: each tool has another format, and it is one more thing to run. Not an MCP server: every one of these agents has a shell. What other tools do is in [kb/concepts/telling-agents.md](../kb/concepts/telling-agents.md).
 
-
+**Models test the text.** `make skill-eval` gives a Sonnet twelve small tasks in a ph of its own with nothing but the skill, or only that paragraph, or tmux and no text. It costs tokens, so a person runs it. The results are in the design record, `research/agent-skill-eval.md`.

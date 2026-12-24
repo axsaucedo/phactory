@@ -3,17 +3,31 @@
 
 ## Getting it into Ghostty
 
+`ph setup --ghostty` (`src/setup.rs`) writes `phactory-<id>.glsl`, `phactory-<id>-bars.glsl` and `ghostty.conf` to `~/.ph/`, deletes the shaders it wrote before, and adds `config-file = ?~/.ph/ghostty.conf` to the end of the owner's Ghostty config, under a comment that says who added it. It says everything it did. If the line is there in any spelling, not a byte changes. `ph setup --undo ghostty shader` takes out the line with its comment and the files, which leaves the config as it was. `ph setup --shader` writes only the files.
 
 Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$XDG_CONFIG_HOME/ghostty/` (`~/.config/ghostty/` if that is not set), then the same two names in `~/Library/Application Support/com.mitchellh.ghostty/`. It skips a missing or empty one. The line goes into the last that it reads, or into a new `~/.config/ghostty/config` if there is none. Files named with `config-file` are read after all of these, in the order of their lines, so ours runs after the owner's own shaders.
 
 
 To try a change to this, set `HOME` to a throwaway folder and `XDG_CONFIG_HOME` and `PH_DIR` to nothing, as `s02` does. Every place above follows from those.
 
+The staging copy (`make dev-reinstall`, `ph --dev`) has its own shader in `~/.ph-dev`, and a Ghostty of its own that loads it: the quickest way to see a changed shader in a real window without touching the real one.
+
 ## Three places
 
 - `src/look.rs`: the settings, the themes, and the timing and curve of everything that moves.
 - `src/draw.rs`: the look in cells, for iTerm2, tmux and a Ghostty without the shader. It is complete by itself.
+- `shader/phactory.glsl`: the look in Ghostty. `src/fx.rs` tells it what is where and what changed when. Ghostty runs it twice for every picture, as two files that differ in one line (`PART`): the panes first, then the bars over what that drew.
 
+## What it costs
+
+Ghostty runs all of the shader for every pixel of every picture, and draws a picture for every number that changes. So to slow one light down saves nothing. A cheaper picture does, and fewer of them:
+
+- Keep the way of a pixel that has only text short. It ends as soon as its pane is found, unless neon, a line, a selection or a popup is near.
+- A read of the picture (`src`) in a loop is what costs most. An entry of `iPalette` at a computed index (`W(i)`) comes next: one at an index the compiler knows is several times cheaper.
+- Code that a pixel never reaches still slows it, which is why there are two parts. Put new things in the part where they are drawn.
+- Time a picture with a pass of its own for each. Many in one pass come out 20 times too fast.
+
+`make shader-check` runs the shader off screen. It fails if the shader does not compile, or hides a pane when its numbers are missing or do not fit. `tmp/venv/bin/python tools/shadercheck.py draw tmp/shots` draws the look, and its paddings, themes and glows, without opening a window. After a change, `ph setup --shader` and a reload of Ghostty's config (cmd+shift+,) show it live, with ph still attached.
 
 ## Motion
 
@@ -29,8 +43,16 @@ The numbers for the shader sit in the window's colours 16 to 255. ph gives them 
 printf '\e]104\e\\'
 ```
 
+## Logos
+
+
+An official one is `~/.ph/logos/claude.pam`, `codex.pam` or `copilot.pam`: a PAM file of 8 bits with an alpha channel (`RGB_ALPHA` or `GRAYSCALE_ALPHA`), square, 64 pixels or more. Only its alpha is used, so the ground has to be clear and holes in the logo have to be holes in it. `magick logo.png claude.pam` makes one from a PNG. ph reads them when a window attaches. Never commit one, nor a picture that shows one.
+
+A picture is 5.7 KB for 2 cells at font size 13 and goes out once for each tool, state and brightness that is seen. To add a tool: its name in `agents::ALL` and `marks::TOOLS`, its figure in `own`, its character in `rows::icon`. The number of a picture has 2 bits for the tool, so a fifth needs a bit from green (`Mark::number`).
+
 ## Neon in a pane
 
+A program that wants the look draws in `draw::NEON` or, for a ground under it, `draw::NEON_DEEP`. The daemon passes those two on and marks the pane; the shader (`neon`) gives every pixel of that hue the colour for its place, two turns over a pane's line's one, and in the pane in front a light round it. In other panes it is at half and still. The daemon halves every other colour that stands in a line with neon there (`draw::Rest`), so the amber and red pieces of a status line rest with it; it leaves out the cells with the deep form, which the shader halves itself. Without the shader it halves the flat purple as well. When the front moves, one pane lets go while the other lights up, over `MOVE` (`lit` in `neon`). `screenshots/neon.png` shows a prompt in front and not, and a program that is no prompt.
 
 How it finds them. The edge of a letter is a mix of the letter and what is behind it, so on black it is the same hue, only darker. The shader measures how far a pixel is from the line between black and the neon colour, for its brightness. Ghostty on macOS hands over the picture in Display P3, or as it was with other settings, so it looks for both forms of the hue. The daemon sees every colour a program uses and moves those off that come within 10 of 255 (`near_neon`; none of xterm's 256 is that close, nor the usual purples of themes), so no text is taken for neon by mistake. It asks for the hue and not for a place, so it goes along with panes that move, and it costs nothing in a pane without neon.
 
@@ -43,6 +65,7 @@ What it cannot do. A program's own ground that is nearly the deep one (within ab
 ## Rest and power
 
 
+The mark at the right end of the status line (`powerMark`) is a battery, as high as the pieces beside it and nearly three cells wide. On mains power a bolt stands in it. On battery there is a light in it in the turning colours, which wanes to a grey crescent moon as they come to rest, so it says that too. The daemon sends one number for it, 0 to 255, already eased. Cells have `ϟ` and `▯`, ASCII `ac` and `bat`. A Mac without a battery shows the bolt.
 
 ## Colours
 
@@ -55,18 +78,26 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 
 - `rise` is the line under the tabs: two quarter circles up, two down, and the true distance to them, so that it has the same weight everywhere.
 - The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
+- The logo of an agent's tool is a picture and no shape of the shader's. The shader takes it out of its two cells, or one, and puts it back over what it draws there. Only over a working one it lets a light run (`logoOf`). "Logos" below says the rest.
+- The strings at the right (`strings`, placed by `piece`) start at the last tab and take the rest of the row, at most 64 cells. They are anchored in cells from their start, so when a tab opens they are pushed aside with the same ease as the tabs, and under 12 cells they fade out before they are a stub. They get two numbers, how many agents work and how many wait, already on their way from what they were (`Fx::counted`), so nothing jumps. Those make them a little livelier and warmer and nobody can read them off the strings: the logos on the tabs count.
+- Their clock (`FLOW`) is made by the daemon: it adds up the time, slower as the colours come to rest and faster while agents work. A speed that is multiplied with a clock in the shader would make everything jump when it changes.
+- The ground of the logo stands on the line under the tabs, as a folder does. The row is one cell high and the y reaches down to that line, so a ground with a bottom edge of its own would cut through it.
 - A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
 
 What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.
 
 ## The line round a pane, and a working agent
 
+Every pane has one thin line all the way round, which gives way to its title. It has the turning colours: at half for a pane that has nothing to say, in full with a faint light for the pane in front, where the light flies to when he moves. A pane that needs him has it in the colour of its state. 
 
 
 ## The cursor
 
+`cursorLight` draws a smear behind the cursor as it moves, and a glow with nine sparks as he types, with the place of the cursor, the one before and the time of the change that Ghostty hands to every shader (`iCurrentCursor`, `iPreviousCursor`, `iTimeCursorChange`). In cells there is nothing.
 
+- The daemon says by two bits for how long there is something to draw, 250 ms for the smear and 450 for the glow and the sparks, and sends the clock for that long, or no new picture would come. It starts them in the frame that shows the cursor at its new place (`Fx::cursor_moved`), so nothing is sent ahead of an echo. Measured with a client that has the shader: 0.16 ms for a key with the light and 0.17 without.
 - Only what the owner did lights it: a key, a click, a change of pane less than a second before. Without that rule a program that prints would keep the clock going, and its last frame would leave half a smear standing.
+- The smear is the shape that the cursor's box covers on its way. The cursor is at its new place at once, as Ghostty draws it, and the tail comes after it. All of it is light behind the letters: a pixel takes as much of it as it has no letter in it.
 
 ## Space
 
@@ -100,10 +131,6 @@ What a level costs a program, in columns and rows, for 1 pane and for 3 by 2 (th
 | | 3 by 2 | 78x27, 58x27 | 76x26, 56x26 | 76x25, 56x25 |
 
 How it looks, drawn off screen by `tools/shadercheck.py draw`: `screenshots/pad-0.png`, `pad-1.png`, `pad-2.png`.
-
-
-
-
 
 ## The overview
 

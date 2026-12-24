@@ -2,7 +2,7 @@
 
 φactory (phactory, said with the Greek letter), the phantom factory, is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who works with many coding agents at once. A background daemon, `ph`, owns every pane's program and keeps each pane's screen with Ghostty's emulator library, so closing the window loses nothing, and the layout and the agents come back after a crash or a reboot. Agents and people drive it through the same small set of commands.
 
-This is phase 0, "sit in it", plus the first step of phase 1: tabs, splits and your tmux keys inside Ghostty, detach and attach, a status mark per agent pane, restore with agents resumed, the same keys across panes and Neovim splits, the basic commands and a skill for agents, and now scrollback, copy mode to the clipboard, mouse selection inside one pane and zoom. macOS only, built for Ghostty and kept working in iTerm2.
+It has tabs, splits and your tmux keys inside Ghostty, a mark for what each agent is doing, notifications when one needs you, one palette for panes, past sessions, files and commands, quick prompts in a popup, and a command for everything a key does. What it does, feature by feature, is in [`adrs/features.md`](adrs/features.md). macOS only, built for Ghostty and kept working in iTerm2.
 
 ## Install
 
@@ -11,9 +11,11 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
-make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for banners to ~/.local/share/ph
+make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications to ~/.local/share/ph
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
+
+To try a build without touching the ph you work in, `make dev-reinstall` and then `ph --dev`: a second Ghostty opens with your settings and that build in it, with its own shader, prompt, tabs and settings in `~/.ph-dev`. `ph --dev ls`, and any other command after `--dev`, asks that copy from where you are. `make dev-reinstall` stops the copy, which closes its window; `ph --dev` opens it again. After changing the build, always do both.
 
 Then see "Setting up".
 
@@ -33,8 +35,8 @@ ph setup check      # how each piece stands and what would put it right; changes
 | Profile | What it does |
 |---|---|
 | `minimal` | only files in ph's own folder: the shader and the prompt's colours. Nothing loads them until you add a line yourself, or go on to `standard` |
-| `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc` and the keys for Neovim |
-| `full` | `standard`, the app for banners, signed with your Apple Development identity if you have exactly one, banners switched on, one line in a Claude Code hook of yours that shows banners too, and Claude Code's trust |
+| `standard` | `minimal`, the line in your Ghostty config, the lines in your `.zshrc`, the keys for Neovim, and a few lines about ph in what your agents read |
+| `full` | `standard`, the app for notifications, signed with your Apple Development identity if you have exactly one, notifications switched on, one line in a Claude Code hook of yours that shows notifications too, and Claude Code's trust |
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
@@ -47,8 +49,9 @@ A profile is only a name for flags. You can use those too, alone or after a prof
 | `--prompt` | writes the colours for a powerlevel10k prompt | `~/.ph/prompt.zsh` |
 | `--zshrc` | adds the line that loads those colours, after powerlevel10k, which sets its own; adds `cdp`, which goes to a project you pick; and keeps a shell in a pane from attaching to tmux, if your `.zshrc` does that. Does `--prompt` too. One of the three: `--zshrc-prompt`, `--zshrc-cdp`, `--zshrc-tmux` | your `.zshrc` |
 | `--neovim` | lets `C-h/j/k/l` leave Neovim at its edge, unless your config does already | `after/plugin/ph.lua` in your Neovim config, a file of its own |
-| `--notify` | installs the app that shows banners and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--banners` switches banners on | `~/.ph/φactory.app` |
-| `--hook` | if a Claude Code hook of yours shows banners too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
+| `--agents` | tells Claude Code, Codex and Copilot CLI, whichever you have, that they are in ph when they are, and how to learn its commands | a marked paragraph at the end of `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md` |
+| `--notify` | installs the app that shows notifications and has macOS ask you about it. `--sign` signs it with your Apple Development identity, `--ad-hoc` does not, and without either it asks. `--notifications` switches notifications on | `~/.ph/φactory.app` |
+| `--hook` | if a Claude Code hook of yours shows notifications too: `--hook=line` keeps it quiet in ph, `--hook=skip` has ph leave Claude's questions and ends to it. Without a choice it asks | your hook's script, or only ph's own setting |
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
 | `--all` | all of these; it signs nothing and switches nothing on unless you say so | |
 
@@ -56,25 +59,25 @@ Your own files are only changed by a word or flag that says so or by your yes. E
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. What Claude Code trusts is its own to forget.
 
-`ph look install` and `ph look uninstall` still work in this version and tell you which `ph setup` they are now.
-
 ## First run
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end as long as the tabs leave room for it, and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end as long as the tabs leave room for it (with the shader, the strings that swing at its right end are livelier while agents work and warmer while one waits for you), and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
-A pane running an agent shows a face and a mark for what the agent says it is doing: working `◐`, blocked `▲` (with the agent's message), done and not seen yet `●`, idle `○`, error `✕`. A known agent (Claude Code or Codex) that has not said anything yet shows `?` unknown. A shell, an editor or anything else shows no mark at all. Each tab shows one mark per agent pane, each in the colour of its own state. A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its marks say the rest.
+A pane running an agent shows a face, the logo of its tool and a word for what the agent says it is doing. The logo has the colour of the state. A known agent (Claude Code, Codex or Copilot) that has not said anything yet is unknown. A shell, an editor or anything else shows none of that. Each tab shows the logo of every agent in it, each in the colour of its own state; of more than 6, those that need you least are a number (`+2`). A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its logos say the rest.
 
 | State | On the tab | On the pane's title | The pane's line, with the shader |
 |---|---|---|---|
-| working | `◐`, blue; with the shader a ring with a light going round | `(•ᴗ•) ◐ working`, blue | a light with a white head runs round it, once in 5 s; on the pane in front too, over its own colours |
-| blocked: it asks you something | `▲`, and the tab's name in amber | `(°□°) ▲ blocked` and what it asks | amber, breathing for 6 s and then steady |
-| done, and you have not looked yet | `●`, and the tab's name in green | `(^ᴗ^) ● done` | green; the light runs round it once |
-| error | `✕`, and the tab's name in red | `(×_×) ✕ error` | red, after two hard blinks |
-| idle | `○`, grey | `(-ᴗ-) ○ idle` | the plain line, dimmed |
-| unknown: an agent that has not said | `?`, violet | `(•_•)? ? unknown` | the plain line, dimmed |
+| working | its logo in blue; with the shader a light runs over it, without it gets darker and lighter | `(•ᴗ•)`, the logo, `working`, blue | a light with a white head runs round it, once in 5 s; on the pane in front too, over its own colours |
+| blocked: it asks you something | amber, and the tab's name too | `(°□°)`, `blocked` and what it asks | amber, breathing for 6 s and then steady |
+| done, and you have not looked yet | green, and the tab's name too | `(^ᴗ^)`, `done` | green; the light runs round it once |
+| error | red, and the tab's name too | `(×_×)`, `error` | red, after two hard blinks |
+| idle | grey | `(-ᴗ-)`, `idle` | the plain line, dimmed |
+| unknown: an agent that has not said | violet | `(•_•)?`, `unknown` | the plain line, dimmed |
 | no agent | nothing | only the program and the folder | the plain line, dimmed |
 
-Without the shader the line of a pane has the same colours and stands still, and only the half circle of a working agent turns. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
+Without the shader the line of a pane has the same colours and stands still, and only the logo of a working agent changes. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
+
+**The logos.** ph draws plain marks of its own: a diamond for Claude Code, a square in a square for Codex, two chevrons for Copilot. To have the official ones, put `claude.pam`, `codex.pam` and `copilot.pam` in `~/.ph/logos/` and attach again; `ph setup --check` says which are there. ImageMagick makes one from a PNG with a clear ground: `magick logo.png ~/.ph/logos/claude.pam`. They belong to their companies, so ph does not come with them and does not fetch them. Pictures need Ghostty. In iTerm2 and tmux a character has the colour: `✻` Claude Code, `⬢` Codex, `∞` Copilot. `ph look tools=off` shows a shape for each state instead: working `◐`, blocked `▲`, done `●`, idle `○`, error `✕`, unknown `?`.
 
 ## Keys
 
@@ -92,7 +95,8 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
-| `C-a f` | the finder: any past session or project (below), in a popup. Again, or Escape, closes it |
+| `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
+| `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, which then runs in the popup (below) |
 | `C-a K` | move the temporary session you are in to a folder you pick (`C-o` while it is in the popup) |
 | `C-a C-a` | a literal `C-a` |
@@ -100,17 +104,22 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
-| `C-h/j/k/l` | move between panes, wrapping at the edge; Neovim splits first, see below |
+| `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-For the trial of the top row and the cursor in Ghostty, until you have picked one of each:
+Seven of them work without `C-a` as well:
 
-| Keys | What they do |
-|---|---|
-| `C-a e`, `C-a E` | what moves at the right of the tab bar, the next one and the one before: `waves` (strings that leave the line under the tabs and swing), `aurora` (curtains of light with fine rays), `reeds` (a field of fine upright lines with the wind in it), `liquid` (the colours as a liquid that stands on the line), `off`. It takes the room that the tabs leave, up to 64 columns. It is a little livelier while agents work, and has a warm light in it while one waits for you |
-| `C-a o`, `C-a O` | the same for the light of the name at the left: `neon` (a lit tube with a glow round it), `plate` (white letters on a dark pane with a shining edge), `drift` (white letters on the turning colours), `plain` |
-| `C-a r`, `C-a R` | the same for the light of the cursor: `blaze` (a smear behind it as it moves, and a flare as you type), `smear`, `glow`, `ripple` (a ring runs out at every key), `sparks`, `plain` |
+| Key | The same as | What it does |
+|---|---|---|
+| `C-p` | `C-a f` | the palette |
+| `C-Space` | `C-a Space` | the quick prompt |
+| `C-n` | `C-a N` | the next agent that waits for you |
+| `C-s`, `C-i` | `C-a s`, `C-a i` | split right, split below |
+| `C-m` | `C-a g` | the sidebar |
+| `C-Enter` | `C-a z` | zoom |
+
+ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m` and `C-Enter` need a terminal that tells them from Tab and Enter, as Ghostty does; elsewhere Tab and Enter stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -118,7 +127,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
 
-`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane. Escape or `C-l` leads back to the pane you were in and leaves it open. `C-h` from the pane beside it, or `C-a g` from anywhere, goes into it again, and `C-a g` from inside closes it, so the panes get the room back. `ph look width=40` makes it wider. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane, and any other letter searches. Escape leads back to the pane you were in and leaves it open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
 Both are there so that you can find out which one you like better.
 
@@ -164,17 +173,27 @@ If the daemon was stopped with `ph kill-server`, the folders of what was open ar
 
 **Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
 
-## Finding a session or a project
+## The palette
 
-`C-a f` opens the finder: every session of Claude Code and Codex on this machine that you typed in, the latest first. Type any words, and it searches in all your prompts, the titles and the project names. On the right (below, in a narrow window) you see what the session was about. A session that runs in a pane says so, like `[p3 working]`.
+`C-a f` opens one box for everything. What you type first says what it lists:
+
+| Type | You get |
+|---|---|
+| words | your panes, those that wait for you first, and then every session of Claude Code and Codex on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
+| `@` | the same, agents only. `@project=shop` leaves those in a folder with `shop` in its path, `@harness=codex` (or `tool=`) those of one agent, and both go with words: `@harness=claude basket` |
+| `/` | the files under the folder of the pane you came from (what git would take). Enter opens one in your editor, `C-o` types its name into the pane you came from |
+| `>` | commands on the pane you came from, each with its key |
+| `?` | all keys, as `C-a ?` |
+
+A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The logo before it says which agent it is and, by its colour, how it is (grey for a past session), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
 
 | Key | What it does |
 |---|---|
-| Enter | open it in a new tab |
+| Enter | go to a pane; open anything else in a new tab |
 | `C-s`, `C-i` | open it to the right of the pane you came from, or below it (the letters of `C-a s` and `C-a i`) |
 | `C-o` | open it here, in the shell of the pane you came from |
-| `C-t` | projects, and back to sessions |
-| `C-r` | only sessions of the project you came from, and back |
+| `C-t` | projects, and back |
+| `C-r` | only what is in the project you came from, and back |
 | `C-e` | also what agents and scripts ran by themselves (`claude -p`, `codex exec`, subagents), and back |
 | Escape | close it; you are where you were |
 
@@ -189,6 +208,8 @@ unalias cdp 2>/dev/null; function cdp { local d; d=$(ph project) && cd "$d"; }
 ```
 
 If you write one yourself under a name that is an alias already, say `function name`, as here: `name()` is then a syntax error, and zsh reads no further.
+
+The first line is the folder that most of your projects are in, `~/Programming` for example, and it is there before the rest of the list, so Enter twice goes there. ph works out which one that is, there is nothing to set.
 
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
@@ -214,9 +235,9 @@ Outside a ph pane it does nothing. A clean git branch is neon, one with changes 
 printf '\e[38;2;184;44;255mhello\e[0m\n'
 ```
 
-**With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `custom-shader-animation = false` lets the window rest whenever nothing moves.
+**With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `ph setup` writes `custom-shader-animation = false` into its own file, so the window is drawn only when something changes. It leaves that out if your config has a shader, or says anything about `custom-shader-animation` itself; after changing either, run `ph setup --shader` again.
 
-**What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept until `ph kill-server`.
+**What you can set.** `ph look` lists it, and `ph look glow=high colours=always` changes it at once in every window. It is kept in `~/.ph/settings.json`, over restarts and `ph kill-server`.
 
 | Setting | Choices |
 |---|---|
@@ -226,26 +247,39 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
+| `tools` | `on`: an agent's state is the colour of its tool's logo. `off`: each state is a shape of its own |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
-| `width` | the columns of the sidebar: `26`, `30`, `34` (the default), `40`, `48`, `56` |
-| `logo`, `flow`, `cursor` | on trial, see the keys above |
+| `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
+| `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
+| `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
 ## Commands
 
-The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, and each prints JSON with `--json`:
+The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, and what returns facts prints JSON with `--json`. `ph COMMAND --help` tells of one:
 
 ```sh
 ph ls                             # the session: its tabs, and the panes in each
 ph ls --json                      # a flat list for agents: tabs and panes: program, folder, state, message, session
 ph new -c ~/proj claude           # a new tab in ~/proj running claude; prints the pane name
+ph new --right p3                 # a shell right of p3 (--below; without a pane, beside this one)
 ph popup make test                # in a pane that floats over the tab, until it is closed
 ph send p3 "run the tests" --enter
-ph wait p3 --state done,blocked --timeout 600
+ph send p3 --key C-c              # press a key; --key again for more
+ph wait p3 --timeout 600          # until it is done, blocked or failed; --state for others
+ph wait p3 p4                     # the first of them; --all for every one
 ph wait p3 --text "__done__"      # until that text is on the pane's screen
 ph read p3                        # what the pane shows (--history for scrollback)
+ph focus p3                       # to the front; --tab 2, or --waiting for who waits longest
+ph zoom p3                        # over its tab; --off back
+ph resize p3 right 10             # move its line
+ph move-pane p3                   # to a tab of its own; with a number, into that tab
+ph move-tab 3 1                   # tabs in another order
 ph rename-tab 2 "api server"      # name tab 2; without a name, after its first pane's folder
+ph close-tab 2                    # all its panes
+ph press C-a w                    # any key of ph's
+ph copied                         # what was copied last
 ph find basket rounding           # sessions and projects with these words; --json for agents
 ph find --live                    # what runs in panes now
 ph show <id>                      # what that session was about
@@ -257,7 +291,7 @@ ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/ke
 ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
-ph notify                         # banners: what is set (see Banners)
+ph notify                         # notifications: what is set (see Notifications)
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands
@@ -266,7 +300,7 @@ ph attach                         # the same as ph: the whole window, where you 
 ph attach p3                      # that one pane alone, no chrome
 ph move left                      # focus the pane to the left (for editors)
 ph kill-server                    # stop everything and forget the layout
-ph --skill                        # the skill that teaches an agent all this
+ph skill                          # the skill that teaches an agent all this
 ```
 
 There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
@@ -283,58 +317,59 @@ session: 2 tabs, 3 panes (attached)
 
 `ph new`'s own options come before the program; everything after it is the program's (`ph new -n build /bin/sh -c 'make; exec sh'`), and `--` ends them too. It runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
-The skill lives in `skills/ph/` as a normal skill folder; install it the way your agent harness installs skills, or point the agent at `ph --skill`.
+Agents may do all of this too: there are no permissions and no limits. `ph setup --agents` (a part of `standard` and `full`) adds a few lines to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`): they are in ph when `PH_PANE` is set, and `ph skill` tells them how to use it. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
 
-## Banners when an agent needs you
+## Notifications when an agent needs you
 
-ph can show a macOS banner when an agent waits for you, failed, or finished after at least 2 minutes of work, unless you are looking at its pane. That you are in ph on another tab or pane makes no difference. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
-ph notify work=300       # only the ends of long work; ph notify lists what else there is
+ph notify wait=30        # a question may wait half a minute first; ph notify lists what else there is
 ```
 
 ```
 2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
   10:14  shop · claude: asks for permission: edit main.go
   11:52  api · codex: finished after 14 min
-  not sent: 31 done, worked too short; 6 blocked, answered in time
-
-finished agents in all of it, with work=30: 12, work=60: 5, work=120: 1, work=300: 1, work=600: 1
+  not sent: 6 blocked, answered in time; 2 done, went on by itself
 ```
 
 To have them for real, once:
 
 ```sh
-ph setup --notify --banners    # or as a part of ph setup, or of ph setup full
-ph notify test                 # one banner; click it from another app
+ph setup --notify --notifications    # or as a part of ph setup, or of ph setup full
+ph notify test                 # one notification; click it from another app
 ```
 
-It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Two things on the screen need you:
+It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Three things on the screen need you:
 
 - **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
-- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the banners stay until you close them.
+- **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
+- **The first click.** macOS asks once more, whether φactory may control Ghostty. That is how the right window comes to the front.
 
-**If a Claude Code hook of yours shows banners too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own banners are off, because then nothing would tell you.
+**What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds two hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends. They do nothing outside ph, and `ph setup --undo notify` takes them out. You get one alert for what you asked, "replied, 2 things still running". The turns it then starts by itself change that notification without a sound.
 
-A banner has φ as its icon, the tab and the agent as its title, the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a banner cannot have ph's colours, fonts or glow. You cannot answer an agent from a banner. It shows only a part of the question, which may have changed since.
+**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
+
+A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 
 | Setting | What it does |
 |---|---|
 | `mode` | `log`: only write down. `on`: send. `off`: neither |
 | `sound` | `none`, `blocked`, `all` |
 | `hook` | `skip`: if a hook of your own announces when Claude Code waits or has finished, leave those to it. `send`: ph announces them as well |
-| `work`, `wait`, `cap` | seconds of work before an end is news (120), seconds a blocked agent waits for you first (6), banners a day (25) |
+| `wait` | seconds a blocked agent waits for you first (6) |
 
-A click brings Ghostty forward with the pane in front. A banner goes away by itself when you look at the pane or the agent goes on. When many agents want you within a minute, the first 3 have a banner each and the rest share one.
+A click brings the Ghostty window with ph to the front, with the pane in it. With two of them it is the one you were in last. The first time, macOS asks whether φactory may control Ghostty: click Allow. If you do not, Ghostty comes forward with its windows as they are, and `ph notify` says so; you can change it in System Settings, Privacy & Security, Automation. A notification goes away by itself, after 5 seconds at the least, when you come to the pane, type in it, or the agent starts new work. When many agents want you within a minute, the first 3 have a notification each and the rest share one.
 
 ## What comes back after a crash or a reboot
 
-The daemon saves the layout in `~/.ph/layout.json` as it changes. When `ph` starts the daemon again it brings back:
+The daemon saves the layout in `~/.ph/layout.json` as it changes. What you have set with `ph look` and `ph notify` is in `~/.ph/settings.json`, and stays when the layout is forgotten. When `ph` starts the daemon again it brings back:
 
 - every tab, split, pane name, the focus and the window size;
 - every pane as a shell (yours if the pane was a shell, else your default shell), in the folder it was last in; if that folder is gone, in your home folder with a note in the pane;
-- in each pane where Claude Code or Codex was running, that agent's own session, resumed by typing its resume command into the shell;
+- in each pane where Claude Code, Codex or Copilot was running, that agent's own session, resumed by typing its resume command into the shell;
 - the colours your terminal reported, so programs that ask get yours.
 
 What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. `ph kill-server` forgets the layout on purpose. If `ph` cannot read the saved layout, it starts empty and keeps the old file beside it as `layout.json.unreadable-<time>`; `~/.ph/daemon.log` says so.
@@ -362,7 +397,7 @@ codex    *                    codex resume {id}
 
 **The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. A light runs through the text so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
 
-**Zoom.** `C-a z` makes the focused pane fill the tab and again puts the layout back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
+**Zoom.** `C-a z` or `C-Enter` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
 
 ## Going back to tmux
 
@@ -370,20 +405,16 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 
 ## Not there yet
 
-| What | Phase |
-|---|---|
-| Moving panes and tabs with keys (beyond `C-a !`), the scratch popup, a way to see the keys, usage across providers, picking a word or URL out of a pane (like extrakto) | 1 |
-| An agent that looks when the finder finds nothing, finding things beyond sessions | 2 |
-| Reaching you when you are away from the desk | 3 |
-| Quick temporary sessions | 4 |
-| The full command set, grants between panes, the event stream | 5 |
+- Moving panes and tabs with keys (beyond `C-a !`), a key for an empty popup, usage across providers, and picking a word or URL out of a pane (like extrakto).
+- An agent that looks when the palette finds nothing, and finding things beyond sessions.
+- Reaching you when you are away from the desk.
 
 ## For developers
 
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
-make helper         # φactory.app, which shows the banners
-make lint           # clippy with warnings as errors, and the module graph in adrs/README.md
+make helper         # φactory.app, which shows the notifications
+make lint           # clippy with warnings as errors, the module graph in adrs/README.md, and the skill
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak
 make bench          # speed against tmux: what the owner expects, and no regression (a minute)

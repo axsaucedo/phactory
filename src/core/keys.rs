@@ -8,6 +8,7 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
+use crate::rows::{KEYS, KeyRow};
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -28,6 +29,8 @@ pub(super) enum Drag {
     Select { pane: PaneId, x: u16, y: u32, on: bool, live: bool },
     /// Moving the divider whose second box starts at `at`, crossing `cross`.
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
+    /// Moving the sidebar's edge, held this many cells right of it.
+    Side { grab: i32 },
 }
 
 impl Core {
@@ -71,10 +74,14 @@ impl Core {
                     self.repeat = None;
                     continue;
                 }
+                // In the sidebar j and k move again at once: only its width repeats.
+                if only.is_none() && self.side_keys.is_some() && matches!(resize_dir(k), Some(b'L' | b'R')) && self.repeated(k) {
+                    continue;
+                }
                 if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
                     continue;
                 }
-                // Tried on an agent he has not taken out yet, the popup's own.
+                // Only while the agent is in the popup: in a pane it is the agent's.
                 if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick) {
                     self.move_folder();
                     continue;
@@ -96,7 +103,9 @@ impl Core {
             }
             if let Ev::Focus(on) = e {
                 self.term_focus = on;
-                if on {
+                if !on {
+                    self.came_to = None;
+                } else {
                     self.check_power();
                     self.mark_seen();
                 }
@@ -163,8 +172,19 @@ impl Core {
             }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
+            self.notify.seen(p.id);
+            p.quit = false;
+            // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
+            // what a terminal that tells them apart sends.
+            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
             match e {
-                Ev::Key(k) => p.input.send(input::encode_for(&p.term, &k)),
+                Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
+                Ev::Key(k) => {
+                    if k.key == Key::Enter && k.mods.is_empty() {
+                        self.notify.asked(p.id);
+                    }
+                    p.input.send(input::encode_for(&p.term, &k));
+                }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                     p.input.send(paste(&text, bracketed));
@@ -249,9 +269,18 @@ impl Core {
         bound
     }
 
-    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
+    /// Keys bound without the prefix: the direct ones of rows::KEYS, C-h/j/k/l move between panes, M-1..9
     /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
+        // What ph itself runs in a popup has its own use for some of them.
+        let own = self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
+        if !own
+            && self.fx.look.on(look::DIRECT)
+            && let Some(same) = direct(k)
+        {
+            self.binding(&Ev::Key(same));
+            return true;
+        }
         let dir = match k.cp {
             'h' => Some(b'L'),
             'j' => Some(b'D'),
@@ -293,6 +322,29 @@ impl Core {
         false
     }
 
+    /// A key of ph's by its name ("C-a s", "C-l"), as if he had pressed it on
+    /// what was in front before the palette he picked it in.
+    pub(super) fn press(&mut self, spec: &str) -> bool {
+        let keys: Option<Vec<KeyEv>> = spec.split(' ').map(input::named_key).collect();
+        let Some(keys) = keys else { return false };
+        if self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own('f' | '?'))) {
+            self.close_top();
+        }
+        // The window he typed in last, or one he has not typed in yet.
+        self.from = self.ui.iter().max_by_key(|c| (Some(c.sub.id) == self.typist, c.used)).map(|c| c.sub.id);
+        let was = self.unhandled;
+        let known = match &keys[..] {
+            [a, k] if a.is('a', Mods::CTRL) => {
+                self.binding(&Ev::Key(k.clone()));
+                self.unhandled == was
+            }
+            [k] => self.root_binding(k),
+            _ => false,
+        };
+        self.from = None;
+        known
+    }
+
     /// After C-a and a resize key, more resize keys within a moment resize
     /// again without the prefix, as tmux's `bind -r`.
     fn repeated(&mut self, k: &KeyEv) -> bool {
@@ -306,6 +358,15 @@ impl Core {
     /// The folder the focused pane's program is in now (not where it started).
     fn here(&self) -> String {
         self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
+    }
+
+    fn resize_side(&mut self, d: u8) {
+        let now = self.side_width();
+        match d {
+            b'L' if now > 0 => self.set_side_width(now - RESIZE_STEP),
+            b'R' if now > 0 => self.set_side_width(now + RESIZE_STEP),
+            _ => {}
+        }
     }
 
     fn binding(&mut self, e: &Ev) {
@@ -330,8 +391,14 @@ impl Core {
         if ["s", "i", "c", ",", "z", "!", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
+        // In the sidebar the resize keys are about its width, the one size it has.
+        if self.side_keys.is_some() && self.list.is_none() && let Some(d) = resize_dir(k) {
+            self.resize_side(d);
+            self.repeat = Some(Instant::now() + REPEAT_TIME);
+            return;
+        }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", " "].contains(&k.text.as_str()) && trial_key(k).is_none() {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " "].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -347,7 +414,9 @@ impl Core {
                     _ => (Dir::V, 1),
                 };
                 let boxes = self.tab_boxes(ti);
-                self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes);
+                if !self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes) {
+                    self.resize_side(d); // no pane beside it: its one edge that can move
+                }
                 self.relayout();
             }
             self.repeat = Some(Instant::now() + REPEAT_TIME);
@@ -398,6 +467,8 @@ impl Core {
             }
         } else if k.is('f', none) {
             self.toggle_popup('f', "finder", "find", LIST);
+        } else if k.text == "?" {
+            self.toggle_popup('?', "keys", "keys", LIST);
         } else if k.is(' ', none) {
             if self.running().is_some() {
                 self.close_popup();
@@ -414,15 +485,10 @@ impl Core {
             self.switch_tab(0, 1);
         } else if k.is('p', none) {
             self.switch_tab(0, -1);
-        } else if let Some((i, back)) = trial_key(k) {
-            // TRIAL: the next or the last choice of a setting that has a key.
-            let mut look = self.fx.look;
-            look.step(i, back);
-            self.set_look(look);
-            let s = &look::SETTINGS[i];
-            self.say(s.name, format!("{} ({} of {})", look.choice(i), look.get(i) + 1, s.choices.len()));
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
+        } else if direct(k).is_some() {
+            self.type_key(None, k); // and so for the others that ph takes
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
         } else {
@@ -452,6 +518,13 @@ impl Core {
                 self.drag_end(d);
                 return;
             }
+        }
+        // The sidebar's edge is its line and that of the pane beside it, as between
+        // two panes, but not under something that floats there.
+        let edge = self.area().x;
+        if click && left && edge > 0 && self.popup.is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
+            self.drag = Some(Drag::Side { grab: m.x - edge });
+            return;
         }
         // A click outside the popup closes it, and one on a tab goes there
         // too. Nothing else that is done outside of it does anything.
@@ -585,6 +658,7 @@ impl Core {
     /// The pointer moved with the button held.
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
+            Drag::Side { grab } => self.set_side_width(m.x - grab),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };
@@ -657,16 +731,18 @@ impl Core {
     }
 }
 
+/// The key after C-a that does the same as this one without it.
+pub(super) fn direct(k: &KeyEv) -> Option<KeyEv> {
+    if k.mods != Mods::CTRL {
+        return None;
+    }
+    let is = |r: &&KeyRow| !r.direct.is_empty() && input::named_key(r.direct).is_some_and(|d| (d.key, d.cp) == (k.key, k.cp));
+    KEYS.iter().find(is).and_then(|r| input::named_key(r.key.strip_prefix("C-a ")?))
+}
+
 /// Vim or Neovim, by process name.
 fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
-}
-
-/// TRIAL: C-a and the key of a trial setting, a capital to go back.
-fn trial_key(k: &KeyEv) -> Option<(usize, bool)> {
-    let c = k.text.chars().next().filter(|_| k.mods.is_empty() || k.mods == Mods::SHIFT)?;
-    let i = look::SETTINGS.iter().position(|s| s.key == Some(c.to_ascii_lowercase()))?;
-    Some((i, c.is_uppercase() || k.mods == Mods::SHIFT))
 }
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

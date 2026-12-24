@@ -24,6 +24,7 @@ use crate::draw;
 use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
+use crate::marks::Logos;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::notify::{self, Notify};
 use crate::proto::{Facts, Reply, Req, frame};
@@ -42,6 +43,11 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
+
+/// What a pane says whose agent waits while things still run behind it.
+fn still(n: usize) -> String {
+    format!("{n} {} still running", if n == 1 { "thing" } else { "things" })
+}
 
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
@@ -108,12 +114,15 @@ pub struct Core {
     next_id: PaneId,
     dying: Vec<(i32, Instant, bool)>,
     last_saved: Vec<u8>,
+    last_settings: Vec<u8>,
     save_err: String,
     shutting: Option<Instant>,
     buffer: String,
     ui: Vec<Client>,
     /// Whether the client's own terminal window has focus (focus events).
     term_focus: bool,
+    /// The pane he came to last. None since he left the window.
+    came_to: Option<PaneId>,
     /// Something may look different: draw for the clients.
     dirty: bool,
     /// The panes as last drawn, for each kind of client.
@@ -124,18 +133,18 @@ pub struct Core {
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
     from: Option<u64>,
+    /// The one that typed last, for a key picked in the palette.
+    typist: Option<u64>,
     /// Resize keys repeat without the prefix until this time, as tmux's -r.
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
     tab_spans: Vec<(i32, i32)>,
-    /// `ph wait` requests: pane, the states that end the wait, the deadline,
-    /// where to reply.
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, Instant)>,
-    /// When to interrupt him with a banner.
+    /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
     notice: Option<(String, String, Instant)>,
@@ -159,6 +168,8 @@ pub struct Core {
     facts: Facts,
     /// The settings of the look, and what Ghostty's shader is told.
     fx: Fx,
+    /// The official logos he has.
+    logos: Logos,
     /// An agent works, by the last frame; and the turn of its mark in cells.
     working: bool,
     spun: (usize, Instant),
@@ -169,6 +180,8 @@ pub struct Core {
     stepped: Instant,
     /// When to look up what runs in the panes that printed.
     look_due: Option<Instant>,
+    /// When a window that he is not in gets the frame that it was not given.
+    behind_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
     /// The pane that floats over the tab in front.
@@ -202,16 +215,19 @@ impl Core {
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
+            last_settings: Vec::new(),
             save_err: String::new(),
             shutting: None,
             buffer: String::new(),
             ui: Vec::new(),
             term_focus: true,
+            came_to: None,
             dirty: false,
             kept: Default::default(),
             over: Default::default(),
             drawn: None,
             from: None,
+            typist: None,
             repeat: None,
             tab_spans: Vec::new(),
             waits: Vec::new(),
@@ -222,7 +238,9 @@ impl Core {
             notice: None,
             facts: Facts::default(),
             fx: Fx::new(Look::default(), None),
+            logos: Logos::default(),
             look_due: None,
+            behind_due: None,
             power_seen: Instant::now(),
             working: false,
             spun: (0, Instant::now()),
@@ -361,8 +379,8 @@ impl Core {
                 self.save();
             }
             Msg::Req(r, _, reply) if r.op == "wait" => {
-                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": r.pane, "state": r.state, "len": r.text.len()}));
-                self.wait(&r, reply)
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
+                self.wait(*r, reply)
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
@@ -420,7 +438,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.3)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -435,21 +453,25 @@ impl Core {
 
     fn tick(&mut self) {
         let now = Instant::now();
-        self.end_waits();
         let due: Vec<PaneId> = self.panes.values().filter(|p| p.learn_due.is_some_and(|t| now >= t)).map(|p| p.id).collect();
         for id in due {
             self.learn(id);
+        }
+        self.end_waits();
+        if self.behind_due.is_some_and(|t| now >= t) {
+            self.behind_due = None;
+            self.dirty = true;
         }
         if self.look_due.is_some_and(|t| now >= t) {
             self.look_due = None;
             self.dirty |= self.look_up(|p| p.fg_old);
         }
         let ripe = self.notify.ripe();
-        if !ripe.is_empty() {
+        if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id, self.visible(id));
+                self.notify.judge(id);
             }
-            self.save(); // which banners are up
+            self.save(); // which notifications are up
         }
         if self.leave.is_some_and(|l| now >= l.1) {
             self.end_flash();
@@ -494,15 +516,18 @@ impl Core {
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
+        let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let evs = decode(&mut c.dec);
         // Leaving the window is not doing something in it.
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
+            c.used = Instant::now();
             self.fx.act();
         }
-        self.from = Some(id);
+        (self.from, self.typist) = (Some(id), Some(id));
         let ours = self.input_events(evs);
         self.from = None;
+        self.dirty |= self.watched() != watched; // what moves goes on in the other window
         if ours {
             self.dirty = true;
             self.save();
@@ -550,10 +575,11 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => self.set_status(id, &st, &k, &msg),
+                Some((st, k, msg)) => self.reported(id, &st, &k, &msg),
                 None => {
                     if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                         self.set_status(id, "none", "", "");
+                        self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
                 }
             }
@@ -692,10 +718,15 @@ impl Core {
         Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
     }
 
+    /// Whether this is the staging copy (`ph --dev`).
+    fn staging(&self) -> bool {
+        self.dir().is_some_and(|d| d.ends_with("/.ph-dev"))
+    }
+
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
-        // Not when ph stops: the pane comes back, and its banner still leads to it.
+        // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.notify.closed(id);
         }
@@ -861,13 +892,52 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
-    /// Say what a pane's agent wants now to what decides about banners.
+    /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
         let tab = self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone());
-        let agent = self.fg_info(p).prog;
-        let e = notify::Event { pane: p.name.clone(), tab, agent, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), stranger };
+        let fg = self.fg_info(p);
+        // Two of the same agent in one tab are told apart by their folders, as
+        // the titles of their panes do it.
+        let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
+        let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg: p.msg.clone(), face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
+    }
+
+    /// An agent's own report. Claude Code says `working` for as long as anything
+    /// runs behind it, also when it has ended its turn and waits for him; its
+    /// hook has told us which it is (`turn_ended`), and holds until the next turn.
+    fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        match (p.behind, state) {
+            (1.., "working") if p.state != "blocked" => {}
+            // He has answered something that runs behind it: it waits again.
+            (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
+            (_, "blocked") => self.set_status(id, state, kind, msg),
+            _ => {
+                p.behind = 0;
+                self.set_status(id, state, kind, msg);
+            }
+        }
+    }
+
+    /// The agent has ended its turn, and `behind` things still run. With none it
+    /// reports the end itself.
+    fn turn_ended(&mut self, id: PaneId, behind: usize) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.behind = behind;
+        if behind > 0 && p.state != "blocked" {
+            self.set_status(id, "done", "", &still(behind));
+        }
+    }
+
+    /// The agent begins a turn, whoever asked for it.
+    fn turn_began(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if std::mem::take(&mut p.behind) > 0 {
+            self.set_status(id, "working", "", "");
+        }
     }
 
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
@@ -893,6 +963,7 @@ impl Core {
         if p.state != state {
             p.since = Instant::now();
         }
+        p.asked = None;
         p.state = state.into();
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());
@@ -925,7 +996,9 @@ impl Core {
             && let Some(p) = self.panes.get_mut(&id)
         {
             p.unseen = false;
-            self.notify.seen(id);
+            if self.came_to.replace(id) != Some(id) {
+                self.notify.seen(id);
+            }
         }
     }
 
@@ -1071,30 +1144,32 @@ impl Core {
     }
 
     /// The pane next to the focused one in direction L, R, U or D: the one
-    /// whose box touches that side and overlaps it most.
+    /// whose box touches that side and overlaps it most. At the window's edge
+    /// it wraps to the far side, as tmux does.
     fn neighbour(&self, from: PaneId, d: u8) -> Option<PaneId> {
+        self.next_to(from, d, false).or_else(|| self.next_to(from, d, true))
+    }
+
+    /// The same without wrapping, or only by wrapping.
+    fn next_to(&self, from: PaneId, d: u8, wrap: bool) -> Option<PaneId> {
         let boxes = self.tab_boxes(self.tab_of(from)?);
         let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);
-        // At the window's edge it wraps to the far side, as tmux does.
         let (x0, x1, y0, y1) = (boxes.values().map(|b| b.x).min()?, boxes.values().map(|b| b.x + b.w).max()?, boxes.values().map(|b| b.y).min()?, boxes.values().map(|b| b.y + b.h).max()?);
-        let pick = |wrap: bool| {
-            boxes
-                .iter()
-                .filter(|(id, _)| **id != from)
-                .filter_map(|(id, b)| {
-                    let (touch, ov) = match d {
-                        b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
-                        b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                        _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
-                    };
-                    (touch && ov > 0).then_some((*id, ov))
-                })
-                .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
-                .map(|(id, _)| id)
-        };
-        pick(false).or_else(|| pick(true))
+        boxes
+            .iter()
+            .filter(|(id, _)| **id != from)
+            .filter_map(|(id, b)| {
+                let (touch, ov) = match d {
+                    b'L' => (if wrap { b.x + b.w == x1 } else { b.x + b.w == f.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'R' => (if wrap { b.x == x0 } else { f.x + f.w == b.x }, overlap(b.y, b.y + b.h, f.y, f.y + f.h)),
+                    b'U' => (if wrap { b.y + b.h == y1 } else { b.y + b.h == f.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                    _ => (if wrap { b.y == y0 } else { f.y + f.h == b.y }, overlap(b.x, b.x + b.w, f.x, f.x + f.w)),
+                };
+                (touch && ov > 0).then_some((*id, ov))
+            })
+            .max_by_key(|(id, ov)| (*ov, std::cmp::Reverse(*id)))
+            .map(|(id, _)| id)
     }
 
     fn client_gone(&mut self, id: u64) {
@@ -1102,6 +1177,7 @@ impl Core {
             self.log(serde_json::json!({"op": "detach", "client": id}));
             self.ui.remove(i).sub.close();
             self.clients = (self.clients - 1).max(0);
+            self.came_to.take_if(|_| self.clients == 0);
         }
     }
 }

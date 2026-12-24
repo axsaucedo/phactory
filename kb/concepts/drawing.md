@@ -1,6 +1,6 @@
 # Drawing: how often, and never half a frame
 
-Last read: 2026-12-22.
+Last read: 2026-12-23.
 
 ## A limit on frames
 
@@ -40,5 +40,17 @@ A program that sets a background and erases (`CSI K`, `CSI J`, scrolling) expect
 - Reading a screen cell by cell. libghostty-vt's grid references walk its history for each one, and its header says that they are too slow for a frame. Its render state (`render.h`) lists the rows that changed and gives a row's cells in one call. It is a copy of the screen, so one for each hidden pane costs memory. `[src]` `[run]`
 
 **In phactory** the echo of a key took 0.57 ms on 2026-12-22, and 0.16 of that was the way between threads and processes. The rest was a frame made for the key itself, then the process lookup, 8,000 cells read and a whole window built and compared for its echo. It takes 0.17 ms now, against 0.10 in tmux. `[run]`
+
+## Pictures in a row of text
+
+The kitty graphics protocol can tie a picture to characters: the terminal is sent the picture once (`a=t`), then a virtual placement (`a=p,U=1`), and draws it wherever U+10EEEE stands. The colour of that character's letters is the picture's number, and two combining characters say which row and column of it the cell is. So a program that only knows cells can move, scroll and cover a picture without knowing it is one.
+
+- **Send it at the exact size.** One made for font size 13 is a little soft at 17, and one 4 times too large is rougher than an exact one. `[run]`
+- **The colour of an underline is a number too:** that of the placement. A picture on a coloured line is placed under the number of that colour. `[run]`
+- **Each screen has its own pictures,** and erasing the whole screen takes them away in Ghostty. Send them after switching to the alternate screen. `[src]`
+- **Nothing may recolour those cells.** A dimmed or selected one names another picture, and the terminal shows a hole. `[run]`
+- **Combining characters take no column.** Whatever counts columns by characters is off by four a picture. Our test runner was. `[run]`
+- Ghostty and kitty have it. iTerm2 and tmux do not, so ask the terminal for its name. `[study]`
+- A picture that a program in a pane sends needs more than passing it on: only one shown by placeholders lands in the right place, its number must not meet another program's, and its colour must not be changed, since that is the number. Tried with a patched ph (`research/spikes/file-view/`): a page of HTML in a popup, as sharp as in a browser, at about 370 MB of Ghostty's memory for 23 strips of 2128 by 1056 pixels. `[run]`
 
 What we decided is in [adrs/client.md](../../adrs/client.md).

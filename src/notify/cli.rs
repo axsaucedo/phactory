@@ -1,5 +1,5 @@
 // `ph notify`: the settings, a review of the log, and the app that shows the
-// banners: where it is, signing it and asking for permission, which `ph setup`
+// notifications: where it is, signing it and asking for permission, which `ph setup`
 // calls. All of it runs in the command, not in the daemon.
 use super::SETTINGS;
 use crate::client;
@@ -15,9 +15,11 @@ const BUILT: &str = "target/helper/φactory.app";
 /// How long `install` waits for his answer to macOS's question.
 const ANSWER: Duration = Duration::from_secs(120);
 
-/// The program that shows banners, in the app in ph's folder. The tests name
-/// one of their own.
+/// The program that shows notifications, in the app in ph's folder. The tests name
+/// one of their own. The staging copy uses that of the real ph: macOS asks him about
+/// each app, and one is enough.
 pub fn helper(dir: &str) -> String {
+    let dir = dir.strip_suffix("/.ph-dev").map_or(dir.into(), |home| format!("{home}/.ph"));
     std::env::var("PH_NOTIFY_HELPER").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| in_app(&format!("{dir}/{APP}")))
 }
 
@@ -72,6 +74,11 @@ fn show(v: &Value) -> String {
         _ => "would have been sent",
     };
     out.push_str(&format!("\ntoday: {} {verb}\nlog: {log}{since}; ph notify log shows it\n", v["sent"]));
+    out.push_str(&match text(v, "click") {
+        "" => String::new(),
+        "refused" => "click: φactory may not control Ghostty, so a click may leave ph's window behind another. Allow it in System Settings, Privacy & Security, Automation\n".into(),
+        why => format!("click: the last one could not bring ph's window to the front: {why}\n"),
+    });
     let app = helper(&client::dir());
     out + &match Path::new(&app).exists() {
         true => format!("app: installed, and macOS says: {}", permission(&app)),
@@ -112,7 +119,7 @@ fn span(s: &str) -> Result<u64, String> {
 }
 
 /// `ph notify log`: day by day what was sent or would have been, and why the
-/// rest was not. At the end, what other values of `work` would have given.
+/// rest was not.
 fn log(a: &[&str]) -> Result<String, String> {
     let (mut since, mut as_json) = ("7d", false);
     let mut words = a.iter();
@@ -158,14 +165,6 @@ fn log(a: &[&str]) -> Result<String, String> {
             out.push_str(&format!("  not sent: {}\n", why.iter().map(|(w, n)| format!("{n} {w}")).collect::<Vec<_>>().join("; ")));
         }
     }
-    // The ends that only `work` held back would have been sent with a lower
-    // one, so both together are what any value gives.
-    let ends: Vec<u64> = lines.iter().filter(|l| text(l, "state") == "done" && (sent(&l) || text(l, "why") == "worked too short")).filter_map(|l| l["worked"].as_u64()).collect();
-    if ends.is_empty() {
-        return Ok(out);
-    }
-    let with = |s: u64| format!("work={s}: {}", ends.iter().filter(|w| **w >= s).count());
-    out.push_str(&format!("\nfinished agents in all of it, with {}", [30, 60, 120, 300, 600].map(with).join(", ")));
     Ok(out)
 }
 
@@ -295,7 +294,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
             return Ok("installed. ph no longer waits for your answer to macOS; ph notify says how it stands".into());
         }
         if word.starts_with("allowed") {
-            return Ok(format!("macOS says: {word}. `ph notify test` shows one banner"));
+            return Ok(format!("macOS says: {word}. `ph notify test` shows one notification"));
         }
         if word == "denied" || Instant::now() > until {
             return Err(format!("macOS says: {word}. Open System Settings, Notifications, φactory, switch on Allow notifications, and run this again"));
@@ -314,7 +313,7 @@ it, and click Allow (or Options, and then Allow). Do not close it with the x: ma
 that for a no, and does not ask again.
 waiting for your answer, up to 2 minutes...";
 
-/// One banner now, whatever the mode is, that leads to this pane.
+/// One notification now, whatever the mode is, that leads to this pane.
 fn test() -> Result<String, String> {
     let panes = client::panes();
     let here = client::my_pane();
@@ -323,8 +322,8 @@ fn test() -> Result<String, String> {
     let sock = std::path::absolute(client::sock()).map_or(client::sock(), |p| p.to_string_lossy().into_owned());
     let o = Command::new(&app).args(["post", "+test", &pane, &sock, "none", "φactory test", &format!("Click it, or the button: Ghostty comes forward at pane {pane}.")]).envs([(super::SUBTITLE, "(•ᴗ•) hello"), (super::BUTTON, super::GO)]).output();
     match o {
-        Ok(o) if o.status.success() => Ok("sent. Go to another tab and click the banner: Ghostty comes forward and this pane is in front.".into()),
+        Ok(o) if o.status.success() => Ok("sent. Go to another tab and click the notification: Ghostty comes forward and this pane is in front.".into()),
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("phactory-notify: ").into()),
-        Err(_) => Err("the app that shows banners is not installed; ph setup --notify does that".into()),
+        Err(_) => Err("the app that shows notifications is not installed; ph setup --notify does that".into()),
     }
 }

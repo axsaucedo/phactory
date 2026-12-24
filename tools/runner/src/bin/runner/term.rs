@@ -23,10 +23,13 @@
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
-// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.alive, N.code,
+// (the SGR of one cell), N.modes, N.tty (raw or cooked), N.device
+// (`/dev/ttys016`), N.alive, N.code,
 // N.bells (BEL bytes the client wrote), N.title (the last window title),
-// N.clip (the last clipboard write, OSC 52, decoded), N.quiet (ms since the
-// client last wrote anything) and N.fx.*, what a shader would read in the
+// N.clip (the last clipboard write, OSC 52, decoded), N.frames (synchronised updates so far), N.quiet (ms since the
+// client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
+// codex blocked`), N.pictures (those sent to the terminal, and
+// how many of them more than once) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
 use crate::proto::Snap;
@@ -84,17 +87,22 @@ fn open_pty() -> io::Result<(File, File)> {
     // open after it is closed.
     let open = |path: &str, flags| OpenOptions::new().read(true).write(true).custom_flags(libc::O_NOCTTY | flags).open(path);
     let m = open("/dev/ptmx", libc::O_NONBLOCK)?;
-    let mut name = [0u8; 128];
-    // SAFETY: three ioctls on the pty master; the last writes at most 128 bytes.
-    let r = unsafe {
-        let fd = m.as_raw_fd();
-        libc::ioctl(fd, libc::TIOCPTYGRANT as _) | libc::ioctl(fd, libc::TIOCPTYUNLK as _) | libc::ioctl(fd, libc::TIOCPTYGNAME as _, name.as_mut_ptr())
-    };
-    if r != 0 {
+    // SAFETY: two ioctls on the pty master.
+    if unsafe { libc::ioctl(m.as_raw_fd(), libc::TIOCPTYGRANT as _) | libc::ioctl(m.as_raw_fd(), libc::TIOCPTYUNLK as _) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    let s = open(&CStr::from_bytes_until_nul(&name).unwrap_or_default().to_string_lossy(), 0)?;
+    let s = open(&device(&m)?, 0)?;
     Ok((m, s))
+}
+
+/// The name of the program's side of a pty, `/dev/ttys016`.
+fn device(m: &File) -> io::Result<String> {
+    let mut name = [0u8; 128];
+    // SAFETY: writes at most 128 bytes.
+    if unsafe { libc::ioctl(m.as_raw_fd(), libc::TIOCPTYGNAME as _, name.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(CStr::from_bytes_until_nul(&name).unwrap_or_default().to_string_lossy().into_owned())
 }
 
 /// Wait up to `ms` for the pty to be ready.
@@ -124,6 +132,54 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
 /// A character that takes two cells, of those the workflows print.
 fn wide(c: char) -> bool {
     matches!(c, '\u{2e80}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}' | '\u{1f300}'..='\u{1faff}')
+}
+
+/// One that combines with the character before it and takes no cell, of those
+/// ph draws: they say which part of a picture a placeholder is.
+fn combines(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36f}')
+}
+
+/// What a picture's number says (src/marks.rs), as `codex blocked`, and more
+/// words where it is not in two cells, in front and at its brightest.
+fn logo(n: u32) -> Option<String> {
+    let (g, b) = (n >> 8 & 0xff, n & 0xff);
+    if n >> 16 != 80 || g >> 3 != 8 {
+        return None;
+    }
+    let tool = ["claude", "codex", "copilot", "other"][(b & 3) as usize];
+    let state = ["blocked", "error", "done", "working", "unknown", "idle", "none", "?"][(b >> 2 & 7) as usize];
+    let more = [(g & 4 == 0, " narrow"), (g & 2 != 0, " rest"), (g & 1 != 0, " under"), (b >> 5 == 1, " darker"), (b >> 5 == 2, " darkest")];
+    Some(more.iter().filter(|m| m.0).fold(format!("{tool} {state}"), |s, m| s + m.1))
+}
+
+/// The logos in a row, from its characters and the colours of its cells.
+fn logos(row: &str, styles: &[Value]) -> Vec<String> {
+    let (mut out, mut x, mut it) = (Vec::new(), 0, row.chars().peekable());
+    while let Some(c) = it.next() {
+        let marks: String = std::iter::from_fn(|| it.next_if(|c| combines(*c))).collect();
+        if c == '\u{10eeee}' && marks == "\u{305}\u{305}" {
+            let sgr = styles.get(x).and_then(|s| s.as_str()).unwrap_or("");
+            let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
+            out.push(n.and_then(logo).unwrap_or("?".into()));
+        }
+        x += 1 + wide(c) as usize;
+    }
+    out
+}
+
+/// The pictures that were sent, in their order, each with its size in pixels and
+/// how much of that is not left clear.
+fn pictures(out: &[u8]) -> Vec<String> {
+    let all = lossy(out);
+    all.split("\x1b_Ga=t,").skip(1).filter_map(|p| {
+        let of = |k: &str| p.split(';').next()?.split(',').find_map(|w| w.strip_prefix(k)?.parse::<u32>().ok());
+        // Its data comes in parts, the last of which says m=0; what puts it in place has none.
+        let data: String = p.split("\x1b\\").take_while(|c| !c.contains("a=p")).filter_map(|c| c.split_once(';')).map(|c| c.1).collect();
+        let rgba = b64_decode(data.as_bytes());
+        let covered = rgba.chunks(4).filter(|p| p.get(3).is_some_and(|a| *a > 127)).count();
+        Some(format!("{} {}x{}:{}%", logo(of("i=")?)?, of("s=")?, of("v=")?, covered * 400 / rgba.len().max(1)))
+    }).collect()
 }
 
 /// What stands between the last `start` and the string terminator after it.
@@ -182,6 +238,8 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     for (i, n) in ["still", "focus", "prefix", "moving"].iter().enumerate() {
         key(format!(".{n}"), (w[2] >> i & 1).to_string());
     }
+    key(".logos".into(), (w[2] >> 6 & 1).to_string());
+    key(".tabs.more".into(), (w[2] >> 7 & 1).to_string());
     key(".grid".into(), pair(w[3]));
     key(".window".into(), pair(w[22]));
     key(".ring".into(), format!("{} {}", when(w[7]), bx(w[5], w[6])));
@@ -191,17 +249,15 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".theme".into(), format!("{:06x} {:06x} {:06x}", w[11], w[12], w[13]));
     key(".name".into(), pair(w[14]));
     key(".flow.at".into(), w[21].to_string());
-    key(".style".into(), format!("pad={} logo={} glow={}", w[15] >> 16 & 15, w[15] >> 8 & 15, w[15] & 15));
-    key(".cursor".into(), (w[15] >> 12 & 15).to_string());
+    key(".style".into(), format!("pad={} glow={}", w[15] >> 4 & 15, w[15] & 15));
+    key(".waves".into(), if w[15] >> 8 & 1 == 0 { "on" } else { "off" }.into());
     key(".cursor.typed".into(), (w[2] >> 4 & 1).to_string());
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());
-    key(".flow".into(), (w[15] >> 20).to_string());
     key(".row".into(), if w[23] >> 5 & 127 == 0 { "none".into() } else { format!("{} {}+{}x{}{}", if w[23] & 1 == 1 { "popup" } else { "sidebar" }, (w[23] >> 12) as f64 / 16.0, (w[23] >> 5 & 127) as f64 / 16.0, w[17] >> 2 & 63, if w[23] & 2 == 2 { " selected" } else { "" }) });
     key(".popup.works".into(), (w[23] >> 2 & 1).to_string());
     key(".logo".into(), (w[16] & 0x7f).to_string());
     key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".counts".into(), format!("{} {}", (w[231] >> 14) as f64 / 64.0, (w[231] >> 4 & 0x3ff) as f64 / 64.0));
-    key(".turn".into(), (w[229] & 0xff).to_string());
     key(".switch".into(), when(w[17]));
     key(".phase".into(), (w[18] >> 8).to_string());
     key(".level".into(), (w[18] & 0xff).to_string());
@@ -209,6 +265,8 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".panes".into(), panes.to_string());
     key(".tabs".into(), tabs.to_string());
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
+    let rows: Vec<String> = (0..144).filter(|y| panes < 20 && w[202 + y / 24] >> (y % 24) & 1 == 1).map(|y| y.to_string()).collect();
+    key(".neon".into(), if rows.is_empty() { "none".into() } else { rows.join(" ") });
     for i in 0..panes.min(20) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);
@@ -358,6 +416,7 @@ impl Term {
         let rows: Vec<String> = list(&v["rows"]).iter().map(text).collect();
         m.insert(format!("{name}.screen"), rows.join("\n"));
         for (y, r) in rows.into_iter().enumerate() {
+            m.insert(format!("{name}.logos.{y}"), logos(&r, &list(&v["styles"][y])).join(", "));
             m.insert(format!("{name}.row.{y}"), r);
         }
         for (y, r) in list(&v["styles"]).iter().enumerate() {
@@ -375,6 +434,7 @@ impl Term {
         if let Ok(f) = self.master() {
             // SAFETY: tcgetattr fills the termios it is given.
             unsafe { libc::tcgetattr(f.as_raw_fd(), &mut tio) };
+            m.insert(format!("{name}.device"), device(&f).unwrap_or_default());
         }
         let cooked = tio.c_lflag & libc::ICANON != 0 && tio.c_lflag & libc::ECHO != 0;
         m.insert(format!("{name}.tty"), if cooked { "cooked" } else { "raw" }.into());
@@ -387,7 +447,11 @@ impl Term {
         // The last clipboard write (OSC 52) the client sent its terminal, decoded.
         let clip = last_osc(&s.out, "\x1b]52;c;").map_or(Vec::new(), b64_decode);
         m.insert(format!("{name}.clip"), lossy(&clip));
+        m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
         m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
+        let sent = pictures(&s.out);
+        m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());
+        m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
@@ -511,7 +575,13 @@ impl Daemon {
             }
             let mut m = Keys::new();
             t.keys(name, &mut m);
-            let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().flat_map(|c| [Some(c), wide(c).then_some(' ')]).flatten().collect())).collect();
+            let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().filter(|c| !combines(*c)).flat_map(|c| [Some(c), wide(c).then_some(' ')]).flatten().collect())).collect();
+            let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
+            for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty()) {
+                if !sent.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
+                    bad.push(format!("client {name}: the logo {l:?} is shown and its picture was not sent"));
+                }
+            }
             let row0 = m.get(&format!("{name}.row.0")).cloned().unwrap_or_default();
             // The logo as far as it has room, a slope or a blank, and the first tab.
             let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);

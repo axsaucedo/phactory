@@ -17,6 +17,11 @@ pub fn dir() -> String {
     std::env::var("PH_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.ph", std::env::var("HOME").unwrap_or_default()))
 }
 
+/// Whether this is the staging copy (`ph --dev`), which has a folder of its own.
+pub fn staging() -> bool {
+    dir().ends_with("/.ph-dev")
+}
+
 /// The daemon's socket (`PH_SOCK`, else `~/.ph/ph.sock`).
 pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))
@@ -119,6 +124,31 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
     }
 }
 
+/// `ph hook`, which Claude Code runs when a turn begins and when it ends
+/// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
+/// nothing and never fails: a word of ours would reach the agent, and an error
+/// him. After 2 s it gives up.
+pub fn hook() -> i32 {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        std::process::exit(0);
+    });
+    // A `claude -p` that an agent runs has the pane and the hooks of its parent.
+    let nested = std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|e| e != "cli");
+    let mut said = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut said);
+    let e: Value = serde_json::from_slice(&said).unwrap_or_default();
+    let (text, behind) = match e["hook_event_name"].as_str() {
+        Some("UserPromptSubmit") => ("began", 0),
+        Some("Stop") => ("ended", e["background_tasks"].as_array().map_or(0, Vec::len)),
+        _ => return 0,
+    };
+    if !nested && !my_pane().is_empty() {
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "v": proto::PROTO}).to_string());
+    }
+    0
+}
+
 /// Bytes in a request.
 pub fn b64(s: &str) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s)
@@ -134,6 +164,18 @@ pub fn my_pane() -> String {
 pub fn panes() -> Vec<Value> {
     let v: Value = serde_json::from_str(&raw(&sock(), r#"{"op":"panes"}"#)).unwrap_or_default();
     serde_json::from_str(v["text"].as_str().unwrap_or("[]")).unwrap_or_default()
+}
+
+/// A pane's name: "3" means p3.
+pub fn pane(s: &str) -> String {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
+}
+
+/// Whether the word after `--right` or `--below` is the pane to go beside, and not
+/// the program or the prompt already: `p7`, `7`, or the name of a pane there is.
+pub fn is_pane(w: &str) -> bool {
+    let n = w.strip_prefix('p').unwrap_or(w);
+    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
 /// The owner's rules for resuming agents, next to the layout.
@@ -185,6 +227,13 @@ fn size() -> (u16, u16, u16, u16) {
     (cols, rows, ws.ws_xpixel / cols, ws.ws_ypixel / rows)
 }
 
+/// The device of this terminal, `/dev/ttys016`, empty if it has none.
+fn tty() -> String {
+    // SAFETY: ttyname gives null, or a string that stays until it is called again.
+    let name = unsafe { libc::ttyname(0) };
+    if name.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned() }
+}
+
 /// Which of our shaders the Ghostty that started this terminal runs, if any:
 /// the file `ph setup` writes sets PH_SHADER next to the shader, so a
 /// window has the one only with the other.
@@ -210,10 +259,10 @@ pub fn mend_palette() {
 /// cursor colours, the first 16 palette colours and its cell size in pixels.
 /// It is also asked its name: PH_SHADER comes along into tmux and other
 /// terminals started from there, where no number reaches the shader and no
-/// picture is shown. Device attributes go last as the end marker (every
+/// picture shows. Device attributes go last as the end marker (every
 /// terminal answers them). Returns whether it has kitty keys, whether it is
-/// Ghostty, whether it shows pictures, its facts, and any typing that arrived meanwhile.
-fn probe() -> (bool, bool, bool, proto::Facts, Vec<u8>) {
+/// Ghostty, its facts, and any typing that arrived meanwhile.
+fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
     let mut q = String::from("\x1b[>q\x1b[?u\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\");
     for i in 0..16 {
         q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
@@ -245,14 +294,13 @@ fn probe() -> (bool, bool, bool, proto::Facts, Vec<u8>) {
     let kitty = find_reply(&got, b'u').is_some();
     let mut f = proto::Facts { palette: vec![String::new(); 16], ..Default::default() };
     let mut rest = Vec::new();
-    let (mut ghostty, mut pictures) = (false, false);
+    let mut ghostty = false;
     let mut i = 0;
     while i < got.len() {
         // Its name and version: DCS > | ghostty 1.4.0 ST.
         if got[i..].starts_with(b"\x1bP>|") {
             let Some(e) = (i + 4..got.len()).find(|&j| got[j..].starts_with(b"\x1b\\")) else { break };
             ghostty = got[i + 4..e].starts_with(b"ghostty");
-            pictures = ghostty || got[i + 4..e].starts_with(b"kitty");
             i = e + 2;
             continue;
         }
@@ -297,7 +345,7 @@ fn probe() -> (bool, bool, bool, proto::Facts, Vec<u8>) {
         rest.push(got[i]);
         i += 1;
     }
-    (kitty, ghostty, pictures, f, rest)
+    (kitty, ghostty, f, rest)
 }
 
 /// The span of a `CSI ? ... <f>` reply in `b`.
@@ -365,7 +413,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     }
 
     mend_palette();
-    let (kitty, ghostty, pictures, facts, early) = probe();
+    let (kitty, ghostty, facts, early) = probe();
     let _ = KITTY.set(kitty);
     // The shader of another ph could misread the numbers, or not know a style.
     let loaded = has_shader().filter(|_| ghostty && pane.is_none());
@@ -384,7 +432,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": pictures, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));

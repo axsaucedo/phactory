@@ -7,6 +7,8 @@ ref: own
 term G 100 30 +shader
 term T 100 30
 expect clients=2 tabs=1 G.fx=on
+# Only G shows pictures, so states are shapes here.
+phrun L look tools=off
 split p1 h W fake agent
 expect W.shown=idle
 phrun L look shader=off
