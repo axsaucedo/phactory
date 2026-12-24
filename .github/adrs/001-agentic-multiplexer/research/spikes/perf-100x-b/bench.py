@@ -52,21 +52,26 @@ class Chain:
     def uniforms(self, size, pal, **k):
         """One block of numbers for each file: mask.glsl gets the bits its gate reads, for its part."""
         self.ubos = getattr(self, "ubos", None) or [ctx.buffer(reserve=4496) for _ in self.progs]
+        self.calm = next((c for t, c, p in KEYED.values() if p is pal), 0)
         for (p, _), u, f in zip(self.progs, self.ubos, self.files):
             q = list(pal)
             if "mask" in f: q[16 + mkmask.MASKX:16 + mkmask.MASKX + 14] = mkmask.quiet(pal)
+            if "key" in f: q[16 + mkmask.KEYCALM] = self.calm
             u.write(block(size, q, **k))
     def picture(self, tex):
+        if any("key" in f for f in self.files): tex = KEYED[tex.glo][0]      # the scene with the key colour under our cells
         self.n ^= 1; src = tex
         for (p, va), (t, f), u in zip(self.progs, self.sets[self.n], self.ubos):
             u.bind_to_uniform_block(1); p["Globals"].binding = 1; f.use(); src.use(0); va.render(); src = t
         return f
 
+KEYED = {}       # by a scene's texture: the same with the key colour, and whether all is calm in it
 def load(d):
     out = {}
     for j in sorted(pathlib.Path(d).glob("*.json")):
         im = Image.open(j.with_suffix(".png")).convert("RGBA")   # row 0 of the data is y 0 for the shader, the top, as in Ghostty
         out[j.stem] = (im.size, ctx.texture(im.size, 4, im.tobytes()), json.loads(j.read_text()))
+        k, calm = mkmask.keyed(im, out[j.stem][2]); KEYED[out[j.stem][1].glo] = (ctx.texture(im.size, 4, k.tobytes()), calm, out[j.stem][2])
     return out
 
 

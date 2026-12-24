@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Short clips of what slower paces look like, drawn off screen: usage clips.py SCENES OUT
 
-Each clip is one pane of the "work" scene (an agent at work behind, the pane in front beside it) at half
+Each clip is two panes of the "work" scene (an idle one and, at the right, an agent at work) at half
 size, 2 seconds, as a GIF that plays at the pace it was drawn for. The daemon's clock and the turn of the
 colours are set by hand for every picture, as the daemon would send them. Also prints, for every pace of the
 turning colours, the most that any pixel changes from one picture to the next: under about 4 of 255 nobody
@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import bench
 
 ROOT = HERE.parents[5]
-BOX = (270 * 2, 20 * 2, 820 * 2, 430 * 2)          # two panes of the scene: the one in front and the one at work
+BOX = (546 * 2, 20 * 2, 1090 * 2, 430 * 2)         # two panes of the scene: an idle one and the one at work
 
 def frames(chain, tex, size, pal, ms, turn_ms, every, n):
     out = []; clock0, phase0 = pal[17], (pal[34] >> 8) / 65535
@@ -31,7 +31,7 @@ def main():
     scenes = bench.load(sys.argv[1]); out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
     size, tex, pal = scenes["work"]
     today = str(ROOT / "shader/phactory.glsl")
-    slow = out / "slow-lap.glsl"; slow.write_text(pathlib.Path(today).read_text().replace("NOW / 5200.0", "NOW / 15600.0").replace("NOW / 1500.0", "NOW / 4500.0"))
+    slow = ROOT / "tmp/slow-lap.glsl"; slow.write_text(pathlib.Path(today).read_text().replace("NOW / 5200.0", "NOW / 15600.0").replace("NOW / 1500.0", "NOW / 4500.0"))
     chains = {"today": bench.Chain([today, today + ":2"], size), "slow": bench.Chain([str(slow), str(slow) + ":2"], size)}
     def gif(name, chain, every, turn=9000):
         fr = frames(chains[chain], tex, size, pal, 0, turn, every, int(2000 / every))

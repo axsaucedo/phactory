@@ -6,6 +6,7 @@ tmp/win/front.log from before the window opens until after it is gone. For every
 ("name: shader files...", or "name: -" for none) it writes the config again, has Ghostty read it (SIGUSR2),
 and measures each state for SECONDS: the GPU time of our Ghostty (ioreg, accumulatedGPUTime), its CPU time
 (ps), what ph sent, and with counter.glsl in the chain the pictures Ghostty drew (two captures of our own
+window, by its id). In a name: +nobg leaves the background picture out, +cells is `ph look shader=off`, +plain is `cursor=plain`,
 +still is `colours=off` and then pictures asked for without ph, 30 a second: by a number for the shader
 (tick30) and by one cell written again (cell30). Words after the name, like REST=100, go into the file of
 knobs that the scratch daemon of this branch reads (`knob` in src/fx.rs), and only=rest,work names the states
@@ -103,6 +104,7 @@ def main():
             count = any("counter" in f for f in files)
             states = ["rest", "work", "tab", "pane", "type"]
             if "+cells" in name: do("look", text="shader=off"); time.sleep(1)
+            if "+plain" in name: do("look", text="cursor=plain"); time.sleep(1)
             if "+still" in name: do("look", text="colours=off"); time.sleep(1); states = ["rest", "work", "tick30", "cell30"]
             for st in (only[0] if only else states):
                 if st == "ask": say("c", "ask")                        # blocked: it breathes for 6 s
@@ -130,6 +132,7 @@ def main():
                 if st == "type": say("a", ""); time.sleep(0.3)
                 if st == "work": say("b", "finish"); time.sleep(0.5); do("focus", pane="b"); do("focus", pane="a"); time.sleep(0.5)
             if "+cells" in name: do("look", text="shader=on")
+            if "+plain" in name: do("look", text="cursor=sparks")
             if "+still" in name: do("look", text="colours=auto")
             time.sleep(0.5)
         if wid: subprocess.run(["screencapture", "-x", "-o", "-l", wid[0], str(TMP / "last.png")], timeout=20)

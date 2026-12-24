@@ -29,6 +29,7 @@
 #define MASKX 160
 #define MASKY 168
 #define MASKY2 171
+#define KEYCALM 160
 const float MOVE = 200.0, COPY = 300.0;     // ms, as in src/look.rs
 const float TURN = 56.0;                    // cells that one turn of the colours takes along a line: SPAN there
 const float TAU = 6.28318;
