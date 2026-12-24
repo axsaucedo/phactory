@@ -61,6 +61,11 @@ impl Cell {
     fn disputed(&self) -> bool {
         self.ch != marks::PLACE && (self.wide || self.more.is_some() || self.ch >= '\u{2300}' && !matches!(self.ch, '\u{2500}'..='\u{259f}'))
     }
+
+    /// Its text, and nothing for a blank one and for the tail of a wide one.
+    pub fn text(&self) -> String {
+        if matches!(self.ch, '\0' | ' ') { String::new() } else { format!("{}{}", self.ch, self.more.as_deref().unwrap_or_default()) }
+    }
 }
 
 /// Rows are shared, not copied, between a pane, the frame made of it and the

@@ -32,7 +32,7 @@
 // how many of them more than once) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys).
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
-use crate::proto::Snap;
+use crate::proto::{Snap, op};
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
@@ -129,15 +129,27 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
     b.windows(what.len()).position(|w| w == what.as_bytes())
 }
 
-/// A character that takes two cells, of those the workflows print.
-fn wide(c: char) -> bool {
-    matches!(c, '\u{2e80}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}' | '\u{1f300}'..='\u{1faff}')
+/// The text of every cell, row by row.
+type Cells = Vec<Vec<String>>;
+
+/// Where a screen is not the frame the daemon sent: the first such cell. Only
+/// the daemon knows what it put for the logo of a client that has no pictures.
+fn astray(shows: &Cells, sent: &Cells) -> Option<String> {
+    if shows.len() != sent.len() {
+        return Some(format!("{} rows, and {} were sent", shows.len(), sent.len()));
+    }
+    shows.iter().zip(sent).enumerate().find_map(|(y, (a, b))| {
+        let x = (0..a.len().max(b.len())).find(|x| a.get(*x) != b.get(*x) && !b.get(*x).is_some_and(|c| c.starts_with('\u{10eeee}')))?;
+        Some(format!("row {y} from column {x} on: it shows {}, and {} was sent", quote(a[x.min(a.len())..].concat().as_bytes()), quote(b[x.min(b.len())..].concat().as_bytes())))
+    })
 }
 
-/// One that combines with the character before it and takes no cell, of those
-/// ph draws: they say which part of a picture a placeholder is.
-fn combines(c: char) -> bool {
-    matches!(c, '\u{300}'..='\u{36f}')
+/// Where a letter or a line is at another place in a terminal that counts the
+/// columns of emoji in its own way. What becomes of the emoji is up to it.
+fn moved(cells: &Cells, plain: &Cells) -> Option<String> {
+    let firm = |c: &str| c.chars().next().is_some_and(|c| c < '\u{2300}' || ('\u{2500}'..='\u{259f}').contains(&c)) && c.chars().count() == 1;
+    let mut all = cells.iter().zip(plain).enumerate().flat_map(|(y, (a, b))| a.iter().zip(b).enumerate().map(move |(x, c)| (x, y, c)));
+    all.find(|(_, _, (a, b))| firm(a) && a != b).map(|(x, y, (a, b))| format!("{a:?} at {x},{y} is {b:?} there"))
 }
 
 /// What a picture's number says (src/marks.rs), as `codex blocked`, and more
@@ -153,19 +165,13 @@ fn logo(n: u32) -> Option<String> {
     Some(more.iter().filter(|m| m.0).fold(format!("{tool} {state}"), |s, m| s + m.1))
 }
 
-/// The logos in a row, from its characters and the colours of its cells.
-fn logos(row: &str, styles: &[Value]) -> Vec<String> {
-    let (mut out, mut x, mut it) = (Vec::new(), 0, row.chars().peekable());
-    while let Some(c) = it.next() {
-        let marks: String = std::iter::from_fn(|| it.next_if(|c| combines(*c))).collect();
-        if c == '\u{10eeee}' && marks == "\u{305}\u{305}" {
-            let sgr = styles.get(x).and_then(|s| s.as_str()).unwrap_or("");
-            let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
-            out.push(n.and_then(logo).unwrap_or("?".into()));
-        }
-        x += 1 + wide(c) as usize;
-    }
-    out
+/// The logos in a row, from the text of its cells and their colours.
+fn logos(row: &[Value], styles: &[Value]) -> Vec<String> {
+    row.iter().zip(styles).filter(|(c, _)| **c == "\u{10eeee}\u{305}\u{305}").map(|(_, s)| {
+        let sgr = s.as_str().unwrap_or("");
+        let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
+        n.and_then(logo).unwrap_or("?".into())
+    }).collect()
 }
 
 /// The pictures that were sent, in their order, each with its size in pixels and
@@ -404,7 +410,11 @@ impl Term {
     }
 
     fn keys(&self, name: &str, m: &mut Keys) {
-        let v = match self.screen() {
+        self.keys_of(name, self.screen(), m);
+    }
+
+    fn keys_of(&self, name: &str, screen: Result<Value, String>, m: &mut Keys) {
+        let v = match screen {
             Ok(v) => v,
             Err(e) => {
                 m.insert(format!("{name}.error"), e);
@@ -416,7 +426,7 @@ impl Term {
         let rows: Vec<String> = list(&v["rows"]).iter().map(text).collect();
         m.insert(format!("{name}.screen"), rows.join("\n"));
         for (y, r) in rows.into_iter().enumerate() {
-            m.insert(format!("{name}.logos.{y}"), logos(&r, &list(&v["styles"][y])).join(", "));
+            m.insert(format!("{name}.logos.{y}"), logos(&list(&v["cells"][y]), &list(&v["styles"][y])).join(", "));
             m.insert(format!("{name}.row.{y}"), r);
         }
         for (y, r) in list(&v["styles"]).iter().enumerate() {
@@ -560,8 +570,9 @@ impl Daemon {
     }
 
     /// What must hold on every live client's drawn screen once it has caught
-    /// up with the daemon: the tab bar on row 0, exactly one focused border,
-    /// and every focused corner closed inside the window.
+    /// up with the daemon: in every cell what the daemon thinks is there (also in
+    /// a terminal that counts emoji in another way, but for those), the tab bar on row 0, exactly one focused border, and every focused corner
+    /// closed inside the window.
     pub fn drawn_invariants(&self, s: &Snap) -> Vec<String> {
         let mut bad = Vec::new();
         let terms = self.terms.lock().unwrap().clone();
@@ -574,8 +585,18 @@ impl Daemon {
                 continue;
             }
             let mut m = Keys::new();
-            t.keys(name, &mut m);
-            let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().filter(|c| !combines(*c)).flat_map(|c| [Some(c), wide(c).then_some(' ')]).flatten().collect())).collect();
+            let v = t.screen();
+            let cells = |k: &str| -> Cells { v.as_ref().ok().and_then(|v| serde_json::from_value(v[k].clone()).ok()).unwrap_or_default() };
+            let (screen, plain) = (cells("cells"), cells("plain"));
+            if let Some(m) = moved(&screen, &plain) {
+                bad.push(format!("client {name} in a terminal that counts each character: {m}"));
+            }
+            t.keys_of(name, v, &mut m);
+            let frames: Vec<Cells> = serde_json::from_str(&self.request(&op("frames")).text).unwrap_or_default();
+            let off: Vec<String> = frames.iter().map_while(|f| astray(&screen, f)).collect();
+            if off.len() == frames.len() {
+                bad.push(format!("client {name} does not show what it was sent: {}", off.first().map_or("no frame", |s| s)));
+            }
             let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
             for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty()) {
                 if !sent.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
@@ -590,16 +611,16 @@ impl Daemon {
                 continue;
             }
             let active = "38;2;43;183;253";
-            let is = |x: i64, y: i64, ch: char| {
-                screen[y as usize].get(x as usize) == Some(&ch) && m.get(&format!("{name}.sgr.{x}.{y}")).is_some_and(|s| s.contains(active))
+            let is = |x: i64, y: i64, ch: &str| {
+                screen.get(y as usize).and_then(|r| r.get(x as usize)).is_some_and(|c| c == ch) && m.get(&format!("{name}.sgr.{x}.{y}")).is_some_and(|s| s.contains(active))
             };
             let cells = (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y)));
-            let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, '╭')).collect();
+            let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, "╭")).collect();
             let [(x0, y0)] = corners[..] else {
                 bad.push(format!("client {name}: {} focused borders drawn, want 1", corners.len()));
                 continue;
             };
-            if y0 < 1 || !(y0 + 1..rows - 1).any(|y| is(x0, y, '╰')) {
+            if y0 < 1 || !(y0 + 1..rows - 1).any(|y| is(x0, y, "╰")) {
                 bad.push(format!("client {name}: the focused border at {x0},{y0} is not closed inside the window"));
             }
         }

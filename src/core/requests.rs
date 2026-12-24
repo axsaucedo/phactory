@@ -322,6 +322,11 @@ impl Core {
                 Err(e) => e,
             },
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            // For the tests: what each client that draws the window should show.
+            "frames" => {
+                let of = |c: &Client| c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect::<Vec<Vec<_>>>();
+                Reply::text(serde_json::to_string(&self.ui.iter().filter(|c| c.pane.is_none()).map(of).collect::<Vec<_>>()).unwrap_or_default())
+            }
             // What the finder asks at every letter, so only what is known
             // already or quickly looked up, and no screens.
             "panes" => {
