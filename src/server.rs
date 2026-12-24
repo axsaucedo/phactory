@@ -4,7 +4,7 @@
 use crate::core::{Config, Core, Msg};
 use crate::proto::{self, ReadErr, Reply, Req};
 use crate::pty;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -139,12 +139,22 @@ fn lock(sock: &str) -> Result<std::fs::File, String> {
     // SAFETY: flock(2) on a file we own; the lock goes with the last copy of
     // the descriptor, which no program keeps (it is close-on-exec).
     while unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        if Instant::now() > until {
+        // Two windows that come back from a restart each start a daemon. The one
+        // too many must not wait here and take over when the other is stopped.
+        if answers(sock) || Instant::now() > until {
             return Err(format!("another daemon holds {path}; leaving it alone"));
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     Ok(f)
+}
+
+/// Whether a daemon serves this socket: it says something, where a connection
+/// alone proves nothing.
+fn answers(sock: &str) -> bool {
+    let Ok(mut s) = UnixStream::connect(sock) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_millis(200)));
+    s.write_all(&proto::frame(b'J', br#"{"op":"version"}"#)).is_ok() && matches!(s.read(&mut [0; 1]), Ok(1))
 }
 
 fn accept_loop(l: UnixListener, tx: Sender<Msg>) {

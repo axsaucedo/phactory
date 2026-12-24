@@ -246,3 +246,4 @@ Appended as they happen, newest last.
 - 2026-12-24. Upgrade. The Makefile exports PH_NOTIFY_HELPER for the workflows, so a `ph setup` run by make took the test's helper for the installed app.
 - 2026-12-24. Upgrade. A pane has neither CARGO_HOME nor RUSTUP_HOME, since the daemon starts with a short list. In a home of its own a `make` in a pane therefore began to download a toolchain into that home.
 - 2026-12-24. Upgrade. A Ghostty without `window-save-state` in its config removes `NSQuitAlwaysKeepsWindows` from the defaults that all Ghosttys share, as `never` sets it to 0.
+- 2026-12-24. Upgrade. Two windows that come back each start a daemon, and the one too many waited 2 s for the lock: ended in that time, ph ran again by itself. Found by daemons that were left after the workflows, which all passed. docs/protocol.md had said it leaves at once; now it does. Look at what runs after a test, not only at its result.
