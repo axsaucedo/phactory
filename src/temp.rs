@@ -393,11 +393,7 @@ pub fn start(s: &Start) -> Result<String, String> {
                 folder(&dir, &key)
             }
         };
-        // The prompt is never part of what the shell reads as a command: it is
-        // the output of cat inside quotes, which no shell looks into. By its
-        // path, because `cat` may be an alias of his.
-        let first = if s.agent == "copilot" { " -i" } else { "" }; // its first argument is a command
-        let line = format!("{}{first} \"$(/bin/cat {})\"\r", s.agent, agents::quoted(&prompt_file(&dir, &key)));
+        let line = command(s.agent, s.agent, "", &prompt_file(&dir, &key)) + "\r";
         open(s, &cwd, if s.project.is_none() { &key } else { "" }, if s.agent.is_empty() { &typed } else { &line })
     };
     run().inspect_err(|_| drop(remove(&dir, &key)))
@@ -422,10 +418,22 @@ fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, Str
     Ok(pane)
 }
 
+/// What starts an agent on a prompt, as he would type it: `start` is the agent's
+/// name, or the command that resumes a session of it. The one place that knows how.
+///
+/// The prompt is never part of what the shell reads as a command: it is the
+/// output of cat inside quotes, which no shell looks into. By its path, because
+/// `cat` may be an alias of his.
+pub fn command(start: &str, agent: &str, model: &str, prompt_file: &str) -> String {
+    let model = if model.is_empty() { String::new() } else { format!(" --model {}", agents::quoted(model)) };
+    let first = if agent == "copilot" { " -i" } else { "" }; // its first argument is a command
+    format!("{start}{model}{first} \"$(/bin/cat {})\"", agents::quoted(prompt_file))
+}
+
 /// A prompt as an agent's first argument. One that starts with a dash would be
 /// an option and a single word can be a command of the agent's (`update`), so
 /// those get a blank in front, which means nothing to an agent.
-fn argument(prompt: &str) -> String {
+pub fn argument(prompt: &str) -> String {
     let p = prompt.trim_matches('\n');
     let word = !p.contains(char::is_whitespace) && p.starts_with(|c: char| c.is_ascii_alphanumeric());
     if word || p.starts_with('-') { format!(" {p}") } else { p.into() }

@@ -15,10 +15,13 @@
 //   expect@20 ...            expect with 20 s of patience instead of 5 s
 //   responsive MS            for 1 s, every state call must answer within MS
 //   readlog                  read the daemon's log into keys log and log.lines
-//                            (banners and notify.jsonl need no step: every expect that names
-//                            them reads what the helper was told and what was decided;
+//                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
+//                            every expect that names them reads what the helper was told and what was decided;
 //                            .lines and .last are how many lines and the last of them)
-//   restart                  stop the daemon with SIGTERM and start it with restore
+//   restart                  stop the daemon with SIGTERM and start it with restore. The
+//                            layout must be the same after it, as after crash; not with
+//                            "restart runs" or "crash runs": a run of an automation that
+//                            was cut off begins again in a new pane, or not at all
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder)
 //   sleep MS                 only for fault timing, never to wait for state
 //   term, termkeys, ...      the real client in a pty: see term.rs
@@ -493,9 +496,15 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         "paste" => send(d, Req { data: [b"\x1b[200~", st.raw(1), b"\x1b[201~"].concat(), ..op("input") }),
         "say" => send(d, Req { pane: &a1, data: (st.args(2).join(" ") + "\r").into(), ..op("send") }),
         "type" => send(d, Req { pane: &a1, data: st.raw(2).into(), ..op("send") }),
+        "restart" if a1 == "runs" => d.restart(),
+        "crash" if a1 == "runs" => d.crash(),
         "restart" => same_after(d, Daemon::restart, "a clean stop"),
         "crash" => same_after(d, Daemon::crash, "crash"),
-        "write" => write_file(&format!("{}/{a1}", d.dir), &[st.raw(2), b"\n"].concat(), 0o600).map_err(|e| e.to_string()),
+        // All at once: a daemon may read it at any moment.
+        "write" => {
+            let to = format!("{}/{a1}", d.dir);
+            write_file(&format!("{to}.new"), &[st.raw(2), b"\n"].concat(), 0o600).and_then(|_| std::fs::rename(format!("{to}.new"), to)).map_err(|e| e.to_string())
+        }
         "client" => d.client(&a1),
         "signal" => {
             let s = d.snap().unwrap_or_default();
@@ -593,7 +602,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());

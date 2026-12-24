@@ -214,6 +214,10 @@ impl Daemon {
             .env("PH_DIR", &self.dir)
             // Banners go to a file, never to the owner's screen.
             .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
+            // `write now "2026-12-26 09:00"`: what time it is for automations;
+            // and what would keep the Mac awake for a run is only written down.
+            .env("PH_NOW_FILE", format!("{}/now", self.dir))
+            .env("PH_AWAKE_DRY", format!("{}/awake", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
             // Where a workflow puts a socket of its own.
