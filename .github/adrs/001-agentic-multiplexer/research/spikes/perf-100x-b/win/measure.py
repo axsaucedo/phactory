@@ -8,6 +8,9 @@ and measures each state for SECONDS: the GPU time of our Ghostty (ioreg, accumul
 (ps), what ph sent, and with counter.glsl in the chain the pictures Ghostty drew (two captures of our own
 +still is `colours=off` and then pictures asked for without ph, 30 a second: by a number for the shader
 (tick30) and by one cell written again (cell30). Words after the name, like REST=100, go into the file of
+knobs that the scratch daemon of this branch reads (`knob` in src/fx.rs), and only=rest,work names the states
+to measure: rest, work (one agent), tab and pane (a switch every 0.45 s), type (8 keys a second), ask (an agent
+has a question). "sent" counts reads from ph, and a frame of many cells comes in several. Everything it starts it stops, by pid.
 """
 import base64, json, os, pathlib, re, signal, subprocess, sys, time, zlib
 HERE = pathlib.Path(__file__).resolve().parent
@@ -62,6 +65,8 @@ def main():
     (TMP / "knobs").write_text("")
     text = (ROOT / "shader/phactory.glsl").read_text()               # today's two files, as `ph setup` writes them
     (TMP / "today-1.glsl").write_text(text); (TMP / "today-2.glsl").write_text(text.replace("#define PART 1", "#define PART 2", 1))
+    text = (HERE.parent / "shaders/mask.glsl").read_text()             # the same with the gate (mkmask.py)
+    (TMP / "mask-1.glsl").write_text(text); (TMP / "mask-2.glsl").write_text(text.replace("#define PART 1", "#define PART 2", 1))
     watch = 'while :; do echo "$(date +%T) $(lsappinfo info -only pid $(lsappinfo front) | grep -o "pid = [0-9]*") $(lsappinfo info $(lsappinfo front) | head -1 | cut -d\\" -f2)"; sleep 1; done >> ' + str(TMP / "front.log")
     front = subprocess.Popen(["/bin/sh", "-c", watch], start_new_session=True)
     (TMP / "power").write_text("mains"); (TMP / "proxy.log").write_text("")
@@ -92,11 +97,15 @@ def main():
         print(f"{time.strftime('%T')} ghostty pid {gpid}, window {wid}", flush=True)
         others = [int(p) for p in subprocess.run(["pgrep", "-f", "MacOS/ghostty"], capture_output=True, text=True).stdout.split() if int(p) != gpid]
         for name, files in plan:
+            name, *knobs = name.split(); only = [k[5:].split(",") for k in knobs if k.startswith("only=")]
+            (TMP / "knobs").write_text("\n".join(k for k in knobs if not k.startswith("only=")) + "\n")
             files = [f for f in files if f != "-"]; config(files, "+nobg" not in name); os.kill(gpid, signal.SIGUSR2); time.sleep(2.5)
             count = any("counter" in f for f in files)
             states = ["rest", "work", "tab", "pane", "type"]
             if "+cells" in name: do("look", text="shader=off"); time.sleep(1)
             if "+still" in name: do("look", text="colours=off"); time.sleep(1); states = ["rest", "work", "tick30", "cell30"]
+            for st in (only[0] if only else states):
+                if st == "ask": say("c", "ask")                        # blocked: it breathes for 6 s
                 if st == "work": say("b", "work"); time.sleep(1.0)
                 g0, c0, o0, f0, t0 = gpu_ns(gpid), cpu_s(gpid), sum(gpu_ns(p) for p in others), drawn(wid[0]) if count else None, time.time()
                 if st in ("tab", "pane"):
@@ -117,6 +126,7 @@ def main():
                 dr = f1 - f0 if f0 is not None and f1 is not None else None
                 nan = float("nan")
                 print(f"{name:22}{st:7}{n / dt:8.1f}{by / dt:9.0f}{(dr / dt if dr is not None else nan):9.1f}{ms / dt:10.1f}{ms / dt / 10:7.1f}{(ms / n if n else nan):9.2f}{(ms / dr if dr else nan):9.2f}{(c1 - c0) / dt * 100:7.1f}{(o1 - o0) / 1e7 / dt:11.1f}", flush=True)
+                if st == "ask": say("c", "finish"); time.sleep(0.3); do("focus", pane="c"); do("focus", pane="a"); time.sleep(2.0)
                 if st == "type": say("a", ""); time.sleep(0.3)
                 if st == "work": say("b", "finish"); time.sleep(0.5); do("focus", pane="b"); do("focus", pane="a"); time.sleep(0.5)
             if "+cells" in name: do("look", text="shader=on")

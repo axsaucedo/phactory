@@ -401,7 +401,10 @@ impl Fx {
     fn start(&mut self, dur: u32) -> Ev {
         let t = self.now();
         self.until = self.until.max(t + dur);
-        self.fine = self.fine.max(t + dur);
+        // SPIKE perf-100x-b: with FINE=1 only what moves in a moment gets the fastest pace, not a breath of 6 s.
+        if knob("FINE", 0) == 0 || dur <= COUNT {
+            self.fine = self.fine.max(t + dur);
+        }
         self.settled = false;
         Ev { t, dur }
     }
