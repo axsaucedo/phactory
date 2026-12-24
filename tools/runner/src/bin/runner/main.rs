@@ -3,7 +3,7 @@
 //! ph; src/lib.rs says why.
 //!
 //!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME] [--repeat N] [--json FILE]
-//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--json FILE]
+//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
 //!
@@ -116,7 +116,7 @@ fn main() {
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, String::new());
     let mut baseline = String::new();
-    let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0 };
+    let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
     }
@@ -138,6 +138,7 @@ fn main() {
             "soak-seconds" => opts.soak_seconds = number(a, &value),
             "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
             "seed" => opts.seed = number(a, &value),
+            "for-seconds" => opts.for_seconds = number(a, &value), // repeat the parts, a new seed a round
             _ => usage(&format!("unknown flag {a}")),
         }
     }
