@@ -116,35 +116,73 @@ const HELP: &str = "φactory (ph): tabs and panes for agents, in your terminal.
 Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
 State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
-ph --dev ... is the staging copy: the build from make dev-reinstall, in ~/.ph-dev, beside this one.";
+ph --dev opens the staging copy, the build from make dev-reinstall, in a Ghostty window of
+its own, with its own shader and prompt. It lives in ~/.ph-dev, beside this one.
+ph --dev COMMAND ... is that command for the staging copy, here (ph --dev ls).";
 
 /// The staging copy: `ph --dev` is the build that `make dev-reinstall` put beside
 /// ph as `ph-dev`, on a folder of its own, so it runs next to the real one and
-/// can be broken freely. A `ph` typed in one of its panes means that build too.
+/// can be broken freely. A `ph` typed in one of its panes means that build too,
+/// and `ph-dev` never means the real folder.
 fn dev(a: &mut Vec<String>) {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let folder = format!("{home}/.ph-dev");
     let asked = a.first().is_some_and(|x| x == "--dev");
     if asked {
         a.remove(0);
-    }
-    if !asked && std::env::var("PH_DIR").ok().as_deref() != Some(&folder) {
-        return;
+        if a.is_empty() {
+            a.push("dev-window".into());
+        }
     }
     let Ok(me) = std::env::current_exe() else { return };
-    if me.file_name().is_some_and(|n| n == "ph-dev") {
+    let mine = me.file_name().is_some_and(|n| n == "ph-dev");
+    if !asked && !mine && !client::staging() {
         return;
     }
-    // SAFETY: nothing else runs yet.
-    unsafe { std::env::set_var("PH_DIR", &folder) };
-    if asked {
-        // SAFETY: as above. A socket named for the real one would win over the folder.
+    // A socket named for the real one would win over the folder.
+    if asked || !client::staging() {
+        // SAFETY: nothing else runs yet.
         unsafe { std::env::remove_var("PH_SOCK") };
+    }
+    if !client::staging() {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("PH_DIR", format!("{}/.ph-dev", std::env::var("HOME").unwrap_or_default())) };
+    }
+    if mine {
+        return;
     }
     use std::os::unix::process::CommandExt;
     let e = std::process::Command::new(me.with_file_name("ph-dev")).args(a.iter()).exec();
     eprintln!("ph: no ph-dev beside ph ({e}); make dev-reinstall builds it");
     std::process::exit(1);
+}
+
+/// `ph --dev` with nothing after it: a Ghostty of its own, with his config and
+/// after it the file that `ph setup --shader` wrote for the staging copy, which
+/// has the staging shader and starts the staging copy. That file is named on the
+/// command line and not in another file: Ghostty reads the files that a config
+/// names in the order it finds them, so it comes after the real `ghostty.conf`.
+/// With PH_DEV_DRY it only says what it would run.
+fn dev_window() -> i32 {
+    let conf = format!("{}/ghostty.conf", client::dir());
+    if !std::path::Path::new(&conf).exists() {
+        return fail(&format!("no {conf}; make dev-reinstall writes it"));
+    }
+    let args = ["-n", "-a", "Ghostty", "--args", &format!("--config-file={conf}")];
+    if std::env::var_os("PH_DEV_DRY").is_some() {
+        println!("open {}", args.join(" "));
+        return 0;
+    }
+    // From here, and not from the window, which has no PATH of his.
+    if let Err(e) = client::ensure_daemon() {
+        return fail(&e);
+    }
+    let mut open = std::process::Command::new("open");
+    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("PH_") || k.starts_with("TMUX"))) {
+        open.env_remove(k);
+    }
+    match open.args(args).status() {
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => fail(&format!("cannot run open: {e}")),
+    }
 }
 
 fn main() {
@@ -263,6 +301,7 @@ fn main() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
             Err(_) => fail("ph rename-tab <tab number> [name]"),
         },
+        "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
         "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),

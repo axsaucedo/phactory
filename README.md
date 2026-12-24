@@ -15,6 +15,8 @@ make install    # copy it to ~/.local/bin, if that folder exists and is on your 
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
+To try a build without touching the ph you work in, `make dev-reinstall` and then `ph --dev`: a second Ghostty opens with your settings and that build in it, with its own shader, prompt, tabs and settings in `~/.ph-dev`. `ph --dev ls`, and any other command after `--dev`, asks that copy from where you are. `make dev-reinstall` stops the copy, which closes its window; `ph --dev` opens it again. After changing the build, always do both.
+
 Then see "Setting up".
 
 After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.

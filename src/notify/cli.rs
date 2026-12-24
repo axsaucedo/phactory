@@ -16,8 +16,10 @@ const BUILT: &str = "target/helper/φactory.app";
 const ANSWER: Duration = Duration::from_secs(120);
 
 /// The program that shows notifications, in the app in ph's folder. The tests name
-/// one of their own.
+/// one of their own. The staging copy uses that of the real ph: macOS asks him about
+/// each app, and one is enough.
 pub fn helper(dir: &str) -> String {
+    let dir = dir.strip_suffix("/.ph-dev").map_or(dir.into(), |home| format!("{home}/.ph"));
     std::env::var("PH_NOTIFY_HELPER").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| in_app(&format!("{dir}/{APP}")))
 }
 
