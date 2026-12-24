@@ -59,7 +59,9 @@ kill p7
 phrun O open tmp-1
 expect@5 O.out=p10 p10.cwd~="/kept/fix-the-lamp" p10.text~="claude --resume tmp-1" p10.session=tmp-1 p10.temporary=
 # Codex, which names the folder in its own file, and --to.
-say S clear; $PH_BIN keep p8 --name fan --to shop
+# S says where it is itself: ph notes a shell's folder a second after its output, so
+# after a crash this one may be back in shop, where its cd .. came just before.
+say S clear; cd $PH_DIR; $PH_BIN keep p8 --name fan --to shop
 expect S.text~="kept in" p8.temporary= p8.cwd~="/shop/fan"
 say p8 finish
 expect@5 p8.session~="tmp-20000"
@@ -68,7 +70,7 @@ expect H.out~="shop" H.out~="fan"
 crash
 expect@5 p8.session~="tmp-20000" p8.cwd~="/shop/fan" p8.text~="resumed tmp-2"
 # One in a project has nothing to move.
-say S clear; $PH_BIN quick -c shop "third id=tmp-3"
+say S clear; cd $PH_DIR; $PH_BIN quick -c shop "third id=tmp-3"
 expect@5 p11.session=tmp-3 S.text~="p11"
 phrun K keep p11 --name "the third"
 expect K.code=1 K.err~="p11 is not temporary"

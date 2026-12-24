@@ -1,0 +1,30 @@
+# An agent asks for a file to be read and waits: what comes back is where each note
+# is, what it is about and what he wrote. It comes when the page closes, also if a
+# click beside the popup closes it. With nothing said, that is said.
+ref: own
+newtab S /bin/sh
+write doc.md "# Plan\n\nFirst we build it.\n\n- one thing\n- another thing\n\n| What | When |\n|---|---|\n| test | soon |"
+term G 120 40 +shader
+expect clients=1 tabs=1
+phbg V view doc.md --wait
+expect popup=p2 G.screen~="c note" V.code=
+type p2 "/another\r"
+expect G.screen~="1 of 1"
+type p2 "c"
+expect G.screen~="note on \"another thing\":"
+type p2 "why this?\r"
+expect G.screen~="noted at line 6"
+type p2 "/soon\rcwhen exactly\r"
+expect G.screen~="noted at line 10" V.code=
+type p2 "q"
+expect V.code=0 popup= V.out~="doc.md:6: why this?\n    > another thing\n" V.out~="doc.md:10: when exactly\n    > soon"
+phbg W view doc.md --wait
+expect popup=p3 G.screen~="c note"
+type p3 "/build\rckeep it\r"
+expect G.screen~="noted at line 3"
+termraw G "\x1b[<0;32;1000M\x1b[<0;32;1000m"
+expect popup= W.code=0 W.out~="doc.md:3: keep it"
+phbg X view doc.md --wait
+expect popup=p4 G.screen~="c note"
+type p4 "q"
+expect X.code=0 X.out="closed, no notes"

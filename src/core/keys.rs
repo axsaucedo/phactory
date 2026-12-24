@@ -81,8 +81,9 @@ impl Core {
                 if only.is_none() && self.keyed().is_some() && self.list_key(&e) {
                     continue;
                 }
-                // Only while the agent is in the popup: in a pane it is the agent's.
-                if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick) {
+                // Only while it is in the popup and has a folder to move: else it is
+                // the program's.
+                if only.is_none() && k.is('o', Mods::CTRL) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Quick && self.panes.get(&p.id).is_some_and(|p| p.temp.is_some())) {
                     self.move_folder();
                     continue;
                 }
@@ -141,6 +142,7 @@ impl Core {
                         Outcome::Copied(text) => {
                             // As the mouse's: it stays for a moment, if the
                             // live screen has it.
+                            let text = p.copy.as_ref().map_or(String::new(), |c| p.copied(c, text));
                             p.sel = p.copy.take().map(Copy::picked);
                             self.leave = Some((p.id, Instant::now() + FLASH));
                             self.clip = Some(text.clone().into_bytes());
@@ -733,7 +735,7 @@ impl Core {
     fn copy_selection(&mut self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(c) = &p.sel else { return };
-        let text = c.text(&p.term);
+        let text = p.copied(c, c.text(&p.term));
         self.clip = Some(text.clone().into_bytes());
         self.buffer = text;
         self.leave = Some((id, Instant::now() + FLASH));

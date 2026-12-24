@@ -11,7 +11,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 ```sh
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
-make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications to ~/.local/share/ph
+make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications and its reader of Markdown to ~/.local/share/ph
 make reinstall  # after an upgrade: install, then stop the running daemon (the layout is kept); run ph again
 ```
 
@@ -97,7 +97,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
 | `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |
-| `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, which then runs in the popup (below) |
+| `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, or with Tab a command for a shell, which then runs in the popup (below) |
 | `C-a K` | move the temporary session you are in to a folder you pick (`C-o` while it is in the popup) |
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
@@ -140,28 +140,50 @@ ph popup --size 60x40 --title "scratch" -c ~/notes   # 60% of the width, 40% of 
 ph popup --at 100x0 htop                             # in the top right corner
 ```
 
+## Reading a file
+
+```sh
+ph view notes.md                  # Markdown as a page with real type, in a popup
+ph view notes.md --split          # beside this pane (--tab: in a tab), --line 40 starts there
+ph view src/main.rs               # code, with bat or less
+ph view --diff HEAD               # what has changed; a file after it for only that one
+ph view --print notes.md          # printed here, as cat would; also from a pipe
+ph view notes.md --wait           # returns when you close it, with the notes you left
+```
+
+In a page `Space` and `b` go a page on and back, `d` and `u` half of one, `g` and `G` to the ends, `]` and `[` to the next and previous heading. `/` searches, and `n` and `N` go on from there. A click follows a link, and `Backspace` goes back. What you drag over is copied; two clicks take a word, three a line. `q` closes it.
+
+Ask an agent to open something for you to review, and it runs the last of those. Then `c` leaves a note on what you clicked or selected, and the agent gets each note with its line when you close the page.
+
+A printed page scrolls away with the rest and comes back when you scroll. A long one ends after 240 rows and says how many are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
+
+Pages need Ghostty. Elsewhere you get the Markdown as it is written. HTML and pictures open outside of ph.
+
 ## Temporary work
 
-`C-a Space` opens a box over what you are doing. Type a prompt and press Enter: the agent starts right there, in the popup, in a new empty folder. Under the prompt the box says which agent it goes to and in which folder.
+`C-a Space` opens a box over what you are doing. Type a prompt and press Enter: the agent starts right there, in the popup, in a new empty folder. Under the prompt the box says which agent it goes to and in which folder. Tab makes it a quick shell instead: Enter runs what you typed as a command, in the folder of the pane you came from, and the shell stays open. With nothing typed Enter only opens the shell.
 
 | Key in the box | What it does |
 |---|---|
 | Enter | start |
-| Tab | the next agent: Claude Code, Codex, Copilot, as far as they are installed. The box remembers the last one you took |
-| `C-o` | drops down the folders: a temporary one first, then the folder you came from, then those of your open sessions, then all projects. Type to search |
+| Tab | a shell, or an agent again. What you typed stays. The box always opens on an agent |
+| `C-t` | the next agent: Claude Code, Codex, Copilot, as far as they are installed. The box remembers the last one you took |
+| `C-o` | drops down the folders: a temporary one first, then the folder you came from, then those of your open sessions, then all projects. Type to search. What you pick counts for an agent and for a shell |
 | shift-enter | a new line. Pasting, the arrows, `M-b`, `M-f`, `C-w`, `C-u`, `C-k` and `C-e` work as in a shell |
 | Escape | leave; nothing is left behind |
 
 The agent is started by typing its name into your shell, so your `claude` function and its profile apply. ph asks for no profile.
 
-While the agent runs in the popup, the keys that make a split or a tab take it out, and it is a pane like any other from then on:
+While the agent or the shell runs in the popup, the keys that make a split or a tab take it out, and it is a pane like any other from then on:
 
 | Key | What it does |
 |---|---|
 | `C-a s`, `C-a i` | it goes to the right of the pane you came from, or below it |
 | `C-a c`, `C-a !` | it goes to a tab of its own |
-| `C-o` | move it, with its files, to a folder you pick from the same list. In a pane this is `C-a K` |
+| `C-o` | move it, with its files, to a folder you pick from the same list, if it is temporary. In a pane this is `C-a K` |
 | `C-a x`, or a click outside | close it |
+
+A quick shell is not temporary unless you pick the temporary folder: closing it ends the shell and keeps nothing.
 
 A temporary session says `temporary` on its border, and `ph ls`, `ph find` and the finder say so too (type `temporary` in the finder to see only those). It comes back after a restart like any agent, but not in the popup.
 
@@ -287,6 +309,7 @@ ph open <id> --right              # resume it (or --tab, --below, --here)
 ph project                        # pick a project, print its folder
 ph quick "why is it slow"         # a throwaway agent with this prompt, in a new tab
 ph quick --right -c . --agent codex "count the tests"   # Codex, in this folder, beside this pane
+ph quick --shell "make test"      # a command in your shell, here, which stays open
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
 ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
 ph look                           # how ph looks: what is set, and what there is to choose from
@@ -414,6 +437,7 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 ```sh
 make test           # every workflow in tests/workflows, one line each and a total
 make helper         # φactory.app, which shows the notifications
+make view           # ph-view, which draws the pages of ph view
 make lint           # clippy with warnings as errors, the module graph in adrs/README.md, and the skill
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak

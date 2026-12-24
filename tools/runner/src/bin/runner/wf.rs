@@ -12,7 +12,7 @@
 //   move A 2 [h|v]           move pane A into tab 2 (0 = a new tab at the end)
 //   movetab 3 1              move tab 3 to position 1
 //   stream N A delay-ms|stall  a client on pane A's output; keys N.*
-//   expect@20 ...            expect with 20 s of patience instead of 2 s
+//   expect@20 ...            expect with 20 s of patience instead of 5 s
 //   responsive MS            for 1 s, every state call must answer within MS
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners and notify.jsonl need no step: every expect that names
@@ -372,7 +372,8 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
         });
         if let Err(msg) = done {
             let mut m = d.snap().map_or(Keys::new(), |s| flat(d, &s));
-            d.term_keys(&st.text, &mut m);
+            // And the screen of the client a term step names (`termkeys T ...`).
+            d.term_keys(&format!("{} {}.", st.text, st.arg(1)), &mut m);
             (res.ok, res.line, res.step, res.msg) = (false, Some(st.line), st.text.clone(), msg.clone());
             res.state = relevant(m, st);
             let trail = trail.split_off(trail.len().saturating_sub(6));
@@ -383,7 +384,7 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     }
     if !d.alive() {
         res.crashed = true;
-        res.stderr = d.stderr(2000);
+        res.stderr = format!("{}\n[the daemon ended: {}]", d.stderr(2000), d.proc().how());
     }
     res.ms = ms_since(start);
     res
@@ -396,9 +397,16 @@ fn flat(d: &Daemon, s: &Snap) -> Keys {
     m
 }
 
-/// Check the state until nothing is wrong, or say what still is after 2 s.
+/// How long an expect, and the invariants after a step, wait for the state.
+/// It costs a passing workflow nothing, since a check ends as soon as it
+/// holds. 2 s was too little with five programs waiting for each processor
+/// (a setup script of phfake calls took longer, n03 and others failed).
+/// Speed is the bench's to judge.
+pub const PATIENCE: Duration = Duration::from_secs(5);
+
+/// Check the state until nothing is wrong, or say what still is after PATIENCE.
 pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
-    settle_for(d, Duration::from_secs(2), check)
+    settle_for(d, PATIENCE, check)
 }
 
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
@@ -558,7 +566,7 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
             }
             Ok(())
         }
-        "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termclose" | "phrun" | "phbg" => d.term_step(st),
+        "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termwait" | "termclose" | "phrun" | "phbg" => d.term_step(st),
         "tmuxcopy" => d.tmux_copy(&a1, n2, st.num(3), &st.arg(4), &st.args(5)),
         "sleep" => {
             sleep_ms(n1.max(0) as u64);
@@ -580,7 +588,7 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
 
 fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
-    let patience = Duration::from_secs(if secs > 0 { secs as u64 } else { 2 });
+    let patience = if secs > 0 { Duration::from_secs(secs as u64) } else { PATIENCE };
     let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);

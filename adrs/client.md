@@ -20,6 +20,17 @@ For each whole-screen client `Core::render` sends only the rows that changed sin
 **How often.** In the window he is in, the first change after a pause is drawn at once; after a frame that sent something the next one waits `FRAME` (8 ms), so a program printing a lot in view is not held up by frames nobody can see. A frame with nothing in it does not start the wait. A client with more than `CLIENT_BEHIND` unread bytes gets no new frames until it catches up, then one fresh frame; one far over its budget is dropped (`engine.md`).
 
 
+Why: Claude Code holds its screen while it draws, and half a frame flickers. A pane that comes in front in the middle of a hold is drawn as it is, since reading every hidden pane at every hold would cost more than it is worth. Sending a whole row for one changed cell is simple. What is kept between frames must never show anything old: `d28` compares a client that was there all along with one that comes later, for whom everything is read and drawn anew, after a few hundred random changes. A slow client must cost the daemon nothing.
+
+## An emoji never moves what is beside it
+
+A row of the window is one line to the terminal: the sidebar, the borders and the text of every pane beside each other. So one character that the terminal draws wider than we count moves all the rest of the row. Two rules keep that from happening.
+
+**We count as Ghostty does,** in clusters: 🗑️ is a narrow character and a sign that makes it wide, and takes two columns. `Terminal::new` turns that on (mode 2027), so for every pane, and it is what a reset goes back to; the library has it off and Ghostty has it on. What ph writes itself (names, messages, the quick prompt) is measured by the same library (`vt::clusters`).
+
+**What terminals may differ on is put at its own column** (`Cell::disputed`, `draw::diff`): emoji, wide and combined characters, and signs from U+2300 on, but not lines and blocks. In a row that has any, the row is cleared, these are printed first, each at its column and from the right, and then the rest over them. From the right, because a terminal joins what it prints to the cell at its left if the two make one character.
+
+Why: the owner saw a row of his pane one or two columns further right than the others, with the pane's own border in it (2026-12-24). The sidebar had an emoji in that row, which we counted as one column. Counting alike is what he needs in Ghostty; the second rule is for every other terminal, and for the day Ghostty changes its tables. There an emoji may lose a half, and nothing else moves. Rows without such characters cost what they did.
 
 ## The shader is told in numbers, through the palette of a Ghostty that runs it
 
@@ -44,6 +55,26 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 **How it gets there.** The kitty graphics protocol: a picture is sent once, before the first frame that shows it, and two placeholder characters in the row stand for it, or one where the tabs leave no room. What it shows (tool, state, how bright) is its number, and the number is the colour of those characters, so to all else a logo is text: scrolling, popups, tabs that move and the diff of rows need nothing of their own. It is made for the exact size of a cell, which makes it as sharp as the letters, and sent again when that size changes. The client says whether its terminal shows pictures (`pictures`: it answers to the name Ghostty); in all others `draw::diff` writes the character. The shader is told that there are logos and leaves them as they are, but for the light over a working one. In a pane that is not in front, and under a popup, the logo is a dimmer picture.
 
 Why not the shader, which could draw the same shapes: every tool would need its shape in shader code, and there would be nothing without it. Why not the font: it has a logo only for Copilot. `research/spikes/agent-logos/` in the design record has the measurements.
+
+## A program can show pictures, if characters stand for them
+
+What a program in a pane sends with the kitty graphics protocol (`kb/concepts/kitty-graphics.md`) goes to the windows that show pictures, as long as placeholder characters say where it is. To ph such a picture is text: it scrolls, is covered, moves with its pane and comes back from the scrollback with nothing of our own. A picture placed at the cursor would land at the cursor of the whole window, so it is refused.
+
+- **ph keeps the commands, not the pixels** (`pictures::Pictures`, one for each pane), at most 32 MB a pane, the oldest going first. What such a one says stays and is shown in its place. So a window that attaches later gets them too. A picture in a file counts as its name, and the file has to stay.
+- **Numbers are ph's own** (`Picture::ours`), so two programs with the same one do not meet, nor a program and a logo. `Pictures::place` puts ours into the cells as a pane is read, and gives each its own row and column, so that what covers a part of the row does not shift the rest. A character that names no picture of its pane is blank.
+- **A window gets what it shows** (`Client::pictures`), before the first frame with it. It is told to forget a picture that its program took back, whose pane closed, or that has been off the screen longest once it holds more than 48 MB. When that one is scrolled back to, it is sent again.
+- **The program is told.** ph answers for the terminal: `OK`, or an error in words: no window shows pictures, not placed by characters, a file that is gone after one window (`t=t`, `t=s`), too large. `a=q,U=1` asks whether it would work. The library's own store is off (`Terminal::no_pictures`), since it said yes for ph.
+- **What a picture says.** A program can tell ph the text of each of its rows (`ESC _ ph;NUMBER;TEXT`, `docs/protocol.md` section 6). Copy mode, the mouse, `ph read` and `ph wait` have that text in place of the characters, whole rows of it. What is selected shows by its ground, so a picture without one of its own shows it best.
+- **In a pane narrower than the picture** its rows are broken like those of any long line, and it would show in slices. If its program said what the rows say, that is shown until there is room again.
+- A picture keeps its brightness under a popup and in a pane that is not in front: another colour is another picture.
+
+Why: a page, a plot or a preview belongs in the pane that made it, and this is the one way that lands in the right place. It costs a pane that sends none one look for ESC in what it prints.
+
+Not done: turning a picture placed at the cursor into characters, which would make `icat` work as it is. Such programs get the error.
+
+## `ph view` reads a file for him, and the page is drawn by a program of its own
+
+
 
 
 ## Two colours of a program mean neon
@@ -153,10 +184,13 @@ Why: OSC 52 puts the text on the clipboard of the machine the owner sits at, ove
 
 Why: the owner wants a selection to copy and nothing else, as in a plain terminal, not tmux's copy mode; and a selection must never run across a pane border into a neighbour. A mark that ends by itself needs no key and cannot be left behind, which is simpler than one that lasts until the next key.
 
+**In pixels, for a program that asks** (mode 1016). A page with real type needs to know which letter was clicked, and a cell is about one wide. While such a program is in front the terminals that show pictures are asked for pixels (`Client::pixels`), ph divides them by its cells, and the program gets them from the corner of its pane. Not always, so that nothing else depends on it. Elsewhere the program gets the middle of the cell.
+
 ## A popup is an ordinary pane that floats
 
 `Core::popup` holds the one pane that is in no tab. `Core::focus` returns it first, and that alone gives it the keys, copy mode, the wheel and the cursor; `Core::front` is the pane in front under it, for whatever is about tabs. Nothing under it is resized or told: no size and no focus event. Its place is a share of the window (`popup::Shape`), 80 by 80 percent in the middle unless said otherwise. `Core::compose` makes it with the same code as any pane and lays it over the finished frame (`draw::Over`), so output under it can never show through. In cells what is under it is dimmed to 45%; the rows are kept dimmed as long as they do not change, so typing in a popup over a full window costs little. The shader is told its box and since when it is open or closed (`fx::PopupAt`) and draws "lift": the panes go out of focus and sink into the background, the popup rises and settles on the one curve. `docs/look.md` has the numbers.
 
+**One at a time,** but for one case: ph's own palette and pickers open over a quick prompt's agent or shell (`Kind::Quick`, `Popup::under`), because they are about that one, and closing it leads back. `ph popup` gets an error while one is open. A stack would need an order, a way through it and a box for each in the numbers, and an agent must not put its popup over the one the owner is typing in.
 
 
 It does not come back after a restart. The layout keeps the pid of its program, so that a new daemon can end what a dead one left behind (`Core::kill_orphans`), and which temporary session it had, which is then discarded and held for a day as if he had closed it.

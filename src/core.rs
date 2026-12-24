@@ -184,6 +184,7 @@ pub struct Core {
     behind_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
+    front_seen: Instant,
     /// The pane that floats over the tab in front.
     popup: Option<Popup>,
     /// The overview while it is open as a popup, and while the sidebar has the
@@ -242,6 +243,7 @@ impl Core {
             look_due: None,
             behind_due: None,
             power_seen: Instant::now(),
+            front_seen: Instant::now(),
             working: false,
             spun: (0, Instant::now()),
             front: (None, (0, 0)),
@@ -361,7 +363,7 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "panes" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
         match m {
             Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
@@ -384,7 +386,7 @@ impl Core {
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
-                let mut entry = (!matches!(op.as_str(), "state" | "panes" | "redraw")).then(|| {
+                let mut entry = (!matches!(op.as_str(), "state" | "frames" | "panes" | "redraw")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
@@ -396,7 +398,7 @@ impl Core {
                         Some(Reply::err("internal error"))
                     }
                 };
-                if !matches!(op.as_str(), "state" | "panes" | "redraw" | "read" | "get-buffer") {
+                if !matches!(op.as_str(), "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer") {
                     self.save();
                 }
                 if let Some(e) = entry.as_mut() {
@@ -438,7 +440,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -487,6 +489,9 @@ impl Core {
         if self.power_due().is_some_and(|t| now >= t) {
             self.check_power();
         }
+        if self.front_due().is_some_and(|t| now >= t) {
+            self.check_front();
+        }
         self.dirty |= self.ages_due().is_some_and(|t| now >= t);
         if self.step_due().is_some_and(|t| now >= t) {
             self.stepped = now;
@@ -519,14 +524,10 @@ impl Core {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let mut evs = decode(&mut c.dec);
-        if c.pixels {
-            for e in &mut evs {
-                if let Ev::Mouse(m) = e {
-                    let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
-                    m.px = Some(at);
-                    (m.x, m.y) = (at.0.div_euclid(c.win.cell.0.max(1) as i32), at.1.div_euclid(c.win.cell.1.max(1) as i32));
-                }
-            }
+        let cell = (c.win.cell.0.max(1) as i32, c.win.cell.1.max(1) as i32);
+        for m in evs.iter_mut().filter(|_| c.pixels).filter_map(|e| if let Ev::Mouse(m) = e { Some(m) } else { None }) {
+            let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
+            (m.px, m.x, m.y) = (Some(at), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
         }
         // Leaving the window is not doing something in it.
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
@@ -555,7 +556,7 @@ impl Core {
         let shown = !self.ui.is_empty() && (self.focus() == Some(id) || self.tabs.get(self.cur).is_some_and(|t| t.root.contains(id)));
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
-        p.output(b, shown);
+        p.output(b, shown, self.ui.iter().any(|c| c.pictures));
         p.fg_old = true;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         self.dirty = true;

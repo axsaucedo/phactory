@@ -14,7 +14,8 @@ use crate::marks::Mark;
 use crate::pictures;
 use crate::proto::frame;
 use crate::stream::Sub;
-use crate::vt::Mode;
+use crate::vt::{Mode, columns};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// Over this many bytes not yet read by a client, frames wait: the client
@@ -27,6 +28,11 @@ pub(super) const FRAME: Duration = Duration::from_millis(8);
 const SPIN: Duration = Duration::from_millis(200);
 /// How often the power source is looked at.
 const POWER: Duration = Duration::from_secs(30);
+/// How often the panes on screen are looked at again for what runs in front.
+/// A program that comes later than ph looks after output (LEARN_AFTER), and
+/// prints nothing, is seen this way. Not the job's process group, which an
+/// exec keeps: `sh later.sh` that execs tail is the same job.
+const FRONT: Duration = Duration::from_secs(1);
 /// And what fades or slides in cells does so in steps of this.
 const STEP: Duration = Duration::from_millis(33);
 /// A window with the shader that he is not in gets a frame at most this often:
@@ -65,8 +71,8 @@ pub(super) struct Client {
     /// which colour of the line under the tabs.
     pub(super) pictures: bool,
     pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
-    /// The pictures of programs it has, by our number, and how much of each.
-    pub(super) pics: Vec<(u32, usize)>,
+    /// The programs' pictures it has, the one shown longest ago first.
+    pub(super) pics: Vec<Has>,
     /// Its terminal says where the mouse is in pixels.
     pub(super) pixels: bool,
     /// Its own window, and the numbers last sent to it for the shader.
@@ -76,7 +82,48 @@ pub(super) struct Client {
     pub(super) drew: Option<Instant>,
 }
 
+/// A picture (pictures.rs) that a client's terminal has: our number, how many of
+/// the bytes for it were sent, and how much of the terminal's memory it takes.
+pub(super) struct Has {
+    ours: u32,
+    sent: usize,
+    size: usize,
+}
+
+/// What a terminal is given to hold beyond the pictures on the screen. Ghostty
+/// drops some by itself past 320 MB, and would not say so. It takes about twice of it.
+/// What scrolls back into view is sent again, so this is a few screens.
+const MOST_PICTURES: usize = 48 << 20;
+
 impl Client {
+    /// The pictures of a frame that its terminal lacks, to go before it, and what
+    /// takes others away, to go after: those of no pane, and more than it is to hold.
+    fn pictures(&mut self, g: &Grid, panes: &BTreeMap<PaneId, Pane>) -> (Vec<u8>, String) {
+        let mut shown: Vec<u32> = Vec::new();
+        for n in g.iter().flat_map(|r| r.iter()).filter_map(pictures::drawn) {
+            if shown.last() != Some(&n) && !shown.contains(&n) {
+                shown.push(n);
+            }
+        }
+        let all = || panes.values().flat_map(|p| &p.pics.all);
+        let (mut new, mut gone) = (Vec::new(), String::new());
+        for p in all().filter(|p| shown.contains(&p.ours)) {
+            let had = self.pics.iter().position(|h| h.ours == p.ours).map(|i| self.pics.remove(i));
+            new.extend_from_slice(p.rest(had.map_or(0, |h| h.sent)));
+            self.pics.push(Has { ours: p.ours, sent: p.ready(), size: p.size });
+        }
+        let mut sum: usize = self.pics.iter().map(|h| h.size).sum();
+        self.pics.retain(|h| {
+            let keep = shown.contains(&h.ours) || (sum <= MOST_PICTURES && all().any(|p| p.ours == h.ours));
+            if !keep {
+                sum -= h.size;
+                gone += &pictures::delete(h.ours);
+            }
+            keep
+        });
+        (new, gone)
+    }
+
     /// Draws the whole window, and whether with the shader.
     pub(super) fn draws(&self, shader: bool) -> bool {
         self.pane.is_none() && self.shader == shader
@@ -195,31 +242,12 @@ impl Core {
                     cl.logos.2.push(m);
                 }
             }
-            // A program's picture goes out before the first frame that can show it
-            // and is taken back after the first that cannot.
-            if pictures {
-                let mut new = Vec::new();
-                for p in self.panes.values().filter(|p| p.drawn.is_some()).flat_map(|p| &p.pics.all) {
-                    let had = cl.pics.iter().position(|h| h.0 == p.ours);
-                    new.extend_from_slice(p.rest(had.map_or(0, |i| cl.pics[i].1)));
-                    match had {
-                        Some(i) => cl.pics[i].1 = p.ready(),
-                        None => cl.pics.push((p.ours, p.ready())),
-                    }
-                }
-                if !new.is_empty() {
-                    bytes = [new, bytes].concat();
-                }
-                cl.pics.retain(|h| {
-                    let there = self.panes.values().any(|p| p.pics.all.iter().any(|p| p.ours == h.0));
-                    if !there {
-                        bytes.extend_from_slice(pictures::delete(h.0).as_bytes());
-                    }
-                    there
-                });
+            if pictures && (!cl.pics.is_empty() || self.panes.values().any(|p| !p.pics.all.is_empty())) {
+                let (new, gone) = cl.pictures(g, &self.panes);
+                bytes = [new, bytes, gone.into_bytes()].concat();
             }
-            // Only while a program in front asks for it: what is not finer than a
-            // cell stays as it always was. The second one brings cells back.
+            // Only while a program in front asks for it: what needs no more than a
+            // cell stays as it always was. 1006 brings the cells back.
             let fine = pictures && self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::MOUSE_PIXELS).unwrap_or(false));
             if fine != cl.pixels {
                 cl.pixels = fine;
@@ -342,6 +370,19 @@ impl Core {
 
     pub(super) fn shader_due(&self) -> Option<Instant> {
         if (0..self.ui.len()).any(|i| self.ui[i].draws(true) && self.shader_on(i)) { self.fx.due() } else { None }
+    }
+
+    /// When to look at the panes on screen again (FRONT).
+    pub(super) fn front_due(&self) -> Option<Instant> {
+        self.ui.iter().any(|c| c.pane.is_none()).then(|| self.front_seen + FRONT)
+    }
+
+    /// Look at the panes on screen again; a frame follows only if one changed.
+    pub(super) fn check_front(&mut self) {
+        self.front_seen = Instant::now();
+        let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
+        front.extend(self.popup_box());
+        self.dirty |= self.look_up(|p| p.pid > 0 && front.contains_key(&p.id));
     }
 
     /// The status line shows the power, and with `colours=auto` it decides
@@ -485,7 +526,7 @@ impl Core {
                 scene.active = SIDE;
                 let r = layout::inner(bx, self.pad());
                 let typed = self.side_keys.as_ref().map_or("", |l| &l.filter);
-                cursor = Cursor { x: (r.x + 3 + draw::columns(typed)).min(r.x + r.w - 1), y: r.y, visible: true, shape: 6 };
+                cursor = Cursor { x: (r.x + 3 + columns(typed)).min(r.x + r.w - 1), y: r.y, visible: true, shape: 6 };
             }
         }
         self.aged = Instant::now();
@@ -542,11 +583,7 @@ impl Core {
                 // The shader puts it to rest with the window too.
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
                 views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
-                let mut rows = p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default();
-                if !p.pics.all.is_empty() {
-                    p.pics.place(&mut rows);
-                }
-                contents.push(rows);
+                contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
                 ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
                     scene.active = id;

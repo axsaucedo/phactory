@@ -29,24 +29,29 @@ pub fn sgr(s: &Style) -> String {
     o
 }
 
-/// {"rows":[text...], "styles":[[sgr per cell]...], "cursor":[x,y]}
+/// {"rows":[text...], "cells":[[text per cell]...], "styles":[[sgr per cell]...],
+/// "cursor":[x,y]}. A blank cell and the second half of a wide one are "".
 pub fn dump(t: &Terminal) -> Value {
     let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     let mut texts = Vec::new();
     let mut styles = Vec::new();
+    let mut cells = Vec::new();
     let mut buf = ['\0'; 16];
     for y in 0..rows {
         let mut line = String::new();
         let mut st = Vec::new();
+        let mut row = Vec::new();
         for x in 0..cols {
             let Ok(r) = t.grid_ref(Point::Active(Coordinate { x, y: y.into() })) else { continue };
             let style = r.style().unwrap_or_default();
             st.push(sgr(&style));
             let wide = r.wide().unwrap_or(CellWide::Narrow);
             if wide == CellWide::SpacerTail {
+                row.push(String::new());
                 continue;
             }
             let n = r.graphemes(&mut buf).unwrap_or(0);
+            row.push(buf[..n].iter().filter(|c| !matches!(c, '\0' | ' ')).collect());
             if n == 0 || wide == CellWide::SpacerHead {
                 line.push(' ');
             } else {
@@ -55,8 +60,9 @@ pub fn dump(t: &Terminal) -> Value {
         }
         texts.push(line.trim_end().to_string());
         styles.push(st);
+        cells.push(row);
     }
-    json!({"ok":true,"cols":cols,"rows":texts,"styles":styles,
+    json!({"ok":true,"cols":cols,"rows":texts,"cells":cells,"styles":styles,
            "cursor":[t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0)]})
 }
 
@@ -121,22 +127,28 @@ pub fn redraw_check(t: &Terminal) -> String {
 /// For the hidden `ph screen-text` of the workflows: feed bytes into a fresh
 /// terminal, as the owner's terminal would see them, and dump its cells: text
 /// per row, the style of every cell, the cursor and the modes that say
-/// whether a client left the terminal as it found it.
+/// whether a client left the terminal as it found it. `plain` is the cells as a
+/// terminal has them that counts each character on its own, as some do.
 pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String> {
     let mut b = Vec::new();
     from.read_to_end(&mut b).map_err(|e| e.to_string())?;
     let mut t = Terminal::new(cols, rows).map_err(|e| format!("cannot make a terminal: {e:?}"))?;
     t.vt_write(&b);
     let mut d = dump(&t);
+    let _ = t.set_mode(vt::Mode::CLUSTERS, false);
+    t.vt_write(b"\x1bc");
+    t.vt_write(&b);
+    d["plain"] = dump(&t)["cells"].take();
     let m = |x| t.mode(x).unwrap_or(false);
     d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
     d["modes"] = json!(format!(
-        "alt={} mouse={} paste={} focus={} kitty={}",
+        "alt={} mouse={} paste={} focus={} kitty={}{}",
         t.alt_screen().unwrap_or(false) as u8,
         t.mouse_tracking().unwrap_or(false) as u8,
         m(vt::Mode::BRACKETED_PASTE) as u8,
         m(vt::Mode::FOCUS_EVENTS) as u8,
-        t.kitty_flags().unwrap_or(0)
+        t.kitty_flags().unwrap_or(0),
+        if m(vt::Mode::MOUSE_PIXELS) { " pixels=1" } else { "" }
     ));
     Ok(d)
 }

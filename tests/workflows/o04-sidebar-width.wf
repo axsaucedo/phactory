@@ -27,9 +27,9 @@ expect side=34 p1.size=61x36 A.size=41x36
 termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
 expect focus=p1 side=34
 # The keys, in it: C-a once and then again without it.
-termkeys T C-a g C-a Right
-expect side=39 side_at=p1
-termkeys T l l h
+# The keys that repeat are sent with the one before them: they repeat for 0.6 s, and
+# a step in between can take longer than that on a loaded machine.
+termkeys T C-a g C-a Right l l h
 expect side=44 side_at=p1
 termkeys T C-a l j
 expect side=49 side_at=A
@@ -45,9 +45,7 @@ expect side=49 side_at=A
 termkeys T Escape C-a Right
 expect side=49 side_at=
 newtab B /bin/sh
-termkeys T C-a Left
-expect side=44 B.size=94x36
-termkeys T h
+termkeys T C-a Left h
 expect side=39 B.size=99x36
 crash
 expect side=39

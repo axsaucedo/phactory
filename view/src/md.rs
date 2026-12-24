@@ -1,11 +1,13 @@
-// Our own renderer: Markdown laid out into a picture, with no browser and no
+// The renderer: Markdown laid out into a picture, with no browser and no
 // HTML. pulldown-cmark reads it, Core Text measures, breaks and draws the lines,
 // Core Graphics the boxes. It makes a list of things to draw once, and any strip
-// of it on demand. Not here: HTML, styles of the author, syntax colours, maths.
+// of it on demand. Not here: HTML,
+// which it shows as it is written, maths, and diagrams made of text.
 use crate::page::*;
 use objc2_core_foundation::*;
 use objc2_core_graphics::*;
 use objc2_core_text::*;
+use crate::code::Lines;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -18,6 +20,8 @@ struct Style {
     strike: bool,
     dim: bool,
     link: Option<usize>,
+    /// A colour of its own, in a block of code.
+    ink: Option<Rgb>,
 }
 
 type Text = Vec<(String, Style)>;
@@ -57,6 +61,8 @@ pub struct Md {
     line: u32,
     fonts: Vec<(Face, CFRetained<CTFont>)>,
     dir: PathBuf,
+    /// The block of code we read has a fence.
+    fenced: bool,
     space: CFRetained<CGColorSpace>,
 }
 
@@ -65,7 +71,7 @@ const SIZE: f64 = 15.0;
 impl Md {
     pub fn new(source: &str, dir: &Path, width: usize, u: f64, theme: Theme) -> Option<Md> {
         let space = CGColorSpace::new_device_rgb()?;
-        let mut m = Md { draws: Vec::new(), map: Map::default(), width, theme, u, y: 18.0 * u, block: 0, line: 0, fonts: Vec::new(), dir: dir.into(), space };
+        let mut m = Md { draws: Vec::new(), map: Map::default(), width, theme, u, y: 18.0 * u, block: 0, line: 0, fonts: Vec::new(), dir: dir.into(), fenced: false, space };
         m.read(source);
         m.map.height = m.y + 24.0 * u;
         Some(m)
@@ -84,7 +90,7 @@ impl Md {
         // the next block: a point, a number, a tick.
         let (mut x, mut lists, mut mark): (f64, Vec<Option<u64>>, Option<String>) = (left, Vec::new(), None);
         let mut quotes: Vec<f64> = Vec::new();
-        let mut code: Option<String> = None;
+        let mut code: Option<(String, String)> = None;
         let mut table: Option<(Vec<Alignment>, Vec<Row>)> = None;
         let mut image: Option<(String, usize)> = None;
         for (e, at) in Parser::new_ext(source, options).into_offset_iter() {
@@ -122,9 +128,10 @@ impl Md {
                         x += 18.0 * self.u;
                         st.dim = true;
                     }
-                    Tag::CodeBlock(CodeBlockKind::Fenced(_) | CodeBlockKind::Indented) => {
+                    Tag::CodeBlock(kind) => {
                         self.paragraph(&mut text, x, right, &mut mark, 0.35);
-                        code = Some(String::new());
+                        self.fenced = matches!(kind, CodeBlockKind::Fenced(_));
+                        code = Some((if let CodeBlockKind::Fenced(l) = kind { l.to_string() } else { String::new() }, String::new()));
                     }
                     Tag::Table(a) => table = Some((a, Vec::new())),
                     Tag::TableHead | Tag::TableRow => table.iter_mut().for_each(|t| t.1.push((line, Vec::new()))),
@@ -167,8 +174,8 @@ impl Md {
                     }
                     TagEnd::Heading(level) => self.heading(std::mem::take(&mut text), level, x, right),
                     TagEnd::CodeBlock => {
-                        if let Some(c) = code.take() {
-                            self.code(&c, x, right);
+                        if let Some((language, c)) = code.take() {
+                            self.code(&language, &c, x, right);
                         }
                     }
                     TagEnd::TableCell => {
@@ -184,7 +191,7 @@ impl Md {
                     _ => {}
                 },
                 Event::Text(t) => match &mut code {
-                    Some(c) => c.push_str(&t),
+                    Some(c) => c.1.push_str(&t),
                     None => text.push((t.to_string(), st)),
                 },
                 Event::Code(t) => text.push((t.to_string(), Style { code: true, ..st })),
@@ -261,6 +268,7 @@ impl Md {
                     continue;
                 }
                 let ink = match st {
+                    Style { ink: Some(c), .. } => *c,
                     Style { link: Some(_), .. } => self.theme.lead[1],
                     Style { code: true, .. } => (217, 184, 255),
                     Style { dim: true, .. } => DIM,
@@ -334,6 +342,8 @@ impl Md {
             }
             let at = Rect { x, y, w: *l.xs.last().unwrap_or(&0.0), h: height };
             self.map.runs.push(Run { at, text: l.text, xs: l.xs.iter().map(|v| v + x).collect(), block: self.block, line: self.line });
+            // Letters clip the colours, and two pieces of a line would clip each other.
+            let rainbow = rainbow && l.styles.iter().all(|s| *s == l.styles[0]);
             self.draws.push((y - height, y + height * 2.0, Draw::Text(l.ct, x, base, rainbow)));
             y += height;
         }
@@ -384,15 +394,19 @@ impl Md {
         self.y += if first { 16.0 } else { 11.0 } * self.u;
     }
 
-    fn code(&mut self, code: &str, x: f64, right: f64) {
+    fn code(&mut self, language: &str, code: &str, x: f64, right: f64) {
+        let mut colours = Lines::new(language, self.theme.lead[0]);
+        // An indented block has no line of its own before its first.
+        let fence = self.fenced;
         let pad = 13.0 * self.u;
         let (top, line) = (self.y, self.line);
         let slot = self.draws.len();
         let mut y = top + pad * 0.8;
         for (i, l) in code.trim_end_matches('\n').split('\n').enumerate() {
             self.block += 1;
-            self.line = line + 1 + i as u32;
-            let text = vec![(if l.is_empty() { " ".into() } else { l.replace('\t', "    ") }, Style { code: true, ..Default::default() })];
+            self.line = line + fence as u32 + i as u32;
+            let l = if l.is_empty() { " ".into() } else { l.replace('\t', "    ") };
+            let text = colours.next(&l).into_iter().map(|(t, ink)| (t, Style { code: true, ink, ..Default::default() })).collect();
             let lines = self.lines(&text, SIZE * self.u, INK, right - x - 2.0 * pad, true);
             // The box is that of the block, so none behind each line.
             let lines = lines.into_iter().map(|l| Line { styles: vec![Style::default(); l.styles.len()], ..l }).collect();
@@ -506,8 +520,9 @@ impl Md {
         self.draws.push((r.y, r.y + r.h, Draw::Frame(r, c, round)));
     }
 
-    /// The page from `top` on, `height` high, as red, green, blue and alpha.
-    pub fn strip(&self, top: f64, height: usize) -> Vec<u8> {
+    /// The page from `top` on, `height` high, as red, green, blue and alpha. With no
+    /// `ground` what is behind the text is left clear.
+    pub fn strip(&self, top: f64, height: usize, ground: bool) -> Vec<u8> {
         let (w, h) = (self.width, height as f64);
         let mut px = vec![0u8; w * height * 4];
         // SAFETY: the context writes into `px`, which is that large and lives longer.
@@ -517,8 +532,10 @@ impl Md {
         let ink = |k: Rgb| CGContext::set_rgb_fill_color(c, k.0 as f64 / 255.0, k.1 as f64 / 255.0, k.2 as f64 / 255.0, 1.0);
         // Core Graphics counts from the bottom.
         let rect = |r: &Rect| CGRect { origin: CGPoint { x: r.x, y: h - (r.y - top) - r.h }, size: CGSize { width: r.w, height: r.h } };
-        ink(BG);
-        CGContext::fill_rect(c, CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: w as f64, height: h } });
+        if ground {
+            ink(BG);
+            CGContext::fill_rect(c, CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: w as f64, height: h } });
+        }
         for (_, _, d) in self.draws.iter().filter(|d| d.1 > top && d.0 < top + h) {
             match d {
                 Draw::Text(l, x, base, rainbow) => {
@@ -569,5 +586,30 @@ impl Md {
         let g = unsafe { CGGradient::with_color_components(Some(&self.space), k.as_ptr(), at.as_ptr(), 3) };
         let all = CGGradientDrawingOptions::DrawsBeforeStartLocation | CGGradientDrawingOptions::DrawsAfterEndLocation;
         CGContext::draw_linear_gradient(Some(c), g.as_deref(), CGPoint { x, y: 0.0 }, CGPoint { x: x + wide, y: 0.0 }, all);
+    }
+}
+
+/// The words of a file. One that is not text is no page.
+pub fn source(file: &Path) -> Result<String, String> {
+    let b = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if b[..b.len().min(8000)].contains(&0) {
+        return Err(format!("{} is not text", file.display()));
+    }
+    Ok(String::from_utf8_lossy(&b).into_owned())
+}
+
+/// A picture's pixels as red, green, blue and alpha, and its size.
+#[cfg(test)]
+pub fn pixels(file: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
+    let space = CGColorSpace::new_device_rgb()?;
+    // SAFETY: the context writes into `px`, which is that large and lives longer.
+    unsafe {
+        let image = objc2_image_io::CGImageSource::with_data(&CFData::from_bytes(file), None)?.image_at_index(0, None)?;
+        let (w, h) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
+        let mut px = vec![0u8; w * h * 4];
+        let ctx = CGBitmapContextCreate(px.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), CGImageAlphaInfo::PremultipliedLast.0)?;
+        CGContext::draw_image(Some(&ctx), CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: w as f64, height: h as f64 } }, Some(&image));
+        drop(ctx);
+        Some((px, w, h))
     }
 }

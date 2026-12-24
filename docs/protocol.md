@@ -163,6 +163,7 @@ The window:
 |---|---|
 | `cols`, `rows` | Client window size. Row 0 is the tab bar, the last row the status line. |
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
+| `pictures` | A client shows pictures (section 6). |
 | `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
@@ -218,6 +219,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `f` | the palette (`ph finder`) in a popup of 90 by 86 percent, or away with it. It is told the pane in front, and what he picks opens as seen from that. In place of another popup if one is open, but over a quick prompt's agent, which it is then about. |
 | `?` | the palette on its list of keys (`ph keys`), or away with it |
+| Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
 | `1`..`9` | tab by number |
@@ -233,6 +235,8 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 **Input in pieces.** A paste or an escape sequence that has started is held until it completes, and none of it is typed into the pane. After 5 s without any input its end is taken as lost: a paste is pasted as far as it came, a sequence is dropped. A paste over 1 MiB is passed on as it comes, in several blocks. A lone ESC is the Escape key after 50 ms on a `ui` connection without `kitty` and in the `input` request; with `kitty` it is held like any other sequence.
 
+**The mouse in pixels.** While a pane on screen has mode 1016, a client with `pictures` is sent `ESC [ ? 1016 h`, and its mouse reports are read as pixels of the window. The program gets pixels from the corner of its pane, or the middle of the cell from any other client.
+
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
 
 ## 6. Panes, programs and status
@@ -243,6 +247,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
+
 
 
 ## 7. Streams

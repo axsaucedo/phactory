@@ -124,7 +124,7 @@ impl Core {
         if !old && p.state == "done" && wants("done") {
             return end("done");
         }
-        if !w.text.is_empty() && screen::screen_text(&p.term).contains(w.text.as_str()) {
+        if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
             return Some(Met { state: self.shown_now(p).into(), text: true, ok: true });
         }
         if !p.exit.is_empty() {
@@ -322,6 +322,11 @@ impl Core {
                 Err(e) => e,
             },
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            // For the tests: what each client that draws the window should show.
+            "frames" => {
+                let of = |c: &Client| c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect::<Vec<Vec<_>>>();
+                Reply::text(serde_json::to_string(&self.ui.iter().filter(|c| c.pane.is_none()).map(of).collect::<Vec<_>>()).unwrap_or_default())
+            }
             // What the finder asks at every letter, so only what is known
             // already or quickly looked up, and no screens.
             "panes" => {
@@ -448,8 +453,7 @@ impl Core {
             }
             "read" => match need(target) {
                 Ok(id) => {
-                    let t = &self.panes[&id].term;
-                    Reply::text(if r.history { screen::history_text(t) } else { screen::screen_text(t) })
+                    Reply::text(self.panes[&id].text(r.history))
                 }
                 Err(e) => e,
             },
@@ -603,7 +607,7 @@ impl Core {
                 "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h], "shell": self.at_shell(p),
                 "term_w": p.term.cols().unwrap_or(0), "term_h": p.term.rows().unwrap_or(0),
                 "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
-                "text": screen::screen_text(&p.term),
+                "text": p.text(false),
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
@@ -654,7 +658,7 @@ impl Core {
         }
         let area = self.area();
         let mut s = json!({
-            "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients,
+            "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients, "pictures": self.ui.iter().any(|c| c.pictures),
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
             "looking": self.clients > 0 && self.term_focus,
         });

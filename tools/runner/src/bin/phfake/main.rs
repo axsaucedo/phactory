@@ -27,6 +27,13 @@
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
+//!   phfake pictures sends pictures by the kitty graphics protocol. Lines:
+//!                   send ID DATA MORE [KEYS]: a picture of one pixel in two pieces;
+//!                   show ID COLS ROWS: the characters that stand for it, then "shown ID";
+//!                   put ID KEYS DATA: any other command, with a=q or a=d and the like;
+//!                   flood ID N: N pictures of a megabyte, from that number on;
+//!                   say ID TEXT/TEXT: what its rows say; clear. Prints each answer
+//!                   as got "...".
 //!   phfake query    sends DA1 on start and prints the replies.
 //!   phfake hupless  ignores SIGHUP and SIGTERM and never exits on its own.
 //!   phfake colours  asks for the background, foreground and cursor colours,
@@ -35,11 +42,15 @@
 //!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //!                   logic: C-h/C-l move between its splits, and at its edge (or
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
-//!   phfake soak N   an agent that cycles states by itself with output bursts (seed N).
+//!   phfake soak N   an agent that fills its history, then cycles states by itself with output bursts (seed N).
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
 //!                   the line. What it leaves is any screen, not a known one.
+//!   phfake tui N    for each line typed, 60 repaints as Claude Code does them
+//!                   (seed N): held frames, a table, a growing list of agents, a
+//!                   spinner, a status line of emoji, scrolls, reports with emoji
+//!                   in the message. Then "painted" and the line.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -47,7 +58,7 @@
 //!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
-use ph_tools::{Rng, atoi, lossy, mkdir_all, quote, write_file};
+use ph_tools::{Rng, atoi, b64_encode, lossy, mkdir_all, quote, write_file};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
@@ -57,6 +68,34 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// What `phfake pictures` prints for a line.
+fn picture(line: &str) -> String {
+    let w: Vec<&str> = line.split_whitespace().collect();
+    let arg = |i: usize| w.get(i).copied().unwrap_or("");
+    let id = atoi(arg(1));
+    match arg(0) {
+        "send" => {
+            let keys = if arg(4).is_empty() { "a=T,U=1" } else { arg(4) };
+            format!("\x1b_Gi={id},{keys},f=32,s=1,v=1,m=1;{}\x1b\\\x1b_Gm=0;{}\x1b\\", arg(2), arg(3))
+        }
+        "put" => format!("\x1b_Gi={id},{};{}\x1b\\", arg(2), arg(3)),
+        "say" => format!("\x1b_ph;{id};{}\x1b\\", ph_tools::b64_encode(w[2..].join(" ").replace('/', "\n").as_bytes())),
+        "show" => {
+            // The marks of rows and columns 0 to 7. Only the first cell of a row has its own.
+            const MARKS: [char; 8] = ['\u{305}', '\u{30d}', '\u{30e}', '\u{310}', '\u{312}', '\u{33d}', '\u{33e}', '\u{33f}'];
+            let row = |r: &char| format!("\x1b[38;2;{};{};{}m\u{10eeee}{r}\u{305}{}\x1b[0m\r\n", id >> 16 & 255, id >> 8 & 255, id & 255, "\u{10eeee}".repeat(atoi(arg(2)) as usize - 1));
+            MARKS.iter().take(atoi(arg(3)) as usize).map(row).collect::<String>() + &format!("shown {id}\r\n")
+        }
+        "flood" => {
+            let part = "A".repeat(4000);
+            let one = |n: i64| (0..250).map(|i| format!("\x1b_G{}m={};{part}\x1b\\", if i == 0 { format!("i={},a=T,U=1,f=32,s=1,v=1,q=2,", id + n) } else { String::new() }, (i < 249) as u8)).collect::<String>();
+            (0..atoi(arg(2))).map(one).collect::<String>() + &format!("flooded {}\r\n", arg(2))
+        }
+        "clear" => "\x1b[H\x1b[2J".into(),
+        _ => String::new(),
+    }
+}
 
 fn size() -> (u16, u16) {
     // SAFETY: winsize is plain data and TIOCGWINSZ fills it.
@@ -299,6 +338,7 @@ impl FakeProg {
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
             "mouse" => out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n",
+            "pictures" => out + "pictures ready\r\n",
             "query" => out + "query\r\n\x1b[c",
             "hupless" => out + "hupless ready\r\n",
             "editor" => out + "editor ready split=left\r\n",
@@ -320,8 +360,9 @@ impl FakeProg {
                 self.all.lock().unwrap().extend_from_slice(b);
                 return (Vec::new(), false);
             }
+            "pictures" if b.starts_with(b"\x1b_") => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
             "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
-            "hupless" | "soak" | "hostile" | "scribble" => return (Vec::new(), false),
+            "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
         let mut echo = Vec::new();
@@ -333,7 +374,7 @@ impl FakeProg {
                     if !self.agent && ["claude", "codex", "copilot"].iter().any(|a| line.starts_with(a)) {
                         out(std::mem::take(&mut echo)); // what comes next is another program's
                     }
-                    let (s, exit) = self.run(&line);
+                    let (s, exit) = if self.kind == "pictures" { (picture(&line), false) } else { self.run(&line) };
                     echo.extend_from_slice(s.as_bytes());
                     if exit {
                         return (echo, true);
@@ -500,6 +541,10 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
 /// An agent cycling through states on its own, with output bursts.
 fn soak(seed: u64) {
     let mut r = Rng(seed);
+    // Fill the history first, so that the memory the soak watches is the
+    // daemon's own from the start and not that of histories still filling.
+    let fill: String = (0..20000).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
+    out(fill);
     for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
         let mut b = osc7501(st, if *st == "blocked" { "permission" } else { "" });
         for j in (1..=r.intn(400)).rev() {
@@ -571,6 +616,57 @@ fn scribble(seed: u64) {
     }
 }
 
+/// Characters that a terminal may count in more than one way: a wide one, a
+/// narrow one made wide by U+FE0F, one narrow by U+FE0E, several joined into
+/// one, a flag, a skin tone, a keycap, combining marks, and plain narrow ones.
+const ODD: [&str; 16] = ["🌴", "👾", "⚛️", "📂", "🗑️", "⚛", "👨‍💻", "🇩🇪", "👍🏽", "1️⃣", "e\u{301}\u{302}", "漢字", "⏺", "✔️", "❤︎", "☝🏽"];
+
+/// Repaint like Claude Code. The wide characters go to any place, also over the
+/// half of another one and to the last column.
+fn paint(seed: u64) {
+    let mut r = Rng(seed);
+    out("ready ");
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        for frame in 0..60 {
+            let (w, h) = size();
+            let (w, h) = (w.max(4) as usize, h.max(8) as usize);
+            let mut b = String::from("\x1b[?2026h\x1b[?25l");
+            let odd = |r: &mut Rng, n: usize| (0..n).map(|_| ODD[r.intn(ODD.len())].to_string() + ["", " ", "a"][r.intn(3)]).collect::<String>();
+            for _ in 0..1 + r.intn(3) {
+                b += &match r.intn(11) {
+                    // The rest scrolls up over a bottom that stays.
+                    0 => format!("\x1b[1;{}r\x1b[{0}H{}\x1b[r", h - 4, "\r\n".repeat(1 + r.intn(3))),
+                    1 => format!("\x1b[{};1H\x1b[2K⏺ {}\r\n\x1b[2K  └  {}", 1 + r.intn(h - 5), odd(&mut r, 3), odd(&mut r, 4)),
+                    2 => {
+                        let row = 1 + r.intn(h - 6);
+                        let cell = odd(&mut r, 2);
+                        format!("\x1b[{row};3H┌{0}┬{0}┐\x1b[{1};3H│ {cell} │ Left\x1b[K\x1b[{2};3H└{0}┴{0}┘\x1b[K", "─".repeat(8), row + 1, row + 2)
+                    }
+                    3 => format!("\x1b[{};{}H{}", 1 + r.intn(h - 4), 1 + r.intn(w), ODD[r.intn(ODD.len())]),
+                    4 => format!("\x1b[{};{}H{}", 1 + r.intn(h - 4), 1 + r.intn(w), ["x", "\x1b[K", "\x1b[1K", "\x1b[2P", "\x1b[3@", "\x1b[X"][r.intn(6)]),
+                    5 => format!("\x1b[{};{}H\x1b[7m{}\x1b[0m", 1 + r.intn(h - 4), 1 + r.intn(w), odd(&mut r, 6)),
+                    // The list of its agents: one more in the middle, or the time
+                    // and the tokens of all, at their place in the row.
+                    6 => format!("\x1b[2;{}r\x1b[{};1H\x1b[L  ◯ general-purpose  Running {}\x1b[r", h - 4, 2 + r.intn(6), odd(&mut r, 1)),
+                    7 => (2..8).map(|y| format!("\x1b[{y};30H{frame}s · ↓ {}k", r.intn(999))).collect(),
+                    _ => String::new(),
+                };
+            }
+            b += &format!("\x1b[{};1H\x1b[2K{} Working… {frame}", h - 3, ["✻", "✶", "·", "✢"][frame % 4]);
+            b += &format!("\x1b[{h};1H\x1b[2K  \x1b[38;2;184;44;255m{}\x1b[0m\x1b[{};3H\x1b[?25h\x1b[?2026l", odd(&mut r, 5), h - 1);
+            if r.intn(6) == 0 {
+                b += &format!("\x1b]7501;state={}:msg={}\x1b\\", ["working", "blocked:kind=question"][r.intn(2)], b64_encode(odd(&mut r, 7).as_bytes()));
+            }
+            // Cut anywhere, as a pty does.
+            let at = r.intn(b.len());
+            out(&b.as_bytes()[..at]);
+            sleep_ms(r.intn(5) as u64);
+            out(&b.as_bytes()[at..]);
+        }
+        out(format!("\x1b[{};1H\x1b[2Kpainted {line} ", size().1.max(8) - 1));
+    }
+}
+
 enum Event {
     Resized,
     Input(Vec<u8>),
@@ -635,7 +731,7 @@ fn main() {
         // codex resume ID
         (f.kind, f.session, f.resumed) = ("agent".into(), argv[2].clone(), true);
     }
-    const KINDS: [&str; 12] = ["sh", "agent", "keys", "keylog", "mouse", "query", "hupless", "colours", "editor", "soak", "hostile", "scribble"];
+    const KINDS: [&str; 13] = ["sh", "agent", "keys", "keylog", "mouse", "query", "hupless", "colours", "editor", "soak", "hostile", "scribble", "tui"];
     if agent && f.kind != "agent" && !KINDS.contains(&f.kind.as_str()) {
         (f.kind, f.prompt) = ("agent".into(), argv[1].clone());
         f.session = f.prompt.split_whitespace().find_map(|w| w.strip_prefix("id=")).unwrap_or("").into();
@@ -676,9 +772,10 @@ fn main() {
         "soak" => {
             std::thread::spawn(move || soak(seed));
         }
-        "scribble" => {
+        "scribble" | "tui" => {
+            let tui = f.kind == "tui";
             std::thread::spawn(move || {
-                scribble(seed); // reads what is typed itself, until there is no more
+                if tui { paint(seed) } else { scribble(seed) } // reads what is typed itself, until there is no more
                 std::process::exit(0);
             });
             while rx.recv().is_ok() {

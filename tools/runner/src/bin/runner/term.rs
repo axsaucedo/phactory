@@ -18,6 +18,8 @@
 //   termsize N COLS ROWS [CW CH]   resize the pty (the client gets SIGWINCH), with a cell of CW x CH pixels
 //   termkill N SIG                 signal the client process
 //   termclose N                    close the terminal (the client's session gets SIGHUP)
+//   termwait N SECS                wait up to SECS for client N to end by itself, asking the
+//                                  daemon nothing meanwhile (a request could make it draw again)
 //   samescreen N M                 the two clients' drawn screens are identical, cell for cell
 //   phrun NAME [@own|@N] args...   run `ph args` and wait; NAME.out NAME.err NAME.code
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
@@ -31,9 +33,12 @@
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once), N.programs (the pictures of programs that
 // the terminal has now, each as its data) and N.fx.*, what a shader would read in the
-// terminal's palette (docs/protocol.md section 10, see fx_keys).
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, env_or, sleep_ms, sock_prefix};
-use crate::proto::Snap;
+// terminal's palette (docs/protocol.md section 10, see fx_keys). N.fx.since.typed
+// and N.fx.since.moves say whether the cursor's flare and smear were on at any
+// moment since the last key went to the client: they last 0.45 s, less than one
+// look at a busy machine takes.
+use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
+use crate::proto::{Snap, call, op};
 use crate::wf::{Step, outer_key, settle};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
@@ -55,10 +60,13 @@ pub struct Term {
     proc: Arc<Proc>,
     seen: Mutex<Seen>,
     composed: bool, // the whole screen, not one pane passed through
+    sock: String, // of the daemon it is a client of
 }
 
 struct Seen {
     out: Vec<u8>,
+    /// How much of `out` there was when the last key went to the client.
+    keyed: usize,
     last: Instant,
     cols: i64,
     rows: i64,
@@ -131,15 +139,27 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
     b.windows(what.len()).position(|w| w == what.as_bytes())
 }
 
-/// A character that takes two cells, of those the workflows print.
-fn wide(c: char) -> bool {
-    matches!(c, '\u{2e80}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}' | '\u{1f300}'..='\u{1faff}')
+/// The text of every cell, row by row.
+type Cells = Vec<Vec<String>>;
+
+/// Where a screen is not the frame the daemon sent: the first such cell. Only
+/// the daemon knows what it put for the logo of a client that has no pictures.
+fn astray(shows: &Cells, sent: &Cells) -> Option<String> {
+    if shows.len() != sent.len() {
+        return Some(format!("{} rows, and {} were sent", shows.len(), sent.len()));
+    }
+    shows.iter().zip(sent).enumerate().find_map(|(y, (a, b))| {
+        let x = (0..a.len().max(b.len())).find(|x| a.get(*x) != b.get(*x) && !b.get(*x).is_some_and(|c| c.starts_with('\u{10eeee}')))?;
+        Some(format!("row {y} from column {x} on: it shows {}, and {} was sent", quote(a[x.min(a.len())..].concat().as_bytes()), quote(b[x.min(b.len())..].concat().as_bytes())))
+    })
 }
 
-/// One that combines with the character before it and takes no cell, of those
-/// ph draws: they say which part of a picture a placeholder is.
-fn combines(c: char) -> bool {
-    matches!(c, '\u{300}'..='\u{36f}')
+/// Where a letter or a line is at another place in a terminal that counts the
+/// columns of emoji in its own way. What becomes of the emoji is up to it.
+fn moved(cells: &Cells, plain: &Cells) -> Option<String> {
+    let firm = |c: &str| c.chars().next().is_some_and(|c| c < '\u{2300}' || ('\u{2500}'..='\u{259f}').contains(&c)) && c.chars().count() == 1;
+    let mut all = cells.iter().zip(plain).enumerate().flat_map(|(y, (a, b))| a.iter().zip(b).enumerate().map(move |(x, c)| (x, y, c)));
+    all.find(|(_, _, (a, b))| firm(a) && a != b).map(|(x, y, (a, b))| format!("{a:?} at {x},{y} is {b:?} there"))
 }
 
 /// What a picture's number says (src/marks.rs), as `codex blocked`, and more
@@ -155,20 +175,15 @@ fn logo(n: u32) -> Option<String> {
     Some(more.iter().filter(|m| m.0).fold(format!("{tool} {state}"), |s, m| s + m.1))
 }
 
-/// The logos in a row, from its characters and the colours of its cells.
-fn logos(row: &str, styles: &[Value], held: &BTreeMap<u32, String>) -> Vec<String> {
-    let (mut out, mut x, mut it) = (Vec::new(), 0, row.chars().peekable());
-    while let Some(c) = it.next() {
-        let marks: String = std::iter::from_fn(|| it.next_if(|c| combines(*c))).collect();
-        if c == '\u{10eeee}' && marks == "\u{305}\u{305}" {
-            let sgr = styles.get(x).and_then(|s| s.as_str()).unwrap_or("");
-            let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
-            let of_program = |n| held.get(&n).map(|d| format!("picture {d}"));
-            out.push(n.and_then(|n| logo(n).or_else(|| of_program(n))).unwrap_or("?".into()));
-        }
-        x += 1 + wide(c) as usize;
-    }
-    out
+/// The logos in a row, from the text of its cells and their colours, and the
+/// pictures of programs (`held`), each at the cell that says which row it is.
+fn logos(row: &[Value], styles: &[Value], held: &BTreeMap<u32, String>) -> Vec<String> {
+    row.iter().zip(styles).filter(|(c, _)| **c == "\u{10eeee}\u{305}\u{305}").map(|(_, s)| {
+        let sgr = s.as_str().unwrap_or("");
+        let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
+        let of_program = |n| held.get(&n).map(|d| format!("picture {d}"));
+        n.and_then(|n| logo(n).or_else(|| of_program(n))).unwrap_or("?".into())
+    }).collect()
 }
 
 /// The pictures of programs (src/pictures.rs) that the terminal has now: the
@@ -185,6 +200,7 @@ fn held(out: &[u8]) -> BTreeMap<u32, String> {
         }
         match key("a") {
             Some("t") => drop(all.insert(id, format!("-{data}"))),
+            Some("T") => drop(all.insert(id, data.into())),
             Some("p") => drop(all.entry(id).and_modify(|d| *d = d.trim_start_matches('-').into())),
             Some("d") => drop(all.remove(&id)),
             _ => drop(all.entry(id).and_modify(|d| d.push_str(data))),
@@ -324,6 +340,27 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".pick".into(), if w[235] & 3 == 0 { pick.into() } else { format!("{pick} {} to {} within {} from its {end}", pair(w[232]), pair(w[233]), pair(w[234])) });
 }
 
+/// Whether any palette write in `b` set the cursor's flare (typed) or smear
+/// (moves) in entry 18, where fx_keys reads them.
+fn cursor_since(b: &[u8]) -> (bool, bool) {
+    let (mut typed, mut moves, mut b) = (false, false, b);
+    while let Some(i) = find(b, "\x1b]4;") {
+        b = &b[i + 4..];
+        let end = find(b, "\x1b\\").unwrap_or(b.len());
+        let words = lossy(&b[..end]);
+        for w in words.split(';').collect::<Vec<_>>().chunks(2) {
+            if let [n, c] = w
+                && *n == "18"
+                && let Some(v) = c.strip_prefix('#').and_then(|c| u32::from_str_radix(c, 16).ok())
+            {
+                typed |= v >> 4 & 1 == 1;
+                moves |= v >> 5 & 1 == 1;
+            }
+        }
+    }
+    (typed, moves)
+}
+
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
@@ -429,7 +466,11 @@ impl Term {
     }
 
     fn keys(&self, name: &str, m: &mut Keys) {
-        let v = match self.screen() {
+        self.keys_of(name, self.screen(), m);
+    }
+
+    fn keys_of(&self, name: &str, screen: Result<Value, String>, m: &mut Keys) {
+        let v = match screen {
             Ok(v) => v,
             Err(e) => {
                 m.insert(format!("{name}.error"), e);
@@ -443,7 +484,7 @@ impl Term {
         let held = held(&self.seen.lock().unwrap().out);
         m.insert(format!("{name}.programs"), held.values().cloned().collect::<Vec<_>>().join(", "));
         for (y, r) in rows.into_iter().enumerate() {
-            m.insert(format!("{name}.logos.{y}"), logos(&r, &list(&v["styles"][y]), &held).join(", "));
+            m.insert(format!("{name}.logos.{y}"), logos(&list(&v["cells"][y]), &list(&v["styles"][y]), &held).join(", "));
             m.insert(format!("{name}.row.{y}"), r);
         }
         for (y, r) in list(&v["styles"]).iter().enumerate() {
@@ -480,6 +521,9 @@ impl Term {
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());
         m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
+        let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
+        m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
+        m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
 }
@@ -500,7 +544,7 @@ impl Daemon {
             let mut owns = self.owns.lock().unwrap();
             let n = owns.len() + SOCK_N.load(Ordering::SeqCst) * 10;
             let o = owns.entry(target.into()).or_insert_with(|| Own {
-                sock: format!("{}/.{}-{}-own{n}.sock", env_or("HOME", ""), sock_prefix(), std::process::id()),
+                sock: format!("{}/own{n}.sock", run_dir()),
                 dir: format!("{}/own-{}", self.dir, target.trim_start_matches('@')),
             });
             (sock, dir) = (o.sock.clone(), o.dir.clone());
@@ -508,13 +552,14 @@ impl Daemon {
         let mut cmd = Command::new(ph_bin());
         for (k, _) in std::env::vars_os() {
             let n = k.to_string_lossy();
-            if n.starts_with("PH_") || n.starts_with("TMUX") || n.starts_with("LC_") {
+            if (n.starts_with("PH_") && n != "PH_VIEW_BIN") || n.starts_with("TMUX") || n.starts_with("LC_") {
                 cmd.env_remove(&k);
             }
         }
         cmd.args(args).current_dir(&self.dir).env("PH_SOCK", sock).env("PH_DIR", dir).env("PH_STORES", &self.dir);
         cmd.env("PH_DEFAULT_CMD", format!("{} sh", self.fake)).env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
+        cmd.env("PH_RUN_DIR", run_dir());
         cmd
     }
 
@@ -548,14 +593,16 @@ impl Daemon {
             _ => &mut cmd,
         };
         let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
+        let sock = cmd.get_envs().find(|(k, _)| *k == "PH_SOCK").and_then(|(_, v)| v).map_or(String::new(), |v| v.to_string_lossy().into());
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: left.into(), last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), keyed: 0, last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
+            sock,
         });
         self.terms.lock().unwrap().insert(name.into(), t.clone());
         let reader = t.clone();
@@ -587,8 +634,9 @@ impl Daemon {
     }
 
     /// What must hold on every live client's drawn screen once it has caught
-    /// up with the daemon: the tab bar on row 0, exactly one focused border,
-    /// and every focused corner closed inside the window.
+    /// up with the daemon: in every cell what the daemon thinks is there (also in
+    /// a terminal that counts emoji in another way, but for those), the tab bar on row 0, exactly one focused border, and every focused corner
+    /// closed inside the window.
     pub fn drawn_invariants(&self, s: &Snap) -> Vec<String> {
         let mut bad = Vec::new();
         let terms = self.terms.lock().unwrap().clone();
@@ -601,8 +649,21 @@ impl Daemon {
                 continue;
             }
             let mut m = Keys::new();
-            t.keys(name, &mut m);
-            let screen: Vec<Vec<char>> = (0..rows).map(|y| m.get(&format!("{name}.row.{y}")).map_or(Vec::new(), |r| r.chars().filter(|c| !combines(*c)).flat_map(|c| [Some(c), wide(c).then_some(' ')]).flatten().collect())).collect();
+            let frames = || -> Vec<Cells> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
+            let sent = frames();
+            let v = t.screen();
+            let cells = |k: &str| -> Cells { v.as_ref().ok().and_then(|v| serde_json::from_value(v[k].clone()).ok()).unwrap_or_default() };
+            let (screen, plain) = (cells("cells"), cells("plain"));
+            if let Some(m) = moved(&screen, &plain) {
+                bad.push(format!("client {name} in a terminal that counts each character: {m}"));
+            }
+            t.keys_of(name, v, &mut m);
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, f)).collect();
+            // Under a program that never stops printing it is behind by a frame, always.
+            // And one that is stopped shows an old frame.
+            if off.len() == sent.len() && frames() == sent && !proc_state(t.proc.pid).starts_with('T') {
+                bad.push(format!("client {name} does not show what it was sent: {}", off.first().map_or("no frame", |s| s)));
+            }
             let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
             for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty() && !l.starts_with("picture ")) {
                 if !sent.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
@@ -617,16 +678,16 @@ impl Daemon {
                 continue;
             }
             let active = "38;2;43;183;253";
-            let is = |x: i64, y: i64, ch: char| {
-                screen[y as usize].get(x as usize) == Some(&ch) && m.get(&format!("{name}.sgr.{x}.{y}")).is_some_and(|s| s.contains(active))
+            let is = |x: i64, y: i64, ch: &str| {
+                screen.get(y as usize).and_then(|r| r.get(x as usize)).is_some_and(|c| c == ch) && m.get(&format!("{name}.sgr.{x}.{y}")).is_some_and(|s| s.contains(active))
             };
             let cells = (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y)));
-            let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, '╭')).collect();
+            let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, "╭")).collect();
             let [(x0, y0)] = corners[..] else {
                 bad.push(format!("client {name}: {} focused borders drawn, want 1", corners.len()));
                 continue;
             };
-            if y0 < 1 || !(y0 + 1..rows - 1).any(|y| is(x0, y, '╰')) {
+            if y0 < 1 || !(y0 + 1..rows - 1).any(|y| is(x0, y, "╰")) {
                 bad.push(format!("client {name}: the focused border at {x0},{y0} is not closed inside the window"));
             }
         }
@@ -695,12 +756,18 @@ impl Daemon {
                         .collect()
                 })
             }
-            "termkeys" => {
-                let b: Vec<u8> = st.args(2).iter().flat_map(|k| outer_key(k)).collect();
+            "termkeys" | "termraw" | "termpaste" => {
+                let b: Vec<u8> = match what.as_str() {
+                    "termkeys" => st.args(2).iter().flat_map(|k| outer_key(k)).collect(),
+                    "termraw" => st.raw(2).into(),
+                    _ => [b"\x1b[200~", st.raw(2), b"\x1b[201~"].concat(),
+                };
+                {
+                    let mut s = t.seen.lock().unwrap();
+                    s.keyed = s.out.len();
+                }
                 write_all(&*t.master()?, &b)
             }
-            "termraw" => write_all(&*t.master()?, st.raw(2)),
-            "termpaste" => write_all(&*t.master()?, &[b"\x1b[200~", st.raw(2), b"\x1b[201~"].concat()),
             "termsize" => {
                 let (cols, rows) = (st.num(2), st.num(3));
                 {
@@ -713,6 +780,10 @@ impl Daemon {
                 Ok(())
             }
             "termkill" => t.proc.signal(st.num(2) as i32),
+            "termwait" => {
+                let secs = st.num(2).max(1) as u64;
+                if t.proc.wait(Duration::from_secs(secs)) { Ok(()) } else { Err(format!("client {} still runs after {secs} s", st.arg(1))) }
+            }
             _ => {
                 // termclose: the reader lets go within 20 ms, and that closes the pty.
                 t.master.lock().unwrap().take();
