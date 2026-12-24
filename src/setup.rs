@@ -338,8 +338,32 @@ fn shader() -> String {
 /// shaders again on a reload only when their names changed. 1.4 loads them
 /// always, because it compares where the names are in memory, and we should not
 /// depend on that.
+///
+/// Ours needs no animation loop: the daemon's numbers ask for a picture whenever
+/// something moves. With the loop, which Ghostty has on by default for any
+/// shader, the window in front is drawn anew every 8 ms for nothing. A shader
+/// of his own may need it, and what he wrote about it himself stays.
 fn conf_text() -> String {
-    format!("# Written by `ph setup`, and written over by the next one.\ncustom-shader = {}\nenv = PH_SHADER={}\n", shader(), fx::shader_id())
+    let own = configs().1.iter().any(|f| has_shaders(f, 0));
+    let still = if own { "" } else { "custom-shader-animation = false\n" };
+    format!("# Written by `ph setup`, and written over by the next one.\ncustom-shader = {}\n{still}env = PH_SHADER={}\n", shader(), fx::shader_id())
+}
+
+/// Whether a Ghostty config, or one that it loads, has shaders of his own or
+/// says when they are drawn. Ours is not one of them.
+fn has_shaders(file: &str, deep: u8) -> bool {
+    let dir = file.rsplit_once('/').map_or("", |f| f.0);
+    fs::read_to_string(file).unwrap_or_default().lines().filter_map(|l| l.split_once('=')).any(|(key, value)| {
+        let value = value.trim().trim_matches('"').trim_start_matches('?').trim_matches('"');
+        match key.trim() {
+            "custom-shader" | "custom-shader-animation" => !value.is_empty(),
+            "config-file" if deep < 4 && value != ours("ghostty.conf") && value != short(&ours("ghostty.conf")) => {
+                let path = value.strip_prefix("~/").map_or_else(|| if value.starts_with('/') { value.into() } else { format!("{dir}/{value}") }, |r| format!("{}/{r}", home()));
+                has_shaders(&path, deep + 1)
+            }
+            _ => false,
+        }
+    })
 }
 
 // ---- .zshrc ----
