@@ -518,7 +518,16 @@ impl Core {
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
-        let evs = decode(&mut c.dec);
+        let mut evs = decode(&mut c.dec);
+        if c.pixels {
+            for e in &mut evs {
+                if let Ev::Mouse(m) = e {
+                    let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
+                    m.px = Some(at);
+                    (m.x, m.y) = (at.0.div_euclid(c.win.cell.0.max(1) as i32), at.1.div_euclid(c.win.cell.1.max(1) as i32));
+                }
+            }
+        }
         // Leaving the window is not doing something in it.
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             c.used = Instant::now();

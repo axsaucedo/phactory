@@ -7,6 +7,7 @@ use crate::agents::{self, Session};
 use crate::copy::Copy;
 use crate::draw::{self, Drawn};
 use crate::layout::PaneId;
+use crate::pictures::Pictures;
 use crate::proc;
 use crate::pty;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
@@ -178,6 +179,7 @@ pub struct Pane {
     /// What the mouse is selecting, or has just copied. Not a mode: no key
     /// goes to it.
     pub(super) sel: Option<Copy>,
+    pub(super) pics: Pictures,
     /// The first row shown while the view is not live (scrolled back, in
     /// copy mode or while the mouse selects), followed by the library as output scrolls and old rows
     /// are trimmed, so new output never moves what the owner is reading.
@@ -230,6 +232,7 @@ impl Pane {
     /// pane, so the last frame it finished is kept if another has begun.
     pub(super) fn output(&mut self, b: &[u8], shown: bool) {
         self.input.ready.set(true);
+        self.pics.feed(b);
         // One read of the pty often has the end of a frame and the start of
         // the next: that is the moment to look, or a program that draws all
         // the time would be seen only when a hold runs out.
@@ -357,6 +360,7 @@ impl Core {
     pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, cwd: String, (cols, rows): (u16, u16)) -> Result<(), String> {
         let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
         let _ = term.set_scrollback_max_lines(None);
+        let _ = term.no_pictures(); // ours go past it (pictures.rs)
         let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
@@ -449,6 +453,7 @@ impl Core {
                 exit: String::new(),
                 copy: None,
                 sel: None,
+                pics: Pictures::default(),
                 hold: None,
                 held_alt: false,
                 msg: String::new(),

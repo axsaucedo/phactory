@@ -1,0 +1,40 @@
+# A picture that a program sends for placeholder characters goes to the terminal
+# with a number of ph's own, so two programs that use the same one do not meet.
+# One that would land at the window's cursor is dropped, and so are characters
+# that name no picture of their pane. A window that comes later gets them too, and
+# a pane that closes takes its own away.
+ref: own
+newtab A /bin/sh
+split A h B /bin/sh
+term G 160 40 +shader
+expect clients=1 G.programs= tabs=1
+# Data in two pieces, then its place, and its two characters in the colour 0,1,5.
+write show.sh "printf '\\033_Ga=t,i=261,f=32,s=1,v=1,m=1;%s\\033\\\\' $1; printf '\\033_Gm=0;%s\\033\\\\' $2\nprintf '\\033_Ga=p,U=1,i=261,c=2,r=1\\033\\\\'\nprintf '\\n\\033[38;2;0;1;5m\\364\\216\\273\\256\\314\\205\\314\\205\\364\\216\\273\\256\\314\\205\\314\\215\\033[0m here\\n'"
+write lost.sh "printf '\\033_Ga=T,f=32,s=1,v=1;LOST\\033\\\\'\nprintf '\\033[38;2;0;1;6m\\364\\216\\273\\256\\314\\205\\314\\205\\033[0m none\\n'"
+write bye.sh "printf '\\033_Ga=d,d=I,i=261\\033\\\\'"
+say A sh show.sh AAAA BBBB
+expect A.text~="here" G.programs="AAAABBBB" G.screen~="􎻮"
+say B sh show.sh CCCC DDDD
+expect B.text~="here" G.programs="AAAABBBB, CCCCDDDD"
+say B sh lost.sh
+expect B.text~="none" G.programs="AAAABBBB, CCCCDDDD" G.screen!~="LOST"
+# A window that comes later has them all, one that shows no pictures has none.
+term H 160 40 +shader
+expect clients=2 H.programs="AAAABBBB, CCCCDDDD"
+samescreen G H
+term I 160 40
+expect clients=3 I.programs= I.screen!~="􎻮"
+# Another picture under the same number takes the place of the first.
+say A sh show.sh EEEE FFFF
+expect G.programs="CCCCDDDD, EEEEFFFF" H.programs="CCCCDDDD, EEEEFFFF"
+# Behind another tab they stay, and a pane there sends its own when it comes to the front.
+newtab C /bin/sh
+expect tabs=2 G.programs="CCCCDDDD, EEEEFFFF"
+say C sh show.sh GGGG HHHH
+expect G.programs="CCCCDDDD, EEEEFFFF, GGGGHHHH"
+say C sh bye.sh
+expect G.programs="CCCCDDDD, EEEEFFFF" H.programs="CCCCDDDD, EEEEFFFF"
+kill B
+expect G.programs="EEEEFFFF" H.programs="EEEEFFFF"
+kill A
+expect G.programs= H.programs=

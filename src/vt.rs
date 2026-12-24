@@ -277,6 +277,7 @@ impl Mode {
     pub const BRACKETED_PASTE: Mode = Mode(2004);
     pub const FOCUS_EVENTS: Mode = Mode(1004);
     pub const MOUSE_SGR: Mode = Mode(1006);
+    pub const MOUSE_PIXELS: Mode = Mode(1016);
     pub const ALT_SCROLL: Mode = Mode(1007);
     pub const MOUSE_BUTTON: Mode = Mode(1002);
     pub const MOUSE_ANY: Mode = Mode(1003);
@@ -331,6 +332,13 @@ impl Terminal {
     pub fn set_scrollback_max_bytes(&mut self, n: Option<usize>) -> Result<()> {
         let v = n.unwrap_or(usize::MAX);
         self.set(ffi::GhosttyTerminalOption::GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &v as *const usize as *const _)
+    }
+
+    /// Keep no pictures, and answer no program that sends or asks for one. The
+    /// library would hold a second copy of each, and say yes to a program whose
+    /// pictures need the window's own cursor, which nobody would see.
+    pub fn no_pictures(&mut self) -> Result<()> {
+        self.set(ffi::GhosttyTerminalOption::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &0u64 as *const u64 as *const _)
     }
 
     /// The default foreground, background and cursor colours and the 256

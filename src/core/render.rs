@@ -11,8 +11,10 @@ use crate::input::Decoder;
 use crate::layout::{self, PaneId};
 use crate::look;
 use crate::marks::Mark;
+use crate::pictures;
 use crate::proto::frame;
 use crate::stream::Sub;
+use crate::vt::Mode;
 use std::time::{Duration, Instant};
 
 /// Over this many bytes not yet read by a client, frames wait: the client
@@ -63,6 +65,10 @@ pub(super) struct Client {
     /// which colour of the line under the tabs.
     pub(super) pictures: bool,
     pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
+    /// The pictures of programs it has, by our number, and how much of each.
+    pub(super) pics: Vec<(u32, usize)>,
+    /// Its terminal says where the mouse is in pixels.
+    pub(super) pixels: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -188,6 +194,36 @@ impl Core {
                     bytes = [self.logos.upload(m, draw::logo_ink(m), cl.win.cell, line), bytes].concat();
                     cl.logos.2.push(m);
                 }
+            }
+            // A program's picture goes out before the first frame that can show it
+            // and is taken back after the first that cannot.
+            if pictures {
+                let mut new = Vec::new();
+                for p in self.panes.values().filter(|p| p.drawn.is_some()).flat_map(|p| &p.pics.all) {
+                    let had = cl.pics.iter().position(|h| h.0 == p.ours);
+                    new.extend_from_slice(p.rest(had.map_or(0, |i| cl.pics[i].1)));
+                    match had {
+                        Some(i) => cl.pics[i].1 = p.ready(),
+                        None => cl.pics.push((p.ours, p.ready())),
+                    }
+                }
+                if !new.is_empty() {
+                    bytes = [new, bytes].concat();
+                }
+                cl.pics.retain(|h| {
+                    let there = self.panes.values().any(|p| p.pics.all.iter().any(|p| p.ours == h.0));
+                    if !there {
+                        bytes.extend_from_slice(pictures::delete(h.0).as_bytes());
+                    }
+                    there
+                });
+            }
+            // Only while a program in front asks for it: what is not finer than a
+            // cell stays as it always was. The second one brings cells back.
+            let fine = pictures && self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::MOUSE_PIXELS).unwrap_or(false));
+            if fine != cl.pixels {
+                cl.pixels = fine;
+                bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
@@ -506,7 +542,11 @@ impl Core {
                 // The shader puts it to rest with the window too.
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
                 views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
-                contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
+                let mut rows = p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default();
+                if !p.pics.all.is_empty() {
+                    p.pics.place(&mut rows);
+                }
+                contents.push(rows);
                 ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
                     scene.active = id;

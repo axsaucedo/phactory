@@ -19,6 +19,7 @@ use crate::fx;
 use crate::layout::{self, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use crate::marks::{self, Mark};
+use crate::pictures;
 use crate::rows;
 use std::rc::Rc;
 use crate::screen::sgr;
@@ -168,14 +169,16 @@ pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal) {
                 continue;
             }
             let mut c = Cell { st: from.style(x), ..Default::default() };
-            c.st.fg_color = sanitise(c.st.fg_color);
-            c.st.bg_color = sanitise(c.st.bg_color);
-            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
             let wide = from.wide(x);
             if matches!(wide, CellWide::Narrow | CellWide::Wide) {
                 c.wide = wide == CellWide::Wide;
                 (c.ch, c.more) = from.text(x);
             }
+            if c.ch != marks::PLACE {
+                c.st.fg_color = sanitise(c.st.fg_color); // else it is the number of a picture
+            }
+            c.st.bg_color = sanitise(c.st.bg_color);
+            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
             row.push(c);
         }
         if let Some(n) = d.neon.get_mut(y) {
@@ -254,6 +257,9 @@ impl Rest {
     fn on(self, c: &mut Cell) {
         if let Some(m) = logo_in(c) {
             c.st.fg_color = rgb(Mark { rest: true, ..m }.number());
+            return;
+        }
+        if is_picture(c) {
             return;
         }
         let st = &mut c.st;
@@ -443,6 +449,15 @@ fn logo_in(c: &Cell) -> Option<Mark> {
     }
 }
 
+pub fn is_logo(c: &Cell) -> bool {
+    logo_in(c).is_some()
+}
+
+/// Part of a picture that a program sent.
+fn is_picture(c: &Cell) -> bool {
+    matches!(c.st.fg_color, StyleColor::Rgb(r, g, b) if c.ch == marks::PLACE && pictures::is_ours((r, g, b)))
+}
+
 /// Its colour. A grey logo is lighter than a grey word: it has less to show.
 pub fn logo_ink(m: Mark) -> Rgb {
     let state = STATES[m.state];
@@ -614,6 +629,9 @@ fn dimmed(c: &Cell) -> Cell {
         c => c,
     };
     let fg_color = logo_in(c).map_or_else(|| half(c.st.fg_color), |m| rgb(Mark { under: true, ..m }.number()));
+    if is_picture(c) {
+        return c.clone(); // its colour is its number, so a picture stays as bright as it is
+    }
     let bg_color = half(c.st.bg_color);
     let faint = c.st.faint || !matches!(fg_color, StyleColor::Rgb(..));
     Cell { st: Style { fg_color, bg_color, faint, ..c.st }, ..c.clone() }
@@ -1087,6 +1105,7 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                         other = logo_char(cell, m);
                         cell = &other;
                     }
+                    (None, Some(_)) if is_picture(cell) => {}
                     // Selected, or some program's: there is no such picture.
                     (None, _) => {
                         other = Cell { st: cell.st, ..Default::default() };
