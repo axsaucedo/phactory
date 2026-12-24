@@ -151,7 +151,10 @@ fn main() {
         },
         "" | "attach" => match client::ensure_daemon() {
             Ok(()) if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
-            Ok(()) => client::attach(None, setup::hint),
+            Ok(()) => {
+                setup::renew_shader();
+                client::attach(None, setup::hint)
+            }
             Err(e) => fail(&e),
         },
         "ls" => ls(json),
