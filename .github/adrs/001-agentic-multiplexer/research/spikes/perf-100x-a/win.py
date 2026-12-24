@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+A watcher writes the name of the app in front to tmp/front.log every second for as long as the window is open."""
 import json, os, pathlib, re, subprocess, sys, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[5]; TMP = ROOT / "tmp"; PLAY = TMP / "play"
 def front():
@@ -13,6 +14,7 @@ def cpu(pid):
 class Window:
     def __init__(self, shaders=(), extra="", command=None):
         PLAY.mkdir(exist_ok=True); (TMP / "room").mkdir(exist_ok=True); self.ctl("still"); self.cfg = TMP / f"win-{os.getpid()}.conf"; self.extra = extra
+        self.command = command or f"{sys.executable} -B {HERE / 'play.py'} {PLAY}"; self.write(shaders); self.on = True; self.log = open(TMP / "front.log", "a")
         self.before = front(); self.log.write(f"# window {time.strftime('%H:%M:%S')}, in front before: {self.before}\n"); self.watch = threading.Thread(target=self.watcher, daemon=True); self.watch.start()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
         subprocess.run(["open", "-g", "-n", "-a", "Ghostty", str(TMP / "room"), "--args", "--config-default-files=false", f"--config-file={self.cfg}"], check=True, env=env)

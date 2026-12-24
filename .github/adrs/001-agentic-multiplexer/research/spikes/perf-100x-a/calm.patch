@@ -1,5 +1,5 @@
 diff --git a/shader/phactory.glsl b/shader/phactory.glsl
-index 02dd8c3..de6fc1a 100644
+index 02dd8c3..fe7ec40 100644
 --- a/shader/phactory.glsl
 +++ b/shader/phactory.glsl
 @@ -265,7 +265,7 @@ vec3 markOf(vec3 col, vec3 c, vec2 v, int st) {
@@ -38,16 +38,17 @@ index 02dd8c3..de6fc1a 100644
      return mix(col, strings(col, p, x, base, base - ridge), smoothstep(6.0, 12.0, room) * smoothstep(0.0, 6.0, x) * mix(0.72, 1.0, LEVEL) * (FOCUSED ? 1.0 : 0.6));   // it goes before it is a stub
  }
  
-@@ -696,7 +696,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+@@ -696,7 +696,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
      MORE = (hdr & 128) != 0; LOGOS = (hdr & 64) != 0; STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
      bool moving = (hdr & 8) != 0;
      NOW = float(W(1));
 -    DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
-+    DRIFT = fract(float(W(18) >> 8) / 65535.0 + mod(iTime, 9.0) / 9.0);   // calm: Ghostty's own clock, and how far off the daemon wants it LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
++    DRIFT = fract(float(W(18) >> 8) / 65535.0 + mod(iTime, 9.0) / 9.0);   // calm: Ghostty's own clock, and how far off the daemon wants it
++    LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
      PAD = (styles >> 4) & 0xf;
      int gl = styles & 0xf;
      GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
-@@ -731,7 +731,75 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+@@ -731,7 +732,75 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
      if (lift > 0.0 && !popOpen) lift = 1.0 - lift;
      pop = px(pop);
  
@@ -123,7 +124,7 @@ index 02dd8c3..de6fc1a 100644
      if (!body) {
          if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
          else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
-@@ -743,63 +811,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+@@ -743,63 +812,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
  #else
      // ---- which pane is here, and which pixel of it ---------------------------------------------
      if (body) {
@@ -191,7 +192,7 @@ index 02dd8c3..de6fc1a 100644
          bool ghost = false, known = false, text = false;         // text: here is what a program wrote, and no line's light falls on it
          vec4 now = vec4(0.0), fin = vec4(0.0);
 diff --git a/src/fx.rs b/src/fx.rs
-index 43933de..0d67d63 100644
+index 43933de..886c8be 100644
 --- a/src/fx.rs
 +++ b/src/fx.rs
 @@ -47,6 +47,13 @@ const HIS: u32 = 1000;
@@ -234,7 +235,7 @@ index 43933de..0d67d63 100644
          let t = self.now();
          self.until = self.until.max(t + dur);
 -        self.fine = self.fine.max(t + dur);
-+        self.fine = self.fine.max(t + dur.min(COUNT)); // news breathes for seconds, which 30 a second are enough for
++        self.fine = self.fine.max(t + if dur > 2000 { 700 } else { dur }); // a question breathes for 6 s, which 30 a second are enough for once its ripple is over
          self.settled = false;
          Ev { t, dur }
      }

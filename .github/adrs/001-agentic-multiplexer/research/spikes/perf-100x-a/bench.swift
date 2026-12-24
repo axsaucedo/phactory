@@ -63,7 +63,7 @@ for s in scenes {
     let pic = dev.makeTexture(descriptor: d)!
     var b = [UInt8](raw); for i in stride(from: 0, to: b.count, by: 4) { b.swapAt(i, i + 2) }
     pic.replace(region: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0, withBytes: b, bytesPerRow: W * 4)
-    let u = uniforms(pal, 100)
+    let u = uniforms(pal, Float(ProcessInfo.processInfo.environment["ITIME"] ?? "100")!)
     if a[3] == "out" {
         for v in variants { let (_, t) = draw(v, pic, u); t.getBytes(&b, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0); for i in stride(from: 0, to: b.count, by: 4) { b.swapAt(i, i + 2) }; try Data(b).write(to: URL(fileURLWithPath: "\(a[4])/\(s)-\(v.name).rgba")) }
         continue

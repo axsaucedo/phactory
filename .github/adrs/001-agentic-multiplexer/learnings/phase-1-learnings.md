@@ -198,3 +198,8 @@ Appended as they happen, newest last.
 - 2026-12-24: make install wrote the new ph over the file the running daemon was started from, and macOS then killed every ph command at once (exit 137, "killed"). A binary is installed as a new file and moved into place; the same goes for anything else a running process was started from.
 - 2026-12-24. `UserPromptSubmit` also runs when a subagent's result starts a turn, and its event does not say which it was. ph knows better who asked, because the owner's Enter goes through it.
 - 2026-12-24. Our spike of 2026-12-20 had already seen `working`, "1 shell still running", 0.02 s after `Stop`, and noted it as a detail. A state that differs from what the owner would call it should have been an open question then.
+- 2026-12-24. Speed, 100x spike. Ghostty with no shader at all takes about half of what a picture costs today, so a faster shader can at most halve it. Pictures a second are what counts.
+- 2026-12-24. Speed, 100x spike. Any change of the palette makes Ghostty build every cell again: 60 a second cost 18% of a core, against 8% for an escape that changes nothing (`ESC [ m`), which draws a picture just the same, with `iTime` moved on.
+- 2026-12-24. Speed, 100x spike. The GPU lowers its clock when it has little to do, so the same picture takes 2 to 3 times as long in a quiet window as in a loop. Compare times only from the same kind of run.
+- 2026-12-24. Speed, 100x spike. `Fx::start` counts all of a long event as fine motion, so an agent that asks costs 125 ticks a second for 6 s.
+- 2026-12-24. Speed, 100x spike. A shader's cost says nothing about whether it draws right: one with a line lost in a comment had the same numbers. Look at a capture before believing a row.

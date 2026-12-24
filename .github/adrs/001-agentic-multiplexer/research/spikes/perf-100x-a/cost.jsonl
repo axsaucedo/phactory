@@ -97,3 +97,19 @@
 {"at": "10:35:34", "name": "60/s: today", "cpu": 9.3, "gpu": 17.91, "wsrv": 8.87, "power": "GPU Energy 3.653 W  states: OFF 33% P1 25% P2 7% P3 10% P4 13% P5 8% P6 4%"}
 {"at": "10:35:40", "name": "60/s: lean", "cpu": 9.2, "gpu": 12.79, "wsrv": 11.81, "power": "GPU Energy 0.000 W  states: OFF 27% P1 25% P2 10% P3 15% P4 14% P5 6% P6 2%"}
 {"at": "10:35:47", "name": "60/s: none", "cpu": 8.8, "gpu": 7.74, "wsrv": 12.31, "power": "GPU Energy 2.667 W  states: OFF 29% P1 37% P2 10% P3 11% P4 9% P5 4%"}
+{"at": "10:48:52", "name": "live, work: today", "cpu": 19.1, "gpu": 19.76, "wsrv": 4.59, "power": "GPU Energy 1.296 W  states: OFF 53% P1 26% P2 5% P3 5% P4 10% P5 2%"}
+{"at": "10:49:08", "name": "live, rest: today", "cpu": 9.9, "gpu": 9.82, "wsrv": 6.0, "power": "GPU Energy 0.972 W  states: OFF 59% P1 26% P2 4% P3 4% P4 6% P5 2%"}
+{"at": "10:49:16", "name": "live, work: today", "cpu": 19.1, "gpu": 19.27, "wsrv": 8.45, "power": "GPU Energy 1.654 W  states: OFF 35% P1 51% P2 5% P3 4% P4 5% P5 2%"}
+{"at": "10:49:31", "name": "live, rest: today", "cpu": 10.1, "gpu": 9.04, "wsrv": 7.73, "power": "GPU Energy 1.015 W  states: OFF 59% P1 25% P2 4% P3 4% P4 6% P5 1%"}
+{"at": "10:49:49", "name": "live, work: calm", "cpu": 1.6, "gpu": 2.85, "wsrv": 5.77, "power": "GPU Energy 0.532 W  states: OFF 71% P1 25% P2 1% P3 1% P4 2% P5 1%"}
+{"at": "10:50:07", "name": "live, rest: calm", "cpu": 2.2, "gpu": 2.82, "wsrv": 4.84, "power": "GPU Energy 0.368 W  states: OFF 82% P1 13% P3 1% P4 3% P5 1%"}
+{"at": "10:50:15", "name": "live, work: calm", "cpu": 1.8, "gpu": 2.89, "wsrv": 1.41, "power": "GPU Energy 0.277 W  states: OFF 88% P1 7% P4 3% P5 1%"}
+{"at": "10:50:30", "name": "live, rest: calm", "cpu": 1.8, "gpu": 2.98, "wsrv": 1.32, "power": "GPU Energy 0.277 W  states: OFF 89% P1 6% P2 1% P3 1% P4 3% P5 1%"}
+{"at": "10:51:29", "name": "live, work: calm", "cpu": 3.6, "gpu": 3.85, "wsrv": 1.74, "power": "GPU Energy 0.350 W  states: OFF 85% P1 8% P2 1% P3 1% P4 3% P5 1%"}
+{"at": "10:51:46", "name": "live, rest: calm", "cpu": 3.2, "gpu": 3.88, "wsrv": 1.76, "power": "GPU Energy 0.347 W  states: OFF 85% P1 9% P2 1% P3 1% P4 3% P5 1%"}
+{"at": "10:51:54", "name": "live, work: calm", "cpu": 3.4, "gpu": 3.65, "wsrv": 1.78, "power": "GPU Energy 0.382 W  states: OFF 85% P1 8% P2 1% P3 1% P4 4% P5 1%"}
+{"at": "10:52:08", "name": "live, rest: calm", "cpu": 3.4, "gpu": 3.9, "wsrv": 1.97, "power": "GPU Energy 0.379 W  states: OFF 84% P1 10% P2 1% P3 1% P4 3% P5 1%"}
+{"at": "10:52:26", "name": "live, work: today", "cpu": 18.1, "gpu": 20.49, "wsrv": 5.24, "power": "GPU Energy 1.359 W  states: OFF 51% P1 31% P2 4% P3 4% P4 8% P5 2%"}
+{"at": "10:52:43", "name": "live, rest: today", "cpu": 12.1, "gpu": 9.92, "wsrv": 4.21, "power": "GPU Energy 1.026 W  states: OFF 63% P1 20% P2 4% P3 5% P4 7% P5 1%"}
+{"at": "10:52:51", "name": "live, work: today", "cpu": 21.0, "gpu": 20.12, "wsrv": 5.85, "power": "GPU Energy 1.620 W  states: OFF 44% P1 36% P2 4% P3 5% P4 8% P5 2%"}
+{"at": "10:53:06", "name": "live, rest: today", "cpu": 9.9, "gpu": 9.07, "wsrv": 8.47, "power": "GPU Energy 1.334 W  states: OFF 53% P1 23% P2 6% P3 6% P4 9% P5 2%"}
