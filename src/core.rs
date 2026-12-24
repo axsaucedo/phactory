@@ -506,6 +506,7 @@ impl Core {
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
+        let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let evs = decode(&mut c.dec);
         // Leaving the window is not doing something in it.
@@ -516,6 +517,7 @@ impl Core {
         (self.from, self.typist) = (Some(id), Some(id));
         let ours = self.input_events(evs);
         self.from = None;
+        self.dirty |= self.watched() != watched; // what moves goes on in the other window
         if ours {
             self.dirty = true;
             self.save();

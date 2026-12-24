@@ -138,6 +138,7 @@ impl Core {
         self.read_front();
         let mut frames: [Option<(Grid, Cursor)>; 4] = Default::default();
         let mut dropped = Vec::new();
+        let watched = self.watched();
         for i in ready {
             let (ascii, shader) = (self.ui[i].ascii, self.shader_on(i));
             let kind = kind(ascii, shader);
@@ -160,7 +161,7 @@ impl Core {
             let pictures = cl.pictures && cl.win.cell.0 > 0 && cl.win.cell.1 > 0;
             let mut bytes = draw::diff(&cl.prev, g, cl.cursor.as_ref(), c, shader, lead, pictures.then_some(&mut logos));
             let cells = !bytes.is_empty();
-            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win) } else { Vec::new() };
+            let numbers = if shader { self.fx.bytes(&mut cl.sent, cl.win, watched == Some(cl.sub.id)) } else { Vec::new() };
             if !numbers.is_empty() {
                 // In the same synchronised update, so cells and numbers land together.
                 let end = if cells { bytes.split_off(SYNC.len()) } else { b"\x1b[?2026l".to_vec() };
@@ -260,6 +261,13 @@ impl Core {
         self.ui[i].shader && self.fx.look.on(look::SHADER)
     }
 
+    /// The window he is in, or was in last. Only there does anything move: each
+    /// tick makes a Ghostty draw all of its window anew, and a second one, often
+    /// behind the first, cost as much as the one he looks at.
+    pub(super) fn watched(&self) -> Option<u64> {
+        self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
+    }
+
     /// Something moves: tell the shaders the time. No cell changes, and it
     /// never makes a frame wait.
     fn tick_shader(&mut self) {
@@ -269,12 +277,13 @@ impl Core {
         let moving = !self.fx.settled();
         self.fx.advance();
         let mut behind = false;
-        for c in self.ui.iter_mut().filter(|c| c.draws(true)) {
+        let watched = self.watched();
+        for c in self.ui.iter_mut().filter(|c| c.draws(true) && watched == Some(c.sub.id)) {
             if c.sub.queued() > TICK_BEHIND {
                 behind = true;
                 continue;
             }
-            let b = self.fx.bytes(&mut c.sent, c.win);
+            let b = self.fx.bytes(&mut c.sent, c.win, true);
             if !b.is_empty() {
                 c.sub.push(&frame(b'O', &b));
             }

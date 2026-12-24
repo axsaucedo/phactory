@@ -674,9 +674,11 @@ impl Fx {
         now
     }
 
-    /// The numbers for the shader now, in a window like `win`.
-    fn words(&mut self, win: Win) -> [u32; SLOTS] {
-        let now = self.advance();
+    /// The numbers for the shader now, in a window like `win`. In one that the
+    /// owner is not in all is where it goes already, and its clocks stand.
+    fn words(&mut self, win: Win, watched: bool) -> [u32; SLOTS] {
+        let clock = self.advance();
+        let now = if watched { clock } else { u32::MAX };
         let (s, l) = (&self.last, &self.look);
         let two = |a: i32, b: i32| ((a.clamp(0, 0xfff) as u32) << 12) | b.clamp(0, 0xfff) as u32;
         let pair = |p: (i32, i32)| two(p.0, p.1);
@@ -684,7 +686,7 @@ impl Fx {
         let seg = |g: &draw::Seg| (g.from.clamp(0, 0x3ff) as u32) << 14 | (g.width.clamp(0, 0x3ff) as u32) << 4 | g.kind & 0xf;
         // Over the others first, then the one in front, so it is told of
         // whatever the number of panes; ghosts last, under everything.
-        let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().collect();
+        let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().filter(|(_, p)| watched || !p.ghost).collect();
         let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
         order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
         order.truncate(MAX_PANES);
@@ -695,7 +697,7 @@ impl Fx {
 
         let mut w = [0u32; SLOTS];
         w[0] = 0x504800 | VERSION;
-        w[1] = now & 0xff_ffff;
+        w[1] = clock & 0xff_ffff;
         w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6 | ((s.tabs.len() > MAX_TABS) as u32) << 7;
         w[3] = two(s.cols as i32, s.rows as i32);
         w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
@@ -775,14 +777,22 @@ impl Fx {
 
     /// The bytes that bring one client's palette from `sent` to now: only the
     /// entries that changed, and nothing when nothing moves.
-    pub fn bytes(&mut self, sent: &mut Vec<u32>, win: Win) -> Vec<u8> {
+    pub fn bytes(&mut self, sent: &mut Vec<u32>, win: Win, watched: bool) -> Vec<u8> {
         let mut out = Vec::new();
-        let w = self.words(win);
+        let mut w = self.words(win, watched);
         let full = sent.len() != SLOTS;
         // The clock and the colours alone are no news once all is at rest.
         let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
         if same && self.due().is_none() && (w[18] == sent[18]) {
             return out;
+        }
+        if !watched && !full {
+            for i in [1, 18, 21] {
+                w[i] = sent[i];
+            }
+            if w[..] == sent[..] {
+                return out;
+            }
         }
         // Ghostty drops an OSC longer than 2 KiB whole, so at most 100 entries in one.
         let changed: Vec<usize> = (0..SLOTS).filter(|&i| full || w[i] != sent[i]).collect();
