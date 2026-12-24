@@ -43,6 +43,16 @@ The prefix keys, the vi copy mode key for key (checked against tmux by the `c02`
 - **The layout is saved on every change** and restored.
 - **JSON for scripts,** not a format language.
 
+## Beside ph, driven by a model
+
+On 2026-12-24 a Sonnet did twelve tasks in a private tmux with no text about it, and the same in ph with only `ph skill`. `[run]` The runs are in [agent-skill-eval.md](../../.github/adrs/001-agentic-multiplexer/research/agent-skill-eval.md).
+
+- **Every model knows tmux.** No failed command in twelve runs but one, `-d -P -F '#{pane_id}'` every time, and `tmux wait-for` with a channel to learn that a shell command has ended. ph has no such channel. The model used a marker on the screen instead.
+- **It does not say what an agent does.** The model read screens in a loop: 30 commands to wait for the first of two agents, against 6 in ph, and then it could not say which was first. 17 reads to wait for a server, against 1 `ph wait --text`.
+- **It does not know who opened a pane.** The task to close only its own panes was impossible. The model looked at 30 things, found nothing, and rightly closed none.
+- **Arranging is as short:** `break-pane -n`, `select-pane`, `resize-pane -Z`. tmux names the new window in the same command; ph needs a second one.
+- **A pane that runs a command goes when that ends,** also with an error. ph keeps it, so the reason can be read.
+
 ## Fixed after users hit it
 
 None of these has been followed up in phactory unless it says so.
