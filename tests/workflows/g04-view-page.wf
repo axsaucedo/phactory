@@ -1,0 +1,42 @@
+# `ph view` shows Markdown as a page in a popup: pictures, so what can be checked
+# here is the line at its foot, what it sends, and what comes back. He scrolls,
+# searches, follows a link to another file and goes back, selects with the mouse
+# and has the text. The page changes its size with the window and stays where it was.
+ref: own
+newtab S /bin/sh
+write other.md "# The other page\n\nNothing much."
+write doc.md "# A page\n\nThe first words are here, and more of them.\n\n[the other page](other.md)\n\n```rust\nfn main() {}\n```"
+say S i=0; while [ $i -lt 60 ]; do i=$((i+1)); printf '\n## Part %s\n\nWords of part %s.\n' $i $i; done >> doc.md; echo done-$((1+1))
+expect S.text~="done-2"
+term G 120 40 +shader
+expect clients=1 tabs=1
+phrun V view doc.md
+expect V.code=0 V.out=p2 popup=p2 G.row.3~="doc.md" G.screen~="0% " G.programs~="," G.screen~="q close" G.screen!~="c note"
+type p2 " "
+expect G.screen!~=" 0% "
+type p2 "G"
+expect G.screen~="100% "
+type p2 "/words of part 7"
+expect G.screen~="/ words of part 7" G.cursor_visible=true
+termkeys G Enter
+expect G.screen~="1 of 1"
+type p2 "/of part\r"
+expect G.screen~="6 of 60"
+type p2 "N"
+expect G.screen~="5 of 60"
+# A click on the link, in pixels of a cell of 16 by 33: under the title and a line.
+type p2 "g"
+expect G.screen~=" 0% " G.modes~="pixels=1"
+termraw G "\x1b[<0;200;400M\x1b[<0;200;400m"
+expect G.screen~="other.md  Backspace goes back"
+termkeys G Backspace
+expect G.screen!~="other.md  Backspace" G.screen!~="100% "
+# A drag over the first words.
+termraw G "\x1b[<0;176;322M\x1b[<32;300;322M\x1b[<32;1800;322M\x1b[<0;1800;322m"
+expect G.screen~="copied 4" G.clip="The first words are here, and more of them."
+type p2 "G"
+expect G.screen~="100% "
+termsize G 100 30
+expect p2.size~="88x" G.screen~=" 9" G.screen!~=" 0% "
+type p2 "q"
+expect popup= G.programs= G.modes!~="pixels"

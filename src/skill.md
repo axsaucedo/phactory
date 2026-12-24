@@ -53,6 +53,16 @@ Ask an agent that is open already, and get its answer: `ph send p7 "How many tes
 
 `ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
 
+He asks you to open a file for him to read or review: open it, wait for him in the background, and act on what he wrote.
+
+```sh
+ph view docs/plan.md --wait      # returns when he closes it; a diff: ph view --diff HEAD --wait
+# docs/plan.md:14: too long, cut this in two
+#     > The daemon owns every pane, and so
+```
+
+Each note has its line in the file, what he wrote, and the text it is about. `closed, no notes` means he read it and said nothing, not that he agrees. Only do this when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
+
 See who needs something, and what:
 
 ```sh

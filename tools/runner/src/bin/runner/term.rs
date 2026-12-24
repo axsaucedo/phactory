@@ -509,7 +509,7 @@ impl Daemon {
         let mut cmd = Command::new(ph_bin());
         for (k, _) in std::env::vars_os() {
             let n = k.to_string_lossy();
-            if n.starts_with("PH_") || n.starts_with("TMUX") || n.starts_with("LC_") {
+            if (n.starts_with("PH_") && n != "PH_VIEW_BIN") || n.starts_with("TMUX") || n.starts_with("LC_") {
                 cmd.env_remove(&k);
             }
         }

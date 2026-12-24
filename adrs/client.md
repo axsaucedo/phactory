@@ -49,14 +49,22 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 
 What a program in a pane sends with the kitty graphics protocol (`kb/concepts/kitty-graphics.md`) goes to the windows that show pictures, as long as placeholder characters say where it is. To ph such a picture is text: it scrolls, is covered, moves with its pane and comes back from the scrollback with nothing of our own. A picture placed at the cursor would land at the cursor of the whole window, so it is refused.
 
+- **ph keeps the commands, not the pixels** (`pictures::Pictures`, one for each pane), at most 32 MB a pane, the oldest going first. What such a one says stays and is shown in its place. So a window that attaches later gets them too. A picture in a file counts as its name, and the file has to stay.
 - **Numbers are ph's own** (`Picture::ours`), so two programs with the same one do not meet, nor a program and a logo. `Pictures::place` puts ours into the cells as a pane is read, and gives each its own row and column, so that what covers a part of the row does not shift the rest. A character that names no picture of its pane is blank.
+- **A window gets what it shows** (`Client::pictures`), before the first frame with it. It is told to forget a picture that its program took back, whose pane closed, or that has been off the screen longest once it holds more than 48 MB. When that one is scrolled back to, it is sent again.
 - **The program is told.** ph answers for the terminal: `OK`, or an error in words: no window shows pictures, not placed by characters, a file that is gone after one window (`t=t`, `t=s`), too large. `a=q,U=1` asks whether it would work. The library's own store is off (`Terminal::no_pictures`), since it said yes for ph.
 - **What a picture says.** A program can tell ph the text of each of its rows (`ESC _ ph;NUMBER;TEXT`, `docs/protocol.md` section 6). Copy mode, the mouse, `ph read` and `ph wait` have that text in place of the characters, whole rows of it. What is selected shows by its ground, so a picture without one of its own shows it best.
+- **In a pane narrower than the picture** its rows are broken like those of any long line, and it would show in slices. If its program said what the rows say, that is shown until there is room again.
 - A picture keeps its brightness under a popup and in a pane that is not in front: another colour is another picture.
 
 Why: a page, a plot or a preview belongs in the pane that made it, and this is the one way that lands in the right place. It costs a pane that sends none one look for ESC in what it prints.
 
 Not done: turning a picture placed at the cursor into characters, which would make `icat` work as it is. Such programs get the error.
+
+## `ph view` reads a file for him, and the page is drawn by a program of its own
+
+
+
 
 ## Two colours of a program mean neon
 

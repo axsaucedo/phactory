@@ -10,7 +10,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 | `client.md` | What the owner sees and types: the thin client, composing frames, the shader, the logos, the settings of `ph look`, `ph setup`, the staging copy, the chrome, input and keys, scrollback, copy mode, the mouse, popups, the overview and the sidebar, zoom. |
 | `agents.md` | Agents and control: where a pane's status comes from, what is shown, notifications, finding and resuming agent sessions, the index of past ones and the palette, quick prompts and temporary work, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
-| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the two unit tests. |
+| `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the two unit tests and two pictures. |
 
 ## These files and the design record
 
@@ -64,7 +64,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> client & find & input & notify & quick & rows & screen & server & setup
+  main --> client & find & input & notify & quick & rows & screen & server & setup & view
   agents --> proc
   client --> fx & proto
   copy --> input & screen & vt
@@ -89,6 +89,7 @@ flowchart TD
   setup --> client & fx & marks & notify
   stream --> layout
   temp --> agents & client
+  view --> client & find & look & rows
   vt
 ```
 <!-- /modgraph -->
@@ -118,6 +119,7 @@ flowchart TD
 - `proto`: the frames, requests and replies on the socket, and the protocol version.
 - `pty`: a pane's program on its own pty: start, resize, signal, reap.
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
+- `view`: `ph view`: which program shows a file, where, and his notes back.
 - `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
 
 ## How to run it
@@ -125,10 +127,11 @@ flowchart TD
 ```sh
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
-make install        # copy ph to ~/.local/bin, and the app for notifications to ~/.local/share/ph
+make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
 make reinstall      # install, then stop the owner's daemon: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
-make test           # every workflow in tests/workflows, plus the 2 unit tests
+make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
+make view           # ph-view, which draws the pages of ph view
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill against the commands
 make modgraph       # write that graph again after a change to who uses whom
@@ -153,6 +156,7 @@ make clean          # remove build output and test leftovers
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
 | `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
+| `view/` | `ph-view`, which draws Markdown as a page: a Rust crate of its own that knows nothing of ph (`make view`). `golden/` has the pictures its tests compare with. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |

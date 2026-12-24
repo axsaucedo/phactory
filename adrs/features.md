@@ -125,6 +125,8 @@ One box finds everything. The first character you type says what it lists: nothi
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g03`. Real: Ghostty, with our own reader only. |
+| Print a page into the output, as `cat` would. It scrolls away and comes back, and what you copy from it is its text. | `ph view --print FILE`, or into it from a pipe | `g07`. Real: Ghostty. |
 
 ## The look
 
@@ -170,6 +172,7 @@ One box finds everything. The first character you type says what it lists: nothi
 Decided or wanted, and not there.
 
 - Usage across all providers.
+- HTML as a page inside ph, and every program's Markdown drawn by itself. Tried or thought about, not decided.
 - An agent that helps when the palette finds nothing.
 - Reaching you away from the desk, on your phone for example.
 - A record of what goes wrong in ph itself, kept on your Mac only.
