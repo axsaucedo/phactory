@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -51,6 +51,7 @@ const BASE: usize = 16;
 const SLOTS: usize = 240;
 const TAB: usize = 24;
 const PANE: usize = 88;
+const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
 const SEG_AT: usize = 228;
@@ -61,7 +62,7 @@ const POPUP: usize = 236;
 const SEAL: usize = 239;
 /// More than this get no effects: cells draw them (draw.rs).
 pub const MAX_TABS: usize = 16;
-pub const MAX_PANES: usize = 20;
+pub const MAX_PANES: usize = 19;
 pub const MAX_SEGS: usize = SEG_OLD - SEG;
 
 /// Hands the palette back to the terminal's own colours.
@@ -141,6 +142,9 @@ pub struct Scene {
     /// How many agents work and how many are blocked.
     pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
+    /// The rows of the window with something in neon, 24 in each: most have none,
+    /// and looking for it is most of what a pixel costs the shader.
+    pub neon: [u32; SEG - NEON],
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
     pub picked: Option<draw::Picked>,
@@ -740,6 +744,7 @@ impl Fx {
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
         }
+        w[NEON..SEG].copy_from_slice(&s.neon);
         for i in 0..MAX_SEGS {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
@@ -781,11 +786,6 @@ impl Fx {
         let mut out = Vec::new();
         let mut w = self.words(win, watched);
         let full = sent.len() != SLOTS;
-        // The clock and the colours alone are no news once all is at rest.
-        let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
-        if same && self.due().is_none() && (w[18] == sent[18]) {
-            return out;
-        }
         if !watched && !full {
             for i in [1, 18, 21] {
                 w[i] = sent[i];
@@ -793,6 +793,11 @@ impl Fx {
             if w[..] == sent[..] {
                 return out;
             }
+        }
+        // The clock and the colours alone are no news once all is at rest.
+        let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
+        if same && self.due().is_none() && (w[18] == sent[18]) {
+            return out;
         }
         // Ghostty drops an OSC longer than 2 KiB whole, so at most 100 entries in one.
         let changed: Vec<usize> = (0..SLOTS).filter(|&i| full || w[i] != sent[i]).collect();

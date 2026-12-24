@@ -90,6 +90,15 @@ fn is_neon(c: StyleColor) -> bool {
     matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
 }
 
+/// The rows of a window with neon in them, 24 to a number.
+pub fn neon_rows<const N: usize>(g: &Grid) -> [u32; N] {
+    let mut rows = [0; N];
+    for (y, _) in g.iter().enumerate().take(N * 24).filter(|(_, r)| r.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color))) {
+        rows[y / 24] |= 1 << (y % 24);
+    }
+    rows
+}
+
 /// The shader finds neon in the picture by its hue, whatever its brightness,
 /// since the edge of a letter is a darker shade of it. macOS may hand it the
 /// picture converted to Display P3 or not, so it looks for the hue of both.

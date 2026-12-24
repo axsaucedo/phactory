@@ -573,6 +573,7 @@ impl Core {
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
+            scene.neon = draw::neon_rows(&g);
             self.fx.update(scene);
         }
         self.kept[kind] = Some(panes);

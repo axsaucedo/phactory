@@ -264,7 +264,9 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".panes".into(), panes.to_string());
     key(".tabs".into(), tabs.to_string());
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
-    for i in 0..panes.min(20) {
+    let rows: Vec<String> = (0..144).filter(|y| w[202 + y / 24] >> (y % 24) & 1 == 1).map(|y| y.to_string()).collect();
+    key(".neon".into(), if rows.is_empty() { "none".into() } else { rows.join(" ") });
+    for i in 0..panes.min(19) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);
         key(k.clone(), bx(w[o], w[o + 1]));
