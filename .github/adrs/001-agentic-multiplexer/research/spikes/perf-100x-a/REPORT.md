@@ -14,6 +14,7 @@
 | | Idea | Measured gain | Look | Code | Risk | Advice |
 |---|---|---|---|---|---|---|
 | 1 | **Calm rest.** 10 pictures a second at rest. The daemon sends 3 bytes that change nothing, and the shader takes slow motion from Ghostty's own clock | GPU 20% to 3.8%, CPU 19.5% to 3.5% (together with idea 2) | Softer, longer, slower working light; slower strings | About 30 lines in `fx.rs`, 10 in the shader | Medium, see section 3 | Do now, after you have seen it |
+| 2 | **Leaner shader.** Plain text is recognised with numbers worked out once a picture | Shader's own part 1.4 to 2.7 times cheaper, table below | None: 180 pictures, no pixel off by more than 1 of 255 | About 130 changed lines in the shader | Low | Do now |
 | 3 | **A question stops costing 104 pictures a second.** When an agent asks, ph ticks every 8 ms for 6 s, though only the first 0.7 s need it | 104 to 33 pictures a second over 7 s | Not visible, I expect: the breath steps by about 4% | 1 line | Low | Do now, even if nothing else |
 | 4 | **Typing at 30 pictures a second** instead of 60, for the sparks | 61 to 32 pictures a second; CPU 19.5% to 7.5% (with 1 and 2) | Sparks move in larger steps | 1 line | Low | Do with 1, if you like the sparks |
 | 5 | **Rest while you are away.** After a minute without a key, one picture every 2 s or none | 2 a second: 0.59% GPU. 1 a second: 0.23%. None: 0 to 0.2% | The light stands still when you only watch | About 10 lines | Low | Do later; your choice |
