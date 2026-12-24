@@ -275,6 +275,8 @@ pub enum Point { Active(Coordinate), Viewport(Coordinate), Screen(Coordinate) }
 pub struct Mode(u16);
 impl Mode {
     pub const BRACKETED_PASTE: Mode = Mode(2004);
+    /// Characters are counted in clusters: 🗑️ is one, two columns wide.
+    pub const CLUSTERS: Mode = Mode(2027);
     pub const FOCUS_EVENTS: Mode = Mode(1004);
     pub const MOUSE_SGR: Mode = Mode(1006);
     pub const ALT_SCROLL: Mode = Mode(1007);
@@ -287,7 +289,11 @@ impl Terminal {
         let mut raw = ptr::null_mut();
         // SAFETY: null allocator means the library's default; raw is written on success.
         ok(unsafe { ffi::ghostty_terminal_new(ptr::null(), &mut raw, cols, rows) })?;
-        Ok(Terminal { raw, fx: ptr::null_mut(), _not_send: PhantomData })
+        let mut t = Terminal { raw, fx: ptr::null_mut(), _not_send: PhantomData };
+        // As Ghostty itself, which the library is not by default. A pane and the
+        // window it is drawn in must agree on what a character takes.
+        t.set_mode(Mode::CLUSTERS, true)?;
+        Ok(t)
     }
 
     fn set(&mut self, opt: ffi::GhosttyTerminalOption::Type, v: *const std::ffi::c_void) -> Result<()> {
@@ -411,6 +417,11 @@ impl Terminal {
         Ok(c.value)
     }
 
+    /// Set a mode, also as what a reset (RIS) goes back to.
+    pub fn set_mode(&mut self, m: Mode, on: bool) -> Result<()> {
+        let c = ffi::GhosttyTerminalModeConfig { mode: m.0, value: on };
+        self.set(ffi::GhosttyTerminalOption::GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &c as *const _ as *const _)
+    }
 
     /// Follow a cell as the terminal changes.
     pub fn track(&self, p: Point) -> Option<Tracked> {
@@ -874,17 +885,35 @@ pub fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {
 // be seen through the socket, and breaking one is memory corruption that a
 // workflow may pass by luck. This pins them where a broken rule fails at once.
 unsafe extern "C" {
-    fn ghostty_unicode_codepoint_width(cp: u32) -> u8;
+    fn ghostty_unicode_grapheme_width(cps: *const u32, len: usize, width: *mut u8) -> usize;
 }
 
-/// The columns a character takes in the terminal: 0 (a control or combining
-/// character), 1 or 2.
-pub fn char_width(c: char) -> i32 {
-    if c.is_ascii() {
-        return !c.is_ascii_control() as i32;
+/// Text in the clusters a terminal makes one cell of (or two: 🗑️ is a narrow
+/// character and a sign that makes it wide), each with its columns. A control
+/// character is on its own and counts as one; a lone combining mark has none.
+pub fn clusters(s: &str) -> Vec<(&str, i32)> {
+    if s.is_ascii() {
+        return (0..s.len()).map(|i| (&s[i..=i], 1)).collect();
     }
-    // SAFETY: a pure function of one code point.
-    unsafe { ghostty_unicode_codepoint_width(c as u32) as i32 }
+    let cps: Vec<u32> = s.chars().map(u32::from).collect();
+    let (mut out, mut chars, mut i) = (Vec::with_capacity(cps.len()), s.chars(), 0);
+    while i < cps.len() {
+        let (mut n, mut w) = (1, 1);
+        if !chars.as_str().starts_with(|c: char| c.is_control()) {
+            // SAFETY: a pure function that reads the rest of cps and writes w.
+            n = unsafe { ghostty_unicode_grapheme_width(cps[i..].as_ptr(), cps.len() - i, &mut w) }.max(1);
+        }
+        let from = chars.as_str();
+        chars.nth(n - 1);
+        out.push((&from[..from.len() - chars.as_str().len()], w as i32));
+        i += n;
+    }
+    out
+}
+
+/// The columns `s` takes.
+pub fn columns(s: &str) -> i32 {
+    clusters(s).iter().map(|c| c.1).sum()
 }
 
 #[cfg(test)]
