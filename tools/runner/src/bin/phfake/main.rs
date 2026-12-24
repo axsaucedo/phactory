@@ -131,6 +131,11 @@ fn out(b: impl AsRef<[u8]>) {
     let _ = (&*f).write_all(b.as_ref());
 }
 
+/// Held while a repaint is half written, so that the title of a new size, which
+/// another thread writes, does not land inside an escape sequence. A real
+/// program has one thread that writes.
+static HALF: Mutex<()> = Mutex::new(());
+
 fn sleep_ms(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
@@ -664,6 +669,7 @@ fn paint(seed: u64) {
             }
             // Cut anywhere, as a pty does.
             let at = r.intn(b.len());
+            let _whole = HALF.lock();
             out(&b.as_bytes()[..at]);
             sleep_ms(r.intn(5) as u64);
             out(&b.as_bytes()[at..]);
@@ -849,6 +855,7 @@ fn main() {
             });
             while rx.recv().is_ok() {
                 (f.cols, f.rows) = size();
+                let _whole = HALF.lock();
                 out(f.title());
             }
         }
