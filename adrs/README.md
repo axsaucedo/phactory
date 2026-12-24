@@ -66,7 +66,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 flowchart TD
   main --> client & find & input & notify & quick & rows & screen & server & setup & view
   agents --> proc
-  client --> fx & proto
+  client --> fx & proc & proto
   copy --> input & screen & vt
   core --> agents & copy & draw & fx & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt

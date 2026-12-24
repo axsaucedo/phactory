@@ -19,7 +19,7 @@ To try a build without touching the ph you work in, `make dev-reinstall` and the
 
 Then see "Setting up".
 
-After an upgrade, a daemon from the older build keeps running. `ph` refuses to talk to it and tells you how to stop it: `pkill -TERM -f "ph daemon"` keeps your layout for the next start, `ph kill-server` forgets it.
+After an upgrade, a daemon from the older build keeps running. `ph restart` puts the installed one in its place: your window stays, tabs, splits and folders come back and agents are resumed. `ph kill-server` stops it and forgets the layout.
 
 ## Setting up
 

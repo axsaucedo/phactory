@@ -51,6 +51,13 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 
 
+## A restart is a stop and a start, and the windows stay
+
+
+`client::ensure_daemon` forks twice, so the daemon is launchd's child and not the client's.
+
+Why: an upgrade must be one command after which he is where he was. A client that lives on through restarts would keep each dead daemon as a zombie. Keeping the programs too (`ph reload`) was built and not taken, see `learnings/not-taken/` in the design record.
+
 ## Each tab is a binary split tree, and every pane has a whole box
 
 `layout::Node` is a tree of splits with a ratio, whose leaves are pane ids; `Core::tabs` holds one per tab with its active pane, its name (the folder it was opened in until he renames it) and the zoomed pane, if there is one. Row 0 of the window is the tab bar, the last row the status line, and the sidebar, when it is on, has the first columns between them (`Core::area`); the rows between are cut into one box per pane, and a pane's terminal is its box less one cell on each side, and less the blank cells that `ph look pad` puts inside (`layout::inner`). Boxes touch, so two panes side by side show two border columns. Removing a pane gives its space to its sibling. A popup is in no tree: its box is a share of the window (`client.md`). `docs/protocol.md` section 8 gives the arithmetic.
