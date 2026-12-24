@@ -166,7 +166,7 @@ impl Core {
                 // Beside the popup is beside what it floats over.
                 let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
                 let was = self.view();
-                match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd) {
+                match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &[]) {
                     Ok(id) => {
                         self.opened(id, &r);
                         // A pane opened by an agent (from a pane) does not take
@@ -389,8 +389,9 @@ impl Core {
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
                 self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, win, sent: Vec::new(), drew: None });
                 self.clients += 1;
-                if pane.is_none() && self.tabs.is_empty() {
-                    let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd); // a first tab, where ph was run
+                // Tabs of runs that began before he came are not a place for him.
+                if pane.is_none() && (0..self.tabs.len()).all(|t| self.of_runs(t)) {
+                    let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd, &[]); // a first tab, where ph was run
                 }
                 // What is not set up outside ph (setup.rs) must not stay unseen.
                 let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
@@ -492,6 +493,11 @@ impl Core {
                 Ok(v) => Reply::text(v.to_string()),
                 Err(e) => Reply::err(e),
             },
+            // `ph auto`: `text` is what to do, as JSON (auto/cli.rs).
+            "auto" => match self.request_auto(&r.text) {
+                Ok(v) => Reply::text(v.to_string()),
+                Err(e) => Reply::err(e),
+            },
             "clicked" => {
                 self.notify.clicked(&r.text);
                 Reply::ok()
@@ -500,6 +506,7 @@ impl Core {
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.
+                self.end_runs("ph was stopped with ph kill-server");
                 let _ = std::fs::remove_file(&self.cfg.state_path);
                 self.notify.forget();
                 self.handle(Msg::Shutdown);
@@ -561,13 +568,13 @@ impl Core {
 
     /// What he looks at: the pane in front, and of every tab the one in front
     /// there and whether it is zoomed.
-    fn view(&self) -> (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>) {
+    pub(super) fn view(&self) -> (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>) {
         (self.front(), self.tabs.iter().map(|t| (t.active, t.zoom)).collect())
     }
 
     /// After an agent changed the layout about pane `new`: he looks at what he
     /// did before.
-    fn view_again(&mut self, (front, tabs): (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>), new: PaneId) {
+    pub(super) fn view_again(&mut self, (front, tabs): (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>), new: PaneId) {
         for (active, zoom) in tabs.into_iter().filter(|t| t.0 != new) {
             if let Some(t) = self.tab_of(active).map(|ti| &mut self.tabs[ti]) {
                 (t.active, t.zoom) = (active, zoom);
@@ -621,7 +628,7 @@ impl Core {
                 "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(),
-                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(),
+                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,
             });
             if check_redraw {
                 v["redraw"] = json!(screen::redraw_check(&p.term));

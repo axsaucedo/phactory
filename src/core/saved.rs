@@ -59,6 +59,11 @@ struct SavedPane {
     parent: String,
     #[serde(default)]
     by: PaneId,
+    /// The automation it ran, and whether that run went on.
+    #[serde(default)]
+    auto: String,
+    #[serde(default)]
+    running: bool,
 }
 
 /// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
@@ -123,7 +128,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some() }))
                 .collect(),
         }
     }
@@ -230,6 +235,9 @@ impl Core {
             let rs = self.rects(ti);
             for id in ids {
                 let sp = s.panes[&id].clone();
+                if sp.running {
+                    continue; // `begin_auto` starts it again, or not, in a pane of its own
+                }
                 let r = rs.get(&id).copied().unwrap_or_default();
                 // A folder that is gone: the home folder, and say so in the pane.
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
@@ -247,7 +255,7 @@ impl Core {
                     let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
-                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, cwd, size(r)) {
+                if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &[]), size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
                     continue;
                 }
@@ -259,6 +267,7 @@ impl Core {
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
                 p.by = sp.by;
+                p.auto = sp.auto.clone();
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.
@@ -272,7 +281,7 @@ impl Core {
             }
         }
         self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())));
-        // Panes that failed to start leave the layout.
+        // Panes that failed to start, and those of runs, leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
         for id in gone {
             self.remove_from_layout(id);

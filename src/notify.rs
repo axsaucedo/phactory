@@ -401,6 +401,21 @@ impl Notify {
         }
     }
 
+    /// One about a run of an automation that is no state of an agent: it was missed,
+    /// or its command ended. It stays until the next of that automation: `pane`,
+    /// where a click leads, may not be there any more.
+    pub fn tell(&mut self, e: &Event) {
+        let title = one_line(&format!("{} · {}", e.tab, e.agent));
+        let body = one_line(&e.msg);
+        let on = self.settings.is(MODE, "on");
+        self.sent += 1;
+        self.write(e, if on { "sent" } else { "log" }, "a run", Some((&title, &body)), 0);
+        if on {
+            let sound = if self.settings.is(SOUND, "all") { "sound" } else { "none" };
+            self.run(&["post", &format!("+{}", e.tab), &e.pane, &self.sock.clone(), sound, &title, &body], vec![(SUBTITLE, e.face.clone())]);
+        }
+    }
+
     /// Take a pane's notification away. The shared one goes with the last pane in it.
     fn take_down(&mut self, id: PaneId) {
         let Some(w) = self.panes.get_mut(&id) else { return };

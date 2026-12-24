@@ -1,6 +1,7 @@
 // ph: the phactory multiplexer. One daemon owns every pane; `ph` attaches to
 // it, and the other commands are thin clients of its socket.
 mod agents;
+mod auto;
 mod client;
 mod copy;
 mod core;
@@ -299,6 +300,7 @@ fn main() {
         "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => a[1..].iter().map(|p| quiet(json!({"op": "kill", "pane": client::pane(p)}))).max().unwrap_or(0),
+        "auto" => say(auto::cli::run(&a[1..])),
         "keep" => say(find::keep(&a[1..])),
         "view" => say(view::view(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {

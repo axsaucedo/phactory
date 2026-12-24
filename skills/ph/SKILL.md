@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, and find or resume past agent sessions.
+description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, run an agent at set times (every Saturday at 9), and find or resume past agent sessions.
 ---
 
 <!-- Written by `make skill` from src/skill.md and the table of commands in src/rows.rs. Do not edit it here. `ph skill` prints it. -->
@@ -77,6 +77,23 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
+He says "scan the jobs every Saturday at 9". ph is the clock, an agent does the work:
+
+```sh
+ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
+# deps-check: every Saturday at 09:00, next 2026-12-26 09:00
+ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
+ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'
+```
+
+Tell him the line it prints, so that he sees the time. The prompt is all the agent gets, and nobody may be there to answer it: what it may do is up to its own permissions, and one that asks waits in its pane. `ph auto run deps-check` tries it now. In a run, `$PH_RUN_DIR` is set, and the job says how it ended by writing `$PH_RUN_DIR/outcome`: first `ok`, `nothing-to-do`, `failed` or `blocked-on-owner`, then what you like, such as the path of a report and numbers as JSON. Put that in the prompt or in the skill it runs:
+
+```sh
+echo 'ok reports/2026-12-26.md {"new": 3}' > "$PH_RUN_DIR/outcome"
+```
+
+Without it a run is `ok` when the agent's turn is over, or its command exits with 0.
+
 Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 
 ## States
@@ -143,6 +160,18 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph tmp list`: temporary work that is open, was left behind, or was discarded and is still held. Prints one a line. `--json`: `[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]`
 - `ph tmp restore [NAME]`: what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph tmp clean [--older-than 7d]`: discard what was left behind. Prints how many. `--json`: `{"discarded":2}`
+
+### Automations
+
+- `ph auto`: agents and commands that ph starts by itself at set times. Prints a line for each: when, how its last run went, when the next is, whether it is overdue. `--json`: `[{"name":"deps-check","when":"weekly sat 09:00","says":"every Saturday at 09:00","next":1790000000,"paused":false,"overdue":false,"error":"","agent":"claude","model":"","folder":"/path","prompt":"...","cmd":"","skip_if":"","timeout":7200,"resume":true,"file":"/path","registered":false,"last":{a run},"running":{a run},"pane":"deps-check","state":"working"}]`
+- `ph auto add NAME --when WHEN [--agent claude|codex|copilot] [--model ID] [-c DIR] [--skip-if CMD] [--timeout 2h] [--resume no] PROMPT`: run an agent with PROMPT in DIR (default: here). WHEN is hourly, "daily 07:00", "weekly sat 09:00" or five fields of cron, in local time. --model takes a whole model id. --skip-if is a cheap command that runs first: if it exits with 0 there is nothing to do and no agent is started. Over its --timeout a run is ended. A run that was cut off by a restart is resumed once, or not with --resume no. One that was missed, since the Mac slept, runs once when it is awake. Prints when it will run, in words, and the next time. `--json`: as ph auto for this one.
+- `ph auto add NAME --when WHEN --cmd COMMAND [-c DIR]`: the same with a command in the owner's shell in place of an agent. Prints the same. `--json`: the same.
+- `ph auto add FILE.conf`: take one that is declared in a file of key = value lines (when, agent, model, folder, prompt, cmd, skip-if, timeout, resume), beside a skill in a repository for example. The file stays where it is and is read at each run. Its folder is seen from the file. Prints the same. `--json`: the same.
+- `ph auto edit NAME [--when WHEN] [any option of add] [PROMPT]`: change what is said, in its file; an empty value takes an option out. Prints the same. `--json`: the same.
+- `ph auto run NAME`: run it now. Its pane is in the tab auto and has its name, and nobody's focus moves. Prints the id of the run. `--json`: the same, with run_id.
+- `ph auto pause|resume NAME`: stop starting it, and go on. What was due meanwhile is not made up for. `--json`: the same.
+- `ph auto log NAME [RUN]`: how its runs went. Outcomes: ok, nothing-to-do, failed, blocked-on-owner; interrupted when ph was stopped; missed and skipped when it was due and did not run. Prints its runs, the latest last; with RUN what was on the screen of that one. `--json`: `[{"run_id":"deps-check-20261226-0900","name":"deps-check","trigger":"clock","scheduled_at":1790000000,"start":1790000000,"end":1790000300,"exit":0,"outcome":"ok","reason":"","agent":"claude","model":"","session":"<id>","folder":"/path","log":"/path","report":"/path","counters":{},"resumed_from":""}]`
+- `ph auto rm NAME`: forget it. What its runs left stays, and so does a file in a repository. `--json`: `{"name":"deps-check"}`
 
 ### For the person at the screen
 

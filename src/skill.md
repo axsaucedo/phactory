@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, and find or resume past agent sessions.
+description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, run an agent at set times (every Saturday at 9), and find or resume past agent sessions.
 ---
 
 <!-- Written by `make skill` from src/skill.md and the table of commands in src/rows.rs. Do not edit it here. `ph skill` prints it. -->
@@ -76,6 +76,23 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 ```
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
+
+He says "scan the jobs every Saturday at 9". ph is the clock, an agent does the work:
+
+```sh
+ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
+# deps-check: every Saturday at 09:00, next 2026-12-26 09:00
+ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
+ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'
+```
+
+Tell him the line it prints, so that he sees the time. The prompt is all the agent gets, and nobody may be there to answer it: what it may do is up to its own permissions, and one that asks waits in its pane. `ph auto run deps-check` tries it now. In a run, `$PH_RUN_DIR` is set, and the job says how it ended by writing `$PH_RUN_DIR/outcome`: first `ok`, `nothing-to-do`, `failed` or `blocked-on-owner`, then what you like, such as the path of a report and numbers as JSON. Put that in the prompt or in the skill it runs:
+
+```sh
+echo 'ok reports/2026-12-26.md {"new": 3}' > "$PH_RUN_DIR/outcome"
+```
+
+Without it a run is `ok` when the agent's turn is over, or its command exits with 0.
 
 Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 

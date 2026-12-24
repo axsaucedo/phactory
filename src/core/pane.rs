@@ -1,6 +1,7 @@
 // One pane: its program and the threads around it, its terminal's callbacks,
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
+use super::auto::Live;
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::agents::{self, Session};
@@ -211,6 +212,10 @@ pub struct Pane {
     /// The session whose pane it was started from, until a session of its own
     /// is seen in it.
     pub(super) parent: String,
+    /// The automation it runs or ran (`ph auto`), empty for any other pane, and
+    /// the run while that goes on.
+    pub(super) auto: String,
+    pub(super) run: Option<Box<Live>>,
     /// The pane whose command opened it, 0 for none. That pane may be gone.
     pub(super) by: PaneId,
     /// An agent was in front when it was looked up last.
@@ -378,14 +383,15 @@ pub(super) struct Fg {
 }
 
 impl Core {
-    pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, cwd: String, (cols, rows): (u16, u16)) -> Result<(), String> {
+    pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, (cwd, more): (String, &[(&str, String)]), (cols, rows): (u16, u16)) -> Result<(), String> {
         let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
         let _ = term.set_scrollback_max_lines(None);
         let _ = term.no_pictures();
         let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
-        let env = [("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
+        let mut env = vec![("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
+        env.extend_from_slice(more);
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
         let start = proc::start_time(pid).unwrap_or(0);
@@ -487,6 +493,8 @@ impl Core {
                 resuming: false,
                 temp: None,
                 parent: String::new(),
+                auto: String::new(),
+                run: None,
                 by: 0,
                 had: false,
                 quit: false,
@@ -590,6 +598,7 @@ impl Core {
             self.save();
             if new {
                 self.index();
+                self.run_session(id);
             }
             if left {
                 self.panes.entry(id).and_modify(|p| p.behind = 0);

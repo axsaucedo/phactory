@@ -429,7 +429,7 @@ impl Core {
                 _ => (None, Dir::H),
             };
             let here = self.here();
-            if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here).is_err() {
+            if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here, &[]).is_err() {
                 self.unhandled += 1;
             }
         } else if k.is('x', none) && f.is_some() {
