@@ -388,14 +388,17 @@ pub fn start(s: &Start) -> Result<String, String> {
         let first = if s.agent == "copilot" { " -i" } else { "" }; // its first argument is a command
         let line = format!("{}{first} \"$(/bin/cat {})\"\r", s.agent, agents::quoted(&prompt_file(&dir, &key)));
         let temporary = if s.project.is_none() { key.as_str() } else { "" };
+        // The pane that asks, which need not be the one it goes beside. The box has
+        // none of its own to say.
+        let parent = if s.from.is_empty() { s.at } else { s.from };
         let (op, data) = match s.place {
             // In one request, because the box that asks is gone after it.
-            "--popup" => return client::ask(s.from, json!({"op": "quick", "data": client::b64(&line), "cwd": cwd, "temporary": temporary, "parent": s.at})),
+            "--popup" => return client::ask(s.from, json!({"op": "quick", "data": client::b64(&line), "cwd": cwd, "temporary": temporary, "parent": parent})),
             "--tab" => ("newtab", ""),
             "--below" => ("split", "v"),
             _ => ("split", "h"),
         };
-        let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": s.at}))?;
+        let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": parent}))?;
         client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(&line)}))?;
         Ok(pane)
     };
