@@ -26,6 +26,7 @@ mod screen;
 mod server;
 mod setup;
 mod stream;
+mod tell;
 mod temp;
 mod view;
 mod vt;
@@ -239,6 +240,7 @@ fn main() {
             let text = Some(("send", words.as_str())).filter(|t| !t.1.is_empty());
             text.into_iter().chain(keys).map(|(op, d)| quiet(json!({"op": op, "pane": client::pane(&arg(1)), "data": client::b64(d)}))).find(|c| *c != 0).unwrap_or(0)
         }
+        "tell" if a.len() > 2 => tell::tell(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().find(|w| !w.starts_with("--")) {
             Some(p) => told(client::ask(&me, json!({"op": "read", "pane": client::pane(p), "history": flag("--history")})), json, "text"),
             None => wrong(),

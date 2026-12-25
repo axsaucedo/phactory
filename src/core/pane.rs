@@ -259,6 +259,8 @@ pub struct Pane {
     /// Something was sent to it, and it has not changed its state since: that is the
     /// state from before, which nobody who sent something waits for.
     pub(super) asked: Option<Instant>,
+    /// When the owner last typed in it.
+    pub(super) typed: Option<Instant>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -550,6 +552,7 @@ impl Core {
                 had: false,
                 quit: false,
                 asked: None,
+                typed: None,
                 fg: None,
                 fg_old: false,
                 project,

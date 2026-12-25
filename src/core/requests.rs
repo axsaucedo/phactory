@@ -159,7 +159,7 @@ impl Core {
 
     // ---- requests ----
 
-    fn pane_by_name(&self, name: &str) -> Option<PaneId> {
+    pub(super) fn pane_by_name(&self, name: &str) -> Option<PaneId> {
         if name.is_empty() {
             return self.focus();
         }
@@ -594,7 +594,7 @@ impl Core {
     }
 
     /// Send bytes to a pane's program, as if they were typed.
-    fn type_into(&mut self, id: PaneId, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+    pub(super) fn type_into(&mut self, id: PaneId, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));

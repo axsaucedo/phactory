@@ -65,7 +65,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & input & notify & quick & rows & screen & server & setup & view
+  main --> auto & client & find & input & notify & quick & rows & screen & server & setup & tell & view
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
@@ -92,6 +92,7 @@ flowchart TD
   server --> core & proto & pty
   setup --> client & fx & marks & notify & proc
   stream --> layout
+  tell --> client & rows
   temp --> agents & client
   view --> client & find & look & notes & rows
   vt
@@ -107,6 +108,7 @@ flowchart TD
 - `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
+- `tell`: `ph tell` for several panes. The typing is in `core`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.

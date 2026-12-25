@@ -181,6 +181,7 @@ impl Core {
             self.fx.typed();
             self.notify.seen(p.id);
             p.quit = false;
+            p.typed = Some(Instant::now());
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
