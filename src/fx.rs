@@ -650,9 +650,6 @@ impl Fx {
 
     /// Tabs make room for a new one and close over one that went.
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
-        // The light still flies if another tab is in front as well.
-        let step = s.row_from != self.last.row_from;
-        let (jump, light) = (jump || step, jump || step && s.tab == self.last.tab);
         let at = self.tabs_ev.at(now);
         let cur = |t: &TabFx| span(t.old, t.new, at);
         let (mut moved, mut news) = (false, 0);
@@ -661,6 +658,9 @@ impl Fx {
         } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
             self.gone = (0, 0);
         }
+        // The light still flies if another tab is in front as well.
+        let step = s.row_from != self.last.row_from;
+        let (jump, light) = (jump || step, jump || step && s.tab == self.last.tab);
         let mut next = BTreeMap::new();
         for q in s.tabs.iter().take(MAX_TABS) {
             let sn = state_no(q.state);
