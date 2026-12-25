@@ -5,10 +5,15 @@ Status: started on the owner's word, 2026-12-25. He read the findings of the des
 ## What he said
 
 
+So the first round's "an ordinary session with a fixed place" is not decided. Four shapes stay open (the fourth is below), and this round is to see each one, not to argue for one:
 
 1. **An ordinary session with a fixed place.** What the desk research found in seven products.
 2. **A highly configured version of an existing harness.** Claude Code (or another) with its own folder, instructions, skills, hooks, memory, tools for ph and a way to be reached from anywhere: set up by ph, not by hand.
 3. **Our own harness.** A program of ours that runs the model loop itself, with ph's state and commands as its own tools, its own memory and its own way of showing itself in ph.
+
+4. **A meta-harness that calls other harnesses.** Added by the owner the same day: "it may be that having a metaharness that just calls sub harnesses may be ok enough. This is where we can explore and do spikes. to explore what is possible." A small loop of our own that thinks and decides, and does its work by starting Claude Code, Codex or Copilot in panes through ph and reading what they did. It owns the orchestration and the knowledge; it never edits a file itself, so it needs none of what a coding harness is made of.
+
+
 
 ## Corrections to round 1
 
@@ -23,14 +28,18 @@ Status: started on the owner's word, 2026-12-25. He read the findings of the des
 
 ## Spikes
 
+Each is the least code that shows the thing, in a sandbox and the staging copy, never in his real session. Our own loops use the endpoint he allowed, with a small model and a cap on calls for each spike; the agents they start in panes are stand-ins, never a real agent CLI.
 
 1. **Shape 2, the configured session.** `ph home` (or the φ) opens Claude Code in `~/.ph/home` with files ph writes: instructions, a skill with the whole of ph, a hook that prints the live picture at start and after compaction, notes it keeps. Show what he sees and what the session knows at its first turn and after a compaction.
 2. **Shape 3 on Pydantic's harness.** The smallest agent of our own: ph's commands as typed tools, the live picture as its context, its own notes file, started by ph in a pane and reachable by one key. Count the lines, and list what we would have to build that Claude Code gives for nothing (editing files, permissions, compaction, subagents, the terminal interface itself).
 3. **Shape 3 on the Claude Agent SDK**, the same agent, for the same count.
 4. **What it looks like in ph.** The same day of use drawn for the three shapes: where the session sits, how it shows what it is doing, how he talks to it from another pane, what a restart brings back. As a page of mockups in ph's register.
+5. **Shape 4, the meta-harness.** A loop of ours on that endpoint whose only tools are ph's commands: it reads the live picture, starts sub-agents in panes with a task each, waits for them, reads their results and reports. Run a small scripted day through it. Count the lines, and say what it cannot do without a coding harness under it.
+6. **The live picture**, common to all three: one command that prints who waits, who works on what, what finished and what is due.
 
 ## What this round ends with
 
 A findings note with the three shapes side by side: what he would see, the lines of code we would own, what each can and cannot do, what each costs to run, and a recommendation. Then the questions that are his.
 
+## Defaults that stand
 
