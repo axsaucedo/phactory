@@ -710,6 +710,10 @@ impl Core {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
         }
+        let stuck = self.stuck();
+        if !stuck.is_empty() {
+            s["stuck"] = json!(stuck);
+        }
         if !self.save_err.is_empty() {
             s["save_error"] = json!(self.save_err);
         }

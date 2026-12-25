@@ -1106,8 +1106,8 @@ const PREFIX: usize = fx::MAX_SEGS - 5;
 /// The last row in segments, mostly empty. On the right the prefix while it is
 /// pressed, how many agents need the owner, by state, and at the end whether the
 /// machine is on `mains` power, if it says that and there is room. The left is
-/// only for what he is asked or told for a moment, on caps. Returns where the
-/// segments are and the cursor's column in the question.
+/// only for what he is asked or told for a moment, on caps. What has no
+/// cap is an alarm, cut if it is too long. Returns where the segments are and the cursor's column in the question.
 pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
@@ -1150,6 +1150,12 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
         (x, key) = (end + 2, 1);
     }
     for (k, d) in says {
+        if k.is_empty() {
+            // With the mark of an error, as the shader draws one there for this kind.
+            let text = format!(" {} {} ", mark("error", b.ascii), cut(d, right - 5, b.ascii));
+            seg(g, x, &text, b.state("error"), key, fx::state_no("error"), tint("error"));
+            break;
+        }
         if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
             break;
         }

@@ -57,6 +57,20 @@ fn still(n: usize) -> String {
 const NOTICE: Duration = Duration::from_secs(2);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
+/// How long it has after SIGKILL before ph says that it does not end. Nothing can refuse that
+/// signal, so what is still there is stuck in macOS; the battery allows as long for each of
+/// the hundreds of panes it closes. Then the next terminal may not open either (PTY-HANG.md in the design record).
+const MUST_END: Duration = Duration::from_secs(10);
+
+/// The program of a closed pane, until it has ended.
+struct Dying {
+    pid: i32,
+    pane: String,
+    /// When it gets SIGKILL, and after that when it counts as stuck.
+    due: Instant,
+    killed: bool,
+    stuck: bool,
+}
 
 pub enum Msg {
     /// A request. For subscribe the connection comes along and the reply is
@@ -139,7 +153,7 @@ pub struct Core {
     /// nothing was typed: the name it has is only shown.
     rename: Option<(PaneId, Option<String>)>,
     next_id: PaneId,
-    dying: Vec<(i32, Instant, bool)>,
+    dying: Vec<Dying>,
     last_saved: Vec<u8>,
     last_settings: Vec<u8>,
     save_err: String,
@@ -395,8 +409,8 @@ impl Core {
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
-                for (pid, _, _) in &self.dying {
-                    pty::kill_group(*pid, libc::SIGKILL);
+                for d in &self.dying {
+                    pty::kill_group(d.pid, libc::SIGKILL);
                 }
                 let _ = std::fs::remove_file(sock_path);
                 if self.restarting {
@@ -517,9 +531,9 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
-        if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
+        if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
         }
         // A change waiting for its frame. (With a client behind, the 20 ms
@@ -581,11 +595,20 @@ impl Core {
             p.stale = true;
             self.dirty = true;
         }
-        for d in self.dying.iter_mut() {
-            if !d.2 && now >= d.1 {
-                pty::kill_group(d.0, libc::SIGKILL);
-                d.2 = true;
+        // Nobody looks whether a stuck one has ended: macOS says so then (Msg::Exited).
+        let mut stuck = Vec::new();
+        for d in self.dying.iter_mut().filter(|d| !d.stuck && now >= d.due) {
+            if d.killed {
+                d.stuck = true;
+                stuck.push(serde_json::json!({"pane": d.pane, "stuck": d.pid}));
+            } else {
+                pty::kill_group(d.pid, libc::SIGKILL);
+                (d.killed, d.due) = (true, now + MUST_END);
             }
+        }
+        for e in stuck {
+            self.log(e);
+            self.dirty = true;
         }
         if self.runs_due().is_some_and(|t| now >= t) {
             self.tick_runs(now);
@@ -830,7 +853,7 @@ impl Core {
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
-            self.dying.push((p.pid, Instant::now() + KILL_GRACE, false));
+            self.dying.push(Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false });
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
         // Clients attached to this one pane have nothing left to show, but on
@@ -877,8 +900,11 @@ impl Core {
     }
 
     fn exited(&mut self, pid: i32, status: String) {
-        if let Some(i) = self.dying.iter().position(|d| d.0 == pid) {
-            self.dying.remove(i);
+        if let Some(i) = self.dying.iter().position(|d| d.pid == pid) {
+            let d = self.dying.remove(i);
+            if d.stuck {
+                self.log(serde_json::json!({"pane": d.pane, "stuck": pid, "exit": status}));
+            }
             return;
         }
         if self.checked(pid, &status) {
@@ -1227,6 +1253,11 @@ impl Core {
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
             self.say(&rows::keyed("C-a N", self.leader), say.into());
         }
+    }
+
+    /// The programs of closed panes that do not end.
+    fn stuck(&self) -> Vec<i32> {
+        self.dying.iter().filter(|d| d.stuck).map(|d| d.pid).collect()
     }
 
     /// Say something on the status line for a moment.

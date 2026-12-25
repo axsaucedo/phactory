@@ -478,14 +478,21 @@ fn ls(as_json: bool) -> i32 {
     let count_tabs = tabs.len() - popup.is_some() as usize;
     let number = |i: usize| if i < count_tabs { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
+    let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();
     if as_json {
+        let stuck = &stuck;
         let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
             panes.iter().map(move |p| {
-                json!({
+                let mut row = json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
                     "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
-                })
+                });
+                // The list has only panes, and this is about one that is gone, so each says it.
+                if !stuck.is_empty() {
+                    row["stuck"] = json!(stuck);
+                }
+                row
             })
         });
         println!("{}", Value::Array(rows.collect()));
@@ -495,6 +502,9 @@ fn ls(as_json: bool) -> i32 {
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
     println!("session: {}, {} ({attached})", count(count_tabs, "tab"), count(panes, "pane"));
+    if let Some(t) = rows::stuck(&stuck) {
+        println!("{t}");
+    }
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {
