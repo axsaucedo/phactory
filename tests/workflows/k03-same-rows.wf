@@ -1,7 +1,7 @@
 # The overview and the sidebar have the palette's rows: an agent is the logo of
 # its tool in the colour of its state (here a character) and what he called it, else its tab, and what is typed picks in the same way, with @
-# for agents only. The sidebar has a line to type in at its top while it has the
-# keys: j and k move as long as that is empty, and then the arrows, C-j and C-k.
+# for agents only. In both / begins that, on the first row (o13); then the arrows, C-j and
+# C-k move.
 ref: own
 term T 160 40
 expect clients=1 tabs=1
@@ -20,13 +20,14 @@ sleep 1300
 tab 1
 termkeys T C-a w
 expect list_at=p1 T.screen~=" 2 lamps " T.screen~="  ✻ red lamp" T.screen~="  ⬢ fans" T.screen!~="○"
-termkeys T @
-expect list_at=A T.screen~="› @" T.screen!~="phfake  "
+termkeys T / @
+expect list_at=A T.screen~="/  @" T.screen!~="phfake  "
 termkeys T Space r e d
 expect list_at=A T.screen!~="⬢ fans"
 termkeys T C-u
 termpaste T "@harness=codex"
 expect list_at=B T.screen~="⬢ fans" T.screen!~="✻ red lamp"
+termkeys T Escape
 termkeys T Escape
 termkeys T C-a g
 expect side=34 side_at=p1 T.row.2~="│ /  search" T.row.7~="│ 1 shop " T.screen~="  ✻ red lamp" T.cursor_visible=false

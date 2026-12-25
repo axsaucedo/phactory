@@ -1,8 +1,8 @@
 # In the sidebar letters move and do not search. The owner, 2026-12-25: "the type to search should be activated with /
 # not just with any key, because shortcuts like lkjh would not activate it, so non intuitive", and it "should be also an
 # icon and change into actual typing when activated". So / or a click on its row begins it, Escape ends it, and Enter
-# goes to what was found. h and l go out of and into what is selected, as in a tree of files. The overview is as it was:
-# there typing filters at once.
+# goes to what was found. h and l go out of and into what is selected, as in a tree of files. The overview has the
+# same keys (o18).
 ref: own
 term T 140 40
 term G 140 40 +shader
@@ -61,7 +61,4 @@ expect G.row.2~="│ /  q"
 termkeys G Escape
 termkeys G Escape
 expect side_at= focus=S
-termkeys T C-a w t a b Space 9
-expect T.screen~="› tab 9"
-termkeys T Escape
-expect view= unhandled=0
+expect unhandled=0

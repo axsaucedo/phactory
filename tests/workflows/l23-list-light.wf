@@ -5,6 +5,7 @@
 # the shader the row stands on one.
 ref: own
 term G 120 40 +shader
+phrun L look group=tabs
 term T 120 40
 expect clients=2 tabs=1 G.fx.row=none
 newtab B fake agent
@@ -16,7 +17,7 @@ expect G.fx.row~="popup " G.fx.row~=" selected" T.screen~="▌"
 expect G.screen!~="▌"
 say B ask
 expect G.fx.row~="popup " G.fx.row~="+1x"
-termkeys G Up
+termkeys G Up Up
 expect G.fx.row~="popup " G.fx.row~="+2x" G.fx.row~=" selected"
 termkeys G Escape
 expect G.fx.row~="sidebar " G.fx.row!~="selected"

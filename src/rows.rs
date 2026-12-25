@@ -25,9 +25,6 @@ pub struct Row {
     /// All of that folder's path.
     pub path: String,
     pub temporary: bool,
-    /// How many panes it is under in the list: the one whose command opened it,
-    /// the one that opened that, and so on.
-    pub depth: usize,
     pub state: String,
     pub waits: bool,
     /// What it asks or is doing, in its own words.
@@ -170,10 +167,10 @@ pub const KEYS: &[KeyRow] = &[
     k("quick prompt", On::Read, "ph move-pane PANE", "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
     k("palette", On::Read, "ph open ID --right", "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
     k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
-    k("overview", On::Read, "ph focus PANE", "type to filter, arrows or C-j C-k move, Enter goes there"),
+    k("overview", On::Read, "ph focus PANE", "the same list and keys as the sidebar: j k h l, / or a number searches, Enter goes there"),
     k("sidebar", On::Read, "ph press C-a g", "j k move, l goes in and h out, C-j C-k go from zone to zone, Enter opens: New, Automations, Projects, a pane, Settings, Keys"),
     k("sidebar", On::Read, "ph look group=tabs", "Enter on the switch, ~ projects or ~ tabs, changes what the panes are under; Enter on a heading closes and opens it"),
-    k("sidebar /", On::Read, "ph press C-a g", "search in it: Enter goes to the match, Escape ends it"),
+    k("sidebar /", On::Read, "ph press C-a g", "search in it, also by a tab's number, which needs no /: Enter goes to the match, Escape ends it"),
     k("sidebar Tab", On::Read, "ph look group=tabs", "between projects and tabs, as the switch"),
     k("sidebar p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),

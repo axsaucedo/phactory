@@ -1,12 +1,13 @@
-# C-a w opens the overview: every tab with its panes, who waits first in each,
-# with what it asks and since when, and beside the list the end of the selected
-# pane's screen. The one that has waited longest is selected, so Enter goes
-# there. Typing filters, arrows, C-j and C-k move, Escape closes. It is alive
-# while it is open, no program is resized, and nothing typed reaches one.
+# C-a w opens the overview: every pane under its project or tab, who waits first in each, with what it asks and since
+# when, and beside the list the end of the selected pane's screen. The one that has waited longest is selected, so Enter
+# goes there. It is the sidebar's list with the sidebar's keys (o18). The owner, 2026-12-25: "what happened with the reuse
+# of the sidebar and the ctrl+a w? I thought we were going to keep those 1-1 no?" So letters move here too, / searches,
+# and Escape closes. It is alive while it is open, no program is resized, and nothing typed reaches one.
 ref: own
 term T 140 40
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
+phrun L look group=tabs
 split p1 h A fake agent
 split A v B fake agent
 newtab C fake agent
@@ -21,33 +22,39 @@ say C finish
 expect C.state=done C.unseen=true
 termkeys T C-a w
 expect list_at=B T.screen~="╭─ overview ─" T.screen~="permission: edit main.go" T.screen~="Allow edit?" T.screen~=" 1 shop " T.screen~=" 2 docs " T.screen~=" 3 notes " focus=p1 A.size=68x17
-expect T.row.8~="▌ › phfake" T.sgr.11.8~="38;2;251;183;41" T.row.9~="▌   permission: edit" T.cursor=11,5
+expect T.row.8~="▌ › phfake" T.sgr.11.8~="38;2;251;183;41" T.row.9~="▌   permission: edit" T.row.5~="/  search" T.cursor_visible=false
 # Down is the next in the list, not the next to wait.
 termkeys T Down
 expect list_at=p1 T.row.10~="▌   phfake"
 termkeys T C-j
 expect list_at=A
-termkeys T C-k C-k C-k C-k
+termkeys T k C-k
+expect list_at=B
+termkeys T k k k
+expect list_at="heading 1 shop"
+termkeys T j
 expect list_at=B
 # Alive: another one asks, and moves up in its tab, under the selection.
 say A ask
 expect T.row.10~="  › phfake" T.row.11~="permission: edit" list_at=B
-termkeys T d o c s
+termkeys T / d o c s
 termkeys T C-l M-x
-expect T.row.7~="│ 2 docs " T.screen~="› docs" T.screen~="all done" p1.text!~="docs" list_at=C
+expect T.row.7~="│ 2 docs " T.screen~="/  docs" T.cursor=16,5 T.screen~="all done" p1.text!~="docs" list_at=C
 termkeys T Enter
 expect list_at= active=2 focus=C C.unseen=false T.screen!~="─ overview ─"
 # Nothing matches, C-u starts again, and Escape leaves all as it was.
 termkeys T C-a w
 expect list_at=B
-termkeys T z z z z
+termkeys T / z z z z
 expect T.screen~="nothing matches"
 termkeys T Enter
 expect list_at= active=2 T.screen~="nothing matches"
 termkeys T C-u
-expect T.screen~="type to filter" T.screen~=" 3 notes "
+expect T.screen~="/  search" T.screen~=" 3 notes "
 termpaste T "notes"
-expect T.screen~="› notes" T.row.7~="│ 3 notes " list_at=D
+expect T.screen~="/  notes" T.row.7~="│ 3 notes " list_at=D
+termkeys T Escape
+expect list_at=B T.screen~="/  search"
 termkeys T Escape
 expect list_at= focus=C C.text!~="notes"
 # Its key again closes it; a key that goes elsewhere does so at once; C-a x
