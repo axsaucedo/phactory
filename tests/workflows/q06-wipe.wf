@@ -78,9 +78,9 @@ termkeys T C-a Space
 termpaste T "nine id=tmp-9"
 termkeys T Enter
 expect@5 popup=p13 p13.session=tmp-9
-sleep 1500
+advance 1500
 say S clear; sh old.sh
-expect S.text~="old"
+expect S.text!~="old.sh" S.text~="old"
 restart
 expect@5 p11.session=tmp-8 p11.cwd~="-eight-id-tmp-8" p11.temporary~="eight" popup=
 newtab Q /bin/sh

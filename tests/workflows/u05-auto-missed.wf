@@ -10,12 +10,13 @@ expect morning.state=working auto/runs.jsonl.lines=3
 phrun G auto log morning
 expect G.out~="2026-12-25 07:00  missed" G.out~="2026-12-26 07:00  missed" G.out~="2026-12-26 10:15  running" G.out~="the Mac slept or ph was not running"
 expect notify.jsonl.lines=1 notify.jsonl~="missed 2 times, runs now" notify.jsonl~="morning · claude"
-sleep 600
+advance 600
 expect auto/runs.jsonl.lines=3
 # It finishes, which he hears of by the name of the automation, and that is told as
 # of any agent.
 write auto/runs/morning-20261226-1015/outcome "nothing-to-do"
 say morning finish
+advance 2700
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"nothing-to-do\"" notify.jsonl.last~="\"title\":\"morning · claude\"" notify.jsonl.last~=": nothing to do"
 # ph was not running: the same when it is back.
 write now "2026-12-26 10:16"
@@ -26,6 +27,7 @@ crash
 expect auto/runs.jsonl.last~="\"resumed_from\":\"morning-20261227-1200\"" auto/runs.jsonl.lines=6 morning.text~="started you again"
 # One that is on time is not late, though the time before it was missed.
 say morning finish
+advance 2700
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 write now "2026-12-29 07:01"
 expect auto/runs.jsonl.lines=8 auto/runs.jsonl.last~="morning-20261229-0701"

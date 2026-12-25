@@ -10,7 +10,8 @@ expect A.state=done
 phrun S send A hello --enter
 expect S.code=0 A.text~="said: hello"
 phbg W wait A --timeout 20
-sleep 700
+sleep 200
+advance 700
 expect W.code= A.state=done
 say A work
 say A finish
@@ -20,7 +21,8 @@ say A ask
 expect A.state=blocked
 phrun S send A what
 phbg X wait A --timeout 20
-sleep 700
+sleep 200
+advance 700
 expect X.code=
 say A y
 say A finish
@@ -28,8 +30,10 @@ expect X.code=0 X.out=done
 # It has nothing to do: the state it has is the answer after all.
 phrun S send A hello --enter
 phbg Y wait A --timeout 20
-sleep 700
+sleep 200
+advance 700
 expect Y.code=
+advance 2500
 expect@5 Y.code=0 Y.out=done
 # A shell that waits for a command, and one that runs a script.
 newtab B /bin/sh

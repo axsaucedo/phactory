@@ -20,7 +20,8 @@ use crate::stream;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// A `ph wait`: the panes with what each has come to, the states that end it,
 /// text that ends it once on a pane's screen, whether for all of them, the

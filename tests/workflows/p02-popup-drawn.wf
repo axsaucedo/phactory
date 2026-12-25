@@ -20,7 +20,7 @@ samescreen T U
 expect T.sgr.12.5~="38;2;43;183;253" T.sgr.0.1!~="38;2;43;183;253"
 tab 2
 expect popup=p4 focus=p4 T.row.5~="╭─ over ──"
-sleep 600
+advance 600
 expect T.row.10~="│                 " T.row.36~="漢"
 expect T.row.34~="╰───────────────────"
 kill L

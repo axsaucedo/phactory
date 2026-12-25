@@ -1,0 +1,44 @@
+// The daemon's own time, by which everything it does later is due. It is the
+// machine's, but for a test (PH_NOW_FILE is set), which may send it ahead with the
+// request `advance`: a rest after a minute is then checked at once.
+use std::ops::{Add, Sub};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::time::{self, Duration};
+
+/// How far ahead of the machine's, in microseconds.
+static AHEAD: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Instant(time::Instant);
+
+impl Instant {
+    pub fn now() -> Self {
+        Instant(time::Instant::now() + Duration::from_micros(AHEAD.load(Relaxed)))
+    }
+
+    pub fn elapsed(self) -> Duration {
+        Self::now().saturating_duration_since(self)
+    }
+
+    pub fn saturating_duration_since(self, t: Instant) -> Duration {
+        self.0.saturating_duration_since(t.0)
+    }
+}
+
+impl Add<Duration> for Instant {
+    type Output = Instant;
+    fn add(self, d: Duration) -> Instant {
+        Instant(self.0 + d)
+    }
+}
+
+impl Sub for Instant {
+    type Output = Duration;
+    fn sub(self, t: Instant) -> Duration {
+        self.saturating_duration_since(t)
+    }
+}
+
+pub fn skip(d: Duration) {
+    AHEAD.fetch_add(d.as_micros() as u64, Relaxed);
+}

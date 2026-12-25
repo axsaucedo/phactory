@@ -3,6 +3,7 @@
 mod agents;
 mod auto;
 mod client;
+mod clock;
 mod copy;
 mod core;
 mod draw;

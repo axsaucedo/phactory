@@ -17,11 +17,13 @@ expect N.code=0
 # He asks. The agent replies, and two things go on behind it.
 say A task 2
 expect@3 A.state=done A.text~="turn over"
+advance 3000
 expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	sound	" banners.last~="replied, 2 things still running" banners.last~="● done" banners.last!~="quiet" notify.jsonl.last~="\"why\":\"replied\""
 phrun L ls --json
 expect L.out~="\"message\":\"2 things still running\"" L.out~="\"state\":\"done\""
 # It waits, though its own report still says working.
-sleep 5200
+advance 5200
+sleep 200
 expect A.state=done banners.lines=1
 # He asks again, and three pieces come back: four ends of a turn, one alert, and
 # quiet changes of it.
@@ -29,19 +31,24 @@ say A task 3 2 2 1
 expect@5 banners.lines=2 banners.last="clear	A"
 expect@6 banners.lines=3 banners.last~="replied, 3 things still running" banners.last!~="quiet"
 expect@20 banners.lines=5 banners.last~="	none	" banners.last~="replied, 1 thing still running, 3 more replies since" banners.last~="quiet"
-sleep 2500
+advance 2500
+sleep 200
 expect banners.lines=5 A.state=done notify.jsonl.last~="you were told, and have not asked again"
 phrun M notify
 expect M.out~="today: 2 sent"
 # His next question: a new one.
 say A task 1
 expect@8 banners.lines=6 banners.last="clear	A"
+expect A.state=done
+advance 2500
 expect@6 banners.lines=7 banners.last~="replied, 1 thing still running" banners.last~="	sound	" banners.last!~="quiet"
 # Something behind it needs an answer: always. Answered, it waits as before.
 say A bg-ask
+advance 2000
 expect@5 banners.lines=8 banners.last~="asks for permission" banners.last~="	sound	"
 say A y
 expect A.state=idle
+advance 5500
 expect@8 banners.lines=9 banners.last="clear	A"
 # He looks at the reply and goes on elsewhere. More replies are nothing new; that
 # nothing runs any more is.

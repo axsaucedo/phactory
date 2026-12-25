@@ -14,7 +14,7 @@ use crate::{auto, draw};
 use crate::vt::{Key, Mods, clusters, columns};
 use serde_json::{Value, json};
 use std::io::Write;
-use std::time::Instant;
+use crate::clock::Instant;
 
 /// `ph quick`: with a prompt it runs at once, without one it is the box. Returns
 /// the pane, and whether --json was among the options.

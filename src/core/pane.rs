@@ -19,7 +19,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// Most input bytes queued for one pane whose program does not read them.
 const MAX_PENDING_INPUT: usize = 4 << 20;

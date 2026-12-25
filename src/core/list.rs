@@ -22,7 +22,8 @@ use crate::rows::{self, Filter, Row};
 use crate::temp;
 use crate::vt::{Key, Mods, Style, columns};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// How often the times in the list are made anew while nothing else happens.
 const AGES: Duration = Duration::from_secs(20);
