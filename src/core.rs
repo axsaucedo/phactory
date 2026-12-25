@@ -602,7 +602,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id);
+                self.notify.judge(id, self.sees(id));
             }
             self.save(); // which notifications are up
         }
@@ -1136,6 +1136,13 @@ impl Core {
     /// has focus, and the pane is the focused one of the tab in front.
     fn visible(&self, id: PaneId) -> bool {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
+    }
+
+    /// He has this pane before him, with the focus or beside the one that has it: none is
+    /// announced (notify.rs). What floats over a tab hides it: a popup, a zoomed pane.
+    fn sees(&self, id: PaneId) -> bool {
+        let beside = self.popup.is_none() && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(id), |z| z == id));
+        self.front().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
     }
 
     /// Say what a pane's agent wants now to what decides about notifications.

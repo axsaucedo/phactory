@@ -400,7 +400,7 @@ Agents may do all of this too: there are no permissions and no limits. `ph setup
 
 ## Notifications when an agent needs you
 
-ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference whether you are in another app or in ph. Only what is in the tab in front of you is not announced, since you see it. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
