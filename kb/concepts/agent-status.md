@@ -29,5 +29,6 @@ A program reports the command and folder that bring it back, signed with a token
 
 ## In phactory
 
+Decided in [adrs/agents.md](../../adrs/agents.md). Detail and timings are in `research/spikes/agent-state.md` in the design record, and OSC 7577 is written out in `research/codebases/small-and-adjacent.md`, synthesis (e).
 
 A parent with children still running is shown as waiting, with their number. Since 2026-12-25 we keep the records with an id: a number on the row, and a child that waits makes its pane wait. Open: do we accept OSC 7577?

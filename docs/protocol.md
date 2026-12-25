@@ -2,6 +2,7 @@
 
 This is everything the `ph` daemon does that a client, an agent or a test can see: how it starts, where it keeps things, the wire format, the requests, the state snapshot, keys, panes, streams and layout. The workflows in `tests/workflows` and the battery check it from outside, through the socket. When the code and this page differ, one of them has a bug: fix it or change the page on purpose.
 
+It began as the contract of the language experiment (kept in the design record as it was), where both daemons were built and judged against it. Section 9 still names the five features that experiment added.
 
 ## 0. Where things live
 
