@@ -505,9 +505,21 @@ fn start_time(pid: i32) -> Option<u64> {
     (n == size).then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
-/// "" if no such process, else ps's STAT (Z = zombie).
+/// "" if no such process, else the first letter of ps's STAT (Z = zombie, T = stopped). Not
+/// from ps itself, which was started 268 times a run to ask.
 pub fn proc_state(pid: i32) -> String {
-    ps("stat=", pid)
+    let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+    let mut info = [0u8; 1024]; // a kinfo_proc, of 648 bytes; p_stat is at 36
+    let mut size = info.len();
+    // SAFETY: four numbers, a buffer and its size, which is set to what was written.
+    let r = unsafe { libc::sysctl(name.as_mut_ptr(), 4, info.as_mut_ptr().cast(), &mut size, std::ptr::null_mut(), 0) };
+    match info[36] {
+        _ if r != 0 || size == 0 => "",
+        4 => "T",
+        5 => "Z",
+        _ => "S",
+    }
+    .into()
 }
 
 pub fn rss_mb(pid: i32) -> f64 {

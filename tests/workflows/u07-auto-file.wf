@@ -28,8 +28,8 @@ say scan finish
 advance 2700
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 # And another time: what the old one had due is no matter.
-say S clear; sed -i '' 's/daily 07:00/daily 06:00/' shop/skills/scan.conf; echo chan''ged
-expect S.text~="changed"
+say S clear; sed -i '' 's/daily 07:00/daily 06:00/' shop/skills/scan.conf; echo chan''ged again
+expect S.text~="changed again"
 advance 600
 phrun L auto
 expect L.out~="every day at 06:00" L.out~="2026-12-27 06:00" auto/runs.jsonl.lines=2

@@ -300,12 +300,16 @@ fn osc7501(state: &str, kind: &str) -> String {
 /// ends. What it reports and when the hooks run was measured with 2.1.353
 /// (research/spikes/agent-state in the design record) and is documented.
 fn turns(ends: &[i64], gap: i64) {
+    let (began, mut ahead) = (std::time::Instant::now(), 0);
     for (i, n) in ends.iter().enumerate() {
         if i > 0 {
             // The gap goes by on the daemon's clock, among its own timers: what was written
-            // above gets there first.
+            // above gets there first. Each turn begins at its time however long the hooks of
+            // the last one took.
             sleep_ms(100);
-            let ask = format!(r#""$PH_BIN" do "$PH_SOCK" '{{"op":"advance","a":{}}}'"#, gap - 100);
+            let left = (i as i64 * (gap + 300) - ahead - began.elapsed().as_millis() as i64).max(0);
+            ahead += left;
+            let ask = format!(r#""$PH_BIN" do "$PH_SOCK" '{{"op":"advance","a":{left}}}'"#);
             let _ = Command::new("/bin/sh").args(["-c", &ask]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         out(osc7501("working", "") + "working...\r\n");

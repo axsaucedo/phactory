@@ -27,7 +27,7 @@ sleep 200
 expect A.state=done banners.lines=1
 # He asks again, and three pieces come back: four ends of a turn, one alert, and
 # quiet changes of it.
-say A task 3 2 2 1 gap=2400
+say A task 3 2 2 1 gap=2800
 expect@5 banners.lines=2 banners.last="clear	A"
 expect@6 banners.lines=3 banners.last~="replied, 3 things still running" banners.last!~="quiet"
 expect@20 banners.lines=5 banners.last~="	none	" banners.last~="replied, 1 thing still running, 3 more replies since" banners.last~="quiet"
