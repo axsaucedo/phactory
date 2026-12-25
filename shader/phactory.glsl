@@ -708,6 +708,15 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     return open && (W(23) & 4) != 0 ? workLine(col, d, around(p, e), true, sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0, lift, 0) : col;
 }
 
+// A key beside an entry: a dark tile behind the letters in the cells from x.x to x.y, which get its colour, pale. It
+// is there to be found, so it is quieter than an icon. The letters are the terminal's, and some reach out of it.
+vec3 keyCap(vec3 col, vec2 p, vec2 x, float y, float lit) {
+    if (p.x < x.x - 5.0 || p.x > x.y + 5.0) return col;
+    float S = capSize(), in_ = ia(sdRound(p, vec4(x.x - 4.0, y - 2.0, x.y + 4.0, y + S - 1.0), S * 0.24), 0.0), wrote = clamp(inkOf(col - PAPER) / max(SHADE, 0.1), 0.0, 1.0);
+    vec3 c = iconInk(p, lit) * iconDim(lit);
+    return mix(mix(col, c * 0.42, in_), mix(c, vec3(iconDim(lit)), 0.45) * 1.15, wrote);
+}
+
 // ---- the icons of the sidebar -----------------------------------------------------------------------------------
 // In the second file, over what the first one drew: in that, which most of the window needs, only the code for them
 // made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
@@ -717,7 +726,14 @@ vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
     float x = floor((p.x - text.x) / CELL.x), lit = float(w & 1), left = text.x + CELL.x;
     float y = ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5);
     if (x == 1.0 || x == 2.0) col = src(vec2(text.x + CELL.x * 0.6, p.y));
-    if (kind == 1) return icon(col, p, vec2(left + floor(CELL.x * 0.25), y), n, lit);
+    if (kind == 1) {
+        float cells = float((n >> 4) & 7), end = text.z - CELL.x;
+        if (cells > 0.0 && p.x > end - cells * CELL.x - 5.0 * CELL.x) {     // the key that does the same, and C-a before it
+            col = keyCap(col, p, vec2(end - cells * CELL.x, end), y, lit);
+            return (n & 128) != 0 ? keyCap(col, p, vec2(end - (cells + 4.0) * CELL.x, end - (cells + 1.0) * CELL.x), y, lit) : col;
+        }
+        return icon(col, p, vec2(left + floor(CELL.x * 0.25), y), 10 + (n & 15), lit);
+    }
     if (pin >= 0) {
         float at = text.x + float(pin) * CELL.x;
         if (int(x) == pin) col = src(vec2(at - CELL.x * 0.4, p.y));

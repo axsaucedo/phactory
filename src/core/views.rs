@@ -203,7 +203,7 @@ impl Core {
     pub(super) fn auto_counts(&self, w: i32, b: &Brush) -> Vec<(String, Style)> {
         let (late, now) = self.auto_late();
         let (amber, blue) = (b.state("blocked"), b.state("working"));
-        if w < 28 {
+        if w < super::list::NARROW {
             return Some(((late + now).to_string(), if late > 0 { amber } else { blue })).filter(|_| late + now > 0).into_iter().collect();
         }
         let words = [(late, "late", amber), (now, "now", blue)].into_iter().filter(|c| c.0 > 0);

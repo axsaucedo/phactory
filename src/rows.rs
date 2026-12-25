@@ -140,6 +140,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
     d("C-a g", "C-m", On::Pane, "ph look sidebar=on", "sidebar: open it and go to it, from inside close it"),
     k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
+    k("C-a P", On::Pane, "ph press C-a P", "projects: pick one, for a new tab in it"),
     k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications and keys, to change on the spot"),
     k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
     k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
@@ -180,6 +181,12 @@ pub const KEYS: &[KeyRow] = &[
     k("page", On::Read, "ph view FILE", "Space b a page, / n N search, ] [ headings, click a link, Backspace goes back, drag to copy, c a note, q leave"),
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
+
+/// The keys of a row of `KEYS`, as caps that he presses one after the other: `C-a` and
+/// `Space`, or in the sidebar only `Tab`. None if the table has no such row any more.
+pub fn caps(key: &str) -> Vec<&'static str> {
+    KEYS.iter().find(|k| k.key == key).map_or(Vec::new(), |k| k.key.split(' ').filter(|w| *w != "sidebar").collect())
+}
 
 /// A command of ph's. One list again: `ph help` and the skill for agents
 /// (`ph skill`) are made from it, and main.rs runs no command that is not in it.

@@ -404,7 +404,7 @@ impl Core {
             return;
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S"].contains(&k.text.as_str()) {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S", "P"].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -491,6 +491,8 @@ impl Core {
             self.toggle_view(What::Autos, "");
         } else if k.text == "S" {
             self.toggle_view(What::Settings, "");
+        } else if k.text == "P" {
+            self.toggle_popup('P', "project", "projects", LIST);
         } else if k.is('g', none) {
             self.toggle_side();
         } else if k.text == "N" {

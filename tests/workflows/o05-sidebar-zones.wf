@@ -92,7 +92,7 @@ termkeys T Escape
 phrun J auto add scan --when "daily 07:00" "Scan it all"
 phrun J auto add job --when "daily 07:00" --cmd "exit 3"
 phrun R auto run job
-expect job.exit=3 T.row.4~="Automations          1 late │"
+expect job.exit=3 T.row.4~="Automations   1 late  C-a a │"
 phrun R auto run scan
 expect scan.state=working T.row.4~="Automations    1 late 1 now │" T.sgr.24.4~="38;2;251;183;41" T.sgr.31.4~="38;2;79;163;255"
 phrun L look width=22
@@ -101,7 +101,7 @@ expect side=22 T.row.4~="│ @  Automations   2 │" T.sgr.19.4~="38;2;251;183;4
 phrun P auto pause job
 expect T.row.4~="Automations   1 │" T.sgr.19.4~="38;2;79;163;255"
 phrun L look width=34
-expect side=34 T.row.4~=" 1 now │"
+expect side=34 T.row.4~=" 1 now  C-a a │"
 # In a low window the entries scroll with the list, or there would be no room for it.
 termsize T 140 16
 expect T.row.3~="│ +  New" T.row.6~="│ 1 shop"

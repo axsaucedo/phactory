@@ -33,10 +33,10 @@ const BOTH: i32 = 70;
 const DEEP: usize = 4;
 
 /// The entries that are always in the sidebar, over the list and under it: a sign,
-/// the name, and the key after C-a that does the same. The shader can draw an icon over
-/// the sign (`ICONS`), and these are for everybody else.
+/// the name, and the row of `rows::KEYS` that does the same. The shader can draw an icon
+/// over the sign (`ICONS`), and these are for everybody else.
 /// The switch has the name of what it is set to (`Core::entry_label`).
-const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("#", "Projects", ""), ("~", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
+const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a P"), ("~", "Switch", "sidebar Tab"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
 /// Their icons in the shader are numbered from here on, the switch with one for each side.
 const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
 /// The row at the top to search in. It is no entry: no key stops there but `/`.
@@ -46,6 +46,8 @@ const SEARCH_ICON: u32 = 17;
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
 const SWITCH: usize = 3;
+/// With fewer columns the entries have no keys beside them, and one number for the counts.
+pub(super) const NARROW: i32 = 28;
 /// In a sidebar of fewer rows they scroll with the list, or it would have none.
 const SHORT: i32 = 15;
 /// The one heading, the last, for all that was started in no project: temporary work, an
@@ -665,9 +667,8 @@ impl Core {
             self.flip();
             self.unfilter(to);
         } else if let Some(i) = to.and_then(entry) {
-            match input::named_key(ENTRIES[i].2) {
-                Some(k) => self.binding(&Ev::Key(k)),
-                None => self.toggle_popup('P', "project", "projects", LIST),
+            if let Some(k) = ENTRIES[i].2.strip_prefix("C-a ").and_then(input::named_key) {
+                self.binding(&Ev::Key(k));
             }
             self.back = to.map(|id| (id, self.front()));
         } else if let Some(id) = to.filter(|id| self.panes.contains_key(id)) {
@@ -766,14 +767,32 @@ impl Core {
         b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
     }
 
+    /// The key that does the same as a row whose name has `name` columns, at its right after
+    /// what it has there, and its caps for the shader, which draws them round the letters.
+    /// None in a narrow sidebar, nor where it has no room on its row.
+    fn hint(&self, key: &str, name: i32, right: &mut Vec<(String, Style)>, w: i32, b: &Brush) -> (u32, bool) {
+        let caps = rows::caps(key);
+        let text = caps.join(" ");
+        let had: i32 = right.iter().map(|r| columns(&r.0) + 2).sum();
+        if w < NARROW || caps.is_empty() || 4 + name + 2 + had + columns(&text) + 1 > w {
+            return (0, false);
+        }
+        if had > 0 {
+            right.push(("  ".into(), Style::default()));
+        }
+        right.push((text, draw::fg(if self.side_icons(b) { (255, 255, 255) } else { draw::GREY })));
+        (columns(caps[caps.len() - 1]) as u32, caps.len() > 1)
+    }
+
     fn side_zones(&self, groups: &[Group], at: PaneId, r: Rect, b: &Brush) -> Zones {
         let typed = self.side_typed();
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
         let line = |i: usize| {
             let (on, sign, name) = (entry_id(i) == at, ENTRIES[i].0, self.entry_label(i));
             let ink = if on { draw::fg(draw::BRIGHT) } else { plain };
-            let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
-            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which: ICONS[i] + (i == SWITCH && self.by_tab()) as u32, lit: on, ..Default::default() }, ..Default::default() }
+            let mut right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
+            let key = self.hint(ENTRIES[i].2, columns(name), &mut right, r.w, b);
+            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which: ICONS[i] + (i == SWITCH && self.by_tab()) as u32, key, lit: on, ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
         let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b), some(TOP, ENTRIES.len()));
@@ -813,6 +832,12 @@ impl Core {
             let (text, ink) = typed.as_deref().filter(|t| !t.is_empty()).map_or(("search", draw::GREY), |t| (t, draw::BRIGHT));
             draw::put(&mut g, 1, 0, "/", draw::fg(if typed.is_some() { draw::BRIGHT } else { draw::GREY }), r.w);
             draw::put(&mut g, 4, 0, text, draw::fg(ink), r.w - 1);
+            let mut right = Vec::new();
+            // Without an icon the sign says the key already.
+            let key = if typed.is_some() || !self.side_icons(brush) { (0, false) } else { self.hint("sidebar /", columns(text), &mut right, r.w, brush) };
+            for (t, st) in &right {
+                draw::put(&mut g, r.w - 1 - columns(t), 0, t, *st, r.w);
+            }
             for (y, l) in &seen {
                 l.draw(&mut g, *y, 0, r.w, brush);
             }
@@ -831,7 +856,7 @@ impl Core {
                 rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
             }
             if self.side_icons(brush) && r.h > 0 {
-                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, lit: typed.is_some(), ..Default::default() }.number();
+                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, key, lit: typed.is_some(), ..Default::default() }.number();
                 rows_of[r.y as usize] = SEARCH;
             }
             // Equal rows stay the same rows, so that only new ones are sent on.
@@ -1029,7 +1054,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
             right.push((sign.into(), plain(draw::GREY)));
         }
         let lit = id == at || front;
-        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit };
+        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit, ..Default::default() };
         // All of it or nothing: a piece of it would say something else.
         let taken: i32 = text.iter().chain(&right).map(|t| columns(&t.0)).sum();
         if g.key == MISC && taken + 3 > w {
