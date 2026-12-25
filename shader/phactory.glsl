@@ -574,22 +574,35 @@ vec3 folder(vec3 col, vec2 p, vec2 at, bool open, float lit) {
     return mix(col, c, ia(front * u, 0.0));
 }
 
-// The heading of a tab: the line under ph's own tabs, as it rises over one of them. Open, the tab is full and its number
-// is a hole in it; closed there is only the line, and the number stands under it. n: its number up to 99, or more for none.
+// The heading of a tab, with its number, up to 99, or more for none. Three forms, and HEADING says which is drawn: 1 a tab of
+// ph's own, narrow and without feet, whose number is a hole in it when it is open; 2 a corner, only a line on top and one at
+// the right, with room for a larger number; 3 the number on a tile, as an entry has its sign.
+const int HEADING = 2;
+// How far v, from the middle of a number, is from its strokes. r: half its height.
+float sdNumber(vec2 v, int n, float r, float u) {
+    vec2 d = v / r, two = vec2(0.80, 0.0);
+    if (n > 99) return 1e3;
+    if (n < 10) return sdIcon(n, d, r * u) * r;
+    if (n < 20) d.x += 0.15;                                         // a 1 leaves room at its left
+    return min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u)) * r;
+}
 vec3 tabIcon(vec3 col, vec2 p, vec2 at, bool open, int n, float lit) {
-    float u = capSize() / 23.0, hole = 1e3, r = 4.6, far = HOT ? 12.0 : 3.0;                      // half a digit is 4.6 high
-    vec2 v = (p - at) / u, mid = vec2(11.5, 13.2);
+    float u = capSize() / 23.0, far = HOT ? 12.0 : 3.0, dim = iconDim(lit);
+    vec2 v = (p - at) / u;
     if (min(v.x, v.y) < -far || max(v.x, v.y) > 23.0 + far) return col;
-    float body = sdRound(v, vec4(3.0, 3.6, 20.0, 40.0), 4.2), foot = v.y > 0.0 ? sdRound(v, vec4(-0.5, 19.0, 23.5, 21.0), 0.6) : 1e3, k = max(5.0 - abs(body - foot), 0.0);
-    float all_ = max(min(body, foot) - k * k / 20.0, v.y - 21.0), in_ = sdRound(v, vec4(4.7, 5.4, 18.3, 40.0), 2.8);   // the foot goes over into the side in a curve
-    vec2 d = (v - mid) / r, two = vec2(3.7 / r, 0.0);
-    if (n > 9 && n < 20) d.x += 0.7 / r;                             // a 1 leaves room at its left
-    if (n > 9 && n < 100) hole = min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u));
-    else if (n < 10) hole = sdIcon(n, d, r * u);
-    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * iconDim(lit);
-    if (HOT) col = aura(col, p, at, all_ * u);
-    float digit = ia((hole * r - 0.95) * u, 0.0);
-    float on = open ? ia(all_ * u, 0.0) * (1.0 - digit) : max(ia(max(all_, -in_) * u, 0.0), digit);
+    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * dim;
+    if (HEADING == 2) {                                              // open its lines are lit, closed they are dim
+        float line = min(sdRound(v, vec4(1.0, 1.0, 22.0, 3.0), 0.0), sdRound(v, vec4(20.0, 1.0, 22.0, 22.0), 0.0));
+        float digit = sdNumber(v - vec2(10.0, 13.2), n, n > 9 ? 5.4 : 6.6, u) - 1.25;
+        if (HOT) col = aura(col, p, at, min(line, digit) * u);
+        col = mix(col, c * (open ? 1.0 : 0.45), ia(line * u, 0.0));
+        return mix(col, mix(iconInk(p, lit), vec3(1.0), 0.70) * dim, ia(digit * u, 0.0));
+    }
+    float body = HEADING == 1 ? max(sdRound(v, vec4(4.0, 1.4, 19.0, 40.0), 4.6), v.y - 21.8) : sdRound(v, vec4(0.0, 0.0, 23.0, 23.0), 6.2);
+    float in_ = HEADING == 1 ? max(sdRound(v, vec4(5.7, 3.1, 17.3, 40.0), 3.0), v.y - 20.1) : body + 1.7;
+    float digit = ia((sdNumber(v - vec2(11.5, HEADING == 1 ? 12.2 : 11.5), n, HEADING == 3 ? 5.8 : n > 9 ? 4.0 : 5.0, u) - (n > 9 && HEADING == 1 ? 0.80 : 1.0)) * u, 0.0);
+    if (HOT) col = aura(col, p, at, body * u);
+    float on = open ? ia(body * u, 0.0) * (1.0 - digit) : max(ia(max(body, -in_) * u, 0.0), digit);
     return mix(col, c, on);
 }
 

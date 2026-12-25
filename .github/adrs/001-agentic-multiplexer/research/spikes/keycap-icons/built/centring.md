@@ -1,4 +1,4 @@
-How far the middle of each is from where it should be, in pixels, right and down, as the shader draws it (`sheet.py`): a sign from the middle of its tile, a folder from the middle of its 2 cells, and a number from the middle of its tab. What covers part of a pixel counts as that part.
+How far the middle of each is from where it should be, in pixels, right and down, as the shader draws it (`sheet.py`): a sign from the middle of its tile, a folder from the middle of its 2 cells, and a number from the middle of the room in its corner. What covers part of a pixel counts as that part.
 
 | | at 23 | at 15 |
 |---|---|---|
@@ -21,30 +21,30 @@ How far the middle of each is from where it should be, in pixels, right and down
 | search | +0.0, +0.0 | +0.0, +0.0 |
 | pin | +0.0, +0.0 | +0.0, +0.0 |
 | folder, closed | +0.0, +0.5 | +0.0, +0.0 |
-| 1 on a tab, closed | +0.0, +0.1 | +0.1, +0.0 |
-| 2 on a tab, closed | +0.0, +0.1 | +0.0, +0.0 |
-| 3 on a tab, closed | +0.0, +0.1 | +0.0, +0.0 |
-| 4 on a tab, closed | +0.0, +0.1 | +0.0, +0.0 |
-| 5 on a tab, closed | +0.0, +0.1 | +0.0, +0.0 |
-| 6 on a tab, closed | +0.0, +0.1 | +0.0, +0.0 |
-| 7 on a tab, closed | +0.0, +0.0 | +0.0, -0.3 |
-| 8 on a tab, closed | +0.0, +0.1 | +0.0, +0.0 |
-| 9 on a tab, closed | +0.0, +0.0 | +0.0, +0.0 |
-| 10 on a tab, closed | +0.1, +0.1 | +0.1, +0.0 |
-| 12 on a tab, closed | -0.1, +0.1 | +0.0, +0.0 |
+| 1 in the corner, closed | +0.0, -0.1 | +0.0, +0.0 |
+| 2 in the corner, closed | +0.0, +0.0 | +0.0, +0.0 |
+| 3 in the corner, closed | +0.0, +0.0 | +0.0, +0.0 |
+| 4 in the corner, closed | +0.0, +0.0 | +0.0, +0.0 |
+| 5 in the corner, closed | +0.0, +0.0 | +0.0, +0.0 |
+| 6 in the corner, closed | +0.0, +0.0 | +0.0, +0.1 |
+| 7 in the corner, closed | +0.0, -0.1 | +0.0, +0.0 |
+| 8 in the corner, closed | +0.0, +0.0 | +0.0, +0.0 |
+| 9 in the corner, closed | +0.0, -0.1 | +0.0, +0.0 |
+| 10 in the corner, closed | +0.2, +0.0 | +0.1, +0.0 |
+| 12 in the corner, closed | +0.0, +0.0 | -0.1, +0.0 |
 | folder, open | -0.5, +0.0 | +0.0, +0.0 |
-| 1 on a tab, open | +0.0, +0.1 | +0.1, -0.1 |
-| 2 on a tab, open | +0.0, +0.1 | +0.0, +0.0 |
-| 3 on a tab, open | +0.0, +0.1 | +0.0, +0.0 |
-| 4 on a tab, open | +0.0, +0.0 | +0.0, +0.0 |
-| 5 on a tab, open | +0.0, +0.0 | +0.0, +0.0 |
-| 6 on a tab, open | +0.0, +0.1 | +0.0, +0.0 |
-| 7 on a tab, open | +0.0, +0.0 | +0.0, -0.3 |
-| 8 on a tab, open | +0.0, +0.1 | +0.0, +0.0 |
-| 9 on a tab, open | +0.0, +0.0 | +0.0, +0.0 |
-| 10 on a tab, open | +0.0, +0.1 | +0.1, +0.0 |
-| 12 on a tab, open | -0.1, +0.1 | +0.0, +0.0 |
+| 1 in the corner, open | +0.0, +0.0 | +0.0, +0.0 |
+| 2 in the corner, open | +0.0, +0.0 | +0.0, +0.0 |
+| 3 in the corner, open | +0.0, +0.0 | +0.0, +0.0 |
+| 4 in the corner, open | +0.0, -0.1 | +0.0, +0.0 |
+| 5 in the corner, open | +0.0, -0.1 | +0.0, +0.0 |
+| 6 in the corner, open | +0.0, +0.0 | +0.0, +0.1 |
+| 7 in the corner, open | +0.0, -0.1 | +0.0, -0.1 |
+| 8 in the corner, open | +0.0, +0.0 | +0.0, +0.0 |
+| 9 in the corner, open | +0.0, -0.1 | +0.0, +0.0 |
+| 10 in the corner, open | +0.2, +0.0 | +0.1, +0.0 |
+| 12 in the corner, open | -0.1, +0.0 | -0.1, +0.0 |
 
 The furthest at 23: 0.50 pixels (folder, open).
 
-The furthest at 15: 0.26 pixels (7 on a tab, open).
+The furthest at 15: 0.11 pixels (10 in the corner, open).

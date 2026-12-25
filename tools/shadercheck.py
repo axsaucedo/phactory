@@ -379,14 +379,14 @@ def icons(d, c, sh):
     out[f"after C-a every tab's number is bright ({lamp}), and light is round the keys ({shine})"] = lamp > 200 and shine > 25     # the line round the window had put 20 more on the numbers
     got = tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); far = max(abs(x - y) for x, y in zip(got, (195, 204, 255)))
     out["after C-a: the exact colour" + ("" if far <= 2 else f" {got}")] = far <= 2
-    # By tab a heading has a tab and no folder: full when it is open, and else only its line with the number under it.
+    # By tab a heading has a corner and no folder: a line on top and one at the right, lit when it is open, with its number.
+    # It was a tab with feet, and the owner, 2026-12-25: "it looks like a laptop ... a box with two borders only the top and the right".
     d.look("group=tabs"); c.run(0.6); im = c.image(); a = draw()
     heads = [y for y in range(ROWS) if (c.pal[170 + y // 2] >> 12 * (y % 2) & 0xfff) >> 1 & 7 > 1]; y = heads[0]
     c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.6); im = c.image(); b = draw(); px = lambda a, x, dy: tuple(int(v) for v in a[y * CH + dy, 2 * CW + x])
-    side, corner = (px(a, 6, 16), px(b, 6, 16)), (px(a, 1, 10), px(a, 1, 25)); want = (135, 218, 255)
-    far = max(abs(x - z) for x, z in zip(side[0], want))
-    out[f"icons: the {len(heads)} headings by tab are tabs, with feet and no folder's back {corner}"] = max(corner[0]) < 25 and max(corner[1]) > 60
-    out["icons: a tab that is closed is hollow, and full when it is open" + ("" if far <= 2 else f" {side}")] = max(side[1]) < 40 and far <= 2
+    lines, free = [(px(v, 8, 8), px(v, 22, 20)) for v in (a, b)], (px(a, 2, 20), px(a, 8, 30))
+    out[f"icons: the {len(heads)} headings by tab are corners, with a line on top and one at the right and no other {free}"] = min(max(v) for v in lines[0]) > 200 and max(max(v) for v in free) < 25
+    out["icons: the lines of a tab that is closed are dim, and its number is as it was"] = all(40 < max(z) < 0.55 * max(x) for x, z in zip(*lines)) and np.abs(a - b)[y * CH + 12:y * CH + 26, 2 * CW + 4:2 * CW + 18].max() == 0
     c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.3); d.look("group=projects"); c.run(0.6)
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
