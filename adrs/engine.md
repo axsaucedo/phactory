@@ -34,6 +34,7 @@ Why: Ghostty's emulator is the one the owner's terminal runs, so a pane's screen
 
 Why: nothing moves under us except the C library itself, and the community wrapper `libghostty-rs` remains the fallback.
 
+
 ## The daemon is the only answerer of terminal queries
 
 

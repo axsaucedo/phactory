@@ -14,5 +14,6 @@ In a folder: `README.md` says what it was, why it was not taken, what it measure
 | `perf-100x-b` | The same question, second answer | Findings for a decision that is still open |
 | `rich-view` | Four ways to show a rendered page in a popup | Its winner was rebuilt as `ph view`; the WebKit route for HTML waits |
 | `link-open` | ph opening a link itself: alt+click, a folder in Neovim, a file in `ph view` | In the backlog: taken up if Ghostty's shift+cmd+click and its question get in his way |
+| `libghostty-rs-port` | ph on the community wrapper in place of its own binding | Decided against on 2026-12-25: about 665 hand-written lines saved, for a moving dependency. `adrs/engine.md` says when to look again |
 
 To record another: `tmp/archive-branch.py BRANCH SLUG NOTEFILE` did these (it is a local helper and not in the repository; the steps are in the commit "chore: ... is not taken" of any folder here).
