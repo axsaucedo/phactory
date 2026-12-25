@@ -11,15 +11,17 @@ jobs:
     runs-on: macos-26 # Apple silicon
     timeout-minutes: 45
     env:
+      # Goes before the "stable" of rust-toolchain.toml, so that a new clippy fails nobody's pull request.
+      RUSTUP_TOOLCHAIN: 1.95.0
       # What `make dist` would say itself. Said for all steps, so that what is tested is what is shipped.
       RUSTFLAGS: --remap-path-prefix=/Users/runner=~
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The tag is the version in Cargo.toml
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - name: The Rust of rust-toolchain.toml, and what the workflows call
+      - name: Rust, and what the workflows of tests/ call
         run: |
-          rustup toolchain install
+          rustup toolchain install $RUSTUP_TOOLCHAIN --component clippy
           brew install --quiet tmux fzf
       - run: make dist
       - run: make lint
