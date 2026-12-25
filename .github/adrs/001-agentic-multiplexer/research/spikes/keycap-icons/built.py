@@ -31,6 +31,12 @@ class Other(sc.Shader):
         finally: sc.ROOT = keep
     def run(self, *a, **k): self.c.__enter__(); return super().run(*a, **k)
 
+DRAWN = ('    if (g == 20) return min(L(-1., .42', """    if (g == 31) return min(O(-.10, 0., .58), L(.50, -.62, .50, .62));
+    if (g == 32) return min(A(0., -.50, .50, 225., 128.), A(0., .50, .50, 45., 128.));
+    if (g == 33) return min(min(L(-.46, -1., -.46, 1.), A(.04, -.48, .52, 0., 90.)), min(L(-.46, -1., .04, -1.), L(-.46, .04, .04, .04)));
+    if (g == 20) return min(L(-1., .42""")
+DRAW = ('        if (g == 18 || g == 19) return tile(', '        if (g == 18 || g == 19) return icon(col, p, at, row == 4 ? 31 : row == 36 ? 32 : row == 5 ? 33 : 16, lit);\n        if (g == 18 || g == 19) return tile(')
+
 def main():
     d = W.Daemon()
     try:
@@ -44,5 +50,11 @@ def main():
             return a
         for g in ('projects', 'tabs'):
             for i, k in enumerate(('off', 'on')): Image.fromarray(shot(sh, f'icons={k} group={g}')).save(OUT / f'{i}-{k}-{g}.png')
+        # At rest, after C-a with the letters of the terminal's font, and with letters drawn as the signs are.
+        drawn = Other(DRAWN, DRAW); d.look('icons=on group=projects'); c.run(.4); rest = shot(sh); c.type(b'\x01'); c.run(.3); wait, own = shot(sh), shot(drawn)
+        d.look('icons=off'); c.run(.3); off = shot(sh); c.type(b'\x1b'); c.run(.3)
+        rows = lambda a, w: np.vstack([a[:6 * CH, :w * CW], a[34 * CH:38 * CH, :w * CW]])
+        gap = lambda a: np.pad(a, ((0, 0), (0, 8), (0, 0)), constant_values=60)
+        Image.fromarray(np.hstack([gap(rows(a, w)) for a, w in ((rest, 60), (wait, 60), (own, 34), (off, 34))])).save(OUT / 'prefix.png')
     finally: d.close()
 if __name__ == '__main__': main()

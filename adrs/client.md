@@ -66,6 +66,7 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
 
 
+
 - **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.
 - **They are drawn over the popup that most entries open.** The icon stands beside the popup and is dimmed in 0.2 s, the sparks are not, so they are seen for as long as elsewhere.
 - **While text is selected there are none,** nor in the 0.2 s after: they have the numbers of the selection.

@@ -188,6 +188,13 @@ pub fn caps(key: &str) -> Vec<&'static str> {
     KEYS.iter().find(|k| k.key == key).map_or(Vec::new(), |k| k.key.split(' ').filter(|w| *w != "sidebar").collect())
 }
 
+/// What an icon becomes after C-a: the key of that row, in one character. None if it has no
+/// such key, or the table no such row.
+pub fn after_prefix(key: &str, ascii: bool) -> Option<char> {
+    let k = caps(key).join(" ").strip_prefix("C-a ")?.to_string();
+    if k == "Space" { Some(if ascii { '_' } else { '␣' }) } else { k.chars().next().filter(|_| k.len() == 1) }
+}
+
 /// A command of ph's. One list again: `ph help` and the skill for agents
 /// (`ph skill`) are made from it, and main.rs runs no command that is not in it.
 pub struct Command {

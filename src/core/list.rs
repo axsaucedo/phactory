@@ -42,6 +42,10 @@ const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
 /// The row at the top to search in. It is no entry: no key stops there but `/`.
 const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
 const SEARCH_ICON: u32 = 17;
+/// The letter in the cell in place of a sign: a small one, and after it a tall one. The
+/// space bar the shader draws, since no font has it in the middle.
+const LETTER_ICON: u32 = 18;
+const SPACE_ICON: u32 = 20;
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
@@ -151,6 +155,8 @@ pub(super) struct Side {
     from: Option<(Vec<Open>, PaneId, Rect, Brush, usize)>,
     /// How many automations are late and run now.
     late: (usize, usize),
+    /// Drawn while ph waited for the key after C-a.
+    prefix: bool,
     /// What was typed at its top, if he searched.
     typed: Option<String>,
     cells: Grid,
@@ -787,12 +793,21 @@ impl Core {
     fn side_zones(&self, groups: &[Group], at: PaneId, r: Rect, b: &Brush) -> Zones {
         let typed = self.side_typed();
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
+        let ink_of = |on: bool| if on { draw::fg(draw::BRIGHT) } else { plain };
         let line = |i: usize| {
-            let (on, sign, name) = (entry_id(i) == at, ENTRIES[i].0, self.entry_label(i));
-            let ink = if on { draw::fg(draw::BRIGHT) } else { plain };
+            let (on, name) = (entry_id(i) == at, self.entry_label(i));
+            // While ph waits for the key after C-a the sign is that key.
+            let press = rows::after_prefix(ENTRIES[i].2, b.ascii).filter(|_| self.prefix);
+            let sign = press.map_or(ENTRIES[i].0.into(), String::from);
+            let which = match press {
+                None => ICONS[i] + (i == SWITCH && self.by_tab()) as u32,
+                Some(c) => if matches!(c, '␣' | '_') { SPACE_ICON } else { LETTER_ICON + !"acemnorsuvwxz".contains(c) as u32 },
+            };
+            let sign_ink = if press.is_some() && self.side_icons(b) { draw::fg((255, 255, 255)) } else if on { ink_of(true) } else { lead };
+            let ink = ink_of(on);
             let mut right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
             let key = self.hint(ENTRIES[i].2, columns(name), &mut right, r.w, b);
-            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which: ICONS[i] + (i == SWITCH && self.by_tab()) as u32, key, lit: on, ..Default::default() }, ..Default::default() }
+            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which, key, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
         let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b), some(TOP, ENTRIES.len()));
@@ -813,7 +828,7 @@ impl Core {
         let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| l.filter.clone());
         let rows = self.side_panes();
         let late = self.auto_late();
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && s.late == late;
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix) == (late, self.prefix);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
             let zones = self.side_zones(&self.groups(&rows, self.side_typed()), at, r, brush);
@@ -863,7 +878,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, typed, cells: g, top, shown, row, icons, rows: rows_of };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, cells: g, top, shown, row, icons, rows: rows_of };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }

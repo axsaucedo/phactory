@@ -424,7 +424,7 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
 // ---- icons ----------------------------------------------------------------------------------------------------
 // The signs of the sidebar and the numbers of the tabs, drawn over their cells. Every glyph is lines round 0, 0 in
 // a box from -1 to 1 that it fills evenly to both sides, so that it is in the middle of its cap.
-// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, 17 search, 18 a pin.
+// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, 17 search, 18 a pin, 20 the space bar.
 // g and v: which, and where in that box. px: how many pixels 1 is.
 float sdIcon(int g, vec2 v, float px) {
     #define L(a, b, c, d) sdSeg(v, vec2(a, b), vec2(c, d))
@@ -449,6 +449,7 @@ float sdIcon(int g, vec2 v, float px) {
     if (g == 16) return min(min(A(0., -.48, .52, 282.5, 102.5), L(.471, -.26, .12, .10)), min(L(.12, .10, 0., .38), L(0., .98, 0., 1.)));
     if (g == 13 || g == 14) return max(sdSeg(v, vec2(-.50, 0.), vec2(.50, 0.)) - .46, .52 - length(v - vec2(g == 13 ? .50 : -.50, 0.)));   // a pill, its knob at one end
     if (g == 17) return min(O(-.24, -.24, .76), L(.30, .30, 1., 1.));
+    if (g == 20) return min(L(-1., .42, 1., .42), min(L(-1., -.42, -1., .42), L(1., -.42, 1., .42)));
     if (g == 18) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
     return min(min(L(-1., .76, -1., -.76), L(-1., -.76, -.28, -.76)), min(min(L(-.28, -.76, .04, -.42), L(.04, -.42, 1., -.42)), min(L(1., -.42, 1., .76), L(1., .76, -1., .76))));
 }
@@ -459,16 +460,24 @@ float capSize() { return min(floor(CELL.y * 0.70), 2.0 * CELL.x - 1.0); }       
 vec3 iconInk(vec2 p, float lit) { return mix(field(p), vec3(1.0), 0.30 * (1.0 - lit)); }
 float iconDim(float lit) { return mix(DIMMED, 1.0, lit) * SHADE; }
 vec3 tileInk(vec3 c, float down, float lit) { return mix(c, vec3(1.0), mix(0.62, 0.42, clamp(down, 0.0, 1.0)) * mix(0.35, 1.0, lit)); }
+// A soft tile with its upper left corner at `at`, and in it a hole of what is `on` in it.
+vec3 tile(vec3 col, vec2 p, vec2 at, float lit, float on) {
+    float S = capSize();
+    vec2 v = p - at - S * 0.5;
+    return mix(col, tileInk(iconInk(p, lit), v.y / S + 0.5, lit) * iconDim(lit), ia(sdRound(v, vec4(-S, -S, S, S) * 0.5, S * 0.27), 0.0) * (1.0 - on));
+}
+// How much of a letter of the terminal's is at v from the middle of its cell.
+float letterAt(vec2 v, vec2 mid) {
+    return abs(v.x) < CELL.x * 0.5 ? clamp(inkOf(src(floor(mid + v) + 0.5) - PAPER) / max(SHADE, 0.1), 0.0, 1.0) : 0.0;
+}
 // An icon with its upper left corner at `at`: a hole in a soft tile. A pin is alone.
 vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
-    float S = capSize(), u = S / 23.0, dim = iconDim(lit);
+    float S = capSize(), u = S / 23.0;
     vec2 v = p - at - S * 0.5;
     if (max(abs(v.x), abs(v.y)) > S * 0.5 + 3.0) return col;
-    bool tile = g != 18;
-    float w = max((tile ? 2.4 : 2.6) * u, 1.6), r = ((tile ? 14.0 : 18.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
-    vec3 c = iconInk(p, lit);
-    if (!tile) return mix(col, mix(c, vec3(1.0), 0.15) * dim, on);
-    return mix(col, tileInk(c, v.y / S + 0.5, lit) * dim, ia(sdRound(v, vec4(-S, -S, S, S) * 0.5, S * 0.27), 0.0) * (1.0 - on));
+    bool pin = g == 18;
+    float w = max((pin ? 2.6 : 2.4) * u, 1.6), r = ((pin ? 18.0 : 14.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
+    return pin ? mix(col, mix(iconInk(p, lit), vec3(1.0), 0.15) * iconDim(lit), on) : tile(col, p, at, lit, on);
 }
 // The folder of a heading, whatever that is of. Open, its front leans out of it. n: a number up to 99 that is cut
 // out of its front, or 0. In a box of 23 by 23.
@@ -732,7 +741,11 @@ vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
             col = keyCap(col, p, vec2(end - cells * CELL.x, end), y, lit);
             return (n & 128) != 0 ? keyCap(col, p, vec2(end - (cells + 4.0) * CELL.x, end - (cells + 1.0) * CELL.x), y, lit) : col;
         }
-        return icon(col, p, vec2(left + floor(CELL.x * 0.25), y), 10 + (n & 15), lit);
+        int g = 10 + (n & 15);
+        vec2 at = vec2(left + floor(CELL.x * 0.25), y);
+        // After C-a: the letter that is in the cell, moved to the middle of the tile. A tall one is higher.
+        if (g == 18 || g == 19) return tile(col, p, at, lit, letterAt(p - at - capSize() * 0.5, vec2(left + CELL.x * 0.5, ORG.y + (float(row) + (g == 18 ? MARKY : 0.46)) * CELL.y)));
+        return icon(col, p, at, g, lit);
     }
     if (pin >= 0) {
         float at = text.x + float(pin) * CELL.x;

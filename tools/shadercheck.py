@@ -320,14 +320,19 @@ def icons(d, c, sh):
     for y in range(ROWS):
         w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
         if w: at(2, y)
-        if w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
+        if w >> 1 & 7 > 1 and w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
+        if w >> 1 & 7 == 1 and w >> 8 & 7: long = (w >> 8 & 7) + 4 * (w >> 11); at(32 - long, y, long)      # the key beside it
         if w >> 1 & 7 == 3: heading = y
-    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 12 and least > 20
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 18 and least > 20
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
     out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
     tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
     out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
+    # After C-a the signs with such a key are that key, at once and in their own tiles, and after Escape all is as it was.
+    c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(wait - a).max(axis=2)[CH:-CH] > 25
+    cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y for y, x in cells if x in (2, 3)}
+    out[f"icons: after C-a {len(rows)} of them are keys, and nothing else moves"] = len(rows) == 5 and all(x in (2, 3) or x > 20 for y, x in cells if x < 34) and np.abs(back - a)[CH:-CH].max() == 0
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
