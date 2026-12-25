@@ -156,7 +156,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph close <pane>...`: close panes and end their programs; a temporary one is discarded, and held for a day.
 - `ph close-tab <tab>`: close every pane in a tab, by its number.
 - `ph focus <pane> | --tab N|next|previous | --waiting`: bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks. Prints the pane's name. `--json`: `{"pane":"p5"}`
-- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim).
+- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim).
 - `ph zoom <pane> [--off]`: a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed.
 - `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
 - `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
