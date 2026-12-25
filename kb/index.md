@@ -21,6 +21,7 @@ To read a tool again, clone it into `./tmp`, start with its changelog since the 
 | `[docs]` | The tool's own documentation or posts, on the date on the page. |
 | `[press]` | A report by somebody else, linked. We did not check it ourselves. |
 | `[run]` | We ran it against phactory at `5c862f1`, on the date on the page. |
+| `[spike]` | Seen in a spike of ours, with a scripted model. The page has the version and the date. |
 
 The parts "What we already took" and "What we do differently" are about phactory and come from `adrs/`. "Took" includes things we arrived at ourselves.
 
@@ -49,6 +50,14 @@ The same sections on each.
 - [GitHub Copilot](projects/copilot.md): facts with a citation that is checked before use, and a coordinator in the app.
 - [Honcho](projects/honcho.md): a model of the user that is inferred.
 - [Gas Town](projects/gas-town.md): the Mayor, a session above the others whose context a command prints.
+
+### Libraries to build an agent of our own
+
+
+- [Pydantic AI Harness and Pax](projects/pydantic-ai-harness.md): building blocks for an agent on any endpoint, and a terminal interface for it that reports its state as ph reads it.
+- [Claude Agent SDK](projects/claude-agent-sdk.md): Claude Code without its face, as a library.
+- [OpenAI Agents SDK](projects/openai-agents-sdk.md): a small loop, with no interface.
+- [mini-swe-agent](projects/mini-swe-agent.md): the least code that is a real coding agent.
 
 ## Concepts
 
