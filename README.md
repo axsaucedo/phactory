@@ -182,6 +182,7 @@ While the agent or the shell runs in the popup, the keys that make a split or a 
 | `C-a c`, `C-a !` | it goes to a tab of its own |
 | `C-o` | move it, with its files, to a folder you pick from the same list, if it is temporary. In a pane this is `C-a K` |
 | `C-a x`, or a click outside | close it |
+| Escape | close a shell, and with it what still runs there, unless that has a use for Escape itself, as an editor has. In an agent it is the agent's |
 
 A quick shell is not temporary unless you pick the temporary folder: closing it ends the shell and keeps nothing.
 

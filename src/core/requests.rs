@@ -347,7 +347,7 @@ impl Core {
                         "temporary": p.temp.as_ref().map(|t| &t.key), "row": self.row(p),
                     })
                 };
-                let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick)).map(|p| p.id);
+                let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick { .. })).map(|p| p.id);
                 Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
             }
             "subscribe" => {

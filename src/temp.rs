@@ -406,7 +406,7 @@ fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, Str
     let parent = if s.from.is_empty() { s.at } else { s.from };
     let (op, data) = match s.place {
         // In one request, because the box that asks is gone after it.
-        "--popup" => return client::ask(s.from, json!({"op": "quick", "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
+        "--popup" => return client::ask(s.from, json!({"op": "quick", "text": s.agent, "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
         "--tab" => ("newtab", ""),
         "--below" => ("split", "v"),
         _ => ("split", "h"),

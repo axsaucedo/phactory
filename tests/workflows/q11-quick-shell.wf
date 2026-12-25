@@ -20,8 +20,8 @@ termkeys T Tab
 termkeys T Enter
 expect@5 popup=p4 focus=p4 tabs=2 tab.2.panes=S p4.text~="\none\n" p4.cwd~="/shop" p4.temporary= p4.size=94x28 T.screen~="C-a s i c takes it out" T.screen!~="^o folder"
 gone p3
-# It is a shell like any other, and Escape is its own.
-termkeys T Escape e c h o Space t w o Enter
+# It is a shell like any other.
+termkeys T e c h o Space t w o Enter
 expect popup=p4 p4.text~="\ntwo\n"
 # Out of the popup, and nothing in it was restarted.
 termkeys T C-a s
@@ -72,11 +72,43 @@ expect popup= T.row.39~="discarded echo-six-note"
 gone p12
 say S clear; sleep 1; ls ../held
 expect@5 S.text~="-echo-six-note\n"
+# Escape closes it, as it closes a plain popup, and ends what runs in it. Until
+# 25 December 2026 it went to the shell, so that no command ended by mistake. The
+# owner that day: "Escape closes a quick shell, as it closes a plain popup". Nothing
+# is held, and he is where he was.
+termkeys T C-a Space Tab s h Enter
+expect@5 popup=p14 p14.text~="$ sh"
+termkeys T Escape
+expect popup= focus=S T.row.39!~="discarded"
+gone p14
+termkeys T C-a Space Tab
+termpaste T "exec sleep 1000"
+termkeys T Enter
+expect@5 popup=p16 p16.text~="exec sleep 1000"
+termkeys T Escape
+expect popup= focus=S
+gone p16
+# As in a plain popup it stays with a program that has a use for it.
+termkeys T C-a Space Tab
+termpaste T "claude keys"
+termkeys T Enter
+expect@5 popup=p18 p18.text~="keys ready"
+termkeys T Escape
+expect popup=p18 p18.text~="27"
+termkeys T C-a x
+expect popup= focus=S
+# And it is an agent's own, also before that has asked for keys by name.
+termkeys T C-a Space h i Enter
+expect@5 popup=p20 p20.shown=working
+termkeys T Escape
+expect popup=p20 T.screen~="takes it out"
+termkeys T C-a x
+expect popup= focus=S
 # From a command: beside its work, in the folder it is typed in.
 phrun A quick --shell -c shop "echo seven"
-expect@5 A.code=0 A.out=p13 p13.text~="\nseven\n" p13.cwd~="/shop" p13.temporary= tabs=4 tab.4.panes=p13
+expect@5 A.code=0 A.out=p21 p21.text~="\nseven\n" p21.cwd~="/shop" p21.temporary= tabs=4 tab.4.panes=p21
 say S $PH_BIN quick --shell --right "echo eight"
-expect@5 tab.2.panes=S,p14,p6,p4 p14.text~="\neight\n" p14.cwd~="/shop" focus=p13
+expect@5 tab.2.panes=S,p22,p6,p4 p22.text~="\neight\n" p22.cwd~="/shop" focus=p21
 phrun B quick --shell --agent codex "ls"
 expect B.code=1 B.err~="--shell starts no agent"
 # What a new shell would get only a part of is refused.

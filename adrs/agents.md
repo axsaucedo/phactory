@@ -149,6 +149,7 @@ The terminal's title has the name too, but each adds something else to it, and a
 ## A quick prompt runs in the popup, and he takes it out
 
 
+**A quick shell** takes the same way, with the text itself typed into the shell in place of an agent's name and prompt, so that it is his own shell with his aliases, and it stays open after the command. With no text only the shell opens. It runs in the folder of the pane he came from, which is the box's own. What he picks with `C-o` counts for both kinds, whatever Tab does after it. In a real folder it is an ordinary pane, and closing it holds nothing. If he picks the temporary folder it is temporary like an agent (below). Escape closes it as it closes a plain popup (`client.md`), and what still runs in it ends. For a day it went to the shell, so that no command could end by mistake; the owner's pick of 25 December 2026: "Escape closes a quick shell, as it closes a plain popup". A line over 1,000 bytes is refused, because macOS cuts one at 1,024 until the new shell reads keys itself. `ph quick --shell COMMAND` does the same from a command, in a new tab.
 
 Why: the owner wants "to be able to call a quick shell" with the key he has (24 December 2026). He asked for Tab to swap the two and for an agent to be the default, so the kind is not remembered.
 
