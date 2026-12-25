@@ -6,6 +6,7 @@
 
 **Lead** is the word for the session behind φ. **Fleet** is all the others.
 
+
 ## A day with it
 
 You come to the desk. φ is amber: something waits. You press `M-0`. The lead says: 2 landed, 1 waits for you, 4 work. You press Enter on the one that waits, its page opens, you leave 3 notes and close it, and that session goes on. You say "start a session on the parser, research first, stop at the ADRs". A tab appears, and you go back with `M-0`. In the evening you say "I am leaving". The lead lists every yes it needs for the night in one go, turns on keep awake, and sleeps until something happens. In the morning it tells you what did.
