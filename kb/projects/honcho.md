@@ -17,7 +17,7 @@ A server, theirs or your own, that receives every message and reasons about the 
 
 ## What it costs, and where it broke
 
-A model runs on every message. Prices and measured use are not stated on the pages we read. In Hermes, choosing it in one mode kept the built-in files out of a new chat, against the documentation. [Hermes #85622](https://github.com/NousResearch/hermes-agent/issues/85622) `[issue]`
+A model runs on every message. Prices and measured use are not stated on the pages we read. A warning for any such layer: in Hermes an outside memory (AutoMem, not Honcho, in the report) kept the agent's own two files out of new chats, against the documentation, and nothing said so. [Hermes #85622](https://github.com/NousResearch/hermes-agent/issues/85622) `[issue]`
 
 ## For ph
 

@@ -27,7 +27,7 @@ The Mayor's template alone is several pages, with rules, a role and all commands
 1. **It broke with a new model.** Yegge writes that it worked through Opus 4.6 and not with 4.7, which never called the work ready, and that it had been used only to build itself. Quoted by [Simon Willison](https://simonwillison.net/2026/Aug/4/steve-yegge/), 2026-08-04. `[press]`
 2. **Watchers need watching.** Issues tell of patrols that wake for nothing or leave their own work items open ([#2067](https://github.com/gastownhall/gastown/issues/2067), [#4958](https://github.com/gastownhall/gastown/issues/4958), both open). `[issue]`
 3. **Too many ideas at once** is the usual criticism, for example by [Maggie Appleton](https://maggieappleton.com/gastown). `[press]`
-4. Cost per hour: we found no measurement.
+4. **Cost:** "thousands of dollars a month", says Appleton; we found no measurement.
 
 ## For ph
 

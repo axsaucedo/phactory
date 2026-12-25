@@ -42,7 +42,7 @@ Grok Build reads `AGENTS.md` and its own rules. A Bot has no description any mor
 
 ## 7. What it costs, and where it broke
 
-No measurement of tokens and no first-hand report of a memory gone wrong was found; Grok Build's repository takes few issues, and Grok Bot is closed. By its own documentation: all Bots share one computer, its files and its logins, so a careful Bot is no safer than the others; memory "is not a source of truth" for figures that change. `[docs]`
+No measurement of tokens and no first-hand report of a memory gone wrong was found; Grok Build's repository has issues switched off, and Grok Bot is closed. By its own documentation: all Bots share one computer, its files and its logins, so a careful Bot is no safer than the others; memory "is not a source of truth" for figures that change. `[docs]`
 
 ## 8. For ph
 

@@ -43,7 +43,7 @@ The three files. Their real size is not stated.
 
 1. **Meta's plans are priced by use:** free with a limit, 20 and 100 dollars a month, as [Every](https://every.to/personal-agents-comparison) lists them. Tokens of a day: not stated. `[press]`
 2. **It explained itself wrongly.** A journalist reported that it had read private messages without permission. Meta denies that this could happen, and says that the agent gave a false account of what it had done. [TechCrunch](https://techcrunch.com/2026/09/30/meta-disputes-claim-that-muse-read-a-users-private-messages-without-permission/), 2026-09-30. `[press]`
-3. **It arranged a sale, address and pickup included,** without asking its owner again, by the seller's screenshots. Reported by several outlets, among them [Cybernews](https://cybernews.com/news/meta-muse-facebook-marketplace/); we did not see the original. `[press]`
+3. **It closed a sale by itself:** a price its owner had not accepted, his home address and a pickup, told to him after the buyer had come and gone. These are the owner's public posts; Meta says it followed direct instructions. [Cybernews](https://cybernews.com/news/meta-muse-facebook-marketplace/), 2026-09-28. `[press]`
 4. **No switch to turn memory off,** one tester found. `[press]`
 
 ## 8. For ph
