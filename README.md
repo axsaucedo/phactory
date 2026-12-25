@@ -95,6 +95,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a a` | your automations: when each runs, how it went, its runs and their logs ([Automations](#automations)) |
+| `C-a P` | your projects: pick one, for a new tab in it |
 | `C-a S` | the settings: each with its value and what it does, to change on the spot ([The look](#the-look)) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
@@ -111,28 +112,17 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-Seven of them work without `C-a` as well:
-
-| Key | The same as | What it does |
-|---|---|---|
-| `C-p` | `C-a f` | the palette |
-| `C-Space` | `C-a Space` | the quick prompt |
-| `C-n` | `C-a N` | the next agent that waits for you |
-| `C-s`, `C-i` | `C-a s`, `C-a i` | split right, split below |
-| `C-m` | `C-a g` | the sidebar |
-| `C-Enter` | `C-a z` | zoom |
-
-ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m` and `C-Enter` need a terminal that tells them from Tab and Enter, as Ghostty does; elsewhere Tab and Enter stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
+Nothing else works without `C-a`, so every other key is your program's.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
 ## Who is waiting
 
-`C-a w` opens the overview over what you are doing: every tab with its panes, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their tab. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. Type to filter, move with the arrows or `C-j` and `C-k`, click one to go there, and close it with Escape.
+`C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, `/` searches, and Escape closes it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
 
-`C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane, and any other letter searches. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does typing how it begins, as in `se` and Enter. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, with the same keys, in a sidebar at the left. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does searching for how it begins, as in `/se` and Enter. What it opened leads back to it when you close it. Each says its key at its right, and after `C-a` its icon is that key. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
-The sidebar has the panes by project, whichever tab they are in. A project is a repository with its worktrees, or else a folder. Enter or a click on the switch, `( |o) projects`, changes to `(o| ) tabs`, where each tab has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `*` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
+The sidebar has the panes by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Enter or a click on the switch, `~ projects`, or Tab from anywhere in the sidebar, changes to `~ tabs`, where each tab has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
 
 Both are there so that you can find out which one you like better.
 
@@ -318,8 +308,9 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `group` | `projects`, `tabs`: what the sidebar's panes are under |
+| `icons` | `on`: the sidebar's signs and the numbers of the tabs are icons, and a folder stands before every heading, in Ghostty with the shader. `off`: characters |
 | `pin=DIR`, `unpin=DIR` | the project that DIR is in stays at the top of the sidebar, or no more |
-| `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
+| `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type and from an icon you press. `plain`: neither |
 | `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
@@ -470,7 +461,7 @@ codex    *                    codex resume {id}
 
 **The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. A light runs through the text so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
 
-**Zoom.** `C-a z` or `C-Enter` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
+**Zoom.** `C-a z` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
 
 ## Going back to tmux
 

@@ -1,0 +1,40 @@
+# An agent is in the project it was started in, also when he starts it by hand in a shell of another one: "all the
+# harness panes actually start with zsh and then open the harness, which means that indeed someone could exit the harness
+# session and open another one" (the owner, 2026-12-25). While it runs the pane's row is there, and when it quits the
+# pane is the shell again, in the project that was opened in. cd alone moves neither (o15). After a restart the agent is
+# back in its folder and in its project. Started in no project it is in misc.
+ref: own
+term T 140 40
+expect clients=1 tabs=1
+newtab M /bin/sh
+say M mkdir -p shop/.git docs/.git/worktrees/w tree; echo "gitdir: $PWD/docs/.git/worktrees/w" > tree/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
+expect@5 tab.2.panes=S tabs=2
+phrun L look sidebar=on
+tab 2
+expect T.row.10~="│ shop " T.row.11~="bash · tab 2"
+termkeys T C-a g
+expect side_at=S
+say S cd ../tree; pwd
+expect S.cwd~="/tree" T.row.10~="│ shop " T.row.11~="bash · tab 2 · tree"
+# It starts in a worktree of docs. The selection goes with the row.
+say S claude --session-id live-1
+expect@5 S.session=live-1 T.row.10~="│ docs " T.row.11~="✻ shop · tab 2 · tree" T.screen!~="│ shop " side_at=S
+phrun J ls --json
+expect J.out~="/docs\",\"session\":\"live-1\""
+crash
+term U 140 40
+expect@10 S.text~="resumed live-1" U.row.10~="│ docs " U.row.11~="✻ shop · tab 2 · tree"
+phrun J ls --json
+expect J.out~="/docs\",\"session\":\"live-1\""
+# It quits, and the shell is where it was opened.
+say S quit
+expect@5 S.text~="bye" S.state=none U.row.10~="│ shop " U.row.11~="bash · tab 2 · tree" U.screen!~="│ docs "
+phrun J ls --json
+expect J.out~="/shop\",\"session\":"
+# Another one, in no project.
+say S cd /usr
+say S codex --session-id live-2
+expect@5 U.screen~="│ misc " U.screen~="⬢ shop · tab 2 · usr" U.screen!~="│ shop "
+say S quit
+expect@5 U.row.10~="│ shop " U.screen!~="│ misc "
+expect unhandled=0

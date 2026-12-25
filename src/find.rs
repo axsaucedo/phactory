@@ -381,10 +381,8 @@ fn palette(q: &Query) -> Vec<Hit> {
         Some(c @ ('>' | '?')) => {
             let words = Filter::new(&typed[1..]).words;
             let rows = KEYS.iter().filter(|k| c == '?' || k.on == On::Pane);
-            let is = |k: &&rows::KeyRow| words.iter().all(|w| format!("{} {} {}", k.key, k.direct, k.does).to_lowercase().contains(w.as_str()));
-            let short = setting("direct").is_none_or(|d| d != "off");
-            let direct = |k: &rows::KeyRow| if short { k.direct } else { "" };
-            rows.filter(is).map(|k| hit(format!("{}:{}", if k.on == On::Read { "note" } else { "key" }, k.key), format!(" {} {} {}", paint.theme(0, &format!("{:<12}", k.key)), paint.theme(1, &format!("{:<8}", direct(k))), k.does))).collect()
+            let is = |k: &&rows::KeyRow| words.iter().all(|w| format!("{} {}", k.key, k.does).to_lowercase().contains(w.as_str()));
+            rows.filter(is).map(|k| hit(format!("{}:{}", if k.on == On::Read { "note" } else { "key" }, k.key), format!(" {} {}", paint.theme(0, &format!("{:<13}", k.key)), k.does))).collect()
         }
         Some('/') => {
             let folder = client::panes().iter().find(|p| p["pane"] == q.pane.as_str()).and_then(|p| p["folder"].as_str().map(String::from)).unwrap_or_default();

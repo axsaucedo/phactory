@@ -1,21 +1,22 @@
-// The overview: every tab with its panes, who waits for the owner first. One
-// list of rows, shown on demand in a popup (C-a w) with the end of the selected
-// pane's screen beside it, or all the time in the sidebar (C-a g), there between a
-// few fixed entries that open something else and by project or by tab, as he
-// likes (`Group`). Not here:
-// where the two are in the window (core.rs) and in the frame (render.rs), and what
-// the other lists in the same popup have in them (views.rs).
+// The overview: every pane under its project or its tab, as he likes (`Group`), who waits
+// for him first in each. One list of rows, shown on demand in a popup (C-a w) with the
+// end of the selected pane's screen beside it, or all the time in the sidebar (C-a g),
+// there between a few fixed entries that open something else. Rows, headings, marks and
+// keys are the same code for both. Not here: where the two are in the window (core.rs)
+// and in the frame (render.rs), and what the other lists in the same popup have in them
+// (views.rs).
 use super::pane::Pane;
 use super::popup::LIST;
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
 use super::{Core, Dir};
-use crate::draw::{self, Brush, Grid};
+use crate::draw::{self, Brush, Cell, Grid};
 use crate::fx;
 use crate::index;
-use crate::input::{self, Ev, MouseEv};
+use crate::input::{self, Ev, KeyEv, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
+use crate::proc;
 use crate::rows::{self, Filter, Row};
 use crate::temp;
 use crate::vt::{Key, Mods, Style, columns};
@@ -29,22 +30,34 @@ const WIDE: u16 = 110;
 const AGES: Duration = Duration::from_secs(20);
 /// The popup shows the selected pane beside the list from this width on.
 const BOTH: i32 = 70;
-/// A pane deeper down than this is not moved in further.
-const DEEP: usize = 4;
 
 /// The entries that are always in the sidebar, over the list and under it: a sign,
-/// the name, and the key after C-a that does the same. A picture for each would need
-/// five new shapes and a character for where there are none, and these say as much.
+/// the name, and the row of `rows::KEYS` that does the same. The shader can draw an icon
+/// over the sign (`ICONS`), and these are for everybody else.
 /// The switch has the name of what it is set to (`Core::entry_label`).
-const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
+const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a P"), ("~", "Switch", "sidebar Tab"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
+/// Their icons in the shader are numbered from here on, the switch with one for each side.
+const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
+/// The row at the top to search in. It is no entry: no key stops there but `/`.
+const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
+const SEARCH_ICON: u32 = 17;
+const SEARCH_WORD: &str = "search";
+/// The letter in the cell in place of a sign: a small one, and after it a tall one. The
+/// space bar the shader draws, since no font has it in the middle.
+const LETTER_ICON: u32 = 18;
+const SPACE_ICON: u32 = 20;
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
 const SWITCH: usize = 3;
+/// With fewer columns the entries have no keys beside them, and one number for the counts.
+pub(super) const NARROW: i32 = 28;
 /// In a sidebar of fewer rows they scroll with the list, or it would have none.
 const SHORT: i32 = 15;
-/// The project of what is temporary, whatever folder that has.
-const TEMPORARY: &str = "temporary";
+/// The one heading, the last, for all that was started in no project: temporary work, an
+/// agent in the home folder, a stray shell. And what it says of itself where there is room.
+const MISC: &str = "misc";
+const MISC_NOTE: &str = "temporary, loose";
 
 /// An entry has a number like a pane's, from the end: no pane gets that far.
 fn entry_id(i: usize) -> PaneId {
@@ -93,15 +106,16 @@ pub(super) struct List {
     pub(super) filter: String,
     /// What it lists: panes, or one of the views.
     pub(super) what: What,
-    /// In a view: he types in its filter, and a question that waits for a yes.
+    /// In a view and in the sidebar: he types in its filter, and a question that waits for a yes.
     pub(super) typing: bool,
     pub(super) ask: Option<String>,
+    /// In the sidebar: where he was when he began to search.
+    pub(super) from: PaneId,
 }
 
 /// A line of the list as drawn: whose it is, and what a click on it means.
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Line {
-    pub(super) tab: usize,
     pub(super) pane: Option<PaneId>,
     pub(super) text: Vec<(String, Style)>,
     pub(super) right: Vec<(String, Style)>,
@@ -109,6 +123,7 @@ pub(super) struct Line {
     pub(super) head: bool,
     /// How strongly it stands on the theme's colour: selected, in front, or not.
     pub(super) wash: u8,
+    pub(super) icon: fx::Icon,
 }
 
 /// A pane in the sidebar: its row, the project it is in, and what the pane is
@@ -139,12 +154,19 @@ pub(super) struct Side {
     from: Option<(Vec<Open>, PaneId, Rect, Brush, usize)>,
     /// How many automations are late and run now.
     late: (usize, usize),
-    /// What was typed at its top, if it had the keys.
+    /// Drawn while ph waited for the key after C-a.
+    prefix: bool,
+    /// What was typed at its top, if he searched.
     typed: Option<String>,
     cells: Grid,
     top: usize,
     shown: PaneId,
+    /// The heading it was under.
+    under: PaneId,
     row: Option<fx::RowAt>,
+    icons: Vec<u32>,
+    /// Whose the icon of each row is.
+    rows: Vec<PaneId>,
 }
 
 pub(super) fn age(since: Instant) -> String {
@@ -167,54 +189,14 @@ pub(super) fn says(p: &Pane, state: &str) -> String {
 }
 
 impl Core {
-    /// Every pane, by tab, and under each the panes its commands opened, in
-    /// whatever tab they are; those that wait come first in theirs, longest first,
-    /// and so does one with such a pane under it.
-    fn rows(&self, typed: &str) -> Vec<Row> {
-        let filter = Filter::new(typed);
-        let mut ids = Vec::new();
-        self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
-        let rows: Vec<Row> = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| self.row(p)).filter(|r| r.is(&filter)).collect();
-        // The next one up that is in the list. A pane is newer than the one that
-        // opened it, so this ends.
-        let above = |r: &Row| {
-            let mut up = self.panes[&r.id].by;
-            while up > 0 && !rows.iter().any(|q| q.id == up) {
-                up = self.panes.get(&up).map_or(0, |p| p.by);
-            }
-            up
-        };
-        let above: Vec<PaneId> = rows.iter().map(above).collect();
-        let mut out = Vec::new();
-        for tab in 0..self.tabs.len() {
-            self.rows_under(0, Some(tab), 0, &rows, &above, &mut out);
-        }
-        out
-    }
-
-    /// The rows under pane `up` (0: under none, in `tab`), with all that is under them.
-    /// Returns since when the first of them waits, if one does.
-    fn rows_under(&self, up: PaneId, tab: Option<usize>, depth: usize, rows: &[Row], above: &[PaneId], out: &mut Vec<Row>) -> Option<Instant> {
-        let mut all: Vec<(Option<Instant>, Vec<Row>)> = Vec::new();
-        for (r, _) in rows.iter().zip(above).filter(|(r, a)| **a == up && tab.is_none_or(|t| t == r.tab)) {
-            let mut under = vec![Row { depth, ..r.clone() }];
-            let waits = self.rows_under(r.id, None, depth + 1, rows, above, &mut under);
-            all.push((r.waits.then(|| self.panes[&r.id].waiting).into_iter().chain(waits).min(), under));
-        }
-        all.sort_by_key(|(w, _)| (w.is_none(), *w)); // stable: the others stay in the order of the layout
-        let first = all.first().and_then(|a| a.0);
-        out.extend(all.into_iter().flat_map(|a| a.1));
-        first
-    }
-
-    // ---- the sidebar's groups ----
+    // ---- the groups ----
 
     /// Every pane of a tab, in the order of the layout.
     fn side_panes(&self) -> Vec<Open> {
         let mut ids = Vec::new();
         self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
         let panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
-        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project(row.id, &row.path), row, by: String::new() }).collect();
+        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new() }).collect();
         for (i, p) in panes.iter().enumerate().filter(|(_, p)| p.by > 0) {
             // An agent by its name, a shell by its tab's.
             let called = |r: &Row| if r.agent.is_empty() && !r.tab_name.is_empty() { r.tab_name.clone() } else { r.name.clone() };
@@ -224,27 +206,38 @@ impl Core {
         all
     }
 
-    /// The project of a pane whose program is in this folder. The files are asked
-    /// when it goes to another one (`place`), not for a list.
-    fn project(&self, id: PaneId, folder: &str) -> String {
-        match self.panes.get(&id) {
-            Some(p) if p.temp.is_some() => TEMPORARY.into(),
-            Some(p) if p.project.0 == folder => p.project.1.clone(),
-            _ => self.project_of(folder),
+    /// The project of a pane that starts in this folder: the repository it is in, else a
+    /// folder he has pinned as one, else none. The files are asked once, here.
+    pub(super) fn project_at(&self, folder: &str) -> String {
+        let folder = std::fs::canonicalize(folder).map_or(folder.to_string(), |f| f.to_string_lossy().into_owned());
+        if self.dir().is_some_and(|d| Path::new(&folder).starts_with(temp::root(&d))) {
+            return String::new();
         }
+        index::repository(&folder).or_else(|| self.pins.iter().filter(|p| Path::new(&folder).starts_with(p)).max_by_key(|p| p.len()).cloned()).unwrap_or_default()
     }
 
-    /// Its program is in this folder: find the project, if it was in another one.
-    pub(super) fn place(&mut self, id: PaneId, folder: &str) {
-        if self.panes.get(&id).is_some_and(|p| p.project.0 != folder) {
-            let project = self.project_of(folder);
-            self.panes.entry(id).and_modify(|p| p.project = (folder.into(), project));
-        }
+    /// The project a pane is in now: of a shell the one it was opened in, and while an agent
+    /// runs in it, the one that agent was started in.
+    pub(super) fn project_of<'a>(&self, p: &'a Pane) -> &'a str {
+        if self.agent_here(p) { &p.agent_project.1 } else { &p.project }
     }
 
-    fn project_of(&self, folder: &str) -> String {
-        let temporary = self.dir().is_some_and(|d| Path::new(folder).starts_with(temp::root(&d)));
-        if temporary { TEMPORARY.into() } else { index::project_of(folder) }
+    /// The agent it was last seen with runs, or is on its way back after a restart.
+    pub(super) fn agent_here(&self, p: &Pane) -> bool {
+        let pid = p.fg.as_ref().and_then(|f| f.agent).map(|a| a.0);
+        p.resuming || pid.is_some_and(|pid| pid == p.agent_project.0)
+    }
+
+    /// An agent was just seen in this pane. If it is another one than before, look where it
+    /// was started, once: what it does after that moves nothing, as `cd` does not.
+    pub(super) fn place_agent(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let Some((pid, _)) = p.fg.as_ref().and_then(|f| f.agent).filter(|a| a.0 != p.agent_project.0) else { return };
+        // One that ph resumes comes back where it was.
+        let project = if p.resuming { p.agent_project.1.clone() } else { proc::cwd(pid).map_or(p.project.clone(), |d| self.project_at(&d)) };
+        if let Some(p) = self.panes.get_mut(&id) {
+            p.agent_project = (pid, project);
+        }
     }
 
     /// Which heading a pane is under. A tab is known by its first pane, since its
@@ -252,6 +245,7 @@ impl Core {
     fn group_of(&self, id: PaneId, project: &str) -> String {
         match self.tab_of(id) {
             Some(t) if self.by_tab() => format!("tab {}", self.tabs[t].root.first()),
+            _ if project.is_empty() => MISC.into(),
             _ => project.into(),
         }
     }
@@ -274,7 +268,10 @@ impl Core {
             panes: Vec::new(),
         };
         let mut out: Vec<Group> = self.pins.iter().filter(|_| !by_tab).map(|p| new(p, None)).collect();
-        for o in all.iter().filter(|o| typed.is_empty() || o.row.is_in(if by_tab { "" } else { &o.project }, &filter)) {
+        // The number of its tab is among what a pane is found by, and the name of its project,
+        // whose path would have every word in it that his folders do.
+        let found = |o: &Open| o.row.is_in(&format!("{} {}", o.row.tab + 1, if by_tab { String::new() } else { folder_name(&o.project) }), &filter);
+        for o in all.iter().filter(|o| typed.is_empty() || found(o)) {
             let key = self.group_of(o.row.id, &o.project);
             let i = out.iter().position(|g| g.key == key).unwrap_or_else(|| {
                 out.push(new(&key, Some(&o.row).filter(|_| by_tab)));
@@ -282,10 +279,21 @@ impl Core {
             });
             out[i].panes.push(o.clone());
         }
+        if let Some(i) = out.iter().position(|g| g.key == MISC) {
+            let misc = out.remove(i);
+            out.push(misc);
+        }
         let named = |g: &Group| !filter.agents && filter.words.iter().all(|w| g.key.to_lowercase().contains(w.as_str()));
         out.retain(|g| !g.panes.is_empty() || named(g));
         for g in &mut out {
             g.panes.sort_by_key(|o| (!o.row.waits, o.row.waits.then(|| self.panes[&o.row.id].waiting)));
+        }
+        // A number is first of all the tab that has it, and there the pane in front, before
+        // others with it somewhere.
+        if let Ok(n) = typed.trim().parse::<usize>() {
+            let far = |o: &Open| (o.row.tab + 1 != n) as u8 * 2 + self.tabs.get(o.row.tab).is_none_or(|t| t.active != o.row.id) as u8;
+            out.iter_mut().for_each(|g| g.panes.sort_by_key(far));
+            out.sort_by_key(|g| g.panes.iter().map(far).min().unwrap_or(3));
         }
         let names: Vec<String> = out.iter().map(|g| g.name.clone()).collect();
         for g in out.iter_mut().filter(|g| !by_tab && names.iter().filter(|n| **n == g.name).count() > 1) {
@@ -294,26 +302,25 @@ impl Core {
         out
     }
 
-    fn side_groups(&self) -> Vec<Group> {
-        self.groups(&self.side_panes(), self.side_typed())
+    /// The groups as the list shows them that has the keys.
+    fn keyed_groups(&self) -> Vec<Group> {
+        self.groups(&self.side_panes(), self.keyed_ref().map_or("", |l| &l.filter))
     }
 
     /// The heading over a pane. It stands for it while it is closed.
     fn heading_of(&self, id: PaneId) -> Option<PaneId> {
-        let p = self.panes.get(&id)?;
-        let folder = p.fg.as_ref().map_or_else(|| self.fg_info(p).cwd, |f| f.cwd.clone());
-        Some(id_of(&self.group_of(id, &self.project(id, &folder))))
+        Some(id_of(&self.group_of(id, self.project_of(self.panes.get(&id)?))))
     }
 
     /// What is selected, for the snapshot, if it is a heading.
     pub(super) fn heading_name(&self, id: PaneId) -> Option<String> {
-        self.side_groups().into_iter().find(|g| g.id() == id).map(|g| format!("heading {}", g.name))
+        self.keyed_groups().into_iter().find(|g| g.id() == id).map(|g| format!("heading {}", g.name))
     }
 
     /// Enter or a click on a heading: only that, or its panes too. A pinned project
     /// without a pane gets one, as from the Projects entry: a shell in a new tab.
     fn press_heading(&mut self, id: PaneId) {
-        let Some(g) = self.side_groups().into_iter().find(|g| g.id() == id) else { return };
+        let Some(g) = self.keyed_groups().into_iter().find(|g| g.id() == id) else { return };
         if g.panes.is_empty() {
             (self.list, self.side_keys) = (None, None);
             // Without this it would open in the home folder.
@@ -325,7 +332,7 @@ impl Core {
         }
         // It may have been selected only as what stands for a pane under it.
         if self.list_at() == Some(id) {
-            self.side_keys.iter_mut().for_each(|l| l.at = id);
+            self.keyed().into_iter().for_each(|l| l.at = id);
         }
         if !self.closed.remove(&g.key) {
             self.closed.insert(g.key);
@@ -333,17 +340,15 @@ impl Core {
         self.side.from = None;
     }
 
-    /// `*` in the sidebar: pin the project of what is selected, or no more. False if
-    /// it is in none, and then it is typed.
-    fn pin_key(&mut self) -> bool {
-        let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return false };
-        let Some(g) = self.side_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return false };
-        if g.key == TEMPORARY {
-            self.say("cannot pin it", "what is temporary is no project".into());
+    /// `*` or `p` in the sidebar: pin the project of what is selected, or no more.
+    fn pin_key(&mut self) {
+        let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
+        let Some(g) = self.keyed_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
+        if g.key == MISC {
+            self.say("cannot pin it", "it was started in no project".into());
         } else {
             self.pin(&g.key, !g.pinned);
         }
-        true
     }
 
     /// The last one pinned comes under the others.
@@ -383,7 +388,6 @@ impl Core {
             folder,
             path: fg.cwd,
             temporary: p.temp.is_some(),
-            depth: 0,
             state: state.into(),
             waits: p.waits(),
             says: says(p, state),
@@ -472,6 +476,10 @@ impl Core {
         self.jump(to.or(Some(front)));
     }
 
+    fn keyed_ref(&self) -> Option<&List> {
+        self.list.as_ref().or(self.side_keys.as_ref())
+    }
+
     /// The list that takes the keys now.
     pub(super) fn keyed(&mut self) -> Option<&mut List> {
         self.list.as_mut().or(self.side_keys.as_mut())
@@ -485,51 +493,120 @@ impl Core {
     // ---- keys and the mouse ----
 
     /// A key while a list has them. False if it is none of the list's and goes
-    /// on to ph's keys without a prefix. In the popup what is typed filters,
-    /// so only arrows, C-j and C-k move there; in the sidebar j and k do too, as
-    /// long as nothing is typed in its line, and C-j and C-k then go from zone to zone.
+    /// on to ph's keys without a prefix. The overview and the sidebar have the same.
     pub(super) fn list_key(&mut self, e: &Ev) -> bool {
         if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
             return self.view_key(e);
         }
         let popup = self.list.is_some();
-        let short = matches!(e, Ev::Key(k) if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some());
-        let Some(l) = self.keyed() else { return false };
-        match e {
-            Ev::Paste(b) => l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
-            Ev::Key(k) => {
-                let zone = (!popup && l.filter.is_empty() && k.mods == Mods::CTRL).then_some(k.cp);
-                let j = if popup || !l.filter.is_empty() { Mods::CTRL } else { k.mods };
-                let step = match (k.key, k.cp) {
-                    (Key::ArrowDown, _) => 1,
-                    (Key::ArrowUp, _) => -1,
-                    (_, 'j') if k.mods == j => 1,
-                    (_, 'k') if k.mods == j => -1,
-                    _ => 0,
-                };
-                if let Some(c @ ('j' | 'k')) = zone {
-                    self.zone_step(c == 'j');
-                } else if step != 0 {
-                    self.list_step(step);
-                } else if k.key == Key::Escape {
-                    (self.list, self.side_keys) = (None, None);
-                    self.mark_seen();
-                } else if k.key == Key::Enter {
-                    let at = self.list_at();
-                    self.jump(at);
-                } else if short {
-                    return false; // the same as after C-a
-                } else if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
-                    return false; // to another tab, which closes it
-                } else if !popup && k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l') {
-                    self.leave_side(if k.cp == 'h' { b'L' } else { b'R' });
-                } else if popup || !l.filter.is_empty() || k.text != "*" || !self.pin_key() {
-                    self.keyed().into_iter().for_each(|l| input::edit_line(&mut l.filter, k));
-                }
+        let searching = self.keyed_ref().is_some_and(|l| l.typing);
+        let k = match e {
+            Ev::Paste(b) if searching => {
+                let text = String::from_utf8_lossy(b);
+                self.keyed().into_iter().for_each(|l| l.filter.extend(text.chars().filter(|c| !c.is_control())));
+                self.first_found();
+                return true;
             }
-            _ => {}
+            Ev::Key(k) => k,
+            _ => return true,
+        };
+        // To another tab, which closes it.
+        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+            return false;
+        }
+        match (k.key, k.cp) {
+            (Key::ArrowDown, _) => self.list_step(1),
+            (Key::ArrowUp, _) => self.list_step(-1),
+            (Key::Enter, _) => {
+                let at = self.list_at();
+                self.jump(at);
+            }
+            (_, 'h' | 'l') if !popup && k.mods == Mods::CTRL => self.leave_side(if k.cp == 'h' { b'L' } else { b'R' }),
+            (_, 'j' | 'k') if !popup && !searching && k.mods == Mods::CTRL => self.zone_step(k.cp == 'j'),
+            (_, 'j') if k.mods == Mods::CTRL => self.list_step(1),
+            (_, 'k') if k.mods == Mods::CTRL => self.list_step(-1),
+            _ if !searching => self.move_key(k),
+            (Key::Escape, _) => self.keyed().into_iter().for_each(|l| (l.typing, l.filter, l.at) = (false, String::new(), l.from)),
+            _ => {
+                self.keyed().into_iter().for_each(|l| input::edit_line(&mut l.filter, k));
+                self.first_found();
+            }
         }
         true
+    }
+
+    /// What he typed has changed: the first that fits is selected, or with
+    /// nothing typed where he was.
+    fn first_found(&mut self) {
+        if let Some(l) = self.keyed() {
+            l.at = if l.filter.is_empty() { l.from } else { 0 };
+        }
+    }
+
+    /// A key while he does not search: they move, as in a tree of files. Only a digit is
+    /// typed, for a tab past the ninth, which no key goes to.
+    fn move_key(&mut self, k: &KeyEv) {
+        match (k.key, k.cp) {
+            _ if !(k.mods.is_empty() || k.mods == Mods::SHIFT) => {}
+            (Key::Escape, _) => self.close_popup(),
+            (Key::Tab, _) if k.mods.is_empty() => {
+                self.flip();
+                self.pressed = Some(fx::Press::Row(entry_id(SWITCH)));
+            }
+            (Key::ArrowLeft, _) => self.side_out(),
+            (Key::ArrowRight, _) => self.side_in(),
+            _ => match k.text.as_str() {
+                "j" => self.list_step(1),
+                "k" => self.list_step(-1),
+                "h" => self.side_out(),
+                "l" => self.side_in(),
+                "/" => self.search(),
+                "*" | "p" => self.pin_key(),
+                n if n.parse::<u8>().is_ok() => {
+                    self.search();
+                    self.keyed().into_iter().for_each(|l| l.filter = n.into());
+                    self.first_found();
+                }
+                _ => {}
+            },
+        }
+    }
+
+    /// `/`, or a click on its row: he types there what he looks for.
+    fn search(&mut self) {
+        if self.keyed_ref().is_none() {
+            self.enter_side();
+        }
+        if let Some(l) = self.keyed() {
+            if !l.typing {
+                (l.typing, l.from) = (true, l.at);
+            }
+            self.pressed = Some(fx::Press::Row(SEARCH));
+        }
+    }
+
+    /// `l`: into what is selected. An open heading leads to its first pane, a closed
+    /// one opens, and all else is as with Enter.
+    fn side_in(&mut self) {
+        let Some(at) = self.list_at() else { return };
+        match self.keyed_groups().into_iter().find(|g| g.id() == at) {
+            Some(g) if g.panes.is_empty() => {}
+            Some(g) if !g.closed => self.list_step(1),
+            _ => self.jump(Some(at)),
+        }
+    }
+
+    /// `h`: from a pane to its heading, and an open heading closes.
+    fn side_out(&mut self) {
+        let Some(at) = self.list_at() else { return };
+        for g in self.keyed_groups() {
+            if g.id() == at {
+                return if g.closed || g.panes.is_empty() {} else { self.jump(Some(at)) };
+            }
+            if g.panes.iter().any(|o| o.row.id == at) {
+                self.keyed().into_iter().for_each(|l| l.at = g.id());
+            }
+        }
     }
 
     /// What can be selected, in order.
@@ -539,11 +616,9 @@ impl Core {
             all.dedup();
             return all;
         }
-        if self.list.is_some() {
-            return self.rows(&l.filter).iter().map(|r| r.id).collect();
-        }
-        // Low, it is one list in this order.
-        let mut all: Vec<PaneId> = self.side_zones(&self.side_groups(), 0, Rect { w: BOTH, ..Default::default() }, &self.brush()).body.iter().filter_map(|l| l.pane).collect();
+        // Low, the sidebar is one list in this order.
+        let lines = if self.list.is_some() { self.lines_of(l, 0, BOTH, &self.brush()) } else { self.side_zones(&self.keyed_groups(), 0, Rect { w: BOTH, ..Default::default() }, &self.brush()).body };
+        let mut all: Vec<PaneId> = lines.iter().filter_map(|l| l.pane).collect();
         all.dedup();
         all
     }
@@ -569,7 +644,7 @@ impl Core {
 
     /// What is selected, or the first there is if a filter has hidden it.
     pub(super) fn list_at(&self) -> Option<PaneId> {
-        let l = self.list.as_ref().or(self.side_keys.as_ref())?;
+        let l = self.keyed_ref()?;
         let all = self.stops(l);
         // The pane it was on is gone: the first pane, before any entry.
         let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none());
@@ -579,7 +654,7 @@ impl Core {
 
     pub(super) fn list_step(&mut self, by: i32) {
         let Some(at) = self.list_at() else { return };
-        let Some(l) = self.list.as_ref().or(self.side_keys.as_ref()) else { return };
+        let Some(l) = self.keyed_ref() else { return };
         let all = self.stops(l);
         let i = all.iter().position(|id| *id == at).unwrap_or(0) as i32;
         let to = all[(i + by).clamp(0, all.len() as i32 - 1) as usize];
@@ -589,14 +664,16 @@ impl Core {
     }
 
     fn jump(&mut self, to: Option<PaneId>) {
+        // Whatever this does, the light is where its row stands after.
+        self.pressed = to.filter(|id| !self.panes.contains_key(id)).map(fx::Press::Row);
         if to == Some(entry_id(SWITCH)) {
             self.flip();
             self.unfilter(to);
         } else if let Some(i) = to.and_then(entry) {
-            match input::named_key(ENTRIES[i].2) {
-                Some(k) => self.binding(&Ev::Key(k)),
-                None => self.toggle_popup('P', "project", "projects", LIST),
+            if let Some(k) = ENTRIES[i].2.strip_prefix("C-a ").and_then(input::named_key) {
+                self.binding(&Ev::Key(k));
             }
+            self.back = to.map(|id| (id, self.front()));
         } else if let Some(id) = to.filter(|id| self.panes.contains_key(id)) {
             (self.list, self.side_keys) = (None, None);
             self.focus_pane(id);
@@ -608,8 +685,8 @@ impl Core {
 
     /// What was found by typing is acted on where it stands in the whole list.
     fn unfilter(&mut self, at: Option<PaneId>) {
-        if let Some((l, at)) = self.side_keys.as_mut().filter(|l| !l.filter.is_empty()).zip(at) {
-            (l.at, l.filter) = (at, String::new());
+        if let Some((l, at)) = self.keyed().filter(|l| l.typing).zip(at) {
+            (l.at, l.typing, l.filter) = (at, false, String::new());
         }
     }
 
@@ -629,6 +706,10 @@ impl Core {
         }
         if click {
             let r = layout::inner(bx, self.pad());
+            if m.y == r.y && self.list.as_ref().is_none_or(|l| l.what == What::Panes) {
+                self.search();
+                return true;
+            }
             let hit = match (popup, &self.list) {
                 (Some(_), Some(l)) => {
                     let (r, _) = split(r, &l.what);
@@ -637,7 +718,7 @@ impl Core {
                     let top = scroll(&lines, sel, room(r, &l.what), 0);
                     usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y)
                 }
-                _ => self.side_zones(&self.side_groups(), 0, r, &self.brush()).placed(r.h, self.side.top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone()),
+                _ => self.side_zones(&self.keyed_groups(), 0, r, &self.brush()).placed(r.h, self.side.top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone()),
             };
             if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
                 if let Some(id) = hit.and_then(|l| l.pane) {
@@ -645,13 +726,8 @@ impl Core {
                 }
                 return true;
             }
-            match hit.map(|l| (l.tab, l.pane)) {
-                Some((_, Some(id))) => self.jump(Some(id)),
-                Some((tab, None)) => {
-                    let to = self.tabs.get(tab).map(|t| t.active);
-                    self.jump(to);
-                }
-                None => {}
+            if let Some(id) = hit.and_then(|l| l.pane) {
+                self.jump(Some(id));
             }
         }
         true
@@ -665,7 +741,11 @@ impl Core {
     }
 
     fn lines_of(&self, l: &List, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
-        if l.what == What::Panes { lines(&self.rows(&l.filter), at, w, b) } else { self.view_lines(l, at, w, b) }
+        if l.what != What::Panes {
+            return self.view_lines(l, at, w, b);
+        }
+        // The shader has its icons for the sidebar only, so these are characters.
+        group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), !l.filter.is_empty(), false, w, b)
     }
 
     fn side_typed(&self) -> &str {
@@ -683,18 +763,50 @@ impl Core {
         self.entry_label(i).to_lowercase().starts_with(&typed.trim().to_lowercase())
     }
 
+    /// Whether the shader draws icons in the sidebar. It is told of them where there are few
+    /// panes in the tab, the sidebar one of them.
+    fn side_icons(&self, b: &Brush) -> bool {
+        b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
+    }
+
+    /// The key that does the same as a row whose name has `name` columns, at its right after
+    /// what it has there, and its caps for the shader, which draws them round the letters.
+    /// None in a narrow sidebar, nor where it has no room on its row.
+    fn hint(&self, key: &str, name: i32, right: &mut Vec<(String, Style)>, w: i32, b: &Brush) -> (u32, bool) {
+        let caps = rows::caps(key);
+        let text = caps.join(" ");
+        let had: i32 = right.iter().map(|r| columns(&r.0) + 2).sum();
+        if w < NARROW || caps.is_empty() || 4 + name + 2 + had + columns(&text) + 1 > w {
+            return (0, false);
+        }
+        if had > 0 {
+            right.push(("  ".into(), Style::default()));
+        }
+        right.push((text, draw::fg(if self.side_icons(b) { (255, 255, 255) } else { draw::GREY })));
+        (columns(caps[caps.len() - 1]) as u32, caps.len() > 1)
+    }
+
     fn side_zones(&self, groups: &[Group], at: PaneId, r: Rect, b: &Brush) -> Zones {
         let typed = self.side_typed();
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
+        let ink_of = |on: bool| if on { draw::fg(draw::BRIGHT) } else { plain };
         let line = |i: usize| {
-            let (on, sign, name) = (entry_id(i) == at, ENTRIES[i].0, self.entry_label(i));
-            let ink = if on { draw::fg(draw::BRIGHT) } else { plain };
-            let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
-            let sign = if i != SWITCH { format!(" {sign} ") } else if self.by_tab() { " (o| )".into() } else { " ( |o)".into() };
-            Line { pane: Some(entry_id(i)), text: vec![(sign, if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, ..Default::default() }
+            let (on, name) = (entry_id(i) == at, self.entry_label(i));
+            // While ph waits for the key after C-a the sign is that key.
+            let press = rows::after_prefix(ENTRIES[i].2, b.ascii).filter(|_| self.prefix);
+            let sign = press.map_or(ENTRIES[i].0.into(), String::from);
+            let which = match press {
+                None => ICONS[i] + (i == SWITCH && self.by_tab()) as u32,
+                Some(c) => if matches!(c, '␣' | '_') { SPACE_ICON } else { LETTER_ICON + !"acemnorsuvwxz".contains(c) as u32 },
+            };
+            let sign_ink = if press.is_some() && self.side_icons(b) { draw::fg((255, 255, 255)) } else if on { ink_of(true) } else { lead };
+            let ink = ink_of(on);
+            let mut right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
+            let key = self.hint(ENTRIES[i].2, columns(name), &mut right, r.w, b);
+            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which, key, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
-        let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), r.w, b), some(TOP, ENTRIES.len()));
+        let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b), some(TOP, ENTRIES.len()));
         let alone = |body| Zones { head: Vec::new(), body, foot: Vec::new() };
         match (typed.is_empty(), r.h < SHORT) {
             (true, false) => Zones { head, body, foot },
@@ -705,14 +817,14 @@ impl Core {
 
     /// The sidebar's box and cells. They are made again only if something in
     /// them is new, and so are the groups: every key that is echoed asks for them.
-    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>)> {
+    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>, Vec<u32>)> {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
-        let typed = self.side_keys.as_ref().map(|l| l.filter.clone());
+        let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| l.filter.clone());
         let rows = self.side_panes();
         let late = self.auto_late();
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && s.late == late;
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix) == (late, self.prefix);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
             let zones = self.side_zones(&self.groups(&rows, self.side_typed()), at, r, brush);
@@ -723,12 +835,18 @@ impl Core {
             // What is selected, or in front, is in view when that changes, and
             // the wheel moves away from it.
             let (_, h) = zones.body(r.h);
-            let top = if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
+            // Also if its row went to another heading, as when an agent starts.
+            let under = self.heading_of(shown).unwrap_or(0);
+            let top = if (shown, under) != (self.side.shown, self.side.under) { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
             let seen = zones.placed(r.h, top);
-            if let Some(t) = &typed {
-                search_line(&mut g, t, "type to search", r.w, brush);
+            search_row(&mut g, typed.as_ref(), r.w);
+            let mut right = Vec::new();
+            // Without an icon the sign says the key already.
+            let key = if typed.is_some() || !self.side_icons(brush) { (0, false) } else { self.hint("sidebar /", columns(SEARCH_WORD), &mut right, r.w, brush) };
+            for (t, st) in &right {
+                draw::put(&mut g, r.w - 1 - columns(t), 0, t, *st, r.w);
             }
             for (y, l) in &seen {
                 l.draw(&mut g, *y, 0, r.w, brush);
@@ -738,16 +856,38 @@ impl Core {
                 draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
             }
             if seen.is_empty() {
-                draw::put(&mut g, 3, 1, "nothing matches", draw::fg(draw::DIM), r.w);
+                draw::put(&mut g, 4, 1, "nothing matches", draw::fg(draw::DIM), r.w);
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
+            let mut icons = vec![0; (r.y + r.h).max(0) as usize];
+            let mut rows_of = vec![0; icons.len()];
+            for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
+                icons[(r.y + y) as usize] = l.icon(&g[*y as usize]).number();
+                rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
+            }
+            if self.side_icons(brush) && r.h > 0 {
+                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, key, lit: typed.is_some(), ..Default::default() }.number();
+                rows_of[r.y as usize] = SEARCH;
+            }
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, typed, cells: g, top, shown, row };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, cells: g, top, shown, under, row, icons, rows: rows_of };
         }
-        Some((bx, self.side.cells.clone(), self.side.row))
+        Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
+    }
+
+    /// The first cell of the icon he has just pressed, in the frame just made: of a tab
+    /// with its number, or of a row of the sidebar, if one is there.
+    pub(super) fn pressed_at(&self, tabs: &[draw::TabCols]) -> Option<(i32, i32)> {
+        match self.pressed? {
+            fx::Press::Tab(i) => tabs.get(i).filter(|_| i < 9).map(|t| (t.from + 1, 0)),
+            fx::Press::Row(id) => {
+                let y = self.side.rows.iter().position(|r| *r == id)?;
+                self.side_box().map(|b| (layout::inner(b, self.pad()).x + 1, y as i32))
+            }
+        }
     }
 
     /// The popup's cells, the column of the cursor in the filter if he types there,
@@ -758,8 +898,8 @@ impl Core {
         let (left, right) = split(Rect { x: 0, y: 0, ..r }, &l.what);
         let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
         let view = l.what != What::Panes;
-        let end = search_line(&mut g, &l.filter, if view && !l.typing { "/ to filter" } else { "type to filter" }, left.w, brush);
-        let end = Some(end).filter(|_| !view || l.typing);
+        let end = if view { search_line(&mut g, &l.filter, if l.typing { "type to filter" } else { "/ to filter" }, left.w, brush) } else { search_row(&mut g, l.typing.then_some(&l.filter), left.w) };
+        let end = Some(end).filter(|_| l.typing);
         let at = self.list_at();
         let all = self.lines_of(l, at.unwrap_or(0), left.w, brush);
         let h = room(left, &l.what);
@@ -822,7 +962,16 @@ impl Core {
     }
 }
 
-/// The line at the top that he types in; the column of the cursor.
+/// The first row of the overview and of the sidebar. What he looks for takes the place of
+/// the word. Returns the column of the cursor.
+fn search_row(g: &mut Grid, typed: Option<&String>, w: i32) -> i32 {
+    let (text, ink) = typed.filter(|t| !t.is_empty()).map_or((SEARCH_WORD, draw::GREY), |t| (t, draw::BRIGHT));
+    draw::put(g, 1, 0, "/", draw::fg(if typed.is_some() { draw::BRIGHT } else { draw::GREY }), w);
+    draw::put(g, 4, 0, text, draw::fg(ink), w - 1);
+    4 + typed.map_or(0, |t| columns(t))
+}
+
+/// The line at the top of a view, to type in; the column of the cursor.
 fn search_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 {
     let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(b.look.theme()[0]) }, w);
     if !typed.is_empty() {
@@ -860,36 +1009,11 @@ fn scroll(lines: &[Line], at: PaneId, h: usize, top: usize) -> usize {
     top.max((b + 1).saturating_sub(h)).min(a)
 }
 
-/// The rows as lines of `w` columns, one under another moved in: a tab's name, and under it for each pane the
-/// logo that says its state, its name, folder if that is not the tab's name, and time, then its words,
-/// up to 3 lines of them if it waits.
-fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
-    let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
-    let mut out: Vec<Line> = Vec::new();
-    let mut tab = usize::MAX;
-    for r in list {
-        if r.depth == 0 && r.tab != tab {
-            if !out.is_empty() {
-                out.push(Line { tab, ..Default::default() });
-            }
-            tab = r.tab;
-            let front = list.iter().any(|q| q.tab == tab && q.front);
-            let c = if front { look::bright(lead) } else { draw::DIM };
-            out.push(Line { tab, pane: None, text: vec![(format!(" {} {}", tab + 1, r.tab_name), Style { bold: true, ..plain(c) })], ..Default::default() });
-        }
-        let dot = if b.ascii { " - " } else { " · " };
-        let folder = if r.folder == r.tab_name { String::new() } else { format!("{dot}{}", r.folder) };
-        let folder = if r.temporary { format!("{dot}temporary{folder}") } else { folder };
-        // Under the pane that opened it, not under its own tab's name.
-        let folder = if r.tab != tab { format!("{dot}tab {}{folder}", r.tab + 1) } else { folder };
-        out.extend(pane_lines(r, tab, folder, at, w, b));
-    }
-    out
-}
-
-/// The sidebar's groups as lines: a heading, and under it its panes, unless it is
+/// The groups as lines: a heading, and under it its panes, unless it is
 /// closed. Then it says how many there are, and has the mark of the first that waits.
-fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, b: &Brush) -> Vec<Line> {
+/// With `icons` a folder before the name says whether it is open, and has the number of a
+/// tab on it. Else that is said by a sign at the right.
+fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: bool, w: i32, b: &Brush) -> Vec<Line> {
     let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
     let dot = if b.ascii { " - " } else { " · " };
     let mut out: Vec<Line> = Vec::new();
@@ -897,18 +1021,22 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
         // Headings with nothing under them stand together.
         let bare = |g: &Group| g.closed || g.panes.is_empty();
         if i > 0 && !(bare(g) && bare(&groups[i - 1])) {
-            out.push(Line { tab: usize::MAX, ..Default::default() });
+            out.push(Line::default());
         }
         let (id, front) = (g.id(), g.panes.iter().any(|o| o.row.front));
-        let mut text = vec![(format!(" {}", g.name), Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) })];
-        text.push((if g.of.is_empty() { String::new() } else { format!("{dot}{}", g.of) }, plain(draw::DIM)));
+        let open = !(g.closed || g.panes.is_empty());
+        // The number of a tab has the folder's place already.
+        let place = if !icons || by_tab { "" } else if open { "▾ " } else { "▸ " };
+        let mut text = vec![(format!(" {place}{}", g.name), Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) })];
+        let of = if g.key == MISC { MISC_NOTE } else { &g.of };
+        text.push((if of.is_empty() { String::new() } else { format!("{dot}{of}") }, plain(draw::DIM)));
         text.push((if g.pinned { " *".into() } else { String::new() }, plain(lead)));
         let mut right = Vec::new();
         if g.closed {
             right.extend(g.panes.first().filter(|o| o.row.waits).map(|o| (format!("{} ", draw::mark(&o.row.state, b.ascii)), b.state(&o.row.state))));
             right.push((g.panes.len().to_string(), plain(draw::NAME)));
         }
-        if !g.panes.is_empty() {
+        if !g.panes.is_empty() && !icons {
             let sign = match (g.closed, b.ascii) {
                 (true, false) => " ▸",
                 (false, false) => "▾",
@@ -917,44 +1045,52 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             };
             right.push((sign.into(), plain(draw::GREY)));
         }
+        let lit = id == at || front;
+        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit, ..Default::default() };
+        // All of it or nothing: a piece of it would say something else.
+        let taken: i32 = text.iter().chain(&right).map(|t| columns(&t.0)).sum();
+        if g.key == MISC && taken + 3 > w {
+            text[1].0.clear();
+        }
         // While he types, Enter is for what he finds and not for what that is under.
         let pane = Some(id).filter(|_| !typed || g.panes.is_empty());
-        out.push(Line { tab: usize::MAX, pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 } });
+        out.push(Line { pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, icon });
         for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
-            let mut more = if !by_tab { format!("{dot}tab {}", r.tab + 1) } else if r.temporary { format!("{dot}temporary") } else { String::new() };
+            let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
+            if !by_tab {
+                more += &format!("{dot}tab {}", r.tab + 1);
+            }
             if !by.is_empty() {
                 more += &format!(" {} {by}", if b.ascii { "<-" } else { "←" });
             }
             if r.folder != *(if by_tab { &r.tab_name } else { &g.name }) {
                 more += &format!("{dot}{}", r.folder);
             }
-            out.extend(pane_lines(r, r.tab, more, at, w, b));
+            out.extend(pane_lines(r, more, at, w, b));
         }
     }
     out
 }
 
 /// A pane's lines. `more` is said after its name.
-fn pane_lines(r: &Row, tab: usize, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
+fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
     let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
     let mut out = Vec::new();
     let wash = if r.id == at { 2 } else { r.front as u8 };
     let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
     let name = plain(if r.front || r.waits || r.id == at { draw::BRIGHT } else { draw::DIM });
-    let step = "  ".repeat(r.depth.min(DEEP));
     let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty() && !b.logos()).map(|i| format!("{i} ")).unwrap_or_default();
     let state = b.state(&r.state);
     out.push(Line {
-        tab,
         pane: Some(r.id),
-        text: vec![(format!("  {step}"), state), sign, (icon, plain(lead)), (r.name.clone(), name), (more, plain(draw::DIM))],
+        text: vec![("  ".to_string(), state), sign, (icon, plain(lead)), (r.name.clone(), name), (more, plain(draw::DIM))],
         right: vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })],
         wash,
         ..Default::default()
     });
     let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
-    for l in wrap(&r.says, w - 5 - step.len() as i32, if r.waits { 3 } else { 1 }) {
-        out.push(Line { tab, pane: Some(r.id), text: vec![(format!("    {step}{l}"), words)], wash, ..Default::default() });
+    for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
+        out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), words)], wash, ..Default::default() });
     }
     out
 }
@@ -989,6 +1125,14 @@ impl Group {
 }
 
 impl Line {
+    /// Its icon, with the place of the pin in the row as drawn, if that and a blank cell
+    /// after it fitted in.
+    fn icon(&self, row: &[Cell]) -> fx::Icon {
+        let blank = |x: usize| row.get(x).is_some_and(|c| c.text().is_empty());
+        let pin = self.icon.pin.and_then(|_| row.iter().rposition(|c| c.ch == '*')).filter(|x| blank(x + 1)).map(|x| x as u32);
+        fx::Icon { pin, ..self.icon }
+    }
+
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
         let lead = b.look.theme()[0];
         let right: i32 = self.right.iter().map(|r| columns(&r.0)).sum();

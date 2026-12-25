@@ -55,7 +55,7 @@ expect R.code=1 R.err~="no prompt"
 # The overview and the sidebar say it too, and typing the word leaves only those.
 phrun N rename-tab 1 basket
 termkeys U C-a w
-termkeys U t e m p o r a r y
+termkeys U / t e m p o r a r y
 expect U.screen~="✻ basket · temporary" U.screen~="⬢ count-id-tmp-3 · temporary" U.screen!~="⬢ shop"
 # The quick prompt takes its place.
 termkeys U C-a Space
@@ -63,7 +63,9 @@ expect@5 U.screen~="quick prompt" U.screen!~="✻ basket"
 termkeys U C-a Space
 expect popup=
 phrun W look sidebar=on
-# The sidebar has them under one heading, or by tab each says it.
-expect U.screen~="│ temporary  " U.screen~="✻ basket · tab 1" U.screen~="⬢ count-id-tmp-3 · tab 4"
+# The sidebar has them under one heading with all else that is in no project, or by tab,
+# and in both each says it. The owner, 2026-12-25: "maybe this is just a temp grouping",
+# and "let's call it Misc instead, and make it clear that it's temporary or such".
+expect U.screen~="│ misc · temporary, loose " U.screen~="✻ basket · temporary · tab 1" U.screen~="⬢ count-id-tmp-3 · tempo"
 phrun W look group=tabs
 expect U.screen~="✻ basket · temporary" U.screen~="⬢ count-id-tmp-3"

@@ -229,8 +229,12 @@ pub struct Pane {
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
     pub(super) fg_old: bool,
-    /// The folder `fg` was in last, and the project that is in (`Core::project`).
-    pub(super) project: (String, String),
+    /// The project it was started in, for as long as it lives, wherever its shell goes;
+    /// empty if it was in none (`Core::project_at`).
+    pub(super) project: String,
+    /// The agent last seen in it, by its process, and the project that one was started in.
+    /// While it runs the pane is in that (`Core::project_of`).
+    pub(super) agent_project: (i32, String),
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
 }
@@ -386,6 +390,7 @@ pub(super) struct Fg {
 
 impl Core {
     pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, (cwd, more): (String, &[(&str, String)]), (cols, rows): (u16, u16)) -> Result<(), String> {
+        let project = self.project_at(&cwd);
         let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
         let _ = term.set_scrollback_max_lines(None);
         let _ = term.no_pictures();
@@ -503,7 +508,8 @@ impl Core {
                 asked: None,
                 fg: None,
                 fg_old: false,
-                project: Default::default(),
+                project,
+                agent_project: Default::default(),
                 learn_due: None,
             },
         );
@@ -572,9 +578,6 @@ impl Core {
             let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
             (fg, agent)
         });
-        if let Some((fg, _)) = &found {
-            self.place(id, &fg.cwd);
-        }
         let Some(p) = self.panes.get_mut(&id) else { return };
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();
@@ -588,6 +591,8 @@ impl Core {
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
+            self.place_agent(id);
+            let Some(p) = self.panes.get_mut(&id) else { return };
             let id_of = |a: &Option<agents::Session>| a.as_ref().map(|a| a.id.clone());
             let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);
             // A session that did not come back stays noted, but not once he has

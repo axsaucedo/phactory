@@ -37,7 +37,7 @@ termkeys T Enter
 expect@5 popup=p6 focus=p6 p6.cwd~="/shop"
 say p6 echo three
 expect p6.text~="\nthree\n"
-termkeys T C-i
+termkeys T C-a i
 expect popup= tab.2.panes=S,p6,p4 focus=p6
 termkeys T C-a Space Tab f o u r Enter
 expect@5 popup=p8 p8.text~="$ four"

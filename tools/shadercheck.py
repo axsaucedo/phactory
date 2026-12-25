@@ -299,6 +299,69 @@ def rests(d, c, sh):
     d.do("focus", pane="a"); c.run(0.4)
     return out
 
+def icons(d, c, sh):
+    """The icons of the sidebar and of the tabs: every one is there, at rest and lit, in the
+    theme's colour of its place; nothing else in the window is different; they stand still with motion=off; and none
+    shows through a popup."""
+    out = {}
+    # The colours of three of them, from 0 to 255: of New, at rest, of the number of the tab in front, and of the open
+    # folder of a project, with the theme purple and the colours at the start of their turn.
+    exact = (80, 97, 128), (154, 209, 255), (122, 214, 255)
+    d.look("icons=on sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
+    def draw(icons=1, turn=0, ms=0):
+        p = list(c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
+        p[31] = p[31] & ~(1 << 9) | icons << 9
+        p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p)).astype(int)
+    none, a = draw(0), draw(); off = np.abs(a - none).max(axis=2); left = np.ones(off.shape, bool); least = 1e9; n = 0
+    def at(x, y, cells=1):                                         # an icon has its cell and the next one, and a little light round it
+        nonlocal least, n
+        s = np.s_[y * CH:(y + 1) * CH, x * CW - 6:(x + cells + 1) * CW + 6]; least = min(least, int((off[s] > 25).sum())); left[s] = False; n += 1
+    for i in range(min(c.pal[20] >> 8 & 255, 9)): at((c.pal[40 + i * 4] >> 12) + 1, 0)
+    for y in range(ROWS):
+        w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
+        if w: at(2, y)
+        if w >> 1 & 7 > 1 and w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
+        if w >> 1 & 7 == 1 and w >> 8 & 7: long = (w >> 8 & 7) + 4 * (w >> 11); at(32 - long, y, long)      # the key beside it
+        if w >> 1 & 7 == 3: heading = y
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 18 and least > 20
+    out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
+    out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
+    out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
+    tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
+    out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
+    # After C-a the signs with such a key are that key, at once and in their own tiles, and after Escape all is as it was.
+    c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(wait - a).max(axis=2)[CH:-CH] > 25
+    cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y for y, x in cells if x in (2, 3)}
+    out[f"icons: after C-a {len(rows)} of them are keys, and nothing else moves"] = len(rows) == 5 and all(x in (2, 3) or x > 20 for y, x in cells if x < 34) and np.abs(back - a)[CH:-CH].max() == 0
+    d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
+    far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
+    out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
+    c.type(b"\x1b[27u"); d.look("sidebar=off colours=always"); c.run(0.6)
+    return out
+
+def presses(d, c, sh):
+    """The sparks from an icon he has pressed, from the tab in front, where the press changes nothing else, and from the
+    switch, which he presses twice: they move, die down, keep near the icon, and leave the window as it was."""
+    out = {}; d.look("sidebar=on width=34 group=projects colours=off pad=0"); d.do("focus", pane="a"); c.run(1)
+    def frame(pal): p = list(pal); p[17], p[34], p[37] = 5000, 255, 0; return np.asarray(sh.run(c.image(), p)).astype(int)
+    tab, foot = (c.pal[40] >> 12) + 1, next(y for y in range(ROWS) if "Settings" in "".join(c.screen.buffer[y][x].data[:1] for x in range(34))) - 1
+    for what, x, y, times in (("a tab", tab, 0, 1), ("the switch", 2, foot, 2)):
+        before, was = frame(c.pal), c.pal[248:252]
+        for _ in range(times): c.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (x + 2, y + 1, x + 2, y + 1)); c.run(0.06); pal = list(c.pal); n = pal[248:252]; im = c.image(); c.run(0.8 if times > 1 else 0)
+        def at(ms, on=True):
+            p = list(pal); p[34] = 255; p[17] = (n[3] >> 8) * 4 + ms & 0xffffff
+            if not on: p[248:252] = [0] * 4
+            return np.asarray(sh.run(im, p)).astype(int)
+        far = {ms: np.abs(at(ms) - at(ms, False)).max(axis=2) for ms in (0, 100, 250, 440, 456)}; lit = {ms: int((a > 8).sum()) for ms, a in far.items()}
+        out[f"a press of {what}: sent as its cell and a time"] = was == [0] * 4 and n[0] == x << 12 | y and n[1:3] == [0, 0] and n[3] & 255 == 32
+        out[f"a press of {what}: the sparks die down {list(lit.values())}"] = lit[0] > 1000 and lit[100] > lit[250] > lit[440] and far[456].max() == 0
+        out[f"a press of {what}: they move"] = (np.abs(at(100) - at(250)).max(axis=2) > 60).sum() > 40
+        cx, cy = x * CW + CW, y * CH + CH // 2; near = np.zeros(far[0].shape, bool); near[max(cy - 3 * CH - 4, 0):cy + 3 * CH + 4, max(cx - 3 * CH - 4, 0):cx + 3 * CH + 4] = True
+        out[f"a press of {what}: nothing further off changes"] = max(a[~near].max() for a in far.values()) == 0
+        c.run(0.8); out[f"a press of {what}: after it all is as before"] = c.pal[248:252] == [0] * 4 and np.abs(frame(c.pal) - before).max() == 0
+    d.look("sidebar=off colours=always"); c.run(0.6)
+    return out
+
 def check(d, c, sh):
     """All of it, at every padding."""
     bad = []
@@ -329,6 +392,9 @@ def check(d, c, sh):
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     for what, ok in cursors(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
+    for what, ok in (icons(d, c, sh) | presses(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")

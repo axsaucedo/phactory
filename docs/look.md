@@ -87,6 +87,10 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 
 What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.
 
+## Icons
+
+`icon` draws one over the cells of its character: a sign (`sdIcon`), which is lines in a box from -1 to 1 that it fills evenly to both sides, as a hole in a soft tile; a pin is alone. A new one is a line there and a number in `fx::Icon`. `folder` draws the one of a heading, open or closed, with a number cut out of its front. `sheet.py` in `research/spikes/keycap-icons/` of the design record draws them all, and measures whether each is in the middle. At 23 pixels a sign has 14 on its tile and 18 alone, so a line is 2 of them and a gap no less than 2. `sideIcons` finds those of the sidebar by their row and `tabBar` those of the tabs. They are in the second file of the shader, because the first is what every pixel of a pane pays for.
+
 ## The line round a pane, and a working agent
 
 Every pane has one thin line all the way round, which gives way to its title. It has the turning colours: at half for a pane that has nothing to say, in full with a faint light for the pane in front, where the light flies to when he moves. A pane that needs him has it in the colour of its state. 
@@ -99,6 +103,8 @@ Every pane has one thin line all the way round, which gives way to its title. It
 - The daemon says by two bits for how long there is something to draw, 250 ms for the smear and 450 for the glow and the sparks, and sends the clock for that long, or no new picture would come. It starts them in the frame that shows the cursor at its new place (`Fx::cursor_moved`), so nothing is sent ahead of an echo. Measured with a client that has the shader: 0.16 ms for a key with the light and 0.17 without.
 - Only what the owner did lights it: a key, a click, a change of pane less than a second before. Without that rule a program that prints would keep the clock going, and its last frame would leave half a smear standing.
 - The smear is the shape that the cursor's box covers on its way. The cursor is at its new place at once, as Ghostty draws it, and the tail comes after it. All of it is light behind the letters: a pixel takes as much of it as it has no letter in it.
+
+The flare and the sparks come from an icon too, for 0.45 s after he pressed it. `lightFrom` says where the light is and how it goes, the same for every pixel, and `cursorLight` draws it without knowing which it is.
 
 ## Space
 

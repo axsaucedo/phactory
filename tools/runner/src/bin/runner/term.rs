@@ -36,7 +36,8 @@
 // terminal's palette (docs/protocol.md section 10, see fx_keys). N.fx.since.typed
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
-// look at a busy machine takes.
+// look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
+// then, and "now" at the end while they do.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Snap, call, op};
 use crate::wf::{Step, outer_key, settle};
@@ -308,6 +309,27 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
     let rows: Vec<String> = (0..144).filter(|y| panes < 20 && w[202 + y / 24] >> (y % 24) & 1 == 1).map(|y| y.to_string()).collect();
     key(".neon".into(), if rows.is_empty() { "none".into() } else { rows.join(" ") });
+    key(".icons".into(), if w[15] >> 9 & 1 == 1 { "on" } else { "off" }.into());
+    for y in 0..96 {
+        // Past 11 panes the places of these have other panes in them.
+        let n = if panes <= 11 && w[15] >> 9 & 1 == 1 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
+        let what = match n >> 1 & 7 {
+            1 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys", "search", "letter", "letter", "space"].get((n >> 4 & 15) as usize).unwrap_or(&"?"),
+            2 => "closed",
+            3 => "open",
+            _ => "?",
+        };
+        let more = match (n >> 1 & 7, n >> 4) {
+            (2 | 3, x @ 128..) => format!("pin@{}", x - 128),
+            (2 | 3, t @ 1..) => t.to_string(),
+            _ => String::new(),
+        };
+        let all: Vec<String> = [what.into(), more, if n & 1 == 1 { "lit".into() } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect();
+        // The caps of the key beside an entry, by their letters.
+        let caps = if n >> 1 & 7 == 1 { n >> 4 } else { 0 };
+        key(format!(".key.{y}"), if caps >> 4 & 7 == 0 { "none".into() } else { format!("{}{}", if caps >> 7 & 1 == 1 { "3+" } else { "" }, caps >> 4 & 7) });
+        key(format!(".icon.{y}"), if n == 0 { "none".into() } else { all.join(" ") });
+    }
     for i in 0..panes.min(20) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);
@@ -359,6 +381,33 @@ fn cursor_since(b: &[u8]) -> (bool, bool) {
         }
     }
     (typed, moves)
+}
+
+/// The icons that sparks flew from since a key, each once for every time that was sent for it,
+/// as `3,4`: the first cell. "none" if there was none, and "now" after it while they fly.
+fn pressed_since(out: &[u8], keyed: usize) -> String {
+    let b = out;
+    let (mut at, mut all, mut on, mut b) = (0, Vec::new(), false, b);
+    while let Some(i) = find(b, "\x1b]4;") {
+        b = &b[i + 4..];
+        let words = lossy(&b[..find(b, "\x1b\\").unwrap_or(b.len())]);
+        for w in words.split(';').collect::<Vec<_>>().chunks(2) {
+            let [n, c] = w else { continue };
+            let Some(v) = c.strip_prefix('#').and_then(|c| u32::from_str_radix(c, 16).ok()) else { continue };
+            match *n {
+                "248" => at = v,
+                "251" => {
+                    on = v & 35 == 32;
+                    if on && out.len() - b.len() >= keyed {
+                        all.push(format!("{},{}", at >> 12, at & 0xfff));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let all = if all.is_empty() { "none".into() } else { all.join(" ") };
+    if on { all + " now" } else { all }
 }
 
 /// The kind of terminal a client runs in, for what it answers.
@@ -524,6 +573,7 @@ impl Term {
         let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
         m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
         m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
+        m.insert(format!("{name}.fx.since.pressed"), pressed_since(&s.out, s.keyed));
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
 }

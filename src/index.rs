@@ -290,6 +290,11 @@ fn codex_names(all: &mut [Session]) -> bool {
 /// the one it was made from, else the folder itself. The folder may be gone
 /// (most old worktrees are), so its parents are asked too.
 pub fn project_of(folder: &str) -> String {
+    repository(folder).unwrap_or_else(|| folder.to_string())
+}
+
+/// The same, if there is a repository.
+pub fn repository(folder: &str) -> Option<String> {
     let home = home();
     for dir in Path::new(folder).ancestors().take_while(|d| d.as_os_str() != home.as_str() && d.parent().is_some()) {
         let git = dir.join(".git");
@@ -297,9 +302,9 @@ pub fn project_of(folder: &str) -> String {
         // A worktree's .git is a file: "gitdir: <repository>/.git/worktrees/<name>".
         let main = (m.is_file()).then(|| fs::read_to_string(&git).ok()).flatten();
         let main = main.as_deref().and_then(|t| t.trim().strip_prefix("gitdir: ")?.split_once("/.git/worktrees/")).map(|m| m.0.to_string());
-        return main.unwrap_or_else(|| dir.to_string_lossy().into_owned());
+        return Some(main.unwrap_or_else(|| dir.to_string_lossy().into_owned()));
     }
-    folder.to_string()
+    None
 }
 
 // ---- reading a transcript ----

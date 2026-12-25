@@ -56,6 +56,24 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 Why not the shader, which could draw the same shapes: every tool would need its shape in shader code, and there would be nothing without it. Why not the font: it has a logo only for Copilot. `research/spikes/agent-logos/` in the design record has the measurements.
 
+## The signs of the sidebar and the numbers of the tabs are icons, drawn by the shader
+
+
+- **What stays a character:** the number of a tab from the 10th on in the tab bar, since its second digit has the blank cell; the `←` of who opened a pane, which has text on both sides and is to be a dim mark; how many panes a closed heading has.
+- **Every sign is in the middle of its tile,** within 0.1 pixel at 23 (`sheet.py` in the spike measures it on the shader).
+- **How the shader knows.** 12 bits for each row of the window (`fx::Icon`). The tabs it has already. All 240 entries are taken, so the rows have the places of the 12th pane to the 19th (`fx::ICON`), and in a tab with more than 10 panes beside the sidebar the characters are back. They change only with a row, so at rest nothing is sent.
+
+Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
+
+
+
+- **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.
+- **They are drawn over the popup that most entries open.** The icon stands beside the popup and is dimmed in 0.2 s, the sparks are not, so they are seen for as long as elsewhere.
+- **While text is selected there are none,** nor in the 0.2 s after: they have the numbers of the selection.
+- **The cursor's light waits for them,** since the shader has one light with sparks and is told where it is (`lightFrom`). A second piece of code for them made every picture dearer, 0.04 ms, also while nobody pressed anything. As it is, a picture at rest costs what it did.
+
+Rejected: the icon going down by 2 pixels as it is pressed. It is 6 lines, and under the flare it can't be seen (`built/press-entry.png` in the spike).
+
 ## A program can show pictures, if characters stand for them
 
 What a program in a pane sends with the kitty graphics protocol (`kb/concepts/kitty-graphics.md`) goes to the windows that show pictures, as long as placeholder characters say where it is. To ph such a picture is text: it scrolls, is covered, moves with its pane and comes back from the scrollback with nothing of our own. A picture placed at the cursor would land at the cursor of the whole window, so it is refused.
@@ -159,6 +177,7 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 
 
+The terminal is still asked to say keys by name (the kitty protocol, or modifyOtherKeys): programs need it for shift-enter and the like, ph for `C-h` and `C-i` against Backspace and Tab, which its own popups use.
 
 What it takes from programs, known and accepted: ctrl+p and ctrl+n for the history in a shell and completion in Neovim, ctrl+i for forward in Neovim's jump list, ctrl+s in Claude Code, ctrl+enter in an agent.
 
@@ -202,8 +221,11 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+A number finds the tab that has it, first of all, and then what else has it somewhere, since no key goes to a tab past the ninth; a digit begins that search by itself. A project is found by its name and not by its path, which has words that all of his folders share.
 
 
+
+- What an entry opened leads back to that entry when he closes it (`Core::back`, `Core::come_back`), and to the pane in front if it was opened from there. The owner: "i click eg projects, and then esc it goes to the first pane instead of where i was selecting on projects, it should be the latter". It is asked after every input and message, because most of what floats ends by itself. If it led somewhere, he stays there.
 - Only the list scrolls. The entries and two thin lines cost it 8 rows; in a window so low that it would have hardly any, all of it scrolls.
 - The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
 
@@ -212,7 +234,12 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+- **A project** is the repository of the folder that a pane was started in, for a worktree the one it was made from (`index::repository`), or a folder without one that he has pinned (`Core::project_at`). It is worked out once, when the pane starts, and kept with the layout: `cd` changes the folder that the row says and nothing else. The owner: "I don't like that when you just change the folder of a specific shell it just moves across projects, that's weird". The projects are in the order of the layout, and one that waits does not move, but in its group a pane that waits rises to the top. If two that are listed have one name, the folder each is in stands beside it.
+- **`misc`** is the last heading, for all that was started in no project: temporary work, an agent in the home folder, a stray shell. He: "a grouping with agents and chats that indeed do not belong to a project at all", and "let's call it Misc instead, and make it clear that it's temporary or such". So it says `temporary, loose` after its name, all of it or nothing where there is no room. A temporary pane says so on its row, and nothing in it is grouped further. It cannot be pinned.
 - **A tab** is a heading in the order of the tab row, with its own panes under it and no other's.
+- **Who opened a pane** is a dim mark on its row, `← factory`: an agent's name or, for a shell, its tab's. `parent` in `ph ls --json` says it too. No pane is moved in under another.
+- **A heading is open or closed.** Enter or a click changes it, in both groupings. Closed, it says how many panes it has and has the mark of the one that has waited longest, so that nothing that needs him is hidden, and it stands for the pane in front if that is under it. Which are closed is kept while ph runs and not over a restart. Searching finds panes under closed ones too, and then Enter is for a pane and never for a heading.
+- **Nothing of this is worked out for a picture.** The folder's repository is looked for when a pane starts. The rows themselves are made for each frame to be compared, as before.
 
 
 ## The automations are a second list in the overview's popup

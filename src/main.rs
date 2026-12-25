@@ -237,9 +237,8 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
-        "keys" if arg(1).starts_with("direct=") => done(call(json!({"op": "look", "text": arg(1)})), false, |_| format!("the keys without C-a are {}", &arg(1)[7..])),
         "keys" if json => {
-            println!("{}", Value::Array(rows::KEYS.iter().map(|k| json!({"key": k.key, "direct": k.direct, "does": k.does, "command": k.command})).collect()));
+            println!("{}", Value::Array(rows::KEYS.iter().map(|k| json!({"key": k.key, "does": k.does, "command": k.command})).collect()));
             0
         }
         "keys" => find::finder(&a[1..], "?"),
@@ -476,7 +475,7 @@ fn ls(as_json: bool) -> i32 {
         let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
             panes.iter().map(move |p| {
                 json!({
-                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "shell": p["shell"], "folder": p["cwd"],
+                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
                     "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 })

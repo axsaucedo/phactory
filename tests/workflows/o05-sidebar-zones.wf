@@ -1,7 +1,7 @@
 # The sidebar has fixed entries over the list, New, Automations and Projects, and under
 # it, the switch (o07), Settings and Keys, with a thin line between. They are rows like the others: j and k
-# reach them, C-k and C-j go from zone to zone, Enter or a click opens one, and typing the
-# start of a name finds it. The Automations say how many are late and how many run now. In
+# reach them, C-k and C-j go from zone to zone, Enter or a click opens one, and searching for
+# the start of a name finds it (o13). The Automations say how many are late and how many run now. In
 # a narrow sidebar that is one number.
 ref: own
 write now "2026-12-24 15:00"
@@ -13,7 +13,7 @@ newtab A fake agent
 phrun R rename-tab 2 docs
 tab 1
 termkeys T C-a g
-expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ /  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.34~="│ ────" T.row.35~="│ (o| ) tabs " T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
+expect side=34 side_at=p1 T.row.2~="│ /  search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ #  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.34~="│ ────" T.row.35~="│ ~  tabs " T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
 expect T.row.4!~="late" T.row.4!~="now"
 # From zone to zone, and no further than the last.
 termkeys T C-k
@@ -23,7 +23,7 @@ expect side_at=automations T.row.4~="▌@  Automations"
 termkeys T C-j
 expect side_at=p1
 termkeys T C-j
-expect side_at=switch T.row.35~="▌(o| ) tabs"
+expect side_at=switch T.row.35~="▌~  tabs"
 termkeys T j
 expect side_at=settings T.row.36~="▌=  Settings"
 termkeys T C-j j j
@@ -39,31 +39,34 @@ termkeys T j
 expect side_at=switch
 termkeys T k
 expect side_at=A
-# Enter opens each. Escape leads back to the pane.
+# Enter opens each. Escape leads back to it (o12).
 termkeys T C-k Enter
 expect@10 side_at= popup=p3 T.screen~="╭─ quick prompt ─"
 termkeys T Escape
-expect popup= focus=p1
-termkeys T C-a g C-k j Enter
+expect@10 popup= focus=p1 side_at=new
+termkeys T j Enter
 expect side_at= view=automations T.screen~="no automations yet"
 termkeys T Escape
-termkeys T C-a g C-k j j Enter
+termkeys T j Enter
 expect@20 popup=p4 T.screen~="╭─ projects ─" p4.text~="projects>" p4.text~="enter a new tab"
 termkeys T Escape
-expect@10 popup=
-termkeys T C-a g C-j j Enter
+expect@10 popup= side_at=projects
+termkeys T C-j C-j j Enter
 expect side_at= view=settings T.screen~="╭─ settings ─"
 termkeys T Escape
-termkeys T C-a g C-j j j Enter
+termkeys T j Enter
 expect@20 popup=p5 T.screen~="╭─ keys ─"
 termkeys T Escape
-expect@10 popup=
+expect@10 popup= side_at=keys
+termkeys T Escape
 # So does a click. On the line between, or on nothing, it does nothing.
 termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
 expect view=automations
 termkeys T Escape
+termkeys T Escape
 termraw T "\x1b[<0;10;37M\x1b[<0;10;37m"
 expect view=settings
+termkeys T Escape
 termkeys T Escape
 termraw T "\x1b[<0;10;35M\x1b[<0;10;35m\x1b[<0;10;25M\x1b[<0;10;25m"
 expect view= popup= focus=p1
@@ -71,23 +74,25 @@ termraw T "\x1b[<0;10;12M\x1b[<0;10;12m"
 expect focus=A
 tab 1
 # Typed, all is one list, the entries first. A name has to begin so.
-termkeys T C-a g s e
+termkeys T C-a g / s e
 expect side_at=settings T.row.3~="▌=  Settings" T.row.4!~="Projects" T.row.37!~="Keys"
 termkeys T Enter
 expect view=settings
 termkeys T Escape
-termkeys T C-a g d o c s
+expect side_at=settings
+termkeys T / d o c s
 expect side_at=A T.row.3~="│ 2 docs" T.row.36!~="Settings"
 termkeys T C-u z z
 expect T.screen~="nothing matches"
 termkeys T C-u
-expect side_at=p1 T.row.3~="│ +  New"
+expect side_at=settings T.row.3~="│ +  New"
+termkeys T Escape
 termkeys T Escape
 # What is late, and what runs now.
 phrun J auto add scan --when "daily 07:00" "Scan it all"
 phrun J auto add job --when "daily 07:00" --cmd "exit 3"
 phrun R auto run job
-expect job.exit=3 T.row.4~="Automations          1 late │"
+expect job.exit=3 T.row.4~="Automations   1 late  C-a a │"
 phrun R auto run scan
 expect scan.state=working T.row.4~="Automations    1 late 1 now │" T.sgr.24.4~="38;2;251;183;41" T.sgr.31.4~="38;2;79;163;255"
 phrun L look width=22
@@ -96,7 +101,7 @@ expect side=22 T.row.4~="│ @  Automations   2 │" T.sgr.19.4~="38;2;251;183;4
 phrun P auto pause job
 expect T.row.4~="Automations   1 │" T.sgr.19.4~="38;2;79;163;255"
 phrun L look width=34
-expect side=34 T.row.4~=" 1 now │"
+expect side=34 T.row.4~=" 1 now  C-a a │"
 # In a low window the entries scroll with the list, or there would be no room for it.
 termsize T 140 16
 expect T.row.3~="│ +  New" T.row.6~="│ 1 shop"

@@ -11,11 +11,11 @@ newtab E fake sh
 newtab F fake sh
 tab 1
 termkeys T C-a g
-expect side_at=p1 T.row.3~="+  New" T.row.7~="│ 1 " T.row.19~="(o| ) tabs" T.row.20~="=  Settings" T.row.21~="?  Keys" T.screen!~="│ 6 "
+expect side_at=p1 T.row.3~="+  New" T.row.7~="│ 1 " T.row.19~="~  tabs" T.row.20~="=  Settings" T.row.21~="?  Keys" T.screen!~="│ 6 "
 termkeys T j j j j j j j j j j
-expect side_at=F T.row.3~="+  New" T.row.5~="/  Projects" T.row.6~="│ ────" T.row.18~="│ ────" T.row.17~="▌" T.row.16~="│ 6 " T.row.20~="=  Settings" T.screen!~="│ 1 "
+expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.18~="│ ────" T.row.17~="▌" T.row.16~="│ 6 " T.row.20~="=  Settings" T.screen!~="│ 1 "
 termkeys T j
-expect side_at=switch T.row.19~="▌(o| ) tabs" T.row.16~="│ 6 "
+expect side_at=switch T.row.19~="▌~  tabs" T.row.16~="│ 6 "
 termkeys T C-k
 expect side_at=p1 T.row.7~="│ 1 "
 termraw T "\x1b[<65;6;10M\x1b[<65;6;10M\x1b[<65;6;10M"

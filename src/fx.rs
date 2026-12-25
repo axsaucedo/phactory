@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, Look, MOTION, MOVE, PAD, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -59,6 +59,11 @@ const BASE: usize = 16;
 const SLOTS: usize = 240;
 const TAB: usize = 24;
 const PANE: usize = 88;
+/// The icons of the sidebar, two rows of the window in each. They have the places of
+/// the 12th pane to the 19th: with more than 11, characters stand there.
+const ICON: usize = 154;
+pub const ICON_PANES: usize = 11;
+pub const ICON_ROWS: usize = 2 * (NEON - ICON);
 const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
@@ -118,6 +123,42 @@ pub struct RowAt {
     pub strong: bool,
 }
 
+/// The icons in one row of the sidebar. The shader draws them over the characters that
+/// say the same, so a row is whole without them.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Icon {
+    /// 0 none, 1 an entry, 2 a heading that is closed, 3 one that is open: a folder.
+    pub kind: u32,
+    /// Which entry (`list::ICONS`), or the number on the folder.
+    pub which: u32,
+    /// Of the key at the right of an entry: the letters of its last cap, and whether one
+    /// of three is before that (`C-a`). 0 if there is none.
+    pub key: (u32, bool),
+    /// The column of a pin, on a folder that has no number.
+    pub pin: Option<u32>,
+    /// It is selected or in front.
+    pub lit: bool,
+}
+
+impl Icon {
+    /// 12 bits for the shader; 0 is none.
+    pub fn number(&self) -> u32 {
+        let n = match self.kind {
+            1 => (self.which - 10) & 15 | (self.key.0 & 7) << 4 | (self.key.1 as u32) << 7,
+            _ => self.pin.map_or(if self.which < 100 { self.which } else { 0 }, |x| 128 + x.min(127)),
+        };
+        if self.kind == 0 { 0 } else { n << 4 | self.kind << 1 | self.lit as u32 }
+    }
+}
+
+/// What he pressed, by a click or Enter, that has an icon: a tab by its place, or a row
+/// of the sidebar by what it is of.
+#[derive(Clone, Copy)]
+pub enum Press {
+    Tab(usize),
+    Row(PaneId),
+}
+
 /// The popup, while it is open.
 #[derive(Clone, Copy, Default)]
 pub struct PopupAt {
@@ -158,6 +199,10 @@ pub struct Scene {
     pub picked: Option<draw::Picked>,
     pub popup: Option<PopupAt>,
     pub row: Option<RowAt>,
+    /// The icons of each row of the window, as `Icon::number`.
+    pub icons: Vec<u32>,
+    /// He has just pressed the icon whose first cell this is.
+    pub pressed: Option<(i32, i32)>,
     /// The cursor's cell while it shows: with Ghostty's own cursor uniform it
     /// gives the shader the exact place of cell 0,0.
     pub cursor: Option<(i32, i32)>,
@@ -232,6 +277,8 @@ pub struct Fx {
     /// and the cells the note had before.
     note: (PaneId, i32, Ev),
     pick: (draw::Picked, Pick, Ev),
+    /// The icon that sparks fly from, and since when.
+    press: ((i32, i32), Ev),
     /// How many agents work and how many are blocked: before, now, since when.
     counts: ([f64; 2], [f64; 2], Ev),
     /// The lit rows of a list, where their light comes from (first row, how many), since when.
@@ -313,6 +360,7 @@ impl Fx {
             prefix: Ev::default(),
             note: Default::default(),
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
+            press: Default::default(),
             counts: Default::default(),
             row: Default::default(),
             popup: Default::default(),
@@ -462,6 +510,13 @@ impl Fx {
         }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
+        // They have the numbers of the selection, so not while there is one.
+        let free = self.pick.1 != Pick::Selecting && self.pick.2.stamp(now) == 0;
+        if let Some(at) = s.pressed.filter(|_| free && !still && self.look.on(ICONS) && self.look.on(CURSOR)) {
+            self.press = (at, Ev { t: now, dur: FLARE });
+            self.until = self.until.max(now + FLARE);
+            self.settled = false;
+        }
         let counts = s.agents.map(|n| n.min(15) as f64);
         if counts != self.counts.1 {
             let from = self.counted(now);
@@ -672,7 +727,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
                 e.t = 0;
             }
         }
@@ -701,7 +756,9 @@ impl Fx {
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().filter(|(_, p)| watched || !p.ghost).collect();
         let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
         order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
-        order.truncate(MAX_PANES);
+        // What closed gives way to the icons. `Core::side_icons` counts the same.
+        let icons = l.on(ICONS) && order.iter().filter(|(_, p)| !p.ghost).count() <= ICON_PANES;
+        order.truncate(if icons { ICON_PANES } else { MAX_PANES });
         let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);
         let front = active.map_or(255, |i| i as u32);
         let moving = order.iter().any(|(_, p)| p.geo.stamp(now) > 0);
@@ -720,7 +777,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -752,6 +809,11 @@ impl Fx {
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
         }
+        if icons {
+            for (y, n) in s.icons.iter().enumerate().take(ICON_ROWS) {
+                w[ICON + y / 2] |= n << (12 * (y % 2));
+            }
+        }
         if order.len() < MAX_PANES {
             w[NEON..SEG].copy_from_slice(&s.neon); // the place of the 20th pane, which is hardly ever there
         }
@@ -775,6 +837,8 @@ impl Fx {
         if mode > 0 {
             (w[PICK], w[PICK + 1], w[PICK + 2]) = (pair(p.from), pair(p.to), pair(p.cols));
             w[PICK + 3] = at << 8 | mode | (p.back as u32) << 4;
+        } else if self.press.1.stamp(now) > 0 {
+            (w[PICK], w[PICK + 3]) = (pair(self.press.0), self.press.1.stamp(now) << 8 | 1 << 5);
         }
         let (p, open, at) = (&self.popup.0, self.popup.1, self.popup.2.stamp(now));
         if open || at > 0 {

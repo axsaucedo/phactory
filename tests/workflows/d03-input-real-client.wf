@@ -8,8 +8,7 @@ split p1 h K fake keys
 expect focus=K K.text~="keys ready"
 termkeys T S-Enter
 expect K.text~="got \\x1b[13;2u"
-# ctrl-enter alone is ph's zoom (k05); after C-a it is the program's.
-termkeys T C-a C-Enter
+termkeys T C-Enter
 expect K.text~="got \\x1b[13;5u"
 termpaste T "one\ntwo\nthree"
 expect K.text~="got \\x1b[200~one\\ntwo\\nthree\\x1b[201~"

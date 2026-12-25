@@ -285,6 +285,7 @@ impl Core {
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
         }
+        self.pressed = None;
         for (kept, _) in self.kept.iter_mut().zip(&frames).filter(|(_, f)| f.is_none()) {
             *kept = None; // no client of this kind is left, or none was ready
         }
@@ -328,11 +329,11 @@ impl Core {
         let found: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| which(p)).map(|p| (p.id, self.fg_info(p))).collect();
         let mut news = false;
         for (id, fg) in found {
-            self.place(id, &fg.cwd);
             if let Some(p) = self.panes.get_mut(&id) {
                 news |= p.fg.as_ref() != Some(&fg);
                 (p.fg, p.fg_old) = (Some(fg), false);
             }
+            self.place_agent(id);
         }
         news
     }
@@ -532,8 +533,8 @@ impl Core {
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
-        if let Some((bx, cells, row)) = self.side_cells(&brush) {
-            scene.row = row;
+        if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
+            (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
             views.push(named(bx, focused, lit(SIDE)));
             contents.push(cells);
@@ -541,8 +542,8 @@ impl Core {
             if focused {
                 scene.active = SIDE;
                 let r = layout::inner(bx, self.pad());
-                let typed = self.side_keys.as_ref().map_or("", |l| &l.filter);
-                cursor = Cursor { x: (r.x + 3 + columns(typed)).min(r.x + r.w - 1), y: r.y, visible: true, shape: 6 };
+                let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| columns(&l.filter));
+                cursor = Cursor { x: (r.x + 4 + typed.unwrap_or(0)).min(r.x + r.w - 1), y: r.y, visible: typed.is_some(), shape: 6 };
             }
         }
         self.aged = Instant::now();
@@ -681,6 +682,7 @@ impl Core {
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             scene.neon = draw::neon_rows(&g);
+            scene.pressed = self.pressed_at(&bar.tabs);
             self.fx.update(scene);
         }
         self.kept[kind] = Some(panes);

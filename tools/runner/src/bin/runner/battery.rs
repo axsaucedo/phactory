@@ -746,10 +746,6 @@ fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
 fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "alive and answering; afterwards plain typing reaches the pane within 2 s".into();
     d.open(newtab("K"), &["keylog"]);
-    // This is about the decoder. Bytes such as 0x10 are keys that ph itself
-    // takes (ctrl+p), and one left open at the end would have the keys. The
-    // prefix is left out below for the same reason.
-    d.ok(Req { text: "direct=off", ..op("look") });
     // Begin only once the program has put its terminal in raw mode, which it
     // does before it says "keys ready". On a busy machine a new process can
     // take longer than the daemon holds early input (READY_WAIT, 500 ms); the

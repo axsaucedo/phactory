@@ -203,7 +203,7 @@ impl Core {
     pub(super) fn auto_counts(&self, w: i32, b: &Brush) -> Vec<(String, Style)> {
         let (late, now) = self.auto_late();
         let (amber, blue) = (b.state("blocked"), b.state("working"));
-        if w < 28 {
+        if w < super::list::NARROW {
             return Some(((late + now).to_string(), if late > 0 { amber } else { blue })).filter(|_| late + now > 0).into_iter().collect();
         }
         let words = [(late, "late", amber), (now, "now", blue)].into_iter().filter(|c| c.0 > 0);
@@ -250,7 +250,6 @@ impl Core {
     fn settings(&self) -> Vec<Set> {
         let group = |name: &str| match name {
             "sidebar" | "width" | "group" | "pad" => "Layout",
-            "direct" => "Keys",
             _ => "Look",
         };
         let look = look::SETTINGS.iter().enumerate().map(|(i, s)| Set { group: group(s.name), command: "look", name: s.name, what: s.what, choices: s.choices, value: self.fx.look.value(i) });
@@ -295,7 +294,7 @@ impl Core {
             Ev::Key(k) => k,
             _ => return true,
         };
-        if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some() || k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
             return false;
         }
         if !l.typing && id > 0 {
@@ -318,6 +317,7 @@ impl Core {
                 What::Runs(n) => *l = List { what: What::Autos, at: id_of(n), ..Default::default() },
                 _ => self.close_popup(),
             },
+            (_, 'q') if !l.typing && k.mods.is_empty() => return self.view_key(&Ev::Key(input::key_from_cp(27, Mods::empty()))),
             (Key::Enter, _) if l.typing => (l.typing, l.at) = (false, id),
             _ if l.typing => input::edit_line(&mut l.filter, k),
             (Key::Enter, _) => self.view_enter(id),

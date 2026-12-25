@@ -1,26 +1,26 @@
 # A pinned project is at the top of the sidebar, also when another one has a pane that
 # waits, and also with nothing open in it: then Enter or a click on it opens a shell there
-# in a new tab, as the Projects entry does. * on a heading or a pane pins its project, and
+# in a new tab, as the Projects entry does. * or p on a heading or a pane pins its project, and
 # so does ph look pin=DIR. Pins outlive a restart. If two that are listed have one name,
 # each says which folder it is in.
 ref: own
 term T 140 40
 expect clients=1 tabs=1
-newtab S /bin/sh
+newtab M /bin/sh
+say M mkdir -p work/shop/.git play/shop/.git 'my docs/.git' 'my docs/a b' lamps/.git; cd work/shop; $PH_BIN new -n S /bin/sh; exit
+expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S mkdir -p work/shop/.git play/shop/.git 'my docs/.git' 'my docs/a b' lamps/.git; echo ma''de
-expect S.text~="made"
-say S cd work/shop; $PH_BIN new -n L -c ../../lamps $PH_FAKE agent; echo rea''dy
+say S $PH_BIN new -n L -c ../../lamps $PH_FAKE agent; echo rea''dy
 expect@5 S.text~="ready" tabs=3 L.state=idle
 tab 1
 termkeys T C-a g
 expect side_at=p1 T.row.10~="│ shop " T.row.13~="│ lamps "
 # From a pane of it, and from its heading.
 termkeys T j j j j *
-expect side_at=L T.row.7~="│ lamps *" T.row.8~="▌ " T.row.2~="type to search"
+expect side_at=L T.row.7~="│ lamps *" T.row.8~="▌ " T.row.2~="/  search"
 termkeys T k *
 expect side_at="heading lamps" T.row.13~="▌lamps  "
-termkeys T *
+termkeys T p
 expect T.row.7~="▌lamps *"
 split S h W fake agent
 tab 1
@@ -38,33 +38,33 @@ phrun O look pin=/no/such/folder
 expect O.code=1 O.err~="no such folder: /no/such/folder"
 phrun O look unpin=/usr
 expect O.code=1 O.err~="not pinned: /usr"
-# By tab there are no pins, and * is typed.
+# By tab there are no pins, and * does nothing.
 phrun O look group=tabs
 expect T.screen!~="my docs"
 termkeys T C-a g *
-expect T.row.2~="› *"
-termkeys T C-u Escape
+expect T.row.2~="/  search" T.screen!~="cannot pin"
+termkeys T Escape
 phrun O look group=projects
 crash
 term U 140 40
 expect U.row.7~="│ lamps *" U.row.10~="│ my docs *" U.row.11~="│ shop · play *"
 # Enter opens it, in a tab of its own; and a click.
-termkeys U C-a g m y Space d o c s Enter
-expect side_at= tabs=4 active=4 p5.cwd~="/my docs" focus=p5 U.row.11~="│    "
-kill p5
+termkeys U C-a g / m y Space d o c s Enter
+expect side_at= tabs=4 active=4 p6.cwd~="/my docs" focus=p6 U.row.11~="│    "
+kill p6
 expect tabs=3 U.row.11~="│ shop · play *"
 termraw U "\x1b[<0;6;12M\x1b[<0;6;12m"
-expect tabs=4 p6.cwd~="/play/shop" focus=p6
-kill p6
+expect tabs=4 p7.cwd~="/play/shop" focus=p7
+kill p7
 # One whose folder is gone says so.
 say S cd ../..; rm -r play; $PH_BIN look 'unpin=my docs'
-expect U.row.10~="│ shop *" U.screen!~="my docs"
+expect U.row.10~="│ shop · play *" U.screen!~="my docs"
 termraw U "\x1b[<0;6;11M\x1b[<0;6;11m"
 expect tabs=3 U.row.39~="shop its folder is gone"
-# What is temporary is no project.
+# What was started in no project is under one heading, which is none.
 newtab Q /bin/sh
 say Q $PH_BIN quick "help id=q-1"
-expect@5 tabs=5 U.screen~="│ temporary "
-termkeys U C-a g j *
-expect side_at="heading temporary" U.row.39~="cannot pin it" U.screen!~="temporary *"
+expect@5 tabs=5 U.screen~="│ misc · temporary, loose "
+termkeys U C-a g C-j k h *
+expect side_at="heading misc" U.row.39~="cannot pin it" U.screen!~="misc *"
 expect unhandled=0
