@@ -37,6 +37,7 @@ float lo12(int w) { return float(w & 0xfff); }
 vec4 rectOf(int a, int b) { return vec4(hi12(a), lo12(a), float((b >> 14) & 0x3ff), float((b >> 4) & 0x3ff)); }  // x y w h, in cells
 
 float NOW, DRIFT;               // the daemon's clock, ms; where the colours are in their turn
+float LAP;                      // the clock of what shows an agent at work: a third as fast with lights=20-slow
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 bool MORE;                      // there are more tabs than the 16 we are told of; cells draw those
@@ -270,7 +271,7 @@ vec3 markOf(vec3 col, vec3 c, vec2 v, int st) {
 // A working one on the tab: a ring with a light going round it, paler on the tab in front, whose fill has blue in it.
 vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
     vec2 v = p - mid;
-    float turn = STILL ? 0.0 : NOW / 1300.0, t = fract(atan(v.y, v.x) / TAU - turn);
+    float turn = STILL ? 0.0 : LAP / 1300.0, t = fract(atan(v.y, v.x) / TAU - turn);
     col = ink(col, c, aa(abs(length(v) - r), 1.3) * (0.22 + 0.78 * t * t));
     vec2 h = mid + r * vec2(cos(turn * TAU), sin(turn * TAU));
     return shine(ink(col, mix(c, vec3(1.0), 0.6), aa(length(p - h), 1.6)), BLUE, exp(-length(p - h) / 1.8) * 0.45);
@@ -279,13 +280,13 @@ vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
 // u: 0 to 1 over its cells.
 vec3 logoOf(vec3 pic, float u, int st) {
     if (st != 2 || STILL) return pic;
-    float d = (u - fract(NOW / 1500.0) * 2.4 + 0.7) * 3.2;
+    float d = (u - fract(LAP / 1500.0) * 2.4 + 0.7) * 3.2;
     return min(pic * 0.70 + smoothstep(0.0, 0.30, inkOf(pic)) * mix(BLUE, vec3(1.0), 0.6) * exp(-d * d) * 0.75 * inkOf(pic), vec3(1.0));
 }
 // Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
 // has the line there: he mostly watches the one agent he is with.
 vec3 workLine(vec3 col, float d, float per, bool act, float free, float w, int i) {
-    float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
+    float h = STILL ? 0.06 : fract(LAP / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
     vec3 c = mix(BLUE, vec3(1.0), 0.75 * exp(-h * 30.0));
     return stroke(col, c, aa(d, act ? HAIR * 1.35 : HAIR) * min(t * 1.5, 1.0) * free * w, t * (exp(-d / 3.0) * 0.50 + exp(-d / 9.0) * 0.18) * free * w);
 }
@@ -867,7 +868,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     MORE = (hdr & 128) != 0; LOGOS = (hdr & 64) != 0; STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
     bool moving = (hdr & 8) != 0;
-    NOW = float(W(1));
+    NOW = float(W(1)); LAP = (styles & 0x400) != 0 ? NOW / 3.0 : NOW;
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
     PAD = (styles >> 4) & 0xf;
     ICONS = (styles & 512) != 0;

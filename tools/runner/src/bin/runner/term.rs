@@ -318,6 +318,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".name".into(), pair(w[14]));
     key(".flow.at".into(), w[21].to_string());
     key(".style".into(), format!("pad={} glow={}", w[15] >> 4 & 15, w[15] & 15));
+    key(".slow".into(), (w[15] >> 10 & 1).to_string());
     key(".waves".into(), if w[15] >> 8 & 1 == 0 { "on" } else { "off" }.into());
     key(".cursor.typed".into(), (w[2] >> 4 & 1).to_string());
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());

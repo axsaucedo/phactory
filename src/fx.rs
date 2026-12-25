@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, Look, MOTION, MOVE, PAD, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, LIGHTS, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,12 @@ const HIS: u32 = 1000;
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
 const SLOWEST: u32 = 125;
+/// What goes on by itself, the colours and the light of a working agent, is sent no more often
+/// than this, by the choice of `lights`: 60 is each at its own pace, as above.
+const LIGHTS_EVERY: [u32; 4] = [0, 33, 50, 67];
+/// The choice with which a working agent's light goes a third as fast, so that it moves no
+/// further from one picture to the next than it does at 60.
+const LIGHTS_SLOW: usize = 2;
 /// How long after the owner's last act all lights come to rest (`colours`): on battery, and always with
 /// `active`; on mains power, where he may watch an agent without a key. Then how long the colours take to
 /// come to rest, and to get going again.
@@ -454,14 +460,16 @@ impl Fx {
         let by_itself = self.look.on(MOTION) && self.last.focus;
         let working = by_itself && self.last.agents[0] > 0 && !self.idle();
         let smooth = if self.power.0 == Some(true) { SMOOTH } else { SLOW };
+        let least = LIGHTS_EVERY[self.look.get(LIGHTS)];
         let every = [
             (now < self.fine, TICK),
             (now < self.flare, smooth),
-            (working && self.look.on(COLOURS), smooth),
-            (now < self.until || by_itself && (self.turning() || self.pace > 0.0), SLOW),
+            (working && self.look.on(COLOURS), smooth.max(least)),
+            (now < self.until, SLOW),
+            (by_itself && (self.turning() || self.pace > 0.0), SLOW.max(least)),
             (working, SLOWEST),
         ];
-        every.iter().find(|e| e.0).map(|e| at((self.ticked + e.1).max(now)))
+        every.iter().filter(|e| e.0).map(|e| e.1).min().map(|ms| at((self.ticked + ms).max(now)))
     }
 
     fn start(&mut self, dur: u32) -> Ev {
@@ -801,7 +809,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = ((l.get(LIGHTS) == LIGHTS_SLOW) as u32) << 10 | (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {

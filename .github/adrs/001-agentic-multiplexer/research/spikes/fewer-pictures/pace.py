@@ -51,4 +51,5 @@ def main():
         if old: return
         d.say("b", "work"); d.say("e", "work"); c.run(1); later(d); c.run(2.5); rate(c, "idle: two at work, one blocked", 5)
         d.say("c", "y"); c.run(1); later(d); c.run(2.5); rate(c, "idle, and one asks: the next 6 s", 6, lambda: d.say("c", "ask")); rate(c, "and after that", 5)
+    finally: d.close(); (d.dir / "settings.json").unlink(missing_ok=True)      # make shader-check has the same folder and wants the defaults
 if __name__ == "__main__": main()
