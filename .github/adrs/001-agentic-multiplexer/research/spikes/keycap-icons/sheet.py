@@ -40,14 +40,14 @@ def off(S):
         if i < n: out[ICONS[i]] = middle(d) - S / 2; continue
         what, m = ('closed', 'open')[(i - n) // k], NUMBERS[(i - n) % k]
         if m == 0: out[f'folder, {what}'] = middle((a[cut].max(axis=2) > 60) * 1.0) - S / 2
-        else: out[f'{m} on a tab, {what}'] = middle(d) - np.array((11.5, 13.2)) * u
+        else: out[f'{m} in the corner, {what}'] = middle(d) - np.array((10.0, 13.2)) * u
     return out
 if __name__ == '__main__':
     OUT = W.HERE / 'built'; OUT.mkdir(exist_ok=True); rows = [draw(S, lit) for S in (23, 15) for lit in (1, 0)]
     wide = max(r.shape[1] for r in rows); im = Image.fromarray(np.vstack([np.pad(r, ((0, 0), (0, wide - r.shape[1]), (0, 0))) for r in rows]).astype('uint8'))
     im.resize((im.width * 2, im.height * 2), 0).save(OUT / 'sheet.png')
     all_ = [off(S) for S in (23, 15)]
-    md = ['How far the middle of each is from where it should be, in pixels, right and down, as the shader draws it (`sheet.py`): a sign from the middle of its tile, a folder from the middle of its 2 cells, and a number from the middle of its tab. What covers part of a pixel counts as that part.', '', '| | ' + 'at 23 | at 15 |', '|---|---|---|']
+    md = ['How far the middle of each is from where it should be, in pixels, right and down, as the shader draws it (`sheet.py`): a sign from the middle of its tile, a folder from the middle of its 2 cells, and a number from the middle of the room in its corner. What covers part of a pixel counts as that part.', '', '| | ' + 'at 23 | at 15 |', '|---|---|---|']
     for n in all_[0]: md.append(f'| {n} | ' + ' | '.join('{:+.1f}, {:+.1f}'.format(*(np.round(o[n], 1) + 0.0)) for o in all_) + ' |')
     for S, i in ((23, 0), (15, 1)): worst = max((float(abs(v)), n) for o in all_[i:i + 1] for n in o for v in o[n]); md += ['', f'The furthest at {S}: {worst[0]:.2f} pixels ({worst[1]}).']
     (OUT / 'centring.md').write_text('\n'.join(md) + '\n'); print('\n'.join(md))

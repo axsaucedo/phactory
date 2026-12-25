@@ -15,7 +15,7 @@ expect@5 S.text~="ready" tabs=4 B.state=idle
 phrun L look sidebar=on
 expect T.row.2~="│ /  search" G.row.2~="│ /  search" G.fx.icon.2=search
 tab 3
-termkeys T C-a g
+termkeys T C-a m
 expect side_at=A
 # Letters are no search, and those without a use do nothing.
 termkeys T x d s
@@ -36,7 +36,7 @@ expect side_at="heading shop"
 termkeys T l j j l
 expect side_at= focus=B active=4
 # / begins it, and the word gives way to what he types.
-termkeys T C-a g /
+termkeys T C-a m /
 expect side_at=B T.row.2~="│ /  search" G.fx.icon.2="search lit" T.cursor=5,2
 termkeys T s e
 expect side_at=settings T.row.2~="│ /  se " T.row.3~="▌=  Settings" T.cursor=7,2

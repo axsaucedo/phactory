@@ -14,7 +14,7 @@ phrun N new -n shop3 -c shop fake agent
 expect@5 tabs=10
 phrun L look sidebar=on
 phrun F focus shop1
-termkeys T C-a g
+termkeys T C-a m
 expect side_at=shop1 T.row.7~="│ shop " T.row.23~="│ ↓  5 more below   " T.row.24~="│ ────" T.screen!~="│ misc" T.screen!~="more above" G.row.23~="│ ↓  5 more below   " G.fx.icon.23=none
 # j goes on through it: the list moves, and what is selected is never under one of the two.
 termkeys T j j j j j j j j j j j j j

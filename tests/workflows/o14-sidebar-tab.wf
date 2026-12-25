@@ -7,7 +7,7 @@ expect clients=1 tabs=1
 newtab A fake agent
 newtab K fake keys
 expect K.text~="keys ready"
-termkeys T C-a g k
+termkeys T C-a m k
 expect side_at=A T.row.35~="~  projects"
 termkeys T Tab
 expect side_at=A T.row.35~="~  tabs" T.screen~="│ 2 "

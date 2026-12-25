@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 14;
+pub const VERSION: u32 = 15;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -84,6 +84,9 @@ const SEAL: usize = 239;
 pub const MAX_TABS: usize = 16;
 pub const MAX_PANES: usize = 20;
 pub const MAX_SEGS: usize = SEG_OLD - SEG;
+/// No tab has fewer columns: what has is the mark at an end of the row, in place of a tab
+/// that is scrolled out of it.
+const TAB_LEAST: i32 = 5;
 
 /// Hands the palette back to the terminal's own colours.
 pub const RESET: &[u8] = b"\x1b]104\x1b\\";
@@ -192,8 +195,10 @@ pub struct Scene {
     pub logos: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
-    /// The first tab in the row. When that changes the row has scrolled, which is a step.
+    /// The first tab in the row. When that changes the row has scrolled: a glide if he
+    /// scrolled it himself, else a step.
     pub row_from: usize,
+    pub rolled: bool,
     /// How many agents work and how many are blocked.
     pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
@@ -277,6 +282,8 @@ pub struct Fx {
     tabs: BTreeMap<PaneId, TabFx>,
     tabs_ev: Ev,
     gone: (i32, i32),
+    /// The row he scrolled is on its way since `tabs_ev`: so many columns were left then.
+    roll: f64,
     ring: (Rect, Ev),
     tab: ((i32, i32), (i32, i32), Ev), // now, before, since
     switch: (u32, Ev),
@@ -377,6 +384,7 @@ impl Fx {
             tabs: BTreeMap::new(),
             tabs_ev: Ev::default(),
             gone: (0, 0),
+            roll: 0.0,
             ring: Default::default(),
             tab: Default::default(),
             switch: Default::default(),
@@ -691,7 +699,11 @@ impl Fx {
     /// Tabs make room for a new one and close over one that went.
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let (at, idle) = (self.tabs_ev.at(now), self.idle());
-        let cur = |t: &TabFx| span(t.old, t.new, at);
+        let left = self.roll * (1.0 - at);
+        let cur = |t: &TabFx| {
+            let (x, w) = span(t.old, t.new, at);
+            (if t.new.1 < TAB_LEAST { x } else { x + left.round() as i32 }, w)
+        };
         let (mut moved, mut news) = (false, (0, 0));
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
             (self.gone, moved) = (cur(t), true);
@@ -700,7 +712,18 @@ impl Fx {
         }
         // The light still flies if another tab is in front as well.
         let step = s.row_from != self.last.row_from;
-        let (jump, light) = (jump || step, jump || step && s.tab == self.last.tab);
+        let rolls = step && s.rolled && !jump;
+        let mut light = jump || step && s.tab == self.last.tab;
+        if rolls {
+            // From where it is, so that one of many reports goes on from the last. A light that
+            // rests on a tab goes along with it, and has no time of its own.
+            self.roll = (left + rolled(&self.last, s)).clamp(-(s.cols as f64), s.cols as f64);
+            self.tabs_ev = self.start(MOVE);
+            light = s.tab == self.last.tab && self.tab.2.at(now) >= 1.0 && s.tabs.get(s.tab).is_some_and(|t| in_row(t) && self.tab.0.1 >= TAB_LEAST);
+        } else if jump || step {
+            self.roll = 0.0;
+        }
+        let jump = jump || step;
         let mut next = BTreeMap::new();
         for q in s.tabs.iter().take(MAX_TABS) {
             let sn = state_no(q.state);
@@ -729,7 +752,7 @@ impl Fx {
             next.insert(q.id, t);
         }
         if moved && !jump {
-            self.tabs_ev = self.start(MOVE);
+            (self.tabs_ev, self.roll) = (self.start(MOVE), 0.0);
         } else {
             // Nothing new moved: keep the places tabs are still coming from.
             for (id, t) in &mut next {
@@ -743,9 +766,19 @@ impl Fx {
         if let Some(t) = s.tabs.get(s.tab) {
             let to = (t.at.from, t.at.to - t.at.from);
             if to != self.tab.0 {
-                let from = span(self.tab.1, self.tab.0, self.tab.2.at(now));
+                let mut from = span(self.tab.1, self.tab.0, self.tab.2.at(now));
+                if self.tab.0.1 >= TAB_LEAST {
+                    from.0 += left.round() as i32;
+                }
                 self.tab = (to, from, if light { Ev::default() } else { self.start(MOVE) });
             }
+        }
+    }
+
+    /// His fingers turned back: a row that is still on its way is where it goes, at once.
+    pub fn hold_row(&mut self) {
+        if self.roll != 0.0 {
+            (self.roll, self.tabs_ev) = (0.0, Ev::default());
         }
     }
 
@@ -816,7 +849,8 @@ impl Fx {
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
         w[15] = ((l.get(LIGHTS) == LIGHTS_SLOW) as u32) << 10 | (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
-        w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
+        let rolls = self.roll != 0.0 && self.tabs_ev.stamp(now) > 0;
+        w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | (rolls as u32) << 6 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
             let [y, h] = self.lit_row(now).map(|v| (v * 16.0).round() as u32);
@@ -828,7 +862,7 @@ impl Fx {
         w[23] |= ((self.popup.1 && self.popup.0.works) as u32) << 2 | (s.sought.1 as u32) << 3 | (s.sought.0 as u32) << 4;
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
-        w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
+        w[20] = if rolls { (self.roll * 256.0).round() as i32 as u32 & 0xff_ffff } else if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
         w[21] = if l.on(FLOW) { (self.flow / 4.0) as u64 as u32 & 0xff_ffff } else { 0 };
         w[22] = two(win.cols as i32, win.rows as i32);
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
@@ -921,6 +955,20 @@ impl Fx {
         *sent = w.to_vec();
         out
     }
+}
+
+/// Whether a tab is in the row, and not behind the mark at an end of it.
+fn in_row(t: &TabAt) -> bool {
+    t.at.to - t.at.from >= TAB_LEAST
+}
+
+/// How many columns the row scrolled from `a` to `b`: by a tab that is in both, or, a page
+/// further, the whole of it.
+fn rolled(a: &Scene, b: &Scene) -> f64 {
+    let ends = |s: &Scene| (s.tabs.iter().find(|t| in_row(t)).map_or(0, |t| t.at.from), s.tabs.iter().rfind(|t| in_row(t)).map_or(0, |t| t.at.to));
+    let both = b.tabs.iter().filter(|t| in_row(t)).find_map(|t| a.tabs.iter().find(|o| o.id == t.id && in_row(o)).map(|o| o.at.from - t.at.from));
+    let page = if b.row_from > a.row_from { ends(a).1 - ends(b).0 } else { ends(a).0 - ends(b).1 };
+    both.unwrap_or(page) as f64
 }
 
 /// A note's cells in steps of two, which fit 4 bits.

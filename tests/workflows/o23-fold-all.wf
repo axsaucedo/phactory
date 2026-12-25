@@ -18,7 +18,7 @@ expect side_at= focus=docs T.row.7~="│ shop " T.row.7~="2 ▸ │" T.row.9~="�
 termkeys T C-a e
 expect T.row.7~="▾ │" T.row.11~="▾ │" T.row.15~="▾ │"
 # In the sidebar it is about what is selected, which stays.
-termkeys T C-a g k k k e
+termkeys T C-a m k k k e
 expect side_at=shop T.row.7~="▾ │" T.row.11~="2 ▸ │" T.row.12~="▲ 2 ▸ │"
 # One that he opened himself counts as open.
 termkeys T j j j Enter

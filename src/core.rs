@@ -109,10 +109,11 @@ struct TabRow {
     end: usize,
     /// He asked for the page that ends with this one.
     last: Option<usize>,
-    /// He scrolled it, so nothing in it glides.
-    stepped: bool,
-    /// The wheel's reports since the last tab it went by.
+    /// He scrolled it since the last frame: it glides there, but in cells, which cannot.
+    rolled: bool,
+    /// The wheel's reports since the last tab it went by, and whether they go back.
     turned: i32,
+    back: bool,
     /// The tab in front, how many there are, and the window's columns, when it was last brought into view.
     shown: (usize, usize, u16),
 }

@@ -1,5 +1,6 @@
-# The sidebar has the panes all the time, at the left, here under their tabs. C-a g opens it and
-# goes to it, and from inside it closes it: the panes give it the columns and
+# The sidebar has the panes all the time, at the left, here under their tabs. C-a m opens it and
+# goes to it, and from inside it closes it (it was C-a g until 2026-12-25, when he said of two keys that both
+# brought up the list: "i would rather keep m (ie justone)"): the panes give it the columns and
 # get them back. C-h and C-l go round through it as if it were one more pane at the
 # left: from the leftmost pane, from the rightmost, and out at either end, also from
 # an editor at its edge. It is kept over a restart, its width can be set, and it
@@ -17,7 +18,7 @@ newtab B fake agent
 phrun R rename-tab 2 docs
 focus p1
 expect p1.size=68x36 A.size=68x36 A.state=idle
-termkeys T C-a g
+termkeys T C-a m
 expect side=34 side_at=p1 p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x36 B.size=104x36 focus=p1
 # Escape goes back to the pane and leaves it open. C-a W is no key any more.
 termkeys T Escape C-a W
@@ -80,8 +81,8 @@ termkeys T C-h
 expect side_at= focus=B
 tab 1
 focus p1
-# C-a g goes to it when it is open, and Enter or Escape leads out of it again.
-termkeys T C-a g
+# C-a m goes to it when it is open, and Enter or Escape leads out of it again.
+termkeys T C-a m
 expect side=34 side_at=p1 focus=p1
 termkeys T j j
 expect side_at="heading 2 docs" p1.text!~="jj" T.row.11~="▌2 docs"
@@ -91,9 +92,9 @@ termkeys T k k
 expect side_at=A
 termkeys T Escape
 expect side_at= focus=p1
-termkeys T C-a g Down Down Down Enter
+termkeys T C-a m Down Down Down Enter
 expect side_at= active=2 focus=B
-termkeys T C-a g C-l
+termkeys T C-a m C-l
 expect side_at= focus=B
 # A click goes to the pane, and on a tab's name closes and opens what is under it; the wheel moves the list
 # and no pane.
@@ -113,15 +114,15 @@ expect list_at=B T.row.4~="overview"
 termkeys T Escape
 phrun L look width=48
 expect side=48 B.size=90x36
-# From inside it C-a g closes it, and the keys are the pane's again.
-termkeys T C-a g
+# From inside it C-a m closes it, and the keys are the pane's again.
+termkeys T C-a m
 expect side=48 side_at=B
-termkeys T C-a g
+termkeys T C-a m
 expect side=0 side_at= focus=B B.size=138x36 T.row.1!~="overview"
 # With the overview or a popup open it closes that and goes to the sidebar.
 termkeys T C-a w
 expect list_at=B
-termkeys T C-a g
+termkeys T C-a m
 expect list_at= side=48 side_at=B
 termkeys T Escape
 crash
@@ -130,13 +131,13 @@ term U 140 40
 expect U.row.1~="╭─ overview ─" U.row.7~="│ 1 shop "
 termsize U 109 40
 expect side=48 B.size=59x36 U.row.1~="╭─ overview ─"
-termkeys U C-a g
+termkeys U C-a m
 expect list_at= side=48 side_at=B
 termkeys U Escape C-h
 expect side_at=B
-termkeys U C-a g
+termkeys U C-a m
 expect side=0 B.size=107x36
-termkeys U C-a g Escape
+termkeys U C-a m Escape
 expect side=48
 # Narrower than two of its width, it and the panes have a half each.
 termsize U 80 40
@@ -145,6 +146,6 @@ termsize U 30 40
 expect side=15 B.size=13x36 U.row.3~="│ +  New"
 termsize U 12 12
 expect side=6 B.size=4x8
-termkeys U C-a g j j k / x Escape Escape
+termkeys U C-a m j j k / x Escape Escape
 termsize U 110 40
 expect side=48 B.size=60x36

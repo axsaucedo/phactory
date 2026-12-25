@@ -1,5 +1,8 @@
 # The tab row that scrolls (o30), and the lights that rest (l41): a tab that waits out of view stays lit in the mark at
-# its side while every other light stands still, and the wheel moves the row in a step, which is one picture and no glide.
+# its side while every other light stands still, and the wheel moves the row in a glide, which ends. For a day that was a step,
+# one picture and no glide, to be cheap, until he tried it on 2026-12-25: "how hard to make the scroll smooth instad of choppy".
+# So the rule is now: he scrolls and the row glides for 0.2 s, once and not once for each report, in about 25 pictures; it
+# stops when his fingers turn back; with `motion=off` it is a step of one picture; and at rest it costs nothing.
 # `termkeys G` without a key begins the count of G.fx.since.ticks, the times the clock is sent, anew.
 ref: own
 write power mains
@@ -31,7 +34,31 @@ expect@12 L.code=0 G.quiet>=900
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
 expect active=1 G.row.0~=" φ  ‹1   2 bakery " G.row.0~="6 factory"
-expect@4 G.quiet>=600 G.fx.since.ticks<=1
+expect@4 G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40 G.fx.roll=0
+# Two tabs back are one glide too, and a click on a mark is one.
+termkeys G
+termraw G "\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M"
+expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600
+termkeys G
+termraw G "\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M"
+expect@4 G.row.0~=" φ   1 phactory " G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
+termkeys G
+termraw G "\x1b[<0;79;1M\x1b[<0;79;1m"
+expect@4 active=1 G.row.0~=" φ  ‹" G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
+termraw G "\x1b[<0;6;1M\x1b[<0;6;1m"
+expect@4 G.row.0~=" φ   1 phactory " G.quiet>=600
+# One report back in the same breath, and it is there at once.
+termkeys G
+termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<66;30;1M"
+expect@4 G.row.0~=" φ  ‹1   2 bakery " G.quiet>=600 G.fx.since.ticks<=1
+# Without motion it is a step.
+phrun L look motion=off
+expect@4 L.code=0 G.quiet>=600
+termkeys G
+termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
+expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600 G.fx.since.ticks<=1
+phrun L look motion=on
+expect@4 L.code=0 G.quiet>=600
 # Another tab in front is news for the light, which flies there as ever.
 termkeys G M-7
 expect active=7 G.fx.since.ticks>=5

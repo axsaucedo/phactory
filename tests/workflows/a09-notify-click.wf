@@ -40,7 +40,7 @@ termkeys T C-a w
 expect list_at~="" T.screen~="╭─ overview"
 say S clear; sh click.sh C
 expect@5 focus=C active=3 S.text~="went to C" T.screen!~="type to filter"
-termkeys T C-a w Escape C-a g
+termkeys T C-a w Escape C-a m
 expect side_at=C
 say S clear; sh click.sh A
 expect@5 focus=A S.text~="went to A" side_at=
