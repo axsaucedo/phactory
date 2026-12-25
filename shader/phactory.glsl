@@ -742,16 +742,6 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     return open && (W(23) & 4) != 0 ? workLine(col, d, around(p, e), true, sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0, lift, 0) : col;
 }
 
-// While ph waits for the key after C-a: a line round the whole window, since every key is ph's then, and light that
-// falls inwards from it. Over all else, also a popup.
-vec3 waiting(vec3 col, vec2 p) {
-    vec2 v = min(p, iResolution.xy - p);
-    if (min(v.x, v.y) > 44.0) return col;
-    float sd = -sdRound(p, vec4(2.5, 2.5, iResolution.xy - 2.5), 28.0);   // as round as the corners of a window, or those cut it
-    vec3 c = mix(field(p), vec3(1.0), 0.18);
-    return stroke(col, c, aa(abs(sd), 2.0), (exp(-max(sd, 0.0) / 5.0) * 0.70 + exp(-max(sd, 0.0) / 14.0) * 0.45) * smoothstep(44.0, 20.0, min(v.x, v.y)));
-}
-
 // ---- the icons of the sidebar -----------------------------------------------------------------------------------
 // In the second file, over what the first one drew: in that, which most of the window needs, only the code for them
 // made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
@@ -930,7 +920,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         lightFrom(press);
         if (nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0 || press != 0, (hdr & 32) != 0 && press == 0);
     }
-    if (WAITS) col = waiting(col, p);
 #else
     // ---- which pane is here, and which pixel of it ---------------------------------------------
     if (body) {

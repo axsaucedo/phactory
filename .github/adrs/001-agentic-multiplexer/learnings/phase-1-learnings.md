@@ -299,3 +299,4 @@ Appended as they happen, newest last.
 - 2026-12-25. View round. A lone ESC at the end of a read is not the Escape key. Read as one, the `[` after it was a key as well, and in the reader that key goes back a heading.
 - 2026-12-25. View round. A pty is slow enough on macOS that 36 KB of placeholders were half of the time from a wheel report to its frame. REP (`CSI n b`) repeats the placeholder without its marks in libghostty-vt, which is what the protocol wants of the cells after the first.
 - 2026-12-25. View round. The check that a client shows what was sent skipped the cells of pictures, so a page one row off would have passed every workflow.
+- 2026-12-25. Fewer pictures. "Impossible to miss" and "too distracting" are one step apart: the line round the window after `C-a` was asked for as something more obvious and taken back the same day, once he saw the icons light up. What stands for a key is enough.

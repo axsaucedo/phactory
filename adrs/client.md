@@ -85,6 +85,8 @@ Why not pictures, as the logos are: the colour is in a picture, so it could not 
 
 **After `C-a` the icons are keys.** The owner: "when i hit ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective shortcuts". While ph waits for the next key, each entry of the sidebar whose row in `rows::KEYS` has a key after `C-a` has that key for its sign (`rows::after_prefix`), lit, and in cells as well; what has none keeps its sign. He added the search ("you need to also add slash into it"), and that it has to be plain to see:
 
+- **No line lights up,** neither round the window nor under the tabs in cells. A line round the whole window was built and taken back on the day he saw it (2026-12-25): "i can see that c-a lights everything; however i dont want it to also light all the borders of the window. that's too distracting". The thicker ring round the pane in front that it had replaced did not come back either. `C-a` on the status line says it when the sidebar is closed, with the numbers of the tabs.
+- **In cells** the signs are the keys as well, and the numbers are bright.
 - **It costs nothing at rest:** one bit that the shader had already (`hdr & 4`).
 
 It is a state and no motion, there and gone with the frame of the key, so `motion=off` changes nothing in it. The letter is the terminal's own, moved to the middle of the tile by the shader, so any key that the table gets later needs nothing; only the space bar is drawn, since its character stands at the foot of its cell. Letters drawn as the signs are were tried and are smaller and harder to read (`built/prefix.png`).
