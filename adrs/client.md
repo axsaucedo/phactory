@@ -1,6 +1,7 @@
 # Client and look
 
 
+This area is everything the owner sees and types: tabs and splits drawn inside his own terminal (Ghostty first, iTerm2 kept working), his tmux keys, scrollback, copy mode, the mouse and zoom. Typing must feel like a plain terminal, frames must never tear, and every program in a pane must get its keys encoded the way it asked. The reasoning is in ADR-002 ("The client", "The look") and the phase learnings in the design record.
 
 
 ## The client is a thin pipe; the daemon composes every frame

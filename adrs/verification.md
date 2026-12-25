@@ -1,6 +1,7 @@
 # Verification
 
 
+We know phactory works by driving the real `ph` binary the way the owner and his agents do and checking what it does and how its state changes across many steps, then by abusing it for minutes with the battery. The runner talks to the daemon only through its socket and looks at it only from outside. The reasoning is in ADR-002 ("How we know it is right") in the design record, and in its `research/spikes/verification.md`.
 
 ## Tests are workflows against the real binary
 
@@ -87,6 +88,7 @@ Why: a shader that hides what it was not told of blacks out the whole window, an
 
 ## A hidden set of workflows, which builders are trusted not to read
 
+A few workflows are not for the agents that build. They are in the design record, in `research/spikes/language-experiment/holdout/`, so a builder's worktree has them too; builders are trusted not to read them, and the orchestrator runs them against `main` after each merge (the runner takes more than one `--workflows` folder). They check behaviour relative to the window rather than pinned sizes, so a change to the chrome does not break them on numbers alone.
 
 Why: an agent that fits its work to the tests it knows can miss the behaviour. Keeping them somewhere else would stop only an agent that cheats, and the owner decided against it: "we have to trust the agents to be honest, so let's not over-engineer".
 

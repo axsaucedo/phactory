@@ -1,6 +1,7 @@
 # Engine
 
 
+The engine is one background daemon that owns every pane's program, its pty and its screen, so closing a window loses nothing and a restart brings the layout back. It has to stay up for weeks with twenty or more panes, never block on a slow program or client, and survive malformed input from either side. The reasoning is in ADR-002 of the design record.
 
 ## One daemon owns every pane; clients only draw and forward
 
@@ -34,6 +35,7 @@ Why: Ghostty's emulator is the one the owner's terminal runs, so a pane's screen
 
 Why: nothing moves under us except the C library itself, and the community wrapper `libghostty-rs` remains the fallback.
 
+**Not the community wrapper (decided 2026-12-25, after doing the port).** Moving to `libghostty-rs` was raised four times in a week as a way to shrink ph, so it was measured: it would delete 1,910 lines and add 290, and 955 of those deleted are the generated declarations; what a person maintains gets about 665 lines shorter. Nothing ph uses is missing there. Against that, ph would depend on a git pin of a Rust interface that had 51 commits in a month, with two open pull requests that would change the port again; its published release needs Zig; it needs a newer Rust than ph builds on; and its speed against ours is unmeasured. The owner: "log it, record it as a clear decision for when next time we have it as consideration." Look at it again only when all three hold: a crates.io release that links a prebuilt library, its pull requests 151 and 152 settled, and it builds on the Rust ph uses. The port and its numbers are in `learnings/not-taken/libghostty-rs-port/` in the design record.
 
 ## The daemon is the only answerer of terminal queries
 
