@@ -1,5 +1,6 @@
 // ph-view: Markdown as a page with real type, in a terminal that shows pictures.
 mod code;
+mod field;
 #[cfg(test)]
 mod golden;
 mod md;
@@ -14,7 +15,8 @@ use std::path::PathBuf;
 const HELP: &str = "ph-view [--line N] [--notes FILE] FILE    read it: space and b, / search, ] and [ headings, drag to copy, q
 ph-view --print [--all] [FILE]           print it into the output, as cat does; also from a pipe
   --line N         start at this line of the file
-  --notes FILE     c leaves a note on a block; each is added to FILE, with its line and the text it is about
+  --notes FILE     c leaves a note on a block; each is added to FILE, with its line and the text it is about, also one
+                   that he has not finished when the page is closed, which says so
   --all            print all of a long page, and not its first 240 rows
   --theme A,B,C    three colours, as rrggbb
 It needs a terminal that shows pictures placed by characters (Ghostty, kitty, or ph in one of them). In another
@@ -70,7 +72,7 @@ fn main() {
             Ok(())
         }
     } else if pictures {
-        pager::read(tty, &path, file.is_none().then_some(source), line, notes, theme, size)
+        pager::read(tty, &path, source, line, notes, theme, size)
     } else {
         drop(tty);
         fail("this terminal shows no pictures", 3)
