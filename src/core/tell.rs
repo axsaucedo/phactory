@@ -2,6 +2,7 @@
 // sends it on its first line. It answers once the agent has it, or why not. Not here: the
 // words of a yes under the owner's mandate (tell.rs beside main.rs).
 use super::Core;
+use super::children::NEEDS;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
 use crate::clock::Instant;
@@ -45,7 +46,8 @@ impl Core {
         };
         // In a shell the program in front is this very ph.
         let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or("a program").to_string(), |a| a.1.into());
-        let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", program(p), p.name));
+        let named = |p: &Pane| if self.lead() == Some(p.id) { "the lead".into() } else { program(p) };
+        let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
         self.tells.push(Tell { pane: id, text, step: Step::Wait, due: Instant::now(), reply });
         self.go_on_telling();
@@ -109,6 +111,9 @@ impl Core {
     fn keeps_out(&self, p: &Pane) -> Option<String> {
         if !p.exit.is_empty() {
             return Some("its program has ended".into());
+        }
+        if p.needs.0 == NEEDS {
+            return Some(format!("it needs the owner ({})", p.needs.1));
         }
         if p.state == "blocked" {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");

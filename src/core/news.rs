@@ -1,6 +1,7 @@
 // What happened to the agents, numbered, and `ph wait --any`, which ends on the next of
 // it: how one session follows all others without asking again and again. Not here: the
 // wait itself and the one for panes that are named (requests.rs).
+use super::children::NEEDS;
 use super::pane::Pane;
 use super::requests::Wait;
 use super::Core;
@@ -54,7 +55,7 @@ impl Core {
     pub(super) fn event(&mut self, id: PaneId, why: &'static str, message: String) {
         let Some(p) = self.panes.get(&id) else { return };
         self.news.last += 1;
-        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: p.closer.clone(), why, kind: p.kind.clone(), message });
+        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: p.closer.clone(), why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
         if self.news.events.len() > KEPT {
             self.news.first = self.news.events.pop_front().map_or(0, |e| e.number);
         }
