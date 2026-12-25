@@ -65,6 +65,11 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 
 Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
 
+**After `C-a` the icons are keys.** The owner: "when i hit ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective shortcuts". While ph waits for the next key, each entry of the sidebar whose row in `rows::KEYS` has a key after `C-a` has that key for its sign (`rows::after_prefix`), lit, and in cells as well; what has none keeps its sign. He added the search ("you need to also add slash into it"), and that it has to be plain to see:
+
+- **It costs nothing at rest:** one bit that the shader had already (`hdr & 4`).
+
+It is a state and no motion, there and gone with the frame of the key, so `motion=off` changes nothing in it. The letter is the terminal's own, moved to the middle of the tile by the shader, so any key that the table gets later needs nothing; only the space bar is drawn, since its character stands at the foot of its cell. Letters drawn as the signs are were tried and are smaller and harder to read (`built/prefix.png`).
 
 
 - **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.

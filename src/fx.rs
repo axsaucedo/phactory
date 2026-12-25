@@ -68,7 +68,6 @@ const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
 const SEG_AT: usize = 228;
-const PREFIX: usize = 229;
 const NOTE: usize = 230;
 const PICK: usize = 232;
 const POPUP: usize = 236;
@@ -269,7 +268,6 @@ pub struct Fx {
     tab: ((i32, i32), (i32, i32), Ev), // now, before, since
     switch: (u32, Ev),
     segs: ([draw::Seg; MAX_SEGS], [draw::Seg; MAX_SEGS], Ev), // now, before, since
-    prefix: Ev,
     /// The pane whose note on the right (how far back it is) opens or closes,
     /// and the cells the note had before.
     note: (PaneId, i32, Ev),
@@ -354,7 +352,6 @@ impl Fx {
             tab: Default::default(),
             switch: Default::default(),
             segs: Default::default(),
-            prefix: Ev::default(),
             note: Default::default(),
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
             press: Default::default(),
@@ -502,9 +499,6 @@ impl Fx {
             self.switch = (if s.tab > self.last.tab { 2 } else { 1 }, self.start(MOVE));
         }
         self.update_tabs(&s, first || resized || still, now, still);
-        if s.prefix != self.last.prefix && !still {
-            self.prefix = self.start(MOVE);
-        }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
         // They have the numbers of the selection, so not while there is one.
@@ -724,7 +718,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
                 e.t = 0;
             }
         }
@@ -818,7 +812,6 @@ impl Fx {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
         w[SEG_AT] = self.segs.2.stamp(now) << 8 | (self.power_at(now) * 255.0).round() as u32;
-        w[PREFIX] = self.prefix.stamp(now) << 8;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
         (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {
             let [busy, asks] = self.counted(now).map(|n| (n * 64.0).round() as u32);

@@ -846,7 +846,15 @@ impl Core {
             Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
-        let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b), some(TOP, ENTRIES.len()));
+        let mut body = group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b);
+        // So is the number of a tab, if a key goes there.
+        for l in body.iter_mut().filter(|l| self.prefix && (1..=9).contains(&l.icon.which)) {
+            l.icon.lit = true;
+            if !self.side_icons(b) {
+                l.text[0].1 = Style { bold: true, ..draw::fg(draw::BRIGHT) };
+            }
+        }
+        let (head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
         let alone = |body| Zones { head: Vec::new(), body, foot: Vec::new() };
         match (typed.is_empty(), r.h < SHORT) {
             (true, false) => Zones { head, body, foot },

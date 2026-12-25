@@ -35,4 +35,32 @@ expect G.row.3~="│ ␣  New" G.row.4~="│ a  Autom" G.fx.icon.4=none
 termkeys G S
 expect view=settings G.row.3~="│ +  New"
 termkeys G Escape
-expect unhandled=1
+phrun L look icons=on group=tabs
+# By tab the folders with a number that is a key are lit with it, for as long as ph waits. In cells the number in the tab
+# bar and the heading are bright, and the line under the tabs has the colour of what is in front.
+tab 1
+expect T.sgr.36.0~="38;2;112;112;120"
+termkeys T C-a
+expect T.sgr.36.0~="38;2;230;230;230"
+termkeys T Escape
+expect T.sgr.36.0~="38;2;112;112;120"
+newtab T3 /bin/sh
+newtab T4 /bin/sh
+newtab T5 /bin/sh
+newtab T6 /bin/sh
+newtab T7 /bin/sh
+newtab T8 /bin/sh
+newtab T9 /bin/sh
+newtab TA /bin/sh
+tab 1
+expect tabs=10 G.fx.icon.7="open 1 lit" G.fx.icon.10="open 2"
+termkeys T C-a
+expect G.fx.prefix=1 G.fx.icon.7="open 1 lit" G.fx.icon.10="open 2 lit" G.fx.icon.13="open 3 lit"
+termkeys T Escape
+expect G.fx.icon.7="open 1 lit" G.fx.icon.10="open 2" G.fx.icon.13="open 3"
+# By project a folder has no number, and no key.
+phrun L look group=projects
+termkeys T C-a
+expect G.fx.icon.7="open lit" G.fx.icon.4="letter lit"
+termkeys T Escape
+expect unhandled=4

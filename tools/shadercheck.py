@@ -328,10 +328,22 @@ def icons(d, c, sh):
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
     tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
     out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
-    # After C-a the signs with such a key are that key, at once and in their own tiles, and after Escape all is as it was.
-    c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(wait - a).max(axis=2)[CH:-CH] > 25
-    cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y for y, x in cells if x in (2, 3)}
-    out[f"icons: after C-a {len(rows)} of them are keys, and nothing else moves"] = len(rows) == 5 and all(x in (2, 3) for y, x in cells if x < 34) and np.abs(back - a)[CH:-CH].max() == 0
+    # After C-a the signs with such a key are that key, at once and in their own tiles, they and the numbers of the tabs
+    # shine, and there is a line round the window; nothing else is touched, and after Escape all is as it was.
+    c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.pal[18] &= ~4; dark = draw(); c.pal[18] |= 4
+    c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(dark - a).max(axis=2)[CH:-CH] > 25
+    cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y + 1 for y, x in cells if x in (2, 3)}
+    out[f"after C-a {len(rows)} of the icons are keys, and nothing else moves"] = len(rows) == 6 and all(x in (2, 3) for y, x in cells) and np.abs(back - a)[CH:-CH].max() == 0
+    glow = np.abs(wait - dark).max(axis=2); edge = np.ones(glow.shape, bool); edge[44:-44, 44:-44] = False
+    ring = np.concatenate([wait[40:-40, 2], wait[40:-40, -3], wait[2, 40:-40], wait[-3, 40:-40]]).max(axis=1); inner = glow.copy(); inner[edge] = 0; inner[:CH] = 0
+    for y in rows: inner[y * CH:(y + 1) * CH, CW:5 * CW] = 0
+    out[f"after C-a a line goes round the window ({ring.min()} at least)"] = ring.min() > 170
+    out[f"after C-a the text of the panes stays as it is ({inner.max()})"] = inner.max() == 0
+    lamp = min(int(np.median(wait[14:18, ((c.pal[40 + i * 4] >> 12) + 1) * CW + 4].max(axis=1))) for i in range(5)); shine = min(int(glow[y * CH + 16, 4 * CW + 2]) for y in rows)
+    out[f"after C-a every tab's number is bright ({lamp}), and light is round the keys ({shine})"] = lamp > 230 and shine > 25
+    got = tuple(int(v) for v in wait[ROWS * CH // 2, 2]), tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); want = (229, 131, 169), (195, 204, 255)
+    far = max(abs(x - y) for g, w in zip(got, want) for x, y in zip(g, w))
+    out["after C-a: the exact colours" + ("" if far <= 2 else f" {got}")] = far <= 2
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20

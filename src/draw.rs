@@ -750,8 +750,9 @@ fn tab_name(t: &TabView) -> String {
 /// and name and one mark per agent pane: the logo of its tool, in two cells or in
 /// one. The name of the tab in front is bold in the turning colours, and its state
 /// stays on the marks; any other tab that needs the owner has its name in that
-/// colour. Marks of several agents stand apart if that leaves room for the logo.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
+/// colour. Marks of several agents stand apart if that leaves room for the logo. While ph
+/// `waits` for the key after its prefix the numbers that are one are bright.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
@@ -774,7 +775,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         let n0 = x;
         // The number is there to be found, the name to be read.
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
-        x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
+        x = put(g, x, 0, &format!("{} ", i + 1), if waits && i < 9 { Style { bold: true, ..fg(BRIGHT) } } else { of(NUMBER) }, w);
         x = put(g, x, 0, &tab_name(t), of(NAME), w);
         if t.active {
             b.colour(g, n0, x, 0);
@@ -806,9 +807,10 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
             break;
         }
     }
-    // In cells one quiet line runs under all of it, which has a tab's colour under news.
+    // In cells one quiet line runs under all of it, which has a tab's colour under news. It
+    // lights up while ph waits for the key after its prefix.
     if !b.shader {
-        let quiet = rgb(quiet(lead));
+        let quiet = rgb(if waits { bright(lead) } else { quiet(lead) });
         for c in row_mut(g, 0).into_iter().flatten() {
             c.st.underline = true;
             if c.blank() {

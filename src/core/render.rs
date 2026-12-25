@@ -500,7 +500,7 @@ impl Core {
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
-        let bar = draw::tab_bar(&mut top, &tabs, &brush);
+        let bar = draw::tab_bar(&mut top, &tabs, self.prefix, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, ..Default::default() };
