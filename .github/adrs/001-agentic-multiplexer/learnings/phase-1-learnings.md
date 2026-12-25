@@ -293,3 +293,5 @@ Appended as they happen, newest last.
 - 2026-12-25. Prefix round. `Tab::arranged` compares boxes and not trees, since a ratio of 1/3 does not come back from JSON to the last bit.
 - 2026-12-25. Prefix round. Turning mouse mode 1003 off also ends 1002 in Ghostty, where the modes share one state, so what was on before has to be asked for again.
 - 2026-12-25. Prefix round. A pipe hides that `call` answers Ok for a refused request: `ph layout` exited with 0 and no word. `client::ask` is the one that turns a refusal into an error.
+- 2026-12-25. Tab scroll spike. With 17 tabs at 169 columns the last one is not drawn at all and nothing says so, even when it is blocked. Names reach their shortest at 15.
+- 2026-12-25. Tab scroll spike. The runner checks after every step that row 0 begins with tab 1, so a row that scrolls breaks every workflow it happens in, not only those on the tab row.
