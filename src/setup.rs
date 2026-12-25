@@ -847,9 +847,10 @@ fn trusted() -> Option<String> {
 }
 
 /// Claude Code reports `working` while anything runs behind it, also when it has
-/// ended its turn. These two events tell ph (client.rs, `hook`). In the
+/// ended its turn, and also of a subagent that waits for a permission. These events
+/// tell ph (client.rs, `hook`). In the
 /// background, so that a turn never waits for us; nothing outside a pane.
-const TURNS: [&str; 2] = ["UserPromptSubmit", "Stop"];
+const TURNS: [&str; 3] = ["UserPromptSubmit", "Stop", "PermissionRequest"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
 /// Claude Code's settings, if he has Claude Code and this is the real ph.
@@ -957,7 +958,8 @@ fn with_hooks(file: &str) -> Result<(String, Vec<&'static str>), String> {
 fn untold() -> Result<String, String> {
     let Some(file) = settings() else { return Ok(String::new()) };
     let (_, new) = with_hooks(&file)?;
-    Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell that Claude Code waits for you while something runs behind it", told(&file)) })
+    let what = if new == ["PermissionRequest"] { "which subagent of Claude Code waits for you" } else { "that Claude Code waits for you while something runs behind it" };
+    Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell {what}", told(&file)) })
 }
 
 fn hear() -> Result<String, String> {
