@@ -345,9 +345,6 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
             _ => String::new(),
         };
         let all: Vec<String> = [what.into(), more, if n & 1 == 1 { "lit".into() } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect();
-        // The caps of the key beside an entry, by their letters.
-        let caps = if n >> 1 & 7 == 1 { n >> 4 } else { 0 };
-        key(format!(".key.{y}"), if caps >> 4 & 7 == 0 { "none".into() } else { format!("{}{}", if caps >> 7 & 1 == 1 { "3+" } else { "" }, caps >> 4 & 7) });
         key(format!(".icon.{y}"), if n == 0 { "none".into() } else { all.join(" ") });
     }
     for i in 0..panes.min(20) {

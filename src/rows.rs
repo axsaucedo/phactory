@@ -120,26 +120,28 @@ const fn k(key: &'static str, on: On, command: &'static str, does: &'static str)
 pub const KEYS: &[KeyRow] = &[
     k("C-a s", On::Pane, "ph new --right PANE", "split right"),
     k("C-a i", On::Pane, "ph new --below PANE", "split below"),
+    k("C-a m", On::Pane, "ph move-pane PANE TAB", "move it to another tab: j k, its number or the mouse, then Enter"),
     k("C-a !", On::Pane, "ph move-pane PANE", "move it to a new tab"),
     k("C-a }", On::Pane, "ph swap-pane PANE", "change places with the next pane"),
     k("C-a {", On::Pane, "ph swap-pane PANE --back", "change places with the pane before"),
+    k("C-a =", On::Pane, "ph layout TAB", "rearrange the tab: columns, rows, a large pane at the left or on top, tiled, and as it was"),
     k("C-a K", On::Pane, "ph keep PANE --to DIR", "move its temporary session to a folder"),
     k("C-a z", On::Pane, "ph zoom PANE", "zoom, and back"),
     k("C-a x", On::Pane, "ph close PANE", "close it"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
     k("C-a g", On::Pane, "ph look sidebar=on", "sidebar: open it and go to it, from inside close it"),
+    k("C-a e", On::Any, "ph press C-a e", "close every heading of the sidebar but that of the pane in front, and again open them all; in the list e alone"),
     k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
-    k("C-a P", On::Pane, "ph press C-a P", "projects: pick one, for a new tab in it"),
+    k("C-a p", On::Pane, "ph press C-a p", "projects: pick one, for a new tab in it"),
     k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications and keys, to change on the spot"),
     k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
     k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
     k("C-a c", On::Any, "ph new", "new tab"),
     k("C-a n", On::Any, "ph focus --tab next", "next tab"),
-    k("C-a p", On::Any, "ph focus --tab previous", "previous tab"),
     k("C-a 1 .. 9", On::Read, "ph focus --tab N", "go to a tab by its number"),
     k("M-1 .. 9", On::Read, "ph focus --tab N", "the same without the prefix"),
-    k("C-PageUp", On::Any, "ph focus --tab previous", "previous tab, without the prefix"),
-    k("C-PageDown", On::Any, "ph focus --tab next", "next tab, without the prefix"),
+    k("C-Tab", On::Any, "ph focus --tab next", "next tab, without the prefix"),
+    k("C-S-Tab", On::Any, "ph focus --tab previous", "previous tab, without the prefix"),
     k("C-h", On::Any, "ph move left PANE", "go to the pane on the left (Vim's splits first), round through the sidebar if it is open"),
     k("C-j", On::Any, "ph move down PANE", "go to the pane below"),
     k("C-k", On::Any, "ph move up PANE", "go to the pane above"),
@@ -148,11 +150,12 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a h j k l", On::Read, "ph resize PANE left", "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
     k("C-a N", On::Any, "ph focus --waiting", "go to the next pane that waits for you"),
     k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
+    k("C-a /", On::Any, "ph press C-a /", "search the panes, by a word or a tab's number: in the sidebar, or without one in the overview"),
     k("C-a f", On::Any, "ph press C-a f", "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
     k("C-a ?", On::Any, "ph keys --json", "the keyboard shortcuts: this list, to look one up or press it"),
     k("C-a Space", On::Any, "ph quick PROMPT", "quick prompt, or a quick shell with Tab"),
     k("C-a d", On::Any, "ph press C-a d", "detach; everything keeps running"),
-    k("C-a C-a", On::Any, "ph send PANE --key C-a", "a C-a for the program in front"),
+    k("C-a C-a", On::Any, "ph press C-a C-a", "a C-a for the program in front"),
     k("quick prompt", On::Read, "ph quick --agent A -c DIR PROMPT", "Tab a shell or an agent, C-t the next tool, C-o the folder, Enter start, S-Enter a new line"),
     k("quick shell", On::Read, "ph quick --shell COMMAND", "Tab in the quick prompt: Enter runs what is typed here, and the shell stays open"),
     k("quick prompt", On::Read, "ph move-pane PANE", "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
@@ -170,16 +173,26 @@ pub const KEYS: &[KeyRow] = &[
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
 
-/// The keys of a row of `KEYS`, as caps that he presses one after the other: `C-a` and
-/// `Space`, or in the sidebar only `Tab`. None if the table has no such row any more.
-pub fn caps(key: &str) -> Vec<&'static str> {
-    KEYS.iter().find(|k| k.key == key).map_or(Vec::new(), |k| k.key.split(' ').filter(|w| *w != "sidebar").collect())
+/// A text of ours, in which the prefix is `C-a`, as he has to read it.
+pub fn keyed(text: &str, leader: char) -> String {
+    text.replace("C-a", &format!("C-{leader}"))
+}
+
+/// The letter of a prefix, `C-b`, or why that can't be one.
+pub fn leader(key: &str) -> Result<char, String> {
+    let c = key.strip_prefix("C-").filter(|k| k.len() == 1).and_then(|k| k.chars().next()).filter(char::is_ascii_lowercase);
+    match c.ok_or_else(|| format!("{key:?} cannot be the prefix; it is ctrl and a letter, as in prefix=C-b"))? {
+        'i' => Err("C-i cannot be the prefix: to many terminals it is Tab".into()),
+        'm' => Err("C-m cannot be the prefix: to many terminals it is Enter".into()),
+        c @ 'h'..='l' => Err(format!("C-{c} cannot be the prefix: it goes to the next pane")),
+        c => Ok(c),
+    }
 }
 
 /// What an icon becomes after C-a: the key of that row, in one character. None if it has no
 /// such key, or the table no such row.
 pub fn after_prefix(key: &str, ascii: bool) -> Option<char> {
-    let k = caps(key).join(" ").strip_prefix("C-a ")?.to_string();
+    let k = KEYS.iter().find(|k| k.key == key)?.key.strip_prefix("C-a ")?;
     if k == "Space" { Some(if ascii { '_' } else { '␣' }) } else { k.chars().next().filter(|_| k.len() == 1) }
 }
 
@@ -235,9 +248,10 @@ pub const COMMANDS: &[Command] = &[
     c(ARRANGE, "resize <pane> left|right|up|down [CELLS]", "", "", "move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40"),
     c(ARRANGE, "move-pane <pane> [<tab>] [--below]", "the number of its tab", r#"{"tab":3}"#, "move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there"),
     c(ARRANGE, "swap-pane <pane> [--back]", "", "", "a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs"),
+    c(ARRANGE, "layout <tab> [next|columns|rows|main-left|main-top|tiled|own]", "which one it is now", r#"{"layout":"tiled"}"#, "arrange all panes of a tab, by its number: side by side, one above the other, the one in front large at the left or on top and the rest beside or under it, or in a grid. next, the default, goes round them, and own is how they were before. Programs keep running and are told their new size"),
     c(ARRANGE, "move-tab <tab> <to>", "", "", "move a tab to another place in the row, both by number"),
     c(ARRANGE, "rename-tab <tab> [NAME]", "", "", "name a tab by its number (without NAME: after its first pane's folder)"),
-    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach"),
+    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last. C-a in it is ph's prefix, also if that was changed: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach"),
     c(TEMP, "quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [PROMPT]", PANE, PANE_JSON, "start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. Without PROMPT, a box to type it in (C-a Space)"),
     c(TEMP, "keep [<pane or session>] [--name NAME] [--to DIR]", "where it is now", r#"{"folder":"/path"}"#, "a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR"),
     c(TEMP, "tmp list", "one a line", r#"[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]"#, "temporary work that is open, was left behind, or was discarded and is still held"),
@@ -257,6 +271,7 @@ pub const COMMANDS: &[Command] = &[
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
+    c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),

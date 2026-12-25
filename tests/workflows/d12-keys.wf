@@ -1,6 +1,6 @@
 # Keys as in tmux, through the real client: splits and new tabs in
 # the folder the program is in now, moving between panes, resizing with a
-# repeat, tabs by number and by C-PageUp/C-PageDown, a literal C-a,
+# repeat, tabs by number and by C-Tab/C-S-Tab (w12), a literal C-a,
 # closing, tabs renumbered and named after their folder, and detach.
 ref: tmux
 term T 120 40
@@ -27,9 +27,9 @@ termkeys T C-a c
 expect tabs=2 active=2 p4.cwd=/usr tab.2.name=usr
 termkeys T M-1
 expect active=1 focus=p2
-termkeys T C-PageDown
+termkeys T C-Tab
 expect active=2
-termkeys T C-PageUp
+termkeys T C-S-Tab
 expect active=1
 termkeys T C-a x
 expect tab.1.panes=p1,p3 tabs=2

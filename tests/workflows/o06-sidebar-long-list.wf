@@ -19,7 +19,8 @@ expect side_at=switch T.row.19~="▌~  tabs" T.row.16~="│ 6 "
 termkeys T C-k
 expect side_at=p1 T.row.7~="│ 1 "
 termraw T "\x1b[<65;6;10M\x1b[<65;6;10M\x1b[<65;6;10M"
-expect T.row.7~="│ 2 " T.row.3~="+  New" T.row.20~="=  Settings" side_at=p1
+# Its first row says what is above since the owner did not see that it goes on (o22).
+expect T.row.7~="│ ↑  3 more above" T.row.3~="+  New" T.row.20~="=  Settings" side_at=p1
 # A click goes to what is seen there.
 termraw T "\x1b[<0;8;9M\x1b[<0;8;9m"
 expect focus=B side_at=

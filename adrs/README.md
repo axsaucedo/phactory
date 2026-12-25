@@ -46,7 +46,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 |---|---|
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. |
-| `settings.json` | What he set with `ph look` and `ph notify`. `ph kill-server` leaves it. |
+| `settings.json` | What he set with `ph look`, `ph notify` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
 | `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
 | `auto/` | Automations: `<name>.conf` declares one, or is a link to the file that does; `state.json`, `runs.jsonl` and `runs/` are what ph remembers of them and of their runs. |

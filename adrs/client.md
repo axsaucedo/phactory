@@ -78,6 +78,11 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 
 Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
 
+**After `C-a` the icons are keys.** The owner: "when i hit ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective shortcuts". While ph waits for the next key, each entry of the sidebar whose row in `rows::KEYS` has a key after `C-a` has that key for its sign (`rows::after_prefix`), lit, and in cells as well; what has none keeps its sign. He added the search ("you need to also add slash into it"), and that it has to be plain to see:
+
+- **It costs nothing at rest:** one bit that the shader had already (`hdr & 4`).
+
+It is a state and no motion, there and gone with the frame of the key, so `motion=off` changes nothing in it. The letter is the terminal's own, moved to the middle of the tile by the shader, so any key that the table gets later needs nothing; only the space bar is drawn, since its character stands at the foot of its cell. Letters drawn as the signs are were tried and are smaller and harder to read (`built/prefix.png`).
 
 
 - **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.
@@ -190,6 +195,8 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 
 
+
+
 The terminal is still asked to say keys by name (the kitty protocol, or modifyOtherKeys): programs need it for shift-enter and the like, ph for `C-h` and `C-i` against Backspace and Tab, which its own popups use.
 
 What it takes from programs, known and accepted: ctrl+p and ctrl+n for the history in a shell and completion in Neovim, ctrl+i for forward in Neovim's jump list, ctrl+s in Claude Code, ctrl+enter in an agent.
@@ -201,6 +208,15 @@ Why: the owner keeps his muscle memory while he migrates; a new key scheme is fo
 A click focuses the pane under it or picks the tab. Programs that asked for focus events get them when the owner's keys move to or away from their pane, and when his terminal window gains or loses focus. Whether he is looking (a client attached, its window focused, the pane focused) decides when a done or error mark counts as seen (`Core::visible`).
 
 Why: as in tmux, editors and agents can react to focus, and "seen" must mean he actually saw it.
+
+## A tab's panes can be put in order again
+
+`C-a =` and `ph layout` go through tmux's five arrangements (`layout::arranged`): columns, rows, a large pane at the left or on top, tiled. The owner missed `prefix Space` from tmux: "that ctrl+A + space is what resets the rearrangement". That key is the quick prompt here, and `C-a r` "feels more like a refresh".
+
+- **It rebuilds the tab's tree from its list of panes,** a line for each arrangement: programs hear of a new size, as after any resize. The pane in front is the large one, since that is what he looks at.
+- **The sixth stop is what he had.** tmux has no way back. `Tab::arranged` keeps the tree from before, and what the last arrangement made, so that a tab he has changed since counts as his own again.
+- **An arrangement that changes nothing is left out,** or the key would seem dead: two panes side by side are columns already. So is one that would make a box under 12 by 4 cells; the command says so instead.
+- A zoom ends first. The two trees are saved, so all of it holds over a restart.
 
 ## A scrolled-back view is held on a tracked cell
 

@@ -111,6 +111,7 @@ Request fields (all optional except `op`):
 | `cell_w`, `cell_h` | int | `ui-size` on a `ui` connection: a cell in pixels, 0 if not known |
 | `a`, `b` | int | `tab`, `state`, `hook` |
 | `history` | bool | `read` (feature 3) |
+| `tab`, `to` | int | `move-pane`, `move-tab` (feature 2), `rename-tab`, `layout` |
 | `dir` | string | `move-pane` (feature 2), `swap-pane` (`back`, else the next) |
 | `ascii` | bool | `ui`: draw the chrome with ASCII only |
 | `kitty` | bool | `ui`: the client's terminal has kitty keys, so Escape is `ESC[27u` and a lone ESC is always the start of a sequence |
@@ -138,6 +139,7 @@ Request fields (all optional except `op`):
 | `kill-tab` | Close every pane of tab `tab`, each as `kill` does. An error if there is no such tab. | ok |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
+| `press` | A key of ph's by name (`data`: `C-a s`, `C-k`; `C-a` is the prefix whichever that is, and its real name does too), as if the owner had pressed it in the window he typed in last, or else used last. The palette closes first. An error if ph has no such key. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
@@ -216,6 +218,7 @@ The client puts the owner's terminal (Ghostty) in kitty keyboard mode with flag 
 
 How the runner writes keys: plain printable keys and Enter (`\r`) as themselves; any key with modifiers as kitty CSI u, `ESC [ codepoint ; 1+mods u` with shift 1, alt 2, ctrl 4 (so `C-a` is `ESC[97;5u`, `S-Enter` is `ESC[13;2u`, `N` with shift is plain `N`); Escape as `ESC[27u`; arrows as `ESC[A` to `ESC[D`. A paste is `ESC[200~` text `ESC[201~`.
 
+Prefix `C-a`, unless `keys` has set another (below and in every other place here `C-a` stands for it), then:
 
 | Key | Action |
 |---|---|
@@ -229,13 +232,17 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
 | `a` | the automations in a popup, or away with it (section 12) |
+| `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
 | `1`..`9` | tab by number |
+| the prefix again | that key for the focused program |
+| `=` | `layout` with `next` for the tab in front (section 9). The status line names it for 2 s |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
 
 
 
+Without the prefix: `C-h` `C-j` `C-k` `C-l` move to the pane left, below, above or right, wrapping to the far side at the window's edge as tmux does, and `C-\` goes back to the pane the focus last moved away from, if that is in the same tab (else it does nothing; opening a split is not a move). When Vim or Neovim (a process named `vi`, `vim`, `nvim`, `view`, `vimdiff`, `nvimdiff` or `gvim`) is anywhere in the focused pane's foreground job, these five keys go to the pane instead, so the editor moves between its own splits and calls `ph move` at its edge. Otherwise they never reach programs. `M-1`..`M-9` pick a tab, `C-Tab` and `C-S-Tab` the next and previous tab, round at the ends (`ESC[9;5u` and `ESC[9;6u`; a terminal without kitty keys sends a plain Tab, which is the program's). They never reach a program but by `key`. Tabs are renumbered when one closes.
 
 
 
@@ -274,6 +281,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 ## 8. Layout
 
+Row 0 is the tab bar and the last row is the status line. With the sidebar, its columns at the left are not the panes' (`side` in the snapshot): what `width` says, and at most half of the window. The rows between are cut into one box per pane, and every box has a border on all four sides, so a pane's terminal is its box less one cell on each side.
 
 The look setting `pad` adds blank cells inside the boxes, which are the same at every level. At 0, the default, there are none. From 1 a pane's terminal starts one row lower if its box has at least 8 rows, and has one column less on each side if its box has at least 20 columns. At 2 it also ends one row earlier (at least 8 rows). The snapshot says where the boxes are: `area` is the first row of the boxes and the row after their last, and every pane has its `box`. The numbers in this section and in the examples are those of `pad=0`.
 
@@ -285,6 +293,8 @@ The look setting `pad` adds blank cells inside the boxes, which are the same at 
 
 **Feature 1: how a program ends.** Snapshot gains `pid` and `exit`. A pane opened without an `argv` (it runs the default command) is removed on any exit, code or signal; the log keeps the status. A pane opened with an `argv` is removed on exit code 0. On a non-zero code, or killed by a signal, it stays where it is, with `exit` = `N` or `sigN`, `state=error`, `unseen` true unless it is focused with a client attached (so its tab shows `error`), its last screen kept, its box unchanged, until it is closed with `kill` or `C-a x`. A whole-screen client sees one line under its last text (over the last row when the screen is full, and not while scrolled back): `ended with status N, C-a x closes`, or `ended by a signal (Killed: 9), C-a x closes`. The line is drawn, not written to the pane, so `text`, `read` and a client on that one pane do not have it. Closing a pane ends its program within 3 s even if it ignores SIGHUP (SIGKILL the group after 1 s). No pane program is ever left as a zombie. `send` and `input` to an ended pane are ignored. Which of the two a pane is survives a restore, except that a program that comes back as the default shell (section 1, Restore) is a default pane from then on; a pane that had ended comes back running.
 
+
+**Arranging a tab.** `layout` with `tab` and in `text` one of: `columns`; `rows`; `main-left` and `main-top`, where the pane in front has 60 percent and the others share the rest; `tiled`, as many columns as rows or one more, and the last row shares its width; `own`, as they were before the first of these; or `next`, the default, the one after the present that changes something, round. The answer's `text` is which one it is. An error if a box would be under 12 by 4 cells (`next` leaves that one out), and with one pane. A zoom ends. What `own` goes back to is saved with the layout; it is what is there now as soon as he has changed a size or a split himself.
 
 **Swapping panes.** `swap-pane` with `pane` and `dir`: the pane changes places with the next leaf of its tab's tree, or with the one before when `dir` is `back`, going round at the ends. The tree and its ratios stay, so each takes the other's box and is told its new size; programs, screens and the active pane are unchanged. The only pane of a tab is an error.
 

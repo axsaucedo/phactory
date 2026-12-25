@@ -5,11 +5,12 @@
 // is a command too, and goes the way that takes. Letters are keys here, so a filter
 // begins with /.
 use super::Core;
+use super::keys::tab_key;
 use super::list::{Line, List, wrap};
 use super::popup::{LIST, Shape};
 use crate::auto::{self, Run};
 use crate::draw::{self, Brush, Grid};
-use crate::input::{self, Ev};
+use crate::input::{self, Ev, KeyEv};
 use crate::layout::{PaneId, Rect};
 use crate::look::{self, mix};
 use crate::vt::{Key, Mods, Style, columns};
@@ -73,6 +74,8 @@ struct Set {
     value: String,
 }
 
+/// Not one of a few choices: Enter waits for the key.
+const PREFIX: &str = "prefix";
 /// The way to the list of keys, at the end of the settings.
 const ALL_KEYS: &str = "all keys";
 /// Where the columns of the settings begin: the value and what it does.
@@ -88,6 +91,9 @@ impl Set {
     fn runs(&self, by: i64) -> String {
         if self.name == ALL_KEYS {
             return "ph keys".into();
+        }
+        if self.name == PREFIX {
+            return format!("ph keys prefix={}", self.value);
         }
         let next = match self.choices.iter().position(|c| *c == self.value) {
             Some(i) => self.choices[(i as i64 + by).rem_euclid(self.choices.len() as i64) as usize].to_string(),
@@ -256,7 +262,8 @@ impl Core {
         let now = self.notify.settings();
         let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", command: "notify", name: s.name, what: s.what, choices: s.choices, value: now.get(s.name).cloned().unwrap_or_default() });
         let keys = Set { group: "Keys", command: "keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], value: String::new() };
-        let mut all: Vec<Set> = look.chain(told).chain([keys]).collect();
+        let prefix = Set { group: "Keys", command: "keys", name: PREFIX, what: "the key before ph's own; Enter, then press the new one", choices: &[], value: format!("C-{}", self.leader) };
+        let mut all: Vec<Set> = look.chain(told).chain([prefix, keys]).collect();
         all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Keys"].iter().position(|g| *g == s.group));
         all
     }
@@ -271,12 +278,24 @@ impl Core {
         if s.name == ALL_KEYS {
             return self.toggle_popup('?', "keys", "keys", LIST);
         }
+        if s.name == PREFIX {
+            return self.list.iter_mut().for_each(|l| l.ask = Some(PREFIX.into()));
+        }
         let runs = s.runs(by);
         self.log(json!({"op": s.command, "text": runs, "from": format!("client {}", self.from.unwrap_or(0))}));
         let words = runs.rsplit(' ').next().unwrap_or("");
         let done = if s.command == "look" { self.change_look(words) } else { self.notify.request(words).map(|_| ()) };
         if let Err(e) = done {
             self.say(&runs, e);
+        }
+    }
+
+    /// The key he pressed for it. One that is nothing with ctrl says how it should be.
+    fn set_prefix(&mut self, k: &KeyEv) {
+        let runs = format!("prefix={}{}", if k.mods == Mods::CTRL { "C-" } else { "" }, if k.key == Key::Tab { 'i' } else { k.cp });
+        self.log(json!({"op": "keys", "text": runs, "from": format!("client {}", self.from.unwrap_or(0))}));
+        if let Err(e) = self.change_keys(&runs) {
+            self.say("prefix", e);
         }
     }
 
@@ -294,13 +313,19 @@ impl Core {
             Ev::Key(k) => k,
             _ => return true,
         };
-        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+        if tab_key(k).is_some() {
             return false;
         }
         if !l.typing && id > 0 {
             l.at = id; // the first a filter left stays selected when that goes
         }
         if let Some(name) = l.ask.take() {
+            if name == PREFIX && l.what == What::Settings {
+                if k.key != Key::Escape {
+                    self.set_prefix(k);
+                }
+                return true;
+            }
             if k.text == "y" {
                 self.auto_do("rm", &name);
             }
@@ -532,6 +557,10 @@ impl Core {
             What::Runs(_) => &[("enter", "read it"), ("o", "go on with it"), ("esc", "back")],
             _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
         };
+        if l.ask.is_some() && l.what == What::Settings {
+            puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state("blocked")), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
+            return;
+        }
         if let Some(name) = &l.ask {
             let ask = [(format!("remove {name}? "), b.state("blocked")), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
             puts(g, 1, r.h - 1, &ask, b, r.w);
