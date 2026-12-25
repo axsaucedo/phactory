@@ -170,9 +170,10 @@ impl Core {
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &[]) {
                     Ok(id) => {
                         self.opened(id, &r);
-                        // A pane opened by an agent (from a pane) does not take
-                        // the owner's focus: his typing stays where it was.
-                        if !r.from.is_empty() {
+                        // A pane opened by an agent (from a pane), or by a program that
+                        // says so, does not take the owner's focus: his typing stays
+                        // where it was.
+                        if !r.from.is_empty() || r.no_focus {
                             self.view_again(was, id);
                         }
                         Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
@@ -351,7 +352,7 @@ impl Core {
                         "temporary": p.temp.as_ref().map(|t| &t.key), "row": self.row(p),
                     })
                 };
-                let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick)).map(|p| p.id);
+                let own = self.popup.as_ref().filter(|p| !matches!(p.kind, Kind::Asked | Kind::Quick { .. })).map(|p| p.id);
                 Reply::text(serde_json::Value::Array(self.panes.values().filter(|p| Some(p.id) != own).map(of).collect()).to_string())
             }
             "subscribe" => {
@@ -713,6 +714,10 @@ impl Core {
         if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
+        }
+        let stuck = self.stuck();
+        if !stuck.is_empty() {
+            s["stuck"] = json!(stuck);
         }
         if !self.save_err.is_empty() {
             s["save_error"] = json!(self.save_err);

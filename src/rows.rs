@@ -173,6 +173,17 @@ pub const KEYS: &[KeyRow] = &[
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
 
+/// What the status line and `ph ls` say of programs that do not end though their pane was
+/// closed, or nothing.
+pub fn stuck(pids: &[i32]) -> Option<String> {
+    let which = pids.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
+    match pids.len() {
+        0 => None,
+        1 => Some(format!("a program of a closed pane does not end (pid {which}): save your work and restart the Mac before opening more panes")),
+        n => Some(format!("{n} programs of closed panes do not end (pids {which}): save your work and restart the Mac before opening more panes")),
+    }
+}
+
 /// A text of ours, in which the prefix is `C-a`, as he has to read it.
 pub fn keyed(text: &str, leader: char) -> String {
     text.replace("C-a", &format!("C-{leader}"))
@@ -233,8 +244,8 @@ const VIEWED_JSON: &str = r#"{"pane":"p5","notes":"/path/notes/plan-1.txt"}"#;
 pub const COMMANDS: &[Command] = &[
     c(PERSON, "attach", "", "", "attach, starting the daemon if it is not running; so does ph alone"),
     c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
-    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell)"),
-    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them"),
+    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
+    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--no-focus] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. Its own options come before COMMAND; -- ends them"),
     c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
     c(OPEN, "view [--split | --tab] [--line N] FILE", VIEWED, VIEWED_JSON, "a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line \"no notes\", or, if he did not close it himself, with \"closed early: \" and why as the last line. HTML and pictures open outside of ph"),
     c(OPEN, "view --diff REF [FILE]", VIEWED, VIEWED_JSON, "what has changed since a commit, in the same way. A diff and code take no notes, so their file only says that he has closed them"),
@@ -255,7 +266,7 @@ pub const COMMANDS: &[Command] = &[
     c(ARRANGE, "move-tab <tab> <to>", "", "", "move a tab to another place in the row, both by number"),
     c(ARRANGE, "rename-tab <tab> [NAME]", "", "", "name a tab by its number (without NAME: after its first pane's folder)"),
     c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last. C-a in it is ph's prefix, also if that was changed: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach"),
-    c(TEMP, "quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [PROMPT]", PANE, PANE_JSON, "start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. Without PROMPT, a box to type it in (C-a Space)"),
+    c(TEMP, "quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [--no-focus] [PROMPT]", PANE, PANE_JSON, "start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. --no-focus as for ph new. Without PROMPT, a box to type it in (C-a Space)"),
     c(TEMP, "keep [<pane or session>] [--name NAME] [--to DIR]", "where it is now", r#"{"folder":"/path"}"#, "a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR"),
     c(TEMP, "tmp list", "one a line", r#"[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]"#, "temporary work that is open, was left behind, or was discarded and is still held"),
     c(TEMP, "tmp restore [NAME]", PANE, PANE_JSON, "what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted"),

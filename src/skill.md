@@ -11,7 +11,7 @@ If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's na
 
 - A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
 - Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
+- What you open does not take his focus. A program that works for him from outside a pane, a script or a job without `PH_PANE`, counts as the owner, so there use `--no-focus` with `ph new` and `ph quick`. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
 - A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
 - With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
 - Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.

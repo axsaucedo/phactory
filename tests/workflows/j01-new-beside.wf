@@ -26,3 +26,17 @@ say B P=$($PH_BIN new --below A) && echo below $P
 expect B.text~="below p7" tab.1.panes=A,p7,p5,C focus=A tab.1.zoom=A
 phrun V new --right A -n
 expect V.code=1 V.err~="ph: -n needs a value"
+# A program outside of any pane counts as him, and takes him along; with --no-focus it does
+# not, in a tab of its own, beside a pane and with an agent.
+focus A
+phrun Z zoom A
+phrun W new --no-focus -c /usr /bin/sh
+expect W.code=0 tabs=3 focus=A active=1 tab.1.zoom=A
+phrun X new --right A --no-focus /bin/sh
+expect X.code=0 tab.1.panes=A,p9,p7,p5,C focus=A tab.1.zoom=A
+phrun Y quick --no-focus --shell "echo quiet"
+expect@5 Y.code=0 Y.out=p10 p10.text~="quiet" tabs=4 focus=A active=1
+phrun Q quick --no-focus
+expect Q.code=1 Q.err~="--no-focus needs a PROMPT"
+phrun N new -c /usr /bin/sh
+expect tabs=5 focus=p11

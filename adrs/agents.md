@@ -6,6 +6,7 @@
 ## Status comes from the agent's own OSC 7501 report
 
 
+
 Why: the agent's own report is the only source that is exact and needs nothing installed; a prompt mark is the cheap proof that it has exited.
 
 ## A turn that has ended is his turn, whatever runs behind it
@@ -57,6 +58,7 @@ macOS takes notifications only from an app bundle with an identifier. `helper/` 
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.
 
 
+**What a notification looks like.** Its icon is φ in the look's colours, its title the tab and the agent (with the folder, if the tab has two of that agent, or he can't tell which to click), its subtitle the state as a face, a mark and a word (`draw::label`), its text what the agent wants. A blocked agent's has a button, "Go to it", which does what a click does. macOS allows a small picture, a sound and more buttons besides, and no colours, fonts or layout. Subtitle and button reach the app in the environment, so that an app and a daemon of different versions still work together.
 
 **No answering from a notification.** A button "Allow" or a text field could send keys to the pane. It is not built: a notification shows a part of the question, the pane may show another by the time he clicks, and nothing types into an agent's permission prompt unless he does it there.
 
@@ -148,7 +150,9 @@ The terminal's title has the name too, but each adds something else to it, and a
 
 ## A quick prompt runs in the popup, and he takes it out
 
+`C-a Space` runs `ph quick` in the popup, a small program of ours that draws a box and reads keys (`src/quick.rs`). It is for one of two kinds, an agent or a shell. Tab goes from one to the other, and it always opens on the agent. `C-t` goes round the agents that are installed (`agents::installed`: a program of that name on the daemon's `PATH`), and it always opens on Claude Code: remembering the last one made another tool the default after one use of it. `C-o` drops down the folders (`find::pick_folder`, which is fzf). Enter calls `temp::start`, which makes the folder and asks the daemon for `quick`: the box goes and a shell takes its place in the popup, with `claude "$(/bin/cat '<file with the prompt>')"` typed into it. `C-a s`, `i`, `c` and `!` take that pane out (`Core::take_out`): it moves from the popup into the layout as it is, and nothing is restarted.
 
+**A quick shell** takes the same way, with the text itself typed into the shell in place of an agent's name and prompt, so that it is his own shell with his aliases, and it stays open after the command. With no text only the shell opens. It runs in the folder of the pane he came from, which is the box's own. What he picks with `C-o` counts for both kinds, whatever Tab does after it. In a real folder it is an ordinary pane, and closing it holds nothing. If he picks the temporary folder it is temporary like an agent (below). Escape closes it as it closes a plain popup (`client.md`), and what still runs in it ends. For a day it went to the shell, so that no command could end by mistake; the owner's pick of 25 December 2026: "Escape closes a quick shell, as it closes a plain popup". A line over 1,000 bytes is refused, because macOS cuts one at 1,024 until the new shell reads keys itself. `ph quick --shell COMMAND` does the same from a command, in a new tab.
 
 Why: the owner wants "to be able to call a quick shell" with the key he has (24 December 2026). He asked for Tab to swap the two and for an agent to be the default, so the kind is not remembered.
 

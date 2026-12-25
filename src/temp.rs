@@ -349,6 +349,8 @@ pub struct Start<'a> {
     pub at: &'a str,
     /// The pane that asks, or empty for the owner, who is taken there.
     pub from: &'a str,
+    /// He is not taken there either.
+    pub no_focus: bool,
 }
 
 /// Start a quick prompt: a shell, with the agent's name typed into it, so
@@ -406,12 +408,12 @@ fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, Str
     let parent = if s.from.is_empty() { s.at } else { s.from };
     let (op, data) = match s.place {
         // In one request, because the box that asks is gone after it.
-        "--popup" => return client::ask(s.from, json!({"op": "quick", "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
+        "--popup" => return client::ask(s.from, json!({"op": "quick", "text": s.agent, "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
         "--tab" => ("newtab", ""),
         "--below" => ("split", "v"),
         _ => ("split", "h"),
     };
-    let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": parent}))?;
+    let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": parent, "no_focus": s.no_focus}))?;
     if !line.is_empty() {
         client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(line)}))?;
     }

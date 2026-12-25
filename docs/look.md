@@ -79,6 +79,7 @@ The mark at the right end of the status line (`powerMark`) is a battery, as high
 
 
 
+Amber, green and red mean blocked, done and error, and no theme uses them. They drift too, each within its own range: amber between deep orange and gold, green between emerald and mint, red between crimson and coral. A state is a word in a title and a shape in the status line as well, but on a tab only the colour of a logo (`adrs/client.md` says why).
 
 ## The tab bar
 
@@ -87,6 +88,7 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 - `rise` is the line under the tabs: two quarter circles up, two down, and the true distance to them, so that it has the same weight everywhere.
 - The logo is a word mark of its own (`sdPhi`, `sdWord`): every round letter is the same ring, every stroke has one weight, and the φ is that ring with a stem, open at the top left as in the letter he chose (φ, not ϕ).
 - The logo of an agent's tool is a picture and no shape of the shader's. The shader takes it out of its two cells, or one, and puts it back over what it draws there. Only over a working one it lets a light run (`logoOf`). "Logos" below says the rest.
+- The marks before the counts of the status line (`markOf`) have one size and sit on one line (`MARKY`) with the logo of ph. A font has them in three sizes.
 - The strings at the right (`strings`, placed by `piece`) start at the last tab and take the rest of the row, at most 64 cells. They are anchored in cells from their start, so when a tab opens they are pushed aside with the same ease as the tabs, and under 12 cells they fade out before they are a stub. They get two numbers, how many agents work and how many wait, already on their way from what they were (`Fx::counted`), so nothing jumps. Those make them a little livelier and warmer and nobody can read them off the strings: the logos on the tabs count.
 - Their clock (`FLOW`) is made by the daemon: it adds up the time, slower as the colours come to rest and faster while agents work. A speed that is multiplied with a clock in the shader would make everything jump when it changes.
 - The ground of the logo stands on the line under the tabs, as a folder does. The row is one cell high and the y reaches down to that line, so a ground with a bottom edge of its own would cut through it.

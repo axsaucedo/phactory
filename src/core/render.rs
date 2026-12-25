@@ -13,6 +13,7 @@ use crate::look;
 use crate::marks::Mark;
 use crate::pictures;
 use crate::proto::frame;
+use crate::rows;
 use crate::stream::Sub;
 use crate::vt::{Mode, columns};
 use std::collections::BTreeMap;
@@ -674,6 +675,13 @@ impl Core {
         last.iter_mut().skip(n).for_each(|o| *o = Default::default());
         self.over[kind] = last;
         let mut bottom = draw::grid(cols, 1);
+        // It stays until that program is gone, but for what he types or is told for a moment.
+        let stuck = rows::stuck(&self.stuck());
+        let alarm;
+        if let Some(t) = &stuck {
+            alarm = [("", t.as_str())];
+            says = &alarm;
+        }
         let said;
         if let Some((key, text, _)) = &self.notice {
             said = [(key.as_str(), text.as_str())];
