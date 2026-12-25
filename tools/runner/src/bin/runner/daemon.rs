@@ -3,6 +3,7 @@
 // socket, and looks at it from outside with ps and lsof.
 use crate::proto::{Conn, Reply, Req, Snap, call, hang_up, op, read_frame};
 use crate::term::{Own, Term, ph_bin};
+use crate::wf::timed;
 use ph_tools::{atoi, lossy, mkdir_all};
 use std::collections::BTreeMap;
 use std::io::BufReader;
@@ -293,7 +294,7 @@ impl Daemon {
     }
 
     pub fn snap(&self) -> Result<Snap, String> {
-        let rep = self.request(&op("state"));
+        let rep = timed("- state", || self.request(&op("state")));
         if !rep.ok {
             return Err(rep.err);
         }

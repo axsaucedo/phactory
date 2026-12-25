@@ -342,6 +342,8 @@ pub struct Outcome {
     pub ok: bool,
     pub steps: usize,
     pub ms: f64,
+    pub cpu_ms: f64,
+    pub costs: Costs,
     #[serde(rename = "failing_line", skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
     #[serde(rename = "failing_step", skip_serializing_if = "String::is_empty")]
@@ -358,6 +360,37 @@ pub struct Outcome {
     pub failure: Option<Failure>,
 }
 
+/// Where a workflow's time goes: how often each part ran and its milliseconds, for tmp/test.json.
+pub type Costs = std::collections::BTreeMap<&'static str, (usize, f64)>;
+static COSTS: std::sync::Mutex<Costs> = std::sync::Mutex::new(Costs::new());
+
+pub fn timed<T>(part: &'static str, work: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let done = work();
+    let mut costs = COSTS.lock().unwrap();
+    let c = costs.entry(part).or_default();
+    *c = (c.0 + 1, c.1 + ms_since(start));
+    done
+}
+
+/// Processor time so far, in ms, of this runner and of what it started and has seen the end of.
+pub fn cpu_ms() -> f64 {
+    [libc::RUSAGE_SELF, libc::RUSAGE_CHILDREN].into_iter().map(|who| {
+        // SAFETY: getrusage fills the plain data it is given.
+        let r = unsafe {
+            let mut r: libc::rusage = std::mem::zeroed();
+            libc::getrusage(who, &mut r);
+            r
+        };
+        let ms = |t: libc::timeval| t.tv_sec as f64 * 1000.0 + t.tv_usec as f64 / 1000.0;
+        ms(r.ru_utime) + ms(r.ru_stime)
+    }).sum()
+}
+
+pub fn costs() -> Costs {
+    COSTS.lock().unwrap().clone()
+}
+
 /// Milliseconds since `t`, to the microsecond.
 pub fn ms_since(t: Instant) -> f64 {
     t.elapsed().as_micros() as f64 / 1000.0
@@ -370,10 +403,18 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     let mut trail: Vec<String> = Vec::new();
     for st in &wf.steps {
         res.steps += 1;
-        let done = do_step(d, st).and_then(|()| {
+        let part = match &*st.arg(0) {
+            "sleep" => "sleep",
+            w if w.starts_with("expect") => "expect",
+            "restart" | "crash" => "restart",
+            "phrun" => "phrun",
+            "term" => "term",
+            _ => "step",
+        };
+        let done = timed(part, || do_step(d, st)).and_then(|()| timed("guards", || {
             let check = |s: &Snap| Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
             settle(d, check).map_err(|bad| format!("invariant broken after this step: {bad}"))
-        });
+        }));
         if let Err(msg) = done {
             let mut m = d.snap().map_or(Keys::new(), |s| flat(d, &s));
             // And the screen of the client a term step names (`termkeys T ...`).

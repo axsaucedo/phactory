@@ -286,7 +286,7 @@ fn first_line(s: &str) -> String {
 fn run_one(cmd: &str, wf: &Arc<Workflow>) -> Outcome {
     let dir = make_temp(&format!("{}-", wf.name));
     let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, &fake_path(), Duration::from_secs(5)));
-    if let Err(e) = d.start(false) {
+    if let Err(e) = wf::timed("start", || d.start(false)) {
         return Outcome { name: wf.name.clone(), msg: format!("daemon did not start: {e}"), ..Default::default() };
     }
     let (done, result) = channel();
@@ -294,13 +294,14 @@ fn run_one(cmd: &str, wf: &Arc<Workflow>) -> Outcome {
     std::thread::spawn(move || {
         let _ = done.send(wf::run(&wf2, &d2));
     });
-    let res = result.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Outcome {
+    let mut res = result.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Outcome {
         name: wf.name.clone(),
         msg: "workflow hung: no result in 120 s".into(),
         ms: 30000.0,
         ..Default::default()
     });
-    d.close();
+    wf::timed("close", || d.close());
+    (res.cpu_ms, res.costs) = (wf::cpu_ms(), wf::costs());
     if res.ok {
         let _ = std::fs::remove_dir_all(&dir);
     }

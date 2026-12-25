@@ -45,7 +45,7 @@
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Snap, call, op};
-use crate::wf::{Step, outer_key, settle};
+use crate::wf::{Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -556,6 +556,10 @@ impl Term {
 
     /// The client's bytes through a real emulator of the pty's size.
     fn screen(&self) -> Result<Value, String> {
+        timed("- screen", || self.read_screen())
+    }
+
+    fn read_screen(&self) -> Result<Value, String> {
         let (b, cols, rows) = {
             let s = self.seen.lock().unwrap();
             (s.out.clone(), s.cols, s.rows)
@@ -583,6 +587,10 @@ impl Term {
     }
 
     fn keys_of(&self, name: &str, screen: Result<Value, String>, m: &mut Keys) {
+        timed("- keys", || self.all_keys(name, screen, m));
+    }
+
+    fn all_keys(&self, name: &str, screen: Result<Value, String>, m: &mut Keys) {
         let v = match screen {
             Ok(v) => v,
             Err(e) => {
