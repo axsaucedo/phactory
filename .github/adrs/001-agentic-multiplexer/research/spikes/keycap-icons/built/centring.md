@@ -18,9 +18,10 @@ How far the middle of each is from where it should be, in pixels, right and down
 | by tab | +0.0, +0.0 | +0.0, +0.0 |
 | settings | +0.0, +0.0 | +0.0, +0.0 |
 | keys | +0.0, +0.0 | +0.0, +0.0 |
+| search | +0.0, +0.0 | +0.0, +0.0 |
 | pin | +0.0, +0.0 | +0.0, +0.0 |
 | folder, closed | +0.0, +0.5 | +0.0, +0.0 |
-| 1 on a folder, closed | +0.0, +0.0 | +0.1, -0.1 |
+| 1 on a folder, closed | +0.0, +0.0 | +0.1, +0.0 |
 | 2 on a folder, closed | +0.0, +0.1 | +0.0, +0.0 |
 | 3 on a folder, closed | +0.0, +0.1 | +0.0, +0.0 |
 | 4 on a folder, closed | +0.0, +0.1 | +0.0, +0.0 |

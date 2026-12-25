@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 import window as W
 sc = W.sc
-ICONS = [*'123456789', 'new', 'automations', 'projects', 'by project', 'by tab', 'settings', 'keys', 'pin']
+ICONS = [*'123456789', 'new', 'automations', 'projects', 'by project', 'by tab', 'settings', 'keys', 'search', 'pin']
 NUMBERS = [0, *range(1, 10), 10, 12]                                 # on a folder, closed and then open
 CELLS = {23: (16, 33), 15: (11, 22)}
 PITCH = lambda S: CELLS[S][0] * 2 + 6

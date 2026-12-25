@@ -14,6 +14,7 @@ def scene(d):
     for f in ('shop', 'infra', 'api', 'web', 'docs'): (d.dir / f / '.git').mkdir(parents=True, exist_ok=True)
     d.agent('newtab', 'a', 'shop'); d.do('kill', pane='p1'); d.agent('split', 'b', pane='a', data='h')
     for n, f in (('t2', 'api'), ('t3', 'web'), ('t4', 'web'), ('t5', 'docs')): d.agent('newtab', n, f)
+    d.do('newtab', name='u', argv=['/bin/sh'], cwd='/usr')
     d.do('focus', pane='a'); d.do('look', text='', argv=[f'pin={d.dir / f}' for f in ('shop', 'infra')])
     d.look('sidebar=on width=34 colours=always'); c.run(.5)
     for p, s in (('a', 'the cart loses its discount'), ('b', 'work'), ('t2', 'finish'), ('t3', 'ask'), ('t5', 'fail')): d.say(p, s)
@@ -52,9 +53,14 @@ def main():
             for i, k in enumerate(('off', 'on')): Image.fromarray(shot(sh, f'icons={k} group={g}')).save(OUT / f'{i}-{k}-{g}.png')
         # At rest, after C-a with the letters of the terminal's font, and with letters drawn as the signs are.
         drawn = Other(DRAWN, DRAW); d.look('icons=on group=projects'); c.run(.4); rest = shot(sh); c.type(b'\x01'); c.run(.3); wait, own = shot(sh), shot(drawn)
-        d.look('icons=off'); c.run(.3); off = shot(sh); c.type(b'\x1b'); c.run(.3)
+        d.look('icons=off'); c.run(.3); off = shot(sh); c.type(b'\x1b[27u'); c.run(.3)
         rows = lambda a, w: np.vstack([a[:6 * CH, :w * CW], a[34 * CH:38 * CH, :w * CW]])
         gap = lambda a: np.pad(a, ((0, 0), (0, 8), (0, 0)), constant_values=60)
         Image.fromarray(np.hstack([gap(rows(a, w)) for a, w in ((rest, 60), (wait, 60), (own, 34), (off, 34))])).save(OUT / 'prefix.png')
+        # The search, begun and with something typed; the narrow width; and the overview, which has the same rows.
+        d.look('icons=on group=projects'); c.type(b'\x01g'); c.run(.4); c.type(b'/'); c.run(1); a = shot(sh); c.type(b'web'); c.run(.6); b = shot(sh)
+        c.type(b'\x1b[27u'); c.run(.2); c.type(b'\x1b[27u'); c.run(.2); d.look('width=22'); c.run(.6); n = shot(sh); d.look('width=34'); c.run(.6)
+        Image.fromarray(np.hstack([gap(x[:30 * CH, :w * CW]) for x, w in ((a, 35), (b, 35), (n, 23))])).save(OUT / 'search-and-narrow.png')
+        c.type(b'\x01w'); c.run(1); Image.fromarray(shot(sh)).save(OUT / 'overview.png'); c.type(b'\x1b[27u'); c.run(.3)
     finally: d.close()
 if __name__ == '__main__': main()
