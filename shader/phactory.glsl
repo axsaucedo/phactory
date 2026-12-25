@@ -921,44 +921,44 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         if (nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0 || press != 0, (hdr & 32) != 0 && press == 0);
     }
 #else
+    // ---- what is the same for every pixel ------------------------------------------------------
+    // The compiler does this once for a picture and not for each pixel, as long as no pixel decides whether it is done.
+    int sw = W(17);
+    float swA = age(sw >> 8), ra = age(W(7) >> 8), smear = 0.0, faded = 1.0;
+    vec2 slid = vec2(0.0);
+    if (swA < MOVE) {           // a tab switch: the new tab's panes glide in from its side
+        float u = ease(swA, MOVE);
+        slid.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 3) == 2 ? 1.0 : -1.0);
+        faded = mix(0.15, 1.0, u);
+    }
+    // The sidebar, the first box if there is one, is of no tab and stays.
+    bool side = (W(PANES + 1) & 3) == 2;
+    float sideEnd = side ? ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x : -1e6;
+    bool sideFree = side && pop.x >= sideEnd - 0.5;                   // what floats beside it leaves it clear: a zoomed pane does for hours
+    // The ring round the pane in front: where it is on its way from the last one.
+    bool ring = actI < nPanes && FOCUSED;
+    vec4 ringTo = vec4(0.0), ringR = ringTo, ringL = ringTo;
+    if (ring) {
+        int o = PANES + actI * 6;
+        float a = moving ? age(W(o + 4) >> 8) : 1e6;
+        vec4 to = px(rectOf(W(o), W(o + 1)));
+        if (a < MOVE) to = mix(px(rectOf(W(o + 2), W(o + 3))), to, ease(a, MOVE));
+        vec4 r = to;
+        if (ra < MOVE) {        // edges that lead get there fast, edges that trail catch up: that stretch is the smear
+            vec4 from = px(rectOf(W(5), W(6)));
+            float f = ease(ra, MOVE * 0.7), l = trail(ra, MOVE);
+            r = mix(from, to, vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l));
+            smear = 1.0 - l;
+        }
+        ringTo = to; ringR = r; ringL = lineOf(r);
+    }
     // ---- which pane is here, and which pixel of it ---------------------------------------------
     if (body) {
-        int sw = W(17);
-        float swA = age(sw >> 8);
-        vec2 slide = vec2(0.0);
-        float fade = 1.0;
-        if (swA < MOVE) {       // a tab switch: the new tab's panes glide in from its side
-            float u = ease(swA, MOVE);
-            slide.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 3) == 2 ? 1.0 : -1.0);
-            fade = mix(0.15, 1.0, u);
-        }
-        // The sidebar, the first box if there is one, is of no tab and stays.
-        bool side = (W(PANES + 1) & 3) == 2;
-        float sideEnd = ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x;
-        if (side && p.x < sideEnd) {
-            slide = vec2(0.0); fade = 1.0;
-            if (pop.x >= sideEnd - 0.5) lift = 0.0;                   // what floats beside it leaves it clear: a zoomed pane does for hours
-        }
+        vec2 slide = p.x < sideEnd ? vec2(0.0) : slid;
+        float fade = p.x < sideEnd ? 1.0 : faded;
+        if (p.x < sideEnd && sideFree) lift = 0.0;
         vec2 q = p - slide;
         ivec2 qc = ivec2(floor((q - ORG) / CELL));
-        // The ring round the pane in front: where it is on its way from the last one.
-        float ra = age(W(7) >> 8), smear = 0.0;
-        bool ring = actI < nPanes && FOCUSED;
-        vec4 ringTo = vec4(0.0), ringR = ringTo, ringL = ringTo;
-        if (ring) {
-            int o = PANES + actI * 6;
-            float a = moving ? age(W(o + 4) >> 8) : 1e6;
-            vec4 to = px(rectOf(W(o), W(o + 1)));
-            if (a < MOVE) to = mix(px(rectOf(W(o + 2), W(o + 3))), to, ease(a, MOVE));
-            vec4 r = to;
-            if (ra < MOVE) {    // edges that lead get there fast, edges that trail catch up: that stretch is the smear
-                vec4 from = px(rectOf(W(5), W(6)));
-                float f = ease(ra, MOVE * 0.7), l = trail(ra, MOVE);
-                r = mix(from, to, vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l));
-                smear = 1.0 - l;
-            }
-            ringTo = to; ringR = r; ringL = lineOf(r);
-        }
         // Text with no line, no neon and nothing else of ours near it is most of the screen, and it is done here:
         // as it is, or while a tab comes in or the ring flies with only what those do to it. Ghostty runs all of
         // this for every pixel of every picture, so what a move costs is what these pixels cost. The boxes are
