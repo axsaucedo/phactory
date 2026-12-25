@@ -35,6 +35,15 @@ https://github.com/herdrdev/herdr and https://github.com/herdrdev/herdr-core. Th
 
 An id for the pane in its environment, a `--skill` command, scrollback capped in bytes, agents resumed by session id, a daemon that redraws on attach instead of saving state, and dropping old frames for a slow client.
 
+## Plugins
+
+Run on 2026-12-25 with 0.9.3 and 0.9.5; the full account is [the herdr spike](../../.github/adrs/003-plugins/research/spikes/herdr.md). `[run]`
+
+- **A folder with `herdr-plugin.toml` and programs in any language.** It declares actions, panes and popups, events, link handlers and startup commands. No library: the command line is the interface. Install is from GitHub, with a preview.
+- **A new agent needs no plugin.** A program in a pane reports its own name, state and resume command.
+- **Weak around a bad plugin:** no time limit, so 32 hanging commands block every plugin's actions; a popup that ignores ctrl+c locks the user in; files changed after the install run unnoticed; a failure from a key shows nothing.
+- **Closed to plugins:** views and entries in the sidebar (only a short text, placed by the user's settings), setting a key, and a command of their own on the command line.
+
 ## What we do differently, and why
 
 - **We never read the screen to guess a state.** herdr has 22 rule files for that, and about 16 open issues say a blocked agent shows as idle or done. `[study]` herdr-core dropped it.
