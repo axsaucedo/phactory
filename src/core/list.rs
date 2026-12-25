@@ -8,6 +8,7 @@
 use super::pane::Pane;
 use super::keys::tab_key;
 use super::popup::LIST;
+use super::children::NEEDS;
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
 use super::{Core, Dir};
@@ -204,7 +205,7 @@ pub(super) fn span(secs: u64) -> String {
 
 /// What a pane asks or is doing: its kind of question, and its own words.
 pub(super) fn says(p: &Pane, state: &str) -> String {
-    let words = [if state == "blocked" { p.kind.as_str() } else { "" }, p.msg.as_str()];
+    let words = [if state == "blocked" && p.kind != NEEDS { p.kind.as_str() } else { "" }, p.msg.as_str()];
     words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ")
 }
 

@@ -216,8 +216,10 @@ Each of `panes`:
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
 | `auto` | The automation whose run it is or was, else empty. |
 | `shell` | Whether its own shell is in front, so that what is typed is a command. |
+| `state`, `kind` | From OSC 7501 (section 6): `none`, `idle`, `working`, `blocked`, `done`, `error`; kind `permission`, `question`, `auth`, `needs` (section 6) or empty. |
 | `msg` | The agent's own message from its last OSC 7501 report, or `2 things still running` for one that has ended its turn with that many behind it. When a child asks, the child's name comes first: `docs: approve Bash: make`. |
 | `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
+| `needs` | What its session needs the owner for (section 6), else empty. It stays while another question is `msg`. `ph ls --json` has it too. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
@@ -282,6 +284,11 @@ The decoded `msg` may have 2,048 bytes of UTF-8 and no newline: with more, or wi
 
 Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permission:id=startup/hooks` before any record of its own. It has no title, so the row does not count it, and the pane is `blocked` with `startup/hooks` as its message until the record is cleared.
 
+
+
+`wait` ends with it as with `blocked`, in both states, and its answer has `needs`, the reason. One that waits for `done` and not for `blocked` ends with `ok` false once the pane is `blocked` by it.
+
+**A prompt without a record.** For some prompts, as `Allow HOST in the sandbox?` of Claude Code 2.1.358, the agent sends no record, and says `done`. Its hook `Notification` with `notification_type` = `permission_prompt` runs six seconds after any prompt, so `ph hook` sends `asks` with its message and no `name`. If the pane is not `blocked` already it is then, with kind `permission`, until anything is typed in it or the agent sends its next record.
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 

@@ -372,6 +372,7 @@ ph auto                           # what runs by itself: last, next, overdue; ph
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # notifications: what is set (see Notifications)
+ph waiting                        # who waits for you now, the newest first, and why
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands
@@ -401,7 +402,7 @@ Agents may do all of this too: there are no permissions and no limits. `ph setup
 
 ## Notifications when an agent needs you
 
-ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference whether you are in another app or in ph. Only what is in the tab in front of you is not announced, since you see it. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -428,7 +429,7 @@ It installs φactory.app, the small app that shows them, in `~/.ph/`. `make inst
 - **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
 - **The first click.** macOS asks once more, whether φactory may control Ghostty. That is how the right window comes to the front.
 
-**What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds three hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends, and which subagent waits for a permission. They do nothing outside ph, and `ph setup --undo notify` takes them out. You get one alert for what you asked, "replied, 2 things still running". The turns it then starts by itself change that notification without a sound.
+**What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds four hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends, which subagent waits for a permission, and that a prompt waits which Claude Code's report leaves out. They do nothing outside ph, and `ph setup --undo notify` takes them out. You get one alert for what you asked, when nothing runs behind it any more; a first reply before that is only in the log.
 
 **If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 

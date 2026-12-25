@@ -504,6 +504,8 @@ impl Core {
                     c.1 += 1;
                 }
             }
+            // One that needs him while it works counts as both.
+            counts[0].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }

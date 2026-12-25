@@ -1,7 +1,7 @@
 // The socket's requests: one arm per op, `ph wait`, and the state snapshot.
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
-use super::children;
+use super::children::{self, NEEDS};
 use super::pane::{Fg, Pane};
 use super::popup::Kind;
 use super::render::Client;
@@ -9,6 +9,7 @@ use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::draw;
 use crate::fx::Win;
+use crate::index;
 use crate::input::{self, Decoder};
 use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
@@ -38,11 +39,14 @@ pub(super) struct Wait {
 
 /// Why a wait is over for a pane: its state, and whether that is what was asked
 /// for, by the state or by the text. If not, nothing more will come of it: the
-/// pane `closed`, its program ended with an `error`, or its agent `quit`.
+/// pane `closed`, its program ended with an `error`, its agent `quit`, or its turn is over
+/// and its session needs the owner.
 struct Met {
     state: String,
     text: bool,
     ok: bool,
+    /// What its session needs the owner for, if that is why.
+    needs: String,
 }
 
 /// How long the state from before something was sent to an agent does not count for
@@ -89,7 +93,14 @@ impl Core {
             }
             let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
             let rep = if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
-                let met = w.panes.iter().filter_map(|(_, name, m)| m.as_ref().map(|m| serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok})));
+                let met = w.panes.iter().filter_map(|(_, name, m)| {
+                    let m = m.as_ref()?;
+                    let mut v = serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok});
+                    if !m.needs.is_empty() {
+                        v["needs"] = m.needs.as_str().into();
+                    }
+                    Some(v)
+                });
                 Reply::text(serde_json::Value::Array(met.collect()).to_string())
             } else if w.deadline.is_some_and(|d| Instant::now() >= d) {
                 let left = w.panes.iter().filter(|p| !over(p)).filter_map(|(id, name, _)| Some(format!("{name} is {}", self.shown_now(self.panes.get(id)?))));
@@ -110,7 +121,7 @@ impl Core {
 
     fn met(&self, id: PaneId, w: &Wait) -> Option<Met> {
         let wants = |s: &str| w.want.iter().any(|w| w == s);
-        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state) });
+        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state), needs: String::new() });
         let Some(p) = self.panes.get(&id) else { return end("closed") };
         // What runs in the pane matters, and is looked up, only if it has not
         // reported.
@@ -119,6 +130,11 @@ impl Core {
             _ => Self::shown(p, &Fg::default()),
         };
         let old = p.state != "none" && p.asked.is_some_and(|t| t.elapsed() < REACTS);
+        // Its session needs the owner: that is `blocked`, also while it works. Who waits for
+        // `done` alone hears it when the turn is over, since nothing more comes by itself.
+        if !old && p.kind == NEEDS && (wants("blocked") || (p.state == "blocked" && wants("done"))) {
+            return Some(Met { state: shown.into(), text: false, ok: wants("blocked"), needs: p.msg.clone() });
+        }
         if !old && wants(shown) {
             return end(shown);
         }
@@ -128,7 +144,7 @@ impl Core {
             return end("done");
         }
         if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
-            return Some(Met { state: self.shown_now(p).into(), text: true, ok: true });
+            return Some(Met { state: self.shown_now(p).into(), text: true, ok: true, needs: String::new() });
         }
         if !p.exit.is_empty() {
             return end("error");
@@ -281,12 +297,14 @@ impl Core {
                 Reply::ok()
             }
             // `ph hook`: Claude Code begins a turn, or has ended one with `a`
-            // things still running behind it, or its subagent `name` asks for `data`.
+            // things still running behind it, or its subagent `name` asks for `data`,
+            // or without a name it shows a prompt that says `data`.
             "hook" => match need(target) {
                 Ok(id) => {
                     match r.text.as_str() {
                         "began" => self.turn_began(id),
                         "ended" => self.turn_ended(id, r.a.max(0) as usize),
+                        "asks" if r.name.is_empty() => self.prompts(id, &String::from_utf8_lossy(&r.data)),
                         "asks" => self.child_asks(id, &r.name, &String::from_utf8_lossy(&r.data)),
                         other => return Some(Reply::err(format!("unknown event {other:?}"))),
                     }
@@ -294,8 +312,16 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            // `ph needs`: its session needs him for `text`, or with none does not any more.
+            "needs" => match need(target) {
+                Ok(id) => {
+                    self.needs(id, &r.text);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
             "send" => match need(target) {
-                Ok(id) => self.type_into(id, |_| r.data.clone()),
+                Ok(id) => self.type_into(id, r.from.is_empty(), |_| r.data.clone()),
                 Err(e) => e,
             },
             "key" => match need(target) {
@@ -303,7 +329,7 @@ impl Core {
                     let spec = String::from_utf8_lossy(&r.data).into_owned();
                     match input::named_key(&spec) {
                         None => Reply::err(format!("unknown key {spec:?}")),
-                        Some(k) => self.type_into(id, |p| input::encode_for(&p.term, &k)),
+                        Some(k) => self.type_into(id, r.from.is_empty(), |p| input::encode_for(&p.term, &k)),
                     }
                 }
                 Err(e) => e,
@@ -568,8 +594,8 @@ impl Core {
         Some(rep)
     }
 
-    /// Send bytes to a pane's program, as if they were typed.
-    fn type_into(&mut self, id: PaneId, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+    /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane.
+    fn type_into(&mut self, id: PaneId, he: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
@@ -578,10 +604,9 @@ impl Core {
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
         // Enter, as either kind of terminal sends it: something was asked.
-        if bytes.contains(&b'\r') || bytes == b"\x1b[13u" {
-            self.notify.asked(id);
-        }
+        let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         p.input.send(bytes);
+        self.typed_in(id, enter, he);
         Reply::ok()
     }
 
@@ -669,7 +694,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "children": children::json(p),
+                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": if p.needs.0 == NEEDS { &p.needs.1 } else { "" }, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,

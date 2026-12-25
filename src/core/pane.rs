@@ -2,7 +2,7 @@
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
-use super::children::Child;
+use super::children::{Child, NEEDS};
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::agents::{self, Session};
@@ -188,6 +188,9 @@ pub struct Pane {
     /// What its agent said last of itself: state, message, kind.
     pub(super) own: (String, String, String),
     pub(super) children: Vec<Child>,
+    /// What waits for him, by kind, apart from its agent's state: `needs`, which its session
+    /// said (`ph needs`), or a `permission` that only a hook tells of. Empty for neither.
+    pub(super) needs: (String, String),
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,
     pub unseen: bool,
@@ -377,7 +380,7 @@ impl Pane {
 
     /// It waits for the owner: what the status line counts and C-a N visits.
     pub(super) fn waits(&self) -> bool {
-        matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen)
+        matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen) || self.kind == NEEDS
     }
 
     /// While not live: how many rows back the view is, and of how many. A
@@ -509,7 +512,7 @@ impl Core {
                 state: "none".into(),
                 kind: String::new(),
                 own: ("none".into(), String::new(), String::new()),
-                children: Vec::new(),
+                children: Vec::new(), needs: Default::default(),
                 count: 0,
                 unseen: false,
                 waiting: Instant::now(),

@@ -39,6 +39,7 @@ use crate::pty;
 use crate::rows;
 use keys::Drag;
 use lead::Lead;
+use children::NEEDS;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
@@ -612,7 +613,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id);
+                self.notify.judge(id, self.sees(id));
             }
             self.save(); // which notifications are up
         }
@@ -1156,6 +1157,13 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
+    /// He has this pane before him, with the focus or beside the one that has it: none is
+    /// announced (notify.rs). What floats over a tab hides it: a popup, a zoomed pane.
+    fn sees(&self, id: PaneId) -> bool {
+        let beside = self.popup.is_none() && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(id), |z| z == id));
+        self.front().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
+    }
+
     /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
@@ -1167,7 +1175,9 @@ impl Core {
         // the titles of their panes do it.
         let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
         let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg, face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
+        // What it needs him for does not wait for the end of its turn.
+        let state = if p.kind == NEEDS { "blocked" } else { p.state.as_str() };
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: state.into(), kind: p.kind.clone(), msg, face: draw::label(state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
     }
 
@@ -1183,8 +1193,13 @@ impl Core {
             (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
             (_, "blocked") => self.set_status(id, state, kind, msg),
             _ => {
-                p.behind = 0;
-                self.set_status(id, state, kind, msg);
+                // All that ran behind it has ended and no turn came of that: the end of its
+                // work, which nobody was told of when it replied.
+                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, "done" | "idle");
+                if over {
+                    p.state = "working".into();
+                }
+                self.set_status(id, if over { "done" } else { state }, kind, msg);
             }
         }
         self.run_turns(id);
@@ -1217,6 +1232,10 @@ impl Core {
         p.own = (state.into(), msg.into(), kind.into());
         if state == "none" || p.pid == 0 {
             p.children.clear();
+            // Nobody is left to hear his answer, unless the agent is on its way back.
+            if !p.resuming {
+                p.needs = Default::default();
+            }
         }
         self.settle(id);
     }
@@ -1233,9 +1252,11 @@ impl Core {
         if p.state == state && p.kind == kind && p.msg == msg {
             return;
         }
+        // He was told of that already, while it still worked.
+        let same = kind == NEEDS && p.kind == kind && p.msg == msg;
         p.msg = msg.into();
         if p.state == state && p.kind == kind {
-            if state == "blocked" {
+            if state == "blocked" || kind == NEEDS {
                 self.tell_notify(id, false); // it asks something else
             }
             return;
@@ -1250,6 +1271,7 @@ impl Core {
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());
         match state {
+            _ if kind == NEEDS => p.unseen = false, // it waits since it said so
             "blocked" => {
                 p.waiting = Instant::now();
                 p.unseen = false;
@@ -1269,7 +1291,9 @@ impl Core {
             }
         }
         self.drop_subs(dropped);
-        self.tell_notify(id, stranger);
+        if !same {
+            self.tell_notify(id, stranger);
+        }
     }
 
     fn mark_seen(&mut self) {
