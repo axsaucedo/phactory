@@ -190,6 +190,8 @@ Why: he wants to test everything end to end, the look included, without a second
 Why: it is the hook for the terminal's own tabs or a native window later, without changing the daemon.
 
 
+**The tab bar** (`draw::tab_bar`) is row 0. At its left end is the name, φactory, with the Greek letter phi (U+03C6) for the "ph": in the theme's leading colour; with the shader it is a drawn word mark over those letters. It is whole where the tabs leave room for that, and else the letter alone, which stays: "I thought that it becomes a phi if smaller, but it completely disappeared. let's make it so that its the former". Where the tabs do not fit beside the letter their names get shorter, all to the same length, down to 8 characters with the ellipsis. Where that does not fit the row scrolls (below). What the last tab leaves of the row, up to 64 cells, the shader fills with something that moves with the colours and rests with them; in cells there is nothing. Then each tab's number, its name (`Tab::name`: the folder it was opened in, or the first words of its quick prompt, until it is renamed), a `Z` when zoomed, and one mark per agent pane in its state's colour, with a blank between them if that leaves room for the whole logo. The tab in front is a tile in the theme's colours with its name bold in the turning colours; any other tab that needs the owner has its name and its part of the line under the tabs in the colour of its most urgent state.
+
 
 
 

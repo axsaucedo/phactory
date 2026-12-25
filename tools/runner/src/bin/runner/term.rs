@@ -803,7 +803,10 @@ impl Daemon {
             let row0 = m.get(&format!("{name}.row.0")).cloned().unwrap_or_default();
             // The logo as far as it has room, a slope or a blank, and the first tab.
             let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);
-            if !tabs.trim_start_matches([' ', '◢']).starts_with("1 ") {
+            // Scrolled, `‹3` says that the first one here is the 4th.
+            let tabs = tabs.trim_start_matches([' ', '◢']);
+            let (gone, tabs) = tabs.strip_prefix(['‹', '<']).and_then(|t| t.split_once(' ')).unwrap_or(("0", tabs));
+            if !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
                 bad.push(format!("client {name}: row 0 is not the tab bar: {}", quote(row0.as_bytes())));
                 continue;
             }

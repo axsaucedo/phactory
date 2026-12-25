@@ -750,7 +750,7 @@ fn cell(g: &mut Grid, x: i32, y: i32) -> Option<&mut Cell> {
     row_mut(g, y)?.get_mut(usize::try_from(x).ok()?)
 }
 
-/// The columns of a tab.
+/// The columns of a tab. One that is scrolled out of the row has those of the mark at its side.
 #[derive(Clone, Copy)]
 pub struct TabCols {
     pub from: i32,
@@ -761,6 +761,8 @@ pub struct TabCols {
 /// whether there is a blank between the marks of a tab.
 pub struct Bar {
     pub tabs: Vec<TabCols>,
+    /// The tabs in the row, from the first to before the second; the others are scrolled out.
+    pub seen: (usize, usize),
     pub logo: i32,
     pub apart: bool,
 }
@@ -771,9 +773,37 @@ fn logos(ascii: bool) -> [&'static str; 2] {
     if ascii { [" phactory  ", " ph  "] } else { [" φactory  ", " φ  "] }
 }
 
-/// The most and the fewest characters of a tab's name.
+/// The most and the fewest characters of a tab's name. Where they do not fit with the fewest the row scrolls.
 const NAME_MOST: usize = 20;
-const NAME_LEAST: usize = 3;
+const NAME_LEAST: usize = 8;
+/// The columns of the mark at an end of the row that says how many tabs are further on.
+const MORE_COLS: i32 = 4;
+
+/// Which tabs are in a row of `room` columns: from `first`, or as near to it as
+/// leaves no room empty at the end and has the tab `show` in view.
+fn window(widths: &[i32], room: i32, first: usize, show: Option<usize>) -> (usize, usize) {
+    let n = widths.len();
+    let end = |from: usize| {
+        let room = room - if from > 0 { MORE_COLS } else { 0 };
+        if widths[from..].iter().sum::<i32>() <= room {
+            return n;
+        }
+        let mut left = room - MORE_COLS;
+        let fit = widths[from..].iter().take_while(|w| { left -= **w; left >= 0 }).count();
+        (from + fit.max(1)).min(n)
+    };
+    let mut from = first.min(n.saturating_sub(1));
+    while from > 0 && end(from - 1) == n {
+        from -= 1;
+    }
+    if let Some(at) = show.filter(|at| *at < n) {
+        from = from.min(at);
+        while end(from) <= at {
+            from += 1;
+        }
+    }
+    (from, end(from))
+}
 
 /// The columns of a tab, the blank after it included, as `tab_bar` draws it,
 /// with a blank between its marks or without, and at most so much of its name.
@@ -797,8 +827,9 @@ fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
 /// one. The name of the tab in front is bold in the turning colours, and its state
 /// stays on the marks; any other tab that needs the owner has its name in that
 /// colour. Marks of several agents stand apart if that leaves room for the logo. While ph
-/// `waits` for the key after its prefix the numbers that are one are bright.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
+/// `waits` for the key after its prefix the numbers that are one are bright. If they
+/// do not all fit, the row begins with the tab `first`, and has the tab `show` in it.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, (first, show): (usize, Option<usize>), b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
@@ -806,7 +837,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
     let [whole, letter] = logos(b.ascii);
     let apart = need(true, NAME_MOST) + columns(whole) <= w;
     let logo = if need(apart, NAME_MOST) + columns(whole) <= w { whole } else { letter };
-    // Too many tabs for the row: their names give way, all to the same length, so that each has its number in view.
+    // Too many tabs for the row: their names give way, all to the same length, and then the row scrolls.
     let most = (NAME_LEAST..=NAME_MOST).rev().find(|n| need(apart, *n) + columns(logo) <= w).unwrap_or(NAME_LEAST);
     let lead = b.look.theme()[0];
     let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
@@ -814,8 +845,26 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
     if let Some(c) = cell(g, 1, 0).filter(|_| logo > 0) {
         c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
     }
-    for (i, t) in tabs.iter().enumerate() {
-        let roll = t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none");
+    let widths: Vec<i32> = tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, most, b.logos())).collect();
+    let (first, end) = window(&widths, w - logo, first, show);
+    let roll = |t: &TabView| t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none");
+    // How many are further on at an end, in the colour of the one there that needs him most.
+    let more = |g: &mut Grid, lit: &mut Vec<_>, hidden: &[TabView], x: i32, text: String| {
+        let state = hidden.iter().filter(|t| !t.active).map(roll).max_by_key(|s| rank(s)).unwrap_or("none");
+        let news = matches!(state, "blocked" | "error" | "done");
+        let to = put(g, x, 0, &text, if news { b.state(state) } else { fg(NUMBER) }, w);
+        if news && !b.shader {
+            lit.push(((x, to), state));
+        }
+        TabCols { from: x, to }
+    };
+    if first > 0 {
+        let at = more(g, &mut lit, &tabs[..first], x, format!("{}{first} ", if b.ascii { '<' } else { '‹' }));
+        out.resize(first, at);
+        x += MORE_COLS;
+    }
+    for (i, t) in tabs.iter().enumerate().take(end).skip(first) {
+        let roll = roll(t);
         let news = matches!(roll, "blocked" | "error" | "done");
         let base = fg(if t.active { BRIGHT } else { DIM });
         let from = x;
@@ -851,9 +900,11 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
         }
         out.push(TabCols { from, to: x });
         x += 1;
-        if x >= w {
-            break;
-        }
+    }
+    if end < tabs.len() {
+        let text = format!("{}{}", tabs.len() - end, if b.ascii { '>' } else { '›' });
+        let at = more(g, &mut lit, &tabs[end..], w - columns(&text), text);
+        out.resize(tabs.len(), at);
     }
     // In cells one quiet line runs under all of it, which has a tab's colour under news.
     if !b.shader {
@@ -874,7 +925,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
             }
         }
     }
-    Bar { tabs: out, logo, apart }
+    Bar { tabs: out, seen: (first, end), logo, apart }
 }
 
 /// The tab in front in cells: it stands out of the line under the tabs, filled

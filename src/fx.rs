@@ -192,6 +192,8 @@ pub struct Scene {
     pub logos: bool,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
+    /// The first tab in the row. When that changes the row has scrolled, which is a step.
+    pub row_from: usize,
     /// How many agents work and how many are blocked.
     pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
@@ -695,6 +697,9 @@ impl Fx {
         } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
             self.gone = (0, 0);
         }
+        // The light still flies if another tab is in front as well.
+        let step = s.row_from != self.last.row_from;
+        let (jump, light) = (jump || step, jump || step && s.tab == self.last.tab);
         let mut next = BTreeMap::new();
         for q in s.tabs.iter().take(MAX_TABS) {
             let sn = state_no(q.state);
@@ -738,7 +743,7 @@ impl Fx {
             let to = (t.at.from, t.at.to - t.at.from);
             if to != self.tab.0 {
                 let from = span(self.tab.1, self.tab.0, self.tab.2.at(now));
-                self.tab = (to, from, if jump { Ev::default() } else { self.start(MOVE) });
+                self.tab = (to, from, if light { Ev::default() } else { self.start(MOVE) });
             }
         }
     }
