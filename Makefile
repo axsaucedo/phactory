@@ -128,18 +128,19 @@ space := $(empty) $(empty)
 INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(VIEW) Makefile $(shell command -v tmux) $(shell command -v fzf)
 WORKFLOWS = $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS) --passed tmp/passed.txt --inputs '$(subst $(space),$(comma),$(strip $(INPUTS)))'
 
-# The binding's tests and the pictures of ph-view, beside the workflows, and only when a file of
-# theirs changed. $(call once,NAME,FILES,COMMAND)
+# The binding's tests and the pictures of ph-view, only when a file of theirs changed. ph-view has
+# the processors for itself: it gives its terminal half a second to answer, and beside the
+# workflows its tests did not always make it. $(call once,NAME,FILES,COMMAND)
 once = k=$$({ sysctl -n kern.osversion; find $(2) -type f | sort | xargs shasum -a 256; } | shasum); \
 	if [ -z "$(ALL)$$GOLDEN" ] && [ "$$(cat tmp/passed-$(1) 2>/dev/null)" = "$$k" ]; then echo "$(1): passed before, unchanged"; \
 	else rm -f tmp/passed-$(1); $(3) && echo "$$k" > tmp/passed-$(1); fi
 
 test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests, and the pictures of ph-view)
 	@mkdir -p tmp
+	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
-	($(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))) > tmp/view.log 2>&1 & view=$$!; \
 	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
-	wait $$units || bad=1; wait $$view || bad=1; cat tmp/units.log tmp/view.log; exit $$bad
+	wait $$units || bad=1; cat tmp/units.log; exit $$bad
 
 test-all: ## Run everything whatever passed before: the check before a merge
 	@$(MAKE) test ALL=1
