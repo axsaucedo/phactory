@@ -75,7 +75,7 @@ Counted on 2026-12-25 from the repositories. `[src]`
 
 | Agent | Size | What it is |
 |---|---|---|
-| `examples/coding_agent.py` | 27 lines | A coding agent for a folder: `Coder()` and a workspace |
+| `examples/coding_agent.py` | 25 lines | A coding agent for a folder: `Coder()` and a workspace |
 | `examples/research_agent.py` | about 2 KB | Research on the web with sources |
 | `create-agent-harness`, template | 84 lines | An agent led by skills, for a job without a person |
 | Code Puppy 1.0 (`b1052c6`) | 6,837 lines; the post says 3,760 | Another coding agent built on Pax, with a move from its old version, which had 222,000 lines more |
