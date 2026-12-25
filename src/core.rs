@@ -8,13 +8,14 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// children.rs, pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, list.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
 mod keys;
 mod list;
+mod news;
 mod pane;
 mod popup;
 mod render;
@@ -193,6 +194,8 @@ pub struct Core {
     tab_spans: Vec<(i32, i32)>,
     row: TabRow,
     waits: Vec<Wait>,
+    /// What happened to the agents, for `ph wait --any`.
+    news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
@@ -303,6 +306,7 @@ impl Core {
             tab_spans: Vec::new(),
             row: TabRow::default(),
             waits: Vec::new(),
+            news: news::News::new(),
             log: None,
             last: None,
             jumped: None,
@@ -571,7 +575,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -906,6 +910,9 @@ impl Core {
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.notify.closed(id);
+            if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                self.event(id, "closed", String::new());
+            }
             self.end_run(id, None, "its pane was closed");
         } else {
             self.keep_log(id);
@@ -1219,6 +1226,7 @@ impl Core {
         if p.state == state && p.kind == kind {
             if state == "blocked" {
                 self.tell_notify(id, false); // it asks something else
+                self.turned(id, "blocked");
             }
             return;
         }
@@ -1228,7 +1236,7 @@ impl Core {
             p.since = Instant::now();
         }
         p.asked = None;
-        p.state = state.into();
+        let was = std::mem::replace(&mut p.state, state.into());
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());
         match state {
@@ -1252,6 +1260,7 @@ impl Core {
         }
         self.drop_subs(dropped);
         self.tell_notify(id, stranger);
+        self.turned(id, &was);
     }
 
     fn mark_seen(&mut self) {

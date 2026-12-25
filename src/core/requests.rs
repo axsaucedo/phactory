@@ -2,6 +2,7 @@
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
 use super::children;
+use super::news::Any;
 use super::pane::{Fg, Pane};
 use super::popup::Kind;
 use super::render::Client;
@@ -32,6 +33,8 @@ pub(super) struct Wait {
     want: Vec<String>,
     text: String,
     all: bool,
+    /// For no pane by name, but for the next thing that happens to any other.
+    pub(super) any: Option<Any>,
     pub(super) deadline: Option<Instant>,
     reply: SyncSender<Option<Reply>>,
 }
@@ -56,6 +59,11 @@ impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
     pub(super) fn wait(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+        if r.any {
+            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline, reply });
+            return self.end_waits();
+        }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
         let mut panes = Vec::new();
         for n in names {
@@ -74,12 +82,12 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {}", STATES.join(", ")))));
             return;
         }
-        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
-        self.waits.push(Wait { panes, want, text: r.text, all: r.all, deadline, reply });
+        self.waits.push(Wait { panes, want, text: r.text, all: r.all, any: None, deadline, reply });
         self.end_waits();
     }
 
     pub(super) fn end_waits(&mut self) {
+        self.find_stalled();
         let mut waits = std::mem::take(&mut self.waits);
         waits.retain_mut(|w| {
             for i in 0..w.panes.len() {
@@ -88,10 +96,17 @@ impl Core {
                 }
             }
             let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
-            let rep = if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
+            let late = w.deadline.is_some_and(|d| Instant::now() >= d);
+            let rep = if let Some(a) = &w.any {
+                match self.any_news(a) {
+                    Some(r) => r,
+                    None if late => Reply::err(format!("timed out: nothing happened; go on with --since {}", self.latest())),
+                    None => return true,
+                }
+            } else if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
                 let met = w.panes.iter().filter_map(|(_, name, m)| m.as_ref().map(|m| serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok})));
                 Reply::text(serde_json::Value::Array(met.collect()).to_string())
-            } else if w.deadline.is_some_and(|d| Instant::now() >= d) {
+            } else if late {
                 let left = w.panes.iter().filter(|p| !over(p)).filter_map(|(id, name, _)| Some(format!("{name} is {}", self.shown_now(self.panes.get(id)?))));
                 Reply::err(format!("timed out: {}", left.collect::<Vec<_>>().join(", ")))
             } else {
@@ -193,6 +208,7 @@ impl Core {
             },
             "kill" => match need(target) {
                 Ok(id) => {
+                    self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                     self.end_notes(id, Some("by ph close"));
                     self.discard(id);
                     Reply::ok()
@@ -231,6 +247,7 @@ impl Core {
                     Reply::err(self.no_tab())
                 } else {
                     for id in ids {
+                        self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                         self.end_notes(id, Some("by ph close"));
                         self.discard(id);
                     }

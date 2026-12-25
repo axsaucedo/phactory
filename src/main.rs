@@ -389,6 +389,7 @@ fn direction(word: &str) -> Option<&'static str> {
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
     let (mut state, mut text) = (String::new(), String::new());
+    let (mut any, mut since, mut stall) = (false, 0, 1800.0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_else(|| fail_exit(&format!("{w} needs a value")));
@@ -397,11 +398,16 @@ fn wait(a: &[String]) -> i32 {
             "--text" => text = value(),
             "--timeout" => secs = value().parse::<f64>().unwrap_or_else(|_| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
-            "--any" => all = false,
+            "--any" => (all, any) = (false, true),
+            "--since" => since = value().parse::<u64>().unwrap_or_else(|_| fail_exit("--since is the number that the last ph wait --any printed")),
+            "--stall" => stall = value().parse::<f64>().ok().filter(|s| *s > 0.0).unwrap_or_else(|| fail_exit("--stall is in seconds, like 1800")),
             "--json" => as_json = true,
             o if o.starts_with("--") => fail_exit(&format!("unknown option {o}; {}", rows::usage("wait"))),
             _ => panes.push(client::pane(w)),
         }
+    }
+    if panes.is_empty() && any && state.is_empty() && text.is_empty() {
+        return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
@@ -432,6 +438,22 @@ fn wait(a: &[String]) -> i32 {
         }
     }
     code
+}
+
+/// `ph wait --any`: a line for each thing that happened, and the number to go on from.
+fn wait_any(req: Value, as_json: bool) -> i32 {
+    say(client::ask(&client::my_pane(), req).map(|r| {
+        let v: Value = serde_json::from_str(&r).unwrap_or_default();
+        if as_json {
+            return r;
+        }
+        let line = |e: &Value| {
+            let said: Vec<&str> = ["kind", "message"].iter().filter_map(|k| e[k].as_str()).filter(|t| !t.is_empty()).collect();
+            let [pane, why] = ["pane", "why"].map(|k| e[k].as_str().unwrap_or(""));
+            format!("{pane} {why}{}{}\n", if said.is_empty() { "" } else { ": " }, said.join(": ")).trim_start().to_string()
+        };
+        v["events"].as_array().into_iter().flatten().map(line).collect::<String>() + &format!("since {}", v["since"])
+    }))
 }
 
 /// The reply to a request that opens a pane, with its name under that name too.

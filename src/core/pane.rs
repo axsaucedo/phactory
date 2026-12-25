@@ -196,6 +196,12 @@ pub struct Pane {
     pub(super) waiting: Instant,
     /// When it came into the state it reports.
     pub(super) since: Instant,
+    /// When a worker of its agent last came or went, and the step forward after which it
+    /// was told to have stalled (news.rs).
+    pub(super) worker: Option<Instant>,
+    pub(super) stalled: Option<Instant>,
+    /// The pane that is closing it.
+    pub(super) closer: String,
     pub exit: String,
     pub(super) copy: Option<Copy>,
     /// What the mouse is selecting, or has just copied. Not a mode: no key
@@ -514,6 +520,9 @@ impl Core {
                 unseen: false,
                 waiting: Instant::now(),
                 since: Instant::now(),
+                worker: None,
+                stalled: None,
+                closer: String::new(),
                 exit: String::new(),
                 copy: None,
                 sel: None,

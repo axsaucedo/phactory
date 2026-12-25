@@ -74,6 +74,14 @@ The file is the signal: it is not there while the page is open, and it is there 
 
 Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. Only open something when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
 
+You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
+
+```sh
+ph wait --any                       # p7 blocked: permission: edit main.go
+                                    # since 1798229289000
+ph wait --any --since 1798229289000 # the next time, with that number: nothing is lost in between
+```
+
 See who needs something, and what:
 
 ```sh

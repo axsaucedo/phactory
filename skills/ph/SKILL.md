@@ -74,6 +74,14 @@ The file is the signal: it is not there while the page is open, and it is there 
 
 Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. Only open something when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
 
+You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
+
+```sh
+ph wait --any                       # p7 blocked: permission: edit main.go
+                                    # since 1798229289000
+ph wait --any --since 1798229289000 # the next time, with that number: nothing is lost in between
+```
+
 See who needs something, and what:
 
 ```sh
@@ -149,6 +157,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph send <pane> [TEXT] [--key KEY]... [--enter]`: type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab.
 - `ph read <pane> [--history]`: the pane's visible text (--history: scrollback too). Prints the text. `--json`: `{"text":"..."}`
 - `ph wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]`: wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout. Prints the state or the text that ended it; with several panes a line for each, its name first. `--json`: `[{"pane":"p5","state":"done","text":false,"ok":true}]`
+- `ph wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]`: wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed or stalled, which is that it works for 1800 seconds, or SECS, with no turn ended and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits. Prints a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000. `--json`: `{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}`
 - `ph copied`: what was last copied in ph, with the mouse or in copy mode. Prints the text. `--json`: `{"text":"..."}`
 
 ### Arrange and close
