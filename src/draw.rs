@@ -116,8 +116,7 @@ fn is_neon(c: StyleColor) -> bool {
 pub fn sought<const N: usize>(g: &Grid) -> (bool, bool, [u32; N]) {
     let (mut neon, mut chosen, mut rows) = (false, false, [0; N]);
     for (y, r) in g.iter().enumerate() {
-        let has = |f: fn(&Style) -> bool| r.iter().any(|c| f(&c.st));
-        let (n, p) = (has(|s| is_neon(s.fg_color) || is_neon(s.bg_color)), has(|s| s.bg_color == rgb(PICKED)));
+        let (n, p) = r.iter().fold((false, false), |(n, p), c| (n || is_neon(c.st.fg_color) || is_neon(c.st.bg_color), p || c.st.bg_color == rgb(PICKED)));
         (neon, chosen) = (neon || n, chosen || p);
         if (n || p) && y < N * 24 {
             rows[y / 24] |= 1 << (y % 24);
