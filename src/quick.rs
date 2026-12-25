@@ -213,7 +213,9 @@ impl Box {
     }
 
     fn run(&mut self) -> Result<String, String> {
-        let mut keys = Decoder::new(true);
+        // Not as from a terminal with kitty keys: a key typed before SETUP came as from one
+        // without, and an Escape was then taken for the start of something and lost.
+        let mut keys = Decoder::new(false);
         let mut had = size();
         self.draw(had);
         loop {
