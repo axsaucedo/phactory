@@ -251,7 +251,8 @@ impl Box {
                         Did::Nothing | Did::Edited => continue,
                         Did::Leave => return Ok(String::new()),
                         Did::Pick => {
-                            // It drops down under what he typed.
+                            // It drops down under what he typed, some of it perhaps in this very read.
+                            self.draw(had);
                             out(TEARDOWN);
                             let from = (2 + self.rows(had.0).len()).min(had.1.saturating_sub(8)) + 1;
                             out(format!("\x1b[{from};1H\x1b[J").as_bytes());
