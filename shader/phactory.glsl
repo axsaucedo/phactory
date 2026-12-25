@@ -743,8 +743,8 @@ vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
         }
         int g = 10 + (n & 15);
         vec2 at = vec2(left + floor(CELL.x * 0.25), y);
-        // After C-a: the letter that is in the cell, moved to the middle of the tile. A tall one is higher.
-        if (g == 18 || g == 19) return tile(col, p, at, lit, letterAt(p - at - capSize() * 0.5, vec2(left + CELL.x * 0.5, ORG.y + (float(row) + (g == 18 ? MARKY : 0.46)) * CELL.y)));
+        // After C-a: the letter that is in the cell, moved to the middle of the tile. Where that is was measured in Ghostty; a tall one is higher.
+        if (g == 18 || g == 19) return tile(col, p, at, lit, letterAt(p - at - capSize() * 0.5, vec2(left + CELL.x * 0.5, ORG.y + (float(row) + (g == 18 ? 0.59 : 0.49)) * CELL.y)));
         return icon(col, p, at, g, lit);
     }
     if (pin >= 0) {
