@@ -232,6 +232,8 @@ impl Daemon {
             // and what would keep the Mac awake for a run is only written down.
             .env("PH_NOW_FILE", format!("{}/now", self.dir))
             .env("PH_AWAKE_DRY", format!("{}/awake", self.dir))
+            // The lead thinks with what the file `mind` says, never with a real model.
+            .env("PH_LEAD_MIND", format!("{} mind", self.fake))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
             // Where a workflow puts a socket of its own.

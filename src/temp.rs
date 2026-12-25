@@ -131,13 +131,18 @@ fn slug(prompt: &str) -> String {
 }
 
 fn today() -> String {
-    let mut buf = [0u8; 16];
+    local(c"%Y-%m-%d")
+}
+
+/// The time now, here, in strftime's format.
+pub fn local(format: &std::ffi::CStr) -> String {
+    let mut buf = [0u8; 64];
     // SAFETY: localtime_r fills a tm we own, strftime writes at most the size.
     let n = unsafe {
         let t = libc::time(std::ptr::null_mut());
         let mut tm: libc::tm = std::mem::zeroed();
         libc::localtime_r(&t, &mut tm);
-        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d".as_ptr(), &tm)
+        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), format.as_ptr(), &tm)
     };
     String::from_utf8_lossy(&buf[..n]).into_owned()
 }

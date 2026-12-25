@@ -92,20 +92,20 @@ fn here() -> String {
 }
 
 /// The terminal as the box needs it, until it is dropped.
-struct Raw(libc::termios);
+pub struct Raw(libc::termios);
 
 /// Keys by name, so that shift-enter is not enter, and pastes in one piece.
 const SETUP: &[u8] = b"\x1b[>1u\x1b[?2004h";
 const TEARDOWN: &[u8] = b"\x1b[<u\x1b[?2004l\x1b[0m\x1b[0 q\x1b[?25h";
 const CLEAR: &[u8] = b"\x1b[2J\x1b[H";
 
-fn out(b: &[u8]) {
+pub fn out(b: &[u8]) {
     let mut o = std::io::stdout();
     let _ = o.write_all(b).and_then(|_| o.flush());
 }
 
 impl Raw {
-    fn enter() -> Raw {
+    pub fn enter() -> Raw {
         // SAFETY: termios is plain data; TCSANOW keeps what he typed already.
         let was = unsafe {
             let mut t: libc::termios = std::mem::zeroed();
@@ -130,7 +130,7 @@ impl Drop for Raw {
     }
 }
 
-fn size() -> (usize, usize) {
+pub fn size() -> (usize, usize) {
     // SAFETY: winsize is plain data; TIOCGWINSZ fills it.
     let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
     unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
@@ -138,11 +138,11 @@ fn size() -> (usize, usize) {
 }
 
 #[derive(Default)]
-struct Box {
+pub struct Box {
     /// The pane he came from.
     at: String,
     colours: [Rgb; 3],
-    text: String,
+    pub text: String,
     /// Where the cursor is in the text, in bytes.
     cur: usize,
     /// The first row of the text shown.
@@ -306,7 +306,7 @@ impl Box {
 
     // ---- editing ----
 
-    fn insert(&mut self, s: &str) {
+    pub fn insert(&mut self, s: &str) {
         self.text.insert_str(self.cur, s);
         self.cur += s.len();
     }
@@ -356,7 +356,7 @@ impl Box {
         did
     }
 
-    fn key(&mut self, k: &KeyEv, cols: usize) -> Did {
+    pub fn key(&mut self, k: &KeyEv, cols: usize) -> Did {
         let line = self.text[..self.cur].rfind('\n').map_or(0, |i| i + 1);
         let end = self.text[self.cur..].find('\n').map_or(self.text.len(), |i| self.cur + i);
         let (ctrl, alt) = (k.mods == Mods::CTRL, k.mods == Mods::ALT);
@@ -414,7 +414,7 @@ impl Box {
 
     /// The text in rows of the box, each from and to a byte: broken at blanks,
     /// and inside a word only if it is longer than a row.
-    fn rows(&self, cols: usize) -> Vec<(usize, usize)> {
+    pub fn rows(&self, cols: usize) -> Vec<(usize, usize)> {
         let room = cols.saturating_sub(8).max(1) as i32;
         let (mut rows, mut from, mut blank, mut w) = (Vec::new(), 0, None, 0);
         let mut next = 0;
@@ -442,7 +442,7 @@ impl Box {
     }
 
     /// The row and column of the cursor. At a break it is on the later row.
-    fn place(&self, rows: &[(usize, usize)]) -> (usize, i32) {
+    pub fn place(&self, rows: &[(usize, usize)]) -> (usize, i32) {
         let y = rows.iter().rposition(|r| r.0 <= self.cur).unwrap_or(0);
         (y, columns(&self.text[rows[y].0..self.cur]))
     }
@@ -536,7 +536,7 @@ impl Box {
 }
 
 /// What a key came to.
-enum Did {
+pub enum Did {
     Nothing,
     Edited,
     Leave,

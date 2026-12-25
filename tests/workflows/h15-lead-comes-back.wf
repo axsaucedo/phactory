@@ -1,0 +1,23 @@
+# Killed, or with ph started again, it comes back by itself in what was said, and its first
+# words are the state again. It kept nothing that is not in ph or in its files.
+ref: acceptance.md L9, L12, V2
+size 150 40
+newtab A fake:claude agent --session-id parser-1
+phrun R rename-tab 1 parser
+say A work
+expect A.state=working
+phrun H harness --model haiku
+expect@10 lead.text~="1 works: parser."
+write mind "{\"say\":\"The parser is at round 3.\",\"actions\":[{\"do\":\"write\",\"path\":\"tasks.md\",\"text\":\"its tests\"}]}\n"
+say lead where is the parser
+expect@10 lead.text~="φ The parser is at round 3." mind.calls~="--model haiku" lead.state=idle
+restart
+expect@15 lead.text~="› where is the parser" lead.text~="φ The parser is at round 3." lead.text~="1 on the list." tabs=2
+write mind "{\"say\":\"Still round 3.\",\"actions\":[]}\n"
+say lead and now?
+expect@10 lead.text~="φ Still round 3." mind.log~="lead: The parser is at round 3." mind.calls.last~="--model haiku"
+signal lead 9
+gone lead
+phrun K close lead
+phrun H harness
+expect@10 focus=lead lead.text~="φ Still round 3." lead.text~="1 on the list."

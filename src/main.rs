@@ -9,6 +9,7 @@ mod core;
 mod draw;
 mod find;
 mod fx;
+mod harness;
 mod index;
 mod input;
 mod layout;
@@ -255,6 +256,10 @@ fn main() {
             Ok((pane, _)) if pane.is_empty() => 0,
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
+        },
+        "harness" => match harness::run(&a[1..]) {
+            Ok(t) if t.is_empty() => 0,
+            r => say(r),
         },
         "hook" => client::hook(),
         "index" => say(find::index()),

@@ -288,6 +288,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
+    c(PERSON, "harness [--model MODEL] [--print]", "lead", "", "the lead: the one session that runs the others for you. You say what you want, it starts and steers sessions, and it is woken when one asks, fails, finishes or stalls. It thinks with claude -p on your plan (MODEL: sonnet, or what you say) and knows what is in ~/.ph/lead. Goes to it, or opens it in a tab. --print is what it sees, as text"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),

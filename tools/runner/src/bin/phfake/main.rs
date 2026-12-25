@@ -60,6 +60,12 @@
 //!                   printed passed on, and Ghostty's name when it is asked. Each
 //!                   SIGUSR2 adds a line to the file "reloads", as Ghostty reads its
 //!                   config again.
+//!   phfake mind ...  not for a pane: stands in for `claude -p` when ph harness thinks (PH_LEAD_MIND).
+//!                   Its answers are the lines of the file "mind" in PH_DIR, a JSON object each
+//!                   with say and actions, one for each call; after "slow " it takes 3 s, and
+//!                   with none left it says nothing. What it was asked goes to "mind.log", its
+//!                   options to "mind.calls", a line for each call. With a file "logged-out"
+//!                   it fails as claude does without a login, and so does `auth status`.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -291,6 +297,37 @@ fn transcript(a: &[String], store: &str) {
     mkdir_all(path.rsplit_once('/').expect("a folder").0, 0o700);
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).expect("the transcript");
     f.write_all(text.as_bytes()).expect("written");
+}
+
+/// See `mind` at the top. The answers have the shape of a real one (claude 2.1.358).
+fn mind(a: &[String]) {
+    let dir = std::env::var("PH_DIR").unwrap_or_default();
+    let out = std::path::Path::new(&format!("{dir}/logged-out")).exists();
+    if a.first().is_some_and(|a| a == "auth") {
+        println!("{{\"loggedIn\": {}}}", !out);
+        std::process::exit(out as i32);
+    }
+    let add = |name: &str, text: &str| {
+        let f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{name}"));
+        let _ = f.and_then(|mut f| f.write_all(text.as_bytes()));
+    };
+    let mut asked = String::new();
+    let _ = std::io::stdin().read_to_string(&mut asked);
+    let long = |i: usize| i > 0 && ["--system-prompt", "--json-schema"].contains(&a[i - 1].as_str());
+    add("mind.calls", &((0..a.len()).filter(|i| !long(*i)).map(|i| if a[i].is_empty() { "''" } else { &a[i] }).collect::<Vec<_>>().join(" ") + "\n"));
+    add("mind.log", &format!("===== asked\n{asked}"));
+    if out {
+        println!(r#"{{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}}"#);
+        std::process::exit(1);
+    }
+    let script = std::fs::read_to_string(format!("{dir}/mind")).unwrap_or_default();
+    let (first, rest) = script.split_once('\n').unwrap_or((&script, ""));
+    let _ = std::fs::write(format!("{dir}/mind"), rest);
+    if first.starts_with("slow ") {
+        sleep_ms(3000);
+    }
+    let answer = first.trim_start_matches("slow ").trim();
+    println!(r#"{{"type":"result","is_error":false,"structured_output":{}}}"#, if answer.is_empty() { r#"{"say":"","actions":[]}"# } else { answer });
 }
 
 fn osc7501(state: &str, kind: &str) -> String {
@@ -806,6 +843,9 @@ fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "transcript") {
         return transcript(&argv[2..], &std::env::var("STORE").unwrap_or(argv.get(2).cloned().unwrap_or_default()));
+    }
+    if argv.get(1).is_some_and(|a| a == "mind") {
+        return mind(&argv[2..]);
     }
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
