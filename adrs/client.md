@@ -231,6 +231,7 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 - **A tab** is a heading in the order of the tab row, with its own panes under it and no other's.
+- **A heading is open or closed.** Enter or a click changes it, in both groupings. Closed, it says how many panes it has and has the mark of the one that has waited longest, so that nothing that needs him is hidden, and it stands for the pane in front if that is under it. Which are closed is kept while ph runs and not over a restart. Searching finds panes under closed ones too, and then Enter is for a pane and never for a heading.
 
 
 ## The automations are a second list in the overview's popup

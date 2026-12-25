@@ -424,7 +424,7 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
 // ---- icons ----------------------------------------------------------------------------------------------------
 // The signs of the sidebar and the numbers of the tabs, drawn over their cells. Every glyph is lines round 0, 0 in
 // a box from -1 to 1 that it fills evenly to both sides, so that it is in the middle of its cap.
-// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, 17 a pin.
+// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, 17 search, 18 a pin.
 // g and v: which, and where in that box. px: how many pixels 1 is.
 float sdIcon(int g, vec2 v, float px) {
     #define L(a, b, c, d) sdSeg(v, vec2(a, b), vec2(c, d))
@@ -448,7 +448,8 @@ float sdIcon(int g, vec2 v, float px) {
     }
     if (g == 16) return min(min(A(0., -.48, .52, 282.5, 102.5), L(.471, -.26, .12, .10)), min(L(.12, .10, 0., .38), L(0., .98, 0., 1.)));
     if (g == 13 || g == 14) return max(sdSeg(v, vec2(-.50, 0.), vec2(.50, 0.)) - .46, .52 - length(v - vec2(g == 13 ? .50 : -.50, 0.)));   // a pill, its knob at one end
-    if (g == 17) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
+    if (g == 17) return min(O(-.24, -.24, .76), L(.30, .30, 1., 1.));
+    if (g == 18) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
     return min(min(L(-1., .76, -1., -.76), L(-1., -.76, -.28, -.76)), min(min(L(-.28, -.76, .04, -.42), L(.04, -.42, 1., -.42)), min(L(1., -.42, 1., .76), L(1., .76, -1., .76))));
 }
 float ia(float d, float w) { return 1.0 - smoothstep(w - BLUR, w + BLUR, d); }
@@ -463,7 +464,7 @@ vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
     float S = capSize(), u = S / 23.0, dim = iconDim(lit);
     vec2 v = p - at - S * 0.5;
     if (max(abs(v.x), abs(v.y)) > S * 0.5 + 3.0) return col;
-    bool tile = g != 17;
+    bool tile = g != 18;
     float w = max((tile ? 2.4 : 2.6) * u, 1.6), r = ((tile ? 14.0 : 18.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
     vec3 c = iconInk(p, lit);
     if (!tile) return mix(col, mix(c, vec3(1.0), 0.15) * dim, on);
@@ -720,7 +721,7 @@ vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
     if (pin >= 0) {
         float at = text.x + float(pin) * CELL.x;
         if (int(x) == pin) col = src(vec2(at - CELL.x * 0.4, p.y));
-        col = icon(col, p, vec2(at + floor(CELL.x * 0.25), y), 17, lit);
+        col = icon(col, p, vec2(at + floor(CELL.x * 0.25), y), 18, lit);
     }
     return folder(col, p, vec2(left + 1.0, y), kind == 3, pin < 0 ? n : 0, lit);
 }

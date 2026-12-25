@@ -1,7 +1,7 @@
 # The sidebar has fixed entries over the list, New, Automations and Projects, and under
 # it, the switch (o07), Settings and Keys, with a thin line between. They are rows like the others: j and k
-# reach them, C-k and C-j go from zone to zone, Enter or a click opens one, and typing the
-# start of a name finds it. The Automations say how many are late and how many run now. In
+# reach them, C-k and C-j go from zone to zone, Enter or a click opens one, and searching for
+# the start of a name finds it (o13). The Automations say how many are late and how many run now. In
 # a narrow sidebar that is one number.
 ref: own
 write now "2026-12-24 15:00"
@@ -13,7 +13,7 @@ newtab A fake agent
 phrun R rename-tab 2 docs
 tab 1
 termkeys T C-a g
-expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ /  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.34~="│ ────" T.row.35~="│ ~  tabs " T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
+expect side=34 side_at=p1 T.row.2~="│ /  search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ #  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.34~="│ ────" T.row.35~="│ ~  tabs " T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
 expect T.row.4!~="late" T.row.4!~="now"
 # From zone to zone, and no further than the last.
 termkeys T C-k
@@ -74,18 +74,19 @@ termraw T "\x1b[<0;10;12M\x1b[<0;10;12m"
 expect focus=A
 tab 1
 # Typed, all is one list, the entries first. A name has to begin so.
-termkeys T C-a g s e
+termkeys T C-a g / s e
 expect side_at=settings T.row.3~="▌=  Settings" T.row.4!~="Projects" T.row.37!~="Keys"
 termkeys T Enter
 expect view=settings
 termkeys T Escape
 expect side_at=settings
-termkeys T d o c s
+termkeys T / d o c s
 expect side_at=A T.row.3~="│ 2 docs" T.row.36!~="Settings"
 termkeys T C-u z z
 expect T.screen~="nothing matches"
 termkeys T C-u
 expect side_at=settings T.row.3~="│ +  New"
+termkeys T Escape
 termkeys T Escape
 # What is late, and what runs now.
 phrun J auto add scan --when "daily 07:00" "Scan it all"

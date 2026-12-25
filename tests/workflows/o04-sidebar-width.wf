@@ -36,11 +36,11 @@ expect side=49 side_at=A
 termkeys T C-a Up C-a j
 expect side=49 side_at=A p1.text!~="l"
 sleep 700
-# Later l is a letter to search with, as any other.
+# Later h and l move in the list again (o13).
+termkeys T h
+expect side=49 side_at~="heading"
 termkeys T l
-expect side=49
-termkeys T Backspace
-expect side=49 side_at=A
+expect side=49 side_at=p1
 # From a pane the keys move the divider beside it; alone in its tab, this edge.
 termkeys T Escape C-a Right
 expect side=49 side_at=

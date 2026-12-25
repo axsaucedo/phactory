@@ -27,9 +27,10 @@ expect side_at=p1
 # One waits: its mark is on the heading.
 say B ask
 expect B.state=blocked T.row.10~="▲ 5 ▸ │" T.sgr.28.10~="38;2;251;183;41" T.screen!~="permission"
-termkeys T p e r m i s s i o n
+termkeys T / p e r m i s s i o n
 expect side_at=B T.screen~="permission: edit main.go" T.row.3~="│ shop "
-termkeys T C-u Escape
+termkeys T Escape
+termkeys T Escape
 termraw T "\x1b[<0;6;11M\x1b[<0;6;11m"
 expect T.row.10~=" ▾ │" T.row.11~="phfake · tab 4 ← desk" T.row.12~="permission" focus=p1 side_at=
 # Closed over the pane in front, it stands for that.

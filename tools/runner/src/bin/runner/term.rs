@@ -314,7 +314,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         // Past 11 panes the places of these have other panes in them.
         let n = if panes <= 11 && w[15] >> 9 & 1 == 1 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
         let what = match n >> 1 & 7 {
-            1 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys"].get((n >> 4).wrapping_sub(10) as usize).unwrap_or(&"?"),
+            1 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys", "search"].get((n >> 4).wrapping_sub(10) as usize).unwrap_or(&"?"),
             2 => "closed",
             3 => "open",
             _ => "?",

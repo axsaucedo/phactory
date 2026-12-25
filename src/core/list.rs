@@ -13,7 +13,7 @@ use super::{Core, Dir};
 use crate::draw::{self, Brush, Cell, Grid};
 use crate::fx;
 use crate::index;
-use crate::input::{self, Ev, MouseEv};
+use crate::input::{self, Ev, KeyEv, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
 use crate::rows::{self, Filter, Row};
@@ -36,9 +36,12 @@ const DEEP: usize = 4;
 /// the name, and the key after C-a that does the same. The shader can draw an icon over
 /// the sign (`ICONS`), and these are for everybody else.
 /// The switch has the name of what it is set to (`Core::entry_label`).
-const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("~", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
+const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("#", "Projects", ""), ("~", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
 /// Their icons in the shader are numbered from here on, the switch with one for each side.
 const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
+/// The row at the top to search in. It is no entry: no key stops there but `/`.
+const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
+const SEARCH_ICON: u32 = 17;
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
@@ -95,9 +98,11 @@ pub(super) struct List {
     pub(super) filter: String,
     /// What it lists: panes, or one of the views.
     pub(super) what: What,
-    /// In a view: he types in its filter, and a question that waits for a yes.
+    /// In a view and in the sidebar: he types in its filter, and a question that waits for a yes.
     pub(super) typing: bool,
     pub(super) ask: Option<String>,
+    /// In the sidebar: where he was when he began to search.
+    pub(super) from: PaneId,
 }
 
 /// A line of the list as drawn: whose it is, and what a click on it means.
@@ -142,7 +147,7 @@ pub(super) struct Side {
     from: Option<(Vec<Open>, PaneId, Rect, Brush, usize)>,
     /// How many automations are late and run now.
     late: (usize, usize),
-    /// What was typed at its top, if it had the keys.
+    /// What was typed at its top, if he searched.
     typed: Option<String>,
     cells: Grid,
     top: usize,
@@ -339,17 +344,15 @@ impl Core {
         self.side.from = None;
     }
 
-    /// `*` in the sidebar: pin the project of what is selected, or no more. False if
-    /// it is in none, and then it is typed.
-    fn pin_key(&mut self) -> bool {
-        let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return false };
-        let Some(g) = self.side_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return false };
+    /// `*` or `p` in the sidebar: pin the project of what is selected, or no more.
+    fn pin_key(&mut self) {
+        let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
+        let Some(g) = self.side_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
         if g.key == TEMPORARY {
             self.say("cannot pin it", "what is temporary is no project".into());
         } else {
             self.pin(&g.key, !g.pinned);
         }
-        true
     }
 
     /// The last one pinned comes under the others.
@@ -492,50 +495,115 @@ impl Core {
 
     /// A key while a list has them. False if it is none of the list's and goes
     /// on to ph's keys without a prefix. In the popup what is typed filters,
-    /// so only arrows, C-j and C-k move there; in the sidebar j and k do too, as
-    /// long as nothing is typed in its line, and C-j and C-k then go from zone to zone.
+    /// so only arrows, C-j and C-k move there.
     pub(super) fn list_key(&mut self, e: &Ev) -> bool {
         if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
             return self.view_key(e);
         }
         let popup = self.list.is_some();
-        let short = matches!(e, Ev::Key(k) if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some());
-        let Some(l) = self.keyed() else { return false };
-        match e {
-            Ev::Paste(b) => l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control())),
-            Ev::Key(k) => {
-                let zone = (!popup && l.filter.is_empty() && k.mods == Mods::CTRL).then_some(k.cp);
-                let j = if popup || !l.filter.is_empty() { Mods::CTRL } else { k.mods };
-                let step = match (k.key, k.cp) {
-                    (Key::ArrowDown, _) => 1,
-                    (Key::ArrowUp, _) => -1,
-                    (_, 'j') if k.mods == j => 1,
-                    (_, 'k') if k.mods == j => -1,
-                    _ => 0,
-                };
-                if let Some(c @ ('j' | 'k')) = zone {
-                    self.zone_step(c == 'j');
-                } else if step != 0 {
-                    self.list_step(step);
-                } else if k.key == Key::Escape {
-                    (self.list, self.side_keys) = (None, None);
-                    self.mark_seen();
-                } else if k.key == Key::Enter {
-                    let at = self.list_at();
-                    self.jump(at);
-                } else if short {
-                    return false; // the same as after C-a
-                } else if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
-                    return false; // to another tab, which closes it
-                } else if !popup && k.mods == Mods::CTRL && (k.cp == 'h' || k.cp == 'l') {
-                    self.leave_side(if k.cp == 'h' { b'L' } else { b'R' });
-                } else if popup || !l.filter.is_empty() || k.text != "*" || !self.pin_key() {
-                    self.keyed().into_iter().for_each(|l| input::edit_line(&mut l.filter, k));
-                }
+        let searching = popup || self.side_keys.as_ref().is_some_and(|l| l.typing);
+        let k = match e {
+            Ev::Paste(b) if searching => {
+                let text = String::from_utf8_lossy(b);
+                self.keyed().into_iter().for_each(|l| l.filter.extend(text.chars().filter(|c| !c.is_control())));
+                self.first_found();
+                return true;
             }
-            _ => {}
+            Ev::Key(k) => k,
+            _ => return true,
+        };
+        // The same as after C-a, or to another tab, which closes it.
+        if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some() || k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+            return false;
+        }
+        match (k.key, k.cp) {
+            (Key::ArrowDown, _) => self.list_step(1),
+            (Key::ArrowUp, _) => self.list_step(-1),
+            (Key::Enter, _) => {
+                let at = self.list_at();
+                self.jump(at);
+            }
+            (_, 'h' | 'l') if !popup && k.mods == Mods::CTRL => self.leave_side(if k.cp == 'h' { b'L' } else { b'R' }),
+            _ if !searching => self.side_key(k),
+            (_, 'j') if k.mods == Mods::CTRL => self.list_step(1),
+            (_, 'k') if k.mods == Mods::CTRL => self.list_step(-1),
+            (Key::Escape, _) if !popup => self.side_keys.iter_mut().for_each(|l| (l.typing, l.filter, l.at) = (false, String::new(), l.from)),
+            (Key::Escape, _) => self.close_popup(),
+            _ => {
+                self.keyed().into_iter().for_each(|l| input::edit_line(&mut l.filter, k));
+                self.first_found();
+            }
         }
         true
+    }
+
+    /// What he typed in the sidebar has changed: the first that fits is selected, or with
+    /// nothing typed where he was.
+    fn first_found(&mut self) {
+        if let Some(l) = self.side_keys.as_mut().filter(|_| self.list.is_none()) {
+            l.at = if l.filter.is_empty() { l.from } else { 0 };
+        }
+    }
+
+    /// A key in the sidebar while he does not search there: they move, as in a tree of
+    /// files, and none is typed.
+    fn side_key(&mut self, k: &KeyEv) {
+        match (k.key, k.cp) {
+            (_, 'j' | 'k') if k.mods == Mods::CTRL => self.zone_step(k.cp == 'j'),
+            _ if !(k.mods.is_empty() || k.mods == Mods::SHIFT) => {}
+            (Key::Escape, _) => {
+                self.side_keys = None;
+                self.mark_seen();
+            }
+            (Key::ArrowLeft, _) => self.side_out(),
+            (Key::ArrowRight, _) => self.side_in(),
+            _ => match k.text.as_str() {
+                "j" => self.list_step(1),
+                "k" => self.list_step(-1),
+                "h" => self.side_out(),
+                "l" => self.side_in(),
+                "/" => self.search(),
+                "*" | "p" => self.pin_key(),
+                _ => {}
+            },
+        }
+    }
+
+    /// `/`, or a click on its row: he types there what he looks for.
+    fn search(&mut self) {
+        if self.side_keys.is_none() {
+            self.enter_side();
+        }
+        if let Some(l) = &mut self.side_keys {
+            if !l.typing {
+                (l.typing, l.from) = (true, l.at);
+            }
+            self.pressed = Some(fx::Press::Row(SEARCH));
+        }
+    }
+
+    /// `l`: into what is selected. An open heading leads to its first pane, a closed
+    /// one opens, and all else is as with Enter.
+    fn side_in(&mut self) {
+        let Some(at) = self.list_at() else { return };
+        match self.side_groups().into_iter().find(|g| g.id() == at) {
+            Some(g) if g.panes.is_empty() => {}
+            Some(g) if !g.closed => self.list_step(1),
+            _ => self.jump(Some(at)),
+        }
+    }
+
+    /// `h`: from a pane to its heading, and an open heading closes.
+    fn side_out(&mut self) {
+        let Some(at) = self.list_at() else { return };
+        for g in self.side_groups() {
+            if g.id() == at {
+                return if g.closed || g.panes.is_empty() {} else { self.jump(Some(at)) };
+            }
+            if g.panes.iter().any(|o| o.row.id == at) {
+                self.side_keys.iter_mut().for_each(|l| l.at = g.id());
+            }
+        }
     }
 
     /// What can be selected, in order.
@@ -617,8 +685,8 @@ impl Core {
 
     /// What was found by typing is acted on where it stands in the whole list.
     fn unfilter(&mut self, at: Option<PaneId>) {
-        if let Some((l, at)) = self.side_keys.as_mut().filter(|l| !l.filter.is_empty()).zip(at) {
-            (l.at, l.filter) = (at, String::new());
+        if let Some((l, at)) = self.side_keys.as_mut().filter(|l| l.typing).zip(at) {
+            (l.at, l.typing, l.filter) = (at, false, String::new());
         }
     }
 
@@ -638,6 +706,10 @@ impl Core {
         }
         if click {
             let r = layout::inner(bx, self.pad());
+            if popup.is_none() && m.y == r.y {
+                self.search();
+                return true;
+            }
             let hit = match (popup, &self.list) {
                 (Some(_), Some(l)) => {
                     let (r, _) = split(r, &l.what);
@@ -723,7 +795,7 @@ impl Core {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
-        let typed = self.side_keys.as_ref().map(|l| l.filter.clone());
+        let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| l.filter.clone());
         let rows = self.side_panes();
         let late = self.auto_late();
         let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && s.late == late;
@@ -741,9 +813,10 @@ impl Core {
             let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
             let seen = zones.placed(r.h, top);
-            if let Some(t) = &typed {
-                search_line(&mut g, t, "type to search", r.w, brush);
-            }
+            // What he looks for takes the place of the word.
+            let (text, ink) = typed.as_deref().filter(|t| !t.is_empty()).map_or(("search", draw::GREY), |t| (t, draw::BRIGHT));
+            draw::put(&mut g, 1, 0, "/", draw::fg(if typed.is_some() { draw::BRIGHT } else { draw::GREY }), r.w);
+            draw::put(&mut g, 4, 0, text, draw::fg(ink), r.w - 1);
             for (y, l) in &seen {
                 l.draw(&mut g, *y, 0, r.w, brush);
             }
@@ -752,7 +825,7 @@ impl Core {
                 draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
             }
             if seen.is_empty() {
-                draw::put(&mut g, 3, 1, "nothing matches", draw::fg(draw::DIM), r.w);
+                draw::put(&mut g, 4, 1, "nothing matches", draw::fg(draw::DIM), r.w);
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
             let mut icons = vec![0; (r.y + r.h).max(0) as usize];
@@ -760,6 +833,10 @@ impl Core {
             for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
                 icons[(r.y + y) as usize] = l.icon(&g[*y as usize]).number();
                 rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
+            }
+            if self.side_icons(brush) && r.h > 0 {
+                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, lit: typed.is_some(), ..Default::default() }.number();
+                rows_of[r.y as usize] = SEARCH;
             }
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {

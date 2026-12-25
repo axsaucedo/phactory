@@ -46,12 +46,12 @@ term U 140 40
 expect U.row.35~="│ ~  tabs" U.row.13~="│ 3 fix"
 # A project's name finds the panes in it, and the switch is found by its own.
 phrun L look group=projects
-termkeys U C-a g s h o p
+termkeys U C-a g / s h o p
 expect U.row.3~="│ shop " U.row.4~="bash" U.row.5~="bash" U.screen!~="│ docs" side_at=S
 termkeys U C-u p r o j
-expect U.row.3~="/  Projects" U.row.4~="~  projects"
+expect U.row.3~="#  Projects" U.row.4~="~  projects"
 termkeys U Down Enter
-expect side_at=switch U.row.2~="type to search" U.row.35~="▌~  tabs"
+expect side_at=switch U.row.2~="/  search" U.row.35~="▌~  tabs"
 # It is a setting like the others.
 termkeys U Escape C-a S
 termkeys U / g r o u p
