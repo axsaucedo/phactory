@@ -121,6 +121,7 @@ view: ## Build ph-view, which draws the pages of ph view (target/view)
 
 # The folders in it are those that ph looks in, so that bin and share can be copied to ~/.local.
 # A Rust binary holds the paths of the sources it was built from: the home folder is taken out of them.
+# An archive holds the name of who made it: that is root here.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
 dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and ph-view, with a checksum
@@ -130,7 +131,7 @@ dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and ph-view
 	cp $(VIEW) tmp/dist/$(DIST)/share/ph/
 	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
 	cp LICENSE NOTICE tmp/dist/$(DIST)/
-	COPYFILE_DISABLE=1 tar -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
+	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
 	cd tmp/dist && shasum -a 256 $(DIST).tar.gz > $(DIST).tar.gz.sha256
 
 tools: ## Build the test runner and the fake programs (target/tools)
