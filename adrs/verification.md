@@ -17,6 +17,7 @@ A workflow that fails only when others run beside it has found something: two th
 
 ## Invariants are checked after every step
 
+After each step the runner checks rules that must always hold (`invariants` in `wf.rs`): every box stays between the tab bar and the status line, boxes do not overlap and cover the area (a zoomed pane and a popup float over the others), exactly one tab is active, the focus is in it or in the popup, every terminal and program has its pane's size, and a focused pane with a client attached is never unseen. With a real client that shows the whole window at the layout's size it also checks what the client drew (`drawn_invariants` in `term.rs`): that every cell shows what the daemon thinks it shows and has the link it should (the request `frames`), that nothing but printable ASCII was sent in a link, that the letters and lines are at the same places in a terminal that counts the columns of emoji in another way, and that the tab bar and the focused border are there.
 
 Why: most layout bugs break one of these somewhere in the middle of a workflow, long before an `expect` would notice. The comparison of cells is there because a row that was moved by an emoji went unseen for days: two clients that are both wrong show the same, and the emulator that read them back counted as ph did and not as Ghostty does. `d29` makes hundreds of repaints like Claude Code's with such characters, and `phfake tui` is the program that does.
 
