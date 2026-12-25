@@ -97,7 +97,7 @@ impl Core {
         let of = |name: &str, q: &str| [name, q].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
         let (state, kind, msg) = match (state.as_str(), first) {
             ("blocked", _) => {
-                let whose = p.children.iter().find(|c| c.is_asked(&msg)).map_or("", |c| &c.name);
+                let whose = p.children.iter().filter(|c| c.is_asked(&msg)).min_by_key(|c| c.since).map_or("", |c| &c.name);
                 let msg = of(whose, &msg);
                 (state, kind, msg)
             }

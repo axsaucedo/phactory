@@ -334,5 +334,6 @@ Appended as they happen, newest last.
 - 2026-12-25. Review picks. A status message is counted in bytes: 2,048 pass, 2,049 drop the whole report, and 1,025 times `é` do as well.
 - 2026-12-25. Review picks. What the ledger of automations costs the core for each change, read whole: 1.0 ms with 100 runs, 2.7 with 1,000 and 12 with 10,000 (5 MB), at a load of 30. Nearly all of it is parsing. Not felt, so it stays as it is; with 100,000 it would be. An automation that runs every hour needs more than a year for 10,000.
 - 2026-12-25. Review picks. `j03` can still lose its race under load (`ph wait B` in the background asks after B was closed): 1 of 8 runs here, at a load of 38.
+- 2026-12-25. Subagents. A hook and a status record tell of one question by two ways and in either order, and only equal words join them. We have seen those words for `Bash` alone. For another tool the pane may say the question without the name. Two subagents that ask the same words are named in the order they asked.
 - 2026-12-25. Subagents. A pane now has two states: what its agent said (`Pane::own`) and what it shows. Rules about reports ask the first, all else the second.
 - 2026-12-25. Subagents. `expect` looks again at the daemon's state but not at what a command printed once, so `phrun J ls --json` right after `say` is a race. The runner has the children as `A.children` for that.

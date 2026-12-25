@@ -51,6 +51,16 @@ say A asks a3 echo one two three
 say A report state=blocked,kind=permission,msg=approve Bash: echo one…
 expect A.msg="lint: approve Bash: echo one…"
 say A y
+# Two that ask the same are named in the order they asked.
+say A report state=working,id=a5,title=second
+say A asks a5 make test
+expect A.msg="second: approve Bash: make test"
+say A asks a3 make test
+say A report state=blocked,kind=permission,msg=approve Bash: make test
+expect A.children="lint blocked approve Bash: make test, second blocked approve Bash: make test" A.msg="second: approve Bash: make test"
+say A report state=clear,id=a5
+expect A.msg="lint: approve Bash: make test"
+say A y
 say A report state=clear,id=a3
 # The turn is over and a subagent goes on. It asks, and is answered: he waits no more
 # for anything, and it is not news again that the turn is over.
