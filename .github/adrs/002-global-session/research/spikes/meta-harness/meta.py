@@ -118,7 +118,7 @@ def schedule(name, when, folder, prompt="", command="", skip_if="", agent="claud
         if run["outcome"]:
             break
     printed = ph("auto", "log", name, run["run_id"])[-600:]
-    return f"{out}\nTried once now. Outcome: {run['outcome'] or 'it runs'} (nothing-to-do: skip_if exited with 0). What was printed:\n{printed}\nIf the check is wrong, call schedule again with the same name."
+    return f"{out}\nTried once now. {'skip_if said there is nothing to do, so it was NOT started' if run['outcome'] == 'nothing-to-do' else 'skip_if let it start, and it is ' + (run['outcome'] or 'still running')}. What was printed:\n{printed}\nIf the check is wrong, call schedule again with the same name."
 
 
 def note(text):
