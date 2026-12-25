@@ -504,12 +504,15 @@ impl Core {
                     c.1 += 1;
                 }
             }
+            // One that needs him while it works counts as both.
+            counts[0].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        // The φ is the lead's tab.
-        let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (draw::roll(&t), t.active));
+        // The φ is the lead's tab. It calls him as well while the lead needs him and works on.
+        let needs = self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
+        let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (if needs { "blocked" } else { draw::roll(&t) }, t.active));
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
         // The tab in front comes into view when another one is, or the row is another one.

@@ -125,6 +125,7 @@ Request fields (all optional except `op`):
 | `hint` | [string, string] or null | `ui`: something outside `ph` that is not set up, as a word and a sentence; the status line shows it for 10 s |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 | `panes`, `all` | string array, bool | `wait`: the panes, and whether to wait for all of them or for the first |
+| `about` | string | `newtab`, `split`: what the session in the pane is about, as for `about` below |
 | `size`, `at` | string | `popup`: its size, and where the room it leaves goes, in percent of the window: `80x60` |
 | `temporary` | string | `newtab`, `split`: the pane is temporary, with this key |
 | `parent` | string | `newtab`, `split`, `quick`: the pane it was started from, if that is not `from` (the box of the quick prompt says the pane under it) |
@@ -139,6 +140,7 @@ Request fields (all optional except `op`):
 | `split` | Split `pane` (or the focused one); `data` = `"v"` puts the new pane below, anything else to the right. The new pane is focused, unless the request came from a pane or has `no_focus`, as for `newtab`. | `id`, `text` |
 | `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
 | `quick` | A quick prompt's agent, or a quick shell, in the popup: opens the default program in `cwd` as `popup` does, in place of the box that asked, and types `data` into it (empty: nothing, only the shell). `text` = the agent it starts, empty for a shell: Escape is that agent's, and closes a shell. `temporary` and `parent` as for `newtab`. An error if another popup is open. | `id`, `text` = pane name |
+| `about` | What the session in `pane` is about and where it ends, for the lists: `text`, made one line. Empty takes it away. Saved with the layout. | ok |
 | `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |
 | `focus` | Focus `pane` and make its tab active. With `from` empty (the owner, or his click on a notification) he gets to see it too: the overview closes, the keys leave the sidebar, and a popup of ph's own closes. A popup he runs something in stays, and the status line says that the pane is under it. | ok, `text` = the terminal device of the Ghostty window that shows the pane, where he was last; empty if none does |
 | `tab` | `a` > 0: make tab `a` (1-based) active. Else `b` = +1 or -1: next or previous, wrapping. An error if there is no such tab. | `text` = the pane now in front |
@@ -150,6 +152,7 @@ Request fields (all optional except `op`):
 | `advance` | For the tests, and refused unless `PH_NOW_FILE` is set: the daemon's own clock goes `a` ms ahead. What is due in that time happens in its order, each at its time, and what panes print meanwhile is handled first. `data` is then sent to every window, so that a test knows when it has all that came before. An error while another one is still under way. | ok, once the clock is there |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `frames` | For the tests: a change that waits for its frame is drawn first, then what each client that draws the window should show by now, a list of rows of cells for each. A cell is its text, empty for a blank one and for the second half of a wide one. With them the links, and the numbers of the programs' pictures in each row. Not logged. | `text` = JSON |
+| `panes` | Every pane but a popup of ph's own (the finder), without the screens, so that the finder can ask at every letter: `pane`, `tab`, `focused` (in front in its tab, whatever floats over it), `state` (as `shown` in section 4), `program`, `folder`, `shell` (its own shell is in front, so something can be typed into it), `session`, and `resume`, the command that resumes that session, `temporary` (its key, or null), and `row`, what a list shows of it (`rows::Row`: tab, name, icon's agent, state, what it is about, what it says, how long). Not logged. | `text` = JSON list |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
@@ -216,8 +219,11 @@ Each of `panes`:
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
 | `auto` | The automation whose run it is or was, else empty. |
 | `shell` | Whether its own shell is in front, so that what is typed is a command. |
+| `state`, `kind` | From OSC 7501 (section 6): `none`, `idle`, `working`, `blocked`, `done`, `error`; kind `permission`, `question`, `auth`, `needs` (section 6) or empty. |
 | `msg` | The agent's own message from its last OSC 7501 report, or `2 things still running` for one that has ended its turn with that many behind it. When a child asks, the child's name comes first: `docs: approve Bash: make`. |
+| `about` | What its session is about and where it ends, whole, else empty (`about` in section 3). The lists show one line of it. `ph ls --json` has it too. |
 | `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
+| `needs` | What its session needs the owner for (section 6), else empty. It stays while another question is `msg`. `ph ls --json` has it too. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
@@ -282,6 +288,11 @@ The decoded `msg` may have 2,048 bytes of UTF-8 and no newline: with more, or wi
 
 Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permission:id=startup/hooks` before any record of its own. It has no title, so the row does not count it, and the pane is `blocked` with `startup/hooks` as its message until the record is cleared.
 
+
+
+`wait` ends with it as with `blocked`, in both states, and its answer has `needs`, the reason. One that waits for `done` and not for `blocked` ends with `ok` false once the pane is `blocked` by it.
+
+**A prompt without a record.** For some prompts, as `Allow HOST in the sandbox?` of Claude Code 2.1.358, the agent sends no record, and says `done`. Its hook `Notification` with `notification_type` = `permission_prompt` runs six seconds after any prompt, so `ph hook` sends `asks` with its message and no `name`. If the pane is not `blocked` already it is then, with kind `permission`, until anything is typed in it or the agent sends its next record.
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 

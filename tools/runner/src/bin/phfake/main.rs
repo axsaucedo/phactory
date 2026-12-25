@@ -15,7 +15,9 @@
 //!                   The hooks of ph setup run in it, and the report stays `working`
 //!                   until nothing is left. bg-ask asks for something behind it.
 //!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
-//!                   plain words; asks ID COMMAND runs the hook of a subagent's permission.
+//!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
+//!                   prompts TEXT that of a prompt that no record tells of, and
+//!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
@@ -28,6 +30,9 @@
 //!                   and an id whose folder is there without a word in it;
 //!                   with the id "unseen" it leaves no files at all, like one
 //!                   that has only just started.
+//!                   A line that begins with "From ", as ph tell sends it, begins a turn, or
+//!                   waits for the end of the one that goes on: "took N lines: FIRST | LAST".
+//!                   With --paste it asks for bracketed paste, and a paste is one line.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -157,6 +162,13 @@ struct FakeProg {
     session: String,
     line: Vec<u8>,
     agent: bool,
+    /// --paste: it knows bracketed paste, what has come of an escape sequence, and whether it is in one.
+    pastes: bool,
+    held: Vec<u8>,
+    pasting: bool,
+    /// It works, and what was sent to it meanwhile.
+    busy: bool,
+    queue: Vec<String>,
     cols: u16,
     rows: u16,
     exit_code: i32,
@@ -360,7 +372,8 @@ impl FakeProg {
                 if !self.prompt.is_empty() {
                     return out + &hello + &osc7501("working", "") + &format!("prompt {}\r\n> ", quote(self.prompt.as_bytes()));
                 }
-                out + &hello + &osc7501("idle", "") + "> "
+                self.pastes = argv.iter().any(|a| a == "--paste");
+                out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &osc7501("idle", "") + "> "
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
             "mouse" => out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n",
@@ -393,7 +406,16 @@ impl FakeProg {
         }
         let mut echo = Vec::new();
         for &c in b {
+            if self.pastes && (c == 0x1b || !self.held.is_empty()) {
+                self.held.push(c);
+                if self.held.len() == 6 {
+                    self.pasting = self.held == b"\x1b[200~";
+                    self.held.clear();
+                }
+                continue;
+            }
             match c {
+                b'\r' | b'\n' if self.pasting => self.line.push(b'\n'),
                 b'\r' | b'\n' => {
                     echo.extend_from_slice(b"\r\n");
                     let line = lossy(&std::mem::take(&mut self.line));
@@ -471,7 +493,25 @@ impl FakeProg {
             };
             return (s + PROMPT, false);
         }
+        match line {
+            "work" | "y" => self.busy = true,
+            "finish" | "fail" => self.busy = false,
+            _ => {}
+        }
+        let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
+            _ if line.starts_with("From ") && self.busy => {
+                self.queue.push(line.into());
+                "queued\r\n".into()
+            }
+            _ if line.starts_with("From ") => {
+                self.busy = true;
+                took(line)
+            }
+            "finish" if !self.queue.is_empty() => {
+                self.busy = true;
+                osc7501("done", "") + "all done\r\n" + &self.queue.drain(..).map(|l| took(&l)).collect::<String>()
+            }
             _ if line.starts_with("task ") => {
                 let gap = w.iter().find_map(|w| w.strip_prefix("gap=")).map_or(3000, atoi);
                 let ends: Vec<i64> = w[1..].iter().filter(|n| !n.starts_with("gap=")).map(|n| atoi(n)).collect();
@@ -489,6 +529,17 @@ impl FakeProg {
             _ if w.len() > 2 && w[0] == "asks" => {
                 hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
                 String::new()
+            }
+            _ if line.starts_with("prompts ") => {
+                hook(&format!(r#"{{"hook_event_name":"Notification","notification_type":"permission_prompt","message":{}}}"#, quote(&line.as_bytes()[8..])));
+                String::new()
+            }
+            _ if line.starts_with("needs ") => {
+                let bin = std::env::var("PH_BIN").unwrap_or_default();
+                match Command::new(bin).args(&w).output() {
+                    Ok(o) => String::from_utf8_lossy(&o.stderr).into_owned(),
+                    Err(e) => format!("{e}\r\n"),
+                }
             }
             "bg-ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
             "work" => osc7501("working", "") + "working...\r\n",

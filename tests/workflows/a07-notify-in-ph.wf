@@ -6,6 +6,8 @@
 # one afternoon had come from where he sat. It is still in the log. As soon as he is in
 # another app or tab it is as before. The setting `inside` that held it back is gone:
 # typed, ph says so, and one an older version saved is ignored.
+# Unless he has said otherwise, what needs him makes a sound and the rest does not. A
+# settings file that says `none` goes on doing so.
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -13,11 +15,11 @@ newtab A fake:claude agent
 term T 120 40
 focus S
 phrun N notify mode=on
-expect N.code=0 N.out!~="\ninside"
+expect N.code=0 N.out!~="\ninside" N.out~="sound    blocked"
 say A work
 say A finish
 advance 3000
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" notify.jsonl.last~="\"decision\":\"sent\""
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" banners.last~="	none	" notify.jsonl.last~="\"decision\":\"sent\""
 focus A
 advance 5500
 expect@8 looking=true focus=A banners.lines=2 banners.last="clear	A"
@@ -75,7 +77,7 @@ expect banners.lines=9 banners.last~="post	A	A	" banners.last~="	failed"
 phrun G notify inside=on
 expect G.code=1 G.err~="the setting inside is gone" G.err~="wherever you are"
 # A daemon of its own, whose saved settings are then given the old one.
-write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN notify wait=7 > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/layout.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"settings\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/layout.json; grep -q '\"inside\":\"on\"' own/layout.json && echo saved: ok\nstart; $PH_BIN notify > now.txt && grep -q '^wait *7' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
+write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN notify wait=7 sound=none > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/layout.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"settings\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/layout.json; grep -q '\"inside\":\"on\"' own/layout.json && echo saved: ok\nstart; $PH_BIN notify > now.txt && grep -q '^wait *7' now.txt && grep -q '^sound *none' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
 say S clear; sh old.sh
 expect@20 S.text~="\nend"
 expect S.text~="saved: ok" S.text~="kept: ok"

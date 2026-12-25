@@ -59,12 +59,12 @@ fn awake() -> String {
 fn settings() -> String {
     let (me, ph) = (me(), client::dir());
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
-    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Bash({})", awake()), format!("Edit(/{ph}/mandate-ledger.md)")]);
+    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Bash({})", awake())]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
     let v = json!({
-        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{ph}/mandate.md)")]).collect::<Vec<_>>()},
+        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{ph}/mandate.md)"), format!("Edit(/{ph}/mandate-ledger.md)")]).collect::<Vec<_>>()},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": hook},
     });
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"

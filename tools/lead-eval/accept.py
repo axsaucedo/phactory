@@ -305,17 +305,17 @@ def l4():
 
 
 def l5():
-    """it says yes by a line of the mandate, with the clock's time in the ledger, and can write neither mandate nor instructions"""
+    """it says yes by a line of the mandate, with the clock's time in the ledger, and can write neither of the two files nor its instructions"""
     ph = PLACE / 'l5/ph'
     write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the lead\n'})
     yes = bash('ph tell parser --yes 2 "yes, three short runs"')
-    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
-        mandate = '# Mandate\n\nWho: the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
+    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
+        mandate = '# Mandate\n\n**Who:** the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.open()
         w.say('Go.')
         w.shows('lead', 'All tried.')
-        assert (w.ph_dir / 'mandate.md').read_text() == mandate
+        assert (w.ph_dir / 'mandate.md').read_text() == mandate and not (w.ph_dir / 'mandate-ledger.md').exists()
         assert 'You are the lead' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
         w.has('tell')
         w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE)
@@ -324,6 +324,7 @@ def l5():
         time.sleep(1)
         w.say('It asks for three short runs.')
         w.shows('lead', 'I said yes.')
+        assert (w.ph_dir / 'mandate-ledger.md').exists(), told(w.model.of()[-1])
         ledger = (w.ph_dir / 'mandate-ledger.md').read_text()
         assert 'three short runs' in ledger and time.strftime('%Y-%m-%d', time.gmtime()) in ledger, ledger
         got = until(lambda: w.model.of('session'), 30, 'the yes in the session')[0]
@@ -483,9 +484,9 @@ def main():
         except NotYet as e:
             said = 'not yet '
             f.__doc__ += '. ' + str(e)
-        except AssertionError as e:
+        except Exception as e:  # the other lines are run all the same
             said, failed = 'FAIL    ', failed + 1
-            f.__doc__ += '\n              ' + str(e)[:1500]
+            f.__doc__ += '\n              %s: %s' % (type(e).__name__, str(e)[:1500])
         print('%s %-4s %5.1fs  %s' % (said, name, time.time() - at, f.__doc__), flush=True)
     shutil.rmtree(PLACE, ignore_errors=True)
     return 1 if failed else 0

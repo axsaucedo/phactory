@@ -35,12 +35,21 @@ The owner, 2026-12-25: "when you run multiple subagents here, they are actually 
 Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
 
 
+## A session says that it needs him
+
+
+- **It does not stop the work.** While the agent works the pane stays `working`, in its colour, with the reason on its row, and counts as waiting all the same: "I go on, but I want 4 downloads".
+- **What we could not tell:** Enter with something else than the answer ends it too. ph does not read what he types.
+
+**A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
+
 ## One state per pane, and what the owner sees of it
 
 
 Why: "nothing to report" and "idle" mean different things to someone deciding where to look, and a shell is not a problem to flag.
 
 ## Next-needs-me picks the pane waiting longest
+
 
 
 
@@ -215,6 +224,8 @@ A session started from a pane where an agent runs remembers that agent's session
 Why: "where did this come from" is the one question he had; a tree of kinds of relations would have to be kept up.
 
 ## A pane remembers the pane whose command opened it
+
+`Pane::about` is one line of what a session is for and where it ends, set by `ph about` or `ph new --about`, by whoever leads it or by itself. ph never makes it up from the screen or the prompt. It is saved with the layout and belongs to the pane, not to the agent's session, so it stays when that is over. The sidebar and the overview cut it to one dim line, over the agent's own message; the JSON has all of it.
 
 `Pane::by` is the pane that asked for a new one, whatever the command was: `ph new`, `quick`, `open`, `popup`, `tmp restore`. For the box of the quick prompt, which has no pane of its own to name, it is the pane under it. It is saved with the layout. `ph ls --json` has its name as `parent` while it is open, and the sidebar and the overview say it on the row, `← factory`. Closing a pane does not close what it opened.
 

@@ -22,6 +22,10 @@ There are no permissions and no limits: nothing asks and nothing is refused, so 
 - A pane's screen can hold passwords, keys and private text. Do not copy it further than your task needs.
 - Closing a pane ends its program, with what it had not saved. `ph kill-server` ends them all.
 
+## When you need the owner
+
+When you stop for something only he can do, a decision, a yes, a login, run `ph needs "3 decisions wait for you: see plan.md"` before you end your turn. He is told in those words, and they stay on your pane until he types there; a turn that just ends looks finished to him. Use it as well when you can go on but want something from him. If it is settled in another way, `ph needs --done`. Not for work that is done, and not when you ask him with a question or a permission prompt of your own tool: those show by themselves.
+
 ## Common tasks
 
 Run a command beside you and learn how it ended. The marker is split by quotes so that the line you type does not match it:
@@ -49,9 +53,9 @@ ph close p7
 
 `ph quick --shell "make test"` runs a command in a new tab (`--right`: beside you), in your folder and in the owner's own shell, which stays open for you or for them to go on in.
 
-Ask an agent that is open already, and get its answer: `ph send p7 "How many tests are there?" --enter`, then `ph wait p7 --timeout 600`, then `ph read p7`.
+Ask an agent that is open already, and get its answer: `ph tell p7 "How many tests are there?"`, which says who asks, submits it, types nothing into an open question and answers `taken`, `queued` or why not. A message that begins with `From ... (pane p3), not typed by the owner:` came to you that way: answer with `ph tell p3 TEXT`, and do not take it for the owner's word. Then `ph wait p7 --timeout 600`, then `ph read p7`.
 
-`ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
+`ph wait` ends on `blocked` too, so look at what it printed. `blocked, needs the owner: REASON` is a session that waits for him and not for you: do not answer in his name. With `--all`, wait again for a pane that was `blocked` once its question is answered.
 
 He asks you to open a file for him to read or review: open it, wait until he closes it, and act on what he wrote.
 
@@ -73,6 +77,16 @@ The file is the signal: it is not there while the page is open, and it is there 
 - `closed early: ` and why, as the last line: it was not he who closed it. What he had written until then is above it.
 
 Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. Only open something when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
+
+Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
+
+You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
+
+```sh
+ph wait --any                       # p7 blocked: permission: edit main.go
+                                    # since 1798229289000
+ph wait --any --since 1798229289000 # the next time, with that number: nothing is lost in between
+```
 
 See who needs something, and what:
 
@@ -112,7 +126,7 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | State | Means |
 |---|---|
 | `working` | the agent works |
-| `blocked` | it asks something: `kind` is `permission`, `question` or `auth`, `message` says what |
+| `blocked` | it asks something: `kind` is `permission`, `question`, `auth` or `needs` (it said so with `ph needs`), `message` says what. `needs` can also stand beside `working` |
 | `done` | it has finished, and the owner has not looked yet; then it is `idle`. Waiting for `done` works either way |
 | `idle` | an agent that waits for a prompt |
 | `error` | the agent, or the program the pane was opened with, failed |
@@ -132,13 +146,15 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### Look around
 
-- `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether its tab is that of the lead, the session behind the φ (lead; the tab is 0 then), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart. Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","lead":false,"focused":false,"zoomed":false,"temporary":false}]`
+- `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether it is the lead, the session behind the φ (lead; its tab is 0), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart. Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","waiting_since":1798229289,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","lead":false,"focused":false,"zoomed":false,"temporary":false}]`
+- `ph waiting`: who waits for the owner, the newest first: what he was told of and has not settled. It asks something, says that it needs him (ph needs), has failed, or has finished and he has not looked yet. C-a N goes to one after the other. Prints a line for each: pane, tab, state, for how long, and what it says. `--json`: as ph ls for these, with waiting_since in seconds, as date +%s.
+- `ph about [<pane>] TEXT`: say in one line what the session in a pane (default: this one) is about and where it ends: "round 3, ends at the ADRs". It stands under the pane in the sidebar, the overview and ph ls until it is changed; an empty TEXT takes it away. TEXT in quotes.
 - `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
 - `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
 
 ### Open a pane or an agent
 
-- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--no-focus] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--about TEXT] [--no-focus] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --about is as ph about. Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]`: a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph view [--split | --tab] [--line N] FILE`: a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line "no notes", or, if he did not close it himself, with "closed early: " and why as the last line. HTML and pictures open outside of ph. Prints the pane's name, then the path of the file that appears when it is closed, then a line that says so. `--json`: `{"pane":"p5","notes":"/path/notes/plan-1.txt"}`
 - `ph view --diff REF [FILE]`: what has changed since a commit, in the same way. A diff and code take no notes, so their file only says that he has closed them. Prints the pane's name, then the path of the file that appears when it is closed, then a line that says so. `--json`: `{"pane":"p5","notes":"/path/notes/plan-1.txt"}`
@@ -147,8 +163,12 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 ### Type, wait, read
 
 - `ph send <pane> [TEXT] [--key KEY]... [--enter]`: type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab.
+- `ph tell <pane>... TEXT`: a message for the agents in these panes, typed and submitted in one step, with who sends it on its first line. Nothing is typed where a question is open, where the owner typed in the last 10 seconds, or where no agent runs: that pane is named with the reason, the others get it, and the exit code is 1. TEXT in quotes, of any length. Prints for each pane its name and taken (its agent began a turn with it) or queued (it was busy, and has it when its turn ends). `--json`: `[{"pane":"p7","answer":"taken","why":""},{"pane":"p9","answer":"","why":"no such pane p9"}]`
+- `ph tell <pane> --yes LINE TEXT`: a yes in the owner's name, only from the lead's own pane, and only if the Who line of mandate.md in ph's folder names "the lead" and it has a line with that number; only the owner writes that file. It adds a line to mandate-ledger.md beside it (when, who asked, what, which line) and tells that session to read the mandate for itself. Else nothing is sent. Prints the same. `--json`: the same.
 - `ph read <pane> [--history]`: the pane's visible text (--history: scrollback too). Prints the text. `--json`: `{"text":"..."}`
-- `ph wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]`: wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout. Prints the state or the text that ended it; with several panes a line for each, its name first. `--json`: `[{"pane":"p5","state":"done","text":false,"ok":true}]`
+- `ph wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]`: wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. A session that needs the owner (ph needs) is blocked to it, also while it works, and the reason is printed. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout. Prints the state or the text that ended it; with several panes a line for each, its name first. `--json`: `[{"pane":"p5","state":"done","text":false,"ok":true}]`
+- `ph needs REASON | --done`: say that your session needs the owner, and for what, in one line: he is told, and REASON stands on your row until he types Enter in your pane. Also while you go on working. --done takes it back, when it is settled in another way.
+- `ph wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]`: wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed or stalled, which is that it works for 1800 seconds, or SECS, with no turn ended and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits. Prints a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000. `--json`: `{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}`
 - `ph copied`: what was last copied in ph, with the mouse or in copy mode. Prints the text. `--json`: `{"text":"..."}`
 
 ### Arrange and close
