@@ -1,5 +1,6 @@
 # The sidebar has the panes all the time, at the left, here under their tabs. C-a m opens it and
-# goes to it, and from inside it closes it: the panes give it the columns and
+# goes to it, and from inside it closes it (it was C-a g until 2026-12-25, when he said of two keys that both
+# brought up the list: "i would rather keep m (ie justone)"): the panes give it the columns and
 # get them back. C-h and C-l go round through it as if it were one more pane at the
 # left: from the leftmost pane, from the rightmost, and out at either end, also from
 # an editor at its edge. It is kept over a restart, its width can be set, and it
