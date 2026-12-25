@@ -109,6 +109,7 @@ Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another 
 | `C-a PageUp` | copy mode, a page up |
 | `C-a !` | move the pane to a tab of its own |
 | `C-a }`, `C-a {` | the pane changes places with the next pane, or the one before |
+| `C-a =` | rearrange the tab's panes: columns, rows, the one you are in large at the left, or on top, tiled, and then as you had them. `ph layout 2 tiled` goes to one at once |
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |

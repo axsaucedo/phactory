@@ -448,6 +448,8 @@ impl Core {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
             },
+            "layout" if r.tab < 1 || r.tab > self.tabs.len() as i64 => Reply::err(self.no_tab()),
+            "layout" => self.arrange(r.tab as usize - 1, if r.text.is_empty() { "next" } else { &r.text }).map_or_else(Reply::err, |n| Reply::text(n.into())),
             "rename-tab" => {
                 if r.tab < 1 || r.tab > self.tabs.len() as i64 {
                     Reply::err(self.no_tab())

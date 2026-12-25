@@ -201,7 +201,7 @@ impl Core {
                 self.tabs[self.cur].active = id;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None });
                 self.cur = self.tabs.len() - 1;
             }
         }

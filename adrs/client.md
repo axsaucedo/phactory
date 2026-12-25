@@ -196,6 +196,15 @@ A click focuses the pane under it or picks the tab. Programs that asked for focu
 
 Why: as in tmux, editors and agents can react to focus, and "seen" must mean he actually saw it.
 
+## A tab's panes can be put in order again
+
+`C-a =` and `ph layout` go through tmux's five arrangements (`layout::arranged`): columns, rows, a large pane at the left or on top, tiled. The owner missed `prefix Space` from tmux: "that ctrl+A + space is what resets the rearrangement". That key is the quick prompt here, and `C-a r` "feels more like a refresh".
+
+- **It rebuilds the tab's tree from its list of panes,** a line for each arrangement: programs hear of a new size, as after any resize. The pane in front is the large one, since that is what he looks at.
+- **The sixth stop is what he had.** tmux has no way back. `Tab::arranged` keeps the tree from before, and what the last arrangement made, so that a tab he has changed since counts as his own again.
+- **An arrangement that changes nothing is left out,** or the key would seem dead: two panes side by side are columns already. So is one that would make a box under 12 by 4 cells; the command says so instead.
+- A zoom ends first. The two trees are saved, so all of it holds over a restart.
+
 ## A scrolled-back view is held on a tracked cell
 
 The wheel over a pane whose program did not ask for the mouse scrolls its history one row for each report, because Ghostty sends one report for every row the fingers moved; over one that did, the wheel goes to the program, and on an alternate screen with alternate scroll each report becomes one arrow key. Sideways reports, which every swipe has a few of, only go to programs that asked for the mouse. A view that is not live is held on a tracked cell of its first row (`Pane::hold`, `vt::Tracked`), so new output, a trimmed scrollback or a resize do not move what the owner reads. This is a view and not a mode. Wheeling to the bottom returns to live, Escape returns to live without reaching the program, and any other key or a paste goes to the program and returns to live, `q` too; switching to or from the alternate screen ends the hold. The border says how far back the view is and that Escape returns. `C-a PageUp` enters copy mode a page up; plain PageUp goes to the program.

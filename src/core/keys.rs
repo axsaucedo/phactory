@@ -391,7 +391,7 @@ impl Core {
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "{", "}", "N", "n"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // In the sidebar the resize keys are about its width, the one size it has.
@@ -472,6 +472,9 @@ impl Core {
             // With one pane in the tab there is nothing to change places with: the key
             // is known and does nothing, where the command says why.
             let _ = self.swap_pane(f.unwrap_or_default(), k.text == "{");
+        } else if k.text == "=" && f.is_some() {
+            let said = self.arrange(self.cur, "next").map_or_else(|e| e, String::from);
+            self.say("layout", said);
         } else if k.is('f', none) {
             self.toggle_popup('f', "finder", "find", LIST);
         } else if k.text == "?" {

@@ -144,6 +144,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
 - `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
 - `ph swap-pane <pane> [--back]`: a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs.
+- `ph layout <tab> [next|columns|rows|main-left|main-top|tiled|own]`: arrange all panes of a tab, by its number: side by side, one above the other, the one in front large at the left or on top and the rest beside or under it, or in a grid. next, the default, goes round them, and own is how they were before. Programs keep running and are told their new size. Prints which one it is now. `--json`: `{"layout":"tiled"}`
 - `ph move-tab <tab> <to>`: move a tab to another place in the row, both by number.
 - `ph rename-tab <tab> [NAME]`: name a tab by its number (without NAME: after its first pane's folder).
 - `ph press KEY`: press a key of ph's own (ph keys lists them) in the window used last. C-a in it is ph's prefix, also if that was changed: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach.

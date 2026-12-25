@@ -286,6 +286,10 @@ fn main() {
             (Ok(tab), Ok(to)) => quiet(json!({"op": "move-tab", "tab": tab, "to": to})),
             _ => wrong(),
         },
+        "layout" => match arg(1).parse::<u16>() {
+            Ok(tab) => told(client::ask(&me, json!({"op": "layout", "tab": tab, "text": without_json(&a[2..]).join(" ")})), json, "layout"),
+            Err(_) => wrong(),
+        },
         "close-tab" => match arg(1).parse::<u16>() {
             Ok(tab) => quiet(json!({"op": "kill-tab", "tab": tab})),
             Err(_) => wrong(),

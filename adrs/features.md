@@ -44,6 +44,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
+| Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 
 ## Popups and zoom
