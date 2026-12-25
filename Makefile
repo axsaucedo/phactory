@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install uninstall upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -81,6 +81,13 @@ install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on y
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(VIEW) $(HOME)/.local/share/ph/ph-view.new && mv $(HOME)/.local/share/ph/ph-view.new $(HOME)/.local/share/ph/ph-view
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
+
+# What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
+uninstall: ## Take out what make install put in ~/.local; run ph setup --undo and ph kill-server before it
+	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/ph-view
+	rm -rf $(HOME)/.local/share/ph/φactory.app
+	@rmdir $(HOME)/.local/share/ph 2>/dev/null || true
+	@echo "$(HOME)/.ph is yours: ph setup --undo said what is in it"
 
 # One command for a new build. What ph setup did is done again first, by the new ph, so
 # the shader, the prompt and the app are of the same build when the windows come back;
