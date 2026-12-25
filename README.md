@@ -81,7 +81,7 @@ Without the shader the line of a pane has the same colours and stands still, and
 
 ## Keys
 
-Your tmux keys, with `C-a` as the prefix:
+Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another one, or Enter on `prefix` in the settings (`C-a S`) and then the key: ctrl and a letter, but for `h i j k l m`, which are ph's own, Tab or Enter. All that names it in ph then says the new one.
 
 | Keys | What they do |
 |---|---|

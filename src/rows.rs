@@ -151,7 +151,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a ?", On::Any, "ph keys --json", "the keyboard shortcuts: this list, to look one up or press it"),
     k("C-a Space", On::Any, "ph quick PROMPT", "quick prompt, or a quick shell with Tab"),
     k("C-a d", On::Any, "ph press C-a d", "detach; everything keeps running"),
-    k("C-a C-a", On::Any, "ph send PANE --key C-a", "a C-a for the program in front"),
+    k("C-a C-a", On::Any, "ph press C-a C-a", "a C-a for the program in front"),
     k("quick prompt", On::Read, "ph quick --agent A -c DIR PROMPT", "Tab a shell or an agent, C-t the next tool, C-o the folder, Enter start, S-Enter a new line"),
     k("quick shell", On::Read, "ph quick --shell COMMAND", "Tab in the quick prompt: Enter runs what is typed here, and the shell stays open"),
     k("quick prompt", On::Read, "ph move-pane PANE", "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
@@ -168,6 +168,22 @@ pub const KEYS: &[KeyRow] = &[
     k("page", On::Read, "ph view FILE", "Space b a page, / n N search, ] [ headings, click a link, Backspace goes back, drag to copy, c a note, q leave"),
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
+
+/// A text of ours, in which the prefix is `C-a`, as he has to read it.
+pub fn keyed(text: &str, leader: char) -> String {
+    text.replace("C-a", &format!("C-{leader}"))
+}
+
+/// The letter of a prefix, `C-b`, or why that can't be one.
+pub fn leader(key: &str) -> Result<char, String> {
+    let c = key.strip_prefix("C-").filter(|k| k.len() == 1).and_then(|k| k.chars().next()).filter(char::is_ascii_lowercase);
+    match c.ok_or_else(|| format!("{key:?} cannot be the prefix; it is ctrl and a letter, as in prefix=C-b"))? {
+        'i' => Err("C-i cannot be the prefix: to many terminals it is Tab".into()),
+        'm' => Err("C-m cannot be the prefix: to many terminals it is Enter".into()),
+        c @ 'h'..='l' => Err(format!("C-{c} cannot be the prefix: it goes to the next pane")),
+        c => Ok(c),
+    }
+}
 
 /// What an icon becomes after C-a: the key of that row, in one character. None if it has no
 /// such key, or the table no such row.
@@ -230,7 +246,7 @@ pub const COMMANDS: &[Command] = &[
     c(ARRANGE, "swap-pane <pane> [--back]", "", "", "a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs"),
     c(ARRANGE, "move-tab <tab> <to>", "", "", "move a tab to another place in the row, both by number"),
     c(ARRANGE, "rename-tab <tab> [NAME]", "", "", "name a tab by its number (without NAME: after its first pane's folder)"),
-    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach"),
+    c(ARRANGE, "press KEY", "", "", "press a key of ph's own (ph keys lists them) in the window used last. C-a in it is ph's prefix, also if that was changed: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach"),
     c(TEMP, "quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [PROMPT]", PANE, PANE_JSON, "start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. Without PROMPT, a box to type it in (C-a Space)"),
     c(TEMP, "keep [<pane or session>] [--name NAME] [--to DIR]", "where it is now", r#"{"folder":"/path"}"#, "a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR"),
     c(TEMP, "tmp list", "one a line", r#"[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]"#, "temporary work that is open, was left behind, or was discarded and is still held"),
@@ -250,6 +266,7 @@ pub const COMMANDS: &[Command] = &[
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
+    c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),

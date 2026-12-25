@@ -138,6 +138,7 @@ Request fields (all optional except `op`):
 | `kill-tab` | Close every pane of tab `tab`, each as `kill` does. An error if there is no such tab. | ok |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
+| `press` | A key of ph's by name (`data`: `C-a s`, `C-k`; `C-a` is the prefix whichever that is, and its real name does too), as if the owner had pressed it in the window he typed in last, or else used last. The palette closes first. An error if ph has no such key. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
@@ -216,6 +217,7 @@ The client puts the owner's terminal (Ghostty) in kitty keyboard mode with flag 
 
 How the runner writes keys: plain printable keys and Enter (`\r`) as themselves; any key with modifiers as kitty CSI u, `ESC [ codepoint ; 1+mods u` with shift 1, alt 2, ctrl 4 (so `C-a` is `ESC[97;5u`, `S-Enter` is `ESC[13;2u`, `N` with shift is plain `N`); Escape as `ESC[27u`; arrows as `ESC[A` to `ESC[D`. A paste is `ESC[200~` text `ESC[201~`.
 
+Prefix `C-a`, unless `keys` has set another (below and in every other place here `C-a` stands for it), then:
 
 | Key | Action |
 |---|---|
@@ -231,6 +233,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 | `a` | the automations in a popup, or away with it (section 12) |
 | `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
 | `1`..`9` | tab by number |
+| the prefix again | that key for the focused program |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |

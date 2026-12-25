@@ -9,6 +9,7 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
+use crate::rows;
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -48,7 +49,7 @@ impl Core {
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
-                if !matches!(&e, Ev::Key(k) if k.is('a', Mods::CTRL)) {
+                if !matches!(&e, Ev::Key(k) if k.is(self.leader, Mods::CTRL)) {
                     continue; // C-a goes on to what it begins
                 }
             }
@@ -61,7 +62,7 @@ impl Core {
                 if only.is_some() {
                     match &e {
                         Ev::Key(k) if k.is('d', Mods::empty()) => self.detach_from(),
-                        Ev::Key(k) if k.is('a', Mods::CTRL) => self.type_key(only, k),
+                        Ev::Key(k) if k.is(self.leader, Mods::CTRL) => self.type_key(only, k),
                         _ => self.unhandled += 1,
                     }
                 } else {
@@ -70,7 +71,7 @@ impl Core {
                 continue;
             }
             if let Ev::Key(k) = &e {
-                if k.is('a', Mods::CTRL) {
+                if k.is(self.leader, Mods::CTRL) {
                     self.prefix = true;
                     self.repeat = None;
                     continue;
@@ -324,8 +325,10 @@ impl Core {
         self.from = self.ui.iter().max_by_key(|c| (Some(c.sub.id) == self.typist, c.used)).map(|c| c.sub.id);
         let was = self.unhandled;
         let known = match &keys[..] {
-            [a, k] if a.is('a', Mods::CTRL) => {
-                self.binding(&Ev::Key(k.clone()));
+            // `C-a` is what the prefix is called in our own list, whichever it is.
+            [a, k] if a.is('a', Mods::CTRL) || a.is(self.leader, Mods::CTRL) => {
+                let k = if k.is('a', Mods::CTRL) { input::named_key(&format!("C-{}", self.leader)).unwrap_or(k.clone()) } else { k.clone() };
+                self.binding(&Ev::Key(k));
                 self.unhandled == was
             }
             [k] => self.root_binding(k),
@@ -333,6 +336,15 @@ impl Core {
         };
         self.from = None;
         known
+    }
+
+    /// `prefix=C-b`, by the command or in the settings.
+    pub(super) fn change_keys(&mut self, words: &str) -> Result<(), String> {
+        if !words.is_empty() {
+            let key = words.strip_prefix("prefix=").ok_or_else(|| format!("{words:?} is not a setting of the keys; there is prefix=C-b"))?;
+            (self.leader, self.prefix) = (rows::leader(key)?, false);
+        }
+        Ok(())
     }
 
     /// After C-a and a resize key, more resize keys within a moment resize
@@ -364,7 +376,7 @@ impl Core {
             self.unhandled += 1;
             return;
         };
-        self.log_key("C-a", k);
+        self.log_key(&format!("C-{}", self.leader), k);
         self.back = None; // a key goes where it says
         let none = Mods::empty();
         let k: &KeyEv = k;
@@ -484,8 +496,8 @@ impl Core {
             self.next_needy();
         } else if k.is('n', none) {
             self.switch_tab(0, 1);
-        } else if k.is('a', Mods::CTRL) {
-            self.type_key(None, k); // C-a C-a: a literal C-a for the program
+        } else if k.is(self.leader, Mods::CTRL) {
+            self.type_key(None, k); // pressed twice it is the program's
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
         } else {

@@ -497,6 +497,11 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
+            // `ph keys prefix=C-b`, or with no `text` only what the prefix is.
+            "keys" => match self.change_keys(&r.text) {
+                Ok(()) => Reply::text(format!("C-{}", self.leader)),
+                Err(e) => Reply::err(e),
+            },
             // `ph notify`: what is set about notifications (`text`: mode=on wait=10
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {

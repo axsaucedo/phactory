@@ -37,7 +37,7 @@ pub const SETTINGS: [Setting; 13] = [
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0),
     set("motion", "whether anything moves by itself", &["off", "on"], 1),
     set("pad", "blank cells between things: 0 none, 2 most", &["0", "1", "2"], 0),
-    set("sidebar", "every tab and pane at the left, who waits first (C-a g)", &["off", "on"], 0),
+    set("sidebar", "every tab and pane at the left, who waits first", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("cursor", "a smear behind the cursor, and sparks as you type and click, or nothing", &["plain", "sparks"], 1),
     set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),

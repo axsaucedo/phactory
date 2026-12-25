@@ -124,7 +124,7 @@ fn main() {
         std::process::exit(2);
     }
     if documented && ["--help", "-h"].contains(&arg(1).as_str()) {
-        print!("{}", rows::help(&name));
+        print!("{}", rows::keyed(&rows::help(&name), client::leader()));
         std::process::exit(0);
     }
     let json = flag("--json");
@@ -237,8 +237,11 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
+        "keys" if arg(1).contains('=') => say(client::ask("", json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
-            println!("{}", Value::Array(rows::KEYS.iter().map(|k| json!({"key": k.key, "does": k.does, "command": k.command})).collect()));
+            let (leader, all) = (client::leader(), rows::KEYS.iter());
+            let said = |t: &str| rows::keyed(t, leader);
+            println!("{}", Value::Array(all.map(|k| json!({"key": said(k.key), "does": said(k.does), "command": said(k.command)})).collect()));
             0
         }
         "keys" => find::finder(&a[1..], "?"),
@@ -321,12 +324,12 @@ fn main() {
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
             t if t.is_empty() => fail(&format!("unknown command {:?}; ph help lists them", arg(1))),
             t => {
-                print!("{t}");
+                print!("{}", rows::keyed(&t, client::leader()));
                 0
             }
         },
         "-h" | "--help" | "help" => {
-            println!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]);
+            println!("{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()));
             0
         }
         // In the table, but without the arguments it needs.

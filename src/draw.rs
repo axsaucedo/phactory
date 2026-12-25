@@ -346,14 +346,14 @@ pub fn cut(s: &str, max: i32, ascii: bool) -> String {
 
 /// How a pane's program ended and how to close the pane, on the row under
 /// its last text, or over the last row when the screen is full.
-fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
+fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str, leader: char) {
     let how = match exit.strip_prefix("sig").and_then(|n| n.parse().ok()) {
         Some(n) => format!("ended by a signal ({})", crate::pty::signal_name(n)),
         None => format!("ended with status {exit}"),
     };
     let text = cells.iter().rposition(|row| row.iter().any(|c| !c.blank()));
     let y = text.map_or(0, |y| y as i32 + 1).min(r.h - 1);
-    let line = format!("{:<w$}", format!("{how}, C-a x closes"), w = r.w.max(0) as usize);
+    let line = format!("{:<w$}", format!("{how}, C-{leader} x closes"), w = r.w.max(0) as usize);
     put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color("error")) }, r.x + r.w);
 }
 
@@ -558,7 +558,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
         if r.w > 0 && r.h > 0 {
             blit_new(&mut g, cells, &[], r, Rest::of(v, &brush));
             if !v.exit.is_empty() {
-                ended(&mut g, cells, r, &v.exit);
+                ended(&mut g, cells, r, &v.exit, brush.leader);
             }
             for (dy, a, b) in &v.matches {
                 paint(&mut g, r, *dy, *a, *b, MATCH);
@@ -642,6 +642,8 @@ pub struct Brush {
     pub look: Look,
     /// Which quarter the working mark shows.
     pub spin: usize,
+    /// The prefix is ctrl and this.
+    pub leader: char,
 }
 
 /// Selected text as a window shows it: from and to in reading order, between
@@ -1029,7 +1031,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
     let mut x = (w - columns(power) - full).max(0);
     let right = x;
     if prefix {
-        x = seg(g, x, " C-a ", Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
+        x = seg(g, x, &format!(" C-{} ", b.leader), Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
     for (st, text) in &needs {
         let kind = fx::state_no(st);

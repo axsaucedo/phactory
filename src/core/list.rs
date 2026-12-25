@@ -738,7 +738,7 @@ impl Core {
 
     /// How cells are drawn that no one sees: only their number matters.
     fn brush(&self) -> Brush {
-        Brush { ascii: false, shader: false, look: self.fx.look, spin: 0 }
+        Brush { ascii: false, shader: false, look: self.fx.look, spin: 0, leader: self.leader }
     }
 
     fn lines_of(&self, l: &List, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
@@ -1023,7 +1023,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
             right.push((sign.into(), plain(draw::GREY)));
         }
         let lit = id == at || front;
-        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit, ..Default::default() };
+        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit };
         // All of it or nothing: a piece of it would say something else.
         let taken: i32 = text.iter().chain(&right).map(|t| columns(&t.0)).sum();
         if g.key == MISC && taken + 3 > w {

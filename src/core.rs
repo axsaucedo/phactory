@@ -33,6 +33,7 @@ use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
 use crate::pty;
+use crate::rows;
 use keys::Drag;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
@@ -110,7 +111,9 @@ pub struct Core {
     unhandled: u64,
     /// For the raw `input` request; each client has its own.
     dec: Decoder,
+    /// ph waits for the key after its prefix, which is ctrl and `leader`.
     prefix: bool,
+    leader: char,
     /// A name being typed for the tab this pane is in. None while
     /// nothing was typed: the name it has is only shown.
     rename: Option<(PaneId, Option<String>)>,
@@ -232,6 +235,7 @@ impl Core {
             unhandled: 0,
             dec: Decoder::default(),
             prefix: false,
+            leader: 'a',
             rename: None,
             next_id: 1,
             dying: Vec::new(),
@@ -1161,7 +1165,7 @@ impl Core {
         } else {
             let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.say("C-a N", say.into());
+            self.say(&rows::keyed("C-a N", self.leader), say.into());
         }
     }
 

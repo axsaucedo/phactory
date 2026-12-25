@@ -147,7 +147,7 @@ impl Core {
             (p, Ok(_)) => *p = under.map(|u| *u),
             (p, Err(e)) => {
                 *p = under.map(|u| *u);
-                self.say(&format!("C-a {}", if key == ' ' { "Space".into() } else { key.to_string() }), e);
+                self.say(&format!("C-{} {}", self.leader, if key == ' ' { "Space".into() } else { key.to_string() }), e);
             }
         }
     }
@@ -189,7 +189,7 @@ impl Core {
         let (Some(id), Some(front)) = (self.running(), self.front()) else { return };
         let r = self.rects(self.cur).get(&front).copied().unwrap_or_default();
         if dir.is_some_and(|d| (if d == Dir::H { r.w } else { r.h }) < 4) {
-            return self.say("no room", "C-a c takes it to a tab of its own".into());
+            return self.say("no room", format!("C-{} c takes it to a tab of its own", self.leader));
         }
         while self.popup.as_ref().is_some_and(|p| p.id != id) {
             self.close_top();

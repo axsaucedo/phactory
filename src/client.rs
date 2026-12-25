@@ -199,6 +199,11 @@ pub fn hook() -> i32 {
     0
 }
 
+/// The letter of ph's prefix.
+pub fn leader() -> char {
+    ask("", json!({"op": "keys"})).ok().and_then(|k| k.strip_prefix("C-")?.chars().next()).unwrap_or('a')
+}
+
 /// Bytes in a request.
 pub fn b64(s: &str) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::STANDARD, s)
