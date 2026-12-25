@@ -952,6 +952,40 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         }
         ringTo = to; ringR = r; ringL = lineOf(r);
     }
+    // Text with no line, no neon and nothing else of ours near it is most of the screen, and it is done here: as it is,
+    // or while a tab comes in or the ring flies with only what those do to it. Ghostty runs all of this for every pixel of
+    // every picture, so what a move costs is what these pixels cost. Each box is a middle and a half size by now. The boxes
+    // are read by numbers that the compiler knows: one that is computed takes the GPU several times as long.
+    bool calm = !moving && (W(PICK + 3) & 3) == 0, bare = lift <= 0.0, plainText = false;
+    vec2 v;
+    float rim_ = PAD > 0 ? 2.0 : 1.0, litY = ORG.y + float(W(23) >> 12) / 16.0 * CELL.y, litH = float((W(23) >> 5) & 127) / 16.0 * CELL.y;
+    vec2 litRow_ = side && (W(23) & 1) == 0 ? vec2(litY + litH * 0.5, litH * 0.5 + 2.0) : vec2(-1e5, 0.0);
+#define BOX(i, more) { \
+        int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1); \
+        bool ok = calm && i < nPanes && (bare || (i == 0 && sideFree)) && !(((W(PANES + i * 6 + 4) >> 4) & 0xf) == 3 && age(W(PANES + i * 6 + 5) >> 8) < 700.0); \
+        vec4 e = px(rectOf(at, wh)) + vec4(rim_, rim_, -rim_, -rim_) * CELL.xyxy; \
+        if (i > 0 || !side) { e.xz += slid.x; e.x = max(e.x, sideEnd); } \
+        vec2 mid = ok ? (e.xy + e.zw) * 0.5 : vec2(-1e6), h = ok ? (e.zw - e.xy) * 0.5 : vec2(0.0); \
+        v = abs(p - mid); plainText = plainText || (v.x < h.x && v.y < h.y more); }
+    BOX(0, && abs(p.y - litRow_.x) > litRow_.y)
+    BOX(1, ) BOX(2, )
+    if (nPanes > 3) { BOX(3, ) BOX(4, ) BOX(5, ) }
+    if (!bare) {                // a popup that is there and still: its own text
+        bool ok = calm && popOpen && lift >= 1.0 && ((W(23) & 1) == 0 || (W(23) & 0xfe0) == 0);
+        vec2 h = ok ? (pop.zw - pop.xy) * 0.5 - CELL : vec2(0.0);
+        v = abs(p - (pop.xy + pop.zw) * 0.5); plainText = plainText || (v.x < h.x && v.y < h.y);
+    }
+    if (body && plainText && !((W(NEONROWS) | W(NEONROWS + 1) | W(NEONROWS + 2) | W(NEONROWS + 3) | W(NEONROWS + 4) | W(NEONROWS + 5) | int(nPanes == MAXPANES)) != 0 && neonAt(p))) {
+        bool flies = ring && ra < MOVE && bare;
+        if (swA >= MOVE && !flies) return;
+        vec2 q = p.x < sideEnd ? p : p - slid;
+        if (!flies || abs(sdRound(q, ringL, CELL.x * 0.8)) >= 60.0) {
+            if (swA < MOVE && p.x >= sideEnd) col = mix(PAPER, src(q), faded);
+            if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
+            fragColor = vec4(col, rawA.a);
+            return;
+        }
+    }
     // ---- which pane is here, and which pixel of it ---------------------------------------------
     if (body) {
         vec2 slide = p.x < sideEnd ? vec2(0.0) : slid;
@@ -959,27 +993,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         if (p.x < sideEnd && sideFree) lift = 0.0;
         vec2 q = p - slide;
         ivec2 qc = ivec2(floor((q - ORG) / CELL));
-        // Text with no line, no neon and nothing else of ours near it is most of the screen, and it is done here:
-        // as it is, or while a tab comes in or the ring flies with only what those do to it. Ghostty runs all of
-        // this for every pixel of every picture, so what a move costs is what these pixels cost. The boxes are
-        // read by numbers that the compiler knows: one that is computed takes the GPU several times as long.
-        int lit = W(23);
-        float litY = ORG.y + float(lit >> 12) / 16.0 * CELL.y, litH = float((lit >> 5) & 127) / 16.0 * CELL.y;
-        bool sideRow = (lit & 1) == 0 && p.y > litY - 2.0 && p.y < litY + litH + 2.0;
-        if (!moving && lift <= 0.0 && (W(PICK + 3) & 3) == 0 && !neonAt(p)) for (int i = 0; i < 4; i++) {
-            int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1);
-            ivec2 a = qc - ivec2(at >> 12, at & 0xfff), b = ivec2((wh >> 14) & 0x3ff, (wh >> 4) & 0x3ff) - 1 - a;
-            int in_ = min(min(a.x, a.y), min(b.x, b.y));
-            if (i >= nPanes || in_ < 0 || (i == 0 && side && slide.x != 0.0)) continue;
-            if (in_ < (PAD > 0 ? 2 : 1) || (i == 0 && side && sideRow) || (((W(PANES + i * 6 + 4) >> 4) & 0xf) == 3 && age(W(PANES + i * 6 + 5) >> 8) < 700.0)) break;
-            if (ring && ra < MOVE) {
-                if (abs(sdRound(q, ringL, CELL.x * 0.8)) < 60.0) break;
-            } else if (swA >= MOVE) return;
-            if (slide.x != 0.0 || fade < 1.0) col = mix(PAPER, src(q), fade);
-            if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
-            fragColor = vec4(col, rawA.a);
-            return;
-        }
         int hit = -1;
         bool ghost = false, known = false, text = false;         // text: here is what a program wrote, and no line's light falls on it
         vec4 now = vec4(0.0), fin = vec4(0.0);
