@@ -49,7 +49,7 @@ const SLOW: u32 = 33;
 const SLOWEST: u32 = 125;
 /// What goes on by itself, the colours and the light of a working agent, is sent no more often
 /// than this, by the choice of `lights`: 60 is each at its own pace, as above.
-const LIGHTS_EVERY: [u32; 4] = [0, 33, 50, 67];
+const LIGHTS_EVERY: [u32; 3] = [0, 33, 50];
 /// The choice with which a working agent's light goes a third as fast, so that it moves no
 /// further from one picture to the next than it does at 60.
 const LIGHTS_SLOW: usize = 2;

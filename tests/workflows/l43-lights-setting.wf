@@ -1,25 +1,21 @@
 # ph look lights: how often a second what always moves is drawn, the turning colours and the light of an agent at work.
-# 60 is each at its own pace, as it was; 20-slow has that light go a third as fast too. A move has the full pace
+# 20-slow, the default, has that light go a third as fast too; 60 is each at its own pace. The owner, 2026-12-25, after he
+# had compared them: "the 20-slow is really good, looks almost the same. 15 does look jittery", and 15 went, so a saved 15
+# is the default. A move has the full pace
 # whatever is set. The owner, 2026-12-25, of fewer pictures at rest: "on 3 it sounds worth it and we can have a look, to
 # see if it is diff, my main concern is actually the c-lkjh ... as well as the tab change ... if this is managed then ok".
 # `termkeys G` without a key begins the count of G.fx.since.ticks, a picture each; the counts leave room for a busy machine.
 ref: own
 write power mains
 term G 120 30 +shader
-expect clients=1 tabs=1 G.fx=on G.fx.slow=0
+expect clients=1 tabs=1 G.fx=on G.fx.slow=1
 newtab S fake sh
 tab 1
 split p1 h W fake agent
 say W work
 expect W.shown=working
 phrun L look
-expect L.out~="lights   60 " L.out~="60 30 20-slow 15"
-sleep 600
-termkeys G
-sleep 2000
-expect G.fx.since.ticks>=80
-phrun L look lights=20-slow
-expect L.code=0 G.fx.slow=1
+expect L.out~="lights   20-slow " L.out~="60 30 20-slow" L.out!~="20-slow 15"
 sleep 600
 termkeys G
 sleep 2000
@@ -28,16 +24,22 @@ termkeys G C-h
 expect focus=p1 G.fx.ring~="rest" G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
 termkeys G M-2
 expect active=2 G.fx.switch=rest G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
-phrun L look lights=15
+phrun L look lights=30
 expect L.code=0 G.fx.slow=0
 sleep 600
 termkeys G
 sleep 2000
-expect G.fx.since.ticks>=10 G.fx.since.ticks<=48
+expect G.fx.since.ticks>=25 G.fx.since.ticks<=80
 termkeys G M-1
 expect active=1 G.fx.switch=rest G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
-phrun L look lights=20
-expect L.code=1 L.err~="lights is one of 60, 30, 20-slow, 15"
+phrun L look lights=60
+expect L.code=0 G.fx.slow=0
+sleep 600
+termkeys G
+sleep 2000
+expect G.fx.since.ticks>=80
+phrun L look lights=15
+expect L.code=1 L.err~="lights is one of 60, 30, 20-slow"
 restart
 phrun L look
-expect L.out~="lights   15 "
+expect L.out~="lights   60 "

@@ -139,7 +139,7 @@ def works(d, c, sh):
     d.agent("newtab", "f", "front"); d.agent("split", "g", pane="f", data="h"); d.agent("newtab", "h", "back"); d.look("colours=off")
     def look(front):
         d.do("focus", pane=front); c.run(0.7); im, shots = c.image(), []
-        for t in range(0, 5200, 650):
+        for t in range(0, 15600, 1950):          # three times as long with lights=20-slow, the default
             p = list(c.pal); p[17] = p[17] + t & 0xffffff; shots.append(np.asarray(sh.run(im, p)).astype(int))
         return shots
     def changed(a, b, x0, y0, x1, y1): return max(int((np.abs(j - i)[y0:y1, x0:x1].max(axis=2) > 60).sum()) for i, j in zip(a, b))
