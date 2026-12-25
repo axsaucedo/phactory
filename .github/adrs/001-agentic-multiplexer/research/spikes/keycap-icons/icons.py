@@ -28,7 +28,11 @@ GLYPHS = {
     'project': [[(-.36, -.64), (.36, -.64)], arc(.36, 0, .64, -90, 90), [(.36, .64), (-.36, .64)], arc(-.36, 0, .64, 90, 270)],
     'settings': gear(8),
     'keys': [arc(0, -.48, .52, 180, 385) + [(.12, .10), (0, .38)], [(0, .98), (0, 1)]],
+    '1': [[(-.25, -.58), (.25, -1), (.25, 1)]],
+    '2': [arc(0, -.46, .54, 190, 390) + [(-.57, 1), (.57, 1)]],
     '3': [arc(-.02, -.50, .50, 205, 450) , arc(-.02, .46, .54, 270, 515)],
+    '4': [[(.28, 1), (.28, -1), (-.64, .42), (.64, .42)]],
+    '5': [[(.49, -1), (-.45, -1), (-.53, -.10)] + arc(-.05, .42, .58, 228, 500)],
     '6': SIX, '7': [[(-.58, -1), (.58, -1), (-.18, 1)]],
     '8': [arc(0, -.52, .46, 0, 360, 29), arc(0, .45, .55, 0, 360, 33)],
     '9': [[(-x, -y) for x, y in l] for l in SIX],
@@ -101,6 +105,9 @@ def deep(a, name, lit):
     down = np.clip(a.py / S, 0, 1)
     ring = a.cov(np.abs(sd + rim / 2) - rim / 2)
     a.over(mix(a.c, WHITE, (.55 * (1 - down) ** 1.5)[..., None]) * mix(1, .62, down)[..., None], ring)
+    # The tile in front, and so its glyph, is in the middle, and the one behind looks out. Before, the middle was
+    # that of both together, and every glyph was 1.5 pixels too far left and too low.
+    t = round(12 * u); t += (S - t) % 2; o = max(round(2 * u), 1); l = top = (S - t) // 2
     a.over(mix(BLACK, a.c, .50), a.cov(rounded(a.x, a.y, l + o, top - o, l + o + t, top - o + t, 3 * u)))
     tile = a.cov(rounded(a.x, a.y, l, top, l + t, top + t, 3 * u))
     a.over(BLACK, a.cov(rounded(a.x, a.y, l - .6, top - .6, l + t + 1, top + t + 1, 3.4 * u)) * .45)
@@ -163,6 +170,7 @@ def rise(a, name, lit):
     """As ph's tabs: a line runs under each, and rises over the one in front."""
     S, u = a.S, a.S / 23
     w = 4 if S > 40 else 2 if S > 18 else 1.5 if S > 13 else 1
+    g = a.glyph(name, 13 * u, max(2.1 * u, 1.5), None, S / 2)
     if lit:
         r = S * .30
         d = rounded(a.x, a.y, 1.5 * u, 0, S - 1.5 * u, S + 9 * u, r) + w / 2

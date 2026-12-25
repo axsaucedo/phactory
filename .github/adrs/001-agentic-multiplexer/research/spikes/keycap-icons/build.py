@@ -33,6 +33,7 @@ def placed(shot, kind, tabs=23, but=None):
     return im
 
 KINDS = {   # name, what, good, cost, at 23, at 15
+ 'deep': ('Deep glass', 'Your reference: a bright rim, a dark body with a shadow inside it, a light tile with the glyph, and a second tile behind.', 'It is the closest to the picture. But the glyph has only 9 pixels left of the 23, so clock, folder and gear are hard to tell apart. When you first saw it the glyph was 1.5 pixels off the middle; it is in the middle now.', 'Yes, but only just', 'No. The tile is 8 pixels and the glyph 6: clock and gear are mush, and 6, 8 and 9 look alike'),
  'liquid': ('Liquid glass', 'A clear drop with rounder corners. The colour bends at the edge, and two corners catch a white light. There is no tile inside.', 'The glyph is white and has 13 of the 23 pixels, so it reads well, also at half. It looks like glass and not like a box.', 'Yes', 'Yes. The digits are clear. The gear is a star'),
  'flat': ('Flat glass', 'A thin rim and a faint body, with the glyph in a pale form of the colour.', 'It is quiet and sharp, and it fits the lines of the panes. It does not say glass at first sight.', 'Yes', 'Yes, all but the gear'),
  'frosted': ('Frosted tile', 'A soft filled square. The glyph is a hole in it.', 'It is the easiest to see from afar. It is also a block of colour, which you have kept out of the tabs so far, and in pink it is near the red of an error.', 'Yes', 'Yes, the clearest of the caps'),
