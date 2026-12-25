@@ -286,3 +286,7 @@ Appended as they happen, newest last.
 - 2026-12-25. Prefix round. A shortcut shown beside each entry and a mode that shows all shortcuts are two answers to one question. The owner wants the mode, and then it has to be impossible to miss: a line round the whole window did it where a thicker ring and a light in the status line had not.
 - 2026-12-25. Prefix round. Ghostty 1.4 binds ctrl+tab and ctrl+shift+tab to its own tabs, and by its documentation a plain binding takes the key also when there is nothing to do. `ghostty +list-keybinds` with a config of ours in `XDG_CONFIG_HOME` shows what is left, without a window.
 - 2026-12-25. Prefix round. The corners of a macOS window cut about 28 pixels, so a line round the window needs a radius of its own that large, or it ends at each corner. Off screen it looked right with 18.
+- 2026-12-25. Prefix round. One icon for two kinds of thing was called simple ("one piece that does not care what the heading is of") and the owner read it as what it draws: tabs that are folders. A shape says what a thing is before its number does.
+- 2026-12-25. Prefix round. `Tab::arranged` compares boxes and not trees, since a ratio of 1/3 does not come back from JSON to the last bit.
+- 2026-12-25. Prefix round. Turning mouse mode 1003 off also ends 1002 in Ghostty, where the modes share one state, so what was on before has to be asked for again.
+- 2026-12-25. Prefix round. A pipe hides that `call` answers Ok for a refused request: `ph layout` exited with 0 and no word. `client::ask` is the one that turns a refusal into an error.

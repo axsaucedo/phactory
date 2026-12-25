@@ -141,7 +141,7 @@ impl Icon {
     pub fn number(&self) -> u32 {
         let n = match self.kind {
             1 => (self.which - 10) & 15,
-            _ => self.pin.map_or(if self.which < 100 { self.which } else { 0 }, |x| 128 + x.min(127)),
+            _ => self.pin.map_or(self.which.min(100), |x| 128 + x.min(127)),
         };
         if self.kind == 0 { 0 } else { n << 4 | self.kind << 1 | self.lit as u32 }
     }

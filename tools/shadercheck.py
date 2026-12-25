@@ -344,6 +344,15 @@ def icons(d, c, sh):
     got = tuple(int(v) for v in wait[ROWS * CH // 2, 2]), tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); want = (229, 131, 169), (195, 204, 255)
     far = max(abs(x - y) for g, w in zip(got, want) for x, y in zip(g, w))
     out["after C-a: the exact colours" + ("" if far <= 2 else f" {got}")] = far <= 2
+    # By tab a heading has a tab and no folder: full when it is open, and else only its line with the number under it.
+    d.look("group=tabs"); c.run(0.6); im = c.image(); a = draw()
+    heads = [y for y in range(ROWS) if (c.pal[170 + y // 2] >> 12 * (y % 2) & 0xfff) >> 1 & 7 > 1]; y = heads[0]
+    c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.6); im = c.image(); b = draw(); px = lambda a, x, dy: tuple(int(v) for v in a[y * CH + dy, 2 * CW + x])
+    side, corner = (px(a, 6, 16), px(b, 6, 16)), (px(a, 1, 10), px(a, 1, 25)); want = (135, 218, 255)
+    far = max(abs(x - z) for x, z in zip(side[0], want))
+    out[f"icons: the {len(heads)} headings by tab are tabs, with feet and no folder's back {corner}"] = max(corner[0]) < 25 and max(corner[1]) > 60
+    out["icons: a tab that is closed is hollow, and full when it is open" + ("" if far <= 2 else f" {side}")] = max(side[1]) < 40 and far <= 2
+    c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.3); d.look("group=projects"); c.run(0.6)
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
