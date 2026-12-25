@@ -49,6 +49,7 @@ Why: tmux passes them on, he uses them every day, and only the terminal knows wh
 
 ## The shader is told in numbers, through the palette of a Ghostty that runs it
 
+For a client whose terminal is Ghostty with our shader, the daemon also writes 240 numbers into the palette entries 16 to 255 (`fx::Fx`): the box of every pane now and before, the tabs, the states, the time of each change, the settings. `docs/protocol.md` section 10 is the contract. The shader draws lines, light and motion from them and finds nothing by colour in the picture, but for neon and a program's selection (below). The cells under it are complete.
 
 **One motion for everything.** The state changes at once and what is drawn follows, in 0.2 s and on one curve (`look::MOVE`, `look::ease`, the same two in the shader): fast at first, then settling. Nothing vanishes in one place to appear in another if it can travel: the light round the pane in front flies to the next one, from tab to tab too, the light of a tab slides, a tab that opens pushes the others, a pane that opens slides in from the edge of the one it was cut from, a segment of the status line moves to its new place, and opens from its middle or closes to it. `Fx::update` compares each frame with the last and gives every change its own time, so many move at once and one that is interrupted goes on from where it is. Nothing slides under the pointer or on a window resize. In cells only what reads as smooth there moves: the tile slides sideways and the line fades from pane to pane (`Core::glide`), the light of a copy runs, the logo of a working agent gets darker and lighter; nothing moves up or down by rows. `motion=off` ends all of it.
 
@@ -127,6 +128,21 @@ Not done: turning a picture placed at the cursor into characters, which would ma
 
 
 Why: he wants his prompt to be part of the look, and to differ in the pane he is in. The shader has to find the letters by colour: the numbers have no room for the place of every prompt on the screen, and the palette entries that a program could name are taken by the numbers. Exact colours in 24 bits instead of palette numbers, because a number from 16 on is a colour that programs use. A hue and not one colour, because the edges of letters are darker shades of it. If something tints the picture first, bright letters fall back to the plain purple they have; a deep ground is found by the sides of its cell instead, so that a shader that lights up dark pixels near letters does not turn it into a dark aura. A resting deep ground is a pale tint, not a dim colour, so it is never darker than a wallpaper beside it.
+
+## A selection has one look, whoever drew it
+
+The owner, 2026-12-25: "the select from the popup as well as from claude is still not in the same rainbow form. And it also can be more neon-rainbow-colour-shader-y." So all of it is a dark band in the colour of its place (`field`), with a neon line round the whole run and white letters (`chosen` in the shader). `docs/look.md` has the numbers.
+
+- **ph's own,** with the mouse or in copy mode, is told in numbers as before.
+- **What the shader is told** is whether there is such a selection and in which rows (`draw::sought`), so nothing is looked for anywhere else.
+- **Letters are white,** as in ph's own: the shader tells a letter from the ground by how bright it is, and a dim grey one could not be read on the band. So a selection loses the colours of its text. Without the shader it keeps them, on the flat purple.
+- **It is a state and no motion.** Its colours turn as those of all lines do, with `colours`, `motion=off` and rest as there. It asks for no picture of its own.
+- **In a pane that is not in front** its line is at half. While a tab comes in, and under a popup, a program's is the flat purple, since its colour is not exact there.
+- **What has other means keeps them:** the lit row of a list, and fzf's in the palette.
+
+Why this form: of three on the same text (`research/spikes/neon-selection/three-forms.jpg` in the design record), a brighter band that glows inwards has less contrast and hides where it ends in text, and letters in the turning colours on a dark ground, which is what ph had, are the hardest to read, and in the pink look like an error.
+
+What it costs, one picture at the owner's size in Metal: with one line of ph's own 0.80 ms, for 1.50 before, since all other rows take the short way now; a whole pane of it 1.2 for 1.5; one line of a program 0.76, for 0.66 as flat purple, and a whole pane of one 1.7, for 0.67. At rest 0.03 to 0.05 more, of 0.68, and with a prompt in neon in view nothing. It is in the second file, since in the first it made every picture dearer.
 
 ## Blank cells between things, as one setting
 
@@ -245,6 +261,7 @@ Why: OSC 52 puts the text on the clipboard of the machine the owner sits at, ove
 
 ## The mouse selects inside one pane and moves dividers
 
+A left press on the border between two panes grabs the divider and a drag moves it (`layout::Node::drag`), whatever the programs asked for, unless a popup or a zoomed pane floats over them. In a pane whose program did not ask for the mouse, a drag selects inside that pane only, scrolling a row a move past its top or bottom, and releasing copies. It is not a mode: the selection (`Pane::sel`) is a `copy::Copy` that no key goes to. While the button is down the view is held, so output does not move the text under the pointer. At the release a pane that was live is live again, and one that was scrolled back, or that the drag itself scrolled, stays where it is. In cells selected letters take the turning colours on a dim wash (`draw::picked`), which reads better over a program's own colours than a bright block; with the shader it is the one look of a selection. After the copy a light runs through it from where the drag ended and takes the band along, within `FLASH` (300 ms), so it is plain that it was copied; what copy mode copies does the same. A double click copies a word and a triple click a row, in the same way. In copy mode the mouse copies too and the mode goes on. Programs that asked for the mouse get presses, drags and releases in the encoding they asked for. Shift hands the mouse to the terminal's own selection.
 
 Why: the owner wants a selection to copy and nothing else, as in a plain terminal, not tmux's copy mode; and a selection must never run across a pane border into a neighbour. A mark that ends by itself needs no key and cannot be left behind, which is simpler than one that lasts until the next key.
 

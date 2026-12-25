@@ -330,7 +330,9 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
 | 22 | columns, rows of this client's own window |
+| 23 | the rows that a list has lit, the overview's popup or the sidebar: the first (12 bits) and how many (7 bits), in 1/16 of a row of the window, on their way from the last ones; bit 1 if they are selected and not only in front, bit 0 for the popup; bit 2, whatever the list, if the agent in the popup or in a floating zoomed pane is at work; bit 3 if a program has something selected somewhere in the window, and bit 4 if something is in neon |
 | 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |
+| 202 to 207 | with fewer than 20 panes: the rows of the window that have something in neon or a program's selection in them, 24 in each entry, the first row in the lowest bit. The shader looks for either only there and as far as its light goes; past the 144th row, and with 20 panes, it always looks |
 | 218 to 227 | where each of those comes from, the same way |
 | 230, 231 | since when a note opens or closes, and in the low 8 bits on which pane; half the cells it had before (4 bits), and above them how many agents work and how many are blocked, in steps of 1/64 (10 bits each), on their way from what they were |
 | 232 to 235 | the selection: its first cell, its last cell, the first and last column of its pane; since when, bit 4 if the drag ended at its start, and what it does in the low 2 bits: 0 nothing, 1 selecting, 2 copied, 3 let go. While there is none, and bit 5 of the last is set, he has just pressed an icon: the first of them is its first cell, and the last since when. That is sent once and is 0 again after 0.45 s |
@@ -340,6 +342,9 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 
 A box takes two entries: `x,y`, and then its width (10 bits), its height (10 bits) and 4 bits of something else. Entries not listed are 0.
 
+**A program's selection.** Cells of a program with the ground `rgb(50,34,77)` (`#32224d`) are selected text. Such a client gets them on that ground with white letters, and the shader draws its look for a selection there: it finds the ground by its exact colour, also in a picture whose cells have it behind them. Every other client gets the program's cells as they are. Any other colour of a selection stays what it is.
+
+**Neon.** The other thing the shader looks for in the picture. What a program draws in exactly `rgb(184,44,255)`, or its deep form `rgb(55,13,77)`, goes to such a client as it is, and the shader gives it the theme's turning colours. Every other client gets the theme's leading colour for it, and that colour at 0.3 for the deep one. A program's colour that the shader could take for neon (within about 3% of its hue, at any brightness) gets more green, for every client.
 
 A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab, where nothing slides either. The version goes up with every change of this table, and the shader checks it. A changed shader is also told apart by `PH_SHADER`, above.
 

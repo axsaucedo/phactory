@@ -63,6 +63,12 @@ What it cannot do. A program's own ground that is nearly the deep one (within ab
 
 `shell/prompt.zsh`, which `ph setup --prompt` writes out, uses it for powerlevel10k. It sets colours by the names of segments and their states and nothing else. To try a change without touching a real `.zshrc`, give zsh a `ZDOTDIR` with a `.zshrc` that loads powerlevel10k and then this file.
 
+## A selection
+
+One function draws every selection (`chosen` in the shader): a ground at 0.32 of the colour of its place, moved nearly halfway to the theme's first colour, a line of 2 pixels just inside its edge, corners of 5 pixels, light for 6 pixels outside, and letters that are nearly white. In a pane that is not in front the line is at half. `make shader-check` pins the ground at one place, and measures the contrast of the letters with it as the WCAG does, every sixteenth of a turn and every two cells: 11 to 1 at the least, where 7 is the best mark for text. The line's hue is compared with the ones of blocked, done and error in the same places.
+
+Two ways lead to it. ph's own is told in numbers and drawn from the largest boxes that fit in it (`picks`, `ours`). A program's is found by its ground (`theirs`, in the second file): a pixel is in it if it has that colour, or is brighter and has it on both sides. That is why the colour has to be exact, why letters are sent white, and why a page can have a selection at any pixel. A stroke that fills its cell from edge to edge, as a full block, is not found and stays white. The outer corners of its light are square, those of ph's own are round.
+
 ## Rest and power
 
 Every light rests when the owner is idle: with `colours=auto`, the default, a minute after his last act and on battery 5 s after it, with `active` 5 s after it on both, with `always` never. `off` stops the turning of the colours for good and rests like `auto`. The colours' own turn (`DRIFT` in the shader) sinks to its rest over 1.5 s; the clock (`NOW`), which only what shows a working agent uses, then stops where it is and goes on from the time it is when he comes back, so what uses it must look right at any moment. A daemon started with `PH_POWER_FILE` reads the power from that file, to try either.

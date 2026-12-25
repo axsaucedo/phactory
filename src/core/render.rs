@@ -700,7 +700,7 @@ impl Core {
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
-            scene.neon = draw::neon_rows(&g);
+            scene.sought = draw::sought(&g);
             scene.pressed = self.pressed_at(&bar.tabs);
             self.fx.update(scene);
         }

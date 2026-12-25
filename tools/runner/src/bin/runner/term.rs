@@ -356,6 +356,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());
     key(".row".into(), if w[23] >> 5 & 127 == 0 { "none".into() } else { format!("{} {}+{}x{}{}", if w[23] & 1 == 1 { "popup" } else { "sidebar" }, (w[23] >> 12) as f64 / 16.0, (w[23] >> 5 & 127) as f64 / 16.0, w[17] >> 2 & 63, if w[23] & 2 == 2 { " selected" } else { "" }) });
     key(".popup.works".into(), (w[23] >> 2 & 1).to_string());
+    key(".chosen".into(), (w[23] >> 3 & 1).to_string());
     key(".logo".into(), (w[16] & 0x7f).to_string());
     key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".counts".into(), format!("{} {}", (w[231] >> 14) as f64 / 64.0, (w[231] >> 4 & 0x3ff) as f64 / 64.0));

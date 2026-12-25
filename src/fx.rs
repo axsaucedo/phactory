@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -197,9 +197,10 @@ pub struct Scene {
     /// How many agents work and how many are blocked.
     pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
-    /// The rows of the window with something in neon, 24 in each: most have none,
-    /// and looking for it is most of what a pixel costs the shader.
-    pub neon: [u32; SEG - NEON],
+    /// Whether something is in neon, whether a program has something selected, and the rows
+    /// of the window with either, 24 in each: most have none, and looking for it is most of
+    /// what a pixel costs the shader.
+    pub sought: (bool, bool, [u32; SEG - NEON]),
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
     pub picked: Option<draw::Picked>,
@@ -824,7 +825,7 @@ impl Fx {
         }
         // The light round what is in front sinks as the colours come to rest.
         let level = if matches!(l.choice(COLOURS), "active" | "auto") && !still { self.pace } else { 1.0 };
-        w[23] |= ((self.popup.1 && self.popup.0.works) as u32) << 2;
+        w[23] |= ((self.popup.1 && self.popup.0.works) as u32) << 2 | (s.sought.1 as u32) << 3 | (s.sought.0 as u32) << 4;
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
@@ -852,7 +853,7 @@ impl Fx {
             }
         }
         if order.len() < MAX_PANES {
-            w[NEON..SEG].copy_from_slice(&s.neon); // the place of the 20th pane, which is hardly ever there
+            w[NEON..SEG].copy_from_slice(&s.sought.2); // the place of the 20th pane, which is hardly ever there
         }
         for i in 0..MAX_SEGS {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));

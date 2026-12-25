@@ -103,20 +103,26 @@ pub const NEON: Rgb = (184, 44, 255);
 pub const NEON_DEEP: Rgb = (55, 13, 77);
 /// What is selected in ph stands on this with the purple theme (`picked`). A
 /// program may paint its own selection in it, and then it is the same everywhere:
-/// the shader leaves it alone, and it does not rest with its row.
+/// the shader finds it and draws its look for a selection, and it does not rest with
+/// its row.
 const PICKED: Rgb = (50, 34, 77);
 
 fn is_neon(c: StyleColor) -> bool {
     matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
 }
 
-/// The rows of a window with neon in them, 24 to a number.
-pub fn neon_rows<const N: usize>(g: &Grid) -> [u32; N] {
-    let mut rows = [0; N];
-    for (y, _) in g.iter().enumerate().take(N * 24).filter(|(_, r)| r.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color))) {
-        rows[y / 24] |= 1 << (y % 24);
+/// What the shader has to look for in the picture: whether there is neon in it, and
+/// what a program selected, and the rows of the window that have either, 24 to a number.
+pub fn sought<const N: usize>(g: &Grid) -> (bool, bool, [u32; N]) {
+    let (mut neon, mut chosen, mut rows) = (false, false, [0; N]);
+    for (y, r) in g.iter().enumerate() {
+        let (n, p) = r.iter().fold((false, false), |(n, p), c| (n || is_neon(c.st.fg_color) || is_neon(c.st.bg_color), p || c.st.bg_color == rgb(PICKED)));
+        (neon, chosen) = (neon || n, chosen || p);
+        if (n || p) && y < N * 24 {
+            rows[y / 24] |= 1 << (y % 24);
+        }
     }
-    rows
+    (neon, chosen, rows)
 }
 
 /// The shader finds neon in the picture by its hue, whatever its brightness,
@@ -1209,7 +1215,10 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 open.clone_from(&cell.link);
             }
             if *cur != Some(cell.st) {
-                out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
+                // What a program selected has white letters for the shader, as ph's own has.
+                let chosen = numbers && cell.st.bg_color == rgb(PICKED) && cell.ch != marks::PLACE;
+                let st = if chosen { Style { fg_color: rgb((255, 255, 255)), faint: false, inverse: false, ..cell.st } } else { cell.st };
+                out.extend_from_slice(sgr(&Style { fg_color: plain(st.fg_color), bg_color: plain(st.bg_color), ..st }).as_bytes());
                 if cell.ch == marks::PLACE && cell.st.underline {
                     // Else it has the colour of the letters, which is a number here.
                     let (r, g, b) = quiet(lead);
