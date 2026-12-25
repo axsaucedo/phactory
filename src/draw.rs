@@ -13,8 +13,9 @@
 // A state is the colour of the logo of the agent's tool (marks.rs). In the tab
 // bar that colour is all that says it: the owner chose so (2026-12-23), to see at
 // one glance who is in a tab and how each of them is. Titles have the word and
-// the face too. With `ph look tools=off`, and always in ASCII, every state is a
-// shape as well as a colour.
+// the face too. A terminal that shows no pictures has a character for the tool in
+// that colour, and one without Unicode, which has none for a tool, a sign for each
+// state.
 use crate::fx;
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
@@ -700,9 +701,10 @@ pub struct Picked {
 }
 
 impl Brush {
-    /// Whether states are on the logos of the tools.
+    /// Whether a state is on the logo of the tool, or the character that stands for that.
+    /// ASCII has neither, so there a state is a sign of its own.
     pub fn logos(&self) -> bool {
-        !self.ascii && self.look.on(look::TOOLS)
+        !self.ascii
     }
 
     /// What says an agent's state in a title or a list, and the blank after it.
@@ -716,8 +718,8 @@ impl Brush {
         (m.text(), fg(Mark { turn, ..m }.number()))
     }
 
-    /// The mark for a state. In cells the half circle of a working agent
-    /// turns; with the shader it stands still, since the shader moves.
+    /// The sign for a state, where there are no logos and for how a run went. In cells
+    /// the one for working turns; with the shader it stands still, since the shader moves.
     pub fn mark(&self, st: &str) -> &'static str {
         match (st, self.ascii) {
             ("working", false) => ["◐", "◓", "◑", "◒"][self.spin % 4],
@@ -1104,8 +1106,8 @@ const PREFIX: usize = fx::MAX_SEGS - 5;
 /// The last row in segments, mostly empty. On the right the prefix while it is
 /// pressed, how many agents need the owner, by state, and at the end whether the
 /// machine is on `mains` power, if it says that and there is room. The left is
-/// only for what he is asked or told for a moment, on caps. Returns where the
-/// segments are and the cursor's column in the question.
+/// only for what he is asked or told for a moment, on caps. What has no
+/// cap is an alarm, cut if it is too long. Returns where the segments are and the cursor's column in the question.
 pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
@@ -1148,6 +1150,12 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
         (x, key) = (end + 2, 1);
     }
     for (k, d) in says {
+        if k.is_empty() {
+            // With the mark of an error, as the shader draws one there for this kind.
+            let text = format!(" {} {} ", mark("error", b.ascii), cut(d, right - 5, b.ascii));
+            seg(g, x, &text, b.state("error"), key, fx::state_no("error"), tint("error"));
+            break;
+        }
         if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
             break;
         }

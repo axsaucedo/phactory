@@ -62,6 +62,6 @@ None of these has been followed up in phactory unless it says so.
 
 ## To revisit
 
-- **Agents working in the background.** A Claude pane whose subagents still run shows as finished ([herdr #5004](https://github.com/herdrdev/herdr/issues/5004), open). We keep only the agent's root record, so we may show the same.
+- **Agents working in the background.** A Claude pane whose subagents still run shows as finished ([herdr #5004](https://github.com/herdrdev/herdr/issues/5004), open). We show such a pane as waiting, and since 2026-12-25 the number of its subagents.
 - How often does our daemon die? If it does, the holder is the design to copy.
 - Read herdr-core's changelog again at each phase. It had six releases in November 2026 alone.

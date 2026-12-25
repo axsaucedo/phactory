@@ -12,8 +12,8 @@
 //                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
 //                                  started from the first, +killed is the first after a kill -9 of
 //                                  a client that had put its numbers in the palette, +oldshader is
-//                                  Ghostty with the shader of another ph; without one it says
-//                                  nothing of itself
+//                                  Ghostty with the shader of another ph, +ascii is one without
+//                                  UTF-8; without one it says nothing of itself
 //   termkeys N keys...             what the outer terminal sends for keys (as keys)
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
@@ -858,6 +858,7 @@ impl Daemon {
         match kind.as_str() {
             "+shader" | "+killed" | "+tmux" => cmd.env("PH_SHADER", self.shader_id()?),
             "+oldshader" => cmd.env("PH_SHADER", "1"),
+            "+ascii" => cmd.env("PH_ASCII", "1"),
             _ => &mut cmd,
         };
         let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
@@ -968,6 +969,9 @@ impl Daemon {
             if !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
                 bad.push(format!("client {name}: row 0 is not the tab bar: {}", quote(row0.as_bytes())));
                 continue;
+            }
+            if row0.starts_with(" ph") {
+                continue; // in ASCII all four corners are the same sign
             }
             let active = "38;2;43;183;253";
             let is = |x: i64, y: i64, ch: &str| {

@@ -30,7 +30,10 @@ fn mark(n: usize) -> String {
 pub const ROWS: usize = 8;
 
 pub enum In {
+    /// A key by what a terminal sends for it without the kitty keys, one name each:
+    /// `ESC DEL` is a word back, `ESC CR` a new line, `ESC b` and `ESC f` go by words.
     Key(String),
+    Paste(String),
     /// Button, place in pixels, pressed or let go.
     Mouse(u32, f64, f64, bool),
 }
@@ -133,14 +136,12 @@ impl Tty {
     pub fn ask(&mut self) -> (Size, bool) {
         self.write("\x1b[16t\x1b_Ga=q,U=1,i=1,s=1,v=1,f=24;AAAA\x1b\\\x1b[c");
         let until = Instant::now() + Duration::from_millis(500);
-        let find = |b: &[u8], w: &[u8]| b.windows(w.len()).position(|x| x == w);
-        let mut end = None;
-        while end.is_none() && Instant::now() < until && self.wait(50) {
-            end = find(&self.buf, b"\x1b[?").and_then(|i| self.buf[i..].iter().position(|c| *c == b'c').map(|n| i + n + 1));
-        }
-        let got = String::from_utf8_lossy(&self.buf[..end.unwrap_or(self.buf.len())]).into_owned();
-        self.buf.drain(..end.unwrap_or(self.buf.len()));
-        let cell = got.split_once("\x1b[6;").and_then(|t| t.1.split_once('t')).and_then(|t| t.0.split_once(';')).and_then(|(h, w)| Some((w.parse().ok()?, h.parse().ok()?)));
+        while has(&self.buf, b"\x1b[?", b"c").is_none() && Instant::now() < until && self.wait(50) {}
+        // Only the answers go: he may be typing meanwhile.
+        let mut take = |from: &[u8], to: &[u8]| has(&self.buf, from, to).map(|r| String::from_utf8_lossy(&self.buf.drain(r).collect::<Vec<u8>>()).into_owned());
+        let cell = take(b"\x1b[6;", b"t").and_then(|t| t[4..t.len() - 1].split_once(';').and_then(|(h, w)| Some((w.parse().ok()?, h.parse().ok()?))));
+        let shows = take(b"\x1b_G", b"\x1b\\").is_some_and(|t| t.starts_with("\x1b_Gi=1;OK"));
+        take(b"\x1b[?", b"c");
         // SAFETY: a winsize is plain data that the call fills.
         let w = unsafe {
             let mut w: libc::winsize = std::mem::zeroed();
@@ -148,55 +149,139 @@ impl Tty {
             w
         };
         let size = Size { cols: w.ws_col.max(20) as usize, rows: w.ws_row.max(3) as usize, cell: cell.filter(|c: &(usize, usize)| c.0 > 0 && c.1 > 0).unwrap_or((16, 33)) };
-        (size, got.contains("\x1b_Gi=1;OK"))
+        (size, shows)
     }
 
-    /// Keys and mouse out of what came in. What is not whole yet stays.
+    /// Keys, pastes and the mouse out of what came in. What is not whole yet stays.
     pub fn events(&mut self) -> Vec<In> {
         let mut all = Vec::new();
         let mut waited = false;
         while let Some(&first) = self.buf.first() {
-            let n = if first != 0x1b {
-                let n = match first {
-                    0xf0.. => 4,
-                    0xe0.. => 3,
-                    0xc0.. => 2,
-                    _ => 1,
-                };
-                if self.buf.len() < n {
-                    break;
-                }
-                all.push(In::Key(String::from_utf8_lossy(&self.buf[..n]).into_owned()));
-                n
-            } else if self.buf.get(1) == Some(&b'[') {
-                let Some(end) = self.buf[2..].iter().position(|c| (0x40..=0x7e).contains(c)) else { break };
-                let s = String::from_utf8_lossy(&self.buf[..end + 3]).into_owned();
-                match s.strip_prefix("\x1b[<") {
-                    Some(m) => {
-                        let v: Vec<f64> = m[..m.len() - 1].split(';').filter_map(|v| v.parse().ok()).collect();
-                        // No swipe is quite straight, so sideways reports of the wheel (66
-                        // and 67) are mixed into it. A page has nowhere to go for them.
-                        if let [b, x, y] = v[..] && b as u32 & 66 != 66 {
-                            all.push(In::Mouse(b as u32, x, y, m.ends_with('M')));
-                        }
-                    }
-                    None => all.push(In::Key(s)),
-                }
-                end + 3
-            } else if self.buf.len() == 1 && !waited {
-                // A report that came in two pieces, or the key: that comes alone.
+            let char_at = |i: usize| match self.buf[i] {
+                0xf0.. => 4,
+                0xe0.. => 3,
+                0xc0.. => 2,
+                _ => 1,
+            };
+            let text = |r: std::ops::Range<usize>| String::from_utf8_lossy(&self.buf[r]).into_owned();
+            // An ESC with nothing after it: a sequence that came in two pieces, or the
+            // key, and that comes alone.
+            if (first == 0x1b && self.buf.len() == 1 || self.buf == b"\x1bO") && !waited {
                 waited = true;
                 self.wait(100);
                 continue;
-            } else {
-                all.push(In::Key("\x1b".into()));
-                1
+            }
+            let n = match self.buf[..] {
+                [0x1b] => {
+                    all.push(In::Key("\x1b".into()));
+                    1
+                }
+                [0x1b, b'[', ..] if self.buf.starts_with(PASTE) => {
+                    let Some(r) = has(&self.buf, PASTE, b"\x1b[201~") else { break };
+                    all.push(In::Paste(text(PASTE.len()..r.end - 6)));
+                    r.end
+                }
+                [0x1b, b'[', ..] => {
+                    let Some(end) = self.buf[2..].iter().position(|c| (0x40..=0x7e).contains(c)) else { break };
+                    let s = text(0..end + 3);
+                    match s.strip_prefix("\x1b[<") {
+                        Some(m) => {
+                            let v: Vec<f64> = m[..m.len() - 1].split(';').filter_map(|v| v.parse().ok()).collect();
+                            // No swipe is quite straight, so sideways reports of the wheel (66
+                            // and 67) are mixed into it. A page has nowhere to go for them.
+                            if let [b, x, y] = v[..] && b as u32 & 66 != 66 {
+                                all.push(In::Mouse(b as u32, x, y, m.ends_with('M')));
+                            }
+                        }
+                        None => all.extend(key(&s).map(In::Key)),
+                    }
+                    end + 3
+                }
+                [0x1b, b'O', c @ (b'A'..=b'D' | b'F' | b'H'), ..] => {
+                    all.push(In::Key(format!("\x1b[{}", c as char)));
+                    3
+                }
+                // Alt and an arrow, from a terminal that puts an ESC before the arrow's own.
+                [0x1b, 0x1b, b'[' | b'O', c @ (b'C' | b'D'), ..] => {
+                    all.push(In::Key(if c == b'C' { "\x1bf" } else { "\x1bb" }.into()));
+                    4
+                }
+                [0x1b, 0x1b, ..] => {
+                    all.push(In::Key("\x1b".into()));
+                    1
+                }
+                // The terminal says something about a picture: nothing he typed.
+                [0x1b, b'_', b'G', ..] => {
+                    let Some(r) = has(&self.buf, b"\x1b_G", b"\x1b\\") else { break };
+                    r.end
+                }
+                [0x1b, ..] => {
+                    let n = 1 + char_at(1);
+                    if self.buf.len() < n {
+                        break;
+                    }
+                    all.push(In::Key(text(0..n)));
+                    n
+                }
+                _ => {
+                    let n = char_at(0);
+                    if self.buf.len() < n {
+                        break;
+                    }
+                    all.push(In::Key(text(0..n)));
+                    n
+                }
             };
             waited = false;
             self.buf.drain(..n);
         }
         all
     }
+}
+
+const PASTE: &[u8] = b"\x1b[200~";
+
+/// Where the first piece is that begins and ends so.
+fn has(b: &[u8], from: &[u8], to: &[u8]) -> Option<std::ops::Range<usize>> {
+    let find = |b: &[u8], w: &[u8]| b.windows(w.len()).position(|x| x == w);
+    let a = find(b, from)?;
+    let start = a + from.len();
+    Some(a..start + find(&b[start..], to)? + to.len())
+}
+
+/// The one name of a key that comes as `ESC [`: with its modifiers, as kitty keys, or
+/// in one of the older ways. None for what is no key.
+fn key(s: &str) -> Option<String> {
+    let last = s.chars().last()?;
+    let mut v = s[2..s.len() - 1].split(';').map(|p| p.split(':').next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(1));
+    let (n, mods) = (v.next().unwrap_or(1), v.next().unwrap_or(1).saturating_sub(1));
+    let (by_word, all_the_way) = (mods & 6 != 0, mods & 8 != 0);
+    Some(match (last, n) {
+        ('u', 27) => "\x1b".into(),
+        ('u', 13 | 57414) if mods & 7 != 0 => "\x1b\r".into(),
+        ('u', 13 | 57414) => "\r".into(),
+        ('u', 127) if all_the_way => "\x15".into(),
+        ('u', 127) if by_word => "\x1b\x7f".into(),
+        ('u', _) => {
+            let c = char::from_u32(n).filter(|_| mods & 8 == 0 && !(0xe000..0xf900).contains(&n))?;
+            match c {
+                'a'..='z' if mods & 4 != 0 => char::from(c as u8 & 31).into(),
+                _ if mods & 4 != 0 => return None,
+                _ if mods & 2 != 0 => format!("\x1b{c}"),
+                _ => c.into(),
+            }
+        }
+        ('D', _) if all_the_way => "\x1b[H".into(),
+        ('C', _) if all_the_way => "\x1b[F".into(),
+        ('D', _) if by_word => "\x1bb".into(),
+        ('C', _) if by_word => "\x1bf".into(),
+        ('A'..='D' | 'F' | 'H', _) => format!("\x1b[{last}"),
+        ('~', 1 | 7) => "\x1b[H".into(),
+        ('~', 4 | 8) => "\x1b[F".into(),
+        ('~', 3) if by_word => "\x1bd".into(),
+        ('~', _) => format!("\x1b[{n}~"),
+        _ => return None,
+    })
 }
 
 impl Drop for Tty {

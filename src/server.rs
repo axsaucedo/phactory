@@ -118,6 +118,7 @@ pub fn run(a: Args) -> i32 {
     core.apply_settings(kept);
     core.index();
     core.drop_held();
+    core.end_left_notes();
     core.begin_auto();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));

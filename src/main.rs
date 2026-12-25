@@ -14,6 +14,7 @@ mod input;
 mod layout;
 mod look;
 mod marks;
+mod notes;
 mod notify;
 mod pictures;
 mod proc;
@@ -165,11 +166,12 @@ fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
-            let (mut dir, mut name, mut as_json, mut split, mut at) = (".".to_string(), String::new(), false, "", me.clone());
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), false, "", me.clone(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
+                    "--no-focus" => no_focus = true,
                     "--tab" => split = "",
                     "--right" | "--below" => {
                         split = if o == "--right" { "h" } else { "v" };
@@ -185,7 +187,7 @@ fn main() {
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me})), as_json)
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
@@ -480,14 +482,21 @@ fn ls(as_json: bool) -> i32 {
     let count_tabs = tabs.len() - popup.is_some() as usize;
     let number = |i: usize| if i < count_tabs { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
+    let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();
     if as_json {
+        let stuck = &stuck;
         let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
             panes.iter().map(move |p| {
-                json!({
-                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
+                let mut row = json!({
+                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
-                })
+                });
+                // The list has only panes, and this is about one that is gone, so each says it.
+                if !stuck.is_empty() {
+                    row["stuck"] = json!(stuck);
+                }
+                row
             })
         });
         println!("{}", Value::Array(rows.collect()));
@@ -497,6 +506,9 @@ fn ls(as_json: bool) -> i32 {
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
     println!("session: {}, {} ({attached})", count(count_tabs, "tab"), count(panes, "pane"));
+    if let Some(t) = rows::stuck(&stuck) {
+        println!("{t}");
+    }
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {

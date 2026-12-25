@@ -25,10 +25,13 @@ termclose I
 # Another picture under the same number takes the place of the first.
 type A "send 261 EEEE FFFF\n"
 expect G.programs="CCCCDDDD, EEEEFFFF" H.programs="CCCCDDDD, EEEEFFFF" G.logos.5="picture EEEEFFFF, picture CCCCDDDD"
-# Not in front, and under a popup, each keeps its number.
+# Not in front, and under a popup, each keeps its number. The popup covers B's here.
+# This line wanted both until 25 December 2026, and passed only if it looked before the
+# popup was drawn. The owner that day: "Correct that one line so it checks the picture
+# that is really shown, and both pictures in the program's own list".
 focus A
 phrun X popup --title over /bin/sh
-expect popup=p3 G.logos.5="picture EEEEFFFF, picture CCCCDDDD"
+expect popup=p3 G.logos.5="picture EEEEFFFF" G.programs="CCCCDDDD, EEEEFFFF"
 samescreen G H
 kill p3
 expect popup=

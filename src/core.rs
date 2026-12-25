@@ -8,10 +8,11 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
+mod children;
 mod keys;
 mod list;
 mod pane;
@@ -27,6 +28,7 @@ use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
 use crate::marks::Logos;
+use crate::notes;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::notify::{self, Notify};
 use crate::proto::{Facts, Reply, Req, frame};
@@ -61,6 +63,20 @@ const NOTICE: Duration = Duration::from_secs(2);
 pub static OWED: AtomicUsize = AtomicUsize::new(0);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
+/// How long it has after SIGKILL before ph says that it does not end. Nothing can refuse that
+/// signal, so what is still there is stuck in macOS; the battery allows as long for each of
+/// the hundreds of panes it closes. Then the next terminal may not open either (PTY-HANG.md in the design record).
+const MUST_END: Duration = Duration::from_secs(10);
+
+/// The program of a closed pane, until it has ended.
+struct Dying {
+    pid: i32,
+    pane: String,
+    /// When it gets SIGKILL, and after that when it counts as stuck.
+    due: Instant,
+    killed: bool,
+    stuck: bool,
+}
 
 pub enum Msg {
     /// A request. For subscribe the connection comes along and the reply is
@@ -146,7 +162,7 @@ pub struct Core {
     /// nothing was typed: the name it has is only shown.
     rename: Option<(PaneId, Option<String>)>,
     next_id: PaneId,
-    dying: Vec<(i32, Instant, bool)>,
+    dying: Vec<Dying>,
     last_saved: Vec<u8>,
     last_settings: Vec<u8>,
     save_err: String,
@@ -409,8 +425,8 @@ impl Core {
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
             {
-                for (pid, _, _) in &self.dying {
-                    pty::kill_group(*pid, libc::SIGKILL);
+                for d in &self.dying {
+                    pty::kill_group(d.pid, libc::SIGKILL);
                 }
                 let _ = std::fs::remove_file(sock_path);
                 if self.restarting {
@@ -555,9 +571,9 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.2).map(|d| d.1).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
-        if self.shutting.is_some() || !self.dying.is_empty() || (behind && self.dirty) {
+        if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
         }
         // A change waiting for its frame. (With a client behind, the 20 ms
@@ -619,11 +635,20 @@ impl Core {
             p.stale = true;
             self.dirty = true;
         }
-        for d in self.dying.iter_mut() {
-            if !d.2 && now >= d.1 {
-                pty::kill_group(d.0, libc::SIGKILL);
-                d.2 = true;
+        // Nobody looks whether a stuck one has ended: macOS says so then (Msg::Exited).
+        let mut stuck = Vec::new();
+        for d in self.dying.iter_mut().filter(|d| !d.stuck && now >= d.due) {
+            if d.killed {
+                d.stuck = true;
+                stuck.push(serde_json::json!({"pane": d.pane, "stuck": d.pid}));
+            } else {
+                pty::kill_group(d.pid, libc::SIGKILL);
+                (d.killed, d.due) = (true, now + MUST_END);
             }
+        }
+        for e in stuck {
+            self.log(e);
+            self.dirty = true;
         }
         if self.runs_due().is_some_and(|t| now >= t) {
             self.tick_runs(now);
@@ -707,9 +732,12 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => self.reported(id, &st, &k, &msg),
+                Some(r) => {
+                    self.note_reporter(id);
+                    if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
+                }
                 None => {
-                    if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                    if self.panes.get(&id).is_some_and(|p| p.state != "none" || !p.children.is_empty()) {
                         self.set_status(id, "none", "", "");
                         self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
@@ -839,9 +867,26 @@ impl Core {
         std::thread::spawn(move || {
             loop {
                 crate::temp::drop_held(&dir);
+                notes::sweep(&dir);
                 std::thread::sleep(Duration::from_secs(3600));
             }
         });
+    }
+
+    /// The pages that were open when the last daemon stopped. Before the first request,
+    /// or it would end one of now.
+    pub fn end_left_notes(&self) {
+        if let Some(dir) = self.dir() {
+            notes::end_left(&dir);
+        }
+    }
+
+    /// If the pane is a page of `ph view`, its notes are there from now on. Always before
+    /// anybody hears that it is closed, or whoever waits for that reads too early.
+    fn end_notes(&mut self, id: PaneId, early: Option<&str>) {
+        if let Some(file) = self.panes.get_mut(&id).and_then(|p| p.notes.take()) {
+            notes::end(&file, early);
+        }
     }
 
     /// The folder ph keeps everything in: the one the layout file is in.
@@ -865,10 +910,11 @@ impl Core {
         } else {
             self.keep_log(id);
         }
+        self.end_notes(id, self.shutting.map(|_| "ph stopped"));
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
-            self.dying.push((p.pid, Instant::now() + KILL_GRACE, false));
+            self.dying.push(Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false });
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
         // Clients attached to this one pane have nothing left to show, but on
@@ -915,8 +961,11 @@ impl Core {
     }
 
     fn exited(&mut self, pid: i32, status: String) {
-        if let Some(i) = self.dying.iter().position(|d| d.0 == pid) {
-            self.dying.remove(i);
+        if let Some(i) = self.dying.iter().position(|d| d.pid == pid) {
+            let d = self.dying.remove(i);
+            if d.stuck {
+                self.log(serde_json::json!({"pane": d.pane, "stuck": pid, "exit": status}));
+            }
             return;
         }
         if self.checked(pid, &status) {
@@ -931,8 +980,12 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
+            // It has ended, and close_pane must know: it would hang up and then
+            // kill the group of a process that is gone, and call it stuck.
+            self.panes.get_mut(&id).expect("pane exists").exit = status;
             self.discard(id);
         } else {
+            self.end_notes(id, Some(&format!("the reader ended with {status}")));
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
             p.fg = None;
@@ -1105,8 +1158,9 @@ impl Core {
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
     fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        p.agent_says(state, msg);
         match (p.behind, state) {
-            (1.., "working") if p.state != "blocked" => {}
+            (1.., "working") if p.own.0 != "blocked" => {}
             // He has answered something that runs behind it: it waits again.
             (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
             (_, "blocked") => self.set_status(id, state, kind, msg),
@@ -1123,7 +1177,7 @@ impl Core {
     fn turn_ended(&mut self, id: PaneId, behind: usize) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.behind = behind;
-        if behind > 0 && p.state != "blocked" {
+        if behind > 0 && p.own.0 != "blocked" {
             self.set_status(id, "done", "", &still(behind));
         }
         self.run_turns(id);
@@ -1138,7 +1192,19 @@ impl Core {
         self.run_turns(id);
     }
 
+    /// The state of the pane's agent itself. None, or an end of its program, is also the
+    /// end of what ran behind it.
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.own = (state.into(), msg.into(), kind.into());
+        if state == "none" || p.pid == 0 {
+            p.children.clear();
+        }
+        self.settle(id);
+    }
+
+    /// What the pane shows (`Core::settle`), and who is told of it.
+    fn show_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         if p.state != state || p.kind != kind {
@@ -1265,6 +1331,11 @@ impl Core {
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
             self.say(&rows::keyed("C-a N", self.leader), say.into());
         }
+    }
+
+    /// The programs of closed panes that do not end.
+    fn stuck(&self) -> Vec<i32> {
+        self.dying.iter().filter(|d| d.stuck).map(|d| d.pid).collect()
     }
 
     /// Say something on the status line for a moment.

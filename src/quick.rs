@@ -20,7 +20,7 @@ use crate::clock::Instant;
 /// the pane, and whether --json was among the options.
 pub fn quick(a: &[String]) -> Result<(String, bool), String> {
     let mut json = false;
-    let mut shell = false;
+    let (mut shell, mut no_focus) = (false, false);
     let (mut at, mut place, mut folder, mut agent) = (client::my_pane(), "", None, "");
     let mut it = a.iter().peekable();
     while let Some(o) = it.next_if(|o| o.starts_with("--") || *o == "-c") {
@@ -34,6 +34,7 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
                 }
             }
             "--json" => json = true,
+            "--no-focus" => no_focus = true,
             "--tab" => place = "--tab",
             "--shell" => shell = true,
             "--codex" => agent = "codex",
@@ -59,7 +60,10 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
         let place = if place.is_empty() { "--tab" } else { place };
         let project = folder.or_else(|| shell.then(here));
         let agent = if shell { "" } else if agent.is_empty() { "claude" } else { agent };
-        return temp::start(&temp::Start { agent, prompt: &prompt, project: project.as_deref(), place, at: &at, from: &client::my_pane() }).map(|p| (p, json));
+        return temp::start(&temp::Start { agent, prompt: &prompt, project: project.as_deref(), place, at: &at, from: &client::my_pane(), no_focus }).map(|p| (p, json));
+    }
+    if no_focus {
+        return Err("--no-focus needs a PROMPT: the box to type one in is where he is".into());
     }
     // SAFETY: isatty on fd 0.
     if unsafe { libc::isatty(0) } == 0 {
@@ -285,7 +289,7 @@ impl Box {
                     continue;
                 }
                 let agent = if self.shell { "" } else { self.agents[0] };
-                match temp::start(&temp::Start { agent, prompt: &self.text, project: self.project().as_deref(), place: "--popup", at: &self.at, from: "" }) {
+                match temp::start(&temp::Start { agent, prompt: &self.text, project: self.project().as_deref(), place: "--popup", at: &self.at, from: "", no_focus: false }) {
                     Ok(_) => return Ok(String::new()),
                     Err(e) => self.error = e,
                 }

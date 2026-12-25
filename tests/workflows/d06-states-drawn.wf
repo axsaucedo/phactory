@@ -5,7 +5,8 @@
 # unknown, idle. A program that is not an agent (a shell, an editor) is "none"
 # and has no logo; a known agent (by process name) that never reported is
 # unknown, never idle. This terminal shows no pictures, so a logo is a character:
-# l28 has the pictures. With ph look tools=off every state is a shape as well.
+# l28 has the pictures. One without UTF-8 has no such characters, and there every
+# state is a sign as well.
 ref: own
 term T 160 50
 expect clients=1 tabs=1
@@ -35,10 +36,13 @@ expect E.shown=error D.shown=done D.unseen=true tab.3.shown=error
 expect T.screen~="(×_×) › error" T.screen~="(^ᴗ^) › done" T.row.49~="✕ 1 error" T.row.49~="● 1 done"
 focus D
 expect D.shown=idle D.unseen=false T.row.49!~="done" T.screen~="(-ᴗ-) › idle"
-# The shapes, for who wants them.
-phrun L look tools=off
-expect L.code=0 T.row.0~=" 1 one ◐" T.row.0~=" 2 agents ▲ ?" T.row.0~=" ✕ ○" T.screen~="(×_×) ✕ error" T.screen~="(-ᴗ-) ○ idle"
-say D finish
-focus E
-say D finish
-expect T.row.0~=" ✕ ○"
+# In ASCII, where the working sign turns. (Until 25 December 2026 this looked at the
+# shapes of ph look tools=off, which the owner had taken out that day.)
+term A 160 50 +ascii
+expect clients=2 A.row.0~=" ph" A.row.0~=" 2 agents ! ?" A.row.0~=" x o" A.screen~="(x_x) x error" A.screen~="(-.-) o idle" A.row.49~="! 1 blocked" A.row.49~="x 1 error"
+# It would rest once he does nothing, on battery after 5 s.
+phrun L look colours=always
+expect A.row.0~=" 1 one *" T.row.0~=" 1 one ›"
+expect A.row.0~=" 1 one /"
+termkeys A C-a C-a
+expect A.screen!~="›" A.screen!~="✻" A.screen!~="●" A.screen!~="╭"

@@ -27,7 +27,7 @@ pub(super) enum Kind {
     Note,
     /// A quick prompt's agent, or a quick shell. Another of ph's own can open over it, about it,
     /// and closing that leads back to it.
-    Quick,
+    Quick { agent: bool },
 }
 
 /// Where it floats, in percent: its size, of the window between tab bar and status line, and
@@ -127,7 +127,7 @@ impl Core {
     /// one in front, or only that.
     pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
         let again = self.popup.as_ref().is_some_and(|p| p.kind == Kind::Own(key));
-        if self.popup.as_ref().is_some_and(|p| p.kind != Kind::Quick) {
+        if self.popup.as_ref().is_some_and(|p| !matches!(p.kind, Kind::Quick { .. })) {
             self.close_top();
         }
         if again {
@@ -170,7 +170,7 @@ impl Core {
             self.close_pane(b.id);
         }
         if let (Some(p), Some(pane)) = (&mut self.popup, self.panes.get(&id)) {
-            p.kind = Kind::Quick;
+            p.kind = Kind::Quick { agent: !r.text.is_empty() };
             pane.input.send(r.data.clone());
         }
         self.opened(id, r);
@@ -180,7 +180,7 @@ impl Core {
     /// The pane of a quick prompt that runs in the popup.
     pub(super) fn running(&self) -> Option<PaneId> {
         let p = self.popup.as_ref()?;
-        if p.kind == Kind::Quick { Some(p.id) } else { p.under.as_ref().map(|u| u.id) }
+        if matches!(p.kind, Kind::Quick { .. }) { Some(p.id) } else { p.under.as_ref().map(|u| u.id) }
     }
 
     /// The quick prompt's agent leaves the popup and is an ordinary pane: beside
@@ -283,11 +283,12 @@ impl Core {
 
     /// Escape closes it, unless its program has a use for the key: one that
     /// drew itself a screen of its own (an editor, fzf) or that asked for keys
-    /// by name (an agent). One that has ended has no use for any.
+    /// by name (an agent). One that has ended has no use for any. A quick shell is no
+    /// exception: what runs in it ends, as in any other popup.
     pub(super) fn escape_closes(&self) -> bool {
         let Some(p) = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)) else { return false };
         // Ph's own and an agent have a use for it, or will when they have started.
-        if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| p.kind != Kind::Asked) {
+        if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| !matches!(p.kind, Kind::Asked | Kind::Quick { agent: false })) {
             return false;
         }
         !p.exit.is_empty() || !(p.term.alt_screen().unwrap_or(false) || p.term.kitty_flags().unwrap_or(0) > 0)

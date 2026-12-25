@@ -26,12 +26,11 @@ pub const PAD: usize = 5;
 pub const SIDEBAR: usize = 6;
 pub const WIDTH: usize = 7;
 pub const CURSOR: usize = 8;
-pub const TOOLS: usize = 9;
-pub const FLOW: usize = 10;
-pub const GROUP: usize = 11;
-pub const ICONS: usize = 12;
-pub const LIGHTS: usize = 13;
-pub const SETTINGS: [Setting; 14] = [
+pub const FLOW: usize = 9;
+pub const GROUP: usize = 10;
+pub const ICONS: usize = 11;
+pub const LIGHTS: usize = 12;
+pub const SETTINGS: [Setting; 13] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
     set("colours", "lights rest when you are idle: auto in a minute (battery 5 s), active in 5 s", &["off", "always", "active", "auto"], 3),
@@ -41,7 +40,6 @@ pub const SETTINGS: [Setting; 14] = [
     set("sidebar", "every tab and pane at the left, who waits first", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("cursor", "a smear behind the cursor, and sparks as you type and click, or nothing", &["plain", "sparks"], 1),
-    set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),
     set("flow", "the waves at the right of the tab bar", &["off", "on"], 1),
     set("group", "what the sidebar's panes are under: their project or their tab", &["projects", "tabs"], 0),
     set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "on"], 1),

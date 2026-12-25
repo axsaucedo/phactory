@@ -71,7 +71,7 @@ flowchart TD
   client --> fx & proc & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
+  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> auto & clock & draw & layout & look
@@ -80,6 +80,7 @@ flowchart TD
   layout
   look
   marks --> look
+  notes
   notify --> client & clock & layout
   pictures --> draw & marks & vt
   proc
@@ -92,7 +93,7 @@ flowchart TD
   setup --> client & fx & marks & notify & proc
   stream --> layout
   temp --> agents & client
-  view --> client & find & look & rows
+  view --> client & find & look & notes & rows
   vt
 ```
 <!-- /modgraph -->
@@ -123,7 +124,8 @@ flowchart TD
 - `proto`: the frames, requests and replies on the socket, and the protocol version.
 - `pty`: a pane's program on its own pty: start, resize, signal, reap.
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
-- `view`: `ph view`: which program shows a file, where, and his notes back.
+- `view`: `ph view`: which program shows a file, and where.
+- `notes`: the file that his notes on a page come in, which is there once the page is closed.
 - `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
 
 ## How to run it
@@ -134,8 +136,7 @@ make build          # target/release/ph
 make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
-make test           # the workflows, the 2 unit tests and the pictures of ph-view, but for what passed with this very build and is unchanged
-make test-all       # all of them: the check before a merge
+make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
 make test-quick ONLY=q  # only the workflows whose names start with q
 make view           # ph-view, which draws the pages of ph view
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it

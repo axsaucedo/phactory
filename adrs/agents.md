@@ -6,6 +6,7 @@
 ## Status comes from the agent's own OSC 7501 report
 
 
+
 Why: the agent's own report is the only source that is exact and needs nothing installed; a prompt mark is the cheap proof that it has exited.
 
 ## A turn that has ended is his turn, whatever runs behind it
@@ -19,6 +20,20 @@ Why hooks: they are documented. The message of the root record changes at that m
 
 
 Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
+
+## Subagents are a number on their agent's row, and one that waits makes the pane wait
+
+The owner, 2026-12-25: "when you run multiple subagents here, they are actually not visible in phactory ... I believe that is actually a blind spot. We should be able to engage with all sessions and track them to understand what is running." Claude Code had sent ph a record for each of them all along, and ph dropped every record with an id. Now `src/core/children.rs` keeps them on the pane (`Pane::children`): id, name, state, question, since when.
+
+- **Three levels of detail, and ph has the first two.** What he needs to see what goes on: the number on the row (`client.md`) and that one waits. What an agent needs of the agents it works with: `children` in `ph ls --json`. The full trace stays in each agent's own files, and a subagent's result with the agent that started it; ph copies neither.
+- **The third hook, `PermissionRequest`, says which child.** Claude Code's own record says `blocked` when a subagent asks, but not whose question it is, and the subagent's record says `working`. The hook has the id. Its question is written as the record writes it, and equal words make the two one question, so he is told once. If the words are not equal, as with a tool whose record we have not seen, the pane says what it said before: the question without a name.
+- **While a hook of his own holds a question** Claude Code says only `working`. The child that ph knows to wait makes the pane `blocked` there too.
+- **The list cannot only grow.** Claude Code stays `working` while anything runs behind it, so its `done` or `idle` ends all children, also one whose end was never said. So does the end of the agent. There is no time limit, since a subagent can work for an hour without a word.
+- **No tree.** The records have no parent, so a nested subagent looks like any other, and one that waits for its own child is gone from the list until that is done: the number goes down and up. It counts what Claude Code reports, which has been seen to include background commands.
+- **A record with an id and no name is no subagent.** Codex asks "Hooks need review" that way before it reports anything of itself, and its row said nothing while it waited. It makes the pane `blocked` and is not counted.
+
+Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
+
 
 ## One state per pane, and what the owner sees of it
 
@@ -57,6 +72,7 @@ macOS takes notifications only from an app bundle with an identifier. `helper/` 
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.
 
 
+**What a notification looks like.** Its icon is φ in the look's colours, its title the tab and the agent (with the folder, if the tab has two of that agent, or he can't tell which to click), its subtitle the state as a face, a mark and a word (`draw::label`), its text what the agent wants. A blocked agent's has a button, "Go to it", which does what a click does. macOS allows a small picture, a sound and more buttons besides, and no colours, fonts or layout. Subtitle and button reach the app in the environment, so that an app and a daemon of different versions still work together.
 
 **No answering from a notification.** A button "Allow" or a text field could send keys to the pane. It is not built: a notification shows a part of the question, the pane may show another by the time he clicks, and nothing types into an agent's permission prompt unless he does it there.
 
@@ -148,7 +164,9 @@ The terminal's title has the name too, but each adds something else to it, and a
 
 ## A quick prompt runs in the popup, and he takes it out
 
+`C-a Space` runs `ph quick` in the popup, a small program of ours that draws a box and reads keys (`src/quick.rs`). It is for one of two kinds, an agent or a shell. Tab goes from one to the other, and it always opens on the agent. `C-t` goes round the agents that are installed (`agents::installed`: a program of that name on the daemon's `PATH`), and it always opens on Claude Code: remembering the last one made another tool the default after one use of it. `C-o` drops down the folders (`find::pick_folder`, which is fzf). Enter calls `temp::start`, which makes the folder and asks the daemon for `quick`: the box goes and a shell takes its place in the popup, with `claude "$(/bin/cat '<file with the prompt>')"` typed into it. `C-a s`, `i`, `c` and `!` take that pane out (`Core::take_out`): it moves from the popup into the layout as it is, and nothing is restarted.
 
+**A quick shell** takes the same way, with the text itself typed into the shell in place of an agent's name and prompt, so that it is his own shell with his aliases, and it stays open after the command. With no text only the shell opens. It runs in the folder of the pane he came from, which is the box's own. What he picks with `C-o` counts for both kinds, whatever Tab does after it. In a real folder it is an ordinary pane, and closing it holds nothing. If he picks the temporary folder it is temporary like an agent (below). Escape closes it as it closes a plain popup (`client.md`), and what still runs in it ends. For a day it went to the shell, so that no command could end by mistake; the owner's pick of 25 December 2026: "Escape closes a quick shell, as it closes a plain popup". A line over 1,000 bytes is refused, because macOS cuts one at 1,024 until the new shell reads keys itself. `ph quick --shell COMMAND` does the same from a command, in a new tab.
 
 Why: the owner wants "to be able to call a quick shell" with the key he has (24 December 2026). He asked for Tab to swap the two and for an agent to be the default, so the kind is not remembered.
 
