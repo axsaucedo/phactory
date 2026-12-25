@@ -1,5 +1,6 @@
 # Proposed research: plugins for ph
 
+Status: approved by the owner on 2026-12-25, in his notes on the page and with a "yes" in this session, downloads included. Without Zellij, and with small plugins for ph added at his word (spikes 5 and 6). Round 1 is done: `round-1-findings.md`.
 
 ## The question
 
