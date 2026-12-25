@@ -152,11 +152,43 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
 /// The text of every cell, row by row.
 type Cells = Vec<Vec<String>>;
 
-/// A frame the daemon sent: its cells, and its links as [row, from, to, uri].
+/// A frame the daemon sent: its cells, its links as [row, from, to, uri], and the numbers
+/// of the programs' pictures in each row.
 #[derive(serde::Deserialize, PartialEq)]
 struct Sent {
     cells: Cells,
     links: Value,
+    pictures: Vec<Vec<u32>>,
+}
+
+/// The number of a program's picture that a cell with this style shows a part of.
+fn of_program(cell: &Value, sgr: &Value) -> Option<u32> {
+    let c = cell.as_str().filter(|c| c.starts_with('\u{10eeee}')).and(sgr.as_str()?.split("38;2;").nth(1))?;
+    let n = c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0));
+    (0x60_0000..0x80_0000).contains(&n).then_some(n)
+}
+
+/// Where a program's picture stands wrong: another one than was sent, or another row of
+/// it, or one the terminal has not got (`held`). `astray` can't say, since a cell that
+/// goes on from the one before is written without the marks that say which part it is.
+fn misplaced(cells: &Value, styles: &Value, sent: &Sent, held: &BTreeMap<u32, String>) -> Option<String> {
+    let row_mark = |c: &str| c.chars().nth(1);
+    sent.cells.iter().zip(&sent.pictures).enumerate().find_map(|(y, (row, numbers))| {
+        let shows: Vec<Option<u32>> = (0..row.len()).map(|x| of_program(&cells[y][x], &styles[y][x])).collect();
+        let mut all: Vec<u32> = shows.iter().flatten().copied().collect();
+        all.dedup();
+        if all != *numbers {
+            return Some(format!("row {y} shows the pictures {all:?}, and {numbers:?} were sent"));
+        }
+        if let Some(n) = all.iter().find(|n| held.get(n).is_none_or(|d| d.starts_with('-'))) {
+            return Some(format!("row {y} shows picture {n}, which the terminal has not got"));
+        }
+        let mut part = None;
+        (0..row.len()).filter(|x| shows[*x].is_some()).find_map(|x| {
+            part = row_mark(cells[y][x].as_str().unwrap_or("")).or(part);
+            (part != row_mark(&row[x]) && row_mark(&row[x]).is_some()).then(|| format!("row {y} shows another row of its picture than was sent, from column {x} on"))
+        })
+    })
 }
 
 /// Where a screen is not the frame the daemon sent: the first such cell. Only
@@ -748,9 +780,11 @@ impl Daemon {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
             let links = v.as_ref().map_or(Value::Null, |v| v["links"].clone());
+            let (all, styles) = v.as_ref().map_or((Value::Null, Value::Null), |v| (v["cells"].clone(), v["styles"].clone()));
+            let held = held(&t.seen.lock().unwrap().out);
             t.keys_of(name, v, &mut m);
             let other = |f: &Sent| (f.links != links).then(|| format!("its links are {links}, and {} were sent", f.links));
-            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f))).collect();
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f)).or_else(|| misplaced(&all, &styles, f, &held))).collect();
             // A program's bytes in a link must not reach the terminal as commands.
             if let Some(l) = self::links(&t.seen.lock().unwrap().out).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
                 bad.push(format!("client {name}: a link was sent that a terminal could take for commands, or drop: {}", quote(l)));

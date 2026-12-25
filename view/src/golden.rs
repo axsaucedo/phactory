@@ -36,3 +36,8 @@ fn words() {
 fn tables() {
     same("tables");
 }
+
+#[test]
+fn headings() {
+    same("headings");
+}
