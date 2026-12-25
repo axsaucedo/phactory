@@ -35,13 +35,27 @@ fn me() -> String {
     std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned())
 }
 
+/// A command of ph that its instructions name, or while ph has none of that name the script of
+/// his that does it. An instruction that names what is not there would make it fail at the worst time.
+fn tool(ph: &str, script: &str) -> String {
+    let there = crate::rows::COMMANDS.iter().any(|c| c.name() == ph.split(' ').next().unwrap_or(""));
+    let script = format!("{}/{script}", std::env::var("HOME").unwrap_or_default());
+    if !there && fs::metadata(&script).is_ok() { script } else { format!("ph {ph}") }
+}
+
+fn awake() -> String {
+    // Its word is a pattern for the folders whose agents keep the Mac awake.
+    let script = tool("awake working", ".claude/bin/keep-awake.sh");
+    if script.starts_with('/') { format!("{script} /") } else { script }
+}
+
 /// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
 fn settings() -> String {
     let (me, ph) = (me(), client::dir());
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
-    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Edit(/{ph}/mandate-ledger.md)")]);
+    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Bash({})", awake()), format!("Edit(/{ph}/mandate-ledger.md)")]);
     let v = json!({
         "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", format!("Edit(/{ph}/mandate.md)")]},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": hook},
@@ -60,7 +74,8 @@ pub fn setup() -> Result<String, String> {
         }
     };
     fs::create_dir_all(format!("{d}/.claude")).and_then(|_| fs::create_dir_all(format!("{d}/days"))).map_err(|e| format!("cannot make {d}: {e}"))?;
-    let mut said = put("CLAUDE.md", ABOUT, true)? + &put(".claude/settings.json", &settings(), true)?;
+    let about = ABOUT.replace("KEEP_AWAKE", &awake()).replace("HEAVY", &tool("heavy", "Programming/agentic/research-wiki/tools/heavy"));
+    let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     for (name, text) in NOTES {
         said += &put(name, text, false)?;
     }
