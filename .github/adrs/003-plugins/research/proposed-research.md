@@ -77,5 +77,3 @@ All go under `./tmp` in this worktree. Each release file is checked against the 
 ## What this round ends with
 
 `research/round-1-findings.md`: what held, what broke, what ph lacks at each level, and a recommendation on the three open questions. They are his to decide at the ADRs, not now: the Agent Plugins format or our own, how much checking of trust in the first version, and which plugins come first. It also says which of the four shapes of the global session (`.github/adrs/002-global-session/research/round-2-reading.md`) a plugin could carry, as a program that ph starts, that reports its state and talks back over the socket, and which it could not. A yes to plugins would also change three things on record: "no plugin system" in `TODO.md`, which still waits for his answer, and in `adrs/client.md` that keys are code and that views are not programs in panes.
-
-
