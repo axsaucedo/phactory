@@ -146,6 +146,13 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
 /// The text of every cell, row by row.
 type Cells = Vec<Vec<String>>;
 
+/// A frame the daemon sent: its cells, and its links as [row, from, to, uri].
+#[derive(serde::Deserialize, PartialEq)]
+struct Sent {
+    cells: Cells,
+    links: Value,
+}
+
 /// Where a screen is not the frame the daemon sent: the first such cell. Only
 /// the daemon knows what it put for the logo of a client that has no pictures.
 fn astray(shows: &Cells, sent: &Cells) -> Option<String> {
@@ -717,7 +724,7 @@ impl Daemon {
                 continue;
             }
             let mut m = Keys::new();
-            let frames = || -> Vec<Cells> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
+            let frames = || -> Vec<Sent> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
             let sent = frames();
             let v = t.screen();
             let cells = |k: &str| -> Cells { v.as_ref().ok().and_then(|v| serde_json::from_value(v[k].clone()).ok()).unwrap_or_default() };
@@ -725,8 +732,14 @@ impl Daemon {
             if let Some(m) = moved(&screen, &plain) {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
+            let links = v.as_ref().map_or(Value::Null, |v| v["links"].clone());
             t.keys_of(name, v, &mut m);
-            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, f)).collect();
+            let other = |f: &Sent| (f.links != links).then(|| format!("its links are {links}, and {} were sent", f.links));
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f))).collect();
+            // A program's bytes in a link must not reach the terminal as commands.
+            if let Some(l) = self::links(&t.seen.lock().unwrap().out).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
+                bad.push(format!("client {name}: a link was sent that a terminal could take for commands, or drop: {}", quote(l)));
+            }
             // Under a program that never stops printing it is behind by a frame, always.
             // And one that is stopped shows an old frame.
             if off.len() == sent.len() && frames() == sent && !proc_state(t.proc.pid).starts_with('T') {

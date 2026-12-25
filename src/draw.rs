@@ -16,13 +16,14 @@
 // the face too. With `ph look tools=off`, and always in ASCII, every state is a
 // shape as well as a colour.
 use crate::fx;
-use crate::layout::{self, Rect};
+use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use crate::marks::{self, Mark};
 use crate::pictures::{self, Pictures};
 use crate::rows;
 use crate::screen::sgr;
 use crate::vt::{clusters, columns, CellWide, Changes, Style, StyleColor, Terminal};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
@@ -48,6 +49,9 @@ pub struct Cell {
     /// What combines with the character, which few have.
     pub more: Option<Box<str>>,
     pub st: Style,
+    /// The link (OSC 8) it is part of, as `link` says it to a terminal. What ph
+    /// draws itself has none, so whatever covers a cell takes its link away.
+    pub link: Option<Rc<String>>,
     pub wide: bool, // the next cell is its tail and is not drawn
 }
 
@@ -145,6 +149,24 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
+/// A longer link is left out: Ghostty drops a sequence over 2 KiB whole, and then
+/// the link before it would go on.
+const MAX_LINK: usize = 2000;
+
+/// What OSC 8 says for a link to `uri` in a pane, or none if it is not one to pass on.
+/// A control character in it could end the sequence early and have the rest taken for
+/// commands, in a terminal that knows them as single bytes too: such a link is dropped.
+/// Other characters than ASCII are written as in a URL, as the convention wants it.
+/// The id makes one link of its rows and pieces. It is ph's own, since two programs
+/// may use the same one, and since the library doesn't tell us theirs.
+fn link(pane: PaneId, uri: &[u8]) -> Option<Rc<String>> {
+    let text = std::str::from_utf8(uri).ok().filter(|t| !t.is_empty() && !t.contains(|c: char| c.is_control()))?;
+    let uri: String = text.bytes().map(|b| if b.is_ascii() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
+    let mut id = DefaultHasher::new();
+    uri.hash(&mut id);
+    (uri.len() <= MAX_LINK).then(|| Rc::new(format!("id=ph{pane}-{:x};{uri}", id.finish())))
+}
+
 /// What a pane shows, read from its terminal as far as it changed.
 pub struct Drawn {
     pub cells: Grid,
@@ -165,7 +187,7 @@ impl Drawn {
 /// Bring what we know of a pane's viewport (the live screen, unless the owner
 /// scrolled back) up to date. Only rows the library marked are read, and one
 /// that reads as it was stays the same row.
-pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
+pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
         *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
@@ -196,6 +218,16 @@ pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
         }
         if pictures {
             pics.place(&mut row);
+        }
+        if from.linked {
+            let mut last = (Vec::new(), None);
+            for (x, c) in row.iter_mut().enumerate() {
+                let uri = from.uri(x);
+                if uri != last.0 {
+                    last = (uri.clone(), link(id, &uri));
+                }
+                c.link = last.1.clone();
+            }
         }
         if let Some(n) = d.neon.get_mut(y) {
             *n = neon;
@@ -323,7 +355,7 @@ pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 
         if x >= 0 {
             let mut chars = t.chars();
             let ch = chars.next().filter(|c| *c != ' ' && !c.is_control()).unwrap_or_default();
-            row[x as usize] = Cell { ch, more: Some(chars.as_str()).filter(|m| !m.is_empty()).map(Into::into), st, wide: n == 2 };
+            row[x as usize] = Cell { ch, more: Some(chars.as_str()).filter(|m| !m.is_empty()).map(Into::into), st, link: None, wide: n == 2 };
             if n == 2 {
                 row[x as usize + 1] = Cell { st, ..Default::default() };
             }
@@ -466,7 +498,7 @@ pub fn logo_ink(m: Mark) -> Rgb {
 fn logo_char(c: &Cell, m: Mark) -> Cell {
     let ch = marks::TOOLS.get(m.tool).and_then(|t| rows::icon(t, false).chars().next()).unwrap_or('›');
     let first = c.more.as_deref() == Some(marks::FIRST);
-    Cell { ch: if first { ch } else { '\0' }, more: None, st: Style { fg_color: rgb(logo_ink(m)), ..c.st }, wide: false }
+    Cell { ch: if first { ch } else { '\0' }, more: None, st: Style { fg_color: rgb(logo_ink(m)), ..c.st }, link: None, wide: false }
 }
 
 /// More agents than this in a tab, and the others are a number.
@@ -1079,6 +1111,7 @@ pub struct Cursor {
 /// palette entries from 16 on are the shader's, so a program's use of one goes
 /// out as the true colour it stands for. Without, neon is the theme's `lead`.
 /// The logos in it are added to `logos`; without that they are characters.
+/// A link (OSC 8) is open only while its cells are written: every row closes its own.
 pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb, mut logos: Option<&mut Vec<Mark>>) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
         c if !numbers && is_neon(c) => rgb(flat_neon(c, lead)),
@@ -1102,7 +1135,12 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
             continue;
         }
         let mut cur: Option<Style> = None;
-        let write = |out: &mut Vec<u8>, cur: &mut Option<Style>, cell: &Cell| {
+        let mut open: Option<Rc<String>> = None;
+        let write = |out: &mut Vec<u8>, cur: &mut Option<Style>, open: &mut Option<Rc<String>>, cell: &Cell| {
+            if *open != cell.link {
+                out.extend_from_slice(format!("\x1b]8;{}\x1b\\", cell.link.as_ref().map_or(";", |l| l)).as_bytes());
+                open.clone_from(&cell.link);
+            }
             if *cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
                 if cell.ch == marks::PLACE && cell.st.underline {
@@ -1135,27 +1173,30 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 }
                 if cell.ch == marks::PLACE {
                     let other = instead(cell).or_else(|| pictures::follows((x > 0 && at == x).then(|| &row[x - 1]), cell).then(|| Cell { more: None, ..cell.clone() }));
-                    write(&mut out, &mut cur, other.as_ref().unwrap_or(cell));
+                    write(&mut out, &mut cur, &mut open, other.as_ref().unwrap_or(cell));
                     if let Some(l) = &mut logos {
                         l.extend(logo_in(cell));
                     }
                 } else {
-                    write(&mut out, &mut cur, cell);
+                    write(&mut out, &mut cur, &mut open, cell);
                 }
                 at = x + 1;
             } else if !some {
                 // Again from the start, this time with those put first.
-                (some, cur) = (true, None);
+                (some, cur, open) = (true, None, None);
                 out.truncate(from);
                 out.extend_from_slice(format!("\x1b[{};1H\x1b[2K", y + 1).as_bytes());
                 for (x, c) in row.iter().enumerate().rev().filter(|(x, c)| disputed(c) && !(*x > 0 && row[x - 1].wide)) {
                     out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
-                    write(&mut out, &mut cur, instead(c).as_ref().unwrap_or(c));
+                    write(&mut out, &mut cur, &mut open, instead(c).as_ref().unwrap_or(c));
                 }
                 (x, at) = (0, usize::MAX);
                 continue;
             }
             x += 1 + cell.wide as usize;
+        }
+        if open.is_some() {
+            out.extend_from_slice(b"\x1b]8;;\x1b\\");
         }
         out.extend_from_slice(b"\x1b[0m");
     }

@@ -83,7 +83,7 @@ pub fn dump(t: &Terminal) -> Value {
            "cursor":[t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0)]})
 }
 
-/// Count differing rows, differing style cells and cursor mismatch between two dumps.
+/// Count differing rows and differing style cells between two dumps, and whether links and cursor are the same.
 pub fn diff(a: &Value, b: &Value) -> Value {
     let empty = Vec::new();
     let rows = |v: &Value| v["rows"].as_array().cloned().unwrap_or_default();
@@ -95,7 +95,7 @@ pub fn diff(a: &Value, b: &Value) -> Value {
         let (x, y) = (x.as_array().unwrap_or(&empty), y.as_array().unwrap_or(&empty));
         cells += x.iter().zip(y).filter(|(p, q)| p != q).count() + x.len().abs_diff(y.len());
     }
-    json!({"text_rows":text_rows,"style_cells":cells,"cursor_same": a["cursor"] == b["cursor"]})
+    json!({"text_rows":text_rows,"style_cells":cells,"links_same":a["links"] == b["links"],"cursor_same": a["cursor"] == b["cursor"]})
 }
 
 /// Plain text, trailing spaces and trailing empty lines trimmed, rows joined
@@ -134,7 +134,7 @@ pub fn redraw_check(t: &Terminal) -> String {
     let Ok(mut fresh) = Terminal::new(c, r) else { return "cannot make a terminal".into() };
     fresh.vt_write(&redraw(t));
     let d = diff(&dump(t), &dump(&fresh));
-    if d["text_rows"] == 0 && d["style_cells"] == 0 && d["cursor_same"] == true {
+    if d["text_rows"] == 0 && d["style_cells"] == 0 && d["links_same"] == true && d["cursor_same"] == true {
         "same".into()
     } else {
         format!("differs: {d}")
