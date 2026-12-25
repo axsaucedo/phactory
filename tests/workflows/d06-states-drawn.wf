@@ -40,6 +40,8 @@ expect D.shown=idle D.unseen=false T.row.49!~="done" T.screen~="(-ᴗ-) › idle
 # shapes of ph look tools=off, which the owner had taken out that day.)
 term A 160 50 +ascii
 expect clients=2 A.row.0~=" ph" A.row.0~=" 2 agents ! ?" A.row.0~=" x o" A.screen~="(x_x) x error" A.screen~="(-.-) o idle" A.row.49~="! 1 blocked" A.row.49~="x 1 error"
+# It would rest once he does nothing, on battery after 5 s.
+phrun L look colours=always
 expect A.row.0~=" 1 one *" T.row.0~=" 1 one ›"
 expect A.row.0~=" 1 one /"
 termkeys A C-a C-a
