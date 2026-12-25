@@ -775,7 +775,7 @@ fn logos(ascii: bool) -> [&'static str; 2] {
 
 /// The most and the fewest characters of a tab's name. Where they do not fit with the fewest the row scrolls.
 const NAME_MOST: usize = 20;
-const NAME_LEAST: usize = 3;
+const NAME_LEAST: usize = 8;
 /// The columns of the mark at an end of the row that says how many tabs are further on.
 const MORE_COLS: i32 = 4;
 
