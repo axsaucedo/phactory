@@ -11,7 +11,7 @@ If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's na
 
 - A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
 - Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
+- What you open does not take his focus. A program that works for him from outside a pane, a script or a job without `PH_PANE`, counts as the owner, so there use `--no-focus` with `ph new` and `ph quick`. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
 - A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
 - With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
 - Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
@@ -121,7 +121,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### Open a pane or an agent
 
-- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--no-focus] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]`: a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph view [--split | --tab] [--line N] [--wait] FILE`: a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. HTML and pictures open outside of ph. With --wait it returns when he closes it, and in a page he can leave notes. Prints the pane's name; with --wait his notes, each with its line, the text it is about and what he wrote.
 - `ph view --diff REF [FILE] [--wait]`: what has changed since a commit, in the same way. Prints the pane's name.
@@ -157,7 +157,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### Temporary work
 
-- `ph quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [PROMPT]`: start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. Without PROMPT, a box to type it in (C-a Space). Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [--no-focus] [PROMPT]`: start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. --no-focus as for ph new. Without PROMPT, a box to type it in (C-a Space). Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph keep [<pane or session>] [--name NAME] [--to DIR]`: a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR. Prints where it is now. `--json`: `{"folder":"/path"}`
 - `ph tmp list`: temporary work that is open, was left behind, or was discarded and is still held. Prints one a line. `--json`: `[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]`
 - `ph tmp restore [NAME]`: what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted. Prints the pane's name. `--json`: `{"pane":"p5"}`

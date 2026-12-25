@@ -134,6 +134,8 @@ Request fields (all optional except `op`):
 
 | op | What it does | Reply |
 |---|---|---|
+| `newtab` | New tab at the end holding one new pane running `argv`; the new tab becomes active and the pane focused, unless the request came from a pane (`from` set, an agent) or has `no_focus`: then the owner's focus stays where it was, and what is zoomed stays zoomed. | `id`, `text` = pane name |
+| `split` | Split `pane` (or the focused one); `data` = `"v"` puts the new pane below, anything else to the right. The new pane is focused, unless the request came from a pane or has `no_focus`, as for `newtab`. | `id`, `text` |
 | `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
 | `quick` | A quick prompt's agent, or a quick shell, in the popup: opens the default program in `cwd` as `popup` does, in place of the box that asked, and types `data` into it (empty: nothing, only the shell). `text` = the agent it starts, empty for a shell: Escape is that agent's, and closes a shell. `temporary` and `parent` as for `newtab`. An error if another popup is open. | `id`, `text` = pane name |
 | `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |

@@ -170,9 +170,10 @@ impl Core {
                 match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &[]) {
                     Ok(id) => {
                         self.opened(id, &r);
-                        // A pane opened by an agent (from a pane) does not take
-                        // the owner's focus: his typing stays where it was.
-                        if !r.from.is_empty() {
+                        // A pane opened by an agent (from a pane), or by a program that
+                        // says so, does not take the owner's focus: his typing stays
+                        // where it was.
+                        if !r.from.is_empty() || r.no_focus {
                             self.view_again(was, id);
                         }
                         Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }

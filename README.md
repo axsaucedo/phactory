@@ -328,6 +328,7 @@ ph ls                             # the session: its tabs, and the panes in each
 ph ls --json                      # a flat list for agents: tabs and panes: program, folder, state, message, session
 ph new -c ~/proj claude           # a new tab in ~/proj running claude; prints the pane name
 ph new --right p3                 # a shell right of p3 (--below; without a pane, beside this one)
+ph new --no-focus make test       # from a script outside ph: you stay where you are
 ph popup make test                # in a pane that floats over the tab, until it is closed
 ph send p3 "run the tests" --enter
 ph send p3 --key C-c              # press a key; --key again for more
