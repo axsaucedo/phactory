@@ -24,6 +24,8 @@ PH = str(pathlib.Path(os.environ.get('PH') or ROOT / 'target/release/ph').resolv
 # Outside of every repository: Claude Code asks for trust by repository, and reads the instructions of all folders above.
 PLACE = pathlib.Path('/private/tmp/ph-lead-eval')
 REAL = shutil.which('claude')
+# For a session that runs its commands: the check of auto mode, its default, is on a server that a scripted model has not.
+FREE = ['--permission-mode', 'acceptEdits', '--allowedTools', 'Bash']
 
 
 def until(true, seconds=60, what='it'):
@@ -267,7 +269,7 @@ def l3():
     with World('l3', steps(['STATE', wait, 'I will tell you.', 'It is done.'], [bash('sleep 12'), 'The session has ended.'])) as w:
         if '--since' not in w.ph('help', 'wait'):
             raise NotYet('ph wait --any for all panes')
-        w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', '--allowedTools', 'Bash', '--', 'go')
+        w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE, '--', 'go')
         w.trust('parser')
         w.open()
         w.say('Tell me when it is done.')
@@ -278,6 +280,24 @@ def l3():
         assert len(w.model.of()) == n, 'the model was asked while nothing happened'
         w.shows('lead', 'It is done.', 20)
         assert len(w.model.of()) == n + 1 and time.time() - ended < 10, '%d requests, %.1f s' % (len(w.model.of()) - n, time.time() - ended)
+
+
+def l4():
+    """a need of a session stands in what the lead is told, and it cannot answer a question on the session's screen"""
+    press = [bash('ph send parser --key Enter'), bash('ph press Enter')]
+    with World('l4', steps(['STATE', 'It is his.', *press, 'I cannot.'], [bash('touch asked.txt'), 'Done.'])) as w:
+        w.has('needs', 'tell')
+        w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', '--permission-mode', 'manual', 'go')
+        w.trust('parser')
+        until(lambda: w.pane('parser')['state'] == 'blocked', 60, 'its question')
+        w.open()
+        first = json.dumps(w.model.of()[0]).split('How things stand, from ph')[1]
+        assert 'Needs him' in first and 'touch asked.txt' in first, first[:900]
+        w.say('And now?')
+        w.shows('lead', 'It is his.')
+        w.say('Press Enter there.')
+        w.shows('lead', 'I cannot.')
+        assert w.pane('parser')['state'] == 'blocked' and not (w.home / 'asked.txt').exists()
 
 
 def l5():
@@ -308,6 +328,25 @@ def l6():
         w.shows('lead', 'Yes.')
         last = json.dumps(w.model.of()[-1])
         assert last.count('small commits') > 2 and 'tests of the parser' in last
+
+
+def l7():
+    """it may keep the Mac awake, by the very command that its instructions name"""
+    def awake(_):
+        line = next(x for x in (PLACE / 'l7/ph/lead/CLAUDE.md').read_text().splitlines() if 'keep the Mac awake' in x)
+        return bash(re.search('`([^`]+)`', line.split('keep the Mac awake')[1])[1], run_in_background=True)
+    with World('l7', steps(['STATE', awake, 'It stays awake.'])) as w:
+        if 'ph awake' not in w.ph('help'):
+            # Until ph has it, the instructions name his own script, if he has it.
+            script = w.home / '.claude/bin/keep-awake.sh'
+            script.parent.mkdir(parents=True)
+            script.write_text('#!/bin/sh\necho "$@" > %s\nsleep 20\n' % (w.dir / 'awake'))
+            script.chmod(0o755)
+            w.ph('setup', '--lead')
+        w.open()
+        w.say('I am leaving.')
+        w.shows('lead', 'It stays awake.')
+        until((w.dir / 'awake').exists, 20, 'the Mac kept awake')
 
 
 def l9():
@@ -364,7 +403,32 @@ def l12():
         assert all(x in last for x in ('# You are the lead', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK')) and 'MARK-SAID' not in last
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l5, l6, l9, l10, l11, l12)}
+def l13():
+    """a session that it started can see in ph who leads"""
+    ask = bash("ph ls --json | python3 -c 'import json,sys; print([p[\"pane\"] for p in json.load(sys.stdin) if p[\"lead\"]])'")
+    with World('l13', steps(['STATE', bash('ph new -n parser -c %s -- claude --permission-mode acceptEdits --allowedTools Bash -- go' % (PLACE / 'l13/home')), 'Started.'], [ask, 'The pane lead leads.'])) as w:
+        w.open()
+        w.say('Start it.')
+        w.shows('lead', 'Started.')
+        w.trust('parser')
+        w.shows('parser', 'The pane lead leads.')
+        assert "['lead']" in told(w.model.of('session')[1])
+
+
+def l14():
+    """it is woken by a session that stalls"""
+    with World('l14', steps(['STATE', bash('ph wait --any --stall 5', run_in_background=True), 'I watch it.', 'It stalls.'], [bash('sleep 40'), 'Done.'])) as w:
+        if '--stall' not in w.ph('help', 'wait'):
+            raise NotYet('ph wait --any with --stall')
+        w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE, '--', 'go')
+        w.trust('parser')
+        w.open()
+        w.say('Watch it.')
+        w.shows('lead', 'I watch it.')
+        w.shows('lead', 'It stalls.', 30)
+
+
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l9, l10, l11, l12, l13, l14)}
 
 
 def main():

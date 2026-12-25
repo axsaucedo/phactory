@@ -35,10 +35,14 @@ fn me() -> String {
     std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned())
 }
 
+fn knows(command: &str) -> bool {
+    crate::rows::COMMANDS.iter().any(|c| c.name() == command)
+}
+
 /// A command of ph that its instructions name, or while ph has none of that name the script of
 /// his that does it. An instruction that names what is not there would make it fail at the worst time.
 fn tool(ph: &str, script: &str) -> String {
-    let there = crate::rows::COMMANDS.iter().any(|c| c.name() == ph.split(' ').next().unwrap_or(""));
+    let there = knows(ph.split(' ').next().unwrap_or(""));
     let script = format!("{}/{script}", std::env::var("HOME").unwrap_or_default());
     if !there && fs::metadata(&script).is_ok() { script } else { format!("ph {ph}") }
 }
@@ -56,8 +60,11 @@ fn settings() -> String {
     let (me, ph) = (me(), client::dir());
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Bash({})", awake()), format!("Edit(/{ph}/mandate-ledger.md)")]);
+    // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
+    let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
+    let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
     let v = json!({
-        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", format!("Edit(/{ph}/mandate.md)")]},
+        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{ph}/mandate.md)")]).collect::<Vec<_>>()},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": hook},
     });
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
