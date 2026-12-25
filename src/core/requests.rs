@@ -190,6 +190,7 @@ impl Core {
             },
             "kill" => match need(target) {
                 Ok(id) => {
+                    self.end_notes(id, Some("by ph close"));
                     self.discard(id);
                     Reply::ok()
                 }
@@ -226,7 +227,10 @@ impl Core {
                 if ids.is_empty() {
                     Reply::err(self.no_tab())
                 } else {
-                    ids.into_iter().for_each(|id| self.discard(id));
+                    for id in ids {
+                        self.end_notes(id, Some("by ph close"));
+                        self.discard(id);
+                    }
                     Reply::ok()
                 }
             }

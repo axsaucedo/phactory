@@ -207,6 +207,8 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// A page of `ph view`: the file that comes when it is closed (notes.rs).
+    pub(super) notes: Option<std::path::PathBuf>,
     /// Wiped when it is closed, unless he keeps it.
     pub(super) temp: Option<Temp>,
     /// The session whose pane it was started from, until a session of its own
@@ -499,6 +501,7 @@ impl Core {
                 agent: None,
                 resuming: false,
                 temp: None,
+                notes: None,
                 parent: String::new(),
                 auto: String::new(),
                 run: None,

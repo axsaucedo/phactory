@@ -3,7 +3,7 @@
 // it draws a page in the pane it is started in and adds notes to a file. Code and
 // diffs go to bat or less, which he has. Not here: how a page's pictures get to his
 // terminal (pictures.rs).
-use crate::{client, find, look};
+use crate::{client, find, look, notes};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -33,7 +33,7 @@ struct Asked {
     diff: Option<String>,
     line: u32,
     place: &'static str,
-    wait: bool,
+    json: bool,
     print: bool,
     all: bool,
 }
@@ -48,7 +48,8 @@ fn asked(a: &[String]) -> Result<Asked, String> {
             "--diff" => r.diff = Some(value()?),
             "--split" => r.place = "split",
             "--tab" => r.place = "tab",
-            "--wait" => r.wait = true,
+            "--json" => r.json = true,
+            "--wait" => return Err("--wait is gone: ph view says which file his notes come in when he closes the page, and ph wait PANE --state closed waits for that".into()),
             "--print" => r.print = true,
             "--all" => r.all = true,
             "-" => {}
@@ -79,20 +80,19 @@ pub fn view(a: &[String]) -> Result<String, String> {
     }
     if r.diff.is_none() && is(&r.file, &["html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "heic"]) {
         let ok = Command::new("open").arg(&r.file).status().is_ok_and(|s| s.success());
-        return if ok { Ok(format!("opened {} outside of ph, which shows Markdown, code and diffs", r.file)) } else { Err(format!("open {} failed", r.file)) };
+        return match ok {
+            true if r.json => Ok(json!({"pane": null, "notes": null}).to_string()),
+            true => Ok(format!("opened {} outside of ph, which shows Markdown, code and diffs", r.file)),
+            false => Err(format!("open {} failed", r.file)),
+        };
     }
     let me = client::my_pane();
-    let notes = std::env::temp_dir().join(format!("ph-notes-{}", std::process::id()));
-    let argv = match viewer().filter(|_| page) {
-        Some(v) if shows() => {
-            let mut argv = vec![v.display().to_string(), "--theme".into(), theme(), "--line".into(), r.line.to_string()];
-            if r.wait {
-                argv.extend(["--notes".into(), notes.display().to_string()]);
-            }
-            argv.push(r.file.clone());
-            argv
-        }
-        _ => reader(&r)?,
+    let viewer = viewer().filter(|_| page && shows());
+    let other = if viewer.is_none() { reader(&r)? } else { Vec::new() };
+    let notes = notes::begin(&client::dir(), if r.file.is_empty() { "diff" } else { &r.file })?;
+    let argv = match &viewer {
+        Some(v) => vec![v.display().to_string(), "--theme".into(), theme(), "--line".into(), r.line.to_string(), "--notes".into(), notes::draft(&notes).display().to_string(), r.file.clone()],
+        None => other,
     };
     let title = match &r.diff {
         Some(d) => format!("{} since {d}", if r.file.is_empty() { "all files" } else { &r.file }),
@@ -100,22 +100,19 @@ pub fn view(a: &[String]) -> Result<String, String> {
     };
     let cwd = std::env::current_dir().map_or(String::new(), |d| d.display().to_string());
     let pane = client::ask(&me, match r.place {
-        "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv}),
-        "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv}),
-        _ => json!({"op": "popup", "cwd": cwd, "size": "90x92", "title": title, "argv": argv}),
-    })?;
+        "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "notes": notes}),
+        "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "notes": notes}),
+        _ => json!({"op": "popup", "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "notes": notes}),
+    })
+    .inspect_err(|_| notes::forget(&notes))?;
     if !r.place.is_empty() {
         client::ask(&me, json!({"op": "focus", "pane": pane}))?;
     }
-    if !r.wait {
-        return Ok(pane);
+    if r.json {
+        return Ok(json!({"pane": pane, "notes": notes}).to_string());
     }
-    // It ends when the pane is closed, however that is.
-    let ended = client::ask(&me, json!({"op": "wait", "panes": [pane], "state": "closed"}));
-    let said = std::fs::read_to_string(&notes).unwrap_or_default();
-    let _ = std::fs::remove_file(&notes);
-    ended?;
-    Ok(if said.is_empty() { "closed, no notes".into() } else { said.trim_end().into() })
+    let what = if viewer.is_some() { "the notes left with c, or \"no notes\"" } else { "\"no notes\", since only a page of Markdown takes them" };
+    Ok(format!("{pane}\n{}\nThat file appears when this is closed, with {what}. To wait for it: ph wait {pane} --state closed", notes.display()))
 }
 
 /// Whether a window is there that shows pictures.

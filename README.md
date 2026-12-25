@@ -148,12 +148,12 @@ ph view notes.md --split          # beside this pane (--tab: in a tab), --line 4
 ph view src/main.rs               # code, with bat or less
 ph view --diff HEAD               # what has changed; a file after it for only that one
 ph view --print notes.md          # printed here, as cat would; also from a pipe
-ph view notes.md --wait           # returns when you close it, with the notes you left
+ph view notes.md --json           # the pane, and the file that your notes will be in
 ```
 
 In a page `Space` and `b` go a page on and back, `d` and `u` half of one, `g` and `G` to the ends, `]` and `[` to the next and previous heading. `/` searches, and `n` and `N` go on from there. A click follows a link, and `Backspace` goes back. What you drag over is copied; two clicks take a word, three a line. `q` closes it.
 
-Ask an agent to open something for you to review, and it runs the last of those. Then `c` leaves a note on what you clicked or selected, and the agent gets each note with its line when you close the page.
+`c` leaves a note on what you clicked or selected, in any page. `Enter` keeps it, `alt+Enter` begins a new line, and it is edited like any text: `alt+Backspace` or `ctrl+w` takes a word, `alt+Left` and `alt+Right` go by words, `Home` and `End` to the ends. (`ctrl+a` is the prefix of ph, so press it twice.) `Escape` leaves the note, and `c` in the same place has its text again. When you close the page the notes are in a file of their own in `~/.ph/notes`, each with its line, and if you left none it says `no notes`. `ph view` prints which file that will be. It is not there before you close the page, so an agent that you asked to open something for you to review knows from it that you are done. ph deletes these files after 30 days. Code and diffs take no notes.
 
 A printed page scrolls away with the rest and comes back when you scroll. A long one ends after 240 rows and says how many are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
 

@@ -13,6 +13,7 @@ mod input;
 mod layout;
 mod look;
 mod marks;
+mod notes;
 mod notify;
 mod pictures;
 mod proc;

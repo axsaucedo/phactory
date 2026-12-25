@@ -1,0 +1,31 @@
+# He writes a note in a page of `ph view`, with the keys as his terminal sends them and
+# ph passes them on: alt+backspace takes a word and no more, a long note is all in view,
+# a paste is text, Escape does not lose what he wrote, and neither does a click beside
+# the popup. The owner, 2026-12-25: "when i hit alt+backspace it was bugging out and it
+# was just closing the comment, when the expectation is that it would just delete the
+# last word", and of a long one: "the comment was just not visible". What each key does
+# is in view/tests/keys.rs.
+ref: own
+newtab S /bin/sh
+write doc.md "# Plan\n\nFirst we build it.\n\nThen we sell it."
+term G 100 30 +shader
+expect clients=1 tabs=1
+phrun V view doc.md
+expect popup=p2 G.screen~="c note"
+termkeys G c t o o Space l o n g M-Backspace b i g
+expect G.screen~="note on \"Plan\":" G.screen~="  too big" G.screen!~="too long" G.cursor_visible=true
+termkeys G M-Enter
+termpaste G "it goes on q and on, over more than the one row that there is in a popup of this size\nand a third line"
+expect G.screen~="it goes on q and on, over more" G.screen~="│  size " G.screen~="and a third line" popup=p2
+termkeys G Escape
+expect G.screen~="not noted: c on the same place has your text again" popup=p2
+termkeys G c
+expect G.screen~="and a third line"
+termkeys G Enter
+expect G.screen~="noted at line 1 in doc-1.txt"
+type p2 "/sell\rcnot do"
+expect G.screen~="note on \"Then we sell it.\":" G.screen~="not do"
+termraw G "\x1b[<0;32;900M\x1b[<0;32;900m"
+expect popup=
+say S clear; cat notes/doc-1.txt; echo looked-$((1+1))
+expect S.text~="doc.md:1: too big\n    it goes on q and on, over more than the one row that there is in a popup of this size\n    and a third line\n    > Plan\ndoc.md:5: (unfinished) not do\n    > Then we sell it.\nlooked-2"

@@ -872,7 +872,9 @@ impl Core {
     /// opens or closes a heading; the wheel moves.
     pub(super) fn list_mouse(&mut self, m: &MouseEv, click: bool, wheel: bool) -> bool {
         let popup = self.list_box();
-        let Some(bx) = popup.or(self.side_box()).filter(|b| b.has(m.x, m.y)) else { return false };
+        // What floats over the sidebar covers it for the pointer too.
+        let over = self.popup_box().is_some_and(|(_, b)| b.has(m.x, m.y));
+        let Some(bx) = popup.or(self.side_box().filter(|_| !over)).filter(|b| b.has(m.x, m.y)) else { return false };
         let up = m.b & 1 == 0;
         // While he moves a pane the pointer picks as well, by the row it is on.
         let points = m.b & 35 == 35 && self.held().is_some();

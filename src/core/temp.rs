@@ -45,6 +45,7 @@ impl Core {
         let by = named(&r.parent).or(named(&r.from)).unwrap_or(0);
         let Some(p) = self.panes.get_mut(&id) else { return };
         (p.parent, p.by) = (parent, by);
+        p.notes = Some(&r.notes).filter(|n| !n.is_empty()).map(Into::into);
         if own {
             let t = Temp { key: r.temporary.clone(), ..Default::default() };
             if let Some(tab) = ti.filter(|_| r.op == "newtab").and_then(|ti| self.tabs.get_mut(ti)) {

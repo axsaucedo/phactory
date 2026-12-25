@@ -122,6 +122,8 @@ Not done: turning a picture placed at the cursor into characters, which would ma
 ## `ph view` reads a file for him, and the page is drawn by a program of its own
 
 
+- **One file for each opening**, named after the document and a number that is free. Not beside the document, whose repository must not gain files. An answer is deleted after 30 days (`notes::KEPT`), when the daemon starts or in its hourly look: long enough for an agent that is resumed weeks later.
+
 
 
 ## Two colours of a program mean neon
