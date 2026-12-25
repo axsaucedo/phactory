@@ -1,96 +1,87 @@
 # Spike 2: tmux with tpm and tpack, gh, git-NAME
 
-**The hypothesis holds, and hangs belong on the list.** A plain program and a naming rule carry a command, a key, a live popup, a hook and a count in the status line, in 7 to 21 lines. What hurts is what we expected (hidden errors, name clashes, updates that show nothing beforehand), plus one thing we did not: in tmux one bad plugin can freeze the whole server or stop it from starting.
+**The hypothesis holds, but hangs belong on the list.** A plain program and a naming rule carry a command, a key, a live popup, a hook and a count in the status line, in 7 to 21 lines. Hidden errors, name clashes and blind updates hurt as expected. We did not expect that one bad tmux plugin can freeze the server or keep it from starting.
 
-Run on 2026-12-25 with tmux 3.4 and 3.8a, tpm `e261deb1`, tpack 2.0.7, gh 2.86.0 and git 2.54.0 on macOS, in a sandbox home, in a headless tmux. "GitHub" was a bare repository on disk. Read, not run, is marked as such.
+Run on 2026-12-25 with tmux 3.4 and 3.8a, tpm `e261deb1`, tpack 2.0.7, gh 2.86.0 and git 2.54.0 on macOS, in a sandbox home, headless. "GitHub" was a bare repository on disk. Read, not run, is marked.
 
-**Telemetry.** I found none in the strings of gh, tmux 3.8a and tpack. gh looks for new versions of itself and of extensions once a day; two variables turn that off. tpack as a single binary updates nothing by default. Cloned in tpm's place, as its page also offers, it downloads its binary without checking a checksum and then replaces itself daily, unless `@tpack-version` is set (read).
+**Telemetry.** None found in the strings of gh, tmux 3.8a and tpack. gh checks daily for new versions of itself and of extensions; two variables stop it. tpack as a single binary updates nothing by default. Cloned in tpm's place, it downloads its binary without a checksum and replaces itself daily, unless `@tpack-version` is set (read).
 
 ## 1. What the author writes
 
-- **tmux** (`tmux-gh-git/tmux-todo/`): `todo.tmux`, 10 lines that call `tmux bind-key`, `set-hook` and `set-option`, and `todo.sh`, 11 lines. No manifest: the plugin is whatever its script does to the server.
-- **gh and git** (`tmux-gh-git/gh-todo`): one file of 7 lines, called `gh-todo` or `git-todo`. It works in both unchanged.
+- **tmux** (`tmux-gh-git/tmux-todo/`): `todo.tmux`, 10 lines of `tmux bind-key`, `set-hook` and `set-option`, and `todo.sh`, 11 lines. No manifest.
+- **gh and git** (`tmux-gh-git/gh-todo`): one file of 7 lines, named `gh-todo` or `git-todo`.
 
 ## 2. Install, update, pin, turn off, remove
 
 | | tpm | tpack |
 |---|---|---|
-| Install | a line in `.tmux.conf`, then prefix I. No preview, no question | the same, or from its list |
-| Update | `git pull`, shows the changed files afterwards | the same |
-| Pin | branch or tag; a commit fails with `download fail` and no reason | tag or commit; `pinned to 3ef4247` |
-| Pin something installed | ignored: `Already installed` | not tried |
-| Same repository name, other owner | the second is never installed: `Already installed` | both, in folders with a hash |
+| Install | a line in `.tmux.conf`, then prefix I; no preview | the same |
+| Update | `git pull`, shows changed files afterwards | the same |
+| Pin | branch or tag; a commit says `download fail`, no reason | tag or commit |
+| Same name, other owner | `Already installed`, never fetched | both, in folders with a hash |
 
-- Neither has "off"; you comment out the line.
-- **Removing deletes the folder only.** The key, the hook and the status text stayed in the running server: the status line said " todo" without a number, and the key opened nothing and said nothing.
-- tpm's `clean` compares by substring: it kept a leftover folder `tmux` because `tmux-todo` was listed.
-- **gh** refuses `install`, `list`, `exec` and `remove` without a login, even for a local folder. I put a clone where gh would (read in its source); `gh todo` then ran without a login.
-- The update notice of gh appears only when the extension runs longer than the check. My quick `gh todo` never showed it and did not record a check; with a `sleep 2` it came, as two full commit hashes.
+- "Off" means commenting out the line.
+- **Removing deletes only the folder.** Key, hook and status text stay in the running server. The key then does nothing and says nothing.
+- tpm's `clean` compares by substring: it kept a leftover `tmux` because `tmux-todo` was listed.
+- **gh** refuses `install`, `list` and `remove` without a login, even for a local folder. I put a clone where gh would (read in its source), and `gh todo` ran.
+- gh's update notice needs an extension slower than the check. My quick one never showed it; with a `sleep 2` it came, as two full commit hashes.
 - **git** has nothing here: a file on the PATH.
 
 ## 3. Drawing
 
-tmux gives a popup or pane with any program in it, and text in the status line through `#(command)`. The live list and the count worked, and the focus hook changed "3 todo" to "1 todo" when I changed pane. There is no sidebar. gh and git only have the terminal.
+tmux gives any program a popup or pane, and text in the status line through `#(command)`. The list was live, and the hook changed "3 todo" to "1 todo" when I changed pane. No sidebar. gh and git only have the terminal.
 
 ## 4. Talking to the host
 
-A tmux plugin gets `TMUX` and the `tmux` command, and can ask and change everything. Values such as `#{pane_current_path}` are filled in when the key is pressed. Hooks are the events. gh and git pass on the arguments, the folder and the exit code.
+A tmux plugin gets the `tmux` command and can ask and change everything; hooks are the events. gh and git pass on arguments, folder and exit code.
 
-git goes furthest by name alone: `git help -a` lists `todo` under "External commands", `git tdo` suggests it, and tab completes it. `git todo --help` wants a man page (`No manual entry for git-todo`); with one on the `MANPATH` it worked. A shell function `_git_todo` completes its options. gh lists it as "Extension todo" and completes the name.
+git does most by name alone: `git help -a` lists `todo`, `git tdo` suggests it, its bash completion offers it, and a function `_git_todo` completes options. `git todo --help` needs a man page. gh lists and completes "Extension todo".
 
 ## 5. Another version of the host
 
-- The plugin ran unchanged on 3.4 and 3.8a: key, popup, hook, status.
-- A 3.8a client works with a running 3.4 server, plugin included. **A 3.4 client against a 3.8a server only says `server exited unexpectedly`**, which is false: the server was fine.
-- A plugin that uses a newer flag (`display-popup -k`, from 3.6) loses its key on 3.4, with nothing on the screen. The reason is only in `tmux show-messages`: `command display-popup: unknown flag -k`, without the plugin's name.
+- The plugin ran unchanged on 3.4 and 3.8a, and with a 3.8a client on a 3.4 server.
+- **A 3.4 client on a 3.8a server says `server exited unexpectedly`**, which is false.
+- A plugin with a newer flag (`display-popup -k`, from 3.6) has no key on 3.4 and nothing on the screen. Only `tmux show-messages` says `command display-popup: unknown flag -k`, without the plugin's name.
 
 ## 6. A bad plugin (`tmux-gh-git/tmux-bad/`)
 
 | What it does | What happened |
 |---|---|
-| Fails while loading, tpm | **Nothing at start.** After a reload: `'~/.tmux/plugins/tpm/tpm' returned 3`, no plugin name, no error text. |
-| The same, tpack | Nothing at start either. After a reload, and in its window: name, exit code and the plugin's own output. |
-| Hangs while loading, both | **tmux stays blank, with no message.** Under tpm, ctrl+c did nothing, and `kill-server` left the server half dead: every new tmux said `server exited unexpectedly` until I killed the plugin's process. |
-| Hangs in a key | That terminal ignores all typing until the command ends. `run-shell -b` avoids it. |
-| Prints a lot in a key | **The whole server freezes.** 100 KB of short lines: about 10 s on 3.4. 1 MB: no answer within 45 s, on 3.4 and 3.8a. |
-| Fails in a key | `'...' returned 3`, without its error text. In a popup: nothing at all. |
-| Fails, hangs or floods in the status line | Harmless: empty, `<'sleep 993' not ready>`, or cut to the last line. |
-| Popup that ignores ctrl+c | Locked in, as in herdr. `display-popup -C` from another terminal closes it, but the program lived on, even after `kill-server`. |
-| Leaves a child | It outlives the server. The same with gh and git after ctrl+c. |
-| Files change after install | Not noticed. tpack says `update success` over my edit, and fails only when upstream changes the same file. gh ran my edit. |
+| Fails while loading | **Nothing on the screen at start**, with both. After a reload tpm says `'~/.tmux/plugins/tpm/tpm' returned 3`; tpack gives name, exit code and the plugin's output. |
+| Hangs while loading | **A blank tmux**, with both. Under tpm ctrl+c did nothing, and after `kill-server` every new tmux said `server exited unexpectedly` until I killed the plugin's process. |
+| Hangs in a key | That terminal ignores all typing until the command ends. |
+| Prints a lot in a key | **The whole server freezes.** 100 KB of short lines: about 10 s (3.4). 1 MB: no answer within 45 s (3.4 and 3.8a). |
+| Fails in a key | `'...' returned 3`, without its error text. In a popup: nothing. |
+| Fails, hangs or floods in the status line | Harmless: empty, `<'sleep 993' not ready>`, or cut. |
+| Popup that ignores ctrl+c | Locked in, as in herdr. `display-popup -C` from another terminal closes it; the program outlived the server. |
+| Leaves a child | It stays, in tmux, gh and git. |
+| Files change after install | Not noticed by tpack (`update success`) or gh. tpack fails only when upstream changes the same file. |
 
-**Clashes.** My first version bound prefix T, the key tpm's own guide suggests. It silently replaced tpack's window, the one place that lists load errors.
-
-| | Built-in | Alias | Two with one name |
-|---|---|---|---|
-| git | built-in wins, silently | **the plugin wins over the user's alias, silently** | first on the PATH |
-| gh | built-in wins, silently; `install` refuses (read) | gh refuses to create the alias | `install` refuses (read) |
+**Clashes.** My plugin first took prefix T, the key tpm's guide suggests. It silently replaced tpack's window, the place that lists load errors. A built-in always wins silently in git and gh. **`git-todo` silently wins over the user's alias**; gh refuses such an alias. With two `git-todo`, the first on the PATH runs.
 
 ## 7. What the author sees
 
-- **Missing execute bit.** git: `'todo' is not a git command`, with "notes" as the nearest guess, which misleads. gh: `failed to run extension: fork/exec <path>: permission denied`, good. tpack: the same quality, with the plugin's name. tpm: `returned 126`.
-- **Bad interpreter in git:** `'worse' appears to be a git command, but we were not able to execute it. Maybe git-worse is broken?` Good.
-- **No first line `#!`:** git runs it, gh says `exec format error`.
-- A popup taller than the terminal does nothing by key; the same command in a shell says `height too large`.
+- **Missing execute bit.** git misleads: `'todo' is not a git command`, and suggests "notes". gh and tpack say `permission denied` with the path. tpm says `returned 126`.
+- **Bad interpreter in git:** `Maybe git-worse is broken?` Good.
+- A popup taller than the terminal does nothing by key; from a shell it says `height too large`.
 
-An agent can repair a plugin alone from tpack, gh and mostly git. Not from tpm.
+An agent can work from the errors of tpack, gh and mostly git. Not from tpm's.
 
 ## What ph should take
 
-- `ph-NAME` on the PATH as the smallest plugin: listed in help, completed, suggested on a typing error, exit code passed on.
-- A folder name with a hash of the full repository, and a pin to a commit that the update respects.
-- tpack's window: every plugin with its state, and the plugin's own output one key away.
-- A slot in the status line that shows "not ready" instead of waiting.
+- `ph-NAME` on the PATH as the smallest plugin: listed, completed, suggested, exit code passed on.
+- Folders named with a hash of the full repository, and pins to a commit.
+- tpack's window: each plugin's state, and its own output one key away.
+- Status texts that show "not ready" instead of waiting.
 
 ## What ph should avoid
 
-- Running plugin code before the first screen. Start first, load beside it, with a time limit.
-- A plugin that changes the host by commands. Nobody then knows what belongs to it, so removal leaves it behind. Declared keys and texts can be taken back, and a clash can be named.
-- Waiting for a plugin's output on the main loop, or without a limit on size.
-- Silent winners. Say who has the name or key, and never let a plugin take a built-in key or the way to the error list.
+- Plugin code before the first screen, or without a time limit.
+- Plugins that change the host by commands. Declared keys and texts can be taken back, and a clash can be named.
+- Reading a plugin's output on the main loop without a size limit.
+- Silent winners, and any plugin taking the way to the error list.
 - "Not a command" when the file is there but cannot run.
-- A client and server that disagree on version without saying so.
 
 ## Not run
 
-`gh extension install`, `upgrade`, `remove`, `list`, `exec` and pins (they need a login), binary extensions, tpack's list of plugins, automatic updates, self-update and clone setup, Linux. One helper stood in for reality: `git remote get-url` answers with the path on disk under `insteadOf`, so tpack took installed plugins for strangers until a small wrapper gave it the GitHub address.
+gh's `install`, `upgrade`, `remove`, `list`, `exec` and pins (login needed), binary extensions, tpack's registry, automatic updates and clone setup, Linux. Under `insteadOf`, `git remote get-url` answers with the path on disk, so tpack took installed plugins for strangers until a small wrapper gave it the GitHub address.
