@@ -728,25 +728,34 @@ pub struct Bar {
     pub apart: bool,
 }
 
-/// The logo in the widths it comes in: whole, the letter alone, nothing. The
-/// "ph" of phactory is the Greek letter phi.
-fn logos(ascii: bool) -> [&'static str; 3] {
-    if ascii { [" phactory  ", " ph  ", ""] } else { [" φactory  ", " φ  ", ""] }
+/// The logo whole, and the letter alone: it never goes. The "ph" of phactory is the
+/// Greek letter phi.
+fn logos(ascii: bool) -> [&'static str; 2] {
+    if ascii { [" phactory  ", " ph  "] } else { [" φactory  ", " φ  "] }
 }
+
+/// The most and the fewest characters of a tab's name.
+const NAME_MOST: usize = 20;
+const NAME_LEAST: usize = 3;
 
 /// The columns of a tab, the blank after it included, as `tab_bar` draws it,
-/// with a blank between its marks or without.
-fn tab_width(i: usize, t: &TabView, apart: bool, logos: bool) -> i32 {
+/// with a blank between its marks or without, and at most so much of its name.
+fn tab_width(i: usize, t: &TabView, apart: bool, most: usize, logos: bool) -> i32 {
     let marks = t.marks.len() as i32;
     let marks = if apart { 2 * marks + (logos && marks > 0) as i32 } else { marks + (marks > 0) as i32 } + 2 * (t.more > 0) as i32;
-    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
+    columns(&format!(" {} {}  ", i + 1, tab_name(t, most, false))) + 2 * t.zoom as i32 + marks
 }
 
-fn tab_name(t: &TabView) -> String {
-    t.name.chars().take(20).collect()
+fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
+    let mut name: String = t.name.chars().take(most).collect();
+    if most < NAME_MOST && t.name.chars().count() > most {
+        name.pop();
+        name.push(if ascii { '~' } else { '…' });
+    }
+    name
 }
 
-/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number
+/// Row 0: the logo, whole if the tabs leave room for that, then each tab's number
 /// and name and one mark per agent pane: the logo of its tool, in two cells or in
 /// one. The name of the tab in front is bold in the turning colours, and its state
 /// stays on the marks; any other tab that needs the owner has its name in that
@@ -756,10 +765,12 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, b.logos())).sum::<i32>();
-    let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
-    let need = need(apart);
-    let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
+    let need = |apart, most| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, most, b.logos())).sum::<i32>();
+    let [whole, letter] = logos(b.ascii);
+    let apart = need(true, NAME_MOST) + columns(whole) <= w;
+    let logo = if need(apart, NAME_MOST) + columns(whole) <= w { whole } else { letter };
+    // Too many tabs for the row: their names give way, all to the same length, so that each has its number in view.
+    let most = (NAME_LEAST..=NAME_MOST).rev().find(|n| need(apart, *n) + columns(logo) <= w).unwrap_or(NAME_LEAST);
     let lead = b.look.theme()[0];
     let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
     let logo = x;
@@ -776,7 +787,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
         // The number is there to be found, the name to be read.
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
         x = put(g, x, 0, &format!("{} ", i + 1), if waits && i < 9 { Style { bold: true, ..fg(BRIGHT) } } else { of(NUMBER) }, w);
-        x = put(g, x, 0, &tab_name(t), of(NAME), w);
+        x = put(g, x, 0, &tab_name(t, most, b.ascii), of(NAME), w);
         if t.active {
             b.colour(g, n0, x, 0);
         }
