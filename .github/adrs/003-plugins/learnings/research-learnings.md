@@ -38,3 +38,4 @@
 - 2026-12-25: Agents check a plugin by `ph ls --json`, `ph read`, `ph press` and `ph send`. No command prints the sidebar or the status line, so there they work blind.
 - 2026-12-25: Run every command on a page for agents before an agent gets it. Three on ours were wrong, and the agents found a fourth mistake.
 - 2026-12-25: "Turns" of Claude Code are its tool calls, not the model's answers: 54 against 20 in one run. Say which is meant when a cap is agreed.
+- 2026-12-25: A sign-out does not stop ph, but its daemon and every pane then live in the old login session: getpwuid fails, and with it git push over ssh, gh and the keychain. ph restart from a window of the new login starts the daemon in the new session. Seen, the cure read in the source and not run.
