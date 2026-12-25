@@ -38,9 +38,10 @@ impl Hand {
             libc::fcntl(m, libc::F_SETFL, libc::O_NONBLOCK);
             (File::from_raw_fd(m), File::from_raw_fd(s))
         };
+        // Its pictures go with the folder: a reader that is killed leaves them.
         let end = || Stdio::from(slave.try_clone().unwrap());
         let mut c = Command::new(env!("CARGO_BIN_EXE_ph-view"));
-        c.args(["--notes", "notes.txt", "page.md"]).current_dir(&dir).env("PH_VIEW_OPEN", "true").stdin(end()).stdout(end()).stderr(end());
+        c.args(["--notes", "notes.txt", "page.md"]).current_dir(&dir).env("PH_VIEW_OPEN", "true").env("TMPDIR", &dir).stdin(end()).stdout(end()).stderr(end());
         // SAFETY: only calls that are allowed between fork and exec.
         unsafe { c.pre_exec(|| if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
         let mut h = Hand { tty, child: c.spawn().unwrap(), out: Vec::new(), dir, rows: Vec::new(), cursor: None, copied: String::new() };
