@@ -326,9 +326,11 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
 | 11, 12, 13 | the three colours of the theme, the leading one first |
 | 14 | the name in the title of the focused pane, or of the open popup, `from,to` |
+| 16 | since when tabs make room, bit 7 if there is a blank between the marks of a tab (a logo then has both cells), bit 6 if he scrolls the row, which then glides as one, and in the low 6 bits the cells of the logo |
 | 17 | since when another tab comes in, and in the low 8 bits from which side (2 bits): 1 left, 2 right, and above them how many columns a list with lit rows has |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
+| 20 | a tab that has just closed, `from,width`; with bit 6 of entry 16 how far the row was from its place at that time, in 1/256 of a column, a signed number of 24 bits: positive if it comes from the right |
 | 22 | columns, rows of this client's own window |
 | 23 | the rows that a list has lit, the overview's popup or the sidebar: the first (12 bits) and how many (7 bits), in 1/16 of a row of the window, on their way from the last ones; bit 1 if they are selected and not only in front, bit 0 for the popup; bit 2, whatever the list, if the agent in the popup or in a floating zoomed pane is at work; bit 3 if a program has something selected somewhere in the window, and bit 4 if something is in neon |
 | 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |

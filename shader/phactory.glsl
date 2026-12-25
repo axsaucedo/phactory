@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 14
+#define VERSION 15
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -600,13 +600,20 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     int front = W(10) & 0xff;                                        // 255: past the ones we know, cells draw it
     vec4 a = vec4(ORG.x + hi12(W(8)) * CELL.x, top, 0.0, bot), b = vec4(ORG.x + hi12(W(9)) * CELL.x, top, 0.0, bot);
     a.z = a.x + lo12(W(8)) * CELL.x; b.z = b.x + lo12(W(9)) * CELL.x;
+    float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
+    // He scrolls the row: all tabs in it are this far from their places, in whole pixels, and go under the marks at its ends.
+    // The light goes along: with the tab it rests on, or into the mark that this one goes to.
+    bool rolls = (W(16) & 0x40) != 0 && ga < MOVE;
+    float roll = rolls ? floor(float((W(20) << 8) >> 8) / 256.0 * CELL.x * (1.0 - gu) + 0.5) : 0.0;
     float ta = age(W(10) >> 8), sm = 0.0;
-    if (ta < MOVE) {            // the leading edge gets there first, the trailing one catches up
+    if (ta < MOVE && rolls) a = mix(b, a, ease(ta, MOVE));
+    else if (ta < MOVE) {            // the leading edge gets there first, the trailing one catches up
         float f = ease(ta, MOVE * 0.7), l = trail(ta, MOVE);
         a.x = mix(b.x, a.x, a.x < b.x ? f : l); a.z = mix(b.z, a.z, a.z > b.z ? f : l);
         sm = 1.0 - l;
     }
-    float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
+    float word = ORG.x + float(W(16) & 0x3f) * CELL.x, clear_ = word, settled = 0.0;
+    if (rolls && ta >= MOVE && lo12(W(8)) >= 5.0) a.xz += roll;
     vec3 col = PAPER, text = vec3(0.0), newsC = vec3(0.0);
     float cov = 0.0, newsW = 0.0, last = 0.0;
     vec3 pic = vec3(0.0);                                             // of a logo
@@ -619,6 +626,11 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         vec2 n = vec2(hi12(nw), lo12(nw)), r = ga < MOVE ? mix(vec2(hi12(ow), lo12(ow)), n, gu) : n;
         if (n.y < 1.0 || n.x + n.y > GRID.x + 0.5) return raw;                    // not a tab of this window
         vec4 t = vec4(ORG.x + r.x * CELL.x, top, ORG.x + (r.x + r.y) * CELL.x, bot);
+        settled = max(settled, t.z);
+        if (rolls) {
+            if (n.y >= 5.0) { t.xz += roll; if (p.x < clear_) { last = max(last, t.z); continue; } }
+            else if (abs(t.x - word) < 0.5) clear_ = t.z;
+        }
         last = max(last, t.z);
         float sa = age(s >> 8), k = st == 3 ? breathe(sa) : st == 5 ? blink(sa) : 0.9;
         bool news = isNews(st);
@@ -647,6 +659,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
             if (floor(x) == n.x + 1.0) cov = 0.0;
         }
         bool key = WAITS && num && floor(x) == n.x + 1.0;             // its number, where it is no icon
+        if (more) { pic = vec3(0.0); at = 0; }                        // over a tab that goes under it
         if (LOGOS && m > 0) { cov = 0.0; pic = logoOf(plain(c) - PAPER, (x - n.x - n.y + 1.0) / wide + from + 1.0, m); }
         else if (faint || more) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
@@ -658,9 +671,8 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         if (key) text = vec3(1.0);
         if (!LOGOS && m > 0 && m < 6) { cov = 0.0; at = m; sign_ = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, floor(top + CELL.y * MARKY) + 0.5); }
     }
-    float word = ORG.x + float(W(16) & 0x7f) * CELL.x;
-    if (MORE && p.x >= last) return raw;
-    int gw = W(20);
+    if (MORE && p.x >= (rolls ? settled : last)) return raw;
+    int gw = rolls ? 0 : W(20);
     if (gw != 0) {              // a tab that closed: its light goes out while the others move up
         vec4 t = vec4(ORG.x + hi12(gw) * CELL.x, top, 0.0, bot); t.z = t.x + lo12(gw) * CELL.x * (1.0 - gu);
         col = shine(col, mix(vec3(0.6), cycle(DRIFT), 0.6), aa(sdRound(p, t + vec4(2.0, 3.0, -2.0, -3.0), 7.0), 0.0) * (1.0 - gu) * 0.5);

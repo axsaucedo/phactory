@@ -590,7 +590,7 @@ impl Core {
         if m.y < area.y {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
                 // One out of the row has the columns of the mark at its side, which goes a page that way.
-                self.row.stepped = !(self.row.first..self.row.end).contains(&i);
+                self.row.rolled = !(self.row.first..self.row.end).contains(&i);
                 if i < self.row.first {
                     (self.row.last, self.row.first) = (Some(self.row.first - 1), 0);
                 } else if i >= self.row.end {
@@ -708,12 +708,17 @@ impl Core {
     /// they go up or down, which is two columns, and three for a notch of a wheel.
     fn turn_row(&mut self, b: u32) {
         let d: i32 = if b & 2 != 0 { 1 } else { 2 } * if b & 1 == 0 { -1 } else { 1 };
-        // Back the other way it answers at once, without what was left.
-        self.row.turned = if self.row.turned.signum() == -d.signum() { d } else { self.row.turned + d };
+        // Back the other way it answers at once, without what was left, and what glides stops.
+        if self.row.back != (d < 0) {
+            self.row.back = d < 0;
+            (self.row.turned, self.row.rolled) = (0, false);
+            self.fx.hold_row();
+        }
+        self.row.turned += d;
         let tabs = self.row.turned / TAB_TURN;
         self.row.turned %= TAB_TURN;
         self.row.first = self.row.first.saturating_add_signed(tabs as isize);
-        self.row.stepped |= tabs != 0;
+        self.row.rolled |= tabs != 0;
     }
 
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
