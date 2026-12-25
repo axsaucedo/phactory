@@ -285,6 +285,7 @@ impl Core {
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
         }
+        self.pressed = None;
         for (kept, _) in self.kept.iter_mut().zip(&frames).filter(|(_, f)| f.is_none()) {
             *kept = None; // no client of this kind is left, or none was ready
         }
@@ -681,6 +682,7 @@ impl Core {
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             scene.neon = draw::neon_rows(&g);
+            scene.pressed = self.pressed_at(&bar.tabs);
             self.fx.update(scene);
         }
         self.kept[kind] = Some(panes);

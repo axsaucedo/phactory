@@ -197,6 +197,8 @@ pub struct Core {
     list: Option<List>,
     side_keys: Option<List>,
     side: Side,
+    /// The icon he has just pressed, until the frame that lights it.
+    pressed: Option<crate::fx::Press>,
     /// The projects he has pinned, and the headings of the sidebar that he closed,
     /// each as the key of its group. Those are open again after a restart.
     pins: Vec<String>,
@@ -269,6 +271,7 @@ impl Core {
             list: None,
             side_keys: None,
             side: Side::default(),
+            pressed: None,
             pins: Vec::new(),
             closed: BTreeSet::new(),
             aged: Instant::now(),

@@ -149,6 +149,8 @@ pub(super) struct Side {
     shown: PaneId,
     row: Option<fx::RowAt>,
     icons: Vec<u32>,
+    /// Whose the icon of each row is.
+    rows: Vec<PaneId>,
 }
 
 pub(super) fn age(since: Instant) -> String {
@@ -593,6 +595,8 @@ impl Core {
     }
 
     fn jump(&mut self, to: Option<PaneId>) {
+        // Whatever this does, the light is where its row stands after.
+        self.pressed = to.filter(|id| !self.panes.contains_key(id)).map(fx::Press::Row);
         if to == Some(entry_id(SWITCH)) {
             self.flip();
             self.unfilter(to);
@@ -751,16 +755,30 @@ impl Core {
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
             let mut icons = vec![0; (r.y + r.h).max(0) as usize];
+            let mut rows_of = vec![0; icons.len()];
             for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
                 icons[(r.y + y) as usize] = l.icon(&g[*y as usize]).number();
+                rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
             }
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, typed, cells: g, top, shown, row, icons };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, typed, cells: g, top, shown, row, icons, rows: rows_of };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
+    }
+
+    /// The first cell of the icon he has just pressed, in the frame just made: of a tab
+    /// with its number, or of a row of the sidebar, if one is there.
+    pub(super) fn pressed_at(&self, tabs: &[draw::TabCols]) -> Option<(i32, i32)> {
+        match self.pressed? {
+            fx::Press::Tab(i) => tabs.get(i).filter(|_| i < 9).map(|t| (t.from + 1, 0)),
+            fx::Press::Row(id) => {
+                let y = self.side.rows.iter().position(|r| *r == id)?;
+                self.side_box().map(|b| (layout::inner(b, self.pad()).x + 1, y as i32))
+            }
+        }
     }
 
     /// The popup's cells, the column of the cursor in the filter if he types there,

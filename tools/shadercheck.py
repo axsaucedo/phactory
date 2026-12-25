@@ -334,6 +334,29 @@ def icons(d, c, sh):
     c.type(b"\x1b[27u"); d.look("sidebar=off colours=always"); c.run(0.6)
     return out
 
+def presses(d, c, sh):
+    """The sparks from an icon he has pressed, from the tab in front, where the press changes nothing else, and from the
+    switch, which he presses twice: they move, die down, keep near the icon, and leave the window as it was."""
+    out = {}; d.look("sidebar=on width=34 group=projects colours=off pad=0"); d.do("focus", pane="a"); c.run(1)
+    def frame(pal): p = list(pal); p[17], p[34], p[37] = 5000, 255, 0; return np.asarray(sh.run(c.image(), p)).astype(int)
+    tab, foot = (c.pal[40] >> 12) + 1, next(y for y in range(ROWS) if "Settings" in "".join(c.screen.buffer[y][x].data[:1] for x in range(34))) - 1
+    for what, x, y, times in (("a tab", tab, 0, 1), ("the switch", 2, foot, 2)):
+        before, was = frame(c.pal), c.pal[248:252]
+        for _ in range(times): c.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (x + 2, y + 1, x + 2, y + 1)); c.run(0.06); pal = list(c.pal); n = pal[248:252]; im = c.image(); c.run(0.8 if times > 1 else 0)
+        def at(ms, on=True):
+            p = list(pal); p[34] = 255; p[17] = (n[3] >> 8) * 4 + ms & 0xffffff
+            if not on: p[248:252] = [0] * 4
+            return np.asarray(sh.run(im, p)).astype(int)
+        far = {ms: np.abs(at(ms) - at(ms, False)).max(axis=2) for ms in (0, 100, 250, 440, 456)}; lit = {ms: int((a > 8).sum()) for ms, a in far.items()}
+        out[f"a press of {what}: sent as its cell and a time"] = was == [0] * 4 and n[0] == x << 12 | y and n[1:3] == [0, 0] and n[3] & 255 == 32
+        out[f"a press of {what}: the sparks die down {list(lit.values())}"] = lit[0] > 1000 and lit[100] > lit[250] > lit[440] and far[456].max() == 0
+        out[f"a press of {what}: they move"] = (np.abs(at(100) - at(250)).max(axis=2) > 60).sum() > 40
+        cx, cy = x * CW + CW, y * CH + CH // 2; near = np.zeros(far[0].shape, bool); near[max(cy - 3 * CH - 4, 0):cy + 3 * CH + 4, max(cx - 3 * CH - 4, 0):cx + 3 * CH + 4] = True
+        out[f"a press of {what}: nothing further off changes"] = max(a[~near].max() for a in far.values()) == 0
+        c.run(0.8); out[f"a press of {what}: after it all is as before"] = c.pal[248:252] == [0] * 4 and np.abs(frame(c.pal) - before).max() == 0
+    d.look("sidebar=off colours=always"); c.run(0.6)
+    return out
+
 def check(d, c, sh):
     """All of it, at every padding."""
     bad = []
@@ -366,7 +389,7 @@ def check(d, c, sh):
     for what, ok in cursors(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, ok in icons(d, c, sh).items():
+    for what, ok in (icons(d, c, sh) | presses(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")

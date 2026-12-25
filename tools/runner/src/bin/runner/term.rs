@@ -36,7 +36,8 @@
 // terminal's palette (docs/protocol.md section 10, see fx_keys). N.fx.since.typed
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
-// look at a busy machine takes.
+// look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
+// then, and "now" at the end while they do.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Snap, call, op};
 use crate::wf::{Step, outer_key, settle};
@@ -379,6 +380,33 @@ fn cursor_since(b: &[u8]) -> (bool, bool) {
     (typed, moves)
 }
 
+/// The icons that sparks flew from since a key, each once for every time that was sent for it,
+/// as `3,4`: the first cell. "none" if there was none, and "now" after it while they fly.
+fn pressed_since(out: &[u8], keyed: usize) -> String {
+    let b = out;
+    let (mut at, mut all, mut on, mut b) = (0, Vec::new(), false, b);
+    while let Some(i) = find(b, "\x1b]4;") {
+        b = &b[i + 4..];
+        let words = lossy(&b[..find(b, "\x1b\\").unwrap_or(b.len())]);
+        for w in words.split(';').collect::<Vec<_>>().chunks(2) {
+            let [n, c] = w else { continue };
+            let Some(v) = c.strip_prefix('#').and_then(|c| u32::from_str_radix(c, 16).ok()) else { continue };
+            match *n {
+                "248" => at = v,
+                "251" => {
+                    on = v & 35 == 32;
+                    if on && out.len() - b.len() >= keyed {
+                        all.push(format!("{},{}", at >> 12, at & 0xfff));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let all = if all.is_empty() { "none".into() } else { all.join(" ") };
+    if on { all + " now" } else { all }
+}
+
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
@@ -542,6 +570,7 @@ impl Term {
         let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
         m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
         m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
+        m.insert(format!("{name}.fx.since.pressed"), pressed_since(&s.out, s.keyed));
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
 }

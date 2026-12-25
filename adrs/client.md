@@ -66,6 +66,13 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
 
 
+- **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.
+- **They are drawn over the popup that most entries open.** The icon stands beside the popup and is dimmed in 0.2 s, the sparks are not, so they are seen for as long as elsewhere.
+- **While text is selected there are none,** nor in the 0.2 s after: they have the numbers of the selection.
+- **The cursor's light waits for them,** since the shader has one light with sparks and is told where it is (`lightFrom`). A second piece of code for them made every picture dearer, 0.04 ms, also while nobody pressed anything. As it is, a picture at rest costs what it did.
+
+Rejected: the icon going down by 2 pixels as it is pressed. It is 6 lines, and under the flare it can't be seen (`built/press-entry.png` in the spike).
+
 ## A program can show pictures, if characters stand for them
 
 What a program in a pane sends with the kitty graphics protocol (`kb/concepts/kitty-graphics.md`) goes to the windows that show pictures, as long as placeholder characters say where it is. To ph such a picture is text: it scrolls, is covered, moves with its pane and comes back from the scrollback with nothing of our own. A picture placed at the cursor would land at the cursor of the whole window, so it is refused.

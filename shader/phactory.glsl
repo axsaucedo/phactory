@@ -737,17 +737,33 @@ float sdSwept(vec2 p, vec2 a, vec2 b, vec2 h) {
     vec2 v = p - (a + b) * 0.5, D = (b - a) * 0.5, q = abs(v) - abs(D) - h, n = vec2(-D.y, D.x) / max(length(D), 0.01);
     return max(max(q.x, q.y), abs(dot(v, n)) - dot(h, abs(n)));
 }
+// Where the light comes from, and from when on: the cursor, or for a moment an icon that he has pressed, by a click
+// or Enter, over whatever that opened. The same for every pixel, so that a second place for sparks costs nothing:
+// a second piece of code for them made every picture dearer, also while there are none.
+vec4 AT, WAS; float SINCE, ROUND, SEED, LEAN, FALLS;
+void lightFrom(int press) {
+    if (press == 0) {
+        AT = cursorBox(iCurrentCursor); WAS = cursorBox(iPreviousCursor); SINCE = iTime - iTimeCursorChange;
+        ROUND = 2.0; SEED = floor(iTimeCursorChange * 60.0); LEAN = 0.62; FALLS = 0.0;
+        return;
+    }
+    // Its cell and its time are in the entries of the selection. Over the first row there is nothing, so from a tab they fall.
+    int y = W(PICK) & 0xfff, kind = y > 0 && y < 96 ? (W(ICONROWS + y / 2) >> ((y & 1) * 12 + 1)) & 7 : 0;
+    AT.xy = ORG + vec2(hi12(W(PICK)), float(y)) * CELL + vec2(kind == 1 ? floor(CELL.x * 0.25) : 1.0, floor(CELL.y * MARKY) - floor(capSize() * 0.5));
+    AT.zw = AT.xy + capSize(); WAS = AT; SINCE = age(press >> 8) / 1000.0;
+    ROUND = capSize() * 0.27; SEED = float((press >> 8) & 0xfff); LEAN = 0.50; FALLS = y == 0 ? 1.0 : 0.0;
+    if (kind > 1) { AT.yw += vec2(3.0, -1.6) * capSize() / 23.0; ROUND *= 0.5; }                 // a folder is not as high
+}
 // Whether any of that can be here.
 bool nearCursor(vec2 p) {
-    vec4 e = cursorBox(iCurrentCursor), o = cursorBox(iPreviousCursor);
-    vec2 v = abs(p - (e.xy + e.zw) * 0.5);
-    return max(v.x, v.y) <= CELL.y * 3.0 || inside(p, vec4(min(e.xy, o.xy) - 18.0, max(e.zw, o.zw) + 18.0));
+    vec2 v = abs(p - (AT.xy + AT.zw) * 0.5);
+    return max(v.x, v.y) <= CELL.y * 3.0 || inside(p, vec4(min(AT.xy, WAS.xy) - 18.0, max(AT.zw, WAS.zw) + 18.0));
 }
 vec3 cursorLight(vec3 col, vec2 p, bool typed, bool moves) {
-    vec4 e = cursorBox(iCurrentCursor), o = cursorBox(iPreviousCursor);
-    float t = iTime - iTimeCursorChange, under = 1.0 - min(inkOf(col - PAPER) / 0.6, 1.0);       // as much as there is no letter
+    vec4 e = AT, o = WAS;
+    float t = SINCE, under = 1.0 - min(inkOf(col - PAPER) / 0.6, 1.0);                           // as much as there is no letter
     vec2 to = (e.xy + e.zw) * 0.5, from = (o.xy + o.zw) * 0.5, h = max((e.zw - e.xy) * 0.5, vec2(1.0));
-    if (inside(p, e) || t < 0.0) return col;                                                     // the cursor itself is Ghostty's
+    if (sdRound(p, e, ROUND) < 0.0 || t < 0.0) return col;                                       // the cursor itself is Ghostty's
     float far = length((to - from) / CELL);
     if (moves && t < SMEAR && far > 0.5 && o.z > 0.0) {
         // The cursor is there at once; what trails starts to catch up at once too, or it seems to hang.
@@ -765,12 +781,12 @@ vec3 cursorLight(vec3 col, vec2 p, bool typed, bool moves) {
     if (!typed || u >= 1.0) return col;
     vec2 v = p - to;
     if (max(abs(v.x), abs(v.y)) > CELL.y * 3.0) return col;
-    float d = sdRound(p, e, 2.0), k = (1.0 - u) * (1.0 - u);
+    float d = sdRound(p, e, ROUND), k = (1.0 - u) * (1.0 - u);
     vec3 c = field(to);
     col = shine(col, c, (exp(-max(d, 0.0) / (3.0 * REACH)) * 0.55 + exp(-d * d / (CELL.y * CELL.y * 0.55 * REACH)) * 0.34) * k * GLOW * under);
-    for (int i = 0; i < 9; i++) {                      // nine sparks, thrown up and back, that fall and go out
-        float n = float(i) + floor(iTimeCursorChange * 60.0) * 9.0, a = -1.571 + (hash(n) - 0.62) * 2.2, fast = CELL.y * (1.6 + 2.6 * hash(n + 0.37));
-        vec2 q = to + vec2(cos(a), sin(a)) * fast * u + vec2(0.0, CELL.y * 2.6 * u * u);
+    for (int i = 0; i < 9; i++) {                      // nine sparks, thrown up and back, that fall and go out; or thrown down
+        float n = float(i) + SEED * 9.0, a = 1.571 * (FALLS * 2.0 - 1.0) + (hash(n) - LEAN) * 2.2, fast = CELL.y * (1.6 + 2.6 * hash(n + 0.37));
+        vec2 q = to + vec2(cos(a), sin(a) * (1.0 - 0.45 * FALLS)) * fast * u + vec2(0.0, CELL.y * (2.6 - 1.6 * FALLS) * u * u);
         float w = length(p - q);
         col = stroke(col, mix(cycle(DRIFT + hash(n + 0.71)), vec3(1.0), 0.45 * (1.0 - u)), aa(w, 2.3 * (1.0 - u * 0.6)) * (1.0 - u * u) * under, exp(-w / 4.0) * 0.6 * k * GLOW * under);
     }
@@ -858,7 +874,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (prefix > 0.0) col = shine(col, cycle(DRIFT + p.x / iResolution.x), exp(-abs(p.y - foot + 5.0) / 4.0) * 0.5 * prefix);   // a light under the prefix
         }
     }
-    if ((hdr & 48) != 0 && FOCUSED && nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0, (hdr & 32) != 0);
+    int press = (W(PICK + 3) & 35) == 32 ? W(PICK + 3) : 0;
+    if (((hdr & 48) != 0 || press != 0) && FOCUSED) {
+        lightFrom(press);
+        if (nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0 || press != 0, (hdr & 32) != 0 && press == 0);
+    }
 #else
     // ---- which pane is here, and which pixel of it ---------------------------------------------
     if (body) {

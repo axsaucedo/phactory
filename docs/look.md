@@ -104,6 +104,8 @@ Every pane has one thin line all the way round, which gives way to its title. It
 - Only what the owner did lights it: a key, a click, a change of pane less than a second before. Without that rule a program that prints would keep the clock going, and its last frame would leave half a smear standing.
 - The smear is the shape that the cursor's box covers on its way. The cursor is at its new place at once, as Ghostty draws it, and the tail comes after it. All of it is light behind the letters: a pixel takes as much of it as it has no letter in it.
 
+The flare and the sparks come from an icon too, for 0.45 s after he pressed it. `lightFrom` says where the light is and how it goes, the same for every pixel, and `cursorLight` draws it without knowing which it is.
+
 ## Space
 
 The size of the letters is the terminal's, so room comes from two places.

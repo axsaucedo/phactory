@@ -572,6 +572,7 @@ impl Core {
         if m.y < area.y {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
                 self.switch_tab(i as i64 + 1, 0);
+                self.pressed = Some(crate::fx::Press::Tab(i));
             }
             return;
         }

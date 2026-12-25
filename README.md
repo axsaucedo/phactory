@@ -320,7 +320,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `group` | `projects`, `tabs`: what the sidebar's panes are under |
 | `icons` | `on`: the sidebar's signs and the numbers of the tabs are icons, and a folder stands before every heading, in Ghostty with the shader. `off`: characters |
 | `pin=DIR`, `unpin=DIR` | the project that DIR is in stays at the top of the sidebar, or no more |
-| `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
+| `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type and from an icon you press. `plain`: neither |
 | `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
