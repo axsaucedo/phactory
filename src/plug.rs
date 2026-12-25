@@ -64,6 +64,11 @@ impl Plugin {
         Ok(argv)
     }
 
+    /// The kinds of file its view is for, by the end of their names.
+    fn opens(&self) -> impl Iterator<Item = String> {
+        self.get("opens").split_whitespace().map(|k| k.trim_start_matches('.').to_lowercase())
+    }
+
     /// Where its view opens.
     pub fn place(&self) -> Result<&str, String> {
         match self.get("place") {
@@ -109,6 +114,12 @@ impl Plugin {
         let key = self.key(all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| rows::keyed(&format!(" (C-a {k})"), client::leader()));
         format!("  ph {:<26} {}{key}", self.name, self.get("about"))
     }
+}
+
+/// The plugin that a file is opened with by `ph view`.
+pub fn opener(ph_dir: &str, file: &str) -> Option<Plugin> {
+    let kind = Path::new(file).extension()?.to_string_lossy().to_lowercase();
+    all(ph_dir).into_iter().find(|p| p.opens().any(|k| k == kind))
 }
 
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.

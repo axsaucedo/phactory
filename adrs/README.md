@@ -94,7 +94,7 @@ flowchart TD
   setup --> client & fx & marks & notify & proc
   stream --> layout
   temp --> agents & client
-  view --> client & find & look & notes & rows
+  view --> client & find & look & notes & plug & rows
   vt
 ```
 <!-- /modgraph -->

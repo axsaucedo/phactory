@@ -1,9 +1,10 @@
 // `ph view`: a file to read over what is in front, or printed where it is typed.
 // Markdown goes to ph-view, a program of its own (view/) that knows nothing of ph:
 // it draws a page in the pane it is started in and adds notes to a file. Code and
-// diffs go to bat or less, which he has. Not here: how a page's pictures get to his
+// diffs go to bat or less, which he has. A plugin that says it opens a kind of file goes before
+// all of these. Not here: how a page's pictures get to his
 // terminal (pictures.rs).
-use crate::{client, find, look, notes};
+use crate::{client, find, look, notes, plug};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -71,14 +72,15 @@ pub fn view(a: &[String]) -> Result<String, String> {
     if !r.file.is_empty() && r.diff.is_none() && !Path::new(&r.file).is_file() {
         return Err(format!("no file {}", r.file));
     }
-    let page = r.diff.is_none() && (is(&r.file, &["md", "markdown"]) || r.file.is_empty());
+    let plugin = plug::opener(&client::dir(), &r.file).filter(|_| r.diff.is_none() && !r.print);
+    let page = r.diff.is_none() && plugin.is_none() && (is(&r.file, &["md", "markdown"]) || r.file.is_empty());
     if r.print {
         return Err(print(&r, page));
     }
     if r.file.is_empty() && r.diff.is_none() {
         return Err(crate::rows::usage("view"));
     }
-    if r.diff.is_none() && is(&r.file, &["html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "heic"]) {
+    if r.diff.is_none() && plugin.is_none() && is(&r.file, &["html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "heic"]) {
         let ok = Command::new("open").arg(&r.file).status().is_ok_and(|s| s.success());
         return match ok {
             true if r.json => Ok(json!({"pane": null, "notes": null}).to_string()),
@@ -88,7 +90,15 @@ pub fn view(a: &[String]) -> Result<String, String> {
     }
     let me = client::my_pane();
     let viewer = viewer().filter(|_| page && shows());
-    let other = if viewer.is_none() { reader(&r)? } else { Vec::new() };
+    let other = match &plugin {
+        Some(p) => {
+            let file = std::path::absolute(&r.file).map_err(|e| e.to_string())?;
+            p.argv("view").map_err(|e| format!("the plugin {} opens such files: {e}", p.name))?.into_iter().chain([file.display().to_string()]).collect()
+        }
+        None if viewer.is_none() => reader(&r)?,
+        None => Vec::new(),
+    };
+    let env: std::collections::BTreeMap<_, _> = plugin.iter().flat_map(|p| p.env()).collect();
     let notes = notes::begin(&client::dir(), if r.file.is_empty() { "diff" } else { &r.file })?;
     let argv = match &viewer {
         Some(v) => vec![v.display().to_string(), "--theme".into(), theme(), "--line".into(), r.line.to_string(), "--notes".into(), notes::draft(&notes).display().to_string(), r.file.clone()],
@@ -100,9 +110,9 @@ pub fn view(a: &[String]) -> Result<String, String> {
     };
     let cwd = std::env::current_dir().map_or(String::new(), |d| d.display().to_string());
     let pane = client::ask(&me, match r.place {
-        "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "notes": notes}),
-        "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "notes": notes}),
-        _ => json!({"op": "popup", "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "notes": notes}),
+        "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "env": env, "notes": notes}),
+        "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "env": env, "notes": notes}),
+        _ => json!({"op": "popup", "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "env": env, "notes": notes}),
     })
     .inspect_err(|_| notes::forget(&notes))?;
     if !r.place.is_empty() {
