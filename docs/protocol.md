@@ -256,6 +256,8 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 
+**Links.** A link that a program prints (`ESC ] 8 ; PARAMS ; URI ESC \`) goes to every whole-screen client over the cells that show it, with an `id` of ph's own, the same for one address in one pane. It is dropped, and its text stays, if the URI has a control character (below 0x20, 0x7f to 0x9f), is not UTF-8, or is over 2000 bytes once what is not ASCII is written as `%XX`.
+
 ## 7. Streams
 
 

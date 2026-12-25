@@ -268,7 +268,7 @@ impl Pane {
             if std::mem::take(&mut self.pics.changed) {
                 self.drawn = None; // the same characters may show another picture
             }
-            draw::read_pane(&mut self.drawn, &mut self.term, &self.pics);
+            draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics);
             self.stale = false;
         }
     }

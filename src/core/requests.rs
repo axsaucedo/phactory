@@ -324,7 +324,12 @@ impl Core {
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
             // For the tests: what each client that draws the window should show.
             "frames" => {
-                let of = |c: &Client| c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect::<Vec<Vec<_>>>();
+                let uri = |c: &draw::Cell| c.link.as_ref().and_then(|l| l.split_once(';')).map_or(String::new(), |l| l.1.into());
+                let of = |c: &Client| {
+                    let cells: Vec<Vec<_>> = c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect();
+                    let links: Vec<_> = c.prev.iter().enumerate().flat_map(|(y, r)| screen::link_runs(y, r.iter().map(uri))).collect();
+                    serde_json::json!({"cells": cells, "links": links})
+                };
                 Reply::text(serde_json::to_string(&self.ui.iter().filter(|c| c.pane.is_none()).map(of).collect::<Vec<_>>()).unwrap_or_default())
             }
             // What the finder asks at every letter, so only what is known

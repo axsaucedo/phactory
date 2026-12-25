@@ -29,22 +29,40 @@ pub fn sgr(s: &Style) -> String {
     o
 }
 
+/// The links of a row as [row, first column, last column, uri], from the uri of
+/// each cell, empty for none.
+pub fn link_runs(y: usize, row: impl Iterator<Item = String>) -> Vec<(usize, usize, usize, String)> {
+    let mut runs: Vec<(usize, usize, usize, String)> = Vec::new();
+    for (x, uri) in row.enumerate().filter(|c| !c.1.is_empty()) {
+        match runs.last_mut() {
+            Some(l) if l.2 + 1 == x && l.3 == uri => l.2 = x,
+            _ => runs.push((y, x, x, uri)),
+        }
+    }
+    runs
+}
+
 /// {"rows":[text...], "cells":[[text per cell]...], "styles":[[sgr per cell]...],
-/// "cursor":[x,y]}. A blank cell and the second half of a wide one are "".
+/// "links":[link_runs...], "cursor":[x,y]}. A blank cell and the second half of a wide one are "".
 pub fn dump(t: &Terminal) -> Value {
     let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     let mut texts = Vec::new();
     let mut styles = Vec::new();
     let mut cells = Vec::new();
+    let mut links = Vec::new();
+    let mut uri = Vec::new();
     let mut buf = ['\0'; 16];
     for y in 0..rows {
         let mut line = String::new();
         let mut st = Vec::new();
         let mut row = Vec::new();
+        let mut uris = Vec::new();
         for x in 0..cols {
             let Ok(r) = t.grid_ref(Point::Active(Coordinate { x, y: y.into() })) else { continue };
             let style = r.style().unwrap_or_default();
             st.push(sgr(&style));
+            r.uri(&mut uri);
+            uris.push(String::from_utf8_lossy(&uri).into_owned());
             let wide = r.wide().unwrap_or(CellWide::Narrow);
             if wide == CellWide::SpacerTail {
                 row.push(String::new());
@@ -61,12 +79,13 @@ pub fn dump(t: &Terminal) -> Value {
         texts.push(line.trim_end().to_string());
         styles.push(st);
         cells.push(row);
+        links.extend(link_runs(y.into(), uris.into_iter()));
     }
-    json!({"ok":true,"cols":cols,"rows":texts,"cells":cells,"styles":styles,
+    json!({"ok":true,"cols":cols,"rows":texts,"cells":cells,"styles":styles,"links":links,
            "cursor":[t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0)]})
 }
 
-/// Count differing rows, differing style cells and cursor mismatch between two dumps.
+/// Count differing rows and differing style cells between two dumps, and whether links and cursor are the same.
 pub fn diff(a: &Value, b: &Value) -> Value {
     let empty = Vec::new();
     let rows = |v: &Value| v["rows"].as_array().cloned().unwrap_or_default();
@@ -78,7 +97,7 @@ pub fn diff(a: &Value, b: &Value) -> Value {
         let (x, y) = (x.as_array().unwrap_or(&empty), y.as_array().unwrap_or(&empty));
         cells += x.iter().zip(y).filter(|(p, q)| p != q).count() + x.len().abs_diff(y.len());
     }
-    json!({"text_rows":text_rows,"style_cells":cells,"cursor_same": a["cursor"] == b["cursor"]})
+    json!({"text_rows":text_rows,"style_cells":cells,"links_same":a["links"] == b["links"],"cursor_same": a["cursor"] == b["cursor"]})
 }
 
 /// Plain text, trailing spaces and trailing empty lines trimmed, rows joined
@@ -117,7 +136,7 @@ pub fn redraw_check(t: &Terminal) -> String {
     let Ok(mut fresh) = Terminal::new(c, r) else { return "cannot make a terminal".into() };
     fresh.vt_write(&redraw(t));
     let d = diff(&dump(t), &dump(&fresh));
-    if d["text_rows"] == 0 && d["style_cells"] == 0 && d["cursor_same"] == true {
+    if d["text_rows"] == 0 && d["style_cells"] == 0 && d["links_same"] == true && d["cursor_same"] == true {
         "same".into()
     } else {
         format!("differs: {d}")

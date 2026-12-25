@@ -154,6 +154,8 @@ unsafe extern "C" {
     fn ghostty_terminal_grid_ref_track(t: ffi::GhosttyTerminal, p: ffi::GhosttyPoint, out: *mut *mut std::ffi::c_void) -> ffi::GhosttyResult::Type;
     fn ghostty_tracked_grid_ref_point(r: *mut std::ffi::c_void, tag: ffi::GhosttyPointTag::Type, out: *mut ffi::GhosttyPointCoordinate) -> ffi::GhosttyResult::Type;
     fn ghostty_tracked_grid_ref_free(r: *mut std::ffi::c_void);
+    fn ghostty_row_get(row: u64, data: i32, out: *mut std::ffi::c_void) -> ffi::GhosttyResult::Type;
+    fn ghostty_grid_ref_hyperlink_uri(r: *const ffi::GhosttyGridRef, buf: *mut u8, len: usize, out: *mut usize) -> ffi::GhosttyResult::Type;
 }
 
 /// A cell the library keeps following as output scrolls, the scrollback is
@@ -562,6 +564,21 @@ impl GridRef<'_> {
         cell_get(self.cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_TEXT)
     }
 
+    /// Where the link (OSC 8) that the cell is part of leads, as the program
+    /// wrote it, any bytes, into `b`. Empty if there is none.
+    pub fn uri(&self, b: &mut Vec<u8>) {
+        let mut n = 0;
+        b.resize(b.capacity().max(256), 0);
+        // SAFETY: r is valid for the borrow, b for its length. A longer one is
+        // not written at all, and n says how long it is.
+        let mut r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
+        if r == ffi::GhosttyResult::GHOSTTY_OUT_OF_SPACE {
+            b.resize(n, 0);
+            r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
+        }
+        b.truncate(if r == ffi::GhosttyResult::GHOSTTY_SUCCESS { n } else { 0 });
+    }
+
     /// The cell's characters into `out`; how many were written.
     pub fn graphemes(&self, out: &mut [char]) -> Result<usize> {
         let mut buf = [0u32; 16];
@@ -591,10 +608,12 @@ impl GridRef<'_> {
 type Opaque = *mut std::ffi::c_void;
 
 const STATE_ROWS: i32 = 4; // GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR
+const ROW_RAW: i32 = 2; // GHOSTTY_RENDER_STATE_ROW_DATA_RAW
 const ROW_CELLS: i32 = 3; // GHOSTTY_RENDER_STATE_ROW_DATA_CELLS
 const ROW_CELLS_RAW: i32 = 5; // GHOSTTY_RENDER_STATE_ROW_DATA_CELLS_RAW
 const CELL_STYLE: i32 = 2; // GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE
 const CELL_GRAPHEMES: i32 = 4; // GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF
+const ROW_HYPERLINK: i32 = 5; // GHOSTTY_ROW_DATA_HYPERLINK, from screen.h
 
 /// GhosttyCellsView from screen.h.
 #[repr(C)]
@@ -665,7 +684,7 @@ impl Changes {
     /// Hand every row that changed to `f`, with its place in the viewport.
     pub fn read(&mut self, t: &mut Terminal, mut f: impl FnMut(usize, RowCells)) -> Result<()> {
         // SAFETY: all four objects are live. The state is a copy, so nothing
-        // here points into the terminal, and it changes only in the next
+        // in it points into the terminal, and it changes only in the next
         // update; each out-pointer has the type the header lists.
         unsafe {
             ok(ghostty_render_state_update(self.state, t.raw))?;
@@ -675,8 +694,11 @@ impl Changes {
                 let mut v = CellsView { ptr: ptr::null(), len: 0 };
                 ok(ghostty_render_state_row_get(self.rows, ROW_CELLS_RAW, &mut v as *mut CellsView as Opaque))?;
                 ok(ghostty_render_state_row_get(self.rows, ROW_CELLS, &mut self.cells as *mut Opaque as Opaque))?;
+                let (mut row, mut linked) = (0u64, false);
+                ok(ghostty_render_state_row_get(self.rows, ROW_RAW, &mut row as *mut u64 as Opaque))?;
+                ok(ghostty_row_get(row, ROW_HYPERLINK, &mut linked as *mut bool as Opaque))?;
                 let raw = if v.ptr.is_null() { &[] } else { std::slice::from_raw_parts(v.ptr, v.len) };
-                f(y as usize, RowCells { raw, cells: self.cells });
+                f(y as usize, RowCells { raw, cells: self.cells, linked, y, t });
             }
             ok(ghostty_render_state_clean(self.state))
         }
@@ -687,6 +709,10 @@ impl Changes {
 pub struct RowCells<'a> {
     raw: &'a [ffi::GhosttyCell],
     cells: Opaque,
+    /// Some cell may be part of a link. A row that never had one says no.
+    pub linked: bool,
+    y: u16,
+    t: &'a Terminal,
 }
 
 impl RowCells<'_> {
@@ -694,8 +720,19 @@ impl RowCells<'_> {
         self.raw.len()
     }
 
-    /// Cell `x` has the same text and style as the one before it. Most of a
-    /// row is runs of the same cell, blanks above all.
+    /// Where the link that cell `x` is part of leads, into `b`. The state has no links, so
+    /// this one is asked of the terminal, which has not changed since.
+    pub fn uri(&self, x: usize, b: &mut Vec<u8>) {
+        b.clear();
+        if let Ok(true) = cell_get(self.raw[x], ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_HYPERLINK)
+            && let Ok(r) = self.t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: self.y.into() }))
+        {
+            r.uri(b);
+        }
+    }
+
+    /// Cell `x` has the same text and style as the one before it, though maybe
+    /// another link. Most of a row is runs of the same cell, blanks above all.
     pub fn repeats(&self, x: usize) -> bool {
         // A cell with combining characters keeps them elsewhere, so two that
         // differ may look the same here.

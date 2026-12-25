@@ -32,6 +32,19 @@ A row of the window is one line to the terminal: the sidebar, the borders and th
 
 Why: the owner saw a row of his pane one or two columns further right than the others, with the pane's own border in it (2026-12-24). The sidebar had an emoji in that row, which we counted as one column. Counting alike is what he needs in Ghostty; the second rule is for every other terminal, and for the day Ghostty changes its tables. There an emoji may lose a half, and nothing else moves. Rows without such characters cost what they did.
 
+## A link that a program prints stays a link
+
+
+- **What ph draws has no link.** Every cell of its own is made without one, so a border, a title, the sidebar or a popup over a pane ends a link, and each row closes its own. What is still to be seen of a link beside a popup, in a pane that is not in front, scrolled back, in copy mode, in a zoomed pane or in the part of a pane that the overview shows, is still a link.
+- **The id is ph's own** (`draw::link`), from the pane and the address: the rows of a wrapped link are one, and two panes that print the same link have two. Two links in one pane to the same address light up together; the library does not say what id the program gave.
+- **An address with a control character is dropped,** and the text stays. The emulator keeps bytes from 0x7f on, and to some terminals 0x9b and 0x9c are commands, so a program, or a file name that `ls` prints, could otherwise reach the terminal outside its pane. What is not ASCII is written as `%C3%A9`. `x03` has the cases, and the runner checks after every step of every workflow that nothing but printable ASCII was sent in a link.
+- **One over 2000 bytes is dropped** (`MAX_LINK`): Ghostty drops a sequence over 2048 whole, and then the link before it would go on.
+- **What it costs.** A row that never had a link costs one question. A window full of links, 294 of them, takes 1.25 ms instead of 0.67 for each row it is scrolled by, and the echo of a key beside them what it did.
+
+`ph attach <pane>` passes a program's bytes on as they are, links too, as all else.
+
+Why: tmux passes them on, he uses them every day, and only the terminal knows what the machine he sits at can open. Not the program's own id with the pane's before it: the library has no call for it.
+
 ## The shader is told in numbers, through the palette of a Ghostty that runs it
 
 
