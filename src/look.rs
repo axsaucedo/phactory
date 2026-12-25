@@ -29,7 +29,8 @@ pub const DIRECT: usize = 8;
 pub const CURSOR: usize = 9;
 pub const TOOLS: usize = 10;
 pub const FLOW: usize = 11;
-pub const SETTINGS: [Setting; 12] = [
+pub const GROUP: usize = 12;
+pub const SETTINGS: [Setting; 13] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
     set("colours", "when they turn; auto rests them on battery when you are idle", &["off", "always", "active", "auto"], 3),
@@ -42,6 +43,7 @@ pub const SETTINGS: [Setting; 12] = [
     set("cursor", "a smear behind the cursor and sparks as you type, or nothing", &["plain", "sparks"], 1),
     set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),
     set("flow", "the waves at the right of the tab bar", &["off", "on"], 1),
+    set("group", "what the sidebar's panes are under: their project or their tab", &["projects", "tabs"], 0),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader

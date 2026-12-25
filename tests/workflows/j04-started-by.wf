@@ -1,7 +1,9 @@
 # A pane opened by a command in another pane remembers that one, whatever command it
-# was. ph ls --json says it, and the sidebar and the overview have it under the one
-# that opened it, moved in, in whatever tab it is. It comes back after a restart, and
-# when the one above closes it stands on its own again.
+# was. ph ls --json says it, the overview has it under the one that opened it, and the
+# sidebar has it under its own project or tab, with a small mark that names that one.
+# The owner, 2026-12-25: "from a navigation perspective the side menu should either
+# display tab grouping or should display project grouping." It comes back after a restart,
+# and when the one that opened it closes the mark goes.
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -17,9 +19,16 @@ phrun J ls --json
 expect J.out~="\"pane\":\"kid\",\"parent\":\"A\"" J.out~="\"pane\":\"side\",\"parent\":\"A\"" J.out~="\"pane\":\"p5\",\"parent\":\"A\"" J.out~="\"pane\":\"grandkid\",\"parent\":\"kid\"" J.out~="\"pane\":\"other\",\"parent\":\"\"" J.out~="\"pane\":\"A\",\"parent\":\"\""
 tab 1
 phrun L look sidebar=on
-# In the order of the layout: under A the agent, which is in the first tab beside another
-# pane and yet A's, then side, then kid with its own.
-expect T.row.7~="│ 1 shop " T.row.10~="│ 2 work " T.row.11~="│    bash" T.row.12~="│    ✻ shop · tab 1" T.row.13~="│      bash" T.row.14~="│      bash · tab 3" T.row.15~="│        bash · tab 4" T.row.17~="│ 5 "
+# By project, in the order of the layout: all are in one, but for the two in /usr. An
+# agent that opened something is named by its name, a shell by its tab's.
+expect T.row.8~="│    phfake · tab 1" T.row.9~="│    bash · tab 2" T.row.10~="│    bash · tab 2 ← work" T.row.11~="│    bash · tab 5" T.row.13~="│ usr " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    bash · tab 3 ← work" T.row.16~="│    bash · tab 4 ← usr"
+# By tab each is in its own, and none is moved in.
+phrun L look group=tabs
+expect T.row.7~="│ 1 shop " T.row.8~="│    phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    bash" T.row.13~="│    bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    bash ← work" T.row.18~="│ 4 " T.row.19~="│    bash ← usr"
+# The overview has them under the one that opened them, in whatever tab they are.
+termkeys T C-a w
+expect T.screen~="│ 2 work " T.screen~="    ✻ shop · tab 1" T.screen~="      bash · tab 3" T.screen~="        bash · tab 4"
+termkeys T Escape
 restart
 phrun J ls --json
 expect J.out~="\"pane\":\"grandkid\",\"parent\":\"kid\""
@@ -29,7 +38,7 @@ termkeys U C-a w g r a n d k i d
 expect list_at=grandkid
 termkeys U Escape
 phrun C close kid
-expect tabs=4
+expect tabs=4 U.screen!~="← usr" U.screen~="bash ← work"
 phrun J ls --json
 expect J.out~="\"pane\":\"grandkid\",\"parent\":\"\""
 # He typed ph new outside of ph: nobody's.

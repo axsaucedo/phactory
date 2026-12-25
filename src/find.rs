@@ -84,6 +84,26 @@ fn project_named(name: &str) -> String {
     }
 }
 
+/// The words of `ph look`: the settings as one text, and `pin=` and `unpin=` with the
+/// project that the folder is in, each on its own, since a folder can have spaces.
+pub fn pins(a: &[String]) -> Result<(String, Vec<String>), String> {
+    let (mut text, mut pins) = (Vec::new(), Vec::new());
+    for w in a {
+        let Some((what @ ("pin" | "unpin"), folder)) = w.split_once('=') else {
+            text.push(w.as_str());
+            continue;
+        };
+        // No shell makes a home folder of ~ after a =.
+        let folder = folder.strip_prefix("~/").map_or(folder.into(), |f| format!("{}/{f}", std::env::var("HOME").unwrap_or_default()));
+        if what == "pin" && !Path::new(&folder).is_dir() {
+            return Err(format!("no such folder: {folder}"));
+        }
+        // One that is gone can still be unpinned, by its whole path.
+        pins.push(format!("{what}={}", project_named(&folder)));
+    }
+    Ok((text.join(" "), pins))
+}
+
 /// The last part of a folder: what a project is called.
 fn base(folder: &str) -> &str {
     folder.rsplit('/').next().unwrap_or(folder)

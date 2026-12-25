@@ -229,6 +229,8 @@ pub struct Pane {
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
     pub(super) fg_old: bool,
+    /// The folder `fg` was in last, and the project that is in (`Core::project`).
+    pub(super) project: (String, String),
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
 }
@@ -501,6 +503,7 @@ impl Core {
                 asked: None,
                 fg: None,
                 fg_old: false,
+                project: Default::default(),
                 learn_due: None,
             },
         );
@@ -569,6 +572,9 @@ impl Core {
             let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
             (fg, agent)
         });
+        if let Some((fg, _)) = &found {
+            self.place(id, &fg.cwd);
+        }
         let Some(p) = self.panes.get_mut(&id) else { return };
         if let Some((fg, agent)) = found {
             p.here = fg.cwd.clone();

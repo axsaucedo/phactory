@@ -39,8 +39,13 @@ pub struct Row {
 impl Row {
     /// Whether it is of the kind asked for and has every word.
     pub fn is(&self, f: &Filter) -> bool {
+        self.is_in("", f)
+    }
+
+    /// The same, where the project it is in can have the words too.
+    pub fn is_in(&self, project: &str, f: &Filter) -> bool {
         let temporary = if self.temporary { "temporary" } else { "" };
-        let all = [&self.name, &self.tab_name, &self.pane, &self.program, &self.folder, &self.state, &self.says, temporary].join(" ").to_lowercase();
+        let all = [self.name.as_str(), &self.tab_name, &self.pane, &self.program, &self.folder, &self.state, &self.says, temporary, project].join(" ").to_lowercase();
         f.fits(&self.agent, &self.path) && f.words.iter().all(|w| all.contains(w.as_str()))
     }
 }
@@ -166,6 +171,8 @@ pub const KEYS: &[KeyRow] = &[
     k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
     k("overview", On::Read, "ph focus PANE", "type to filter, arrows or C-j C-k move, Enter goes there"),
     k("sidebar", On::Read, "ph press C-a g", "j k move, C-j C-k go from zone to zone, type to filter, Enter opens: New, Automations, Projects, a pane, Settings, Keys"),
+    k("sidebar", On::Read, "ph look group=tabs", "Enter on ( |o) projects or (o| ) tabs changes what the panes are under; Enter on a heading closes and opens it"),
+    k("sidebar *", On::Read, "ph look pin=DIR", "* pins the project of what is selected to the top, and again takes it off"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
     k("page", On::Read, "ph view FILE", "Space b a page, / n N search, ] [ headings, click a link, Backspace goes back, drag to copy, c a note, q leave"),
@@ -248,7 +255,8 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "keys", "", r#"[{"key":"C-a s","direct":"C-s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys direct=off", "", "", "give the keys without C-a (ctrl+p, ctrl+s, ...) back to the programs; direct=on, the default, takes them again"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
-    c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"..."}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
+    c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
+    c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),
     c(PERSON, "notify [mode=on wait=10 ...]", "every setting", r#"{"settings":{"mode":"log"},"sent":3}"#, "notifications when an agent needs you: what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither. Where you are and what you look at makes no difference"),
     c(PERSON, "notify log [--since 7d]", "one a line", "a list of them", "what was sent or would have been, and what not and why"),
     c(PERSON, "notify install [APP]", "", "", "is ph setup --notify; with APP, the app from there"),

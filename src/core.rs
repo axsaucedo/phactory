@@ -41,7 +41,7 @@ use render::{CLIENT_BEHIND, Client, FRAME, folder_name};
 use requests::Wait;
 use views::Autos;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
@@ -197,6 +197,10 @@ pub struct Core {
     list: Option<List>,
     side_keys: Option<List>,
     side: Side,
+    /// The projects he has pinned, and the headings of the sidebar that he closed,
+    /// each as the key of its group. Those are open again after a restart.
+    pins: Vec<String>,
+    closed: BTreeSet<String>,
     aged: Instant,
     /// When to look which automations are due; None without any. Those whose
     /// `skip-if` runs.
@@ -265,6 +269,8 @@ impl Core {
             list: None,
             side_keys: None,
             side: Side::default(),
+            pins: Vec::new(),
+            closed: BTreeSet::new(),
             aged: Instant::now(),
             auto_due: None,
             checks: Vec::new(),
