@@ -125,11 +125,9 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, `/` searches, from anywhere `C-a /`, and Escape closes it. The row of the search can be selected as well, and then whatever you type goes into it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
 
-`C-a m` keeps the same list in view, with the same keys, in a sidebar at the left. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does searching for how it begins, as in `/se` and Enter. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, all that can be pressed shines, and a line glows round the window until you press it. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a m` from anywhere goes into it too, and `C-a m` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. It stays in a narrow window too, where the panes have at least half.
+`C-a m` keeps the same list in view, with the same keys, in a sidebar at the left. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does searching for how it begins, as in `/se` and Enter. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, and all that can be pressed shines until you press it. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a m` from anywhere goes into it too, and `C-a m` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. It stays in a narrow window too, where the panes have at least half.
 
 The sidebar has the panes by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Enter or a click on the switch, `~ projects`, or Tab from anywhere in the sidebar, changes to `~ tabs`, where each tab has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
-
-Both are there so that you can find out which one you like better.
 
 ## Popups
 
@@ -167,7 +165,7 @@ Pages need Ghostty. Elsewhere you get the Markdown as it is written. HTML and pi
 |---|---|
 | Enter | start |
 | Tab | a shell, or an agent again. What you typed stays. The box always opens on an agent |
-| `C-t` | the next agent: Claude Code, Codex, Copilot, as far as they are installed. The box remembers the last one you took |
+| `C-t` | the next agent: Claude Code, Codex, Copilot, as far as they are installed. The box always opens on Claude Code |
 | `C-o` | drops down the folders: a temporary one first, then the folder you came from, then those of your open sessions, then all projects. Type to search. What you pick counts for an agent and for a shell |
 | shift-enter | a new line. Pasting, the arrows, `M-b`, `M-f`, `C-w`, `C-u`, `C-k` and `C-e` work as in a shell |
 | Escape | leave; nothing is left behind |
@@ -248,7 +246,7 @@ Everything is in `~/.ph/auto/`: a file for each automation, a line for each run 
 | `>` | commands on the pane you came from, each with its key |
 | `?` | all keys, as `C-a ?` |
 
-A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The logo before it says which agent it is and, by its colour, how it is (grey for a past session), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and you type in them the same way.
+A line begins with the name: what you called the agent with its `/rename`, else its tab, else its folder. The logo before it says which agent it is and, by its colour, how it is (grey for a past session), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and after `/` you search in them the same way.
 
 | Key | What it does |
 |---|---|
@@ -306,11 +304,11 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 |---|---|
 | `shader` | `on`, `off`: back to cells while everything runs |
 | `glow` | `off`, `low`, `medium`, `high` |
-| `colours` | `auto`: `always` on mains power, `active` on battery; the battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the colours rest. `active`: they turn while you type, click or move, and rest 5 s after. `always`. `off`: they stand still, which saves the most battery |
+| `colours` | when every light rests. `auto`: a minute after your last key, click or move, and on battery 5 s after it; the battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the lights rest. `active`: 5 s after, always. `always`: never. `off`: the colours stand still, and the rest is as with `auto` |
+| `lights` | how often a second what always moves is drawn, the colours and the light of an agent at work: `20-slow`, where that light also goes a third as fast, `30` or `60` |
 | `theme` | `purple` (neon), `three` (blue, pink, purple), `ice` |
 | `motion` | `on`, `off`: nothing moves at all |
 | `pad` | how much space there is between things. `0`, the default: none. `1`: an empty row under each pane's title, and an empty column inside its left and right line. `2`: an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size |
-| `tools` | `on`: an agent's state is the colour of its tool's logo. `off`: each state is a shape of its own |
 | `sidebar` | `off`, `on`: the overview always in view (`C-a m`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `group` | `projects`, `tabs`: what the sidebar's panes are under |

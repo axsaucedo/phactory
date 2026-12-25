@@ -240,6 +240,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | `1`..`9` | tab by number |
 | the prefix again | that key for the focused program |
 | `=` | `layout` with `next` for the tab in front (section 9). The status line names it for 2 s |
+| `}` / `{` | `swap-pane`: the focused pane changes places with the next pane of its tab, or the one before (section 9) |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
