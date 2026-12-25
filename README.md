@@ -77,7 +77,7 @@ A pane running an agent shows a face, the logo of its tool and a word for what t
 
 Without the shader the line of a pane has the same colours and stands still, and only the logo of a working agent changes. The pane in front always has its line in the turning colours, bright, and a pane that has nothing to say has the same line dimmed: in front the title and the tab say the state.
 
-**The logos.** ph draws plain marks of its own: a diamond for Claude Code, a square in a square for Codex, two chevrons for Copilot. To have the official ones, put `claude.pam`, `codex.pam` and `copilot.pam` in `~/.ph/logos/` and attach again; `ph setup --check` says which are there. ImageMagick makes one from a PNG with a clear ground: `magick logo.png ~/.ph/logos/claude.pam`. They belong to their companies, so ph does not come with them and does not fetch them. Pictures need Ghostty. In iTerm2 and tmux a character has the colour: `✻` Claude Code, `⬢` Codex, `∞` Copilot. `ph look tools=off` shows a shape for each state instead: working `◐`, blocked `▲`, done `●`, idle `○`, error `✕`, unknown `?`.
+**The logos.** ph draws plain marks of its own: a diamond for Claude Code, a square in a square for Codex, two chevrons for Copilot. To have the official ones, put `claude.pam`, `codex.pam` and `copilot.pam` in `~/.ph/logos/` and attach again; `ph setup --check` says which are there. ImageMagick makes one from a PNG with a clear ground: `magick logo.png ~/.ph/logos/claude.pam`. They belong to their companies, so ph does not come with them and does not fetch them. Pictures need Ghostty. In iTerm2 and tmux a character has the colour: `✻` Claude Code, `⬢` Codex, `∞` Copilot. Without UTF-8 there is no character for a tool, and a sign says the state: working `*`, blocked `!`, done `+`, idle `o`, error `x`, unknown `?`.
 
 ## Keys
 
@@ -422,7 +422,7 @@ It installs φactory.app, the small app that shows them, in `~/.ph/`. `make inst
 
 **If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 
-A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), the face and mark of the pane under it (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
+A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), its state under it as a face, a mark and a word (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 
 | Setting | What it does |
 |---|---|

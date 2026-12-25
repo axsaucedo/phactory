@@ -13,8 +13,9 @@
 // A state is the colour of the logo of the agent's tool (marks.rs). In the tab
 // bar that colour is all that says it: the owner chose so (2026-12-23), to see at
 // one glance who is in a tab and how each of them is. Titles have the word and
-// the face too. With `ph look tools=off`, and always in ASCII, every state is a
-// shape as well as a colour.
+// the face too. A terminal that shows no pictures has a character for the tool in
+// that colour, and one without Unicode, which has none for a tool, a sign for each
+// state.
 use crate::fx;
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
@@ -700,9 +701,10 @@ pub struct Picked {
 }
 
 impl Brush {
-    /// Whether states are on the logos of the tools.
+    /// Whether a state is on the logo of the tool, or the character that stands for that.
+    /// ASCII has neither, so there a state is a sign of its own.
     pub fn logos(&self) -> bool {
-        !self.ascii && self.look.on(look::TOOLS)
+        !self.ascii
     }
 
     /// What says an agent's state in a title or a list, and the blank after it.
@@ -716,8 +718,8 @@ impl Brush {
         (m.text(), fg(Mark { turn, ..m }.number()))
     }
 
-    /// The mark for a state. In cells the half circle of a working agent
-    /// turns; with the shader it stands still, since the shader moves.
+    /// The sign for a state, where there are no logos and for how a run went. In cells
+    /// the one for working turns; with the shader it stands still, since the shader moves.
     pub fn mark(&self, st: &str) -> &'static str {
         match (st, self.ascii) {
             ("working", false) => ["◐", "◓", "◑", "◒"][self.spin % 4],

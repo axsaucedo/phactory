@@ -57,6 +57,7 @@ macOS takes notifications only from an app bundle with an identifier. `helper/` 
 It uses `objc2`, `block2`, `objc2-foundation` and `objc2-user-notifications`: one family of bindings made from Apple's headers, with only the needed features built.
 
 
+**What a notification looks like.** Its icon is φ in the look's colours, its title the tab and the agent (with the folder, if the tab has two of that agent, or he can't tell which to click), its subtitle the state as a face, a mark and a word (`draw::label`), its text what the agent wants. A blocked agent's has a button, "Go to it", which does what a click does. macOS allows a small picture, a sound and more buttons besides, and no colours, fonts or layout. Subtitle and button reach the app in the environment, so that an app and a daemon of different versions still work together.
 
 **No answering from a notification.** A button "Allow" or a text field could send keys to the pane. It is not built: a notification shows a part of the question, the pane may show another by the time he clicks, and nothing types into an agent's permission prompt unless he does it there.
 
