@@ -605,6 +605,7 @@ impl Core {
                 Some(k) => self.binding(&Ev::Key(k)),
                 None => self.toggle_popup('P', "project", "projects", LIST),
             }
+            self.back = to.map(|id| (id, self.front()));
         } else if let Some(id) = to.filter(|id| self.panes.contains_key(id)) {
             (self.list, self.side_keys) = (None, None);
             self.focus_pane(id);

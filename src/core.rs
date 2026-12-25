@@ -196,6 +196,9 @@ pub struct Core {
     /// keys; the sidebar as last drawn; when the times in them were made.
     list: Option<List>,
     side_keys: Option<List>,
+    /// The entry of the sidebar that opened what floats now, and the pane that was in
+    /// front: closed, that leads back to the entry (`Core::come_back`).
+    back: Option<(PaneId, Option<PaneId>)>,
     side: Side,
     /// The icon he has just pressed, until the frame that lights it.
     pressed: Option<crate::fx::Press>,
@@ -270,6 +273,7 @@ impl Core {
             popup: None,
             list: None,
             side_keys: None,
+            back: None,
             side: Side::default(),
             pressed: None,
             pins: Vec::new(),
@@ -427,6 +431,10 @@ impl Core {
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
+                // The project he picked goes to the pane in front, which stays that.
+                if op == "send" && self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).is_some_and(|p| p.name == r.from) {
+                    self.back = None;
+                }
                 let mut entry = (!matches!(op.as_str(), "state" | "frames" | "panes" | "redraw")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
@@ -477,6 +485,7 @@ impl Core {
             }
             Msg::PtyOut(..) => {}
         }
+        self.come_back();
     }
 
     fn next_due(&self) -> Option<Duration> {
@@ -1090,6 +1099,7 @@ impl Core {
     }
 
     fn focus_pane(&mut self, id: PaneId) {
+        self.back = None;
         let old = self.front();
         if old != Some(id) {
             self.last = old;
@@ -1121,6 +1131,7 @@ impl Core {
     }
 
     fn switch_tab(&mut self, a: i64, b: i64) {
+        self.back = None;
         let n = self.tabs.len() as i64;
         if n == 0 {
             return;

@@ -17,12 +17,12 @@ expect G.fx.since.pressed~="2,3" G.fx.popup~="open"
 # Once, and then it is over and nothing is drawn any more.
 expect@3 G.fx.since.pressed="2,3" G.quiet>=300
 termkeys G Escape
-expect@3 popup= G.fx.since.pressed=none
+expect@3 popup= side_at=new G.fx.since.pressed=none
 # By Enter: an entry at the top, and the switch, which stays in the sidebar.
-termkeys G C-a g C-k j Enter
+termkeys G j Enter
 expect view=automations G.fx.since.pressed~="2,4"
 termkeys G Escape
-termkeys G C-a g C-j Enter
+termkeys G C-j C-j Enter
 expect side_at=switch G.fx.icon.35="by-tab lit" G.fx.since.pressed~="2,35"
 termraw G "\x1b[<0;8;36M\x1b[<0;8;36m"
 expect G.fx.icon.35~="by-project" G.fx.since.pressed~="2,35"

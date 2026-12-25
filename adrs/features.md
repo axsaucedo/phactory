@@ -80,6 +80,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
+| Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
 | Close a project or a tab to its heading. It says how many panes it has and shows the mark of one that waits. | Enter or a click on the heading | `o09`. Fakes only. |
 | Know an agent by the name you gave it with its own `/rename`, a second later. | automatic, in every list | `k01`, `k03`. Real: Claude Code, Codex and Copilot, renamed while they ran, and after a restart. |
 | Have the official logos in place of ph's own marks. | your files in `~/.ph/logos/`; `ph setup` says which | `l28`, `s08` |

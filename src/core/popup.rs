@@ -2,6 +2,7 @@
 // and takes the keys while it is open. It is in no tab, so nothing under it is
 // resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
 // keys and clicks close it (keys.rs).
+use super::list::List;
 use super::{Core, Tab, size};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::Req;
@@ -156,7 +157,10 @@ impl Core {
     pub(super) fn request_quick(&mut self, r: &Req) -> Result<PaneId, String> {
         let boxed = self.popup.take_if(|p| p.kind == Kind::Own(' '));
         let id = match self.request_popup(r) {
-            Ok(id) => id,
+            Ok(id) => {
+                self.back = None; // it led somewhere
+                id
+            }
             Err(e) => {
                 self.popup = boxed.or(self.popup.take());
                 return Err(e);
@@ -245,6 +249,19 @@ impl Core {
         }
         while self.popup.is_some() {
             self.close_top();
+        }
+    }
+
+    /// What an entry of the sidebar opened is gone and led nowhere: he is on that
+    /// entry again. Asked after everything that may have closed it, since most of what
+    /// can float ends by itself.
+    pub(super) fn come_back(&mut self) {
+        if self.popup.is_none() && self.list.is_none()
+            && let Some((at, front)) = self.back.take()
+            && self.side_keys.is_none() && self.front() == front && self.side_width() > 0
+        {
+            self.side_keys = Some(List { at, ..Default::default() });
+            self.dirty = true;
         }
     }
 

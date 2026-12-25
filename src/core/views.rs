@@ -318,6 +318,7 @@ impl Core {
                 What::Runs(n) => *l = List { what: What::Autos, at: id_of(n), ..Default::default() },
                 _ => self.close_popup(),
             },
+            (_, 'q') if !l.typing && k.mods.is_empty() => return self.view_key(&Ev::Key(input::key_from_cp(27, Mods::empty()))),
             (Key::Enter, _) if l.typing => (l.typing, l.at) = (false, id),
             _ if l.typing => input::edit_line(&mut l.filter, k),
             (Key::Enter, _) => self.view_enter(id),

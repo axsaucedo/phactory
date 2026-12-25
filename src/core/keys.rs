@@ -46,6 +46,7 @@ impl Core {
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
+            self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
                 if !matches!(&e, Ev::Key(k) if k.is('a', Mods::CTRL)) {
@@ -196,6 +197,7 @@ impl Core {
             }
             passed += !held as usize;
         }
+        self.come_back();
         passed < all
     }
 
@@ -378,6 +380,7 @@ impl Core {
             return;
         };
         self.log_key("C-a", k);
+        self.back = None; // a key goes where it says
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup goes where a new pane would.
@@ -550,6 +553,7 @@ impl Core {
             if !click {
                 return;
             }
+            self.back = None;
             self.close_popup();
         }
         let area = self.area();
@@ -560,6 +564,7 @@ impl Core {
                 return;
             }
             if self.popup.is_some() {
+                self.back = None;
                 self.close_top();
                 closed = true;
             } else if area.has(m.x, m.y) {

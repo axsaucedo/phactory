@@ -221,6 +221,7 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+- What an entry opened leads back to that entry when he closes it (`Core::back`, `Core::come_back`), and to the pane in front if it was opened from there. The owner: "i click eg projects, and then esc it goes to the first pane instead of where i was selecting on projects, it should be the latter". It is asked after every input and message, because most of what floats ends by itself. If it led somewhere, he stays there.
 - Only the list scrolls. The entries and two thin lines cost it 8 rows; in a window so low that it would have hardly any, all of it scrolls.
 - The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
 
