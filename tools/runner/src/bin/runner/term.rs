@@ -47,7 +47,7 @@
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Req, Snap, call, op};
-use crate::wf::{PATIENCE, Step, outer_key, settle, timed};
+use crate::wf::{NO_FOCUS, PATIENCE, Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -884,6 +884,8 @@ impl Daemon {
     pub fn drawn_invariants(&self, s: &Snap) -> Vec<String> {
         let mut bad = Vec::new();
         let terms = self.terms.lock().unwrap().clone();
+        // What each daemon says it sent, which is of all its clients: asked before any screen is read.
+        let mut all_sent: BTreeMap<&str, (String, Vec<Sent>)> = BTreeMap::new();
         for (name, t) in &terms {
             let (cols, rows) = {
                 let s = t.seen.lock().unwrap();
@@ -894,15 +896,16 @@ impl Daemon {
             }
             let mut m = Keys::new();
             let frames = || call(&t.sock, &op("frames"), Duration::from_secs(5)).map(|r| r.0.text).unwrap_or_default();
-            let said = frames();
+            let (said, sent) = all_sent.entry(&t.sock).or_insert_with(|| (frames(), Vec::new()));
             let v = t.screen();
             // The same bytes, size and frames as when all was well: it still is.
-            let looked = (t.shows.lock().unwrap().as_ref().map_or(0, |e| e.fed), (cols, rows), said);
+            let looked = (t.shows.lock().unwrap().as_ref().map_or(0, |e| e.fed), (cols, rows), said.clone());
             if v.is_ok() && *t.good.lock().unwrap() == looked {
                 continue;
             }
-            let said = &looked.2;
-            let sent: Vec<Sent> = serde_json::from_str(said).unwrap_or_default();
+            if sent.is_empty() {
+                *sent = serde_json::from_str(said).unwrap_or_default();
+            }
             let shows = v.as_ref().cloned().unwrap_or_default();
             let wrong = bad.len();
             if let Some(m) = moved(&shows.cells, &shows.plain) {
@@ -923,9 +926,9 @@ impl Daemon {
             if behind && frames() == *said && !proc_state(t.proc.pid).starts_with('T') {
                 bad.push(format!("client {name} does not show what it was sent: {}", off.first().map_or("no frame", |s| s)));
             }
-            let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
+            let pictures = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
             for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty() && !l.starts_with("picture ")) {
-                if !sent.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
+                if !pictures.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
                     bad.push(format!("client {name}: the logo {l:?} is shown and its picture was not sent"));
                 }
             }
@@ -947,7 +950,7 @@ impl Daemon {
             let cells = (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y)));
             let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, "╭")).collect();
             let [(x0, y0)] = corners[..] else {
-                bad.push(format!("client {name}: {} focused borders drawn, want 1", corners.len()));
+                bad.push(if corners.is_empty() { format!("client {name}{NO_FOCUS}") } else { format!("client {name}: {} focused borders drawn, want 1", corners.len()) });
                 continue;
             };
             if y0 < 1 || !(y0 + 1..rows - 1).any(|y| is(x0, y, "╰")) {

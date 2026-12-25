@@ -228,6 +228,9 @@ pub fn flatten(s: &Snap) -> Keys {
     m
 }
 
+/// The end of what `drawn_invariants` says of a window without a border in the focus's colour.
+pub const NO_FOCUS: &str = ": 0 focused borders drawn, want 1";
+
 /// Things that must hold after any step of any workflow.
 pub fn invariants(s: &Snap) -> Vec<String> {
     let mut bad = Vec::new();
@@ -420,7 +423,17 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
         };
         let began = Instant::now();
         let done = timed(part, || do_step(d, st)).and_then(|()| timed("guards", || {
-            let check = |s: &Snap| Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
+            let mut faded = 0;
+            let check = |s: &Snap| {
+                let bad = Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
+                // In cells the light of the focus fades over for 0.2 s, after nearly every step.
+                if faded < 400 && bad.iter().any(|b| b.ends_with(NO_FOCUS)) {
+                    let ms = if faded == 0 { 200 } else { 50 };
+                    faded += ms;
+                    let _ = d.advance(ms);
+                }
+                bad
+            };
             settle(d, check).map_err(|bad| format!("invariant broken after this step: {bad}"))
         }));
         if ms_since(began) >= 250.0 {
