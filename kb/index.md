@@ -18,12 +18,19 @@ To read a tool again, clone it into `./tmp`, start with its changelog since the 
 | `[src]` | Read in the tool's source, at the commit and date on the page. |
 | `[issue]` | Read in its issues, pull requests or changelog, on the date on the page. We trust the report and did not repeat it. |
 | `[study]` | Taken from our studies of 2026-12-20 and not checked again. |
+| `[docs]` | The tool's own documentation or posts, on the date on the page. |
+| `[press]` | A report by somebody else, linked. We did not check it ourselves. |
 | `[run]` | We ran it against phactory at `5c862f1`, on the date on the page. |
 
 The parts "What we already took" and "What we do differently" are about phactory and come from `adrs/`. "Took" includes things we arrived at ourselves.
 
 ## Projects
 
+One page per tool.
+
+### Multiplexers
+
+The same sections on each.
 
 - [comparison](projects/comparison.md): all of them side by side, and phactory.
 - [tmux](projects/tmux.md): the reference for keys and behaviour. Many fixes for half-read input and synchronised output.
@@ -32,6 +39,16 @@ The parts "What we already took" and "What we do differently" are about phactory
 - [cmux](projects/cmux.md): a native Mac terminal with the best notifications, moving onto a daemon.
 - [tuios](projects/tuios.md): the most complete inbox and agent state, and a warning about size.
 - [Boo and zmx](projects/boo-and-zmx.md): the smallest daemons on Ghostty's library.
+
+### Agents with a memory or a main session
+
+
+- [Hermes agent](projects/hermes-agent.md): two small files with a hard limit, a searched archive, and skills it writes for itself.
+- [Claude Code](projects/claude-code.md): what a long-lived session has already, and what survives a compaction.
+- [Codex](projects/codex.md): memory made in the background, under git. Also OpenAI's dot.
+- [GitHub Copilot](projects/copilot.md): facts with a citation that is checked before use, and a coordinator in the app.
+- [Honcho](projects/honcho.md): a model of the user that is inferred.
+- [Gas Town](projects/gas-town.md): the Mayor, a session above the others whose context a command prints.
 
 ## Concepts
 
