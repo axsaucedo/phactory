@@ -15,7 +15,7 @@ use std::time::Duration;
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 15;
+pub const VERSION: u32 = 16;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -77,6 +77,9 @@ const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
 const SEG_AT: usize = 228;
+const LEAD_AT: usize = 229;
+/// `Scene::tab` while the lead is in front, which is none of the tabs in the row.
+pub const IN_LEAD: usize = usize::MAX;
 const NOTE: usize = 230;
 const PICK: usize = 232;
 const POPUP: usize = 236;
@@ -194,6 +197,8 @@ pub struct Scene {
     pub apart: bool,
     /// Its marks, and those in titles, are logos: pictures, which stay as they are.
     pub logos: bool,
+    /// The state of the lead, behind the logo, while it is open.
+    pub lead: Option<&'static str>,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
     /// The first tab in the row. When that changes the row has scrolled: a glide if he
@@ -546,7 +551,7 @@ impl Fx {
             };
         }
         if !same_tab && !first && !resized && !still {
-            self.switch = (if s.tab > self.last.tab { 2 } else { 1 }, self.start(MOVE));
+            self.switch = (if s.tab.wrapping_add(1) > self.last.tab.wrapping_add(1) { 2 } else { 1 }, self.start(MOVE));
         }
         self.update_tabs(&s, first || resized || still, now, still);
         self.update_segs(&s, first || resized || still, now);
@@ -866,6 +871,7 @@ impl Fx {
         w[20] = if rolls { (self.roll * 256.0).round() as i32 as u32 & 0xff_ffff } else if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
         w[21] = if l.on(FLOW) { (self.flow / 4.0) as u64 as u32 & 0xff_ffff } else { 0 };
         w[22] = two(win.cols as i32, win.rows as i32);
+        w[LEAD_AT] = s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state_no(state));
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;

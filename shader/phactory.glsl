@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 15
+#define VERSION 16
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -24,6 +24,7 @@
 #define NEONROWS 202           // the place of the 20th pane while there is none
 #define SEGS 208
 #define SEGS_OLD 218
+#define LEAD 229
 #define NSEGS 10
 #define PICK 232
 #define POPUP 236
@@ -443,7 +444,8 @@ float sdWord(vec2 v, float r) {  // "actory", from the middle of the a
 }
 float grain(vec2 p) { return (fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }   // hides the steps of a faint light
 // White letters on the turning colours, on a ground that stands on the line under the tabs, as a folder does, so
-// the letters have all of the row.
+// the letters have all of the row. It is the tab of the lead, his one session behind it: open it has a light edge,
+// in front it is lighter as well, and while the lead waits for him the ground has the colour of its state.
 vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
     float r = CELL.y * 0.198, w = max(CELL.y * 0.038, 0.8);
     vec2 at = floor(vec2(ORG.x + CELL.x * 0.75 + r, ORG.y + CELL.y * MARKY)) + 0.5, v = p - at;
@@ -452,9 +454,13 @@ vec3 logo(vec3 col, vec2 p, bool whole, float ridge, float base) {
     float sd = sdRound(p, e, CELL.y * 0.24), in_ = aa(sd, 0.0) * step(p.y, base), up = clamp((base - p.y) / (base - ridge), 0.0, 1.0), above = step(p.y, base);
     // Blue at full is too light for white letters, so the ground is deep, and light only at its upper edge.
     vec3 fill = cycle(DRIFT + (p.x * 1.6 + p.y) / SPAN) * mix(0.42, 0.62, up);
+    int n = W(LEAD), st = n & 0xf;
+    bool open = (n & 32) != 0, front = (n & 16) != 0;
+    if (open && !front && isNews(st)) fill = stateHue(st, p.x / SPAN) * mix(0.50, 0.72, up);
+    else if (front) fill *= 1.45;
     col = shine(col, field(p), fall(max(sd, 0.0), 4.0) * (1.0 - in_) * above * 0.28);
     col = mix(col, fill + grain(p) * 3.0, in_);
-    col = shine(col, vec3(1.0), aa(abs(sd + 1.0), 0.5) * up * up * 0.35 * above);
+    col = shine(col, vec3(1.0), aa(abs(sd + 1.0), 0.5) * (open ? 0.75 : up * up * 0.35) * above);
     return ink(col, vec3(1.0), aa(d, w * 1.10));
 }
 
