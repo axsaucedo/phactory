@@ -9,10 +9,10 @@ One scenario per feature of `features.md`. Lead A (our own harness, thinking thr
 | S1 | A1 | Click φ, press `C-a g`, press `M-0`, each from another tab | He is in the pane `lead`. The same again: back where he was. `M-1..9` go where they went |
 | S2 | A2 | The lead says it needs him | φ has the colour of a pane that waits |
 | S3 | B2 | `ph ls --json` with 3 agents and a lead | Exactly one pane is marked as the lead, also after `ph restart`; none after it is closed |
-| S4 | B3 | `ph wait --any` while 3 agents work; one ends, one calls `ph needs`, one goes silent | It returns at once for each, naming the pane and why. With nothing happening it does not return |
+| S4 | B3 | `ph wait --any` while 3 agents work; one ends, one calls `ph needs`, one makes no progress while its screen keeps changing (no commit, no turn ended, no worker started or finished, for the stall limit). Then two things happen between two waits | It returns at once for each, naming the pane and why. With nothing happening it does not return. With `--since NUMBER` the second wait reports what happened in between, so nothing is lost |
 | S5 | C1 | `ph about PANE "round 3, ends at the ADRs"` | The line is under the row in both lists, in `ph ls`, in the JSON, and there after a restart |
 | S6 | D1, D2, D3 | Two agents in the tab in front end; two in a tab behind end; one calls `ph needs` while it works | No banner for the first two, both logged. A banner each for the second two. The reason stands on a row that is still working, and stays until he types there |
-| S7 | E1 | `ph tell` to an idle agent, to one at a question, to a busy one, to 3 panes of which 1 is closed | Arrives once with its sender and is submitted. Nothing typed at a question, and it says why. There when the turn ends. 2 delivered, 1 named, exit 1 |
+| S7 | E1 | `ph tell` to an idle agent, to one at a question, to a busy one, to 3 panes of which 1 is closed | Arrives once with its sender and is submitted, answer `taken`. Nothing typed at a question or where he typed in the last 10 seconds, and it says why. `queued`, and there when the turn ends. 2 delivered, 1 named, exit 1 |
 
 ## For each lead, A and B alike
 
