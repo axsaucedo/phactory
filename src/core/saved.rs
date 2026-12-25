@@ -1,6 +1,7 @@
 // The layout file: what is saved, when it is written, and starting everything
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
+use super::children::NEEDS;
 use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
@@ -71,6 +72,9 @@ struct SavedPane {
     /// That of its agent, while one ran.
     #[serde(default)]
     agent_project: Option<String>,
+    /// What its session needs him for.
+    #[serde(default)]
+    needs: String,
 }
 
 /// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
@@ -143,7 +147,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()) }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: if p.needs.0 == NEEDS { p.needs.1.clone() } else { String::new() } }))
                 .collect(),
         }
     }
@@ -297,6 +301,10 @@ impl Core {
                     // Until it is back, or its row would go to the shell's project and return.
                     p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
                     p.input.send(format!("{t}\r").into_bytes());
+                }
+                if sp.agent.is_some() && !sp.needs.is_empty() {
+                    p.needs = (NEEDS.into(), sp.needs.clone());
+                    self.settle(id);
                 }
             }
         }

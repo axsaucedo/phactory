@@ -35,6 +35,14 @@ The owner, 2026-12-25: "when you run multiple subagents here, they are actually 
 Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
 
 
+## A session says that it needs him
+
+
+- **It does not stop the work.** While the agent works the pane stays `working`, in its colour, with the reason on its row, and counts as waiting all the same: "I go on, but I want 4 downloads".
+- **What we could not tell:** Enter with something else than the answer ends it too. ph does not read what he types.
+
+**A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
+
 ## One state per pane, and what the owner sees of it
 
 

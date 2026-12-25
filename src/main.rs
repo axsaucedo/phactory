@@ -235,6 +235,11 @@ fn main() {
             Some(p) => told(client::ask(&me, json!({"op": "read", "pane": client::pane(p), "history": flag("--history")})), json, "text"),
             None => wrong(),
         },
+        "needs" if a.len() > 1 => match (me.is_empty(), a[1..].join(" ")) {
+            (true, _) => fail("ph needs is for a session in a pane of ph, and this is none"),
+            (_, reason) if reason.trim().is_empty() => wrong(),
+            (_, reason) => quiet(json!({"op": "needs", "pane": me, "text": if reason == "--clear" { String::new() } else { client::one_line(reason.trim()) }})),
+        },
         "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
@@ -517,7 +522,7 @@ fn ls(as_json: bool) -> i32 {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });
             // On its own line, so a long question does not hide the columns.
-            let msg: Vec<String> = [text(&p["kind"]), text(&p["msg"])].into_iter().filter(|x| !x.is_empty()).collect();
+            let msg: Vec<String> = [text(&p["kind"]).replace("needs", "needs you"), text(&p["msg"])].into_iter().filter(|x| !x.is_empty()).collect();
             if !msg.is_empty() {
                 println!("            {}", msg.join(": "));
             }

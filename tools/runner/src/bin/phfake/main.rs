@@ -15,7 +15,9 @@
 //!                   The hooks of ph setup run in it, and the report stays `working`
 //!                   until nothing is left. bg-ask asks for something behind it.
 //!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
-//!                   plain words; asks ID COMMAND runs the hook of a subagent's permission.
+//!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
+//!                   prompts TEXT that of a prompt that no record tells of, and
+//!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
@@ -489,6 +491,17 @@ impl FakeProg {
             _ if w.len() > 2 && w[0] == "asks" => {
                 hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
                 String::new()
+            }
+            _ if line.starts_with("prompts ") => {
+                hook(&format!(r#"{{"hook_event_name":"Notification","notification_type":"permission_prompt","message":{}}}"#, quote(line[8..].as_bytes())));
+                String::new()
+            }
+            _ if line.starts_with("needs ") => {
+                let bin = std::env::var("PH_BIN").unwrap_or_default();
+                match Command::new(bin).args(&w).output() {
+                    Ok(o) => String::from_utf8_lossy(&o.stderr).into_owned(),
+                    Err(e) => format!("{e}\r\n"),
+                }
             }
             "bg-ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
             "work" => osc7501("working", "") + "working...\r\n",

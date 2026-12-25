@@ -22,6 +22,10 @@ There are no permissions and no limits: nothing asks and nothing is refused, so 
 - A pane's screen can hold passwords, keys and private text. Do not copy it further than your task needs.
 - Closing a pane ends its program, with what it had not saved. `ph kill-server` ends them all.
 
+## When you need the owner
+
+When you stop for something only he can do, a decision, a yes, a login, run `ph needs "3 decisions wait for you: see plan.md"` before you end your turn. He is told in those words, and they stay on your pane until he types there; a turn that just ends looks finished to him. Use it as well when you can go on but want something from him. If it is settled in another way, `ph needs --clear`. Not for work that is done, and not when you ask him with a question or a permission prompt of your own tool: those show by themselves.
+
 ## Common tasks
 
 Run a command beside you and learn how it ended. The marker is split by quotes so that the line you type does not match it:
@@ -112,7 +116,7 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | State | Means |
 |---|---|
 | `working` | the agent works |
-| `blocked` | it asks something: `kind` is `permission`, `question` or `auth`, `message` says what |
+| `blocked` | it asks something: `kind` is `permission`, `question`, `auth` or `needs` (it said so with `ph needs`), `message` says what. `needs` can also stand beside `working` |
 | `done` | it has finished, and the owner has not looked yet; then it is `idle`. Waiting for `done` works either way |
 | `idle` | an agent that waits for a prompt |
 | `error` | the agent, or the program the pane was opened with, failed |

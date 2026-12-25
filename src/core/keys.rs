@@ -180,6 +180,7 @@ impl Core {
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
             self.notify.seen(p.id);
+            let (id, mut enter) = (p.id, false);
             p.quit = false;
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
@@ -188,7 +189,7 @@ impl Core {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
-                        self.notify.asked(p.id);
+                        enter = true;
                     }
                     p.input.send(input::encode_for(&p.term, &k));
                 }
@@ -198,6 +199,7 @@ impl Core {
                 }
                 _ => self.unhandled += 1,
             }
+            self.typed_in(id, enter, true);
             passed += !held as usize;
         }
         self.come_back();

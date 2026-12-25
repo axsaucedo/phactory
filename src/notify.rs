@@ -144,7 +144,7 @@ fn decide(s: &Settings, e: &Event, resumed: bool, front: bool) -> Result<&'stati
     }
     // His hook hears Claude Code's permission_prompt, which comes for a
     // question too, and idle_prompt, which comes a minute after the end.
-    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && e.kind != "auth")) {
+    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && !matches!(e.kind.as_str(), "auth" | "needs"))) {
         return Err("your own hook announces it");
     }
     if front {
@@ -579,7 +579,7 @@ fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
         ("error", _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
-    let msg = if e.behind > 0 { format!("replied, {}", e.msg) } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = if e.kind == "needs" { e.msg.clone() } else if e.behind > 0 { format!("replied, {}", e.msg) } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
     let msg = match more {
         0 => msg,
         1 => format!("{msg}, 1 more reply since"),
@@ -638,6 +638,7 @@ mod tests {
             ("hook=skip",   "claude", "blocked", "question",   Err("your own hook announces it")),
             ("hook=skip",   "claude", "done",    "",           Err("your own hook announces it")),
             ("hook=skip",   "claude", "blocked", "auth",       Ok("waits for you")),
+            ("hook=skip",   "claude", "blocked", "needs",      Ok("waits for you")),
             ("hook=skip",   "claude", "error",   "",           Ok("failed")),
             ("hook=skip",   "codex",  "blocked", "permission", Ok("waits for you")),
         ];

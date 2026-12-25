@@ -281,12 +281,14 @@ impl Core {
                 Reply::ok()
             }
             // `ph hook`: Claude Code begins a turn, or has ended one with `a`
-            // things still running behind it, or its subagent `name` asks for `data`.
+            // things still running behind it, or its subagent `name` asks for `data`,
+            // or without a name it shows a prompt that says `data`.
             "hook" => match need(target) {
                 Ok(id) => {
                     match r.text.as_str() {
                         "began" => self.turn_began(id),
                         "ended" => self.turn_ended(id, r.a.max(0) as usize),
+                        "asks" if r.name.is_empty() => self.prompts(id, &String::from_utf8_lossy(&r.data)),
                         "asks" => self.child_asks(id, &r.name, &String::from_utf8_lossy(&r.data)),
                         other => return Some(Reply::err(format!("unknown event {other:?}"))),
                     }
@@ -294,8 +296,16 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            // `ph needs`: its session needs him for `text`, or with none does not any more.
+            "needs" => match need(target) {
+                Ok(id) => {
+                    self.needs(id, &r.text);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
             "send" => match need(target) {
-                Ok(id) => self.type_into(id, |_| r.data.clone()),
+                Ok(id) => self.type_into(id, r.from.is_empty(), |_| r.data.clone()),
                 Err(e) => e,
             },
             "key" => match need(target) {
@@ -303,7 +313,7 @@ impl Core {
                     let spec = String::from_utf8_lossy(&r.data).into_owned();
                     match input::named_key(&spec) {
                         None => Reply::err(format!("unknown key {spec:?}")),
-                        Some(k) => self.type_into(id, |p| input::encode_for(&p.term, &k)),
+                        Some(k) => self.type_into(id, r.from.is_empty(), |p| input::encode_for(&p.term, &k)),
                     }
                 }
                 Err(e) => e,
@@ -563,8 +573,8 @@ impl Core {
         Some(rep)
     }
 
-    /// Send bytes to a pane's program, as if they were typed.
-    fn type_into(&mut self, id: PaneId, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+    /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane.
+    fn type_into(&mut self, id: PaneId, he: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
@@ -573,10 +583,9 @@ impl Core {
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
         // Enter, as either kind of terminal sends it: something was asked.
-        if bytes.contains(&b'\r') || bytes == b"\x1b[13u" {
-            self.notify.asked(id);
-        }
+        let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         p.input.send(bytes);
+        self.typed_in(id, enter, he);
         Reply::ok()
     }
 
