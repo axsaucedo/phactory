@@ -56,6 +56,13 @@ Each agent has the logo of its tool where its mark was: on the tab, in the title
 
 Why not the shader, which could draw the same shapes: every tool would need its shape in shader code, and there would be nothing without it. Why not the font: it has a logo only for Copilot. `research/spikes/agent-logos/` in the design record has the measurements.
 
+## The signs of the sidebar and the numbers of the tabs are icons, drawn by the shader
+
+
+
+Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
+
+
 ## A program can show pictures, if characters stand for them
 
 What a program in a pane sends with the kitty graphics protocol (`kb/concepts/kitty-graphics.md`) goes to the windows that show pictures, as long as placeholder characters say where it is. To ph such a picture is text: it scrolls, is covered, moves with its pane and comes back from the scrollback with nothing of our own. A picture placed at the cursor would land at the cursor of the whole window, so it is refused.

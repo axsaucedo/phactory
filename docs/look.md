@@ -87,6 +87,9 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 
 What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.
 
+## Icons
+
+
 ## The line round a pane, and a working agent
 
 Every pane has one thin line all the way round, which gives way to its title. It has the turning colours: at half for a pane that has nothing to say, in full with a faint light for the pane in front, where the light flies to when he moves. A pane that needs him has it in the colour of its state. 

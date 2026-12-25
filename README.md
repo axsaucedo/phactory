@@ -318,6 +318,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `group` | `projects`, `tabs`: what the sidebar's panes are under |
+| `icons` | `liquid`, `flat`, `neon`, `rise`, `glyph`: five ways to draw the sidebar's signs, folders and pins and the numbers of the tabs as icons, in Ghostty with the shader. `off`, the default: characters |
 | `pin=DIR`, `unpin=DIR` | the project that DIR is in stays at the top of the sidebar, or no more |
 | `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
 | `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |

@@ -33,8 +33,8 @@ const BOTH: i32 = 70;
 const DEEP: usize = 4;
 
 /// The entries that are always in the sidebar, over the list and under it: a sign,
-/// the name, and the key after C-a that does the same. A picture for each would need
-/// five new shapes and a character for where there are none, and these say as much.
+/// the name, and the key after C-a that does the same. The shader can draw an icon over
+/// the sign (`ICONS`), and these are for everybody else.
 /// The switch has the name of what it is set to (`Core::entry_label`).
 const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
 /// Their icons in the shader are numbered from here on, the switch with one for each side.
