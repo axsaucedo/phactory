@@ -1186,6 +1186,13 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         // Few rows have one, and looking for it first would cost all of them.
         let (mut x, mut at, mut some) = (0, 0, false);
         while let Some(cell) = row.get(x) {
+            // Most cells go on in the style of the one before and are one plain character.
+            // A step of the wheel writes every row again, so what a cell takes shows there.
+            if at == x && cur == Some(cell.st) && open.is_none() && cell.link.is_none() && !cell.disputed() && cell.ch != marks::PLACE {
+                out.extend_from_slice((if cell.blank() { ' ' } else { cell.ch }).encode_utf8(&mut [0; 4]).as_bytes());
+                (x, at) = (x + 1, x + 1);
+                continue;
+            }
             if !disputed(cell) {
                 if at != x {
                     out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
