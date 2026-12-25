@@ -50,6 +50,7 @@ pub fn dump(t: &Terminal) -> Value {
     let mut styles = Vec::new();
     let mut cells = Vec::new();
     let mut links = Vec::new();
+    let mut uri = Vec::new();
     let mut buf = ['\0'; 16];
     for y in 0..rows {
         let mut line = String::new();
@@ -60,7 +61,8 @@ pub fn dump(t: &Terminal) -> Value {
             let Ok(r) = t.grid_ref(Point::Active(Coordinate { x, y: y.into() })) else { continue };
             let style = r.style().unwrap_or_default();
             st.push(sgr(&style));
-            uris.push(String::from_utf8_lossy(&r.uri()).into_owned());
+            r.uri(&mut uri);
+            uris.push(String::from_utf8_lossy(&uri).into_owned());
             let wide = r.wide().unwrap_or(CellWide::Narrow);
             if wide == CellWide::SpacerTail {
                 row.push(String::new());

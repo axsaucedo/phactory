@@ -565,13 +565,10 @@ impl GridRef<'_> {
     }
 
     /// Where the link (OSC 8) that the cell is part of leads, as the program
-    /// wrote it: any bytes. Empty if there is none.
-    pub fn uri(&self) -> Vec<u8> {
-        let mut b = vec![0; 256];
+    /// wrote it, any bytes, into `b`. Empty if there is none.
+    pub fn uri(&self, b: &mut Vec<u8>) {
         let mut n = 0;
-        if !matches!(cell_get(self.cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_HYPERLINK), Ok(true)) {
-            return Vec::new();
-        }
+        b.resize(b.capacity().max(256), 0);
         // SAFETY: r is valid for the borrow, b for its length. A longer one is
         // not written at all, and n says how long it is.
         let mut r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
@@ -580,7 +577,6 @@ impl GridRef<'_> {
             r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
         }
         b.truncate(if r == ffi::GhosttyResult::GHOSTTY_SUCCESS { n } else { 0 });
-        b
     }
 
     /// The cell's characters into `out`; how many were written.
@@ -724,13 +720,15 @@ impl RowCells<'_> {
         self.raw.len()
     }
 
-    /// Where the link that cell `x` is part of leads. The state has no links, so
+    /// Where the link that cell `x` is part of leads, into `b`. The state has no links, so
     /// this one is asked of the terminal, which has not changed since.
-    pub fn uri(&self, x: usize) -> Vec<u8> {
-        if !matches!(cell_get(self.raw[x], ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_HYPERLINK), Ok(true)) {
-            return Vec::new();
+    pub fn uri(&self, x: usize, b: &mut Vec<u8>) {
+        b.clear();
+        if let Ok(true) = cell_get(self.raw[x], ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_HYPERLINK)
+            && let Ok(r) = self.t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: self.y.into() }))
+        {
+            r.uri(b);
         }
-        self.t.grid_ref(Point::Viewport(Coordinate { x: x as u16, y: self.y.into() })).map(|r| r.uri()).unwrap_or_default()
     }
 
     /// Cell `x` has the same text and style as the one before it, though maybe

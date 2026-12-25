@@ -161,10 +161,14 @@ const MAX_LINK: usize = 2000;
 /// may use the same one, and since the library doesn't tell us theirs.
 fn link(pane: PaneId, uri: &[u8]) -> Option<Rc<String>> {
     let text = std::str::from_utf8(uri).ok().filter(|t| !t.is_empty() && !t.contains(|c: char| c.is_control()))?;
-    let uri: String = text.bytes().map(|b| if b.is_ascii() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
     let mut id = DefaultHasher::new();
-    uri.hash(&mut id);
-    (uri.len() <= MAX_LINK).then(|| Rc::new(format!("id=ph{pane}-{:x};{uri}", id.finish())))
+    text.hash(&mut id);
+    let mut out = format!("id=ph{pane}-{:x};", id.finish());
+    let most = out.len() + MAX_LINK;
+    for b in text.bytes() {
+        if b.is_ascii() { out.push(b.into()) } else { out += &format!("%{b:02X}") }
+    }
+    (out.len() <= most).then(|| Rc::new(out))
 }
 
 /// What a pane shows, read from its terminal as far as it changed.
@@ -220,13 +224,14 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
             pics.place(&mut row);
         }
         if from.linked {
-            let mut last = (Vec::new(), None);
+            let (mut uri, mut last, mut now) = (Vec::new(), Vec::new(), None);
             for (x, c) in row.iter_mut().enumerate() {
-                let uri = from.uri(x);
-                if uri != last.0 {
-                    last = (uri.clone(), link(id, &uri));
+                from.uri(x, &mut uri);
+                if uri != last {
+                    now = link(id, &uri);
+                    last.clone_from(&uri);
                 }
-                c.link = last.1.clone();
+                c.link.clone_from(&now);
             }
         }
         if let Some(n) = d.neon.get_mut(y) {
