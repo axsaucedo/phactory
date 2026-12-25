@@ -465,11 +465,18 @@ impl Core {
             // `ph look`: change some settings (`text`: glow=high pad=1),
             // or with none only say what they are.
             "look" => {
-                match self.change_look(&r.text) {
+                let unknown = r.argv.iter().filter_map(|w| w.strip_prefix("unpin=")).find(|p| !self.pins.iter().any(|q| q == p));
+                let changed = unknown.map_or(Ok(()), |p| Err(format!("not pinned: {p}"))).and_then(|_| self.change_look(&r.text));
+                match changed {
                     Ok(()) => {
+                        for (what, project) in r.argv.iter().filter_map(|w| w.split_once('=')) {
+                            self.pin(project, what == "pin");
+                        }
                         let look = self.fx.look;
                         if r.a == 1 {
-                            return Some(Reply::text(serde_json::json!(look.saved()).to_string()));
+                            let mut all = serde_json::json!(look.saved());
+                            all["pins"] = serde_json::json!(self.pins);
+                            return Some(Reply::text(all.to_string()));
                         }
                         let other = self.ui.iter().any(|c| c.other_shader);
                         let staging = self.staging();
@@ -484,7 +491,8 @@ impl Core {
                         };
                         // Which shader, so that he can tell it from the real ph's.
                         let which = if staging { format!("\nstaging shader: {}", crate::fx::shader_id()) } else { String::new() };
-                        Reply::text(format!("{}\nnow: {by}{which}", look.list(self.fx.power() == Some(true))))
+                        let pins: String = self.pins.iter().map(|p| format!("pin      {p}\n")).collect();
+                        Reply::text(format!("{}{pins}\nnow: {by}{which}", look.list(self.fx.power() == Some(true))))
                     }
                     Err(e) => Reply::err(e),
                 }

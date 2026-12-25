@@ -63,4 +63,7 @@ expect@5 U.screen~="quick prompt" U.screen!~="✻ basket"
 termkeys U C-a Space
 expect popup=
 phrun W look sidebar=on
+# The sidebar has them under one heading, or by tab each says it.
+expect U.screen~="│ temporary  " U.screen~="✻ basket · tab 1" U.screen~="⬢ count-id-tmp-3 · tab 4"
+phrun W look group=tabs
 expect U.screen~="✻ basket · temporary" U.screen~="⬢ count-id-tmp-3"

@@ -6,6 +6,7 @@ ref: own
 term T 160 40
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
+phrun L look group=tabs
 newtab A /bin/sh
 phrun R rename-tab 2 lamps
 say A claude --session-id live-1
@@ -29,7 +30,7 @@ expect list_at=B T.screen~="⬢ fans" T.screen!~="✻ red lamp"
 termkeys T Escape
 termkeys T C-a g
 expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.7~="│ 1 shop " T.screen~="  ✻ red lamp" T.cursor=4,2
-termkeys T j
+termkeys T j j
 expect side_at=A T.row.2~="type to search"
 termkeys T f a k
 expect T.row.2~="│ › fak" T.row.3~="│ 1 shop " T.screen!~="✻ red lamp" side_at=p1 T.cursor=7,2 p1.text!~="fak"

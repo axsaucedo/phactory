@@ -1,5 +1,5 @@
 # The sidebar has fixed entries over the list, New, Automations and Projects, and under
-# it, Settings and Keys, with a thin line between. They are rows like the others: j and k
+# it, the switch (o07), Settings and Keys, with a thin line between. They are rows like the others: j and k
 # reach them, C-k and C-j go from zone to zone, Enter or a click opens one, and typing the
 # start of a name finds it. The Automations say how many are late and how many run now. In
 # a narrow sidebar that is one number.
@@ -8,11 +8,12 @@ write now "2026-12-24 15:00"
 term T 140 40
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
+phrun L look group=tabs
 newtab A fake agent
 phrun R rename-tab 2 docs
 tab 1
 termkeys T C-a g
-expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ /  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.35~="│ ────" T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
+expect side=34 side_at=p1 T.row.2~="│ › type to search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ /  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.34~="│ ────" T.row.35~="│ (o| ) tabs " T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
 expect T.row.4!~="late" T.row.4!~="now"
 # From zone to zone, and no further than the last.
 termkeys T C-k
@@ -22,16 +23,20 @@ expect side_at=automations T.row.4~="▌@  Automations"
 termkeys T C-j
 expect side_at=p1
 termkeys T C-j
+expect side_at=switch T.row.35~="▌(o| ) tabs"
+termkeys T j
 expect side_at=settings T.row.36~="▌=  Settings"
 termkeys T C-j j j
 expect side_at=keys
 termkeys T C-k
 expect side_at=p1
 # j and k go on over the lines.
-termkeys T k
+termkeys T k k
 expect side_at=projects
-termkeys T j j j
-expect side_at=settings
+termkeys T j j j j
+expect side_at=A
+termkeys T j
+expect side_at=switch
 termkeys T k
 expect side_at=A
 # Enter opens each. Escape leads back to the pane.
@@ -46,10 +51,10 @@ termkeys T C-a g C-k j j Enter
 expect@20 popup=p4 T.screen~="╭─ projects ─" p4.text~="projects>" p4.text~="enter a new tab"
 termkeys T Escape
 expect@10 popup=
-termkeys T C-a g C-j Enter
+termkeys T C-a g C-j j Enter
 expect side_at= view=settings T.screen~="╭─ settings ─"
 termkeys T Escape
-termkeys T C-a g C-j j Enter
+termkeys T C-a g C-j j j Enter
 expect@20 popup=p5 T.screen~="╭─ keys ─"
 termkeys T Escape
 expect@10 popup=
@@ -60,7 +65,7 @@ termkeys T Escape
 termraw T "\x1b[<0;10;37M\x1b[<0;10;37m"
 expect view=settings
 termkeys T Escape
-termraw T "\x1b[<0;10;36M\x1b[<0;10;36m\x1b[<0;10;25M\x1b[<0;10;25m"
+termraw T "\x1b[<0;10;35M\x1b[<0;10;35m\x1b[<0;10;25M\x1b[<0;10;25m"
 expect view= popup= focus=p1
 termraw T "\x1b[<0;10;12M\x1b[<0;10;12m"
 expect focus=A
@@ -95,7 +100,7 @@ expect side=34 T.row.4~=" 1 now │"
 # In a low window the entries scroll with the list, or there would be no room for it.
 termsize T 140 16
 expect T.row.3~="│ +  New" T.row.6~="│ 1 shop"
-termkeys T C-a g C-j
+termkeys T C-a g C-j j
 expect side_at=settings T.screen~="▌=  Settings" T.row.3!~="New"
 termkeys T C-k C-k
 expect side_at=new T.row.3~="▌+  New"

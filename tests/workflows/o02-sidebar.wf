@@ -1,14 +1,16 @@
-# The sidebar has the same rows all the time, at the left. C-a g opens it and
+# The sidebar has the panes all the time, at the left, here under their tabs. C-a g opens it and
 # goes to it, and from inside it closes it: the panes give it the columns and
 # get them back. C-h and C-l go round through it as if it were one more pane at the
 # left: from the leftmost pane, from the rightmost, and out at either end, also from
 # an editor at its edge. It is kept over a restart, its width can be set, and a window
 # under 110 columns has none: there C-a g opens the popup. The list begins under the
-# fixed entries (o05), in the seventh row of the window.
+# fixed entries (o05), in the seventh row of the window. A heading is a row like the
+# others: Enter or a click on it closes and opens it (o09).
 ref: own
 term T 140 40
 expect clients=1 tabs=1 side=0
 phrun R rename-tab 1 shop
+phrun L look group=tabs
 split p1 h A fake agent
 newtab B fake agent
 phrun R rename-tab 2 docs
@@ -81,20 +83,26 @@ focus p1
 termkeys T C-a g
 expect side=34 side_at=p1 focus=p1
 termkeys T j j
+expect side_at="heading 2 docs" p1.text!~="jj" T.row.11~="▌2 docs"
+termkeys T j
 expect side_at=B p1.text!~="jj" T.row.12~="▌ › phfake"
-termkeys T k
+termkeys T k k
 expect side_at=A
 termkeys T Escape
 expect side_at= focus=p1
-termkeys T C-a g Down Down Enter
+termkeys T C-a g Down Down Down Enter
 expect side_at= active=2 focus=B
 termkeys T C-a g C-l
 expect side_at= focus=B
-# A click goes to the pane, or to the tab by its name; the wheel moves the list
+# A click goes to the pane, and on a tab's name closes and opens what is under it; the wheel moves the list
 # and no pane.
 termraw T "\x1b[<0;10;10M\x1b[<0;10;10m"
 expect active=1 focus=A
 termraw T "\x1b[<0;6;12M\x1b[<0;6;12m"
+expect active=1 focus=A T.row.11~="│ 2 docs" T.row.11~="1 ▸ │" T.row.12!~="phfake"
+termraw T "\x1b[<0;6;12M\x1b[<0;6;12m"
+expect active=1 focus=A T.row.11~=" ▾ │"
+termraw T "\x1b[<0;6;13M\x1b[<0;6;13m"
 expect active=2 focus=B
 termraw T "\x1b[<65;6;8M\x1b[<64;6;8M"
 expect B.scroll= p1.scroll=

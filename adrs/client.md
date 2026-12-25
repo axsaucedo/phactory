@@ -204,9 +204,15 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+- Only the list scrolls. The entries and two thin lines cost it 8 rows; in a window so low that it would have hardly any, all of it scrolls.
 - The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
 
 
+
+
+
+
+- **A tab** is a heading in the order of the tab row, with its own panes under it and no other's.
 
 
 ## The automations are a second list in the overview's popup

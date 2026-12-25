@@ -76,6 +76,9 @@ pub struct Settings {
     look: BTreeMap<String, String>,
     #[serde(default)]
     notify: BTreeMap<String, String>,
+    /// The projects pinned in the sidebar.
+    #[serde(default)]
+    pins: Vec<String>,
 }
 
 impl Core {
@@ -97,11 +100,12 @@ impl Core {
         let Some(s) = kept else { return };
         self.fx.look = Look::restored(&s.look);
         self.notify.set(&s.notify);
+        self.pins = s.pins;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

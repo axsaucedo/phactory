@@ -1,0 +1,56 @@
+# Enter or a click on a heading closes it, and again opens it. The owner, 2026-12-25: "it
+# should toggle it, expand vs shrink", and then "maybe we just have a single toggle".
+# Closed there is only the heading, with how many panes it has and the mark of one that
+# waits, so that nothing that needs him is hidden. It stands for the pane in front then.
+# Typing finds what is under it. After a restart all are open.
+ref: own
+term T 140 40
+expect clients=1 tabs=1
+newtab S /bin/sh
+phrun R rename-tab 2 desk
+say S mkdir -p shop/.git; echo ma''de
+expect S.text~="made"
+say S cd shop; for n in A B C D; do $PH_BIN new -n $n $PH_FAKE agent; done; echo rea''dy
+expect@5 S.text~="ready" tabs=6 D.state=idle
+tab 1
+termkeys T C-a g
+# All of them, however many.
+expect T.row.10~="│ shop " T.row.11~="bash · tab 2" T.row.12~="tab 3" T.row.13~="tab 4" T.row.14~="tab 5" T.row.15~="tab 6"
+termkeys T j
+expect side_at="heading shop" T.row.10~="▌shop"
+termkeys T Enter
+expect side_at="heading shop" T.row.10~="▌shop" T.row.10~=" 5 ▸ │" T.row.11!~="bash" T.screen!~="tab 3" focus=p1
+termkeys T j
+expect side_at=switch
+termkeys T k k
+expect side_at=p1
+# One waits: its mark is on the heading.
+say B ask
+expect B.state=blocked T.row.10~="▲ 5 ▸ │" T.sgr.28.10~="38;2;251;183;41" T.screen!~="permission"
+termkeys T p e r m i s s i o n
+expect side_at=B T.screen~="permission: edit main.go" T.row.3~="│ shop "
+termkeys T C-u Escape
+termraw T "\x1b[<0;6;11M\x1b[<0;6;11m"
+expect T.row.10~=" ▾ │" T.row.11~="phfake · tab 4 ← desk" T.row.12~="permission" focus=p1 side_at=
+# Closed over the pane in front, it stands for that.
+tab 3
+termraw T "\x1b[<0;6;11M\x1b[<0;6;11m"
+expect T.row.10~="▲ 5 ▸ │" focus=A
+termkeys T C-a g
+expect side_at="heading shop" focus=A
+termkeys T Enter j j j
+expect side_at=A T.row.10~=" ▾ │"
+termkeys T k k k Enter
+expect T.row.10~=" 5 ▸ │"
+# A tab's heading does the same, each for itself.
+phrun L look group=tabs
+expect T.row.7~="1 o09" T.row.16~="│ 4 shop"
+termkeys T Escape C-a g k Enter
+expect side_at="heading 3 shop" T.row.13~="▌3 shop" T.row.13~=" 1 ▸ │" T.row.15~="│ 4 shop"
+# The tab before it goes, and its number changes.
+kill S
+expect T.row.10~="▌2 shop" T.row.10~=" 1 ▸ │" T.row.12~="│ 3 shop" side_at="heading 2 shop"
+crash
+term U 140 40
+expect U.row.10~="│ 2 shop" U.row.10~=" ▾ │"
+expect unhandled=0

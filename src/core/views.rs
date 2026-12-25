@@ -99,7 +99,7 @@ impl Set {
 
 /// What stands for a line of a view where a list has the numbers of panes. Not its
 /// place: that is another's when one comes or goes, and a key would hit the wrong one.
-fn id_of(name: &str) -> PaneId {
+pub(super) fn id_of(name: &str) -> PaneId {
     let mut h = std::hash::DefaultHasher::new();
     name.hash(&mut h);
     h.finish() as PaneId | 1 << 31
@@ -231,7 +231,7 @@ impl Core {
     /// What is selected, by name, for the snapshot.
     pub(super) fn list_name(&self, id: PaneId) -> Option<String> {
         match self.list.as_ref().map_or(&What::Panes, |l| &l.what) {
-            What::Panes => super::list::entry_name(id).or_else(|| self.panes.get(&id).map(|p| p.name.clone())),
+            What::Panes => super::list::entry_name(id).or_else(|| self.panes.get(&id).map(|p| p.name.clone())).or_else(|| self.heading_name(id)),
             What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
             What::Runs(n) => self.run_at(n, id).map(run_key),
             What::Settings => self.setting_at(id).map(|s| s.name.into()),
@@ -249,7 +249,7 @@ impl Core {
     /// All that can be set, from the two tables that `ph look` and `ph notify` print.
     fn settings(&self) -> Vec<Set> {
         let group = |name: &str| match name {
-            "sidebar" | "width" | "pad" => "Layout",
+            "sidebar" | "width" | "group" | "pad" => "Layout",
             "direct" => "Keys",
             _ => "Look",
         };

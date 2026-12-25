@@ -296,8 +296,11 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
-        "look" if json => say(client::ask("", json!({"op": "look", "text": without_json(&a[1..]).join(" "), "a": 1}))),
-        "look" => done(call(json!({"op": "look", "text": a[1..].join(" ")})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
+        "look" => match find::pins(&without_json(&a[1..])) {
+            Err(e) => fail(&e),
+            Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
+            Ok((text, pins)) => done(call(json!({"op": "look", "text": text, "argv": pins})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
+        },
         "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => a[1..].iter().map(|p| quiet(json!({"op": "kill", "pane": client::pane(p)}))).max().unwrap_or(0),
