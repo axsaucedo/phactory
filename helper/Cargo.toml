@@ -3,6 +3,7 @@ name = "phactory-notify"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "Apache-2.0"
 
 # A crate of its own with its own lock file, so none of this is in ph or its
 # daemon. The four are one family, generated from Apple's headers:
