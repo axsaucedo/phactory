@@ -6,7 +6,7 @@
 // ph's own logos (marks.rs), and which client has got what (render.rs).
 use crate::draw::Cell;
 use crate::marks::PLACE;
-use crate::vt::{self, Coordinate, Point, StyleColor, Terminal};
+use crate::vt::{Coordinate, Point, StyleColor, Terminal};
 use base64::Engine;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -372,7 +372,7 @@ impl Pictures {
         if x == 0 && col.is_some_and(|c| c > 0) {
             return None; // the rest of a row that was broken
         }
-        let low = low(vt::style_at(&cell).ok()?.fg_color);
+        let low = low(cell.style().ok()?.fg_color);
         let r = r.unwrap_or(0) as usize;
         Some(self.all.iter().find(|p| p.theirs == low | high.unwrap_or(0) << 24).filter(|p| !p.words.is_empty()).map(|p| p.words.get(r).cloned().unwrap_or_default()))
     }

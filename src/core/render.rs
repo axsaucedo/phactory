@@ -255,7 +255,7 @@ impl Core {
             }
             // Only while a program in front asks for it: what needs no more than a
             // cell stays as it always was. 1006 brings the cells back.
-            let fine = pictures && self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::SGR_PIXELS_MOUSE).unwrap_or(false));
+            let fine = pictures && self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::MOUSE_PIXELS).unwrap_or(false));
             if fine != cl.pixels {
                 cl.pixels = fine;
                 bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });

@@ -56,7 +56,7 @@ fn total(t: &Terminal) -> u32 {
 fn wide(t: &Terminal, x: u16, y: u32) -> CellWide {
     t.grid_ref(Point::Screen(Coordinate { x, y }))
         .ok()
-        .and_then(|r| r.cell().and_then(|c| c.wide()).ok())
+        .and_then(|r| r.wide().ok())
         .unwrap_or(CellWide::Narrow)
 }
 
@@ -69,10 +69,10 @@ pub fn row_text(t: &Terminal, y: u32) -> (Vec<char>, Vec<u16>) {
     let mut keep = 0;
     for x in 0..cols {
         let Ok(r) = t.grid_ref(Point::Screen(Coordinate { x, y })) else { break };
-        if r.cell().and_then(|c| c.wide()).unwrap_or(CellWide::Narrow) == CellWide::SpacerTail {
+        if r.wide().unwrap_or(CellWide::Narrow) == CellWide::SpacerTail {
             continue;
         }
-        let n = if r.cell().and_then(|c| c.has_text()).unwrap_or(false) { r.graphemes(&mut buf).unwrap_or(0) } else { 0 };
+        let n = if r.has_text().unwrap_or(false) { r.graphemes(&mut buf).unwrap_or(0) } else { 0 };
         if n == 0 {
             chars.push(' ');
             at.push(x);

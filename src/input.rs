@@ -82,8 +82,8 @@ pub fn key_from_cp(cp: u32, mods: Mods) -> KeyEv {
         c
     };
     let key = match lc {
-        'a'..='z' => nth(Key::A, lc, 'a'),
-        '0'..='9' => nth(Key::Digit0, lc, '0'),
+        'a'..='z' => Key::letter(lc as u32 - 'a' as u32),
+        '0'..='9' => Key::digit(lc as u32 - '0' as u32),
         '`' => Key::Backquote,
         '-' => Key::Minus,
         '=' => Key::Equal,
@@ -368,11 +368,6 @@ impl Decoder {
             _ => final_key(fin).map(|k| vec![Ev::Key(KeyEv::func(k, mods))]),
         }
     }
-}
-
-/// The key of `c`, from that of `first`: letters and digits are numbered in order.
-fn nth(key: Key, c: char, first: char) -> Key {
-    Key::try_from(key as i32 + c as i32 - first as i32).unwrap_or(Key::Unidentified)
 }
 
 fn utf8_len(c: u8) -> usize {
