@@ -293,3 +293,5 @@ Appended as they happen, newest last.
 - 2026-12-25. Prefix round. `Tab::arranged` compares boxes and not trees, since a ratio of 1/3 does not come back from JSON to the last bit.
 - 2026-12-25. Prefix round. Turning mouse mode 1003 off also ends 1002 in Ghostty, where the modes share one state, so what was on before has to be asked for again.
 - 2026-12-25. Prefix round. A pipe hides that `call` answers Ok for a refused request: `ph layout` exited with 0 and no word. `client::ask` is the one that turns a refusal into an error.
+- 2026-12-25. Fewer pictures. A blocked agent's breath cut off after its fast part (0.7 s) would end near its darkest and jump to full. One whole breath, 1.5 s, ends at the brightness that stays, so that is what an idle screen shows.
+- 2026-12-25. Fewer pictures. When all rests, the clock must not go along with other numbers either: the cursor's place changes with every line that a program prints, and each would have moved a working agent's light to somewhere else.

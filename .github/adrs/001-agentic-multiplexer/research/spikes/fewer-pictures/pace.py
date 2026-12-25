@@ -30,6 +30,7 @@ def main():
     try:
         c = sc.Client(d); c.at = []; c.run(0.4); d.agent("newtab", "a"); d.do("kill", pane="p1")
         for new, of, how in (("b", "a", "h"), ("c", "b", "h"), ("d", "a", "v"), ("e", "b", "v"), ("f", "c", "v"), ("g", "a", "h"), ("h", "d", "h"), ("i", "e", "h"), ("j", "f", "h")): d.agent("split", new, pane=of, data=how)
+        d.agent("newtab", "t2"); d.do("focus", pane="a"); d.look("sidebar=on colours=auto motion=on " + " ".join(sys.argv[2:])); c.type(b"\x1b[I"); c.run(2)
         old = "before" in str(sc.PH)                       # it knows no fake clock
         rate(c, "at rest, nobody at work", 5)
         d.say("b", "work"); d.say("e", "work"); c.run(1); rate(c, "two agents at work", 5)

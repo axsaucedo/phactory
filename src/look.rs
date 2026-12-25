@@ -33,7 +33,7 @@ pub const ICONS: usize = 12;
 pub const SETTINGS: [Setting; 13] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
-    set("colours", "when they turn; auto rests them on battery when you are idle", &["off", "always", "active", "auto"], 3),
+    set("colours", "lights rest when you are idle: auto in a minute (battery 5 s), active in 5 s", &["off", "always", "active", "auto"], 3),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0),
     set("motion", "whether anything moves by itself", &["off", "on"], 1),
     set("pad", "blank cells between things: 0 none, 2 most", &["0", "1", "2"], 0),
@@ -132,7 +132,7 @@ impl Look {
         for (i, s) in SETTINGS.iter().enumerate() {
             out.push_str(&format!("{:<8} {:<10} {}\n{:20}{}\n", s.name, self.value(i), s.what, "", if s.choices.is_empty() { format!("{} to {}", WIDTHS.start(), WIDTHS.end()) } else { s.choices.join(" ") }));
             if i == COLOURS && self.choice(i) == "auto" {
-                out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so colours keep turning" } else { "battery, so colours rest when you are idle" }));
+                out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so all lights rest a minute after your last key" } else { "battery, so all lights rest 5 s after your last key" }));
             }
         }
         out

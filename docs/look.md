@@ -65,6 +65,7 @@ What it cannot do. A program's own ground that is nearly the deep one (within ab
 
 ## Rest and power
 
+Every light rests when the owner is idle: with `colours=auto`, the default, a minute after his last act and on battery 5 s after it, with `active` 5 s after it on both, with `always` never. `off` stops the turning of the colours for good and rests like `auto`. The colours' own turn (`DRIFT` in the shader) sinks to its rest over 1.5 s; the clock (`NOW`), which only what shows a working agent uses, then stops where it is and goes on from the time it is when he comes back, so what uses it must look right at any moment. A daemon started with `PH_POWER_FILE` reads the power from that file, to try either.
 
 The mark at the right end of the status line (`powerMark`) is a battery, as high as the pieces beside it and nearly three cells wide. On mains power a bolt stands in it. On battery there is a light in it in the turning colours, which wanes to a grey crescent moon as they come to rest, so it says that too. The daemon sends one number for it, 0 to 255, already eased. Cells have `ϟ` and `▯`, ASCII `ac` and `bat`. A Mac without a battery shows the bolt.
 

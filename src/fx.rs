@@ -47,9 +47,11 @@ const HIS: u32 = 1000;
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
 const SLOWEST: u32 = 125;
-/// `colours=active`, and `auto` on battery: how long after the owner's last act they still turn, how
-/// long they take to come to rest, and to get going again.
-const SETTLE_AFTER: u32 = 5000;
+/// How long after the owner's last act all lights come to rest (`colours`): on battery, and always with
+/// `active`; on mains power, where he may watch an agent without a key. Then how long the colours take to
+/// come to rest, and to get going again.
+const RESTS: u32 = 5000;
+const RESTS_ON_MAINS: u32 = 60_000;
 const REST: f64 = 1500.0;
 const WAKE: f64 = 300.0;
 /// One turn of the colours.
@@ -253,6 +255,8 @@ pub struct Fx {
     power: (Option<bool>, f64, Ev),
     /// When the owner last did something, and how fast the colours turn now, 0 to 1.
     acted: u32,
+    /// The same by the clock on the wall, which a test can set (PH_NOW_FILE).
+    acted_at: i64,
     pace: f64,
     phase: f64,
     /// The clock of what moves at the right of the tab bar, in ms: it goes with
@@ -300,9 +304,11 @@ pub fn state_no(s: &str) -> u32 {
     STATES.iter().position(|x| *x == s).unwrap_or(0) as u32
 }
 
-/// How long a state's arrival is shown.
-fn state_ms(s: u32) -> u32 {
+/// How long a state's arrival is shown. When he has been idle a blocked pane breathes once and not
+/// four times: enough to be noticed from the side, and it ends as bright as it stays.
+fn state_ms(s: u32, idle: bool) -> u32 {
     match s {
+        3 if idle => 1500,
         3 => 6000, // blocked breathes for 6 s, then rests bright
         4 => 1600,
         5 => 1000,
@@ -352,6 +358,7 @@ impl Fx {
             look,
             power: (power, 0.0, Ev::default()),
             acted: 1000,
+            acted_at: crate::auto::now(),
             pace: 0.0,
             phase: 0.0,
             flow: 0.0,
@@ -409,7 +416,7 @@ impl Fx {
     /// The owner did something: typed, clicked, moved. A program that prints
     /// does not count, or the colours would never rest beside a working agent.
     pub fn act(&mut self) {
-        self.acted = self.now();
+        (self.acted, self.acted_at) = (self.now(), crate::auto::now());
         if self.pace == 0.0 {
             self.ticked = self.acted; // the time asleep must not count as turning
         }
@@ -421,13 +428,18 @@ impl Fx {
     }
 
     fn turning(&self) -> bool {
-        self.look.on(MOTION)
-            && match self.look.choice(COLOURS) {
-                "always" => true,
-                "auto" if self.power.0 == Some(true) => true,
-                "active" | "auto" => self.now() < self.acted + SETTLE_AFTER,
-                _ => false,
-            }
+        self.look.on(MOTION) && self.look.on(COLOURS) && !self.idle()
+    }
+
+    /// He has done nothing for so long that nothing moves by itself any more.
+    pub fn idle(&self) -> bool {
+        let after = match self.look.choice(COLOURS) {
+            "always" => return false,
+            "active" => RESTS,
+            _ if self.power.0 == Some(true) => RESTS_ON_MAINS,
+            _ => RESTS,
+        };
+        self.now() >= self.acted + after || crate::auto::now() - self.acted_at >= after as i64 / 1000
     }
 
     /// When the next tick is due, if anything moves.
@@ -440,7 +452,7 @@ impl Fx {
         // Each light asks for the pace that it needs, and the fastest one is sent. Nobody
         // watches what goes on by itself in a window without the focus.
         let by_itself = self.look.on(MOTION) && self.last.focus;
-        let working = by_itself && self.last.agents[0] > 0;
+        let working = by_itself && self.last.agents[0] > 0 && !self.idle();
         let smooth = if self.power.0 == Some(true) { SMOOTH } else { SLOW };
         let every = [
             (now < self.fine, TICK),
@@ -608,7 +620,7 @@ impl Fx {
     }
 
     fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
-        let geo = Ev { t: now, dur: MOVE };
+        let (geo, idle) = (Ev { t: now, dur: MOVE }, self.idle());
         let (mut moved, mut news) = (false, (0, 0));
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
@@ -641,7 +653,7 @@ impl Fx {
                     p.was = p.state;
                 }
                 if !still && (p.state != sn || (back && sn == 3)) {
-                    p.st = Ev { t: now, dur: state_ms(sn) };
+                    p.st = Ev { t: now, dur: state_ms(sn, idle) };
                     news = (news.0.max(p.st.dur), news.1.max(fast_ms(sn)));
                 }
                 (p.state, p.title, p.neon) = (sn, q.title, q.neon);
@@ -667,7 +679,7 @@ impl Fx {
 
     /// Tabs make room for a new one and close over one that went.
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
-        let at = self.tabs_ev.at(now);
+        let (at, idle) = (self.tabs_ev.at(now), self.idle());
         let cur = |t: &TabFx| span(t.old, t.new, at);
         let (mut moved, mut news) = (false, (0, 0));
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
@@ -691,7 +703,7 @@ impl Fx {
                         // A tab shows its most urgent pane. When that calms
                         // down, what is left is not news.
                         let more = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
-                        n.st = if more { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
+                        n.st = if more { Ev { t: now, dur: state_ms(sn, idle) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
                         if more {
                             news = (news.0.max(n.st.dur), news.1.max(fast_ms(sn)));
@@ -875,13 +887,12 @@ impl Fx {
             for i in [1, 18, 21] {
                 w[i] = sent[i];
             }
-            if w[..] == sent[..] {
-                return out;
-            }
         }
-        // The clock and the colours alone are no news once all is at rest.
-        let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
-        if same && self.due().is_none() && (w[18] == sent[18]) {
+        // At rest the clock stands too, or a program that prints would move the lights on with each line.
+        if !full && self.due().is_none() {
+            w[1] = sent[1];
+        }
+        if w[..] == sent[..] {
             return out;
         }
         // Ghostty drops an OSC longer than 2 KiB whole, so at most 100 entries in one.
