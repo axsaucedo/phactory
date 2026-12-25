@@ -1,0 +1,37 @@
+# The tab row that scrolls (o30), and the lights that rest (l41): a tab that waits out of view stays lit in the mark at
+# its side while every other light stands still, and the wheel moves the row in a step, which is one picture and no glide.
+# `termkeys G` without a key begins the count of G.fx.since.ticks, the times the clock is sent, anew.
+ref: own
+write power mains
+write now "2026-12-26 09:00"
+term G 80 24 +shader
+phrun R rename-tab 1 phactory
+newtab B fake sh
+phrun R rename-tab 2 bakery
+newtab C fake sh
+phrun R rename-tab 3 phactory
+newtab D fake sh
+phrun R rename-tab 4 lantern
+newtab E fake sh
+phrun R rename-tab 5 garden
+newtab F fake sh
+phrun R rename-tab 6 factory
+newtab H fake agent
+phrun R rename-tab 7 phactory
+tab 1
+expect tabs=7 G.row.0~="6 factory" G.row.0~="1›"
+say H ask
+expect H.shown=blocked G.fx.tab.7.state=blocked G.sgr.78.0="\x1b[0;38;2;255;185;41m"
+write now "2026-12-26 09:01"
+expect@12 G.fx.level=0 G.quiet>=900
+expect G.fx.tab.7.state=blocked G.sgr.78.0="\x1b[0;38;2;255;185;41m" G.sgr.79.0="\x1b[0;38;2;255;185;41m"
+# With nothing that turns, what is sent is what the scroll itself costs.
+phrun L look colours=off
+expect@12 L.code=0 G.quiet>=900
+termkeys G
+termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
+expect active=1 G.row.0~=" φ  ‹1   2 bakery " G.row.0~="6 factory"
+expect@4 G.quiet>=600 G.fx.since.ticks<=1
+# Another tab in front is news for the light, which flies there as ever.
+termkeys G M-7
+expect active=7 G.fx.since.ticks>=5
