@@ -18,3 +18,9 @@
 - 2026-12-25: DuckDB keeps extensions in a folder per DuckDB version. After an upgrade even the ones that would work are "not found", and `UPDATE EXTENSIONS` does not mention them.
 - 2026-12-25: DuckDB notices a swapped extension by its version number only. Other code with the same version loads in silence unless signatures are on.
 - 2026-12-25: `tmux send-keys` eats a semicolon at the end of the text, also with `-l`. Our first ctrl+c test looked fine because the loop had never started. Check that the bad thing runs before testing how to stop it.
+- 2026-12-25: Claude Code installs from a root `plugin.json`, which its documentation does not mention, but `claude plugin validate` does not read that file and passes it even when it is not JSON.
+- 2026-12-25: Codex 0.180.0 knows only version 1.0.0 of the Agent Plugins format. The published version is 1.1.0, and Codex answers it with "missing or invalid plugin.json". A shared format is only as new as its slowest reader.
+- 2026-12-25: With a root manifest, Codex saw our hook only when `extensions.com.openai.hooks` named the file. Its documentation says the default place is enough. The install succeeded and nothing said that the hook was missing.
+- 2026-12-25: Codex keeps two hashes per hook: the definition, and every file of the plugin. It checks them when the hook runs. An empty folder ends the trust, a lost execute bit does not.
+- 2026-12-25: Claude Code has no approval of a plugin's hook by hash. A changed script or command runs, also in its own cache.
+- 2026-12-25: Without a model a Codex turn does not end when the server cannot be reached: it retries without limit. A local server that answers 400 ends it at once.
