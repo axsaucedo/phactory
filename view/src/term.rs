@@ -152,6 +152,7 @@ impl Tty {
     /// Keys and mouse out of what came in. What is not whole yet stays.
     pub fn events(&mut self) -> Vec<In> {
         let mut all = Vec::new();
+        let mut waited = false;
         while let Some(&first) = self.buf.first() {
             let n = if first != 0x1b {
                 let n = match first {
@@ -180,10 +181,16 @@ impl Tty {
                     None => all.push(In::Key(s)),
                 }
                 end + 3
+            } else if self.buf.len() == 1 && !waited {
+                // A report that came in two pieces, or the key: that comes alone.
+                waited = true;
+                self.wait(100);
+                continue;
             } else {
                 all.push(In::Key("\x1b".into()));
                 1
             };
+            waited = false;
             self.buf.drain(..n);
         }
         all

@@ -149,3 +149,17 @@ fn a_swipe_goes_one_way() {
     let turn = r.swipe("ddddduuuuuuuu");
     assert_eq!((r.top, turn.len()), (22, 2), "{turn:?}");
 }
+
+/// What comes in can be cut anywhere, also after the first byte of a report. That is
+/// no Escape, and what follows no `[`, which goes back to the heading before.
+#[test]
+fn a_report_that_is_cut() {
+    let mut r = Reader::open("cut");
+    r.swipe("dddddddddd dddddddddd dddddddddd");
+    r.send("\x1b[<65;900;700M\x1b");
+    std::thread::sleep(Duration::from_millis(5));
+    r.send("[<65;900;700M");
+    let seen = r.look();
+    assert!(seen.iter().all(|t| *t > 30), "{seen:?}");
+    assert_eq!(r.top, 32);
+}
