@@ -79,7 +79,7 @@ class Hands(threading.Thread):
                     self.later(p["pane"], [(4, "fixed the rounding: prices.go and one call in main.go, 14 tests pass"), (0.3, "finish")])
                 # A line that is not ours is a further request.
                 for said in re.findall(r"said: (.*?) *(?=> |$)", text):
-                    if (p["pane"], said) not in self.seen and not any(said[:30] in t or t[:30] in said for t in self.typed):
+                    if (p["pane"], said) not in self.seen and not any(said[:30] in t or t[:30] in said for t in self.typed if t):
                         self.seen.add((p["pane"], said))
                         self.later(p["pane"], [(0, "work"), (4, "did that too, 6 tests pass"), (0.3, "finish")])
             time.sleep(0.4)
@@ -260,6 +260,8 @@ def transcript():
             out.append(f"{at} mark: {e['state']} {e['message']}")
         elif w in ("fact", "refused"):
             out.append(f"{at} fact: {e.get('text') or e}")
+        elif w == "broken":
+            out.append(f"{at} **broken:** {e['error']}")
         elif w == "start":
             out.append(f"{at} started, {e['model']}; notes: " + " / ".join(e["notes"].splitlines()))
     head = ["| " + " | ".join(rows[0]) + " |", "|" + "---|" * len(rows[0])] + ["| " + " | ".join("-" if v is None else str(v) for v in r.values()) + " |" for r in rows]

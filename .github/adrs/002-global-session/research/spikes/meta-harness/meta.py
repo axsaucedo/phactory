@@ -14,8 +14,9 @@ MAX_CALLS, MAX_TOKENS, MAX_STEPS = 300, 1_500_000, 12  # the first two for the w
 
 following = {}  # pane -> [its last state, the `ph wait` that ends with the next one]
 finished = []  # done, and not told yet since others still work
-owner_said = []  # his lines, for the rule in send()
-asked_at = {}  # blocked pane -> how many lines he had said when it asked
+last_said = ""  # the owner's latest line, and the panes whose question he had just been told: see send()
+asked, answers = set(), set()
+made = set()  # schedules of this run, which may be replaced
 
 
 def log(what, **more):
@@ -89,10 +90,11 @@ def read_pane(pane, lines=40):
 
 def send(pane, text, owner_words=""):
     if any(p["pane"] == pane and p["state"] == "blocked" for p in panes()):
+        # In code and not only in the prompt: a model quoted what he had said about one job to
+        # answer the question of another (transcripts/haiku-first-run.md, scene 3).
         flat = lambda s: " ".join(s.lower().split())
-        since = owner_said[asked_at.get(pane, 0):]
-        if not owner_words.strip() or not any(flat(owner_words) in flat(s) for s in since):
-            raise RuntimeError(f"{pane} asks the owner. Give his answer in owner_words, word for word, from what he said after it asked. If he has not answered, ask him and stop.")
+        if not owner_words.strip() or flat(owner_words) not in flat(last_said) or not (pane in flat(last_said).replace(",", " ").replace(":", " ").split() or answers == {pane}):
+            raise RuntimeError(f"not sent: {pane} asks the owner, and his last line is not the answer to it. Tell him what it asks, let him answer with its name, and stop.")
     ph("send", pane, text, "--enter")
     follow(pane)
     say(f"  > {pane}: {text[:90]}")
@@ -100,10 +102,23 @@ def send(pane, text, owner_words=""):
 
 
 def schedule(name, when, folder, prompt="", command="", skip_if="", agent="claude"):
+    if name in made:
+        ph("auto", "rm", name)
     what = ["--cmd", command] if command else ["--agent", agent]
     out = ph("auto", "add", name, "--when", when, *what, "-c", os.path.expanduser(folder), *(["--skip-if", skip_if] if skip_if else []), *([] if command else [prompt]))
+    made.add(name)
     say(f"  @ {out}")
-    return out
+    if not skip_if:
+        return out
+    # Tried at once, since a check that is wrong would skip in silence for ever.
+    ph("auto", "run", name)
+    for _ in range(20):
+        time.sleep(0.5)
+        run = json.loads(ph("auto", "log", name, "--json"))[-1]
+        if run["outcome"]:
+            break
+    printed = ph("auto", "log", name, run["run_id"])[-600:]
+    return f"{out}\nTried once now. Outcome: {run['outcome'] or 'it runs'} (nothing-to-do: skip_if exited with 0). What was printed:\n{printed}\nIf the check is wrong, call schedule again with the same name."
 
 
 def note(text):
@@ -124,7 +139,7 @@ TOOLS = [
     tool(start_agent, "Start a coding agent in a new pane, on a task.", task="All that it needs to know: it sees nothing else.", folder="Where it works, like ~/project.", agent=AGENT),
     tool(read_pane, "The last lines of what a pane shows.", pane="Like p7.", lines="How many, 40 if not said."),
     tool(send, "Type a line into a pane and press Enter: a further request to an agent, or the owner's answer to one that is blocked.", pane="Like p7.", text="The line. For a question with [y/n]: y or n.", owner_words="Only for a blocked pane: the owner's own words that give this answer, quoted."),
-    tool(schedule, "Have ph start an agent (prompt) or a shell command (command) at set times, by itself.", name="Short, with dashes.", when='hourly, "daily 07:00", "weekly sat 09:00" or five fields of cron.', folder="Where it runs.", prompt="For an agent: the whole task.", command="In place of prompt: a shell command. Prefer it when no judgement is needed.", skip_if="A cheap shell command run first in the folder: exit 0 means there is nothing to do, and nothing is started. It has to remember by itself what it saw last, for example in a file.", agent=AGENT),
+    tool(schedule, "Have ph start an agent (prompt) or a shell command (command) at set times, by itself.", name="Short, with dashes.", when='hourly, "daily 07:00", "weekly sat 09:00" or five fields of cron.', folder="Where it runs.", prompt="For an agent: the whole task.", command="In place of prompt: a shell command. Prefer it when no judgement is needed.", skip_if="A cheap command for sh on macOS, run first in the folder: exit 0 means there is nothing to do, and nothing is started. It has to remember by itself what it saw last, for example in a file. It is tried once at once, and you see what came of it.", agent=AGENT),
     tool(note, "Keep one line for good. You get all notes when you are started again.", text="The line."),
 ]
 DO = {f.__name__: f for f in (start_agent, read_pane, send, schedule, note)}
@@ -208,6 +223,7 @@ def news(pane, state):
 
 def next_event():
     """Sleep until he writes or something happened that is worth a call of the model."""
+    global last_said
     while True:
         with selectors.DefaultSelector() as s:
             s.register(sys.stdin, selectors.EVENT_READ)
@@ -219,7 +235,10 @@ def next_event():
             if not line:
                 sys.exit()
             if line.strip():
-                owner_said.append(line.strip())
+                last_said = line.strip()
+                answers.clear()
+                answers.update(asked)
+                asked.clear()
                 log("owner", text=line.strip())
                 return line.strip()
             continue
@@ -234,7 +253,7 @@ def next_event():
         elif got == "blocked":
             text = news(pane, got)
             follow(pane, "blocked")
-            asked_at[pane] = len(owner_said)
+            asked.add(pane)
             return tell(text)
         elif got == "done":
             finished.append(news(pane, got))
@@ -264,7 +283,13 @@ def main():
             print("\n> ", end="", flush=True)
             text = next_event()
             print(flush=True)
-            turn(talk, text)
+            try:
+                turn(talk, text)
+            except Exception as e:
+                log("broken", error=str(e))
+                say(f"I could not go on: {e}")
+                mark("error", str(e))
+                continue
             asks = [p for p, (s, _) in following.items() if s == "blocked"]
             mark(*(("blocked", f"{', '.join(asks)} waits for your answer") if asks else ("done", f"{len(following)} still running" if following else "")))
     except KeyboardInterrupt:
@@ -275,4 +300,5 @@ def main():
         mark("clear")
 
 
-main()
+if __name__ == "__main__":
+    main()
