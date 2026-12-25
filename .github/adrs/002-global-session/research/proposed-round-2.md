@@ -15,6 +15,17 @@ So the first round's "an ordinary session with a fixed place" is not decided. Fo
 
 
 
+## A requirement from the first day of running it by hand: the orchestrator acts for him
+
+
+So the global session is not only a place to see and steer: it holds his authority, within limits he sets once. The research has to answer:
+
+- **What he grants, and how he says it once.** A standing mandate: what the orchestrator may approve for the sessions it runs (start a spike with a scripted model, download a named list under some size, run tools in a sandbox) and what always comes back to him (spending on a subscription or a paid endpoint above a cap, anything outside a sandbox, anything that publishes or sends, his own settings). In one place he can read and change.
+- **What he sees afterwards.** Every approval given in his name in one ledger, with what was asked, by whom, under which line of the mandate, so that acting for him never means hiding from him.
+- **One question, once.** What is outside the mandate is collected by the orchestrator and put to him in one place, with the answer carried back to every session that waits, in place of each session stopping in its own tab.
+
+This belongs to every shape. It is also the part most likely to go wrong: the meta-harness spike already answered a sub-agent's question for him once, by quoting something he had said about another job.
+
 ## Corrections to round 1
 
 - **Instinct is the assistant at instinct.com**, not the learning skill for Claude Code. Its page is to be written again for the right product. The page on the skill stays as a record of a memory that trusted itself and went wrong.
