@@ -35,7 +35,7 @@ const BOTH: i32 = 70;
 /// the name, and the row of `rows::KEYS` that does the same. The shader can draw an icon
 /// over the sign (`ICONS`), and these are for everybody else.
 /// The switch has the name of what it is set to (`Core::entry_label`).
-const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a P"), ("~", "Switch", "sidebar Tab"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
+const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a p"), ("~", "Switch", "sidebar Tab"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
 /// Their icons in the shader are numbered from here on, the switch with one for each side.
 const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
 /// The row at the top to search in. It is no entry: no key stops there but `/`.

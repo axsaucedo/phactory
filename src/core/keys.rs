@@ -384,7 +384,7 @@ impl Core {
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "{", "}", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "{", "}", "N", "n"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // In the sidebar the resize keys are about its width, the one size it has.
@@ -394,7 +394,7 @@ impl Core {
             return;
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S", "P"].contains(&k.text.as_str()) {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S", "p"].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -481,16 +481,14 @@ impl Core {
             self.toggle_view(What::Autos, "");
         } else if k.text == "S" {
             self.toggle_view(What::Settings, "");
-        } else if k.text == "P" {
-            self.toggle_popup('P', "project", "projects", LIST);
+        } else if k.is('p', none) {
+            self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('g', none) {
             self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {
             self.switch_tab(0, 1);
-        } else if k.is('p', none) {
-            self.switch_tab(0, -1);
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {

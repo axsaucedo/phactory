@@ -1,4 +1,6 @@
-# Tabs and panes from the keyboard, as in the owner's tmux prefix table.
+# Tabs and panes from the keyboard, as in a tmux prefix table, but for C-a p. The owner, 2026-12-25: "I don't
+# like that ctrl+a p is a new tab or something, that's weird, we should make it the one for ... projects". So that opens
+# the projects (o16), C-a P is nothing, and the previous tab is C-PageUp.
 ref: tmux
 size 120 40
 attach
@@ -9,8 +11,14 @@ keys C-a 1
 expect active=1 focus=A
 keys C-a n
 expect active=2 focus=B
-keys C-a p C-a p
-expect active=3 focus=C
+keys C-PageUp C-PageUp
+expect active=3 focus=C unhandled=0
+keys C-a p
+expect@20 active=3 popup=p4
+keys C-a p
+expect@10 popup= active=3 unhandled=0
+keys C-a P
+expect active=3 popup= unhandled=1
 keys C-a c
 expect tabs=4 active=4
 keys C-a s

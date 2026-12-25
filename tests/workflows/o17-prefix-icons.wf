@@ -11,9 +11,9 @@ newtab S /bin/sh
 phrun L look sidebar=on
 expect T.row.3~="│ +  New" T.row.4~="│ @  Autom" G.fx.icon.3=new G.fx.prefix=0
 termkeys G C-a
-expect G.fx.prefix=1 G.fx.icon.3="space lit" G.fx.icon.4="letter lit" G.fx.icon.5="letter lit" G.fx.icon.36="letter lit" G.fx.icon.37="letter lit" G.row.4~="│ a  Autom" G.row.5~="│ P  Proj" G.row.36~="│ S  Sett" G.row.37~="│ ?  Keys"
+expect G.fx.prefix=1 G.fx.icon.3="space lit" G.fx.icon.4="letter lit" G.fx.icon.5="letter lit" G.fx.icon.36="letter lit" G.fx.icon.37="letter lit" G.row.4~="│ a  Autom" G.row.5~="│ p  Proj" G.row.36~="│ S  Sett" G.row.37~="│ ?  Keys"
 expect G.fx.icon.2=search G.fx.icon.35=by-project G.row.2~="│ /  search" G.row.35~="│ ~  projects"
-expect T.row.3~="│ ␣  New" T.row.4~="│ a  Autom" T.row.5~="│ P  Proj" T.row.35~="│ ~  proj" T.row.36~="│ S  Sett" T.row.37~="│ ?  Keys"
+expect T.row.3~="│ ␣  New" T.row.4~="│ a  Autom" T.row.5~="│ p  Proj" T.row.35~="│ ~  proj" T.row.36~="│ S  Sett" T.row.37~="│ ?  Keys"
 # The key goes there, and they are signs again.
 termkeys G a
 expect view=automations G.fx.prefix=0 G.fx.icon.3=new T.row.3~="│ +  New"

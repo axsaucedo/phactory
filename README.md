@@ -90,12 +90,12 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a x` | close the pane. A temporary one is discarded, and can be brought back for a day |
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
-| `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
+| `C-a n`, `C-a 1`..`9` | next or numbered tab; the previous one is `C-PageUp` |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a a` | your automations: when each runs, how it went, its runs and their logs ([Automations](#automations)) |
-| `C-a P` | your projects: pick one, for a new tab in it |
+| `C-a p` | your projects: pick one, for a new tab in it |
 | `C-a S` | the settings: each with its value and what it does, to change on the spot ([The look](#the-look)) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
