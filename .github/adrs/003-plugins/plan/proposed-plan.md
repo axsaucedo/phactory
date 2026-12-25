@@ -5,9 +5,11 @@ The spike patches show the size. The code is written anew on today's `main`, sin
 
 ## Pull request 1: command, key, view, kind of file
 
+`ph NAME`, `key`, `view`, `opens`, `ph plugins`, `--env`, and the guard on focus and popups. Measured in the spike: 207 lines. New since then: `opens`, `ph plugins` and the view that opens once, my estimate 100. In a folder `plugins/` of this repository: `worktrees`, `disk` and `models`, each only a manifest, and the page for authors as `docs/plugins.md`.
 
 ## Pull request 2: the feed
 
+Sidebar line, rows, status text, events with the fields of `ph ls --json`, `feed =` started by ph, opened rows saved, and the name that an agent reports. Measured: 323 lines, and a few more for the name. New: starting it and saving rows, my estimate 80. With it comes the plugin `detached`, on made-up sessions.
 
 If either grows past one and a half times its number, I stop and say why.
 
