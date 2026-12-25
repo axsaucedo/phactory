@@ -147,6 +147,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a h j k l", On::Read, "ph resize PANE left", "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
     k("C-a N", On::Any, "ph focus --waiting", "go to the next pane that waits for you"),
     k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
+    k("C-a /", On::Any, "ph press C-a /", "search the panes, by a word or a tab's number: in the sidebar, or without one in the overview"),
     k("C-a f", On::Any, "ph press C-a f", "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
     k("C-a ?", On::Any, "ph keys --json", "the keyboard shortcuts: this list, to look one up or press it"),
     k("C-a Space", On::Any, "ph quick PROMPT", "quick prompt, or a quick shell with Tab"),

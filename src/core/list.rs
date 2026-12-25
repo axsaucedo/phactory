@@ -39,7 +39,7 @@ const BOTH: i32 = 70;
 const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a p"), ("~", "Switch", "sidebar Tab"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
 /// Their icons in the shader are numbered from here on, the switch with one for each side.
 const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
-/// The row at the top to search in. It is no entry: no key stops there but `/`.
+/// The row at the top to search in, which is in the overview too. Selected, all that he types goes in it.
 const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
 const SEARCH_ICON: u32 = 17;
 const SEARCH_WORD: &str = "search";
@@ -71,7 +71,7 @@ fn entry(id: PaneId) -> Option<usize> {
 
 /// An entry by its name, for the snapshot.
 pub(super) fn entry_name(id: PaneId) -> Option<String> {
-    entry(id).map(|i| ENTRIES[i].1.to_lowercase())
+    if id == SEARCH { Some(SEARCH_WORD.into()) } else { entry(id).map(|i| ENTRIES[i].1.to_lowercase()) }
 }
 
 /// What the sidebar shows under the line to type in: what stays at the top, what
@@ -549,6 +549,8 @@ impl Core {
     fn move_key(&mut self, k: &KeyEv) {
         match (k.key, k.cp) {
             _ if !(k.mods.is_empty() || k.mods == Mods::SHIFT) => {}
+            // There letters are typed and not keys, but for `/`, which only begins.
+            _ if self.list_at() == Some(SEARCH) && !k.text.is_empty() && k.text != "/" => self.search_for(&k.text),
             (Key::Escape, _) => self.close_popup(),
             (Key::Tab, _) if k.mods.is_empty() => {
                 self.flip();
@@ -563,14 +565,30 @@ impl Core {
                 "l" => self.side_in(),
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
-                n if n.parse::<u8>().is_ok() => {
-                    self.search();
-                    self.keyed().into_iter().for_each(|l| l.filter = n.into());
-                    self.first_found();
-                }
+                n if n.parse::<u8>().is_ok() => self.search_for(n),
                 _ => {}
             },
         }
+    }
+
+    fn search_for(&mut self, typed: &str) {
+        self.search();
+        self.keyed().into_iter().for_each(|l| l.filter = typed.into());
+        self.first_found();
+    }
+
+    /// `C-a /`: a search from anywhere, in the sidebar, or without one in the overview.
+    pub(super) fn search_key(&mut self) {
+        if self.list.as_ref().is_none_or(|l| l.what != What::Panes) {
+            let inside = self.side_keys.is_some() && self.list.is_none();
+            if !inside {
+                self.close_popup();
+            }
+            if self.side_width() == 0 {
+                self.toggle_list();
+            }
+        }
+        self.search();
     }
 
     /// `/`, or a click on its row: he types there what he looks for.
@@ -621,16 +639,20 @@ impl Core {
         let lines = if self.list.is_some() { self.lines_of(l, 0, BOTH, &self.brush()) } else { self.side_zones(&self.keyed_groups(), 0, Rect { w: BOTH, ..Default::default() }, &self.brush()).body };
         let mut all: Vec<PaneId> = lines.iter().filter_map(|l| l.pane).collect();
         all.dedup();
+        if l.filter.is_empty() {
+            all.insert(0, SEARCH);
+        }
         all
     }
 
     /// C-j and C-k in the sidebar: to the first entry at the top, the pane in front,
     /// or the first at the bottom, which is the switch.
     fn zone_step(&mut self, down: bool) {
-        let zone = match self.list_at().and_then(entry) {
+        let at = self.list_at();
+        let zone = match at.and_then(entry) {
             Some(i) if i < TOP => 0,
             Some(_) => 2,
-            None => 1,
+            None => (at != Some(SEARCH)) as i32,
         };
         let to = match (zone, down) {
             (0, true) | (2, false) => self.front(),
@@ -648,7 +670,7 @@ impl Core {
         let l = self.keyed_ref()?;
         let all = self.stops(l);
         // The pane it was on is gone: the first pane, before any entry.
-        let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none());
+        let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none() && **id != SEARCH);
         let heading = || self.heading_of(l.at).and_then(|h| all.iter().find(|id| **id == h));
         all.iter().find(|id| **id == l.at).or_else(heading).or_else(pane).or(all.first()).copied()
     }
@@ -665,6 +687,9 @@ impl Core {
     }
 
     fn jump(&mut self, to: Option<PaneId>) {
+        if to == Some(SEARCH) {
+            return self.search();
+        }
         // Whatever this does, the light is where its row stands after.
         self.pressed = to.filter(|id| !self.panes.contains_key(id)).map(fx::Press::Row);
         if to == Some(entry_id(SWITCH)) {
@@ -781,7 +806,7 @@ impl Core {
             let sign = press.map_or(ENTRIES[i].0.into(), String::from);
             let which = match press {
                 None => ICONS[i] + (i == SWITCH && self.by_tab()) as u32,
-                Some(c) => if matches!(c, '␣' | '_') { SPACE_ICON } else { LETTER_ICON + !"acemnorsuvwxz".contains(c) as u32 },
+                Some(c) => letter_icon(c),
             };
             let sign_ink = if press.is_some() && self.side_icons(b) { draw::fg((255, 255, 255)) } else if on { ink_of(true) } else { lead };
             let ink = ink_of(on);
@@ -823,8 +848,10 @@ impl Core {
             let top = if (shown, under) != (self.side.shown, self.side.under) { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
-            let seen = zones.placed(r.h, top);
-            search_row(&mut g, typed.as_ref(), r.w);
+            let mut seen = zones.placed(r.h, top);
+            let none = seen.is_empty();
+            let search = search_line(typed.as_ref(), at, self.prefix);
+            seen.insert(0, (0, &search));
             for (y, l) in &seen {
                 l.draw(&mut g, *y, 0, r.w, brush);
             }
@@ -832,7 +859,7 @@ impl Core {
             for (_, y) in rules.into_iter().filter(|(l, _)| !l.is_empty()) {
                 draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
             }
-            if seen.is_empty() {
+            if none {
                 draw::put(&mut g, 4, 1, "nothing matches", draw::fg(draw::DIM), r.w);
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
@@ -841,10 +868,6 @@ impl Core {
             for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
                 icons[(r.y + y) as usize] = l.icon(&g[*y as usize]).number();
                 rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
-            }
-            if self.side_icons(brush) && r.h > 0 {
-                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, lit: typed.is_some(), ..Default::default() }.number();
-                rows_of[r.y as usize] = SEARCH;
             }
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
@@ -875,9 +898,9 @@ impl Core {
         let (left, right) = split(Rect { x: 0, y: 0, ..r }, &l.what);
         let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
         let view = l.what != What::Panes;
-        let end = if view { search_line(&mut g, &l.filter, if l.typing { "type to filter" } else { "/ to filter" }, left.w, brush) } else { search_row(&mut g, l.typing.then_some(&l.filter), left.w) };
-        let end = Some(end).filter(|_| l.typing);
         let at = self.list_at();
+        let end = if view { filter_line(&mut g, &l.filter, if l.typing { "type to filter" } else { "/ to filter" }, left.w, brush) } else { 4 + columns(&l.filter) };
+        let end = Some(end).filter(|_| l.typing);
         let all = self.lines_of(l, at.unwrap_or(0), left.w, brush);
         let h = room(left, &l.what);
         // The shader's lit row is at most 63 columns wide, so this one stands on cells.
@@ -890,7 +913,11 @@ impl Core {
         for (y, line) in seen.iter().enumerate() {
             line.draw(&mut g, y as i32 + 2, 0, left.w, &cells);
         }
-        let row = lit((2..).zip(seen), at.unwrap_or(0)).filter(|_| l.what.beside()).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: left.w, popup: true, strong: true });
+        let search = search_line(l.typing.then_some(&l.filter), at.unwrap_or(0), self.prefix);
+        if !view {
+            search.draw(&mut g, 0, 0, left.w, &cells);
+        }
+        let row = lit((2..).zip(seen).chain([(0, &search)]), at.unwrap_or(0)).filter(|_| l.what.beside()).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: left.w, popup: true, strong: true });
         if all.is_empty() {
             draw::put(&mut g, 3, 2, if view && l.filter.is_empty() { l.what.empty() } else { "nothing matches" }, dim, left.w);
         }
@@ -940,16 +967,22 @@ impl Core {
 }
 
 /// The first row of the overview and of the sidebar. What he looks for takes the place of
-/// the word. Returns the column of the cursor.
-fn search_row(g: &mut Grid, typed: Option<&String>, w: i32) -> i32 {
+/// the word. After the prefix its sign is a key like those of the entries, the same `/`.
+fn search_line(typed: Option<&String>, at: PaneId, prefix: bool) -> Line {
+    let (on, press) = (typed.is_some(), rows::after_prefix("C-a /", false).filter(|_| prefix));
     let (text, ink) = typed.filter(|t| !t.is_empty()).map_or((SEARCH_WORD, draw::GREY), |t| (t, draw::BRIGHT));
-    draw::put(g, 1, 0, "/", draw::fg(if typed.is_some() { draw::BRIGHT } else { draw::GREY }), w);
-    draw::put(g, 4, 0, text, draw::fg(ink), w - 1);
-    4 + typed.map_or(0, |t| columns(t))
+    let sign = draw::fg(if on || press.is_some() || at == SEARCH { draw::BRIGHT } else { draw::GREY });
+    let which = press.map_or(SEARCH_ICON, letter_icon);
+    Line { pane: Some(SEARCH), text: vec![(" / ".into(), sign), (format!(" {text}"), draw::fg(ink))], wash: if at == SEARCH { 2 } else { 0 }, icon: fx::Icon { kind: 1, which, lit: on || at == SEARCH || press.is_some(), ..Default::default() }, ..Default::default() }
+}
+
+/// The number of the icon that is this key.
+fn letter_icon(c: char) -> u32 {
+    if matches!(c, '␣' | '_') { SPACE_ICON } else { LETTER_ICON + !"acemnorsuvwxz".contains(c) as u32 }
 }
 
 /// The line at the top of a view, to type in; the column of the cursor.
-fn search_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 {
+fn filter_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 {
     let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(b.look.theme()[0]) }, w);
     if !typed.is_empty() {
         return draw::put(g, x, 0, typed, draw::fg(draw::BRIGHT), w);
