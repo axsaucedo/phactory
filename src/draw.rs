@@ -201,7 +201,7 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
         let mut row: Vec<Cell> = Vec::with_capacity(from.len());
         let (mut neon, mut pictures) = (false, false);
         for x in 0..from.len() {
-            if from.repeats(x) {
+            if from.repeats(x) && row[x - 1].more.is_none() {
                 row.push(row[x - 1].clone());
                 continue;
             }
@@ -269,17 +269,14 @@ fn blit_new(g: &mut Grid, cells: &[Row], had: &[Row], r: Rect, rest: Option<Rest
         }
         let Some(out) = row_mut(g, r.y + y as i32) else { break };
         let rest = rest.filter(|_| row.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color)));
-        for (x, c) in row.iter().enumerate().take(r.w.max(0) as usize) {
-            let fx = (r.x + x as i32) as usize;
-            if fx < out.len() {
-                out[fx] = c.clone();
-                if c.wide && (x + 1 >= r.w as usize || fx + 1 >= out.len()) {
-                    out[fx] = Cell { st: c.st, ..Default::default() }; // a wide char cut by the edge
-                }
-                if let Some(rest) = rest {
-                    rest.on(&mut out[fx]);
-                }
-            }
+        let out = out.get_mut(r.x.max(0) as usize..).unwrap_or_default();
+        let n = row.len().min(r.w.max(0) as usize).min(out.len());
+        out[..n].clone_from_slice(&row[..n]);
+        if let Some(c) = out[..n].last_mut().filter(|c| c.wide) {
+            *c = Cell { st: c.st, ..Default::default() }; // a wide char cut by the edge
+        }
+        if let Some(rest) = rest {
+            out[..n].iter_mut().for_each(|c| rest.on(c));
         }
     }
 }
@@ -1237,6 +1234,13 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         // Few rows have one, and looking for it first would cost all of them.
         let (mut x, mut at, mut some) = (0, 0, false);
         while let Some(cell) = row.get(x) {
+            // Most cells go on in the style of the one before and are one plain character.
+            // A step of the wheel writes every row again, so what a cell takes shows there.
+            if at == x && cur == Some(cell.st) && open.is_none() && cell.link.is_none() && !cell.disputed() && cell.ch != marks::PLACE {
+                out.extend_from_slice((if cell.blank() { ' ' } else { cell.ch }).encode_utf8(&mut [0; 4]).as_bytes());
+                (x, at) = (x + 1, x + 1);
+                continue;
+            }
             if !disputed(cell) {
                 if at != x {
                     out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());

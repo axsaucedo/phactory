@@ -614,12 +614,16 @@ impl Core {
             self.fx.act();
         }
         (self.from, self.typist) = (Some(id), Some(id));
+        // The wheel only moves a view, and what is kept has none. To look costs a tenth of its step.
+        let keep = !evs.iter().all(|e| matches!(e, Ev::Mouse(m) if m.b & 64 != 0));
         let ours = self.input_events(evs);
         self.from = None;
         self.dirty |= self.watched() != watched; // what moves goes on in the other window
         if ours {
             self.dirty = true;
-            self.save();
+            if keep {
+                self.save();
+            }
         }
     }
 
