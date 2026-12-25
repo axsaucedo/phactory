@@ -204,6 +204,9 @@ pub fn flatten(s: &Snap) -> Keys {
         key("shown", p.shown.clone());
         key("cwd", p.cwd.clone());
         key("msg", p.msg.clone());
+        // `writer working, reader blocked approve Bash: make`
+        let child = |c: &serde_json::Value| ["name", "state", "question"].map(|k| c[k].as_str().unwrap_or("")).join(" ").trim().to_string();
+        key("children", p.children.iter().map(child).collect::<Vec<_>>().join(", "));
         key("session", p.session.clone());
         key("temporary", p.temporary.clone());
         if !p.redraw.is_empty() {

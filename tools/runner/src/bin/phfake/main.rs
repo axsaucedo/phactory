@@ -14,6 +14,8 @@
 //!                   then one that it starts by itself 3 s later for each further N.
 //!                   The hooks of ph setup run in it, and the report stays `working`
 //!                   until nothing is left. bg-ask asks for something behind it.
+//!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
+//!                   plain words; asks ID COMMAND runs the hook of a subagent's permission.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
@@ -461,6 +463,18 @@ impl FakeProg {
             _ if line.starts_with("task ") => {
                 let ends: Vec<i64> = w[1..].iter().map(|n| atoi(n)).collect();
                 std::thread::spawn(move || turns(&ends));
+                String::new()
+            }
+            _ if line.starts_with("report ") => {
+                let field = |f: &str| match f.split_once('=') {
+                    Some((k @ ("msg" | "title"), v)) => format!("{k}={}", b64_encode(v.as_bytes())),
+                    _ => f.into(),
+                };
+                format!("\x1b]7501;{}\x1b\\", line[7..].split(',').map(field).collect::<Vec<_>>().join(":"))
+            }
+            // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
+            _ if w.len() > 2 && w[0] == "asks" => {
+                hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
                 String::new()
             }
             "bg-ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
