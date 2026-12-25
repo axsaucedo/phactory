@@ -55,7 +55,7 @@ ph close p7
 
 Ask an agent that is open already, and get its answer: `ph send p7 "How many tests are there?" --enter`, then `ph wait p7 --timeout 600`, then `ph read p7`.
 
-`ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
+`ph wait` ends on `blocked` too, so look at what it printed. `blocked, needs the owner: REASON` is a session that waits for him and not for you: do not answer in his name. With `--all`, wait again for a pane that was `blocked` once its question is answered.
 
 He asks you to open a file for him to read or review: open it, wait until he closes it, and act on what he wrote.
 

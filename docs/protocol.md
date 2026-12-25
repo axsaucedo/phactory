@@ -283,6 +283,8 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 
 
 
+`wait` ends with it as with `blocked`, in both states, and its answer has `needs`, the reason. One that waits for `done` and not for `blocked` ends with `ok` false once the pane is `blocked` by it.
+
 **A prompt without a record.** For some prompts, as `Allow HOST in the sandbox?` of Claude Code 2.1.358, the agent sends no record, and says `done`. Its hook `Notification` with `notification_type` = `permission_prompt` runs six seconds after any prompt, so `ph hook` sends `asks` with its message and no `name`. If the pane is not `blocked` already it is then, with kind `permission`, until anything is typed in it or the agent sends its next record.
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.

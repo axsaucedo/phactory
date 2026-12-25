@@ -427,12 +427,14 @@ fn wait(a: &[String]) -> i32 {
         let name = m["pane"].as_str().unwrap_or("");
         let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
-            println!("{}{got}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
+            let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the owner: {n}"));
+            println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
+                "blocked" => format!("{name} waits for the owner and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });
         }

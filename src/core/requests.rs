@@ -1,7 +1,7 @@
 // The socket's requests: one arm per op, `ph wait`, and the state snapshot.
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
-use super::children;
+use super::children::{self, NEEDS};
 use super::pane::{Fg, Pane};
 use super::popup::Kind;
 use super::render::Client;
@@ -39,11 +39,14 @@ pub(super) struct Wait {
 
 /// Why a wait is over for a pane: its state, and whether that is what was asked
 /// for, by the state or by the text. If not, nothing more will come of it: the
-/// pane `closed`, its program ended with an `error`, or its agent `quit`.
+/// pane `closed`, its program ended with an `error`, its agent `quit`, or its turn is over
+/// and its session needs the owner.
 struct Met {
     state: String,
     text: bool,
     ok: bool,
+    /// What its session needs the owner for, if that is why.
+    needs: String,
 }
 
 /// How long the state from before something was sent to an agent does not count for
@@ -90,7 +93,14 @@ impl Core {
             }
             let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
             let rep = if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
-                let met = w.panes.iter().filter_map(|(_, name, m)| m.as_ref().map(|m| serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok})));
+                let met = w.panes.iter().filter_map(|(_, name, m)| {
+                    let m = m.as_ref()?;
+                    let mut v = serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok});
+                    if !m.needs.is_empty() {
+                        v["needs"] = m.needs.as_str().into();
+                    }
+                    Some(v)
+                });
                 Reply::text(serde_json::Value::Array(met.collect()).to_string())
             } else if w.deadline.is_some_and(|d| Instant::now() >= d) {
                 let left = w.panes.iter().filter(|p| !over(p)).filter_map(|(id, name, _)| Some(format!("{name} is {}", self.shown_now(self.panes.get(id)?))));
@@ -111,7 +121,7 @@ impl Core {
 
     fn met(&self, id: PaneId, w: &Wait) -> Option<Met> {
         let wants = |s: &str| w.want.iter().any(|w| w == s);
-        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state) });
+        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state), needs: String::new() });
         let Some(p) = self.panes.get(&id) else { return end("closed") };
         // What runs in the pane matters, and is looked up, only if it has not
         // reported.
@@ -120,6 +130,11 @@ impl Core {
             _ => Self::shown(p, &Fg::default()),
         };
         let old = p.state != "none" && p.asked.is_some_and(|t| t.elapsed() < REACTS);
+        // Its session needs the owner: that is `blocked`, also while it works. Who waits for
+        // `done` alone hears it when the turn is over, since nothing more comes by itself.
+        if !old && p.kind == NEEDS && (wants("blocked") || (p.state == "blocked" && wants("done"))) {
+            return Some(Met { state: shown.into(), text: false, ok: wants("blocked"), needs: p.msg.clone() });
+        }
         if !old && wants(shown) {
             return end(shown);
         }
@@ -129,7 +144,7 @@ impl Core {
             return end("done");
         }
         if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
-            return Some(Met { state: self.shown_now(p).into(), text: true, ok: true });
+            return Some(Met { state: self.shown_now(p).into(), text: true, ok: true, needs: String::new() });
         }
         if !p.exit.is_empty() {
             return end("error");
