@@ -43,7 +43,7 @@ bool MORE;                      // there are more tabs than the 16 we are told o
 bool LOGOS;                     // an agent's state is the colour of its tool's logo, a picture in the cells of the marks
 vec3 PAPER, C1, C2, C3, HAZE;
 int PAD;
-int ICONS;                      // how the icons are drawn, 0 for none: look::ICONS
+bool ICONS;                     // the signs of the sidebar and the numbers of the tabs are icons
 float BLUR = 0.55, SHADE = 1.0; // how soft their edges are, in pixels, and how bright they are: under a popup softer and darker
 float SPAN;                     // how many pixels of a line one turn of the colours takes
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
@@ -458,12 +458,12 @@ float capSize() { return min(floor(CELL.y * 0.70), 2.0 * CELL.x - 1.0); }       
 vec3 iconInk(vec2 p, float lit) { return mix(field(p), vec3(1.0), 0.30 * (1.0 - lit)); }
 float iconDim(float lit) { return mix(DIMMED, 1.0, lit) * SHADE; }
 vec3 tileInk(vec3 c, float down, float lit) { return mix(c, vec3(1.0), mix(0.62, 0.42, clamp(down, 0.0, 1.0)) * mix(0.35, 1.0, lit)); }
-// An icon with its upper left corner at `at`: a hole in a soft tile, or alone. A pin is always alone.
+// An icon with its upper left corner at `at`: a hole in a soft tile. A pin is alone.
 vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
     float S = capSize(), u = S / 23.0, dim = iconDim(lit);
     vec2 v = p - at - S * 0.5;
     if (max(abs(v.x), abs(v.y)) > S * 0.5 + 3.0) return col;
-    bool tile = ICONS == 1 && g != 17;
+    bool tile = g != 17;
     float w = max((tile ? 2.4 : 2.6) * u, 1.6), r = ((tile ? 14.0 : 18.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
     vec3 c = iconInk(p, lit);
     if (!tile) return mix(col, mix(c, vec3(1.0), 0.15) * dim, on);
@@ -535,7 +535,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         float wide = (W(16) & 0x80) != 0 ? 2.0 : 1.0;                 // a blank between them; a logo has both cells
         if (LOGOS) from = floor(from / wide); else if (wide > 1.0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
-        if (ICONS > 0 && i < 9) {   // its number and the blank after it
+        if (ICONS && i < 9) {   // its number and the blank after it
             digit = i + 1; digitAt = vec2(t.x + CELL.x + 1.0, top + floor(CELL.y * MARKY) - floor(capSize() * 0.5));
             if (floor(x) == n.x + 1.0) cov = 0.0;
         }
@@ -801,7 +801,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     NOW = float(W(1));
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
     PAD = (styles >> 4) & 0xf;
-    ICONS = (styles >> 9) & 7;
+    ICONS = (styles & 512) != 0;
     int gl = styles & 0xf;
     GLOW = gl == 0 ? 0.0 : gl == 1 ? 0.5 : gl == 2 ? 1.0 : 1.8; REACH = gl == 1 ? 0.7 : gl == 3 ? 1.7 : 1.0;
     C1 = iPalette[BASE + 11]; C2 = iPalette[BASE + 12]; C3 = iPalette[BASE + 13];
@@ -836,7 +836,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     pop = px(pop);
 
 #if PART == 2
-    if (body && ICONS > 0) {
+    if (body && ICONS) {
         int wh = W(PANES + 1);
         float right = ORG.x + float(wh >> 14) * CELL.x;               // of the sidebar, the first box if there is one
         if (p.x < right && (wh & 3) == 2 && nPanes <= 11) {

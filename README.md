@@ -318,7 +318,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `group` | `projects`, `tabs`: what the sidebar's panes are under |
-| `icons` | `frosted`, `glyph`: the sidebar's signs and the numbers of the tabs as icons, on soft tiles or alone, and a folder before every heading, in Ghostty with the shader. `off`, the default: characters |
+| `icons` | `on`: the sidebar's signs and the numbers of the tabs are icons, and a folder stands before every heading, in Ghostty with the shader. `off`: characters |
 | `pin=DIR`, `unpin=DIR` | the project that DIR is in stays at the top of the sidebar, or no more |
 | `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
 | `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |

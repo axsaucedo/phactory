@@ -751,7 +751,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.get(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {

@@ -45,7 +45,7 @@ pub const SETTINGS: [Setting; 14] = [
     set("tools", "an agent's state is the colour of its tool's logo; off, a mark of its own", &["off", "on"], 1),
     set("flow", "the waves at the right of the tab bar", &["off", "on"], 1),
     set("group", "what the sidebar's panes are under: their project or their tab", &["projects", "tabs"], 0),
-    set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "frosted", "glyph"], 0),
+    set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "on"], 1),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader

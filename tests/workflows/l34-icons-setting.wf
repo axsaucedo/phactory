@@ -1,30 +1,28 @@
-# How the icons are drawn is a setting like the others: kept over a restart, and in the list of C-a S, where right and
-# left go through the ways, so that he can try them one after the other. The number of a tab stays in its cell, and the
-# tab as wide as it was.
+# Icons are a setting like the others: on from the start, off with a key in the list of C-a S or with the command, and
+# kept over a restart. The number of a tab stays in its cell, and the tab as wide as it was.
 ref: own
 term G 160 44 +shader
-expect clients=1 tabs=1 G.fx=on G.fx.icons=none
+expect clients=1 tabs=1 G.fx=on G.fx.icons=on
 newtab B fake agent
 expect G.row.0~=" 2 "
 phrun L look
-expect L.out~="icons    off " L.out~="off frosted glyph" G.fx.tab.1=10,24 G.fx.tab.2=35,27
+expect L.out~="icons    on " G.fx.tab.1=10,24 G.fx.tab.2=35,27
 termkeys G C-a S
 termkeys G / i c o n s Enter
-expect list_at=icons G.screen~="icons       ‹ off ›" G.screen~="ph look icons=frosted" G.screen~="off   frosted   glyph"
+expect list_at=icons G.screen~="icons       ‹ on ›" G.screen~="ph look icons=off"
 termkeys G Right
-expect G.fx.icons=frosted G.screen~="‹ frosted ›"
-termkeys G Right
-expect G.fx.icons=glyph G.screen~="‹ glyph ›"
-termkeys G Right
-expect G.fx.icons=none G.screen~="‹ off ›"
-termkeys G Left Left
-expect G.fx.icons=frosted
+expect G.fx.icons=off G.screen~="‹ off ›"
+termkeys G Left
+expect G.fx.icons=on G.screen~="‹ on ›"
+termkeys G Left
+expect G.fx.icons=off
 termkeys G Escape Escape
 expect G.row.0~=" 1 " G.row.0~=" 2 " G.fx.tab.1=10,24 G.fx.tab.2=35,27
 crash
 term H 160 44 +shader
-expect H.fx.icons=frosted
-phrun L look icons=neon
-expect L.code=1 L.err~="icons is one of off, frosted, glyph" H.fx.icons=frosted
-phrun L look icons=off
-expect H.fx.icons=none unhandled=0
+expect H.fx.icons=off
+# The ways to draw them that he tried are no values any more.
+phrun L look icons=frosted
+expect L.code=1 L.err~="icons is one of off, on" H.fx.icons=off
+phrun L look icons=on
+expect H.fx.icons=on unhandled=0

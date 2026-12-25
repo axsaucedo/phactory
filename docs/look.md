@@ -89,6 +89,7 @@ What a web page has and this cannot: names and titles are in the terminal's font
 
 ## Icons
 
+`icon` draws one over the cells of its character: a sign (`sdIcon`), which is lines in a box from -1 to 1 that it fills evenly to both sides, as a hole in a soft tile; a pin is alone. A new one is a line there and a number in `fx::Icon`. `folder` draws the one of a heading, open or closed, with a number cut out of its front. `sheet.py` in `research/spikes/keycap-icons/` of the design record draws them all, and measures whether each is in the middle. At 23 pixels a sign has 14 on its tile and 18 alone, so a line is 2 of them and a gap no less than 2. `sideIcons` finds those of the sidebar by their row and `tabBar` those of the tabs. They are in the second file of the shader, because the first is what every pixel of a pane pays for.
 
 ## The line round a pane, and a working agent
 

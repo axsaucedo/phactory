@@ -308,10 +308,10 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
     let rows: Vec<String> = (0..144).filter(|y| panes < 20 && w[202 + y / 24] >> (y % 24) & 1 == 1).map(|y| y.to_string()).collect();
     key(".neon".into(), if rows.is_empty() { "none".into() } else { rows.join(" ") });
-    key(".icons".into(), ["none", "frosted", "glyph"].get((w[15] >> 9 & 7) as usize).unwrap_or(&"?").to_string());
+    key(".icons".into(), if w[15] >> 9 & 1 == 1 { "on" } else { "off" }.into());
     for y in 0..96 {
         // Past 11 panes the places of these have other panes in them.
-        let n = if panes <= 11 && w[15] >> 9 & 7 > 0 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
+        let n = if panes <= 11 && w[15] >> 9 & 1 == 1 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
         let what = match n >> 1 & 7 {
             1 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys"].get((n >> 4).wrapping_sub(10) as usize).unwrap_or(&"?"),
             2 => "closed",

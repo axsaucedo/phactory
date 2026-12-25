@@ -300,39 +300,38 @@ def rests(d, c, sh):
     return out
 
 def icons(d, c, sh):
-    """The icons of the sidebar and of the tabs, in each way to draw them: every one is there, at rest and lit, in the
+    """The icons of the sidebar and of the tabs: every one is there, at rest and lit, in the
     theme's colour of its place; nothing else in the window is different; they stand still with motion=off; and none
     shows through a popup."""
-    out, kinds = {}, ("frosted", "glyph")
+    out = {}
     # The colours of three of them, from 0 to 255: of New, at rest, of the number of the tab in front, and of the open
     # folder of a project, with the theme purple and the colours at the start of their turn.
-    exact = {"frosted": ((80, 97, 128), (154, 209, 255), (122, 214, 255)), "glyph": ((73, 96, 128), (70, 176, 255), (122, 214, 255))}
-    d.look("sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
-    def draw(icons=None, turn=0, ms=0):
+    exact = (80, 97, 128), (154, 209, 255), (122, 214, 255)
+    d.look("icons=on sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
+    def draw(icons=1, turn=0, ms=0):
         p = list(c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
-        if icons is not None: p[31] = p[31] & ~(7 << 9) | icons << 9
+        p[31] = p[31] & ~(1 << 9) | icons << 9
         p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p)).astype(int)
-    for k, name in enumerate(kinds, 1):
-        d.look(f"icons={name}"); c.run(0.4); none, a = draw(0), draw(); off = np.abs(a - none).max(axis=2); left = np.ones(off.shape, bool); least = 1e9; n = 0
-        def at(x, y, cells=1):                                         # an icon has its cell and the next one, and a little light round it
-            nonlocal least, n
-            s = np.s_[y * CH:(y + 1) * CH, x * CW - 6:(x + cells + 1) * CW + 6]; least = min(least, int((off[s] > 25).sum())); left[s] = False; n += 1
-        for i in range(min(c.pal[20] >> 8 & 255, 9)): at((c.pal[40 + i * 4] >> 12) + 1, 0)
-        for y in range(ROWS):
-            w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
-            if w: at(2, y)
-            if w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
-            if w >> 1 & 7 == 3: heading = y
-        out[f"icons={name}: all {n} are there ({least} pixels at least)"] = n >= 12 and least > 20
-        out[f"icons={name}: all else is as without ({off[left].max()})"] = off[left].max() == 0
-        out[f"icons={name}: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
-        out[f"icons={name}: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
-        tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + (17 if name == "glyph" else 10), 2 * CW + (15 if name == "glyph" else 7)]), tuple(a[17, tab * CW + (13 if name == "glyph" else 5)]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact[name]) for x, y in zip(g, w))
-        out[f"icons={name}: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
+    none, a = draw(0), draw(); off = np.abs(a - none).max(axis=2); left = np.ones(off.shape, bool); least = 1e9; n = 0
+    def at(x, y, cells=1):                                         # an icon has its cell and the next one, and a little light round it
+        nonlocal least, n
+        s = np.s_[y * CH:(y + 1) * CH, x * CW - 6:(x + cells + 1) * CW + 6]; least = min(least, int((off[s] > 25).sum())); left[s] = False; n += 1
+    for i in range(min(c.pal[20] >> 8 & 255, 9)): at((c.pal[40 + i * 4] >> 12) + 1, 0)
+    for y in range(ROWS):
+        w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
+        if w: at(2, y)
+        if w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
+        if w >> 1 & 7 == 3: heading = y
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 12 and least > 20
+    out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
+    out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
+    out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
+    tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
+    out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
-    c.type(b"\x1b[27u"); d.look("icons=off sidebar=off colours=always"); c.run(0.6)
+    c.type(b"\x1b[27u"); d.look("sidebar=off colours=always"); c.run(0.6)
     return out
 
 def check(d, c, sh):
