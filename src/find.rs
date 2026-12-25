@@ -407,7 +407,8 @@ fn palette(q: &Query) -> Vec<Hit> {
             let row = |r: &Row| {
                 let tab = if r.tab == usize::MAX { "in the popup".into() } else { format!("tab {}", r.tab + 1) };
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
-                let more: Vec<&str> = [&r.folder, &tab, &r.says, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
+                let many = if r.children > 0 { format!("+{}", r.children) } else { String::new() };
+                let more: Vec<&str> = [&r.folder, &tab, &r.says, &many, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
                 let first = if r.state == "none" { "   ".into() } else { format!(" {}", paint.logo(&r.agent, &r.state)) };
                 format!("{first}{}{temporary}  {}", paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
             };
