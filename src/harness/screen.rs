@@ -145,7 +145,9 @@ impl Lead {
                 "lead" => ("φ ", draw::NEON, BRIGHT),
                 _ => ("· ", FAINT, FAINT),
             };
-            for (i, t) in wrap(text, width.saturating_sub(3)).into_iter().enumerate() {
+            // What it did takes one row each: the talk is what he reads.
+            let rows = if who == "ph" { vec![cut(text, width.saturating_sub(3))] } else { wrap(text, width.saturating_sub(3)) };
+            for (i, t) in rows.into_iter().enumerate() {
                 out.push(row(vec![(c, true, if i == 0 { mark } else { "  " }.into()), (ink, false, t)]));
             }
         }
