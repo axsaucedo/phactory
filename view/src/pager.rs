@@ -163,7 +163,7 @@ impl View {
         }
         if let Some((a, b)) = self.sel {
             for r in map.rects(a, b) {
-                add(r, self.theme.lead[0], 0.40);
+                add(r, PICKED, UNDER);
             }
         }
         all
@@ -202,10 +202,21 @@ impl View {
         }
         let new = !s.is_empty() || !self.after.is_empty();
         let mut frame = String::from("\x1b[?2026h\x1b[?25l");
+        // The cells of a row with something selected say so too, behind the picture, where nobody sees it:
+        // what draws a look for a selection knows from them where to search the picture.
+        let picked: Vec<Rect> = self.sel.map_or(Vec::new(), |(a, b)| self.doc.map.rects(a, b));
+        let high = self.size.cell.1 as f64;
         for y in 0..self.shown() {
             let (n, r) = ((self.top + y).div_euclid(ROWS as i64), (self.top + y).rem_euclid(ROWS as i64));
             let id = self.strips.get(&n).map_or(0, |s| s.id);
-            frame += &format!("\x1b[{};1H{}", y + 1, term::place(id, r as usize, self.size.cols));
+            let from = (self.top + y) as f64 * high;
+            let place = term::place(id, r as usize, self.size.cols);
+            frame += &format!("\x1b[{};1H", y + 1);
+            if picked.iter().any(|p| p.y < from + high && p.y + p.h > from) {
+                frame += &format!("\x1b[48;2;{};{};{}m{place}\x1b[49m", PICKED.0, PICKED.1, PICKED.2);
+            } else {
+                frame += &place;
+            }
         }
         frame += &self.status();
         frame += "\x1b[?2026l";

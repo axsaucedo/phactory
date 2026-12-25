@@ -114,8 +114,8 @@ pub struct PaneAt {
     pub state: &'static str,
     pub title: draw::Title,
     pub zoomed: bool,
-    /// What the shader has to look for in it: 1 neon, 2 a program's selection (draw.rs).
-    pub neon: u8,
+    /// Something in it is drawn in neon (draw.rs).
+    pub neon: bool,
 }
 
 /// The rows a list has lit, in the window: what is selected in it, or in front.
@@ -173,8 +173,6 @@ pub struct PopupAt {
     pub zoomed: bool,
     /// Its agent is at work.
     pub works: bool,
-    /// As in `PaneAt`.
-    pub neon: u8,
 }
 
 /// What the frame just composed shows.
@@ -197,9 +195,10 @@ pub struct Scene {
     /// How many agents work and how many are blocked.
     pub agents: [usize; 2],
     pub panes: Vec<PaneAt>,
-    /// The rows of the window with something in neon, 24 in each: most have none,
-    /// and looking for it is most of what a pixel costs the shader.
-    pub neon: [u32; SEG - NEON],
+    /// Whether something is in neon, whether a program has something selected, and the rows
+    /// of the window with either, 24 in each: most have none, and looking for it is most of
+    /// what a pixel costs the shader.
+    pub sought: (bool, bool, [u32; SEG - NEON]),
     pub active: PaneId,
     pub segs: Vec<draw::Seg>,
     pub picked: Option<draw::Picked>,
@@ -231,7 +230,7 @@ struct PaneFx {
     title: draw::Title,
     /// Drawn over the others while it moves: it is or was zoomed.
     top: bool,
-    neon: u8,
+    neon: bool,
     /// It closed: its light goes out while the others close over it.
     ghost: bool,
 }
@@ -821,7 +820,7 @@ impl Fx {
         }
         // The light round what is in front sinks as the colours come to rest.
         let level = if matches!(l.choice(COLOURS), "active" | "auto") && !still { self.pace } else { 1.0 };
-        w[23] |= if self.popup.1 { (self.popup.0.works as u32) << 2 | (self.popup.0.neon as u32) << 3 } else { 0 };
+        w[23] |= ((self.popup.1 && self.popup.0.works) as u32) << 2 | (s.sought.1 as u32) << 3 | (s.sought.0 as u32) << 4;
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
@@ -849,7 +848,7 @@ impl Fx {
             }
         }
         if order.len() < MAX_PANES {
-            w[NEON..SEG].copy_from_slice(&s.neon); // the place of the 20th pane, which is hardly ever there
+            w[NEON..SEG].copy_from_slice(&s.sought.2); // the place of the 20th pane, which is hardly ever there
         }
         for i in 0..MAX_SEGS {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));

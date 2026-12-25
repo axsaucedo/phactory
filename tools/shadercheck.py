@@ -240,27 +240,63 @@ def neon(d, c, sh):
     d.do("focus", pane="a"); c.run(0.4)
     return out
 
+def contrast(ink, ground):
+    """The contrast of two colours as the WCAG has it: 1 for none, 21 for white on black; 7 is its best mark for text."""
+    def light(v): v = np.asarray(v) / 255; return float(np.where(v > 0.03928, ((v + 0.055) / 1.055) ** 2.4, v / 12.92) @ (0.2126, 0.7152, 0.0722)) + 0.05
+    a, b = sorted((light(ink), light(ground))); return b / a
+
 def picks(d, c, sh):
-    """A program that paints ph's selection colour (rgb 50,34,77: Claude Code does) in a row that has neon too: it
-    stays that colour, with letters of any colour on it and also as Display P3, in front and behind, on the plain
-    ground and over a picture."""
+    """What is selected has one look: ph's own, and what a program paints on ph's colour for it (rgb 50,34,77: Claude Code
+    does), also in a row with neon, over a picture, as Display P3, and in a picture of the program's at any pixel. It turns
+    with the colours of its place, can be read all the way round, and is never the colour of a state."""
     deep, on, sel = "\\033[48;2;55;13;77m", "\\033[38;2;184;44;255m", "\\033[48;2;50;34;77m"
-    lines = f"clear; printf '\\n\\n\\n  {deep}{on} main \\033[0m      {sel}\\033[38;2;255;255;255mHWHWH \\033[38;2;95;224;160mHWHWH          \\033[0m\\n'; sleep 1000"
+    words = "HWHW Hill lake, HWHW"
+    lines = f"clear; printf '\\n\\n\\n  {deep}{on} main \\033[0m      {sel}\\033[38;2;95;224;160m{words}\\033[0m\\n\\n\\n\\n              {words}\\n'; sleep 1000"
     d.do("newtab", name="f", argv=["/bin/sh", "-c", lines]); d.do("split", name="g", pane="f", data="h", argv=["/bin/sh", "-c", lines])
-    d.look("colours=always"); d.do("focus", pane="f"); c.run(1.2); raw = np.asarray(c.image()).astype(int); out, half = {}, COLS // 2 * CW
+    d.look("colours=off"); d.do("focus", pane="f"); c.run(1.2); raw = np.asarray(c.image()).astype(int); pal = list(c.pal); out, half = {}, COLS // 2 * CW
+    row, own = [y for y in range(ROWS) if words in "".join(c.screen.buffer[y][x].data[:1] for x in range(COLS))]
+    left = "".join(c.screen.buffer[row][x].data[:1] for x in range(COLS)).index(words); wide = len(words)
+    def draw(im, pal, turn=0, ms=0): p = list(pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff; return np.asarray(sh.run(Image.fromarray(im.astype("uint8")), p)).astype(int)
+    at = lambda x0, n=0: np.s_[row * CH - n:(row + 1) * CH + n, x0 + left * CW - n:x0 + (left + wide) * CW + n]
+    ink = raw[at(0)].min(axis=2) > 250; ground = (raw[at(0)] == (50, 34, 77)).all(axis=2); inner = np.zeros(ground.shape, bool); inner[5:-5, 5:-5] = True
+    a = draw(raw, pal); got = tuple(int(v) for v in a[row * CH + 4, (left + 4) * CW + 8]); far = max(abs(x - y) for x, y in zip(got, (54, 37, 67)))
+    out[f"a selection: the exact colour of its ground at one place {got}"] = far <= 2
+    # Once round the colours: how well the least readable place reads, and how near its line comes to the colours of the states.
+    least, near = 99.0, 999.0
+    for turn in range(0, 65536, 4096):
+        for x0, in_front in ((0, True), (half, False)):
+            o = draw(raw, pal, turn)[at(x0)]
+            for k in range(0, wide * CW, CW * 2):
+                s = np.s_[:, k:k + CW * 2]
+                if ink[s].sum() > 8: least = min(least, contrast(np.median(o[s][ink[s]], axis=0), np.median(o[s][(ground & inner)[s]], axis=0)))
+            line = o[1, 8:-8]; line = line / line.max(axis=1, keepdims=True)                   # its hue, as bright as it can be
+            for state in ((255, 112, 10), (255, 219, 71), (10, 204, 107), (107, 255, 158), (255, 41, 71), (255, 107, 107)): near = min(near, float(np.abs(line * 255 - np.array(state) / max(state) * 255).sum(axis=1).min()))
+    out[f"a selection: its letters can be read all round the colours, in front and behind (contrast {least:.1f})"] = least > 7
+    out[f"a selection: its line is no state's colour, all round ({near:.0f} of 765 from the nearest)"] = near > 40
+    b = draw(raw, pal, 20000); turned = np.abs(a - b).max(axis=2)[at(0)][ground].mean(); out[f"a selection turns with the colours ({turned:.0f})"] = turned > 15
+    out["a selection stands still by itself"] = np.abs(a - draw(raw, pal, 0, 700)).max(axis=2)[at(0, 6)].max() == 0
+    lamp = [np.median(a[at(x0)][1, 8:-8].max(axis=1)) for x0 in (0, half)]; out[f"a selection behind has a dimmer line ({lamp[1]:.0f} for {lamp[0]:.0f})"] = lamp[0] > 200 and lamp[1] < 160
+    off = np.abs(a - draw(raw, [*pal[:39], pal[39] & ~8, *pal[40:]])).max(axis=2); off[at(0, 7)] = off[at(half, 7)] = 0; out["a selection: nothing changes but it and 7 pixels round it"] = off[:, :].max() == 0
+    # In every form that a picture comes in, the same.
     filled = np.zeros(raw.shape[:2], bool)
     for y in range(ROWS):
         for x in range(COLS): filled[y * CH:(y + 1) * CH, x * CW:(x + 1) * CW] = c.screen.buffer[y][x].bg != "default"
-    row = next(y for y in range(ROWS) if "main" in "".join(c.screen.buffer[y][x].data[:1] for x in range(COLS)))
     wall = np.full(raw.shape, 30.0); wall[:, :, 1] -= np.arange(raw.shape[1]) % 64 // 8 * 3
     for space, conv in (("", lambda a: a.astype("uint8")), (" in P3", p3)):
         for what, im in (("", raw), (" over a picture", np.where(filled[..., None], raw, np.maximum(raw, wall)))):
-            im = conv(im); o = np.asarray(sh.run(Image.fromarray(im), c.pal)).astype(int); off = np.abs(o - im.astype(int)).max(axis=2)
-            for name, x0 in (("in front", 0), ("behind", half)):
-                at = np.s_[row * CH:(row + 1) * CH, x0 + 16 * CW:x0 + half - 20 * CW]; there = (raw[at] == (50, 34, 77)).all(axis=2)
-                far = float(off[at][filled[at]].max()); out[f"a program's selection{space}{what}, {name}: it keeps its colour, and the letters theirs"] = (there.sum() > 2000 and far <= 2, far)
+            off = np.abs(draw(conv(im), pal) - a)[at(0)].max(axis=2); worst = float(np.percentile(off[4:-4, 4:-4], 99.5)); out[f"a program's selection{space}{what}: the same ({worst:.0f})"] = worst <= 12
+    # In a picture that the program drew the band is at any pixel, 46 high, with letters of any size.
+    im = raw.copy(); im[row * CH - 40:(row + 1) * CH + 40, CW * 2:CW * 40] = (11, 9, 18); big = np.asarray(c.image().crop((left * CW, row * CH, (left + 10) * CW, (row + 1) * CH)).resize((250, 52))).astype(int)
+    y, x = row * CH - 9, CW * 9 + 5; im[y:y + 52, x:x + 250] = np.maximum(big, (50, 34, 77)); o = draw(im, [*pal[:218], *[0xffffff] * 6, *pal[224:]])
+    left_over = int(((np.abs(o - (50, 34, 77)).max(axis=2) < 3)[y:y + 52, x:x + 250]).sum()); out[f"a selection in a program's picture: all of its ground is found ({left_over} pixels are not)"] = left_over < 30
+    out["a selection in a program's picture: a line round it, and nothing far from it"] = np.median(o[y + 1, x + 8:x + 240].max(axis=1)) > 200 and np.median(o[y + 8:y + 40, x + 1].max(axis=1)) > 200 and (o[y - 7:y - 6, x:x + 250] == (11, 9, 18)).all()
+    # ph's own over the same words: moved up to that row in the numbers, it is the same picture.
+    c.type(b"\x1b[<0;%d;%dM\x1b[<32;%d;%dM" % (left + 1, own + 1, left + wide, own + 1)); c.run(0.6); mine = np.asarray(c.image()).astype(int); p = list(c.pal); o = draw(mine, p)
+    up = (own - row) * CH; mine[row * CH:(row + 1) * CH, left * CW:(left + wide) * CW] = mine[own * CH:(own + 1) * CH, left * CW:(left + wide) * CW]; p[248], p[249] = p[248] - (own - row), p[249] - (own - row); p[39] &= ~8
+    off = np.abs(draw(mine, p) - a)[at(0)].max(axis=2); worst, few = float(np.percentile(off, 95)), int((off > 30).sum()); out[f"ph's own selection and a program's look the same ({worst:.0f}, and {few} pixels of {off.size} by more than 30)"] = (pal[16 + 235] & 3) == 0 and (c.pal[16 + 235] & 3) == 1 and worst <= 24 and few < off.size / 100
+    c.type(b"\x1b[<0;%d;%dm" % (left + wide, own + 1)); c.run(0.6)
     for p in "fg": d.do("kill", pane=p)
-    d.do("focus", pane="a"); c.run(0.4)
+    d.look("colours=always"); d.do("focus", pane="a"); c.run(0.4)
     return out
 
 def rests(d, c, sh):
@@ -401,7 +437,10 @@ def check(d, c, sh):
     for what, ok in neon(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, (ok, got) in (rests(d, c, sh) | picks(d, c, sh)).items():
+    for what, ok in picks(d, c, sh).items():
+        print(("ok    " if ok else "FAIL  ") + what)
+        if not ok: bad.append(what)
+    for what, (ok, got) in rests(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f": {got}"))
         if not ok: bad.append(what)
     for what, n in marks(d, c, sh).items():
