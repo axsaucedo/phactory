@@ -1,12 +1,12 @@
 // `ph harness`: the lead, the one session that runs the others for the owner. It is a program in
 // a pane of ph. This file is its loop: what he types and what happens to the sessions
 // become reasons to think, one wake at a time. The thinking is mind.rs (`claude -p`), what it can do
-// and may not is hands.rs, what is news is fleet.rs, what it knows is notes.rs, and
+// and may not is hands.rs, what is news is fleet.rs, what it knows is known.rs, and
 // what he sees is screen.rs. While nothing happens no model is called.
 mod fleet;
 mod hands;
+mod known;
 mod mind;
-mod notes;
 mod screen;
 
 use crate::client;
@@ -102,8 +102,8 @@ pub fn run(a: &[String]) -> Result<String, String> {
         let me = client::my_pane();
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
-            notes::setup()?;
-            client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": notes::dir(), "argv": [exe.as_str(), "harness", "--session-id", LEAD, "--model", &model]}))?;
+            known::setup()?;
+            client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "harness", "--session-id", LEAD, "--model", &model]}))?;
             client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
         }
         return Ok(LEAD.into());
@@ -112,7 +112,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
     if me.is_empty() {
         return Err("the lead runs in a pane of ph: ph harness opens it".into());
     }
-    notes::setup()?;
+    known::setup()?;
     let mut l = Lead::new(me, model, tx);
     let tty = Raw::enter();
     out(MOUSE);
@@ -125,7 +125,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
 impl Lead {
     fn new(me: String, model: String, tx: Sender<Msg>) -> Lead {
         let now = Instant::now();
-        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), watch: Default::default(), greeted: false, tasks: notes::read("tasks.md"), said: notes::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: String::new(), mode: Mode::Working, awake: None, declared: now, load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
+        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), watch: Default::default(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: String::new(), mode: Mode::Working, awake: None, declared: now, load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
     }
 
     /// Until its terminal goes away. Reading keys, asking ph and thinking each have a thread of
@@ -172,7 +172,7 @@ impl Lead {
     }
 
     fn say(&mut self, who: &str, text: &str) {
-        notes::day(who, text);
+        known::day(who, text);
         self.said.push((who.into(), text.into()));
         self.back = 0;
     }
@@ -182,21 +182,17 @@ impl Lead {
             Msg::Fleet(Ok(f)) => {
                 let news = self.watch.look(&f, &self.me);
                 self.fleet = f;
-                self.tasks = notes::read("tasks.md");
+                self.tasks = known::read("tasks.md");
                 if !self.greeted {
                     self.greeted = true;
                     // Not in the file of the day: it is only how things stood.
-                    self.said.push(("lead".into(), self.fleet.greeting(notes::tasks(&self.tasks, "Next").len())));
+                    self.said.push(("lead".into(), self.fleet.greeting(known::tasks(&self.tasks, "Next").len())));
                 }
                 for n in news {
                     self.say("ph", &n);
                     self.pending.push(n);
                 }
-                let mut l = [0f64; 1];
-                // SAFETY: getloadavg writes one number into the array.
-                if unsafe { libc::getloadavg(l.as_mut_ptr(), 1) } == 1 {
-                    self.load = l[0];
-                }
+                self.load = load();
                 // Without it a session says "working" and gets nowhere.
                 let every = if self.login { LOGIN } else { LOGIN / 10 };
                 if self.asked_login.elapsed() > every && (!self.login || self.fleet.count("working") > 0) {
@@ -399,6 +395,14 @@ impl Lead {
             self.ask_login();
         }
     }
+}
+
+/// How many programs want a processor, over the last minute.
+fn load() -> f64 {
+    let mut l = [0f64; 1];
+    // SAFETY: getloadavg writes one number into the array.
+    unsafe { libc::getloadavg(l.as_mut_ptr(), 1) };
+    l[0]
 }
 
 /// With PH_AWAKE_DRY only a line in that file, as for the runs of the daemon.

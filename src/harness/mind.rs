@@ -2,7 +2,7 @@
 // and no memory of its own. What it wants done it says as actions, and hands.rs does them or
 // refuses. Not here: when to think (harness.rs).
 use super::hands::{self, Action};
-use super::{Msg, fleet, notes};
+use super::{Msg, fleet, known};
 use crate::temp::local;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -39,7 +39,7 @@ fn program() -> Command {
     let line = std::env::var("PH_LEAD_MIND").unwrap_or_else(|_| "claude".into());
     let mut words = line.split_whitespace();
     let mut c = Command::new(words.next().unwrap_or("claude"));
-    c.args(words).current_dir(notes::dir()).stderr(Stdio::null());
+    c.args(words).current_dir(known::dir()).stderr(Stdio::null());
     for k in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "PH_PANE"] {
         c.env_remove(k);
     }
@@ -54,7 +54,7 @@ pub fn login() -> bool {
 
 fn ask(model: &str, prompt: &str) -> Result<Answer, String> {
     use std::os::unix::process::CommandExt;
-    let system = format!("{}\n\n{}\n\n# The skill of ph, which every agent has\n\n{}", notes::read("CLAUDE.md"), hands::ACTIONS, crate::rows::skill());
+    let system = format!("{}\n\n{}\n\n# The skill of ph, which every agent has\n\n{}", known::LEAD.trim_end(), hands::ACTIONS, crate::rows::skill());
     let mut c = program();
     c.args(["-p", "--model", model, "--output-format", "json", "--json-schema", &hands::schema().to_string(), "--system-prompt", &system]);
     c.args(["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]);
@@ -89,9 +89,9 @@ pub fn wake(me: &str, model: &str, why: &str, tx: &Sender<Msg>) {
     let mut did = String::new();
     for round in 1..=ROUNDS {
         let sessions = fleet::now(me).map_or_else(|e| format!("ph does not answer: {e}"), |f| f.table(me, true));
-        let said: String = notes::said(40).iter().map(|(who, t)| format!("{who}: {t}\n")).collect();
-        let mandate = Some(notes::mandate()).filter(|m| !m.is_empty()).unwrap_or("There is none, so you may say yes to nothing.".into());
-        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened)\n\n{said}\n# The sessions now, {}\n\n{sessions}\n# Why you are awake\n\n{why}\n", notes::read("rules.md"), notes::read("tasks.md"), notes::read("learned.md"), local(c"%A %Y-%m-%d %H:%M"));
+        let said: String = known::said(40).iter().map(|(who, t)| format!("{who}: {t}\n")).collect();
+        let mandate = Some(known::mandate()).filter(|m| !m.is_empty()).unwrap_or("There is none, so you may say yes to nothing.".into());
+        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n\n{sessions}\n# Why you are awake\n\n{why}\n", known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), local(c"%A %Y-%m-%d %H:%M"), super::load());
         if !did.is_empty() {
             prompt += &format!("\n# What you have done about it already, and what came of it\n\n{did}\nSay only what is new. With no more actions you go back to sleep.\n");
         }

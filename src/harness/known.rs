@@ -7,8 +7,9 @@ use crate::temp::local;
 use std::fs;
 use std::io::Write;
 
-/// How the lead works. The file in the folder is what counts: it is put there once.
-const LEAD: &str = include_str!("lead.md");
+/// How the lead works. Built in, and not CLAUDE.md in the folder: that one is for Claude Code
+/// itself as the lead, which has the same folder and other hands.
+pub const LEAD: &str = include_str!("lead.md");
 const TASKS: &str = "# Tasks\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n";
 /// What the lead may write. Nothing else on the disk.
 const OWN: [&str; 3] = ["rules.md", "tasks.md", "learned.md"];
@@ -20,7 +21,7 @@ pub fn dir() -> String {
 pub fn setup() -> Result<(), String> {
     let d = dir();
     fs::create_dir_all(format!("{d}/days")).map_err(|e| format!("cannot make {d}: {e}"))?;
-    for (name, text) in [("CLAUDE.md", LEAD), ("rules.md", "# Rules\n"), ("tasks.md", TASKS), ("learned.md", "# Learned\n")] {
+    for (name, text) in [("rules.md", "# Rules\n"), ("tasks.md", TASKS), ("learned.md", "# Learned\n")] {
         let path = format!("{d}/{name}");
         if !std::path::Path::new(&path).exists() {
             fs::write(&path, text).map_err(|e| format!("cannot write {path}: {e}"))?;
@@ -115,6 +116,12 @@ pub fn mandate_line(n: &str) -> Result<String, String> {
     }
     let n = n.trim();
     all.lines().find_map(|l| l.strip_prefix(n)?.strip_prefix(". ")).filter(|_| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).map(String::from).ok_or_else(|| format!("refused: the mandate has no line {n:?}"))
+}
+
+pub fn ledger_end() -> String {
+    let all = fs::read_to_string(format!("{}/mandate-ledger.md", client::dir())).unwrap_or_default();
+    let lines: Vec<&str> = all.lines().collect();
+    if lines.is_empty() { "None.\n".into() } else { lines[lines.len().saturating_sub(10)..].join("\n") + "\n" }
 }
 
 pub fn ledger(line: &str) -> Result<(), String> {

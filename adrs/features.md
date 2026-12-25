@@ -159,6 +159,11 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
 ## Read files and see pictures
 
 | What you can do, and why | How | Proof |

@@ -1,7 +1,7 @@
 // What the lead's pane shows: at the left what was said and the line to type in, at the right
 // who waits for the owner, the sessions under their projects, and the list. In a narrow pane
 // one above the other. Only drawing: the state is Lead's (harness.rs).
-use super::{Lead, Mode, notes};
+use super::{Lead, Mode, known};
 use crate::look::{Rgb, mix};
 use crate::quick::Box as Field;
 use crate::vt::{clusters, columns};
@@ -83,7 +83,7 @@ impl Lead {
             }
             out.push(row(vec![]));
         }
-        let now = notes::tasks(&self.tasks, "Now");
+        let now = known::tasks(&self.tasks, "Now");
         let mut projects: Vec<&str> = Vec::new();
         for p in self.fleet.sessions() {
             if !projects.contains(&p.project.as_str()) {
@@ -118,7 +118,7 @@ impl Lead {
             out.push(row(vec![(FAINT, false, "no sessions yet".into())]));
         }
         for (name, c) in [("Waits for you", amber), ("Next", self.colours[0])] {
-            let all = notes::tasks(&self.tasks, name);
+            let all = known::tasks(&self.tasks, name);
             if !all.is_empty() {
                 out.push(row(vec![]));
                 out.push(head(&name.to_lowercase(), c));
