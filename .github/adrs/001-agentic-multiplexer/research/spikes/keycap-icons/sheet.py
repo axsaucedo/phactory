@@ -18,7 +18,7 @@ void mainImage(out vec4 o, in vec2 p) {{
     CELL = vec2({w}.0, {h}.0); GLOW = 1.0; REACH = 1.0; LEVEL = 1.0; DRIFT = 0.0; SPAN = TURN * CELL.x; PAPER = vec3(0.0); ICONS = true;
     C1 = vec3(168., 112., 255.) / 255.; C2 = vec3(0., 176., 255.) / 255.; C3 = vec3(255., 94., 135.) / 255.;
     int i = int(p.x / {PITCH(S)}.0); vec2 at = vec2(float(i) * {PITCH(S)}.0 + 6.0, 6.0);
-    o = vec4(i < {n} ? icon(vec3(0.0), p, at, i + 1, {lit}.0) : NUMBERS[(i - {n}) % {k}] > 0 ? tabIcon(vec3(0.0), p, at, i >= {n + k}, {'NUMBERS[(i - %d) %% %d]' % (n, k) if glyph else '100'}, {lit}.0) : folder(vec3(0.0), p, at, i >= {n + k}, 0, {lit}.0), 1.0); }}'''
+    o = vec4(i < {n} ? icon(vec3(0.0), p, at, i + 1, {lit}.0) : NUMBERS[(i - {n}) % {k}] > 0 ? tabIcon(vec3(0.0), p, at, i >= {n + k}, {'NUMBERS[(i - %d) %% %d]' % (n, k) if glyph else '100'}, {lit}.0) : folder(vec3(0.0), p, at, i >= {n + k}, {lit}.0), 1.0); }}'''
         if not glyph:
             a = 'on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);'; assert a in t; t = t.replace(a, 'on = 0.0;')
         sc.ROOT = W.ROOT / 'tmp/keycaps/sheet'; (sc.ROOT / 'shader').mkdir(parents=True, exist_ok=True); (sc.ROOT / 'shader/phactory.glsl').write_text(t)

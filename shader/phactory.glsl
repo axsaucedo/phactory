@@ -486,37 +486,30 @@ vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
     float w = max((pin ? 2.6 : 2.4) * u, 1.6), r = ((pin ? 18.0 : 14.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
     return pin ? mix(col, mix(iconInk(p, lit), vec3(1.0), 0.15) * iconDim(lit), on) : tile(col, p, at, lit, on);
 }
-// The folder of a heading, whatever that is of. Open, its front leans out of it. n: a number up to 99 that is cut
-// out of its front, or 0. In a box of 23 by 23.
-vec3 folder(vec3 col, vec2 p, vec2 at, bool open, int n, float lit) {
-    float u = capSize() / 23.0, dim = iconDim(lit), back = 1e3, front, hole = 1e3, r = 4.6;     // half a digit is 4.6 high
-    vec2 v = (p - at) / u, mid = open ? vec2(11.7, 14.9) : vec2(11.5, 13.2);                     // mid: of its front
-    float far = HOT ? 12.0 : 3.0;
-    if (min(v.x, v.y) < -far || max(v.x, v.y) > 23.0 + far) return col;
+// The folder of a project's heading. Open, its front leans out of it. In a box of 23 by 23.
+vec3 folder(vec3 col, vec2 p, vec2 at, bool open, float lit) {
+    float u = capSize() / 23.0, dim = iconDim(lit), back = 1e3, front;
+    vec2 v = (p - at) / u;
+    if (min(v.x, v.y) < -3.0 || max(v.x, v.y) > 26.0) return col;
     if (open) {
         back = min(sdRound(v, vec4(0.0, 4.5, 18.5, 20.0), 2.5), sdRound(v, vec4(0.0, 1.5, 9.5, 9.0), 2.0));
-        front = sdRound(v + vec2((v.y - mid.y) * 0.28, 0.0), vec4(2.4, 8.4, 21.0, 21.4), 2.2) * 0.96;
+        front = sdRound(v + vec2((v.y - 14.9) * 0.28, 0.0), vec4(2.4, 8.4, 21.0, 21.4), 2.2) * 0.96;
     } else front = min(sdRound(v, vec4(0.5, 5.0, 22.5, 21.4), 2.5), sdRound(v, vec4(0.5, 1.8, 10.5, 10.0), 2.0));
-    vec2 d = (v - mid) / r, two = vec2(3.7 / r, 0.0);
-    if (n > 9 && n < 20) d.x += 0.7 / r;                             // a 1 leaves room at its left
-    if (n > 9) hole = min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u));
-    else if (n > 0) hole = sdIcon(n, d, r * u);
     vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * dim;
-    if (HOT) col = aura(col, p, at, min(back, front) * u);
     col = mix(col, c * 0.55, ia(back * u, 0.0) * (1.0 - ia((front - 1.3) * u, 0.0)));
-    return mix(col, c, ia(front * u, 0.0) * (1.0 - ia((hole * r - 0.95) * u, 0.0)));
+    return mix(col, c, ia(front * u, 0.0));
 }
 
 // The heading of a tab: the line under ph's own tabs, as it rises over one of them. Open, the tab is full and its number
 // is a hole in it; closed there is only the line, and the number stands under it. n: its number up to 99, or more for none.
 vec3 tabIcon(vec3 col, vec2 p, vec2 at, bool open, int n, float lit) {
-    float u = capSize() / 23.0, hole = 1e3, r = 4.6, far = HOT ? 12.0 : 3.0;
+    float u = capSize() / 23.0, hole = 1e3, r = 4.6, far = HOT ? 12.0 : 3.0;                      // half a digit is 4.6 high
     vec2 v = (p - at) / u, mid = vec2(11.5, 13.2);
     if (min(v.x, v.y) < -far || max(v.x, v.y) > 23.0 + far) return col;
     float body = sdRound(v, vec4(3.0, 3.6, 20.0, 40.0), 4.2), foot = v.y > 0.0 ? sdRound(v, vec4(-0.5, 19.0, 23.5, 21.0), 0.6) : 1e3, k = max(5.0 - abs(body - foot), 0.0);
     float all_ = max(min(body, foot) - k * k / 20.0, v.y - 21.0), in_ = sdRound(v, vec4(4.7, 5.4, 18.3, 40.0), 2.8);   // the foot goes over into the side in a curve
     vec2 d = (v - mid) / r, two = vec2(3.7 / r, 0.0);
-    if (n > 9 && n < 20) d.x += 0.7 / r;
+    if (n > 9 && n < 20) d.x += 0.7 / r;                             // a 1 leaves room at its left
     if (n > 9 && n < 100) hole = min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u));
     else if (n < 10) hole = sdIcon(n, d, r * u);
     vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * iconDim(lit);
@@ -782,7 +775,7 @@ vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
     }
     HOT = WAITS && n > 0 && n < 10;
     if (n > 0 && pin < 0) return tabIcon(col, p, vec2(left + 1.0, y), kind == 3, n, lit);
-    return folder(col, p, vec2(left + 1.0, y), kind == 3, pin < 0 ? n : 0, lit);
+    return folder(col, p, vec2(left + 1.0, y), kind == 3, lit);
 }
 
 // ---- the cursor -------------------------------------------------------------------------------------------------
