@@ -2,7 +2,7 @@
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
 use super::children;
-use super::pane::{Fg, Pane};
+use super::pane::{Fg, Pane, env_of};
 use super::popup::Kind;
 use super::render::Client;
 use super::saved::is_shell;
@@ -169,7 +169,7 @@ impl Core {
                 // Beside the popup is beside what it floats over.
                 let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
                 let was = self.view();
-                match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &[]) {
+                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env)) {
                     Ok(id) => {
                         self.opened(id, &r);
                         // A pane opened by an agent (from a pane), or by a program that

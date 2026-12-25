@@ -130,6 +130,8 @@ pub struct Req {
     pub from: String,
     /// `newtab`, `split`: he stays where he is, as if a pane had asked.
     pub no_focus: bool,
+    /// `newtab`, `split`, `popup`: variables for its program, beside those of the daemon.
+    pub env: std::collections::BTreeMap<String, String>,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
     /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane

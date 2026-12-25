@@ -170,8 +170,9 @@ fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
+            let mut env = serde_json::Map::new();
             let (mut dir, mut name, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--env" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -183,6 +184,7 @@ fn main() {
                     }
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) if o == "--env" => env.extend([variable(v)]),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
@@ -191,25 +193,26 @@ fn main() {
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
             let mut r = json!({"op": "popup", "cwd": ""});
-            let (mut dir, mut as_json) = (".".to_string(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "--size" | "--at" | "--title" | "--json" | "--")) {
+            let (mut dir, mut as_json, mut env) = (".".to_string(), false, serde_json::Map::new());
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "--env" | "--size" | "--at" | "--title" | "--json" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) if o == "--env" => env.extend([variable(v)]),
                         Some(v) => r[&o[2..]] = json!(v),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
                 }
             }
             r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
-            r["argv"] = json!(rest.collect::<Vec<_>>());
+            (r["argv"], r["env"]) = (json!(rest.collect::<Vec<_>>()), json!(env));
             opened(call(r), as_json)
         }
         "send" if a.len() > 2 => {
@@ -352,6 +355,12 @@ fn main() {
         }
     };
     std::process::exit(code)
+}
+
+/// NAME=VALUE of an --env.
+fn variable(s: &str) -> (String, Value) {
+    let (k, v) = s.split_once('=').unwrap_or_else(|| fail_exit(&format!("--env needs NAME=VALUE, not {s:?}")));
+    (k.into(), json!(v))
 }
 
 fn fail_exit(e: &str) -> ! {

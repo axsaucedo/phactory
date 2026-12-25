@@ -3,6 +3,7 @@
 // resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
 // keys and clicks close it (keys.rs).
 use super::list::List;
+use super::pane::env_of;
 use super::{Core, Tab, size};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::proto::Req;
@@ -104,17 +105,17 @@ impl Core {
         if self.list.is_some() {
             return Err("one of ph's own lists is open; one popup at a time".into());
         }
-        self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
+        self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape, &env_of(r)?)
     }
 
-    pub(super) fn open_popup(&mut self, argv: Vec<String>, cwd: &str, title: &str, shape: Shape) -> Result<PaneId, String> {
+    pub(super) fn open_popup(&mut self, argv: Vec<String>, cwd: &str, title: &str, shape: Shape, env: &[(&str, String)]) -> Result<PaneId, String> {
         let Some(front) = self.front() else { return Err("there is no tab to open a popup over".into()) };
         let cwd = if cwd.is_empty() { self.panes.get(&front).map(|p| self.fg_info(p).cwd).unwrap_or_default() } else { cwd.into() };
         let explicit = !argv.is_empty();
         let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
         let (id, name) = self.fresh("");
         let r = layout::inner(shape.rect(self.area_all()), self.pad());
-        self.start_pane(id, name, argv.clone(), argv, (cwd, &[]), size(r))?;
+        self.start_pane(id, name, argv.clone(), argv, (cwd, env), size(r))?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
@@ -141,7 +142,7 @@ impl Core {
         argv.extend(command.split(' ').chain(["--pane"]).map(String::from));
         // About the agent in the popup, and seen from the pane under that.
         argv.extend(name(under.as_ref().map(|u| u.id)).into_iter().chain(front));
-        let opened = self.open_popup(argv, "", title, shape);
+        let opened = self.open_popup(argv, "", title, shape, &[]);
         match (&mut self.popup, opened) {
             (Some(p), Ok(_)) => (p.kind, p.under) = (Kind::Own(key), under),
             (p, Ok(_)) => *p = under.map(|u| *u),
@@ -228,7 +229,7 @@ impl Core {
     pub(super) fn shader_note(&mut self) {
         if self.popup.is_none()
             && self.list.is_none()
-            && self.open_popup(vec![ph(), "shader-note".into()], "", "shader", self.cells(56, 12)).is_ok()
+            && self.open_popup(vec![ph(), "shader-note".into()], "", "shader", self.cells(56, 12), &[]).is_ok()
             && let Some(p) = &mut self.popup
         {
             p.kind = Kind::Note;
