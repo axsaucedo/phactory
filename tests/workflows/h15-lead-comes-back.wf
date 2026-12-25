@@ -18,6 +18,5 @@ say lead and now?
 expect@10 lead.text~="φ Still round 3." mind.log~="lead: The parser is at round 3." mind.calls.last~="--model haiku"
 signal lead 9
 gone lead
-phrun K close lead
 phrun H harness
-expect@10 focus=lead lead.text~="φ Still round 3." lead.text~="1 on the list."
+expect@10 focus=lead tabs=2 lead.text~="φ Still round 3." lead.text~="1 on the list."

@@ -100,6 +100,10 @@ pub fn run(a: &[String]) -> Result<String, String> {
     }
     if !inside {
         let me = client::my_pane();
+        // One that was killed leaves its pane behind, with what it said last.
+        if ended(&me) {
+            client::ask(&me, json!({"op": "kill", "pane": LEAD}))?;
+        }
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
             known::setup()?;
@@ -120,6 +124,12 @@ pub fn run(a: &[String]) -> Result<String, String> {
     out(NO_MOUSE);
     drop(tty);
     Ok(String::new())
+}
+
+fn ended(me: &str) -> bool {
+    let s: serde_json::Value = client::ask(me, json!({"op": "state"})).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let mut panes = s["tabs"].as_array().into_iter().flatten().flat_map(|t| t["panes"].as_array().into_iter().flatten());
+    panes.any(|p| p["name"] == LEAD && p["exit"].as_str().is_some_and(|e| !e.is_empty()))
 }
 
 impl Lead {
