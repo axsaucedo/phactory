@@ -1,6 +1,5 @@
 # Plain stable Rust. With our own thin binding nothing needs a newer compiler
-# than this (the community wrapper had asked for 1.96). It is one version and not
-# "stable", so that a new clippy cannot fail the build of someone who changed nothing.
+# than the machine's default (the community wrapper had asked for 1.96).
 [toolchain]
-channel = "1.95.0"
+channel = "stable"
 components = ["clippy", "rustfmt"]
