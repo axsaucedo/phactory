@@ -160,6 +160,8 @@ make clean          # remove build output and test leftovers
 | Path | What is there |
 |---|---|
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
+| `README.md`, `docs/guide.md`, `docs/troubleshooting.md` | For whoever uses ph: the first 10 minutes, everything to look up, and what to do when something does not work. |
+| `CONTRIBUTING.md` | How to build, test and send a change. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |

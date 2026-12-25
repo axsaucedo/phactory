@@ -88,10 +88,10 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
-He says "scan the jobs every Saturday at 9". That is one command:
+He says "check the dependencies every Saturday at 9". That is one command:
 
 ```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h "Run the weekly dependency check skill"
 # deps-check: every Saturday at 09:00, next 2026-12-26 09:00
 ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
 ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'
@@ -156,7 +156,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph close <pane>...`: close panes and end their programs; a temporary one is discarded, and held for a day.
 - `ph close-tab <tab>`: close every pane in a tab, by its number.
 - `ph focus <pane> | --tab N|next|previous | --waiting`: bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks. Prints the pane's name. `--json`: `{"pane":"p5"}`
-- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim).
+- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim).
 - `ph zoom <pane> [--off]`: a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed.
 - `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
 - `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
