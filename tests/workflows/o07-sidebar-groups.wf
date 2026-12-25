@@ -28,7 +28,7 @@ expect T.row.11~="bash · tab 2 · src"
 say D ask
 expect D.state=blocked T.row.10~="│ shop " T.row.14~="│ docs " T.sgr.4.15~="38;2;251;183;41"
 # With the keys: the switch is the first entry at the bottom.
-termkeys T C-a g C-j
+termkeys T C-a m C-j
 expect side_at=switch T.row.35~="▌~  projects" focus=p1
 termkeys T Enter
 expect side_at=switch T.row.35~="▌~  tabs" focus=p1 active=1 T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 fix" T.row.14~="│    bash ← desk" T.row.16~="│ 4 docs" T.screen~="│ 5 usr"
@@ -47,7 +47,7 @@ term U 140 40
 expect U.row.35~="│ ~  tabs" U.row.13~="│ 3 fix"
 # A project's name finds the panes in it, and the switch is found by its own.
 phrun L look group=projects
-termkeys U C-a g / s h o p
+termkeys U C-a m / s h o p
 expect U.row.3~="│ shop " U.row.4~="bash" U.row.5~="bash" U.screen!~="│ docs" side_at=S
 termkeys U C-u p r o j
 expect U.row.3~="#  Projects" U.row.4~="~  projects"

@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 14
+#define VERSION 15
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -41,7 +41,7 @@ float LAP;                      // the clock of what shows an agent at work: a t
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 bool MORE;                      // there are more tabs than the 16 we are told of; cells draw those
-bool LOGOS;                     // an agent's state is the colour of its tool's logo, a picture in the cells of the marks
+bool LOGOS;                     // an agent's state is the colour of its tool's logo, a picture in the cells of the marks; not in ASCII
 vec3 PAPER, C1, C2, C3, HAZE;
 int PAD;
 bool WAITS;                     // C-a was pressed, and ph waits for the key after it: a state, there at once and gone at once
@@ -329,25 +329,16 @@ vec3 title(vec2 s) {
 }
 
 // ---- a working agent -----------------------------------------------------------------------------------------
-// The marks of the other states, as shapes of one size on one line, where a font has them in five sizes: an
-// open ring for idle, a triangle for blocked, a disc for done, a cross for error. Unknown keeps its letter.
+// The marks before the counts of the status line, as shapes of one size on one line, where a font has them in
+// three sizes: a triangle for blocked, a disc for done, a cross for error.
 const float MARKY = 0.545;      // the middle of a small letter, in cells from its top: marks and logo sit on it
 vec3 markOf(vec3 col, vec3 c, vec2 v, int st) {
     float r = CELL.x * 0.31;
-    if (st == 1) return ink(col, c, aa(abs(length(v) - r), 0.75));
     if (st == 4) return ink(col, c, aa(length(v), r + 0.3));
     if (st == 5) return ink(col, c, aa(sdSeg(abs(v), vec2(0.0), vec2(r * 0.72)), 1.15));
     vec2 q = vec2(abs(v.x), v.y - r * 0.16), n = vec2(0.866, -0.5);                 // its corners are round
     float a = dot(q, n) - r * 0.34, b = q.y - r * 0.34;
     return ink(col, c, aa(a > 0.0 && b > 0.0 ? length(q - vec2(r * 0.59, r * 0.34)) : max(a, b), r * 0.32));
-}
-// A working one on the tab: a ring with a light going round it, paler on the tab in front, whose fill has blue in it.
-vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
-    vec2 v = p - mid;
-    float turn = STILL ? 0.0 : LAP / 1300.0, t = fract(atan(v.y, v.x) / TAU - turn);
-    col = ink(col, c, aa(abs(length(v) - r), 1.3) * (0.22 + 0.78 * t * t));
-    vec2 h = mid + r * vec2(cos(turn * TAU), sin(turn * TAU));
-    return shine(ink(col, mix(c, vec3(1.0), 0.6), aa(length(p - h), 1.6)), BLUE, exp(-length(p - h) / 1.8) * 0.45);
 }
 // A logo, which is a picture: it stays as it is, but for a light that runs over the one of a working agent.
 // u: 0 to 1 over its cells.
@@ -574,22 +565,35 @@ vec3 folder(vec3 col, vec2 p, vec2 at, bool open, float lit) {
     return mix(col, c, ia(front * u, 0.0));
 }
 
-// The heading of a tab: the line under ph's own tabs, as it rises over one of them. Open, the tab is full and its number
-// is a hole in it; closed there is only the line, and the number stands under it. n: its number up to 99, or more for none.
+// The heading of a tab, with its number, up to 99, or more for none. Three forms, and HEADING says which is drawn: 1 a tab of
+// ph's own, narrow and without feet, whose number is a hole in it when it is open; 2 a corner, only a line on top and one at
+// the right, with room for a larger number; 3 the number on a tile, as an entry has its sign.
+const int HEADING = 2;
+// How far v, from the middle of a number, is from its strokes. r: half its height.
+float sdNumber(vec2 v, int n, float r, float u) {
+    vec2 d = v / r, two = vec2(0.80, 0.0);
+    if (n > 99) return 1e3;
+    if (n < 10) return sdIcon(n, d, r * u) * r;
+    if (n < 20) d.x += 0.15;                                         // a 1 leaves room at its left
+    return min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u)) * r;
+}
 vec3 tabIcon(vec3 col, vec2 p, vec2 at, bool open, int n, float lit) {
-    float u = capSize() / 23.0, hole = 1e3, r = 4.6, far = HOT ? 12.0 : 3.0;                      // half a digit is 4.6 high
-    vec2 v = (p - at) / u, mid = vec2(11.5, 13.2);
+    float u = capSize() / 23.0, far = HOT ? 12.0 : 3.0, dim = iconDim(lit);
+    vec2 v = (p - at) / u;
     if (min(v.x, v.y) < -far || max(v.x, v.y) > 23.0 + far) return col;
-    float body = sdRound(v, vec4(3.0, 3.6, 20.0, 40.0), 4.2), foot = v.y > 0.0 ? sdRound(v, vec4(-0.5, 19.0, 23.5, 21.0), 0.6) : 1e3, k = max(5.0 - abs(body - foot), 0.0);
-    float all_ = max(min(body, foot) - k * k / 20.0, v.y - 21.0), in_ = sdRound(v, vec4(4.7, 5.4, 18.3, 40.0), 2.8);   // the foot goes over into the side in a curve
-    vec2 d = (v - mid) / r, two = vec2(3.7 / r, 0.0);
-    if (n > 9 && n < 20) d.x += 0.7 / r;                             // a 1 leaves room at its left
-    if (n > 9 && n < 100) hole = min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u));
-    else if (n < 10) hole = sdIcon(n, d, r * u);
-    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * iconDim(lit);
-    if (HOT) col = aura(col, p, at, all_ * u);
-    float digit = ia((hole * r - 0.95) * u, 0.0);
-    float on = open ? ia(all_ * u, 0.0) * (1.0 - digit) : max(ia(max(all_, -in_) * u, 0.0), digit);
+    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * dim;
+    if (HEADING == 2) {                                              // open its lines are lit, closed they are dim
+        float line = min(sdRound(v, vec4(1.0, 1.0, 22.0, 3.0), 0.0), sdRound(v, vec4(20.0, 1.0, 22.0, 22.0), 0.0));
+        float digit = sdNumber(v - vec2(10.0, 13.2), n, n > 9 ? 5.4 : 6.6, u) - 1.25;
+        if (HOT) col = aura(col, p, at, min(line, digit) * u);
+        col = mix(col, c * (open ? 1.0 : 0.45), ia(line * u, 0.0));
+        return mix(col, mix(iconInk(p, lit), vec3(1.0), 0.70) * dim, ia(digit * u, 0.0));
+    }
+    float body = HEADING == 1 ? max(sdRound(v, vec4(4.0, 1.4, 19.0, 40.0), 4.6), v.y - 21.8) : sdRound(v, vec4(0.0, 0.0, 23.0, 23.0), 6.2);
+    float in_ = HEADING == 1 ? max(sdRound(v, vec4(5.7, 3.1, 17.3, 40.0), 3.0), v.y - 20.1) : body + 1.7;
+    float digit = ia((sdNumber(v - vec2(11.5, HEADING == 1 ? 12.2 : 11.5), n, HEADING == 3 ? 5.8 : n > 9 ? 4.0 : 5.0, u) - (n > 9 && HEADING == 1 ? 0.80 : 1.0)) * u, 0.0);
+    if (HOT) col = aura(col, p, at, body * u);
+    float on = open ? ia(body * u, 0.0) * (1.0 - digit) : max(ia(max(body, -in_) * u, 0.0), digit);
     return mix(col, c, on);
 }
 
@@ -600,18 +604,24 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     int front = W(10) & 0xff;                                        // 255: past the ones we know, cells draw it
     vec4 a = vec4(ORG.x + hi12(W(8)) * CELL.x, top, 0.0, bot), b = vec4(ORG.x + hi12(W(9)) * CELL.x, top, 0.0, bot);
     a.z = a.x + lo12(W(8)) * CELL.x; b.z = b.x + lo12(W(9)) * CELL.x;
+    float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
+    // He scrolls the row: all tabs in it are this far from their places, in whole pixels, and go under the marks at its ends.
+    // The light goes along: with the tab it rests on, or into the mark that this one goes to.
+    bool rolls = (W(16) & 0x40) != 0 && ga < MOVE;
+    float roll = rolls ? floor(float((W(20) << 8) >> 8) / 256.0 * CELL.x * (1.0 - gu) + 0.5) : 0.0;
     float ta = age(W(10) >> 8), sm = 0.0;
-    if (ta < MOVE) {            // the leading edge gets there first, the trailing one catches up
+    if (ta < MOVE && rolls) a = mix(b, a, ease(ta, MOVE));
+    else if (ta < MOVE) {            // the leading edge gets there first, the trailing one catches up
         float f = ease(ta, MOVE * 0.7), l = trail(ta, MOVE);
         a.x = mix(b.x, a.x, a.x < b.x ? f : l); a.z = mix(b.z, a.z, a.z > b.z ? f : l);
         sm = 1.0 - l;
     }
-    float ga = age(W(16) >> 8), gu = ease(ga, MOVE);
+    float word = ORG.x + float(W(16) & 0x3f) * CELL.x, clear_ = word, settled = 0.0;
+    if (rolls && ta >= MOVE && lo12(W(8)) >= 5.0) a.xz += roll;
     vec3 col = PAPER, text = vec3(0.0), newsC = vec3(0.0);
     float cov = 0.0, newsW = 0.0, last = 0.0;
     vec3 pic = vec3(0.0);                                             // of a logo
     int digit = 0; vec2 digitAt = vec2(0.0);                         // the number that is here as an icon, and its corner
-    vec2 sign_ = vec2(0.0); int at = 0;                               // the mark that is here, and its state
     // Which tab is here, and the colour under every tab with news.
     for (int i = 0; i < 16; i++) {
         if (i >= nTabs) break;
@@ -619,6 +629,11 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         vec2 n = vec2(hi12(nw), lo12(nw)), r = ga < MOVE ? mix(vec2(hi12(ow), lo12(ow)), n, gu) : n;
         if (n.y < 1.0 || n.x + n.y > GRID.x + 0.5) return raw;                    // not a tab of this window
         vec4 t = vec4(ORG.x + r.x * CELL.x, top, ORG.x + (r.x + r.y) * CELL.x, bot);
+        settled = max(settled, t.z);
+        if (rolls) {
+            if (n.y >= 5.0) { t.xz += roll; if (p.x < clear_) { last = max(last, t.z); continue; } }
+            else if (abs(t.x - word) < 0.5) clear_ = t.z;
+        }
         last = max(last, t.z);
         float sa = age(s >> 8), k = st == 3 ? breathe(sa) : st == 5 ? blink(sa) : 0.9;
         bool news = isNews(st);
@@ -647,6 +662,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
             if (floor(x) == n.x + 1.0) cov = 0.0;
         }
         bool key = WAITS && num && floor(x) == n.x + 1.0;             // its number, where it is no icon
+        if (more) pic = vec3(0.0);                                    // over a tab that goes under it
         if (LOGOS && m > 0) { cov = 0.0; pic = logoOf(plain(c) - PAPER, (x - n.x - n.y + 1.0) / wide + from + 1.0, m); }
         else if (faint || more) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
@@ -656,11 +672,9 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
             text = mix(i == front ? vec3(0.69) : text, mix(field(p), vec3(1.0), 0.62), i == front || !news ? over : 0.0);
         }
         if (key) text = vec3(1.0);
-        if (!LOGOS && m > 0 && m < 6) { cov = 0.0; at = m; sign_ = vec2(t.x + (floor(x) + 0.5 - n.x) * CELL.x, floor(top + CELL.y * MARKY) + 0.5); }
     }
-    float word = ORG.x + float(W(16) & 0x7f) * CELL.x;
-    if (MORE && p.x >= last) return raw;
-    int gw = W(20);
+    if (MORE && p.x >= (rolls ? settled : last)) return raw;
+    int gw = rolls ? 0 : W(20);
     if (gw != 0) {              // a tab that closed: its light goes out while the others move up
         vec4 t = vec4(ORG.x + hi12(gw) * CELL.x, top, 0.0, bot); t.z = t.x + lo12(gw) * CELL.x * (1.0 - gu);
         col = shine(col, mix(vec3(0.6), cycle(DRIFT), 0.6), aa(sdRound(p, t + vec4(2.0, 3.0, -2.0, -3.0), 7.0), 0.0) * (1.0 - gu) * 0.5);
@@ -687,8 +701,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         HOT = WAITS;
         col = icon(col, p, digitAt, digit, WAITS ? 1.0 : front == 255 ? 0.0 : smoothstep(a.x - 6.0, a.x + 10.0, mid) * (1.0 - smoothstep(a.z - 10.0, a.z + 6.0, mid)));
     }
-    if (at == 2) return markRing(col, mix(BLUE, vec3(1.0), inside(p, a) ? 0.45 : 0.0), p, sign_, CELL.x * 0.34);
-    return at > 0 ? markOf(col, stateHue(at, 0.0), p - sign_, at) : col;
+    return col;
 }
 
 // ---- the status line ------------------------------------------------------------------------------------------
@@ -750,7 +763,7 @@ vec3 statusBar(vec3 raw, vec2 p, float top) {
             if (kind <= 5 && cov > FAINT && inside(p, e)) letters = mix(c, vec3(1.0), 0.15);
             vec2 v = p - vec2(x + CELL.x * 1.5, floor(top + CELL.y * 0.5) + 0.5);
             bool mark = kind <= 5 && abs(v.x) < CELL.x * 0.5;
-            if (mark) cov = 0.0;                                      // its mark, as on the tab
+            if (mark) cov = 0.0;
             under = ink(under, c * 0.17, aa(sd, 0.0) * k);
             under = ink(under, c, aa(abs(sd + 0.5), 0.5) * 0.60 * k);
             if (mark) under = mix(under, markOf(under, c, v, kind), k);
@@ -1123,10 +1136,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 bool logo = LOGOS && (c.x == 9.0 || c.x == 10.0);
                 if (logo) col = PAPER + logoOf(col - PAPER, (at.x - 9.0) * 0.5, st);
                 else if (isNews(st) && c.x >= 3.0 && c.x < word) col = mix(behind(col), stateHue(st, at.x / 14.0), letter(col));
-                if (!LOGOS && c.x == 9.0 && st < 6) {                              // its mark, as on the tab
-                    vec2 v = s - fin.xy - floor(vec2(9.5, MARKY) * CELL) - 0.5;
-                    col = st == 2 ? markRing(PAPER, BLUE, v, vec2(0.0), CELL.x * 0.34) : markOf(PAPER, stateHue(st, at.x / 14.0), v, st);
-                }
             }
             col = mix(PAPER, col, fade);
         }

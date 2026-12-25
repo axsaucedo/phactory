@@ -123,14 +123,14 @@ def scene(d, c):
 XTERM = [0] * 16 + [(lambda v: v[0] << 16 | v[1] << 8 | v[2])([0 if x == 0 else 55 + 40 * x for x in ((i - 16) // 36, (i - 16) // 6 % 6, (i - 16) % 6)]) for i in range(16, 232)] + [(8 + 10 * i) * 0x10101 for i in range(24)]
 
 def drifts(c, sh, pal):
-    """What waits for the owner is never one still colour: how far the tab, the pane line and the mark of a
+    """What waits for the owner is never one still colour: how far the tab, the pane line and the word of a
     blocked agent go over a turn of the colours, of 255, in one cell where each is brightest."""
     def at(turn, x0, y0, x1, y1):
         p = list(pal); p[34] = turn << 8 | p[34] & 255; o = np.asarray(sh.run(c.image(), p)).astype(int)[y0:y1, x0:x1].reshape(-1, 3)
         return o[o.max(axis=1) > 200]
     tab = next(i for i in range(16) if (pal[40 + i * 4 + 2] >> 4 & 15) == 3 and i != pal[26] & 255); tx, tw = pal[40 + tab * 4] >> 12, pal[40 + tab * 4] & 0xfff
     pane = next(o for o in range(104, 224, 6) if (pal[o + 4] >> 4 & 15) == 3); (x, y), (w, h) = (pal[pane] >> 12, pal[pane] & 0xfff), (pal[pane + 1] >> 14, pal[pane + 1] >> 4 & 0x3ff)
-    places = {"the line of its tab": ((tx + 3) * CW, CH - 4, (tx + 4) * CW, CH), "the name of its tab": ((tx + 3) * CW, 10, (tx + 4) * CW, 27), "its pane's line": ((x + 5) * CW, (y + h - 1) * CH, (x + 6) * CW, (y + h) * CH), "the mark in its title": ((x + 9) * CW, y * CH, (x + 10) * CW, (y + 1) * CH)}
+    places = {"the line of its tab": ((tx + 3) * CW, CH - 4, (tx + 4) * CW, CH), "the name of its tab": ((tx + 3) * CW, 10, (tx + 4) * CW, 27), "its pane's line": ((x + 5) * CW, (y + h - 1) * CH, (x + 6) * CW, (y + h) * CH), "the word in its title": ((x + 12) * CW, y * CH, (x + 13) * CW, (y + 1) * CH)}
     return {k: float(np.ptp([np.median(at(t, *v), axis=0) for t in range(0, 32768, 4096)], axis=0).max()) for k, v in places.items()}
 
 def works(d, c, sh):
@@ -379,14 +379,15 @@ def icons(d, c, sh):
     out[f"after C-a every tab's number is bright ({lamp}), and light is round the keys ({shine})"] = lamp > 200 and shine > 25     # the line round the window had put 20 more on the numbers
     got = tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); far = max(abs(x - y) for x, y in zip(got, (195, 204, 255)))
     out["after C-a: the exact colour" + ("" if far <= 2 else f" {got}")] = far <= 2
-    # By tab a heading has a tab and no folder: full when it is open, and else only its line with the number under it.
+    # By tab a heading has a corner and no folder: a line on top and one at the right, lit when it is open, with its number.
+    # It was a tab with feet, and the owner, 2026-12-25: "it looks like a laptop ... a box with two borders only the top and the right".
     d.look("group=tabs"); c.run(0.6); im = c.image(); a = draw()
     heads = [y for y in range(ROWS) if (c.pal[170 + y // 2] >> 12 * (y % 2) & 0xfff) >> 1 & 7 > 1]; y = heads[0]
     c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.6); im = c.image(); b = draw(); px = lambda a, x, dy: tuple(int(v) for v in a[y * CH + dy, 2 * CW + x])
-    side, corner = (px(a, 6, 16), px(b, 6, 16)), (px(a, 1, 10), px(a, 1, 25)); want = (135, 218, 255)
-    far = max(abs(x - z) for x, z in zip(side[0], want))
-    out[f"icons: the {len(heads)} headings by tab are tabs, with feet and no folder's back {corner}"] = max(corner[0]) < 25 and max(corner[1]) > 60
-    out["icons: a tab that is closed is hollow, and full when it is open" + ("" if far <= 2 else f" {side}")] = max(side[1]) < 40 and far <= 2
+    at = np.s_[y * CH + 12:y * CH + 26, 2 * CW + 4:2 * CW + 18]; ink = a[at].max(axis=2) > 240   # behind its number the row may be lit
+    lines, free = [(px(v, 8, 8), px(v, 22, 20)) for v in (a, b)], (px(a, 2, 20), px(a, 8, 30))
+    out[f"icons: the {len(heads)} headings by tab are corners, with a line on top and one at the right and no other {free}"] = min(max(v) for v in lines[0]) > 200 and max(max(v) for v in free) < 25
+    out["icons: the lines of a tab that is closed are dim, and its number is as it was"] = all(40 < max(z) < 0.55 * max(x) for x, z in zip(*lines)) and ink.sum() > 20 and np.abs(a - b)[at][ink].max() <= 2
     c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.3); d.look("group=projects"); c.run(0.6)
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
@@ -420,17 +421,16 @@ def presses(d, c, sh):
 def check(d, c, sh):
     """All of it, at every padding."""
     bad = []
-    # With logos off first: then a state's mark is a shape that the shader draws.
-    d.look("colours=always tools=off"); c.run(7)                     # past the breaths of a blocked one
+    d.look("colours=always"); c.run(7)                     # past the breaths of a blocked one
     for what, far in drifts(c, sh, c.pal).items():
         print(("ok    " if far > 80 else "FAIL  ") + f"blocked: {what} drifts ({far:.0f})")
         if far <= 80: bad.append(what)
-    off = works(d, c, sh); d.look("tools=on"); c.run(0.3); on = {f"{k}, with logos": n for k, n in works(d, c, sh).items()}
+    busy = works(d, c, sh)
     d.look("colours=always"); c.run(1)
     for what, ok in logos(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, n in (off | on).items():
+    for what, n in busy.items():
         least = 60 if "tab" in what else 2000
         print(("ok    " if n > least else "FAIL  ") + f"an agent works: {what} shows it ({n} pixels)")
         if n <= least: bad.append(what)

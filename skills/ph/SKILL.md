@@ -11,7 +11,7 @@ If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's na
 
 - A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
 - Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
+- What you open does not take his focus. A program that works for him from outside a pane, a script or a job without `PH_PANE`, counts as the owner, so there use `--no-focus` with `ph new` and `ph quick`. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
 - A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
 - With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
 - Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
@@ -53,15 +53,26 @@ Ask an agent that is open already, and get its answer: `ph send p7 "How many tes
 
 `ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
 
-He asks you to open a file for him to read or review: open it, wait for him in the background, and act on what he wrote.
+He asks you to open a file for him to read or review: open it, wait until he closes it, and act on what he wrote.
 
 ```sh
-ph view docs/plan.md --wait      # returns when he closes it; a diff: ph view --diff HEAD --wait
-# docs/plan.md:14: too long, cut this in two
+ph view docs/plan.md --json        # {"pane":"p7","notes":"/Users/sam/.ph/notes/plan-1.txt"}
+ph wait p7 --state closed          # returns when he closes it: run it in the background
+cat /Users/sam/.ph/notes/plan-1.txt
+# docs/plan.md:14: too long, cut this in two:
+#     what it owns, and what it does not
 #     > The daemon owns every pane, and so
+# docs/plan.md:31: (unfinished) and here I would
+#     > Later we add
 ```
 
-Each note has its line in the file, what he wrote, and the text it is about. `closed, no notes` means he read it and said nothing, not that he agrees. Only do this when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
+The file is the signal: it is not there while the page is open, and it is there once the page is closed. So if `ph wait` says `no such pane` or that the program failed, read the file all the same. What is in it:
+
+- Notes: each begins with the file and the line, then what he wrote. Further lines of it are set in by 4 spaces, and the text it is about comes last, after `>`. Act on them. `(unfinished)` is one that he was still writing when the page closed: ask before you act on that.
+- `no notes`: he closed it and wrote nothing. Go on, but it does not say that he agrees.
+- `closed early: ` and why, as the last line: it was not he who closed it. What he had written until then is above it.
+
+Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. Only open something when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
 
 See who needs something, and what:
 
@@ -107,7 +118,7 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | `error` | the agent, or the program the pane was opened with, failed |
 | `unknown` | an agent that has not said its state yet |
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
-| `quit`, `closed` | only from `ph wait`, with exit 1: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
+| `quit`, `closed` | only from `ph wait`, with exit 1 unless you asked for it with `--state`: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
 
 Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
 
@@ -115,16 +126,16 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### Look around
 
-- `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell). Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]`
+- `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart. Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]`
 - `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
 - `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
 
 ### Open a pane or an agent
 
-- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--no-focus] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]`: a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time. Prints the pane's name. `--json`: `{"pane":"p5"}`
-- `ph view [--split | --tab] [--line N] [--wait] FILE`: a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. HTML and pictures open outside of ph. With --wait it returns when he closes it, and in a page he can leave notes. Prints the pane's name; with --wait his notes, each with its line, the text it is about and what he wrote.
-- `ph view --diff REF [FILE] [--wait]`: what has changed since a commit, in the same way. Prints the pane's name.
+- `ph view [--split | --tab] [--line N] FILE`: a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line "no notes", or, if he did not close it himself, with "closed early: " and why as the last line. HTML and pictures open outside of ph. Prints the pane's name, then the path of the file that appears when it is closed, then a line that says so. `--json`: `{"pane":"p5","notes":"/path/notes/plan-1.txt"}`
+- `ph view --diff REF [FILE]`: what has changed since a commit, in the same way. A diff and code take no notes, so their file only says that he has closed them. Prints the pane's name, then the path of the file that appears when it is closed, then a line that says so. `--json`: `{"pane":"p5","notes":"/path/notes/plan-1.txt"}`
 - `ph view --print [--all] [FILE]`: Markdown as a page into the output here, as cat would, also from a pipe; the first 240 rows, or --all. In a terminal without pictures it is coloured text. Prints the page.
 
 ### Type, wait, read
@@ -157,7 +168,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### Temporary work
 
-- `ph quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [PROMPT]`: start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. Without PROMPT, a box to type it in (C-a Space). Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph quick [--right [PANE] | --below [PANE] | --tab] [--agent claude|codex|copilot | --shell] [-c DIR] [--no-focus] [PROMPT]`: start an agent with PROMPT in a new tab: Claude Code in a temporary folder (or in DIR). With --shell PROMPT is a command, in one pair of quotes: it runs in the owner's shell, here (or in DIR), and the shell stays open. --no-focus as for ph new. Without PROMPT, a box to type it in (C-a Space). Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph keep [<pane or session>] [--name NAME] [--to DIR]`: a temporary session stays: it gets a name, and its folder moves to ~/.ph/kept, or to DIR. Prints where it is now. `--json`: `{"folder":"/path"}`
 - `ph tmp list`: temporary work that is open, was left behind, or was discarded and is still held. Prints one a line. `--json`: `[{"name":"...","key":"...","pane":"p5","session":"<id>","folder":"/path","files":2,"changed":1790000000,"held":null}]`
 - `ph tmp restore [NAME]`: what was discarded comes back in a new tab (without NAME, the latest); after a day it is deleted. Prints the pane's name. `--json`: `{"pane":"p5"}`

@@ -79,6 +79,7 @@ The snapshot (section 4) gives each pane's `session`: the id of the agent sessio
 
 
 
+
 ## 2. Transport and framing
 
 A Unix stream socket. Every message in both directions is a frame:
@@ -134,7 +135,10 @@ Request fields (all optional except `op`):
 
 | op | What it does | Reply |
 |---|---|---|
+| `newtab` | New tab at the end holding one new pane running `argv`; the new tab becomes active and the pane focused, unless the request came from a pane (`from` set, an agent) or has `no_focus`: then the owner's focus stays where it was, and what is zoomed stays zoomed. | `id`, `text` = pane name |
+| `split` | Split `pane` (or the focused one); `data` = `"v"` puts the new pane below, anything else to the right. The new pane is focused, unless the request came from a pane or has `no_focus`, as for `newtab`. | `id`, `text` |
 | `popup` | Open a popup running `argv` in `cwd` (empty: the folder of the pane in front) over the tab in front (section 8). It takes the keys, whoever asks. An error if one is open, or there is no tab. | `id`, `text` = pane name |
+| `quick` | A quick prompt's agent, or a quick shell, in the popup: opens the default program in `cwd` as `popup` does, in place of the box that asked, and types `data` into it (empty: nothing, only the shell). `text` = the agent it starts, empty for a shell: Escape is that agent's, and closes a shell. `temporary` and `parent` as for `newtab`. An error if another popup is open. | `id`, `text` = pane name |
 | `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |
 | `focus` | Focus `pane` and make its tab active. With `from` empty (the owner, or his click on a notification) he gets to see it too: the overview closes, the keys leave the sidebar, and a popup of ph's own closes. A popup he runs something in stays, and the status line says that the pane is under it. | ok, `text` = the terminal device of the Ghostty window that shows the pane, where he was last; empty if none does |
 | `tab` | `a` > 0: make tab `a` (1-based) active. Else `b` = +1 or -1: next or previous, wrapping. An error if there is no such tab. | `text` = the pane now in front |
@@ -181,6 +185,7 @@ The window:
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
 | `save_error` | Only while the layout cannot be saved: why. |
+| `stuck` | Only while a program of a closed pane does not end, also by SIGKILL (section 6): the pids. `ph ls --json`, a list of panes only, has it in each of them. |
 
 Each of `tabs`:
 
@@ -201,7 +206,9 @@ Each of `panes`:
 | `box` | The pane's box, `[x, y, w, h]`: its terminal with the border and the padding (section 8). |
 | `term_w`,`term_h` | The size the pane's terminal emulator has. Must equal `w`,`h`. |
 | `title` | The pane's window title (OSC 0/2). The fake programs set it to `size=WxH` of what they were told. |
+| `argv` | The argv the pane was started with (the original one after a restore). `command` in `ph ls --json`: an array, since an argument can have blanks in it. For a pane opened without one, the default program. |
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
+| `exit` | Feature 1: empty while running; `N` for exit code N; `sigN` for killed by signal N. `ph ls --json` has it under the same name. |
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
@@ -233,11 +240,13 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
+| `m` | the keys go to the sidebar, which comes if it is not there; if it has them, away with it. A popup that is open closes. |
 | `a` | the automations in a popup, or away with it (section 12) |
 | `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
 | `1`..`9` | tab by number |
 | the prefix again | that key for the focused program |
 | `=` | `layout` with `next` for the tab in front (section 9). The status line names it for 2 s |
+| `}` / `{` | `swap-pane`: the focused pane changes places with the next pane of its tab, or the one before (section 9) |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
@@ -260,9 +269,12 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 
+The decoded `msg` may have 2,048 bytes of UTF-8 and no newline: with more, or with one, the whole report is dropped, state and all. A program that is not sure folds its blanks and cuts.
+
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 
+**Closing a pane** (`kill`, `C-a x`): send SIGHUP to the program's process group, close the pty. If it is still alive after 1 s, SIGKILL the group; always reap it. If it has not ended 10 s after that, it is stuck in macOS, which may then open no new terminal until a restart: the status line and `ph ls` say so with its pid until it has ended, it is in `stuck` (section 4), and the log has one line for it, `{"pane":NAME,"stuck":PID}`, and one with `exit` as well when it ends. Nobody asks for that again and again: SIGCHLD tells. A daemon that starts later does not know of it.
 
 
 **Links.** A link that a program prints (`ESC ] 8 ; PARAMS ; URI ESC \`) goes to every whole-screen client over the cells that show it, with an `id` of ph's own, the same for one address in one pane. It is dropped, and its text stays, if the URI has a control character (below 0x20, 0x7f to 0x9f), is not UTF-8, or is over 2000 bytes once what is not ASCII is written as `%XX`.
@@ -273,6 +285,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 **The mouse.** A left press on a border between two panes grabs the divider and a drag moves it, whatever the programs asked for, as tmux does with the mouse on. In a pane whose program did not ask for the mouse, a left drag selects inside that pane only: the pointer past the pane's sides stays at its edge, and past its top or bottom the view scrolls a row a move. Releasing copies the selection (buffer and clipboard). This is not a mode: `mode` stays empty and no key goes to the selection. While the button is down, output does not move the view. At the release a pane that was live is live again; one that was scrolled back, before or by the drag, stays where it is. Selected text has its letters in the turning colours on a dim wash of the theme's leading colour. The clipboard is written at the release; after it, for 300 ms, a light runs through what was copied from where the drag ended and takes the wash along (with `motion=off` the wash only stays that long). What copy mode copies does the same where the live screen shows it. A double click selects and copies a word, a triple click a row, in the same way. In copy mode the mouse copies too, and the mode goes on. A pane whose program asked for the mouse gets presses, drags and releases as before. Holding Shift makes Ghostty (and most terminals) keep the mouse for its own selection, which runs across pane borders.
 
 **The mouse and a popup.** Inside the popup everything is as in any pane, but there is no divider to grab. A press outside closes it and does nothing else, except on a tab, where it goes to that tab. The wheel and the pointer outside do nothing.
+
 
 
 
@@ -326,9 +339,11 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
 | 11, 12, 13 | the three colours of the theme, the leading one first |
 | 14 | the name in the title of the focused pane, or of the open popup, `from,to` |
+| 16 | since when tabs make room, bit 7 if there is a blank between the marks of a tab (a logo then has both cells), bit 6 if he scrolls the row, which then glides as one, and in the low 6 bits the cells of the logo |
 | 17 | since when another tab comes in, and in the low 8 bits from which side (2 bits): 1 left, 2 right, and above them how many columns a list with lit rows has |
 | 18 | where the colours are in their turn (16 bits), and how bright the light in front is (8 bits) |
 | 19 | the cell the cursor is in, `0xffffff` while it is hidden |
+| 20 | a tab that has just closed, `from,width`; with bit 6 of entry 16 how far the row was from its place at that time, in 1/256 of a column, a signed number of 24 bits: positive if it comes from the right |
 | 22 | columns, rows of this client's own window |
 | 23 | the rows that a list has lit, the overview's popup or the sidebar: the first (12 bits) and how many (7 bits), in 1/16 of a row of the window, on their way from the last ones; bit 1 if they are selected and not only in front, bit 0 for the popup; bit 2, whatever the list, if the agent in the popup or in a floating zoomed pane is at work; bit 3 if a program has something selected somewhere in the window, and bit 4 if something is in neon |
 | 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |

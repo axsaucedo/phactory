@@ -23,7 +23,7 @@ phrun R rename-tab 8 harbour
 tab 1
 # All 8 do not fit: the mark says how many are further on, and those have its place for the shader.
 expect T.row.0=" φ   1 one   2 bakery ›   3 phactory   4 lantern   5 garden   6 factory       2›" G.fx.logo=4 G.fx.tab.1=4,7 G.fx.tab.7=78,2 G.fx.tab.8=78,2
-# Six columns sideways are a tab, and the tab in front stays: five do nothing yet. It is a step: nothing glides.
+# Six columns sideways are a tab, and the tab in front stays: five do nothing yet.
 termraw T "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
 expect T.row.0=" φ   1 one   2 bakery ›   3 phactory   4 lantern   5 garden   6 factory       2›" active=1
 termraw T "\x1b[<67;30;1M"

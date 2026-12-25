@@ -62,8 +62,10 @@ expect H.pictures~="claude working darker 32x33:" H.pictures~="claude working da
 # A terminal that shows none, tmux here, has a character in the same colour.
 term T 160 40 +tmux
 expect clients=3 T.pictures= T.logos.0= T.row.0~=" ✻ ⬢ ∞"
-# Off: a shape for each state, as it was before there were logos.
+# Without the shader Ghostty shows them all the same.
+phrun L look shader=off
+expect L.code=0 G.fx=off G.logos.0="claude working, codex idle, copilot error"
+# There is no other look for a state to choose. Until 25 December 2026 tools=off had a
+# shape for each; the owner that day: "Take out ph look tools=off and the old state marks".
 phrun L look tools=off
-expect L.code=0 G.logos.0= G.logos.1= G.fx.logos=0 T.row.0~=" ◐ ○ ✕" G.row.0~=" ◐ ○ ✕"
-phrun L look tools=on
-expect G.logos.0="claude working, codex idle, copilot error"
+expect L.code=1 L.err~="no setting \"tools\"" G.logos.0="claude working, codex idle, copilot error" T.row.0~=" ✻ ⬢ ∞"

@@ -35,8 +35,6 @@ struct Query {
     /// For the palette: colours of this theme, and the index as it is; what is
     /// typed, as it is; and the pane it is seen from.
     theme: Option<String>,
-    /// Its agents have the logos of their tools.
-    logos: bool,
     typed: String,
     pane: String,
 }
@@ -64,7 +62,7 @@ fn query(a: &[String]) -> Result<Query, String> {
             "--json" => q.json = true,
             "--agent" => q.agent = value()?,
             "--project" => q.project = project_named(&value()?),
-            "--for-finder" => (q.theme, q.logos) = (Some(value()?), setting("tools").is_none_or(|t| t == "on")),
+            "--for-finder" => q.theme = Some(value()?),
             "--pane" => q.pane = value()?,
             "--" => q.words.extend(it.by_ref().cloned()),
             o if o.starts_with("--") => return Err(format!("unknown option {o}; {}", rows::usage("find"))),
@@ -258,8 +256,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
             let line = if q.theme.is_some() {
                 // For the palette: what it is called, and all else after that.
-                let icon = if q.logos { format!(" {}", paint.logo(&s.agent, "none")) } else { format!("  {} ", paint.theme(0, rows::icon(&s.agent, false))) };
-                format!("{icon}{title} {mark}{}{found_there}", paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
+                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, "none"), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
             } else {
                 format!("{:>4} {:<6} {:<18} {mark}{title}{found_there}", age(s.changed), s.agent, one_line(base(&s.project), 18))
             };
@@ -395,7 +392,7 @@ fn palette(q: &Query) -> Vec<Hit> {
         }
         _ => {
             let filter = Filter::new(typed);
-            let past = hits(&Query { sessions: true, words: filter.words.clone(), project: q.project.clone(), all: q.all, theme: q.theme.clone(), logos: q.logos, ..Default::default() }, &index::load());
+            let past = hits(&Query { sessions: true, words: filter.words.clone(), project: q.project.clone(), all: q.all, theme: q.theme.clone(), ..Default::default() }, &index::load());
             // One that runs in a pane is found by what was typed in it as well.
             let said: HashSet<&str> = past.iter().filter_map(|h| h.json["pane"].as_str()).collect();
             let mut live: Vec<Row> = Vec::new();
@@ -408,17 +405,10 @@ fn palette(q: &Query) -> Vec<Hit> {
             }
             live.sort_by_key(|r| (!r.waits, r.front, r.tab)); // he is in the one in front
             let row = |r: &Row| {
-                let mark = if r.state == "none" { " " } else { draw::mark(&r.state, false) };
-                let mark = if r.waits { paint.theme(1, mark) } else { mark.into() };
                 let tab = if r.tab == usize::MAX { "in the popup".into() } else { format!("tab {}", r.tab + 1) };
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
                 let more: Vec<&str> = [&r.folder, &tab, &r.says, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
-                let icon = paint.theme(0, &format!("{:1}", rows::icon(&r.agent, false)));
-                let first = match (q.logos, r.state.as_str()) {
-                    (true, "none") => "   ".into(),
-                    (true, state) => format!(" {}", paint.logo(&r.agent, state)),
-                    _ => format!("{mark} {icon} "),
-                };
+                let first = if r.state == "none" { "   ".into() } else { format!(" {}", paint.logo(&r.agent, &r.state)) };
                 format!("{first}{}{temporary}  {}", paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
             };
             let live: Vec<Hit> = live.iter().map(|r| hit(format!("pane:{}", r.pane), row(r))).collect();

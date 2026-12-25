@@ -12,7 +12,7 @@ phrun L look group=tabs
 newtab A fake agent
 phrun R rename-tab 2 docs
 tab 1
-termkeys T C-a g
+termkeys T C-a m
 expect side=34 side_at=p1 T.row.2~="│ /  search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ #  Projects  " T.row.6~="│ ────" T.row.7~="│ 1 shop" T.row.8~="▌   phfake" T.row.34~="│ ────" T.row.35~="│ ~  tabs " T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
 expect T.row.4!~="late" T.row.4!~="now"
 # From zone to zone, and no further than the last.
@@ -74,7 +74,7 @@ termraw T "\x1b[<0;10;12M\x1b[<0;10;12m"
 expect focus=A
 tab 1
 # Typed, all is one list, the entries first. A name has to begin so.
-termkeys T C-a g / s e
+termkeys T C-a m / s e
 expect side_at=settings T.row.3~="▌=  Settings" T.row.4!~="Projects" T.row.37!~="Keys"
 termkeys T Enter
 expect view=settings
@@ -105,7 +105,7 @@ expect side=34 T.row.4~="Automations           1 now │"
 # In a low window the entries scroll with the list, or there would be no room for it.
 termsize T 140 16
 expect T.row.3~="│ +  New" T.row.6~="│ 1 shop"
-termkeys T C-a g C-j j
+termkeys T C-a m C-j j
 expect side_at=settings T.screen~="▌=  Settings" T.row.3!~="New"
 termkeys T C-k C-k
 expect side_at=new T.row.3~="▌+  New"

@@ -13,6 +13,7 @@ use crate::look;
 use crate::marks::Mark;
 use crate::pictures;
 use crate::proto::frame;
+use crate::rows;
 use crate::stream::Sub;
 use crate::vt::{Mode, columns};
 use std::collections::BTreeMap;
@@ -293,7 +294,7 @@ impl Core {
             cl.prev = g.clone();
             cl.cursor = Some(Cursor { ..*c });
         }
-        self.pressed = None;
+        (self.pressed, self.row.rolled) = (None, false);
         for (kept, _) in self.kept.iter_mut().zip(&frames).filter(|(_, f)| f.is_none()) {
             *kept = None; // no client of this kind is left, or none was ready
         }
@@ -515,7 +516,7 @@ impl Core {
         (self.row.first, self.row.end, self.row.shown) = (bar.seen.0, bar.seen.1, now);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, row_from: bar.seen.0, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().map(|m| m.0).max_by_key(|s| draw::rank(s)).unwrap_or("none");
             // The two columns of `+3` have the place of one logo or of two.
@@ -532,7 +533,7 @@ impl Core {
         let mut glide = None;
         if !shader || self.cur >= fx::MAX_TABS {
             let span = self.tab_spans.get(self.cur).copied().unwrap_or_default();
-            if std::mem::take(&mut self.row.stepped) {
+            if self.row.rolled {
                 self.front.1 = span;
             }
             glide = self.glide((focus, span)).filter(|_| !shader);
@@ -674,6 +675,13 @@ impl Core {
         last.iter_mut().skip(n).for_each(|o| *o = Default::default());
         self.over[kind] = last;
         let mut bottom = draw::grid(cols, 1);
+        // It stays until that program is gone, but for what he types or is told for a moment.
+        let stuck = rows::stuck(&self.stuck());
+        let alarm;
+        if let Some(t) = &stuck {
+            alarm = [("", t.as_str())];
+            says = &alarm;
+        }
         let said;
         if let Some((key, text, _)) = &self.notice {
             said = [(key.as_str(), text.as_str())];

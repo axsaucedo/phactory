@@ -12,7 +12,7 @@ expect@5 tab.2.panes=S tabs=2
 phrun L look sidebar=on
 tab 2
 expect T.row.10~="│ shop " T.row.11~="bash · tab 2"
-termkeys T C-a g
+termkeys T C-a m
 expect side_at=S
 say S cd ../tree; pwd
 expect S.cwd~="/tree" T.row.10~="│ shop " T.row.11~="bash · tab 2 · tree"

@@ -122,6 +122,8 @@ Not done: turning a picture placed at the cursor into characters, which would ma
 ## `ph view` reads a file for him, and the page is drawn by a program of its own
 
 
+- **One file for each opening**, named after the document and a number that is free. Not beside the document, whose repository must not gain files. An answer is deleted after 30 days (`notes::KEPT`), when the daemon starts or in its hourly look: long enough for an agent that is resumed weeks later.
+
 
 
 ## Two colours of a program mean neon
@@ -211,7 +213,9 @@ Why: it is the hook for the terminal's own tabs or a native window later, withou
 **The tab bar** (`draw::tab_bar`) is row 0. At its left end is the name, φactory, with the Greek letter phi (U+03C6) for the "ph": in the theme's leading colour; with the shader it is a drawn word mark over those letters. It is whole where the tabs leave room for that, and else the letter alone, which stays: "I thought that it becomes a phi if smaller, but it completely disappeared. let's make it so that its the former". Where the tabs do not fit beside the letter their names get shorter, all to the same length, down to 8 characters with the ellipsis. Where that does not fit the row scrolls (below). What the last tab leaves of the row, up to 64 cells, the shader fills with something that moves with the colours and rests with them; in cells there is nothing. Then each tab's number, its name (`Tab::name`: the folder it was opened in, or the first words of its quick prompt, until it is renamed), a `Z` when zoomed, and one mark per agent pane in its state's colour, with a blank between them if that leaves room for the whole logo. The tab in front is a tile in the theme's colours with its name bold in the turning colours; any other tab that needs the owner has its name and its part of the line under the tabs in the colour of its most urgent state.
 
 
+**A pane** has a rounded box (`draw::pane_box`), with a label on the top edge. Round the focused one the line goes from the active blue at the corners to the theme's leading colour, and its name is bold in the turning colours; round another that is blocked, done or failed it has that colour. The label is the face, logo and word for its state, the program, the agent's message and the folder; while the pane is not live, the right of the border says how far back it is or `COPY`. A pane whose program ended badly and stays says so under its last text (`draw::ended`: `ended with status 3, C-a x closes`), drawn over the pane's cells and never written into its terminal; scrolled back, the line is not drawn. 
 
+**The status line** (`draw::status_line`) is the last row, in segments. On the right are the prefix while it is pressed, how many agents need him, by state, and whether the Mac is plugged in. The left is empty, except for a question to him, such as a tab's new name, something said for a moment (2 s, `NOTICE`), or `dev` in the staging copy. One thing stays there until it is over, in the colour of an error: `a program of a closed pane does not end (pid 77986): save your work and restart the Mac before opening more panes` (`rows::stuck`, `engine.md`). It names no agent and lists no keys: he found that both say a lot and tell him nothing.
 
 
 Why: a tab's name that followed the pane in front would change as he moves, and he could not find a tab by it. The pane's border already says where its program is. ph must read correctly without the shader, so cells are a look of their own: this is what iTerm2, tmux and a plain Ghostty show. For a client with the shader `draw::Brush` leaves out what the shader draws in their place (tiles, the line under the tabs, the dimming under a popup, the wash of a selection), so both looks take the same cells.

@@ -10,8 +10,8 @@
 //                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
 //                                  started from the first, +killed is the first after a kill -9 of
 //                                  a client that had put its numbers in the palette, +oldshader is
-//                                  Ghostty with the shader of another ph; without one it says
-//                                  nothing of itself
+//                                  Ghostty with the shader of another ph, +ascii is one without
+//                                  UTF-8; without one it says nothing of itself
 //   termkeys N keys...             what the outer terminal sends for keys (as keys)
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
@@ -357,7 +357,8 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".row".into(), if w[23] >> 5 & 127 == 0 { "none".into() } else { format!("{} {}+{}x{}{}", if w[23] & 1 == 1 { "popup" } else { "sidebar" }, (w[23] >> 12) as f64 / 16.0, (w[23] >> 5 & 127) as f64 / 16.0, w[17] >> 2 & 63, if w[23] & 2 == 2 { " selected" } else { "" }) });
     key(".popup.works".into(), (w[23] >> 2 & 1).to_string());
     key(".chosen".into(), (w[23] >> 3 & 1).to_string());
-    key(".logo".into(), (w[16] & 0x7f).to_string());
+    key(".logo".into(), (w[16] & 0x3f).to_string());
+    key(".roll".into(), if w[16] >> 6 & 1 == 1 { ((((w[20] << 8) as i32) >> 8) as f64 / 256.0).to_string() } else { "0".into() });
     key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".counts".into(), format!("{} {}", (w[231] >> 14) as f64 / 64.0, (w[231] >> 4 & 0x3ff) as f64 / 64.0));
     key(".switch".into(), when(w[17]));
@@ -713,6 +714,7 @@ impl Daemon {
         match kind.as_str() {
             "+shader" | "+killed" | "+tmux" => cmd.env("PH_SHADER", self.shader_id()?),
             "+oldshader" => cmd.env("PH_SHADER", "1"),
+            "+ascii" => cmd.env("PH_ASCII", "1"),
             _ => &mut cmd,
         };
         let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
@@ -810,6 +812,9 @@ impl Daemon {
             if !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
                 bad.push(format!("client {name}: row 0 is not the tab bar: {}", quote(row0.as_bytes())));
                 continue;
+            }
+            if row0.starts_with(" ph") {
+                continue; // in ASCII all four corners are the same sign
             }
             let active = "38;2;43;183;253";
             let is = |x: i64, y: i64, ch: &str| {

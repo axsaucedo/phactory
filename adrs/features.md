@@ -21,6 +21,8 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
 | Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |
+| Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |
+| Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |
 
 ## Tabs and panes
 
@@ -45,6 +47,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 |---|---|---|
 | Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
+| Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 
 ## Popups and zoom
@@ -52,6 +55,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | What you can do, and why | How | Proof |
 |---|---|---|
 
+An editor or fzf in a popup has its own use for Escape, so there Escape goes to the program.
 
 ## Type and paste
 
@@ -83,6 +87,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 |---|---|---|
 | See the ones that need you most when a tab has more than 6. The rest are a number. | automatic | `l29` |
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
+| Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
 | Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
@@ -117,6 +122,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | Go on with a session, in its folder, in a new tab, beside or below your pane, or in its shell. | Enter, `C-s`, `C-i`, `C-o`; `ph open <id>` | `n04`, `n05`. Fakes only. |
 | Go to a session that already runs in a pane, and be told when it is open outside ph, so that it never runs twice. | the same | `n03`. Fakes only. |
 | Search only this project, or also what agents ran by themselves. | `C-r`, `C-e`; `--project`, `--all` | `n01`, `n05` |
+| Go to a project, from a list that nobody keeps. The folder that holds them all is first. It comes up at once with what was known, and a new project appears in the same picker a moment later. | `C-a p` opens a shell there in a new tab, and so does `C-t` in the palette; `cdp`, after `ph setup --zshrc`, goes there in the shell you are in | `n01`, `n05`, `n06`, `n07`, `n08`, `s02`, `o16` |
 | Have new sessions found at once. | automatic | `n02` |
 | Keep what you typed private. Only you can read the index, and you can delete it. | `~/.ph/index/` | `n02` |
 
@@ -182,6 +188,8 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 | What you or an agent can do, and why | How | Proof |
 |---|---|---|
+| See the session as tabs that hold panes, or as a flat list for an agent, which also says what each pane was opened with and how a program that failed ended. | `ph ls`, `ph ls --json` | `d22`, `d09`, `f1a` |
+| Start something in a new tab, or right of or below any pane. From inside a pane it doesn't take your focus or your zoom, nor from a script anywhere else with `--no-focus`. | `ph new [--right [PANE] \| --below [PANE]] [--no-focus] [CMD]` | `d09`, `d17`, `d26`, `j01`, `s01` |
 | Wait for an agent, or for a text on the screen, on several panes at once. | `ph wait <pane>... [--all]` | `d09`, `d27`, `j02`, `s01` |
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
@@ -203,6 +211,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 Decided or wanted, and not there.
 
+- A key that moves a tab along the row. The command is there, `ph move-tab`.
 - Usage across all providers.
 - HTML as a page inside ph, and every program's Markdown drawn by itself. Tried or thought about, not decided.
 - An agent that helps when the palette finds nothing.

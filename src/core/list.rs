@@ -1,6 +1,6 @@
 // The overview: every pane under its project or its tab, as he likes (`Group`), who waits
 // for him first in each. One list of rows, shown on demand in a popup (C-a w) with the
-// end of the selected pane's screen beside it, or all the time in the sidebar (C-a g),
+// end of the selected pane's screen beside it, or all the time in the sidebar (C-a m),
 // there between a few fixed entries that open something else. Rows, headings, marks and
 // keys are the same code for both. Not here: where the two are in the window (core.rs)
 // and in the frame (render.rs), and what the other lists in the same popup have in them
@@ -127,8 +127,6 @@ pub(super) struct List {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Held {
     pub(super) pane: PaneId,
-    /// He took it up in the list, and Escape leads back there.
-    inside: bool,
     /// The number of a tab as far as he has typed it.
     typed: usize,
 }
@@ -492,7 +490,7 @@ impl Core {
         self.set_look(look);
     }
 
-    /// C-a g: to the sidebar, which comes if it is not there, and from inside it
+    /// C-a m: to the sidebar, which comes if it is not there, and from inside it
     /// away with it.
     pub(super) fn toggle_side(&mut self) {
         let inside = self.side_keys.is_some() && self.list.is_none();
@@ -619,6 +617,7 @@ impl Core {
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
                 "e" => self.fold_all(),
+                "m" => self.take_up(),
                 n if n.parse::<u8>().is_ok() => self.search_for(n),
                 _ => {}
             },
@@ -688,19 +687,13 @@ impl Core {
         self.keyed_ref().and_then(|l| l.held).filter(|h| self.tab_of(h.pane).is_some())
     }
 
-    /// `C-a m`: the pane in front, or the one selected in the list, is taken up, and he picks
-    /// a tab for it in the sidebar, or without one in the overview.
-    pub(super) fn take_up(&mut self) {
-        let inside = self.keyed_ref().is_some_and(|l| l.what == What::Panes);
-        let Some(pane) = (if inside { self.list_at() } else { self.front() }) else { return };
+    /// `m`: the pane selected in the list is taken up, and he picks a tab for it there.
+    fn take_up(&mut self) {
+        let Some(pane) = self.list_at() else { return };
         if self.tab_of(pane).is_none() {
             return self.say("cannot move it", "select a pane first".into());
         }
-        if !inside {
-            self.close_popup();
-            if self.side_width() > 0 { self.enter_side() } else { self.toggle_list() }
-        }
-        self.keyed().into_iter().for_each(|l| *l = List { at: 0, held: Some(Held { pane, inside, typed: 0 }), ..Default::default() });
+        self.keyed().into_iter().for_each(|l| *l = List { at: 0, held: Some(Held { pane, typed: 0 }), ..Default::default() });
         let all = self.places(pane);
         let next = self.tab_of(pane).map_or(0, |t| t + 2);
         // The next tab, or the last that there is.
@@ -749,7 +742,7 @@ impl Core {
     }
 
     fn put_back(&mut self) {
-        let back = self.held().filter(|h| h.inside).map(|h| List { at: h.pane, ..Default::default() });
+        let back = self.held().map(|h| List { at: h.pane, ..Default::default() });
         if self.list.is_some() { self.list = back } else { self.side_keys = back }
     }
 
@@ -879,7 +872,9 @@ impl Core {
     /// opens or closes a heading; the wheel moves.
     pub(super) fn list_mouse(&mut self, m: &MouseEv, click: bool, wheel: bool) -> bool {
         let popup = self.list_box();
-        let Some(bx) = popup.or(self.side_box()).filter(|b| b.has(m.x, m.y)) else { return false };
+        // What floats over the sidebar covers it for the pointer too.
+        let over = self.popup_box().is_some_and(|(_, b)| b.has(m.x, m.y));
+        let Some(bx) = popup.or(self.side_box().filter(|_| !over)).filter(|b| b.has(m.x, m.y)) else { return false };
         let up = m.b & 1 == 0;
         // While he moves a pane the pointer picks as well, by the row it is on.
         let points = m.b & 35 == 35 && self.held().is_some();

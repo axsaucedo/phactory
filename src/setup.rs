@@ -356,9 +356,12 @@ fn our_shaders() -> [(String, String); 2] {
     fx::shaders().map(|(name, text)| (ours(&name), text))
 }
 
-/// Ghostty takes these two for tabs of its own, also while it has only one, so ph would
-/// never see them.
-const TAB_KEYS: &str = "keybind = ctrl+tab=unbind\nkeybind = ctrl+shift+tab=unbind\n";
+/// Ghostty takes these two for tabs of its own, also while it has only one. Taking that
+/// away (`unbind`) is not enough: a key that is nothing to Ghostty goes on to AppKit, whose
+/// windows with tabs keep these two for themselves, and no program sees them. So they are
+/// bound, to what every key does anyway, and `unconsumed` has Ghostty send the key as well.
+/// Not `ignore`, which sends nothing.
+const TAB_KEYS: &str = "keybind = unconsumed:ctrl+tab=scroll_to_bottom\nkeybind = unconsumed:ctrl+shift+tab=scroll_to_bottom\n";
 
 const TAB_NOTE: &str = "It gives ctrl+tab and ctrl+shift+tab to ph, for its tabs. For Ghostty's own cmd+shift+] and cmd+shift+[ stay.";
 

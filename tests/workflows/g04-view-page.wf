@@ -2,6 +2,9 @@
 # here is the line at its foot, what it sends, and what comes back. He scrolls,
 # searches, follows a link to another file and goes back, selects with the mouse
 # and has the text. The page changes its size with the window and stays where it was.
+# Restated 2026-12-25 with `--wait` gone ("Why it's not enabled for comments? does ph
+# need an extra parm to be passed?"): the foot offers `c note` on every page, and the
+# pane's name is the first line of what comes back.
 ref: own
 newtab S /bin/sh
 write other.md "# The other page\n\nNothing much."
@@ -11,7 +14,7 @@ expect S.text~="done-2"
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view doc.md
-expect V.code=0 V.out=p2 popup=p2 G.row.3~="doc.md" G.screen~="0% " G.programs~="," G.screen~="q close" G.screen!~="c note"
+expect V.code=0 V.out~="p2\n" popup=p2 G.row.3~="doc.md" G.screen~="0% " G.programs~="," G.screen~="q close" G.screen~="c note  q close"
 type p2 " "
 expect G.screen!~=" 0% "
 type p2 "G"

@@ -40,11 +40,21 @@ termkeys T C-S-Tab
 expect active=4
 termkeys T C-Tab
 expect active=5
+# In both of the forms that Ghostty has for them, with kitty keys and without. The owner, 2026-12-25: "ctrl+tab doesnt
+# work at all, (+ shift neither)". Ghostty never sent them, which what `ph setup` writes now puts right (l11, v03).
+termraw T "\x1b[9;5u"
+expect active=1
+termraw T "\x1b[9;6u"
+expect active=5
+termraw T "\x1b[27;5;9~"
+expect active=1
+termraw T "\x1b[27;6;9~"
+expect active=5
 # From the sidebar and from the overview, which they leave.
 phrun L look sidebar=on
-termkeys T C-a g C-Tab
+termkeys T C-a m C-Tab
 expect active=1 side_at= side=34
-termkeys T C-a g / x C-S-Tab
+termkeys T C-a m / x C-S-Tab
 expect active=5 side_at=
 termkeys T C-a w C-S-Tab
 expect active=4 view=

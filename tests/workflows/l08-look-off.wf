@@ -1,14 +1,12 @@
 # The shader can be switched off while everything runs: the terminal gets its
-# own palette back, and what it shows is cell for cell what a terminal without
+# own palette back, and what it shows is cell for cell what a Ghostty without
 # the shader shows. On again, the numbers come afresh and nothing slides in. A
 # program's colour from 16 on goes out as it is while the shader is off, and
 # as the colour it stands for while the numbers sit in its place.
 ref: own
 term G 100 30 +shader
-term T 100 30
+term T 100 30 +ghostty
 expect clients=2 tabs=1 G.fx=on
-# Only G shows pictures, so states are shapes here.
-phrun L look tools=off
 split p1 h W fake agent
 expect W.shown=idle
 phrun L look shader=off

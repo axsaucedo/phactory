@@ -11,7 +11,7 @@ If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's na
 
 - A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
 - Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
+- What you open does not take his focus. A program that works for him from outside a pane, a script or a job without `PH_PANE`, counts as the owner, so there use `--no-focus` with `ph new` and `ph quick`. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
 - A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
 - With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
 - Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
@@ -53,15 +53,26 @@ Ask an agent that is open already, and get its answer: `ph send p7 "How many tes
 
 `ph wait` ends on `blocked` too, so look at what it printed. With `--all`, wait again for a pane that was `blocked` once its question is answered.
 
-He asks you to open a file for him to read or review: open it, wait for him in the background, and act on what he wrote.
+He asks you to open a file for him to read or review: open it, wait until he closes it, and act on what he wrote.
 
 ```sh
-ph view docs/plan.md --wait      # returns when he closes it; a diff: ph view --diff HEAD --wait
-# docs/plan.md:14: too long, cut this in two
+ph view docs/plan.md --json        # {"pane":"p7","notes":"/Users/sam/.ph/notes/plan-1.txt"}
+ph wait p7 --state closed          # returns when he closes it: run it in the background
+cat /Users/sam/.ph/notes/plan-1.txt
+# docs/plan.md:14: too long, cut this in two:
+#     what it owns, and what it does not
 #     > The daemon owns every pane, and so
+# docs/plan.md:31: (unfinished) and here I would
+#     > Later we add
 ```
 
-Each note has its line in the file, what he wrote, and the text it is about. `closed, no notes` means he read it and said nothing, not that he agrees. Only do this when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
+The file is the signal: it is not there while the page is open, and it is there once the page is closed. So if `ph wait` says `no such pane` or that the program failed, read the file all the same. What is in it:
+
+- Notes: each begins with the file and the line, then what he wrote. Further lines of it are set in by 4 spaces, and the text it is about comes last, after `>`. Act on them. `(unfinished)` is one that he was still writing when the page closed: ask before you act on that.
+- `no notes`: he closed it and wrote nothing. Go on, but it does not say that he agrees.
+- `closed early: ` and why, as the last line: it was not he who closed it. What he had written until then is above it.
+
+Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. Only open something when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
 
 See who needs something, and what:
 
@@ -107,7 +118,7 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | `error` | the agent, or the program the pane was opened with, failed |
 | `unknown` | an agent that has not said its state yet |
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
-| `quit`, `closed` | only from `ph wait`, with exit 1: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
+| `quit`, `closed` | only from `ph wait`, with exit 1 unless you asked for it with `--state`: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
 
 Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
 

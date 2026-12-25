@@ -1,14 +1,16 @@
 // The page on the whole terminal, to read: scroll, search, follow links, select and
 // copy, leave notes. It is pictures, made only for what is near the view. What they
 // cannot do is done here from the map that the renderer gives of its text.
+use crate::field::{Did, Field, fit};
 use crate::md::{self, Md};
 use crate::page::*;
 use crate::term::{self, In, ROWS, Size, Tty, b64};
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Tint(f64, f64, f64, f64, Rgb, f32);
@@ -23,8 +25,9 @@ struct View {
     tty: Tty,
     doc: Md,
     file: PathBuf,
-    /// The page itself, if it did not come from the file.
-    source: Option<String>,
+    /// The page as it was when he opened it: his notes are about that, whatever becomes
+    /// of the file meanwhile.
+    source: String,
     theme: Theme,
     size: Size,
     /// The first row in view.
@@ -41,38 +44,61 @@ struct View {
     sel: Option<(Spot, Spot)>,
     /// Where the button went down, on the page.
     press: Option<(f64, f64)>,
-    clicked: (Option<Instant>, u32),
+    clicked: (Option<(Instant, f64, f64)>, u32),
     /// Where he clicked last, on the page.
     pointed: Option<(f64, f64)>,
     query: String,
     found: Vec<(Spot, Spot)>,
     hit: usize,
-    /// What is being typed: `/` a search, `c` a note.
-    ask: Option<(char, String)>,
+    ask: Option<Ask>,
     /// The blocks with a note, and the file that the notes go to.
     notes: Vec<(PathBuf, u32)>,
     notes_file: Option<PathBuf>,
+    /// How far that file is done, and where it ended when we wrote last. Between the two
+    /// is the note that he is writing.
+    kept: (u64, u64),
+    /// What he had typed into notes that he left with Escape.
+    aside: Vec<(PathBuf, u32, String)>,
     back: Vec<(PathBuf, i64)>,
     says: String,
 }
 
-fn open_doc(file: &Path, source: Option<&str>, theme: Theme, size: Size) -> Result<Md, String> {
-    let read;
-    let source = match source {
-        Some(s) => s,
-        None => {
-            read = md::source(file)?;
-            &read
-        }
-    };
+/// What he types into.
+struct Ask {
+    field: Field,
+    /// What the note is about, or none for a search. Settled when it begins: the page may
+    /// move under it, or be laid out anew.
+    note: Option<About>,
+}
+
+struct About {
+    file: PathBuf,
+    block: u32,
+    line: u32,
+    quote: String,
+}
+
+/// The rows a note has at most. In more it scrolls.
+const HIGH: usize = 6;
+
+impl About {
+    /// The note in the file: its other lines are set in, as what it is about is.
+    fn says(&self, text: &str) -> String {
+        let name = std::env::current_dir().ok().and_then(|d| self.file.strip_prefix(d).ok()).unwrap_or(&self.file);
+        format!("{}:{}: {}\n    > {}\n", name.display(), self.line, text.trim().replace('\n', "\n    "), self.quote.replace('\n', "\n    > "))
+    }
+}
+
+fn open_doc(file: &Path, source: &str, theme: Theme, size: Size) -> Result<Md, String> {
     let dir = file.parent().unwrap_or(Path::new("."));
     Md::new(source, dir, size.cols * size.cell.0, size.unit(), theme).ok_or("no colours on this system".into())
 }
 
 impl View {
     fn load(&mut self, file: &Path) -> Result<(), String> {
-        self.doc = open_doc(file, None, self.theme, self.size)?;
-        self.file = file.into();
+        let source = md::source(file)?;
+        self.doc = open_doc(file, &source, self.theme, self.size)?;
+        (self.file, self.source) = (file.into(), source);
         self.forget();
         (self.sel, self.found, self.pointed) = (None, Vec::new(), None);
         self.go(0);
@@ -87,7 +113,7 @@ impl View {
         (self.size, self.sel, self.pointed) = (size, None, None);
         self.forget();
         self.last.clear();
-        self.doc = open_doc(&self.file, self.source.as_deref(), self.theme, size)?;
+        self.doc = open_doc(&self.file, &self.source, self.theme, size)?;
         if !self.found.is_empty() {
             self.found = self.doc.map.find(&self.query);
         }
@@ -206,7 +232,9 @@ impl View {
         // what draws a look for a selection knows from them where to search the picture.
         let picked: Vec<Rect> = self.sel.map_or(Vec::new(), |(a, b)| self.doc.map.rects(a, b));
         let high = self.size.cell.1 as f64;
-        for y in 0..self.shown() {
+        let (foot, cursor) = self.foot();
+        for y in 0..self.size.rows - foot.len() {
+            let y = y as i64;
             let (n, r) = ((self.top + y).div_euclid(ROWS as i64), (self.top + y).rem_euclid(ROWS as i64));
             let id = self.strips.get(&n).map_or(0, |s| s.id);
             let from = (self.top + y) as f64 * high;
@@ -218,7 +246,12 @@ impl View {
                 frame += &place;
             }
         }
-        frame += &self.status();
+        for (i, row) in foot.iter().enumerate() {
+            frame += &format!("\x1b[{};1H\x1b[0m{row}\x1b[0m\x1b[K", self.size.rows - foot.len() + i + 1);
+        }
+        if let Some((y, x)) = cursor {
+            frame += &format!("\x1b[{};{}H\x1b[?25h", self.size.rows - foot.len() + y + 1, x + 1);
+        }
         frame += "\x1b[?2026l";
         // At the end of the page the rest of a swipe moves nothing.
         if new || frame != self.last {
@@ -237,24 +270,39 @@ impl View {
         });
     }
 
-    fn status(&self) -> String {
-        let mut left = String::new();
-        let mut cursor = String::new();
-        if let Some((k, t)) = &self.ask {
-            let what: String = self.about().map_or(String::new(), |a| a.1.chars().take(30).collect());
-            left = if *k == '/' { format!("/ {t}") } else { format!("note on \"{what}\": {t}") };
-            cursor = format!("\x1b[{};{}H\x1b[?25h", self.size.rows, left.chars().count() + 2);
-        } else if !self.says.is_empty() {
-            left += &self.says;
-        } else {
-            left += "space b page  / search  ] [ heading  drag copies  ";
-            left += if self.notes_file.is_some() { "c note  q close" } else { "q close" };
-        }
+    /// The columns of the field he types into.
+    fn wide(&self) -> usize {
+        self.size.cols.saturating_sub(4).max(8)
+    }
+
+    /// The rows under the page, the cursor in them: where we are, or what he types.
+    fn foot(&mut self) -> (Vec<String>, Option<(usize, usize)>) {
+        let (cols, wide) = (self.size.cols, self.wide());
+        let grey = "\x1b[38;2;143;138;163m";
         let part = (self.top * 100 / (self.total() - self.shown()).max(1)).min(100);
-        let right = format!("{part}% ");
-        let left: String = left.chars().take(self.size.cols.saturating_sub(right.len() + 2)).collect();
-        let gap = self.size.cols.saturating_sub(left.chars().count() + right.len() + 1);
-        format!("\x1b[{};1H\x1b[0m\x1b[38;2;143;138;163m {left}{}{right}\x1b[0m{cursor}", self.size.rows, " ".repeat(gap))
+        let line = |left: &str, right: &str| {
+            let left = fit(left, cols.saturating_sub(right.len() + 2));
+            let gap = cols.saturating_sub(left.width() + right.len() + 1);
+            format!("{grey} {left}{}{right}", " ".repeat(gap))
+        };
+        match &mut self.ask {
+            Some(Ask { field, note: Some(about) }) => {
+                let what: String = about.quote.chars().take(30).map(|c| if c.is_control() { ' ' } else { c }).collect();
+                let (rows, (y, x)) = field.show(wide, HIGH.min(self.size.rows.saturating_sub(2)).max(1));
+                let keys = "Enter keeps it  alt+Enter new line  Escape leaves ";
+                let head = format!("note on \"{what}\":");
+                let keys = if head.width() + keys.len() + 4 < cols { keys } else { "" };
+                (std::iter::once(line(&head, keys)).chain(rows.into_iter().map(|r| format!("  {r}"))).collect(), Some((y + 1, x + 2)))
+            }
+            Some(Ask { field, .. }) => {
+                let (rows, (_, x)) = field.show(wide.saturating_sub(6).max(2), 1);
+                (vec![line(&format!("/ {}", rows[0]), &format!("{part}% "))], Some((0, x + 3)))
+            }
+            None => {
+                let keys = format!("space b page  / search  ] [ heading  drag copies  {}q close", if self.notes_file.is_some() { "c note  " } else { "" });
+                (vec![line(if self.says.is_empty() { &keys } else { &self.says }, &format!("{part}% "))], None)
+            }
+        }
     }
 
     /// With nothing to do: make a strip that is about to be needed, and let go
@@ -369,20 +417,80 @@ impl View {
         Some((i, map.text((a, 0), (b, map.runs[b].text.len()))))
     }
 
-    fn note(&mut self, text: String) {
-        let Some((i, quote)) = self.about() else { return };
-        let run = &self.doc.map.runs[i];
-        self.says = if run.line > 0 { format!("noted at line {}", run.line) } else { "noted".into() };
-        let block = run.block;
-        let name = std::env::current_dir().ok().and_then(|d| self.file.strip_prefix(d).ok()).unwrap_or(&self.file);
-        let note = format!("{}:{}: {text}\n    > {}\n", name.display(), run.line, quote.replace('\n', "\n    > "));
-        // At once, and not at the end: whoever waits may read it as the page goes.
-        let to = self.notes_file.as_ref().map(|f| std::fs::File::options().create(true).append(true).open(f).and_then(|mut f| f.write_all(note.as_bytes())));
-        if let Some(Err(e)) = to {
-            self.says = format!("cannot keep the note: {e}");
+    /// Bring the notes file up to date: `text` in place of the note that was being
+    /// written. At each letter, and not at the end: whoever waits may read it as the page
+    /// goes, and then what he had written is in it.
+    fn write(&mut self, text: &str, done: bool) {
+        let (from, to) = self.kept;
+        let Some(file) = self.notes_file.as_ref().filter(|_| !text.is_empty() || to > from) else { return };
+        let put = || {
+            let mut f = std::fs::File::options().create(true).write(true).truncate(false).open(file)?;
+            let len = f.metadata()?.len();
+            // Somebody else wrote too: what is there is not ours to take back.
+            let from = if len == to { from } else { len };
+            f.set_len(from)?;
+            f.seek(SeekFrom::Start(from))?;
+            f.write_all(text.as_bytes())?;
+            Ok((from, from + text.len() as u64))
+        };
+        match put() {
+            Ok((from, to)) => self.kept = (if done { to } else { from }, to),
+            Err::<_, std::io::Error>(e) => self.says = format!("cannot keep the note: {e}"),
         }
-        self.notes.push((self.file.clone(), block));
+    }
+
+    fn note(&mut self, about: About, text: &str) {
+        self.says = if about.line > 0 { format!("noted at line {}", about.line) } else { "noted".into() };
+        if let Some(name) = self.notes_file.as_ref().and_then(|f| f.file_name()) {
+            self.says += &format!(" in {}", name.to_string_lossy());
+        }
+        self.write(&about.says(text), true);
+        self.notes.push((about.file, about.block));
         self.sel = None;
+    }
+
+    /// What a key did to the field he types into.
+    fn typed(&mut self, did: Did) {
+        let Some(Ask { field, note }) = self.ask.take() else { return };
+        let empty = field.text.trim().is_empty();
+        match (did, note) {
+            (Did::Enter, Some(about)) if !empty => self.note(about, &field.text),
+            (Did::Edited, Some(about)) => {
+                let text = if empty { String::new() } else { about.says(&format!("(unfinished) {}", field.text.trim())) };
+                self.write(&text, false);
+                self.ask = Some(Ask { field, note: Some(about) });
+            }
+            // Escape can be a slip, and it can be meant: he need not say which.
+            (_, Some(about)) => {
+                self.write("", false);
+                if !empty {
+                    self.says = "not noted: c on the same place has your text again".into();
+                    self.aside.push((about.file, about.block, field.text));
+                }
+            }
+            (Did::Leave, None) => {
+                self.found.clear();
+                self.says.clear();
+            }
+            (did, None) => {
+                if field.text.is_empty() {
+                    self.found.clear();
+                } else if matches!(did, Did::Enter) || field.text != self.query || self.found.is_empty() {
+                    self.search(&field.text);
+                }
+                if matches!(did, Did::Edited) {
+                    self.ask = Some(Ask { field, note: None });
+                }
+            }
+        }
+    }
+
+    /// Text and never keys. With nothing to put it into it is nothing.
+    fn paste(&mut self, text: &str) {
+        if let Some(a) = &mut self.ask {
+            a.field.insert(text);
+            self.typed(Did::Edited);
+        }
     }
 
     fn mouse(&mut self, b: u32, x: f64, y: f64, press: bool) {
@@ -392,7 +500,9 @@ impl View {
             return;
         }
         let page_y = y + self.top as f64 * self.size.cell.1 as f64;
-        if b & 3 != 0 {
+        // While he writes a note a click is no reason to lose it, or to have it about
+        // something else.
+        if b & 3 != 0 || self.ask.as_ref().is_some_and(|a| a.note.is_some()) {
             return;
         }
         if b & 32 != 0 {
@@ -413,8 +523,9 @@ impl View {
         }
         if press {
             self.press = Some((x, page_y));
-            let again = self.clicked.0.is_some_and(|t| t.elapsed() < Duration::from_millis(400));
-            self.clicked = (Some(Instant::now()), if again { self.clicked.1 + 1 } else { 1 });
+            // Two quick clicks at two places are not two on a word.
+            let again = self.clicked.0.is_some_and(|(t, a, b)| t.elapsed() < Duration::from_millis(400) && (x - a).hypot(page_y - b) < 12.0);
+            self.clicked = (Some((Instant::now(), x, page_y)), if again { self.clicked.1 + 1 } else { 1 });
             (self.sel, self.says) = (None, String::new());
             return;
         }
@@ -445,29 +556,10 @@ impl View {
 
     /// False when he is done.
     fn key(&mut self, k: &str) -> bool {
-        if let Some((what, mut text)) = self.ask.take() {
-            match k {
-                "\x1b" => self.found.clear(),
-                "\r" if what == 'c' => {
-                    if !text.trim().is_empty() {
-                        self.note(text);
-                    }
-                    return true;
-                }
-                "\r" => {}
-                "\x7f" => {
-                    text.pop();
-                    self.ask = Some((what, text.clone()));
-                }
-                k if !k.starts_with(|c: char| c.is_control()) => {
-                    text += k;
-                    self.ask = Some((what, text.clone()));
-                }
-                _ => self.ask = Some((what, text.clone())),
-            }
-            if what == '/' && k != "\x1b" {
-                if text.is_empty() { self.found.clear() } else { self.search(&text) }
-            }
+        let wide = self.wide();
+        if let Some(a) = &mut self.ask {
+            let did = a.field.key(k, wide);
+            self.typed(did);
             return true;
         }
         self.says.clear();
@@ -485,9 +577,18 @@ impl View {
             "G" | "\x1b[F" => self.go(i64::MAX / 2),
             "]" => self.heading(true),
             "[" => self.heading(false),
-            "/" => self.ask = Some(('/', String::new())),
+            "/" => self.ask = Some(Ask { field: Field::new(String::new(), false), note: None }),
             "c" if self.notes_file.is_none() => self.says = "nobody waits for notes (--notes FILE)".into(),
-            "c" => self.ask = Some(('c', String::new())),
+            "c" => match self.about() {
+                Some((i, quote)) => {
+                    let (block, line) = (self.doc.map.runs[i].block, self.doc.map.runs[i].line);
+                    let was = self.aside.iter().position(|a| a.0 == self.file && a.1 == block).map(|i| self.aside.remove(i).2);
+                    self.ask = Some(Ask { field: Field::new(was.unwrap_or_default(), true), note: Some(About { file: self.file.clone(), block, line, quote }) });
+                    self.press = None;
+                    self.typed(Did::Edited);
+                }
+                None => self.says = "nothing here to leave a note on".into(),
+            },
             "y" => self.copy(),
             "n" | "N" if !self.found.is_empty() => {
                 let n = self.found.len();
@@ -516,18 +617,18 @@ extern "C" fn on_signal(s: libc::c_int) {
 }
 
 /// Show a page until he closes it. `line` of the source comes into view first.
-pub fn read(mut tty: Tty, file: &Path, source: Option<String>, line: u32, notes_file: Option<PathBuf>, theme: Theme, size: Size) -> Result<(), String> {
+pub fn read(mut tty: Tty, file: &Path, source: String, line: u32, notes_file: Option<PathBuf>, theme: Theme, size: Size) -> Result<(), String> {
     for s in [libc::SIGWINCH, libc::SIGHUP, libc::SIGTERM] {
         // SAFETY: the handler only sets a flag.
         unsafe { libc::signal(s, on_signal as *const () as libc::sighandler_t) };
     }
-    let doc = open_doc(file, source.as_deref(), theme, size)?;
+    let doc = open_doc(file, &source, theme, size)?;
     let tmp = std::env::temp_dir().join(format!("ph-view-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    tty.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h");
+    tty.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h\x1b[?2004h\x1b[>1u");
     let mut v = View {
         tty, doc, file: file.into(), source, theme, size, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), last: String::new(), sel: None, press: None,
-        clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file, back: Vec::new(), says: String::new(),
+        clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file, kept: (0, 0), aside: Vec::new(), back: Vec::new(), says: String::new(),
     };
     if line > 1 {
         v.go_to_line(line, v.shown() / 3);
@@ -535,7 +636,7 @@ pub fn read(mut tty: Tty, file: &Path, source: Option<String>, line: u32, notes_
     let end = v.run();
     v.forget();
     let after = std::mem::take(&mut v.after);
-    v.tty.write(&(after + "\x1b[?1016l\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l"));
+    v.tty.write(&(after + "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l"));
     let _ = std::fs::remove_dir_all(&v.tmp);
     end
 }
@@ -563,12 +664,14 @@ impl View {
                 match e {
                     In::Key(k) if !self.key(&k) => return Ok(()),
                     In::Key(_) => {}
+                    In::Paste(t) => self.paste(&t),
                     In::Mouse(b, x, y, press) => self.mouse(b, x, y, press),
                 }
             }
             self.draw();
             ahead = true;
         }
-        Ok(())
+        // Whoever started it can tell this from a page that he closed.
+        Err("ended from outside".into())
     }
 }
