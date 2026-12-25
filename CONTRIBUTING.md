@@ -23,7 +23,8 @@ To try a build beside the ph you work in, `make dev-reinstall` and then `ph --de
 
 ```sh
 make test-quick ONLY=q  # the workflows whose names start with q, while you work
-make test               # all of them, about 2 minutes
+make test               # those that have not passed with this very build, seconds to half a minute
+make test-all           # every one, before a change is merged
 make lint               # clippy with warnings as errors, the module graph, and the skill
 make battery            # abuse for 11 minutes, before a larger change is merged
 make bench              # speed against tmux, about a minute
@@ -45,7 +46,7 @@ Do the simplest thing that works. No frameworks, no abstraction for a future tha
 
 - One logical change for each commit. The subject begins with `feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:` or `build:`, and the body says why and how you checked it.
 - A change of a feature changes [`adrs/features.md`](adrs/features.md) in the same pull request. A change of a decision changes its file in `adrs/`. A change of what the daemon speaks changes [`docs/protocol.md`](docs/protocol.md).
-- `make test` and `make lint` pass before you send it.
+- `make test-all` and `make lint` pass before you send it.
 - Write short plain sentences. No hard-wrapped Markdown, straight quotes, and `-` in place of long dashes.
 
 **If an agent wrote it, say so.** Much of ph was written by agents, and such contributions are welcome. Say in the pull request which parts an agent wrote and with which tool. You answer for the change as if you had typed it: read it, run it, and be able to explain it.
