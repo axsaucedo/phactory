@@ -309,7 +309,7 @@ def l5():
     ph = PLACE / 'l5/ph'
     write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the lead\n'})
     yes = bash('ph tell parser --yes 2 "yes, three short runs"')
-    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.'])) as w:
+    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
         mandate = '# Mandate\n\nWho: the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.open()
@@ -331,6 +331,10 @@ def l5():
         w.say('And a yes to line 7?')
         w.shows('lead', 'There is no such line.')
         assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1
+        (w.ph_dir / 'mandate.md').write_text(mandate.replace('the pane that ph calls the lead', 'the session shop'))
+        w.say('And three more?')
+        w.shows('lead', 'It is not for me.')
+        assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1, 'a yes under a mandate for somebody else'
 
 
 def l6():
