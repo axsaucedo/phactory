@@ -1,5 +1,6 @@
 # Proposed ADR: plugins for ph
 
+2026-12-25. **Approved by the owner in the plugins pane on 2026-12-25, with every recommendation; the decided text is `ADR-001-plugins.md`.** One ADR, no more. The evidence is in `research/round-1-findings.md`. The three answers of round 1 (ph's own format, no trust check at first, which plugins first) reached me through the phactory creation session and are written here as decided; this page asks him to confirm them with the rest.
 
 ## What a plugin is
 
