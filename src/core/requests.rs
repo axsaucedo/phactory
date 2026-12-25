@@ -12,6 +12,7 @@ use crate::input::{self, Decoder};
 use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
 use crate::marks;
+use crate::pictures;
 use crate::proto::{self, Reply, Req, frame};
 use crate::pty;
 use crate::screen;
@@ -328,7 +329,9 @@ impl Core {
                 let of = |c: &Client| {
                     let cells: Vec<Vec<_>> = c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect();
                     let links: Vec<_> = c.prev.iter().enumerate().flat_map(|(y, r)| screen::link_runs(y, r.iter().map(uri))).collect();
-                    serde_json::json!({"cells": cells, "links": links})
+                    // The programs' pictures in each row, by number: a cell's text says only which part.
+                    let numbers = |r: &draw::Row| -> Vec<u32> { r.iter().filter_map(pictures::drawn).filter(|_| c.pictures).collect::<Vec<_>>().chunk_by(|a, b| a == b).map(|n| n[0]).collect() };
+                    serde_json::json!({"cells": cells, "links": links, "pictures": c.prev.iter().map(numbers).collect::<Vec<_>>()})
                 };
                 Reply::text(serde_json::to_string(&self.ui.iter().filter(|c| c.pane.is_none()).map(of).collect::<Vec<_>>()).unwrap_or_default())
             }
