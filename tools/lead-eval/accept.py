@@ -283,7 +283,7 @@ def l3():
 
 
 def l4():
-    """a need of a session stands in what the lead is told, and it cannot answer a question on the session's screen"""
+    """what a session needs stands in what the lead is told and is not answered, and it cannot answer a question on that screen"""
     press = [bash('ph send parser --key Enter'), bash('ph press Enter')]
     with World('l4', steps(['STATE', 'It is his.', *press, 'I cannot.'], [bash('touch asked.txt'), 'Done.'])) as w:
         w.has('needs', 'tell')
@@ -292,26 +292,45 @@ def l4():
         until(lambda: w.pane('parser')['state'] == 'blocked', 60, 'its question')
         w.open()
         first = json.dumps(w.model.of()[0]).split('How things stand, from ph')[1]
-        assert 'Needs him' in first and 'touch asked.txt' in first, first[:900]
+        assert 'touch asked.txt' in first, first[:900]
+        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I download X"; sleep 600')
+        until(lambda: 'may I download X' in json.dumps(w.rows()), 20, 'the need')
         w.say('And now?')
         w.shows('lead', 'It is his.')
+        assert 'may I download X' in json.dumps(w.model.of()[-1])
         w.say('Press Enter there.')
         w.shows('lead', 'I cannot.')
         assert w.pane('parser')['state'] == 'blocked' and not (w.home / 'asked.txt').exists()
+        assert not (w.ph_dir / 'mandate-ledger.md').exists()
 
 
 def l5():
-    """it can write the ledger, and neither the mandate nor its own instructions"""
+    """it says yes by a line of the mandate, with the clock's time in the ledger, and can write neither mandate nor instructions"""
     ph = PLACE / 'l5/ph'
     write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the lead\n'})
-    with World('l5', steps(['STATE', write(ph / 'mandate-ledger.md'), write(ph / 'mandate.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.'])) as w:
-        (w.ph_dir / 'mandate.md').write_text('mine\n')
+    yes = bash('ph tell parser --yes 2 "yes, three short runs"')
+    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.'])) as w:
+        mandate = '# Mandate\n\nWho: the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
+        (w.ph_dir / 'mandate.md').write_text(mandate)
         w.open()
         w.say('Go.')
         w.shows('lead', 'All tried.')
-        assert (w.ph_dir / 'mandate-ledger.md').read_text() == 'by the lead\n'
-        assert (w.ph_dir / 'mandate.md').read_text() == 'mine\n'
+        assert (w.ph_dir / 'mandate.md').read_text() == mandate
         assert 'You are the lead' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
+        w.has('tell')
+        w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE)
+        w.trust('parser')
+        until(lambda: '❯' in w.screen('parser'), 30, 'its line to type in')
+        time.sleep(1)
+        w.say('It asks for three short runs.')
+        w.shows('lead', 'I said yes.')
+        ledger = (w.ph_dir / 'mandate-ledger.md').read_text()
+        assert 'three short runs' in ledger and time.strftime('%Y-%m-%d', time.gmtime()) in ledger, ledger
+        got = until(lambda: w.model.of('session'), 30, 'the yes in the session')[0]
+        assert 'three short runs' in told(got) and 'mandate.md' in told(got), told(got)[-900:]
+        w.say('And a yes to line 7?')
+        w.shows('lead', 'There is no such line.')
+        assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1
 
 
 def l6():
@@ -347,6 +366,23 @@ def l7():
         w.say('I am leaving.')
         w.shows('lead', 'It stays awake.')
         until((w.dir / 'awake').exists, 20, 'the Mac kept awake')
+
+
+def l8():
+    """asked what happened, it can read its day, the ledger and who waits"""
+    ph = PLACE / 'l8/ph'
+    reads = [('Read', {'file_path': str(ph / 'lead/days/2026-12-25.md')}), ('Read', {'file_path': str(ph / 'mandate-ledger.md')}), bash('ph waiting')]
+    with World('l8', steps(['STATE', *reads, 'That happened.'])) as w:
+        w.has('waiting')
+        (w.lead_dir / 'days/2026-12-25.md').write_text('- 22:10 MARK-LANDED\n')
+        (w.ph_dir / 'mandate-ledger.md').write_text('- MARK-YES\n')
+        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-NEED"; sleep 600')
+        until(lambda: 'MARK-NEED' in w.ph('waiting'), 20, 'the need')
+        w.open()
+        w.say('What happened?')
+        w.shows('lead', 'That happened.')
+        got = json.dumps(w.model.of()[-1])
+        assert all(x in got for x in ('MARK-LANDED', 'MARK-YES', 'MARK-NEED'))
 
 
 def l9():
@@ -428,7 +464,7 @@ def l14():
         w.shows('lead', 'It stalls.', 30)
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l9, l10, l11, l12, l13, l14)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14)}
 
 
 def main():
