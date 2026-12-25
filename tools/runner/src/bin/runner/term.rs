@@ -1,7 +1,9 @@
 // The real client in a real pty, as the owner runs it, and the ph commands
 // as an agent runs them. What a client drew is read back through the real
 // emulator: its bytes go through the hidden `ph screen-text`, a fresh
-// libghostty-vt terminal of the pty's size, which prints every cell.
+// libghostty-vt terminal of the pty's size, which prints every cell. One runs
+// beside each client and is fed what is new; a client that got another size gets
+// a new one, fed from the start.
 //
 //   term N COLS ROWS [KIND] [@own] [ph args...]  start `ph [args]` in a pty, and wait for the
 //                                  first frame of one that shows the whole window; @own gives it
@@ -44,8 +46,8 @@
 // sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
-use crate::proto::{Snap, call, op};
-use crate::wf::{Step, outer_key, settle, timed};
+use crate::proto::{Req, Snap, call, op};
+use crate::wf::{PATIENCE, Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -56,7 +58,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -65,12 +67,88 @@ pub struct Term {
     master: Mutex<Option<Arc<File>>>, // None once closed
     proc: Arc<Proc>,
     seen: Mutex<Seen>,
+    shows: Mutex<Option<Emulator>>,
+    /// What the guards last found in order: how much had come, the size, and the frames sent.
+    good: Mutex<(usize, (i64, i64), String)>,
     composed: bool, // the whole screen, not one pane passed through
     sock: String, // of the daemon it is a client of
 }
 
+/// `ph screen-text` beside a client, how much of what the client wrote it was given,
+/// and what it said last.
+struct Emulator {
+    child: std::process::Child,
+    size: (i64, i64),
+    fed: usize,
+    screen: Arc<Screen>,
+}
+
+impl Drop for Emulator {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+type Rows = Vec<Arc<Vec<String>>>;
+
+/// What a terminal shows: a row's text, the text of each cell, the same in a terminal that
+/// counts each character of an emoji, and the style of each cell.
+#[derive(Clone, Default)]
+struct Screen {
+    rows: Vec<String>,
+    cells: Rows,
+    plain: Rows,
+    styles: Rows,
+    links: Value,
+    cursor: (i64, i64),
+    cursor_visible: bool,
+    modes: String,
+}
+
+/// A line of `ph screen-text COLS ROWS follow`: a row that did not change is null.
+#[derive(serde::Deserialize)]
+struct Line {
+    rows: Vec<Option<String>>,
+    cells: Vec<Option<Vec<String>>>,
+    plain: Vec<Option<Vec<String>>>,
+    styles: Vec<Option<Vec<String>>>,
+    links: Value,
+    cursor: (i64, i64),
+    cursor_visible: bool,
+    modes: String,
+}
+
+impl Screen {
+    fn take(&mut self, l: Line) {
+        let put = |rows: &mut Rows, new: Vec<Option<Vec<String>>>| {
+            rows.resize(new.len(), Default::default());
+            rows.iter_mut().zip(new).for_each(|(r, n)| if let Some(n) = n { *r = Arc::new(n) });
+        };
+        put(&mut self.cells, l.cells);
+        put(&mut self.plain, l.plain);
+        put(&mut self.styles, l.styles);
+        self.rows.resize(l.rows.len(), String::new());
+        self.rows.iter_mut().zip(l.rows).for_each(|(r, n)| if let Some(n) = n { *r = n });
+        (self.links, self.cursor, self.cursor_visible, self.modes) = (l.links, l.cursor, l.cursor_visible, l.modes);
+    }
+}
+
+/// How far ahead of the machine's clock ours is, in ms (`Daemon::advance`): what is
+/// measured here is time as the daemon has it.
+pub static AHEAD: AtomicU64 = AtomicU64::new(0);
+
+fn now() -> Instant {
+    Instant::now() + Duration::from_millis(AHEAD.load(Ordering::SeqCst))
+}
+
+/// What the daemon sends every window once its clock is where `advance` sends it. It is
+/// taken out again, so nothing but `marks` ever sees it.
+pub const MARK: &str = "\x1b_ahead\x1b\\";
+
 struct Seen {
     out: Vec<u8>,
+    marks: usize,
     /// How much of `out` there was when the last key went to the client.
     keyed: usize,
     keyed_at: Instant,
@@ -162,8 +240,8 @@ struct Sent {
 }
 
 /// The number of a program's picture that a cell with this style shows a part of.
-fn of_program(cell: &Value, sgr: &Value) -> Option<u32> {
-    let c = cell.as_str().filter(|c| c.starts_with('\u{10eeee}')).and(sgr.as_str()?.split("38;2;").nth(1))?;
+fn of_program(cell: &str, sgr: &str) -> Option<u32> {
+    let c = Some(cell).filter(|c| c.starts_with('\u{10eeee}')).and(sgr.split("38;2;").nth(1))?;
     let n = c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0));
     (0x60_0000..0x80_0000).contains(&n).then_some(n)
 }
@@ -171,10 +249,11 @@ fn of_program(cell: &Value, sgr: &Value) -> Option<u32> {
 /// Where a program's picture stands wrong: another one than was sent, or another row of
 /// it, or one the terminal has not got (`held`). `astray` can't say, since a cell that
 /// goes on from the one before is written without the marks that say which part it is.
-fn misplaced(cells: &Value, styles: &Value, sent: &Sent, held: &BTreeMap<u32, String>) -> Option<String> {
+fn misplaced(cells: &Rows, styles: &Rows, sent: &Sent, held: &BTreeMap<u32, String>) -> Option<String> {
     let row_mark = |c: &str| c.chars().nth(1);
     sent.cells.iter().zip(&sent.pictures).enumerate().find_map(|(y, (row, numbers))| {
-        let shows: Vec<Option<u32>> = (0..row.len()).map(|x| of_program(&cells[y][x], &styles[y][x])).collect();
+        let at = |rows: &Rows, x: usize| rows.get(y).and_then(|r| r.get(x)).cloned().unwrap_or_default();
+        let shows: Vec<Option<u32>> = (0..row.len()).map(|x| of_program(&at(cells, x), &at(styles, x))).collect();
         let mut all: Vec<u32> = shows.iter().flatten().copied().collect();
         all.dedup();
         if all != *numbers {
@@ -185,7 +264,7 @@ fn misplaced(cells: &Value, styles: &Value, sent: &Sent, held: &BTreeMap<u32, St
         }
         let mut part = None;
         (0..row.len()).filter(|x| shows[*x].is_some()).find_map(|x| {
-            part = row_mark(cells[y][x].as_str().unwrap_or("")).or(part);
+            part = row_mark(&at(cells, x)).or(part);
             (part != row_mark(&row[x]) && row_mark(&row[x]).is_some()).then(|| format!("row {y} shows another row of its picture than was sent, from column {x} on"))
         })
     })
@@ -193,7 +272,7 @@ fn misplaced(cells: &Value, styles: &Value, sent: &Sent, held: &BTreeMap<u32, St
 
 /// Where a screen is not the frame the daemon sent: the first such cell. Only
 /// the daemon knows what it put for the logo of a client that has no pictures.
-fn astray(shows: &Cells, sent: &Cells) -> Option<String> {
+fn astray(shows: &Rows, sent: &Cells) -> Option<String> {
     if shows.len() != sent.len() {
         return Some(format!("{} rows, and {} were sent", shows.len(), sent.len()));
     }
@@ -205,9 +284,9 @@ fn astray(shows: &Cells, sent: &Cells) -> Option<String> {
 
 /// Where a letter or a line is at another place in a terminal that counts the
 /// columns of emoji in its own way. What becomes of the emoji is up to it.
-fn moved(cells: &Cells, plain: &Cells) -> Option<String> {
+fn moved(cells: &Rows, plain: &Rows) -> Option<String> {
     let firm = |c: &str| c.chars().next().is_some_and(|c| c < '\u{2300}' || ('\u{2500}'..='\u{259f}').contains(&c)) && c.chars().count() == 1;
-    let mut all = cells.iter().zip(plain).enumerate().flat_map(|(y, (a, b))| a.iter().zip(b).enumerate().map(move |(x, c)| (x, y, c)));
+    let mut all = cells.iter().zip(plain).enumerate().flat_map(|(y, (a, b))| a.iter().zip(b.iter()).enumerate().map(move |(x, c)| (x, y, c)));
     all.find(|(_, _, (a, b))| firm(a) && a != b).map(|(x, y, (a, b))| format!("{a:?} at {x},{y} is {b:?} there"))
 }
 
@@ -226,9 +305,8 @@ fn logo(n: u32) -> Option<String> {
 
 /// The logos in a row, from the text of its cells and their colours, and the
 /// pictures of programs (`held`), each at the cell that says which row it is.
-fn logos(row: &[Value], styles: &[Value], held: &BTreeMap<u32, String>) -> Vec<String> {
-    row.iter().zip(styles).filter(|(c, _)| **c == "\u{10eeee}\u{305}\u{305}").map(|(_, s)| {
-        let sgr = s.as_str().unwrap_or("");
+fn logos(row: &[String], styles: &[String], held: &BTreeMap<u32, String>) -> Vec<String> {
+    row.iter().zip(styles).filter(|(c, _)| **c == "\u{10eeee}\u{305}\u{305}").map(|(_, sgr)| {
         let n = sgr.split("38;2;").nth(1).map(|c| c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0)));
         let of_program = |n| held.get(&n).map(|d| format!("picture {d}"));
         n.and_then(|n| logo(n).or_else(|| of_program(n))).unwrap_or("?".into())
@@ -483,7 +561,7 @@ fn answer_as(m: &File, q: &[u8], kind: &str) {
 
 /// Keep what the client writes, until the terminal is closed or it ends.
 fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
-    let mut buf = vec![0u8; 64 << 10];
+    let (mut buf, mut part) = (vec![0u8; 64 << 10], Vec::new());
     while let Some(m) = master.upgrade() {
         ready(&m, libc::POLLIN, 20);
         let n = match (&*m).read(&mut buf) {
@@ -495,8 +573,18 @@ fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
         let q = &buf[..n];
         {
             let mut s = t.seen.lock().unwrap();
-            s.out.extend_from_slice(q);
-            s.last = Instant::now();
+            part.extend_from_slice(q);
+            while let Some(i) = find(&part, MARK) {
+                part.drain(i..i + MARK.len());
+                s.marks += 1;
+            }
+            // The begin of a mark waits for the rest of it.
+            let whole = (1..MARK.len()).rev().find(|n| part.ends_with(&MARK.as_bytes()[..*n])).map_or(part.len(), |n| part.len() - n);
+            if whole == 0 {
+                continue;
+            }
+            s.out.extend(part.drain(..whole));
+            s.last = now();
             let now = s.last;
             s.first.get_or_insert(now);
             // The time of that flight is entry 7 of the numbers, 0 when it is over.
@@ -555,42 +643,55 @@ impl Term {
     }
 
     /// The client's bytes through a real emulator of the pty's size.
-    fn screen(&self) -> Result<Value, String> {
+    fn screen(&self) -> Result<Arc<Screen>, String> {
         timed("- screen", || self.read_screen())
     }
 
-    fn read_screen(&self) -> Result<Value, String> {
-        let (b, cols, rows) = {
+    fn read_screen(&self) -> Result<Arc<Screen>, String> {
+        let mut shows = self.shows.lock().unwrap();
+        let (b, size) = {
             let s = self.seen.lock().unwrap();
-            (s.out.clone(), s.cols, s.rows)
+            let size = (s.cols, s.rows);
+            shows.take_if(|e| e.size != size);
+            if let Some(e) = shows.as_ref().filter(|e| e.fed == s.out.len()) {
+                return Ok(e.screen.clone());
+            }
+            (s.out[shows.as_ref().map_or(0, |e| e.fed)..].to_vec(), size)
         };
-        let mut c = Command::new(ph_bin())
-            .args(["screen-text", &cols.to_string(), &rows.to_string()])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("screen-text: {e}"))?;
-        // It reads everything before it prints, so writing first cannot block for good.
-        if let Some(mut i) = c.stdin.take() {
-            let _ = i.write_all(&b);
+        if shows.is_none() {
+            let child = Command::new(ph_bin())
+                .args(["screen-text", &size.0.to_string(), &size.1.to_string(), "follow"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("screen-text: {e}"))?;
+            *shows = Some(Emulator { child, size, fed: 0, screen: Default::default() });
         }
-        let o = c.wait_with_output().map_err(|e| format!("screen-text: {e}"))?;
-        if !o.status.success() {
-            return Err(format!("screen-text: {}", o.status));
+        let e = shows.as_mut().expect("there is one now");
+        let line = ask(&mut e.child, &b).and_then(|l| serde_json::from_slice(&l).map_err(|e| e.to_string()));
+        match line {
+            Ok(l) => {
+                Arc::make_mut(&mut e.screen).take(l);
+                e.fed += b.len();
+                Ok(e.screen.clone())
+            }
+            // It may have died half way; the next look begins a new one.
+            Err(e) => {
+                *shows = None;
+                Err(format!("screen-text: {e}"))
+            }
         }
-        serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())
     }
 
-    fn keys(&self, name: &str, m: &mut Keys) {
-        self.keys_of(name, self.screen(), m);
+    /// Everything the steps can ask of this client. The style of each cell (`sgr`) is
+    /// thousands of keys, so only for a step that names one.
+    fn keys(&self, name: &str, sgr: bool, m: &mut Keys) {
+        let screen = self.screen();
+        timed("- keys", || self.keys_of(name, screen, sgr, m));
     }
 
-    fn keys_of(&self, name: &str, screen: Result<Value, String>, m: &mut Keys) {
-        timed("- keys", || self.all_keys(name, screen, m));
-    }
-
-    fn all_keys(&self, name: &str, screen: Result<Value, String>, m: &mut Keys) {
+    fn keys_of(&self, name: &str, screen: Result<Arc<Screen>, String>, sgr: bool, m: &mut Keys) {
         let v = match screen {
             Ok(v) => v,
             Err(e) => {
@@ -598,28 +699,23 @@ impl Term {
                 return;
             }
         };
-        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-        let text = |v: &Value| v.as_str().unwrap_or("").to_string();
-        let rows: Vec<String> = list(&v["rows"]).iter().map(text).collect();
-        m.insert(format!("{name}.screen"), rows.join("\n"));
+        m.insert(format!("{name}.screen"), v.rows.join("\n"));
         let held = held(&self.seen.lock().unwrap().out);
         m.insert(format!("{name}.programs"), held.values().cloned().collect::<Vec<_>>().join(", "));
-        for (y, r) in rows.into_iter().enumerate() {
-            m.insert(format!("{name}.logos.{y}"), logos(&list(&v["cells"][y]), &list(&v["styles"][y]), &held).join(", "));
-            m.insert(format!("{name}.row.{y}"), r);
+        for (y, r) in v.rows.iter().enumerate() {
+            m.insert(format!("{name}.logos.{y}"), logos(&v.cells[y], &v.styles[y], &held).join(", "));
+            m.insert(format!("{name}.row.{y}"), r.clone());
         }
-        let all: Vec<String> = list(&v["links"]).iter().map(|l| format!("{}-{},{} {}", l[1], l[2], l[0], text(&l[3]))).collect();
+        let all: Vec<String> = v.links.as_array().into_iter().flatten().map(|l| format!("{}-{},{} {}", l[1], l[2], l[0], l[3].as_str().unwrap_or(""))).collect();
         m.insert(format!("{name}.links"), all.join(", "));
-        for (y, r) in list(&v["styles"]).iter().enumerate() {
-            for (x, c) in list(r).iter().enumerate() {
-                m.insert(format!("{name}.sgr.{x}.{y}"), text(c));
+        for (y, r) in v.styles.iter().enumerate().filter(|_| sgr) {
+            for (x, c) in r.iter().enumerate() {
+                m.insert(format!("{name}.sgr.{x}.{y}"), c.clone());
             }
         }
-        if let [x, y] = &list(&v["cursor"])[..] {
-            m.insert(format!("{name}.cursor"), format!("{x},{y}"));
-        }
-        m.insert(format!("{name}.cursor_visible"), v["cursor_visible"].to_string());
-        m.insert(format!("{name}.modes"), text(&v["modes"]));
+        m.insert(format!("{name}.cursor"), format!("{},{}", v.cursor.0, v.cursor.1));
+        m.insert(format!("{name}.cursor_visible"), v.cursor_visible.to_string());
+        m.insert(format!("{name}.modes"), v.modes.clone());
         // SAFETY: termios is plain data, zero if the terminal is closed.
         let mut tio: libc::termios = unsafe { std::mem::zeroed() };
         if let Ok(f) = self.master() {
@@ -639,7 +735,7 @@ impl Term {
         let clip = last_osc(&s.out, "\x1b]52;c;").map_or(Vec::new(), b64_decode);
         m.insert(format!("{name}.clip"), lossy(&clip));
         m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
-        m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
+        m.insert(format!("{name}.quiet"), now().saturating_duration_since(s.last).as_millis().to_string());
         let ids: std::collections::BTreeSet<&[u8]> = links(&s.out).into_iter().filter(|l| *l != b";").map(|l| l.split(|c| *c == b';').next().unwrap_or_default()).collect();
         m.insert(format!("{name}.links.ids"), ids.len().to_string());
         let sent = pictures(&s.out);
@@ -657,6 +753,20 @@ impl Term {
         m.insert(format!("{name}.fx.since.pressed"), pressed_since(&s.out, s.keyed));
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }
+}
+
+/// Give the emulator `b` and read the line that it answers with.
+fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
+    let (Some(to), Some(from)) = (&mut c.stdin, &mut c.stdout) else { return Err("no pipes".into()) };
+    to.write_all(&[&(b.len() as u32).to_be_bytes(), b].concat()).map_err(|e| e.to_string())?;
+    let (mut line, mut buf) = (Vec::new(), vec![0; 64 << 10]);
+    while line.last() != Some(&b'\n') {
+        match from.read(&mut buf).map_err(|e| e.to_string())? {
+            0 => return Err("it ended".into()),
+            n => line.extend_from_slice(&buf[..n]),
+        }
+    }
+    Ok(line)
 }
 
 /// An own daemon's name at the start of the arguments, and the rest.
@@ -732,7 +842,9 @@ impl Daemon {
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: left.into(), keyed: 0, keyed_at: Instant::now(), first: None, over: None, last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), marks: 0, keyed: 0, keyed_at: now(), first: None, over: None, last: now(), cols, rows }),
+            shows: Default::default(),
+            good: Default::default(),
             composed: args.is_empty(),
             sock,
         });
@@ -760,7 +872,7 @@ impl Daemon {
     pub fn term_keys(&self, text: &str, m: &mut Keys) {
         let terms = self.terms.lock().unwrap().clone();
         for (name, t) in terms.iter().filter(|(n, _)| text.contains(&format!("{n}."))) {
-            t.keys(name, m);
+            t.keys(name, text.contains(&format!("{name}.sgr.")), m);
         }
         m.extend(self.cmd_out.lock().unwrap().clone());
     }
@@ -781,27 +893,34 @@ impl Daemon {
                 continue;
             }
             let mut m = Keys::new();
-            let frames = || -> Vec<Sent> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
-            let sent = frames();
+            let frames = || call(&t.sock, &op("frames"), Duration::from_secs(5)).map(|r| r.0.text).unwrap_or_default();
+            let said = frames();
             let v = t.screen();
-            let cells = |k: &str| -> Cells { v.as_ref().ok().and_then(|v| serde_json::from_value(v[k].clone()).ok()).unwrap_or_default() };
-            let (screen, plain) = (cells("cells"), cells("plain"));
-            if let Some(m) = moved(&screen, &plain) {
+            // The same bytes, size and frames as when all was well: it still is.
+            let looked = (t.shows.lock().unwrap().as_ref().map_or(0, |e| e.fed), (cols, rows), said);
+            if v.is_ok() && *t.good.lock().unwrap() == looked {
+                continue;
+            }
+            let said = &looked.2;
+            let sent: Vec<Sent> = serde_json::from_str(said).unwrap_or_default();
+            let shows = v.as_ref().cloned().unwrap_or_default();
+            let wrong = bad.len();
+            if let Some(m) = moved(&shows.cells, &shows.plain) {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
-            let links = v.as_ref().map_or(Value::Null, |v| v["links"].clone());
-            let (all, styles) = v.as_ref().map_or((Value::Null, Value::Null), |v| (v["cells"].clone(), v["styles"].clone()));
+            let links = &shows.links;
             let held = held(&t.seen.lock().unwrap().out);
-            t.keys_of(name, v, &mut m);
-            let other = |f: &Sent| (f.links != links).then(|| format!("its links are {links}, and {} were sent", f.links));
-            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f)).or_else(|| misplaced(&all, &styles, f, &held))).collect();
+            t.keys_of(name, v, false, &mut m);
+            let other = |f: &Sent| (f.links != *links).then(|| format!("its links are {links}, and {} were sent", f.links));
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&shows.cells, &f.cells).or_else(|| other(f)).or_else(|| misplaced(&shows.cells, &shows.styles, f, &held))).collect();
             // A program's bytes in a link must not reach the terminal as commands.
             if let Some(l) = self::links(&t.seen.lock().unwrap().out).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
                 bad.push(format!("client {name}: a link was sent that a terminal could take for commands, or drop: {}", quote(l)));
             }
             // Under a program that never stops printing it is behind by a frame, always.
             // And one that is stopped shows an old frame.
-            if off.len() == sent.len() && frames() == sent && !proc_state(t.proc.pid).starts_with('T') {
+            let behind = off.len() == sent.len();
+            if behind && frames() == *said && !proc_state(t.proc.pid).starts_with('T') {
                 bad.push(format!("client {name} does not show what it was sent: {}", off.first().map_or("no frame", |s| s)));
             }
             let sent = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
@@ -822,7 +941,8 @@ impl Daemon {
             }
             let active = "38;2;43;183;253";
             let is = |x: i64, y: i64, ch: &str| {
-                screen.get(y as usize).and_then(|r| r.get(x as usize)).is_some_and(|c| c == ch) && m.get(&format!("{name}.sgr.{x}.{y}")).is_some_and(|s| s.contains(active))
+                let at = |rows: &Rows, is: &dyn Fn(&str) -> bool| rows.get(y as usize).and_then(|r| r.get(x as usize)).is_some_and(|c| is(c));
+                at(&shows.cells, &|c| c == ch) && at(&shows.styles, &|s| s.contains(active))
             };
             let cells = (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y)));
             let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, "╭")).collect();
@@ -833,8 +953,33 @@ impl Daemon {
             if y0 < 1 || !(y0 + 1..rows - 1).any(|y| is(x0, y, "╰")) {
                 bad.push(format!("client {name}: the focused border at {x0},{y0} is not closed inside the window"));
             }
+            if bad.len() == wrong && !behind {
+                *t.good.lock().unwrap() = looked;
+            }
         }
         bad
+    }
+
+    /// Send the daemon's clock ahead, and wait until every window has what came of it.
+    pub fn advance(&self, ms: u64) -> Result<(), String> {
+        let terms: Vec<Arc<Term>> = self.terms.lock().unwrap().values().filter(|t| t.composed && t.sock == self.sock && t.proc.alive()).cloned().collect();
+        let marks = |t: &Term| t.seen.lock().unwrap().marks;
+        let before: Vec<usize> = terms.iter().map(|t| marks(t)).collect();
+        AHEAD.fetch_add(ms, Ordering::SeqCst);
+        let rep = self.request(&Req { a: ms as i64, data: MARK.into(), ..op("advance") });
+        if !rep.ok {
+            return Err(format!("command advance failed: {}", rep.err));
+        }
+        let deadline = Instant::now() + PATIENCE;
+        for (t, before) in terms.iter().zip(before) {
+            while marks(t) == before && t.proc.alive() {
+                if Instant::now() > deadline {
+                    return Err("a client did not take what came of advance".into());
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
+        }
+        Ok(())
     }
 
     fn run_ph(&self, name: &str, args: &[String], wait: bool) -> Result<(), String> {
@@ -887,8 +1032,8 @@ impl Daemon {
                 let u = self.term(&st.arg(2))?;
                 settle(self, |_| {
                     let (mut a, mut b) = (Keys::new(), Keys::new());
-                    t.keys("x", &mut a);
-                    u.keys("x", &mut b);
+                    t.keys("x", true, &mut a);
+                    u.keys("x", true, &mut b);
                     let empty = String::new();
                     a.iter()
                         .filter(|(k, _)| k.contains(".row.") || k.contains(".sgr.") || *k == "x.cursor" || *k == "x.links")
@@ -907,7 +1052,7 @@ impl Daemon {
                 };
                 {
                     let mut s = t.seen.lock().unwrap();
-                    (s.keyed, s.keyed_at, s.first, s.over) = (s.out.len(), Instant::now(), None, None);
+                    (s.keyed, s.keyed_at, s.first, s.over) = (s.out.len(), now(), None, None);
                 }
                 write_all(&*t.master()?, &b)
             }
@@ -939,6 +1084,7 @@ impl Daemon {
         for t in self.terms.lock().unwrap().values() {
             let _ = t.proc.signal(libc::SIGKILL);
             t.master.lock().unwrap().take();
+            t.shows.lock().unwrap().take();
         }
         for p in self.bg.lock().unwrap().iter() {
             let _ = p.signal(libc::SIGKILL);

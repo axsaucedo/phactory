@@ -153,23 +153,69 @@ pub fn redraw_check(t: &Terminal) -> String {
 pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String> {
     let mut b = Vec::new();
     from.read_to_end(&mut b).map_err(|e| e.to_string())?;
-    let mut t = Terminal::new(cols, rows).map_err(|e| format!("cannot make a terminal: {e:?}"))?;
-    t.vt_write(&b);
-    let mut d = dump(&t);
-    let _ = t.set_mode(vt::Mode::CLUSTERS, false);
-    t.vt_write(b"\x1bc");
-    t.vt_write(&b);
-    d["plain"] = dump(&t)["cells"].take();
-    let m = |x| t.mode(x).unwrap_or(false);
-    d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
-    d["modes"] = json!(format!(
-        "alt={} mouse={} paste={} focus={} kitty={}{}",
-        t.alt_screen().unwrap_or(false) as u8,
-        t.mouse_tracking().unwrap_or(false) as u8,
-        m(vt::Mode::BRACKETED_PASTE) as u8,
-        m(vt::Mode::FOCUS_EVENTS) as u8,
-        t.kitty_flags().unwrap_or(0),
-        if m(vt::Mode::MOUSE_PIXELS) { " pixels=1" } else { "" }
-    ));
-    Ok(d)
+    let mut two = Two::new(cols, rows)?;
+    two.write(&b);
+    Ok(two.dump())
+}
+
+/// The same for bytes that keep coming: each part is its length (4 bytes, big-endian) and
+/// itself, and after each comes the whole dump as a line. The runner looks thousands of times
+/// a run, and a program and a replay from the start for each look was most of its time. A
+/// row that is as in the line before is null.
+pub fn follow(cols: u16, rows: u16, mut from: impl Read, mut to: impl std::io::Write) -> Result<(), String> {
+    let mut two = Two::new(cols, rows)?;
+    let mut before = Value::Null;
+    let mut n = [0; 4];
+    while from.read_exact(&mut n).is_ok() {
+        let mut b = vec![0; u32::from_be_bytes(n) as usize];
+        from.read_exact(&mut b).map_err(|e| e.to_string())?;
+        two.write(&b);
+        let now = two.dump();
+        let mut news = now.clone();
+        for k in ["rows", "cells", "styles", "plain"] {
+            for (y, row) in news[k].as_array_mut().into_iter().flatten().enumerate() {
+                if *row == before[k][y] {
+                    *row = Value::Null;
+                }
+            }
+        }
+        before = now;
+        writeln!(to, "{news}").and_then(|_| to.flush()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The terminal, and the one that counts each character on its own.
+struct Two(Terminal, Terminal);
+
+impl Two {
+    fn new(cols: u16, rows: u16) -> Result<Two, String> {
+        let new = || Terminal::new(cols, rows).map_err(|e| format!("cannot make a terminal: {e:?}"));
+        let (t, mut plain) = (new()?, new()?);
+        let _ = plain.set_mode(vt::Mode::CLUSTERS, false);
+        Ok(Two(t, plain))
+    }
+
+    fn write(&mut self, b: &[u8]) {
+        self.0.vt_write(b);
+        self.1.vt_write(b);
+    }
+
+    fn dump(&self) -> Value {
+        let t = &self.0;
+        let mut d = dump(t);
+        d["plain"] = dump(&self.1)["cells"].take();
+        let m = |x| t.mode(x).unwrap_or(false);
+        d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
+        d["modes"] = json!(format!(
+            "alt={} mouse={} paste={} focus={} kitty={}{}",
+            t.alt_screen().unwrap_or(false) as u8,
+            t.mouse_tracking().unwrap_or(false) as u8,
+            m(vt::Mode::BRACKETED_PASTE) as u8,
+            m(vt::Mode::FOCUS_EVENTS) as u8,
+            t.kitty_flags().unwrap_or(0),
+            if m(vt::Mode::MOUSE_PIXELS) { " pixels=1" } else { "" }
+        ));
+        d
+    }
 }

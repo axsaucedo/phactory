@@ -12,7 +12,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::Duration;
 
@@ -146,6 +146,8 @@ pub struct Daemon {
     pub dir: String,
     pub fake: String,
     timeout: Duration,
+    /// How far, in ms, the step before this one sent the daemon's clock ahead.
+    pub ahead: AtomicI64,
     proc: Mutex<Option<Arc<Proc>>>,
     conns: Mutex<Vec<BufReader<Conn>>>,
     pub pids: Mutex<BTreeMap<String, i32>>,
@@ -175,6 +177,7 @@ impl Daemon {
             dir: dir.into(),
             fake: fake.into(),
             timeout,
+            ahead: Default::default(),
             proc: Default::default(),
             conns: Default::default(),
             pids: Default::default(),

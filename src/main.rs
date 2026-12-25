@@ -141,6 +141,7 @@ fn main() {
             0
         }
         "screen-text" => match (arg(1).parse(), arg(2).parse()) {
+            (Ok(cols), Ok(rows)) if arg(3) == "follow" => screen::follow(cols, rows, std::io::stdin().lock(), std::io::stdout().lock()).map_or_else(|e| fail(&e), |_| 0),
             (Ok(cols), Ok(rows)) => match screen::replay(cols, rows, std::io::stdin()) {
                 Ok(d) => {
                     println!("{d}");
@@ -148,7 +149,7 @@ fn main() {
                 }
                 Err(e) => fail(&e),
             },
-            _ => fail("usage: ph screen-text COLS ROWS < bytes"),
+            _ => fail("usage: ph screen-text COLS ROWS [follow] < bytes"),
         },
         "" | "attach" => match client::ensure_daemon() {
             Ok(()) if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),

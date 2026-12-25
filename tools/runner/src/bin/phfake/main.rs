@@ -302,7 +302,11 @@ fn osc7501(state: &str, kind: &str) -> String {
 fn turns(ends: &[i64]) {
     for (i, n) in ends.iter().enumerate() {
         if i > 0 {
-            sleep_ms(3000);
+            // 3 s by the daemon's clock, which counts them for its own timers: what was
+            // written above gets there first.
+            sleep_ms(100);
+            let ask = r#""$PH_BIN" do "$PH_SOCK" '{"op":"advance","a":2900}'"#;
+            let _ = Command::new("/bin/sh").args(["-c", ask]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         out(osc7501("working", "") + "working...\r\n");
         hook(r#"{"hook_event_name":"UserPromptSubmit","prompt":"x"}"#);

@@ -23,7 +23,10 @@
 //                            "restart runs" or "crash runs": a run of an automation that
 //                            was cut off begins again in a new pane, or not at all
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder)
-//   sleep MS                 only for fault timing, never to wait for state
+//   advance MS               send the daemon's clock ahead: whatever is due in that time
+//                            happens now, in its order. For a wait on ph's own timers
+//                            (an expect@N after it has that much less patience, and 2 s at least)
+//   sleep MS                 only for what a program other than the daemon times
 //   term, termkeys, ...      the real client in a pty: see term.rs
 //   tmuxcopy ...             what tmux copies for the same keys: see tmuxref.rs
 //
@@ -36,6 +39,7 @@ use crate::proto::{Req, Snap, op};
 use ph_tools::{atoi, lossy, quote, unquote_prefix, write_file};
 use serde::Serialize;
 use std::fmt;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Default)]
@@ -344,6 +348,8 @@ pub struct Outcome {
     pub ms: f64,
     pub cpu_ms: f64,
     pub costs: Costs,
+    /// The steps that took a quarter of a second and more, as `LINE STEP` and their ms.
+    pub slow: Vec<(String, f64)>,
     #[serde(rename = "failing_line", skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
     #[serde(rename = "failing_step", skip_serializing_if = "String::is_empty")]
@@ -405,16 +411,24 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
         res.steps += 1;
         let part = match &*st.arg(0) {
             "sleep" => "sleep",
+            "advance" => "advance",
             w if w.starts_with("expect") => "expect",
             "restart" | "crash" => "restart",
             "phrun" => "phrun",
             "term" => "term",
             _ => "step",
         };
+        let began = Instant::now();
         let done = timed(part, || do_step(d, st)).and_then(|()| timed("guards", || {
             let check = |s: &Snap| Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
             settle(d, check).map_err(|bad| format!("invariant broken after this step: {bad}"))
         }));
+        if ms_since(began) >= 250.0 {
+            res.slow.push((format!("{} {}", st.line, st.text.chars().take(80).collect::<String>()), ms_since(began)));
+        }
+        if part != "advance" {
+            d.ahead.store(0, Ordering::SeqCst);
+        }
         if let Err(msg) = done {
             let mut m = d.snap().map_or(Keys::new(), |s| flat(d, &s));
             // And the screen of the client a term step names (`termkeys T ...`).
@@ -456,6 +470,7 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
 
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
     let deadline = Instant::now() + patience;
+    let mut wait = 1;
     loop {
         // Judged by a look that began after the deadline: on a busy machine
         // one look can take that long, and show how it was at its start.
@@ -468,7 +483,9 @@ fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Ve
         if last {
             return Err(bad.join("; "));
         }
-        sleep_ms(2);
+        // Soon at first, then less often: a look costs the daemon and us half a millisecond.
+        sleep_ms(wait);
+        wait = (wait * 2).min(16);
     }
 }
 
@@ -619,6 +636,17 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         }
         "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termwait" | "termclose" | "phrun" | "phbg" => d.term_step(st),
         "tmuxcopy" => d.tmux_copy(&a1, n2, st.num(3), &st.arg(4), &st.args(5)),
+        // What a client got is dated to the end of a slice, so the last 2 s go in small ones.
+        "advance" => {
+            d.ahead.store(n1, Ordering::SeqCst);
+            let mut left = n1;
+            while left > 0 {
+                let slice = if left > 2500 { 500 } else { left.min(100) };
+                d.advance(slice as u64)?;
+                left -= slice;
+            }
+            Ok(())
+        }
         "sleep" => {
             sleep_ms(n1.max(0) as u64);
             Ok(())
@@ -639,7 +667,8 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
 
 fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
-    let patience = if secs > 0 { Duration::from_secs(secs as u64) } else { PATIENCE };
+    let left = secs * 1000 - d.ahead.load(Ordering::SeqCst);
+    let patience = if secs > 0 { Duration::from_millis(left.max(2000) as u64) } else { PATIENCE };
     let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
