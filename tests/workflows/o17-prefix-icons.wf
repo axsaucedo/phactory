@@ -36,7 +36,7 @@ termkeys G S
 expect view=settings G.row.3~="│ +  New"
 termkeys G Escape
 phrun L look icons=on group=tabs
-# By tab the folders with a number that is a key are lit with it, for as long as ph waits. In cells the number in the tab
+# By tab the headings with a number that is a key are lit with it, for as long as ph waits. In cells the number in the tab
 # bar and the heading are bright, and the line under the tabs has the colour of what is in front.
 tab 1
 expect T.sgr.36.0~="38;2;112;112;120"
