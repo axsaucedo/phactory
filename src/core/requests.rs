@@ -158,6 +158,12 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
+        let moves = ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom"];
+        if !r.plugin.is_empty() && moves.contains(&r.op.as_str()) && !self.may_move(&r) {
+            return Some(Reply::err(format!("the plugin {} may take the focus or open a popup only from its own pane, once each time the person has typed there", r.plugin)));
+        }
+        // Who asks is not the owner: his typing stays where it was.
+        let aside = !r.from.is_empty() || !r.plugin.is_empty();
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
         let rep = match r.op.as_str() {
             "newtab" | "split" => {
@@ -175,7 +181,7 @@ impl Core {
                         // A pane opened by an agent (from a pane), or by a program that
                         // says so, does not take the owner's focus: his typing stays
                         // where it was.
-                        if !r.from.is_empty() || r.no_focus {
+                        if aside || r.no_focus {
                             self.view_again(was, id);
                         }
                         Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
@@ -443,7 +449,7 @@ impl Core {
                     }
                     match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {
                         Ok(()) => {
-                            if !r.from.is_empty() {
+                            if aside {
                                 self.view_again(was, id);
                             }
                             Reply::text(self.tab_of(id).map_or(String::new(), |t| (t + 1).to_string()))

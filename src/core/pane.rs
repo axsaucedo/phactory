@@ -265,6 +265,8 @@ pub struct Pane {
     pub(super) agent_project: (i32, String),
     /// The plugin whose key opened it.
     pub(super) plugin: String,
+    /// He has typed in it, and no plugin has used that yet (`Core::may_move`).
+    pub(super) keyed: bool,
     /// The variables asked for it, which it has again after a restart.
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
@@ -549,6 +551,7 @@ impl Core {
                 project,
                 agent_project: Default::default(),
                 plugin: String::new(),
+                keyed: false,
                 env: more.iter().filter(|(k, _)| !k.starts_with("PH_")).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
             },

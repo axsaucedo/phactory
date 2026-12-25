@@ -114,6 +114,7 @@ pub fn check_version() -> Result<(), String> {
 /// owner's focus. Empty, the owner asks.
 pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     req["from"] = json!(from);
+    req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
     if req["op"] != "kill-server" {
         check_version()?;
