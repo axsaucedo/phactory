@@ -546,7 +546,7 @@ impl Core {
             let focused = focus == Some(SIDE);
             views.push(named(bx, focused, lit(SIDE)));
             contents.push(cells);
-            ids.push((SIDE, bx, "none", false, false));
+            ids.push((SIDE, bx, "none", false, 0));
             if focused {
                 scene.active = SIDE;
                 let r = layout::inner(bx, self.pad());
@@ -610,7 +610,7 @@ impl Core {
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
                 views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
-                ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
+                ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().map_or(0, |d| d.neon())));
                 if focused {
                     scene.active = id;
                 }
@@ -640,7 +640,7 @@ impl Core {
             scene.row = row;
             cursor = Cursor { x: r.x + x.unwrap_or(0), y: r.y, visible: x.is_some(), shape: 6 };
             let title = self.list.as_ref().map(|l| l.what.title(ascii)).unwrap_or_default();
-            above.push((((0, bx, "none", false, false), draw::PaneView { prog: title, ..named(bx, true, 1.0) }), cells));
+            above.push((((0, bx, "none", false, 0), draw::PaneView { prog: title, ..named(bx, true, 1.0) }), cells));
         }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
@@ -655,7 +655,7 @@ impl Core {
             // The shader draws one floating box. Under a popup a zoomed pane
             // is to it a pane that covers others.
             if i + 1 == n {
-                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed, works: state == "working" });
+                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed, works: state == "working", neon });
             } else {
                 scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed, neon });
             }

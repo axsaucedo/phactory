@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 13
+#define VERSION 14
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -146,19 +146,38 @@ vec3 plain(vec3 c) { return mix(PAPER, c, smoothstep(FAINT, FAINT * 1.6, inkOf(c
 vec3 behind(vec3 c) { return mix(c, PAPER, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
 
 // ---- the selection ------------------------------------------------------------------------------------
-// Letters in the turning colours on a dim wash of the theme's, in one shape with soft corners. Copied, a
-// light runs back through it from where the drag ended and takes the wash along.
-vec3 selection(vec3 raw, vec2 s) {
+// One look for all that is selected, whoever drew it: a dark band in the colour of its place, with a neon line round
+// all of it and a little light outside. sd: how far outside of it this pixel is; k: how much letter is in it.
+const float ROUND_ = 5.0;       // its corners
+const float SHED = 6.0;         // how far its light goes, in pixels: as far as rows with neon in them are looked at
+vec3 chosen(vec3 base, float k, vec2 s, float sd, float lit) {
+    vec3 c = field(s), band = mix(c, C1, 0.45) * 0.32;                // nearer to what leads, or pink that dark is an error's red
+    band = ink(band, mix(c, vec3(1.0), 0.20), aa(abs(sd + HAIR), HAIR) * mix(DIMMED, 1.0, lit));
+    float far = clamp(1.0 - sd / SHED, 0.0, 1.0), in_ = aa(sd, 0.0);
+    return shine(mix(base, ink(band, mix(c, vec3(1.0), 0.82), k), in_), c, far * far * (1.0 - in_) * 0.60 * GLOW * mix(DIMMED, 1.0, lit));
+}
+// A run of cells from a to b in reading order, between the columns lr, as one shape with round corners. Two rows of which
+// none is under the other are two shapes.
+float runOf(vec2 s, vec2 a, vec2 b, vec2 lr) {
+    vec4 e = px(vec4(a, 1.0, 1.0)), f = px(vec4(b, 1.0, 1.0)); lr = ORG.x + lr * CELL.x;
+    if (a.y == b.y) return sdRound(s, vec4(e.xy, f.zw), ROUND_);
+    if (b.y - a.y < 1.5 && f.z <= e.x) return min(sdRound(s, vec4(e.xy, lr.y, e.w), ROUND_), sdRound(s, vec4(lr.x, f.yzw), ROUND_));
+    e += ROUND_; f -= ROUND_; lr += vec2(ROUND_, -ROUND_);
+    vec2 v[8] = vec2[8](e.xy, vec2(lr.y, e.y), vec2(lr.y, f.y), f.zy, f.zw, vec2(lr.x, f.w), vec2(lr.x, e.w), e.xw);
+    float d = 1e9, side = 1.0;
+    for (int i = 0, j = 7; i < 8; j = i++) {
+        d = min(d, sdSeg(s, v[i], v[j]));
+        if ((v[i].y > s.y) != (v[j].y > s.y) && s.x < v[i].x) side = -side;      // its upright edges alone
+    }
+    return d * side - ROUND_;
+}
+// ph's own, which the numbers say. Copied, a light runs back through it from where the drag ended and takes it along.
+vec3 selection(vec3 raw, vec2 s, float lit) {
     int how = W(PICK + 3), mode = how & 3;
     if (mode == 0) return raw;
     vec2 a = vec2(hi12(W(PICK)), lo12(W(PICK))), b = vec2(hi12(W(PICK + 1)), lo12(W(PICK + 1))), lr = vec2(hi12(W(PICK + 2)), lo12(W(PICK + 2)) + 1.0);
     if (s.y < ORG.y + a.y * CELL.y - 24.0 || s.y > ORG.y + (b.y + 1.0) * CELL.y + 24.0 || !inside(s, vec4(ORG.x + lr.x * CELL.x, 0.0, ORG.x + lr.y * CELL.x, 1e5))) return raw;
-    float sd;
-    if (a.y == b.y) sd = sdRound(s, px(vec4(a, b.x + 1.0 - a.x, 1.0)), 5.0);
-    else {
-        sd = min(sdRound(s, px(vec4(a.x, a.y, lr.y - a.x, 1.0)), 5.0), sdRound(s, px(vec4(lr.x, b.y, b.x + 1.0 - lr.x, 1.0)), 5.0));
-        if (b.y - a.y > 1.0) sd = min(sd, sdRound(s, px(vec4(lr.x, a.y + 1.0, lr.y - lr.x, b.y - a.y - 1.0)), 5.0));
-    }
+    float sd = runOf(s, a, b, lr);
     if (sd > 24.0) return raw;
     float t = age(how >> 8), on = mode == 1 ? ease(t, MOVE) : mode == 3 ? 1.0 - ease(t, MOVE) : 1.0, light = 0.0;
     if (mode == 2) {
@@ -170,12 +189,48 @@ vec3 selection(vec3 raw, vec2 s) {
         on = smoothstep(-0.5, 0.5, ahead);
         light = (1.0 - on) * clamp(1.0 + ahead / band, 0.0, 1.0);
     }
-    vec3 washed = mix(ink(behind(raw), C1, 0.30), mix(cycle((s.x + s.y * 2.0) / (CELL.x * 40.0) - DRIFT * 2.0), vec3(1.0), 0.35), letter(raw));
-    vec3 col = mix(raw, washed, aa(sd, 0.0) * on);
-    if (a.y == b.y) col = ink(col, C1, aa(abs(sd), 0.6) * 0.6 * on);
-    col = shine(col, C1, fall(max(sd, 0.0), 4.0) * step(0.0, sd) * 0.30 * on);
+    vec3 col = mix(raw, chosen(raw, letter(raw), s, sd, lit), on);
     return shine(col, mix(C1, vec3(1.0), 0.45), light * light * (aa(sd, 0.0) * 0.85 + fall(max(sd, 0.0), 6.0) * step(0.0, sd) * 0.6));
 }
+// A program's own: what it draws on the ground draw::PICKED, in exactly that colour, in cells or in a picture. The daemon
+// says in which panes and rows there is some. Ghostty hands us the picture in Display P3 or as it was.
+const vec3 PICKED = vec3(50.0, 34.0, 77.0) / 255.0, PICKED_P3 = vec3(48.0, 35.0, 74.0) / 255.0;
+bool isPick(vec3 c) { return min(inkOf(abs(c - PICKED)), inkOf(abs(c - PICKED_P3))) < 1.6 / 255.0; }
+bool isDark(vec3 c) { return inkOf(c) < 0.24; }                       // neither that ground nor a letter on it
+// Whether that ground is on both sides of a pixel of a letter. The strokes of a large heading are 10 pixels wide.
+bool between(vec2 s, vec2 d) {
+    for (int side = 0; side < 2; side++) {
+        bool found = false;
+        for (int i = 1; i < 7 && !found; i++) found = isPick(src(s + d * float(i * (i + 3) / 2)));   // 2 5 9 14 20 27
+        if (!found) return false;
+        d = -d;
+    }
+    return true;
+}
+// How far it is from s along d to where the selection ends, seen from inside; ROUND_ if that is further.
+float endOf(vec2 s, vec2 d) {
+    if (isPick(src(s + d * ROUND_))) return ROUND_;
+    for (float i = 1.0; i <= ROUND_; i++) if (isDark(src(s + d * i))) return i - 0.5;
+    return ROUND_;
+}
+// And from outside to where it begins; 99 if that is too far for its light.
+float startOf(vec2 s, vec2 d) {
+    if (!isPick(src(s + d * SHED)) && !isPick(src(s + d * (SHED * 0.5)))) return 99.0;
+    for (float i = 1.0; i <= SHED; i++) if (isPick(src(s + d * i))) return i - 0.5;
+    return 99.0;
+}
+// sd as above, of a program's selection; 99 where there is none near.
+float pickedAt(vec3 c, vec2 s) {
+    if (isPick(c) || (!isDark(c) && (between(s, vec2(1.0, 0.0)) || between(s, vec2(0.0, 1.0))))) {
+        vec2 to = vec2(min(endOf(s, vec2(1.0, 0.0)), endOf(s, vec2(-1.0, 0.0))), min(endOf(s, vec2(0.0, 1.0)), endOf(s, vec2(0.0, -1.0))));
+        return length(ROUND_ - to) - ROUND_;                          // in a corner; along a side one of the two is 0
+    }
+    float d = 99.0;
+    for (int i = 0; i < 8; i++) { vec2 v = vec2(ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, -1))[i / 2]) * float((i & 1) * 2 - 1); d = min(d, startOf(s, v) * (i < 4 ? 1.0 : 1.25)); }
+    return d;
+}
+// How much of a letter of any colour is in a pixel, over that ground.
+float inkOnPicked(vec3 c) { return clamp((inkOf(c) - PICKED.b) / (0.9 - PICKED.b), 0.0, 1.0); }
 
 // ---- neon -----------------------------------------------------------------------------------------------
 // What a program draws in draw::NEON. The daemon keeps every other colour of a program off this hue, so a
@@ -192,16 +247,15 @@ vec2 neonOf(vec3 c) { vec2 a = neonBy(c - PAPER, NEON), b = neonBy(c - PAPER, NE
 // Its deep form, a ground under letters. Another shader before ours may light it up round every letter, for a
 // second or two after the cursor moves, and that takes it off the hue. A ground fills whole cells, so the
 // sides of the cell still say what it is, also of one that a separator shares with the next segment. ph's
-// selection (draw::PICKED), which programs paint too, is so near it that only its exact colour tells it apart,
-// in either space.
-const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0, PICKED = vec3(50.0, 34.0, 77.0) / 255.0, PICKED_P3 = vec3(48.0, 35.0, 74.0) / 255.0;
+// selection (draw::PICKED), which programs paint too, is so near it that only its exact colour tells it apart.
+const vec3 DEEP = vec3(55.0, 13.0, 77.0) / 255.0;
 const float DEEP_PART = 0.30;   // of NEON
 bool onDeep(vec2 s) {
     vec2 at = ORG + floor((s - ORG) / CELL) * CELL;
     bool found = false;
     for (int i = 0; i < 6; i++) {                             // three down each side
         vec3 v = src(at + vec2((i & 1) == 0 ? 1.5 : CELL.x - 1.5, mix(1.5, CELL.y - 1.5, float(i / 2) * 0.5))), d = v - DEEP;
-        if (inkOf(v) < 0.2 || min(inkOf(abs(v - PICKED)), inkOf(abs(v - PICKED_P3))) < 1.6 / 255.0) return false;   // the plain ground, or a picture on it; a selection
+        if (inkOf(v) < 0.2 || isPick(v)) return false;   // the plain ground, or a picture on it; a selection
         if (d.r > -0.03 && d.r < 0.25 && abs(d.g) < 0.12 && d.b > -0.04 && d.b < 0.30) found = true;
     }
     return found;
@@ -236,6 +290,14 @@ vec3 neon(vec3 c, vec2 s, float lit) {
     c.g = max(c.g, 0.7 * min(c.r, c.b) * min(spill * 12.0, 1.0) * off);
     light *= 1.0 - smoothstep(0.40, 0.65, light);     // neon all round: a dark letter on a neon ground, which must stay dark
     return shines ? shine(c, hue, light * GLOW * mix(0.7, 1.0, LEVEL) * lit) : c;
+}
+
+// What a program wrote, with what is to be done to its neon and to what it has selected, if the daemon says that there is some.
+vec3 written(vec3 c, vec2 s, float lit, bool glows, bool picks) {
+    float sd = picks ? pickedAt(c, s) : 99.0;
+    if (sd <= 0.5) return chosen(PAPER, inkOnPicked(c), s, sd, lit);
+    if (glows) c = neon(c, s, lit);
+    return sd < 99.0 ? chosen(c, 0.0, s, sd, lit) : c;
 }
 
 // Whether something in neon is in this row of the window or so near that its light gets here. Neon reads the
@@ -732,7 +794,7 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     vec2 c = floor((s - box.xy) / CELL), n = floor((box.zw - box.xy) / CELL + 0.5);
     bool lab = open && c.y == 0.0 && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + float(label)) || c.x >= n.x - 2.0 - note);
     if (lab) col = mix(PAPER, plain(title(s)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
-    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(selection(neonAt(s) ? neon(src(s), s, float(FOCUSED)) : src(s), s), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
+    else if (sd < 0.0) col = mix(col, open && c.x >= 1.0 && c.y >= 1.0 && c.x < n.x - 1.0 && c.y < n.y - 1.0 ? litRow(selection(neonAt(s) ? written(src(s), s, float(FOCUSED), (W(23) & 8) != 0, (W(23) & 16) != 0) : src(s), s, float(FOCUSED)), s, textOf(box), true) : PAPER, open ? smoothstep(0.0, 0.6, lift) : lift * 0.8);
     else if (open && inside(p, box)) col = PAPER;                               // what it covers is not in the picture
     if (lab) d = max(d, smoothstep(0.80, 1.0, lift) * (c.x < 2.0 + float(label) ? min(s.x - box.x - 2.0 * CELL.x, box.x + (2.0 + float(label)) * CELL.x - s.x) : min(s.x - box.z + (2.0 + note) * CELL.x, box.z - 2.0 * CELL.x - s.x)));
     // The same line as round a pane in front, and a soft light outside that lifts it off the rest.
@@ -1030,8 +1092,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             else if (lab && lift <= 0.0) col = plain(title(s));
             else {
                 col = lift > 0.0 ? soft(s, fin, pop, popOpen, lift) : src(s);
-                if (text && (W(o + 1) & 4) != 0 && neonAt(s)) col = neon(col, s, lift > 0.0 ? 0.0 : front);
-                if (text && lift <= 0.0) col = selection(col, s);
+                if (text && (W(o + 1) & 12) != 0 && neonAt(s)) col = written(col, s, lift > 0.0 ? 0.0 : front, (W(o + 1) & 4) != 0, (W(o + 1) & 8) != 0 && lift <= 0.0);
+                if (text && lift <= 0.0) col = selection(col, s, front);
                 if (text && hit == 0 && side) col = litRow(col, s, textOf(fin), false);
             }
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -114,8 +114,8 @@ pub struct PaneAt {
     pub state: &'static str,
     pub title: draw::Title,
     pub zoomed: bool,
-    /// Something in it is drawn in neon (draw.rs).
-    pub neon: bool,
+    /// What the shader has to look for in it: 1 neon, 2 a program's selection (draw.rs).
+    pub neon: u8,
 }
 
 /// The rows a list has lit, in the window: what is selected in it, or in front.
@@ -173,6 +173,8 @@ pub struct PopupAt {
     pub zoomed: bool,
     /// Its agent is at work.
     pub works: bool,
+    /// As in `PaneAt`.
+    pub neon: u8,
 }
 
 /// What the frame just composed shows.
@@ -229,7 +231,7 @@ struct PaneFx {
     title: draw::Title,
     /// Drawn over the others while it moves: it is or was zoomed.
     top: bool,
-    neon: bool,
+    neon: u8,
     /// It closed: its light goes out while the others close over it.
     ghost: bool,
 }
@@ -819,7 +821,7 @@ impl Fx {
         }
         // The light round what is in front sinks as the colours come to rest.
         let level = if matches!(l.choice(COLOURS), "active" | "auto") && !still { self.pace } else { 1.0 };
-        w[23] |= ((self.popup.1 && self.popup.0.works) as u32) << 2;
+        w[23] |= if self.popup.1 { (self.popup.0.works as u32) << 2 | (self.popup.0.neon as u32) << 3 } else { 0 };
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };

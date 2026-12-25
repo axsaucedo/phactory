@@ -103,17 +103,23 @@ pub const NEON: Rgb = (184, 44, 255);
 pub const NEON_DEEP: Rgb = (55, 13, 77);
 /// What is selected in ph stands on this with the purple theme (`picked`). A
 /// program may paint its own selection in it, and then it is the same everywhere:
-/// the shader leaves it alone, and it does not rest with its row.
-const PICKED: Rgb = (50, 34, 77);
+/// the shader draws its one look for a selection over it, and it does not rest with
+/// its row.
+pub const PICKED: Rgb = (50, 34, 77);
 
 fn is_neon(c: StyleColor) -> bool {
     matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
 }
 
-/// The rows of a window with neon in them, 24 to a number.
+/// What the shader has to look for in the picture: 1 neon, 2 a program's selection.
+fn sought(st: &Style) -> u8 {
+    (is_neon(st.fg_color) || is_neon(st.bg_color)) as u8 | (st.bg_color == rgb(PICKED)) as u8 * 2
+}
+
+/// The rows of a window with any of that in them, 24 to a number.
 pub fn neon_rows<const N: usize>(g: &Grid) -> [u32; N] {
     let mut rows = [0; N];
-    for (y, _) in g.iter().enumerate().take(N * 24).filter(|(_, r)| r.iter().any(|c| is_neon(c.st.fg_color) || is_neon(c.st.bg_color))) {
+    for (y, _) in g.iter().enumerate().take(N * 24).filter(|(_, r)| r.iter().any(|c| sought(&c.st) > 0)) {
         rows[y / 24] |= 1 << (y % 24);
     }
     rows
@@ -178,13 +184,13 @@ pub struct Drawn {
     pub cursor: (u16, u16, bool),
     changes: Changes,
     size: (u16, u16),
-    /// The rows with neon in them.
-    neon: Vec<bool>,
+    /// What the shader has to look for in each row (`sought`).
+    neon: Vec<u8>,
 }
 
 impl Drawn {
-    pub fn neon(&self) -> bool {
-        self.neon.contains(&true)
+    pub fn neon(&self) -> u8 {
+        self.neon.iter().fold(0, |a, n| a | n)
     }
 }
 
@@ -194,12 +200,12 @@ impl Drawn {
 pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
-        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
+        *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![0; size.1 as usize] });
     }
     let Some(d) = d else { return };
     let _ = d.changes.read(t, |y, from| {
         let mut row: Vec<Cell> = Vec::with_capacity(from.len());
-        let (mut neon, mut pictures) = (false, false);
+        let (mut neon, mut pictures) = (0, false);
         for x in 0..from.len() {
             if from.repeats(x) {
                 row.push(row[x - 1].clone());
@@ -217,7 +223,7 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
                 c.st.fg_color = sanitise(c.st.fg_color);
             }
             c.st.bg_color = sanitise(c.st.bg_color);
-            neon |= is_neon(c.st.fg_color) || is_neon(c.st.bg_color);
+            neon |= sought(&c.st);
             row.push(c);
         }
         if pictures {
@@ -1161,7 +1167,10 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 open.clone_from(&cell.link);
             }
             if *cur != Some(cell.st) {
-                out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
+                // A program's selection, for the shader: white letters, as those of ph's own.
+                let chosen = numbers && cell.st.bg_color == rgb(PICKED) && cell.ch != marks::PLACE;
+                let st = if chosen { Style { fg_color: rgb((255, 255, 255)), faint: false, inverse: false, ..cell.st } } else { cell.st };
+                out.extend_from_slice(sgr(&Style { fg_color: plain(st.fg_color), bg_color: plain(st.bg_color), ..st }).as_bytes());
                 if cell.ch == marks::PLACE && cell.st.underline {
                     // Else it has the colour of the letters, which is a number here.
                     let (r, g, b) = quiet(lead);
