@@ -1,5 +1,27 @@
 # Spike: scroll the tab row, as in a browser
 
+## Part three: what is to be merged
+
+2026-12-25, after he tried it. "I also dont like the ellipsis becoming too short, maybe we allow them to be longer", and of 8 letters: "yes this sounds reasonable". This part counts where it differs from the two below.
+
+**The rule:** names get shorter to 8 characters at least, the ellipsis among them, with every tab in view while that fits; from the first tab that would not fit like that, the row scrolls by whole tabs.
+
+
+| Tabs | In view at rest | Mark |
+|---|---|---|
+| 9 to 11 | all | none |
+| 12 | 11 | `1›` |
+| 13 | 11 | `2›` |
+| 14 | 11 | `3›` |
+| 15 | 11 | `4›` |
+| 16 | 11 | `5›` |
+| 17 | 11 | `6›` |
+| 18 | 11 | `7›` |
+| 19 | 11 | `8›` |
+| 20 | 11 | `9›` |
+
+It replaces what he decided that morning, every tab's number in view. `adrs/client.md` says so. The code is that of part two with one constant changed, so its lines, state and guards hold, but for this: `o31` now checks that a scroll is one picture and that a hidden tab that waits stays lit while the lights rest.
+
 ## Part two: the smaller form, built to be tried
 
 2026-12-25, later. The owner: "yes i'd say (2) is closer to the chrome/firefox behaviour. Let's keep the spike and i want to test in a dev server to see how this would feel / look like. and then i want to see what the overhead complexity of adding it would be." This part is what the branch does now. Part one, below, is the sketch he read. Where they differ (8 letters, the glide, the runner's patch, a click on a mark), this part counts.
