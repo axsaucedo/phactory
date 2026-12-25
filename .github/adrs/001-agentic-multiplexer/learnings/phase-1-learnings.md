@@ -352,3 +352,4 @@ Appended as they happen, newest last.
 - 2026-12-25. The way in to the lead. The shader draws the φ over its cells and never looks at them, so its state needed an entry of its own (229) and version 16.
 - 2026-12-25. Notifications that reach him. In a workflow `say` types with Enter as the owner, and Enter there is his answer to `ph needs`, so a test that goes on with `say` ends the state it looks at. What the agent does by itself comes from another pane (`PH_PANE=B ph send A finish --enter`).
 - 2026-12-25. Notifications that reach him. "Needs you" is no new state: `blocked` with a kind of its own gave the colour, `C-a N`, the counts, the sound, the button and `ph wait` for nothing.
+- 2026-12-25. `l32` fails under a wrapper that lowers the priority (`taskpolicy -c utility`), with main's ph too: its 400 times `sleep 0.01` take 31 s there and 7 s without, and it waits 20 s.
