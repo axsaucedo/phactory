@@ -150,10 +150,13 @@ fn decide(s: &Settings, e: &Event, resumed: bool, front: bool) -> Result<&'stati
     if front {
         return Err("it is in the tab in front of you");
     }
+    // The end of the work is the news, not a first reply in the middle of it.
+    if e.state == "done" && e.behind > 0 {
+        return Err("replied, and work goes on behind it");
+    }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
         "error" => "failed",
-        _ if e.behind > 0 => "replied",
         _ => "finished",
     })
 }
@@ -176,9 +179,8 @@ struct Watch {
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
     resumed: bool,
-    /// He was told of the end of a turn, and has asked nothing since. An agent
-    /// with work behind it ends a turn each time a piece of that comes back,
-    /// and those are no news of their own.
+    /// He was told of the end of its work, and has asked nothing since. An agent that
+    /// wakes itself up ends a turn each time, and those are no news of their own.
     told: bool,
     /// He has been at the pane since he was told.
     came: bool,
@@ -242,12 +244,13 @@ impl Notify {
         let w = self.panes.entry(id).or_insert_with(Watch::new);
         let was = std::mem::replace(&mut w.event, e);
         let state = w.event.state.as_str();
-        if was.state == "working" {
+        // What runs behind it after a reply is its work too, and the next turn goes on with it.
+        if was.state == "working" || was.behind > 0 {
             w.worked += now - w.since;
         }
         if state == "working" {
             w.resumed = false;
-            if was.state != "blocked" {
+            if was.state != "blocked" && was.behind == 0 {
                 w.worked = Duration::ZERO;
             }
         }
@@ -281,6 +284,9 @@ impl Notify {
     pub fn asked(&mut self, id: PaneId) {
         if let Some(w) = self.panes.get_mut(&id) {
             w.told = false;
+            if w.event.state == "done" {
+                (w.event.behind, w.more) = (0, 0); // what it does now is for this
+            }
         }
     }
 
@@ -336,9 +342,8 @@ impl Notify {
         let e = w.event.clone();
         match decide(&self.settings, &e, w.resumed, front) {
             Err(why) => self.write(&e, "nothing", why, None, id),
-            // At most one that alerts until he asks again or comes to the pane,
-            // and then only when nothing runs behind it any more.
-            Ok(_) if e.state == "done" && w.told && !(w.came && e.behind == 0) => self.add(id, &e),
+            // At most one that alerts until he asks again or comes to the pane.
+            Ok(_) if e.state == "done" && w.told && !w.came => self.add(id, &e),
             Ok(why) => self.send(id, &e, why),
         }
     }
@@ -579,7 +584,7 @@ fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
         ("error", _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
-    let msg = if e.kind == "needs" { e.msg.clone() } else if e.behind > 0 { format!("replied, {}", e.msg) } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = if e.kind == "needs" { e.msg.clone() } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
     let msg = match more {
         0 => msg,
         1 => format!("{msg}, 1 more reply since"),

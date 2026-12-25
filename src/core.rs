@@ -1175,8 +1175,13 @@ impl Core {
             (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
             (_, "blocked") => self.set_status(id, state, kind, msg),
             _ => {
-                p.behind = 0;
-                self.set_status(id, state, kind, msg);
+                // All that ran behind it has ended and no turn came of that: the end of its
+                // work, which nobody was told of when it replied.
+                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, "done" | "idle");
+                if over {
+                    p.state = "working".into();
+                }
+                self.set_status(id, if over { "done" } else { state }, kind, msg);
             }
         }
         self.run_turns(id);
