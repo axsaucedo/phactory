@@ -237,9 +237,8 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
-        "keys" if arg(1).starts_with("direct=") => done(call(json!({"op": "look", "text": arg(1)})), false, |_| format!("the keys without C-a are {}", &arg(1)[7..])),
         "keys" if json => {
-            println!("{}", Value::Array(rows::KEYS.iter().map(|k| json!({"key": k.key, "direct": k.direct, "does": k.does, "command": k.command})).collect()));
+            println!("{}", Value::Array(rows::KEYS.iter().map(|k| json!({"key": k.key, "does": k.does, "command": k.command})).collect()));
             0
         }
         "keys" => find::finder(&a[1..], "?"),

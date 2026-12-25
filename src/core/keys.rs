@@ -9,7 +9,6 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
-use crate::rows::{KEYS, KeyRow};
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -274,18 +273,9 @@ impl Core {
         bound
     }
 
-    /// Keys bound without the prefix: the direct ones of rows::KEYS, C-h/j/k/l move between panes, M-1..9
+    /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
     /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
-        // What ph itself runs in a popup has its own use for some of them.
-        let own = self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
-        if !own
-            && self.fx.look.on(look::DIRECT)
-            && let Some(same) = direct(k)
-        {
-            self.binding(&Ev::Key(same));
-            return true;
-        }
         let dir = match k.cp {
             'h' => Some(b'L'),
             'j' => Some(b'D'),
@@ -503,8 +493,6 @@ impl Core {
             self.switch_tab(0, -1);
         } else if k.is('a', Mods::CTRL) {
             self.type_key(None, k); // C-a C-a: a literal C-a for the program
-        } else if direct(k).is_some() {
-            self.type_key(None, k); // and so for the others that ph takes
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
         } else {
@@ -757,19 +745,6 @@ impl Core {
         self.buffer = text;
         self.leave = Some((id, Instant::now() + FLASH));
     }
-}
-
-/// The key after C-a that does the same as this one without it.
-pub(super) fn direct(k: &KeyEv) -> Option<KeyEv> {
-    // `?` is shift and `/`, and a terminal that has bytes for ctrl+? says it so. Any other
-    // sends DEL, which is Backspace: there it does not exist.
-    let asks = k.mods == Mods::CTRL | Mods::SHIFT && matches!(k.cp, '/' | '?');
-    if k.mods != Mods::CTRL && !asks {
-        return None;
-    }
-    let cp = if asks { '?' } else { k.cp };
-    let is = |r: &&KeyRow| !r.direct.is_empty() && input::named_key(r.direct).is_some_and(|d| (d.key, d.cp) == (if asks { d.key } else { k.key }, cp));
-    KEYS.iter().find(is).and_then(|r| input::named_key(r.key.strip_prefix("C-a ")?))
 }
 
 /// Vim or Neovim, by process name.

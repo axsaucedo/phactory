@@ -2,6 +2,7 @@
 
 What you can do with ph today, why it is there, how, and what proves it. The other files in `adrs/` say how it is built. A change that adds, removes or changes a feature updates this file in the same change.
 
+**Keys.** `C-a s` means ctrl+a, then s. `C-` is ctrl, `M-` is alt. `C-a ?` lists every key in ph itself.
 
 **Proof.** Names like `d02` are workflows in `tests/workflows/`. A workflow runs the real `ph`, with stand-ins for the terminal, the agents and the editor around it.
 
@@ -25,6 +26,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Split to the right or below, in the folder you are in now. | `C-a s`, `C-a i` | `d02`, `d12`, `w02`, `k05`. Real: Ghostty. |
 | Open a tab, in the folder you are in now. | `C-a c` | `d12` |
 | Close a pane and give its space to its neighbour, even if the program won't quit. | `C-a x` | `w05`, `d12`, `f1c` |
 | Leave a shell and have its pane go, whatever status the shell ends with. | `ctrl-d` or `exit` | `f1a`, `f1b`, `f1d` |
@@ -42,6 +44,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
+| Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 
 ## Popups and zoom
 
@@ -55,6 +58,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 |---|---|---|
 | Paste over a slow connection, or something very long, without half of it being typed as keys. | paste | `i01`, `i02`, `i03`. Real: Claude Code and Codex, up to 2.3 MB with pauses up to 3 s. After a pause of more than 5 s the rest is still typed as keys. |
 | Keep typing while a program isn't reading, and lose nothing. | type | `i04` |
+| Send ph's own keys to a program. | `C-a C-a` for `C-a` | `d12` |
 | Have programs pick colours that match your terminal, and get one answer to each question they ask it. | automatic | `c01`, `w11`. Test terminal only. |
 | See a program's colours as in a plain terminal, in empty space too. | automatic | `d23`. Real: Neovim, the same as in Ghostty and tmux cell for cell. |
 | Print a lot in view, or have a client that is stuck, without anything else slowing down. | automatic | `w14`, `w10`, `w13`, `f4a` |
@@ -117,6 +121,7 @@ One box finds everything. The first character you type says what it lists: nothi
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Take it out of the popup once it is worth a place. Nothing is restarted. | `C-a s`, `C-a i`, `C-a c`, `C-a !` | `q02`, `q11`. Fakes only. |
 | Run it in another folder: an agent in a real one in place of a temporary one, a shell in any other than the one you came from. | `C-o` in the box | `q10`, `q11` |
 | Have your prompt reach the agent as you wrote it, whatever quotes, dollars and lines it has. Your own `claude` function picks the profile. | automatic | `q01`. Real: Claude Code and Codex, against a stand-in for their servers. Copilot: fakes only. |
 | See which sessions are throwaways, also after a restart. | the pane's border, `ph ls`, `ph find --temporary` | `q04` |

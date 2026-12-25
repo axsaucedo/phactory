@@ -250,7 +250,6 @@ impl Core {
     fn settings(&self) -> Vec<Set> {
         let group = |name: &str| match name {
             "sidebar" | "width" | "group" | "pad" => "Layout",
-            "direct" => "Keys",
             _ => "Look",
         };
         let look = look::SETTINGS.iter().enumerate().map(|(i, s)| Set { group: group(s.name), command: "look", name: s.name, what: s.what, choices: s.choices, value: self.fx.look.value(i) });
@@ -295,7 +294,7 @@ impl Core {
             Ev::Key(k) => k,
             _ => return true,
         };
-        if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some() || k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
             return false;
         }
         if !l.typing && id > 0 {

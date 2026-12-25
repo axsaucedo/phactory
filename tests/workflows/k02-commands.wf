@@ -5,7 +5,7 @@ ref: own
 term T 160 40
 expect clients=1 tabs=1 focus=p1
 termkeys T C-a f >
-expect@20 popup=p2 p2.text~="C-a s        C-s      split right" p2.text~="C-a i        C-i      split below" p2.text~="C-a !                 move it to a new tab" p2.text~="C-a K" p2.text~="C-a z        C-Enter  zoom" p2.text~="C-a x" p2.text~="C-a ," p2.text~="C-a g" p2.text!~="C-a d"
+expect@20 popup=p2 p2.text~="C-a s         split right" p2.text~="C-a i         split below" p2.text~="C-a !         move it to a new tab" p2.text~="C-a K" p2.text~="C-a z         zoom" p2.text~="C-a x" p2.text~="C-a ," p2.text~="C-a g" p2.text!~="C-a d"
 termkeys T b e l o w
 expect@20 p2.text~="> >below" p2.text!~="split right"
 termkeys T Enter
@@ -13,7 +13,7 @@ expect@20 popup= tab.1.panes=p1,p3 focus=p3
 gone p2
 # C-a ?, by what a key does and by the key.
 termkeys T C-a ?
-expect@20 popup=p4 T.screen~="╭─ keys ─" p4.text~="> ?" p4.text~="split right" p4.text~="C-a c                 new tab"
+expect@20 popup=p4 T.screen~="╭─ keys ─" p4.text~="> ?" p4.text~="split right" p4.text~="C-a c         new tab"
 termkeys T z o o m
 expect@20 p4.text~="C-a z" p4.text!~="split right"
 termkeys T Enter

@@ -177,6 +177,7 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 
 
+The terminal is still asked to say keys by name (the kitty protocol, or modifyOtherKeys): programs need it for shift-enter and the like, ph for `C-h` and `C-i` against Backspace and Tab, which its own popups use.
 
 What it takes from programs, known and accepted: ctrl+p and ctrl+n for the history in a shell and completion in Neovim, ctrl+i for forward in Neovim's jump list, ctrl+s in Claude Code, ctrl+enter in an agent.
 

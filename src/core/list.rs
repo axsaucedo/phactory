@@ -483,8 +483,8 @@ impl Core {
             Ev::Key(k) => k,
             _ => return true,
         };
-        // The same as after C-a, or to another tab, which closes it.
-        if self.fx.look.on(look::DIRECT) && super::keys::direct(k).is_some() || k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+        // To another tab, which closes it.
+        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
             return false;
         }
         match (k.key, k.cp) {

@@ -112,19 +112,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
 
-Eight of them work without `C-a` as well:
-
-| Key | The same as | What it does |
-|---|---|---|
-| `C-p` | `C-a f` | the palette |
-| `C-Space` | `C-a Space` | the quick prompt |
-| `C-n` | `C-a N` | the next agent that waits for you |
-| `C-s`, `C-i` | `C-a s`, `C-a i` | split right, split below |
-| `C-m` | `C-a g` | the sidebar |
-| `C-Enter` | `C-a z` | zoom |
-| `C-?` | `C-a ?` | the keyboard shortcuts |
-
-ph takes these before the program does, but not from its own popups, where `C-s`, `C-o` and the others mean what the popup says. `C-a` and then such a key gives it to the program: `C-a C-p` is the previous command in your shell. `ph keys direct=off` gives all of them back for good, and `direct=on` takes them again. `C-i`, `C-m`, `C-Enter` and `C-?` need a terminal that tells them from Tab, Enter and Backspace, as Ghostty does; elsewhere those stay what they are, and you use the `C-a` form. macOS may have `C-Space` for switching the keyboard's language; then ph never sees it.
+Nothing else works without `C-a`, so every other key is your program's.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -473,7 +461,7 @@ codex    *                    codex resume {id}
 
 **The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. A light runs through the text so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
 
-**Zoom.** `C-a z` or `C-Enter` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
+**Zoom.** `C-a z` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a N`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart.
 
 ## Going back to tmux
 
