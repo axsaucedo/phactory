@@ -2,8 +2,12 @@
 // `ph NAME` runs, what a key opens and which files it is for. The files are read each time and nothing
 // is kept, so a change counts at once. To list plugins runs nothing of them. Not here: opening a
 // view (core/popup.rs) and a file (view.rs).
-use crate::{client, rows};
+use crate::{client, layout, rows};
+use serde_json::json;
 use std::path::{Path, PathBuf};
+
+/// What a plugin.conf can say. Another line may be a later ph's: it is ignored, and `ph plugins` says so.
+const LINES: [&str; 7] = ["about", "run", "view", "key", "place", "size", "opens"];
 
 pub struct Plugin {
     pub name: String,
@@ -93,6 +97,27 @@ impl Plugin {
         }
     }
 
+    /// What keeps a part of it from working, and what to do about it.
+    fn problems(&self, all: &[Plugin]) -> Vec<String> {
+        let mut out: Vec<String> = self.lines.iter().filter(|l| !LINES.contains(&l.0.as_str())).map(|l| format!("the line {:?} is ignored: ph knows {}", l.0, LINES.join(", "))).collect();
+        if owned(&self.name) {
+            out.push(format!("ph {} is ph's own command; rename the folder", self.name));
+        }
+        if self.get("run").is_empty() && self.get("view").is_empty() {
+            out.push("it has no line run = COMMAND and no line view = COMMAND, so it does nothing".into());
+        }
+        for key in ["key", "opens"].into_iter().filter(|k| !self.get(k).is_empty() && self.get("view").is_empty()) {
+            out.push(format!("{key} needs a line view = COMMAND, the program to open"));
+        }
+        out.extend(["run", "view"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| self.argv(k).err().map(|e| format!("{k}: {e}"))));
+        out.extend(self.key(all).err().into_iter().chain(self.place().err()));
+        out.extend(layout::shares(self.get("size"), (0, 0), 1).err().map(|e| format!("size: {e}")));
+        for k in self.opens() {
+            out.extend(all.iter().find(|p| p.opens().any(|o| o == k)).filter(|p| p.name != self.name).map(|p| format!("the plugin {} opens {k} files", p.name)));
+        }
+        out
+    }
+
     /// What its programs know beside the variables of any pane.
     pub fn env(&self) -> [(&'static str, String); 2] {
         [("PH_PLUGIN", self.name.clone()), ("PH_BIN", std::env::current_exe().unwrap_or_default().display().to_string())]
@@ -127,6 +152,31 @@ pub fn keys(ph_dir: &str) -> Vec<(String, String)> {
     let all = all(ph_dir);
     let key = |p: &Plugin| p.key(&all).ok().filter(|k| !k.is_empty()).map(|k| (format!("C-a {k}"), format!("{}: {}", p.name, p.get("about"))));
     all.iter().filter_map(key).collect()
+}
+
+/// `ph plugins`: each with what it has, and what is wrong with it.
+pub fn list(as_json: bool) -> String {
+    let (dir, leader) = (client::dir(), client::leader());
+    let all = all(&dir);
+    let of = |name: &String| {
+        let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), lines: vec![(String::new(), e)] });
+        let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all) };
+        let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
+        let key = p.key(&all).ok().filter(|k| !k.is_empty() && !p.get("view").is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
+        let opens: Vec<String> = p.opens().collect();
+        if as_json {
+            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "problems": problems}).to_string(), leader);
+        }
+        let has: Vec<String> = [command, key, opens.join(" ")].into_iter().filter(|h| !h.is_empty()).collect();
+        let lines = [format!("{name}: {}", p.get("about")), has.join(", ")].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
+        rows::keyed(&lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n    "), leader)
+    };
+    let each: Vec<String> = names(&dir).iter().map(of).collect();
+    match (as_json, each.is_empty()) {
+        (true, _) => format!("[{}]", each.join(",")),
+        (_, true) => format!("no plugins in {dir}/plugins"),
+        _ => each.join("\n"),
+    }
 }
 
 /// What `ph help` says of them, or nothing without any.

@@ -306,6 +306,7 @@ fn main() {
             Ok(tab) => quiet(json!({"op": "kill-tab", "tab": tab})),
             Err(_) => wrong(),
         },
+        "plugins" => say(Ok(plug::list(json))),
         "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),

@@ -50,15 +50,7 @@ const LEAST: (i32, i32) = (20, 5);
 
 impl Shape {
     fn read(size: &str, at: &str) -> Result<Shape, String> {
-        let pair = |s: &str, or: (i32, i32), least: i32| match s.replace('%', "").split_once(['x', ',']) {
-            _ if s.is_empty() => Ok(or),
-            Some((a, b)) => match (a.trim().parse(), b.trim().parse()) {
-                (Ok(a), Ok(b)) if (least..=100).contains(&a) && (least..=100).contains(&b) => Ok((a, b)),
-                _ => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
-            },
-            None => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
-        };
-        Ok(Shape { size: pair(size, CENTRED.size, 1)?, at: pair(at, CENTRED.at, 0)? })
+        Ok(Shape { size: layout::shares(size, CENTRED.size, 1)?, at: layout::shares(at, CENTRED.at, 0)? })
     }
 
     pub(super) fn rect(&self, a: Rect) -> Rect {

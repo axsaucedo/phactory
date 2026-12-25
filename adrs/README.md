@@ -83,7 +83,7 @@ flowchart TD
   notes
   notify --> client & clock & layout
   pictures --> draw & marks & vt
-  plug --> client & rows
+  plug --> client & layout & rows
   proc
   proto
   pty

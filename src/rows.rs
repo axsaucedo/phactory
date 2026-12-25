@@ -309,6 +309,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; before you have set anything up also what each would change. Changes nothing"),
     c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify three hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
+    c(LOOK, "plugins", "for each its name and about line, what it has, and a line for each problem", r#"[{"name":"todo","about":"...","folder":"/path","command":"ph todo","key":"C-a t","opens":["gltf"],"problems":["..."]}]"#, "the plugins in ~/.ph/plugins (docs/plugins.md): the command, the key and the kinds of file that each one has, and what is wrong with its plugin.conf, its programs or its key, with what to do about it"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
     c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
