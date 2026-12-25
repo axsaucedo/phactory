@@ -15,6 +15,7 @@ expect auto/runs.jsonl.lines=2 auto/runs.jsonl.last~="\"outcome\":\"skipped\"" a
 phrun L auto
 expect L.out~="runs in queue; overdue: the run from"
 say queue finish
+advance 2700
 expect@6 auto/runs.jsonl~="\"outcome\":\"ok\"" auto/runs.jsonl.lines=2
 write queue ""
 write now "2026-12-24 18:00"
@@ -29,22 +30,23 @@ expect P.code=0 P.out~="paused"
 write now "2026-12-24 21:10"
 phrun L auto
 expect L.out~="paused"
-sleep 600
+advance 600
 expect auto/runs.jsonl.lines=3
 phrun P auto resume queue
 expect P.out~="every hour, on the hour, next 2026-12-24 22:00"
-sleep 600
+advance 600
 expect auto/runs.jsonl.lines=3
 write now "2026-12-24 22:00"
 expect auto/runs.jsonl.lines=4 auto/runs.jsonl.last~="queue-20261224-2200" queue.state=working
 # With another schedule the times of the old one mean nothing.
 say queue finish
+advance 2700
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 phrun E auto edit queue --when "daily 21:00"
 expect E.out~="next 2026-12-25 21:00"
-sleep 600
+advance 600
 expect auto/runs.jsonl.lines=4
 phrun R auto rm queue
 write now "2026-12-25 21:00"
-sleep 600
+advance 600
 expect auto/runs.jsonl.lines=4

@@ -29,9 +29,12 @@ term U 100 30 @own
 term V 80 20 @own attach p1
 termkeys T e c h o Space o l d e r Enter
 expect T.screen~="older" U.screen~="older"
+expect V.starts=1
 phrun R2 @own restart
 expect@15 T.screen!~="older" U.screen!~="older" T.row.0~=" 1 " U.row.0~=" 1 "
 expect T.alive=true U.alive=true V.alive=true
+# V is there when it has set up its terminal again: what is typed before that is dropped.
+expect@15 V.starts=2
 samescreen T U
 termkeys V e c h o Space o n e Enter
 expect V.screen~="one" T.screen~="one"

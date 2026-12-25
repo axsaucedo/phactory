@@ -17,6 +17,7 @@ expect A.code=1 A.err~="No such file"
 write now "2026-12-25 07:00"
 expect scan.state=working scan.cwd~="/shop" scan.text~="Scan the shop id=f-1" scan.text~="Be brief."
 say scan finish
+advance 2700
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 # Another prompt, by whoever changed the file.
 say S clear; sed -i '' 's/Scan the shop/Count the shop/' shop/skills/scan.conf; echo chan''ged
@@ -24,11 +25,12 @@ expect S.text~="changed"
 write now "2026-12-26 07:00"
 expect auto/runs.jsonl.lines=2 scan.text~="Count the shop"
 say scan finish
+advance 2700
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 # And another time: what the old one had due is no matter.
-say S clear; sed -i '' 's/daily 07:00/daily 06:00/' shop/skills/scan.conf; echo chan''ged
-expect S.text~="changed"
-sleep 600
+say S clear; sed -i '' 's/daily 07:00/daily 06:00/' shop/skills/scan.conf; echo chan''ged again
+expect S.text~="changed again"
+advance 600
 phrun L auto
 expect L.out~="every day at 06:00" L.out~="2026-12-27 06:00" auto/runs.jsonl.lines=2
 phrun E auto edit scan --when "weekly sun 08:00"

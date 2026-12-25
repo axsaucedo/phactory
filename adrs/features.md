@@ -89,6 +89,8 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
 | Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
+| See how many subagents work behind a Claude Code session, and be told when one of them waits for a permission, and which. | `+3` on its row; the rest is automatic after `ph setup --notify` (`ph setup --again` if you had it) | `b01`, `b02`, `b03`. Fakes only, with the records of a real one. |
+| Let an agent see the subagents of another one: name, state, question, since when. | `children` in `ph ls --json`; `ph wait` ends when one asks | `b01`, `b02`. Fakes only. |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
 | Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
@@ -180,7 +182,9 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
+| See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
 | Be told what is missing: a window with the shader of an older ph, a prompt that nothing loads, notifications without their app. | a popup or the bottom row when you attach | `l16`, `l26`, `s04` |
 
 ## Commands, for you and for agents

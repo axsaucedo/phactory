@@ -1,12 +1,12 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
 // and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app
-// that shows notifications, two hooks by which Claude Code says when it has ended
-// a turn, his own hook that shows them too, and the folder that Claude Code must
+// that shows notifications, three hooks by which Claude Code says when it has ended
+// a turn and which subagent asks, his own hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
 // changed only when he says so, by whole lines under a comment that names this
-// command (Claude Code's settings, which can have no comment, by two whole hooks), and every change is said and can be taken out again. Not here: what
+// command (Claude Code's settings, which can have no comment, by three whole hooks), and every change is said and can be taken out again. Not here: what
 // the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;
@@ -54,6 +54,11 @@ const GUARD: &str = "[ -n \"$PH_PANE\" ] && exit 0";
 /// The section of a .zshrc that has sections.
 const SECTION: &str = "phactory (ph)";
 const AD_HOC: &str = "Signed ad hoc means signed by nobody: fine on the Mac it was built on, but software that guards\na company's Mac may stop it.";
+const LEFT: &str = "\nWhat is left of ph is its programs, and ~/.ph with your settings, logs and temporary work. To be rid of all of it:
+
+  ph kill-server      ends every pane
+  make uninstall      in ph's repository: takes out what make install put there
+  rm -rf ~/.ph        look first at ~/.ph/kept and ~/.ph/tmp, where work of yours may be";
 const RELOAD: &str = "The first time: reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nAfter that ph does it by itself: a window with an older shader gets this one when ph starts in it.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -225,6 +230,67 @@ fn write(path: &str, text: &str) -> Result<(), String> {
     })
 }
 
+/// Where the copy of a file of his is, as it was before ph changed it: beside it, where he
+/// finds it without ph, and beside the link if it is one, not in the repository that has his configs.
+fn copy_of(path: &str) -> String {
+    format!("{path}.before-ph")
+}
+
+/// Change a file of his. The first time a copy of it is made, and never written over.
+/// Says where that is. None of a file that has something of ph in it already: that is not
+/// as it was before, and ph may have made it.
+fn change(path: &str, text: &str) -> Result<String, String> {
+    let copy = copy_of(path);
+    let had = fs::symlink_metadata(&copy).is_ok();
+    let now = read(path)?;
+    let first = !had && fs::metadata(path).is_ok() && !["Added by `ph ", RETIRED, CHANGED, "ph hook"].iter().any(|m| now.contains(m));
+    if first {
+        fs::copy(path, &copy).map_err(|e| {
+            let _ = fs::remove_file(&copy);
+            format!("not changed: cannot make a copy of {} first: {e}", short(path))
+        })?;
+    }
+    write(path, text)?;
+    Ok(if had || first { format!("a copy of it as it was: {}\n\n", short(&copy)) } else { String::new() })
+}
+
+/// Every file of his that a piece may change.
+fn his_files() -> Vec<String> {
+    if apart() {
+        return Vec::new();
+    }
+    let told = instructions();
+    let other = told.iter().filter_map(|f| f.strip_suffix("AGENTS.override.md").map(|d| format!("{d}AGENTS.md"))).collect::<Vec<_>>();
+    [rc()].into_iter().chain(all_configs()).chain(told).chain(other).chain(settings()).chain(own_hooks().scripts).collect()
+}
+
+/// After an undo: `was` is what the file said before it. A copy that is no longer needed
+/// goes, and so does a file that is there only because ph made it.
+fn tidy(file: &str, was: &str, whole: bool) -> Result<String, String> {
+    let (now, copy) = (read(file)?, copy_of(file));
+    // Settings that ph made, or that were empty, are left with this.
+    let blank = |t: &str| t.trim().is_empty() || (whole && t.trim() == "{}");
+    if fs::symlink_metadata(&copy).is_ok() {
+        let first = read(&copy)?;
+        if now != first && !(blank(&now) && first.trim().is_empty()) {
+            return Ok(if whole { format!("{} has changes of your own since ph setup, so the copy from before stays: {}\n", short(file), short(&copy)) } else { String::new() });
+        }
+        if now != first || fs::metadata(file).is_err() {
+            write(file, &first)?;
+        }
+        return delete(&copy);
+    }
+    if now == was || !blank(&now) || !fs::symlink_metadata(file).is_ok_and(|m| m.is_file()) {
+        return Ok(String::new());
+    }
+    let said = delete(file)?;
+    if let Some(dir) = file.strip_suffix("/ghostty/config") {
+        // Only if they are empty.
+        let _ = fs::remove_dir(format!("{dir}/ghostty")).and_then(|_| fs::remove_dir(dir));
+    }
+    Ok(said)
+}
+
 /// Write a file of ours, unless it says that already.
 fn put(path: &str, text: &str) -> Result<String, String> {
     if fs::read_to_string(path).is_ok_and(|t| t == text) {
@@ -270,8 +336,8 @@ fn append(file: &str, line: &str) -> Result<String, String> {
     if file == rc() {
         reaches_end(&new)?;
     }
-    write(file, &new)?;
-    Ok(format!("added {place} {}:\n\n  {COMMENT}\n  {line}\n\n", told(file)))
+    let copy = change(file, &new)?;
+    Ok(format!("added {place} {}:\n\n  {COMMENT}\n  {line}\n\n{copy}", told(file)))
 }
 
 /// Take our comment and `line` out of a file of his, and our section with
@@ -305,13 +371,18 @@ fn take(file: &str, line: &str) -> Result<String, String> {
 
 /// The config files Ghostty reads, in its order (`loadDefaultFiles` in its
 /// Config.zig, 1.4.0). It skips one that is missing or empty.
-fn configs() -> (String, Vec<String>) {
+fn all_configs() -> [String; 4] {
     let home = home();
     let xdg = folder("XDG_CONFIG_HOME", format!("{home}/.config"));
     let first = format!("{xdg}/ghostty/config");
     let app = format!("{home}/Library/Application Support/com.mitchellh.ghostty/config");
-    let all = [first.clone(), format!("{first}.ghostty"), app.clone(), format!("{app}.ghostty")];
-    (first, all.into_iter().filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() > 0)).collect())
+    [first.clone(), format!("{first}.ghostty"), app.clone(), format!("{app}.ghostty")]
+}
+
+/// The first of them, and those that are there.
+fn configs() -> (String, Vec<String>) {
+    let all = all_configs();
+    (all[0].clone(), all.into_iter().filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() > 0)).collect())
 }
 
 /// Where our line goes: the last file that Ghostty reads.
@@ -596,8 +667,8 @@ fn retire(at: usize) -> Result<String, String> {
         lines.insert(at, RETIRED.into());
     });
     reaches_end(&new)?;
-    write(&rc(), &new)?;
-    Ok(format!("switched off in {}:\n\n  {RETIRED}\n  # {OLD_SOURCE}\n\n", told(&rc())))
+    let copy = change(&rc(), &new)?;
+    Ok(format!("switched off in {}:\n\n  {RETIRED}\n  # {OLD_SOURCE}\n\n{copy}", told(&rc())))
 }
 
 fn undo_colours() -> Result<String, String> {
@@ -805,7 +876,7 @@ fn tell(file: &str) -> Result<String, String> {
         return Ok(format!("already there, not changed: {}\n", told(file)));
     }
     let text = read(file)?;
-    write(file, &edit(&text, |lines| match section(&text) {
+    let copy = change(file, &edit(&text, |lines| match section(&text) {
         Some((a, b)) => drop(lines.splice(a..=b, new)),
         None => {
             if !lines.is_empty() {
@@ -814,7 +885,7 @@ fn tell(file: &str) -> Result<String, String> {
             lines.extend(new);
         }
     }))?;
-    Ok(format!("{} {}:\n\n  {ABOUT}\n\n", if had.is_some() { "changed in" } else { "added to the end of" }, told(file)))
+    Ok(format!("{} {}:\n\n  {ABOUT}\n\n{copy}", if had.is_some() { "changed in" } else { "added to the end of" }, told(file)))
 }
 
 fn untell(file: &str) -> Result<String, String> {
@@ -847,9 +918,10 @@ fn trusted() -> Option<String> {
 }
 
 /// Claude Code reports `working` while anything runs behind it, also when it has
-/// ended its turn. These two events tell ph (client.rs, `hook`). In the
+/// ended its turn, and also of a subagent that waits for a permission. These events
+/// tell ph (client.rs, `hook`). In the
 /// background, so that a turn never waits for us; nothing outside a pane.
-const TURNS: [&str; 2] = ["UserPromptSubmit", "Stop"];
+const TURNS: [&str; 3] = ["UserPromptSubmit", "Stop", "PermissionRequest"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
 /// Claude Code's settings, if he has Claude Code and this is the real ph.
@@ -957,7 +1029,8 @@ fn with_hooks(file: &str) -> Result<(String, Vec<&'static str>), String> {
 fn untold() -> Result<String, String> {
     let Some(file) = settings() else { return Ok(String::new()) };
     let (_, new) = with_hooks(&file)?;
-    Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell that Claude Code waits for you while something runs behind it", told(&file)) })
+    let what = if new == ["PermissionRequest"] { "which subagent of Claude Code waits for you" } else { "that Claude Code waits for you while something runs behind it" };
+    Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell {what}", told(&file)) })
 }
 
 fn hear() -> Result<String, String> {
@@ -966,8 +1039,8 @@ fn hear() -> Result<String, String> {
     if new.is_empty() {
         return Ok(format!("already there, not changed: {}\n", told(&file)));
     }
-    write(&file, &text)?;
-    Ok(format!("added to the hooks {} in {}:\n\n  {TELL}\n\n", new.join(" and "), told(&file)))
+    let copy = change(&file, &text)?;
+    Ok(format!("added to the hooks {} in {}:\n\n  {TELL}\n\n{copy}", new.join(" and "), told(&file)))
 }
 
 fn unhear() -> Result<String, String> {
@@ -1093,8 +1166,8 @@ fn hook(how: &How) -> Result<String, String> {
                     let at = lines.iter().take_while(|l| l.starts_with('#')).count();
                     lines.splice(at..at, [COMMENT.into(), GUARD.into()]);
                 });
-                write(f, &new)?;
-                said += &format!("added near the top of {}:\n\n  {COMMENT}\n  {GUARD}\n\n", told(f));
+                let copy = change(f, &new)?;
+                said += &format!("added near the top of {}:\n\n  {COMMENT}\n  {GUARD}\n\n{copy}", told(f));
             }
             if notify::cli::setting("hook") == "skip" {
                 notify::cli::change("hook=send")?;
@@ -1389,8 +1462,8 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
             let new = |(i, l): (usize, &str)| c.iter().find(|c| c.0 == i).map_or(l.to_string(), |c| format!("{CHANGED}\n{}{}", c.1, if l.ends_with('\n') { "\n" } else { "" }));
             let changed = text.split_inclusive('\n').enumerate().map(new).collect::<String>();
             reaches_end(&changed)?;
-            write(&rc(), &changed)?;
-            Ok(format!("changed in {}:\n\n{}\n", told(&rc()), c.iter().map(|(_, l)| format!("  {CHANGED}\n  {}\n", l.trim())).collect::<String>()))
+            let copy = change(&rc(), &changed)?;
+            Ok(format!("changed in {}:\n\n{}\n{copy}", told(&rc()), c.iter().map(|(_, l)| format!("  {CHANGED}\n  {}\n", l.trim())).collect::<String>()))
         }
         Neovim => {
             let file = format!("{}/after/plugin/ph.lua", nvim());
@@ -1422,7 +1495,7 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
 fn undo(p: Piece) -> Result<String, String> {
     match p {
         _ if kept_out(p) => Ok(String::new()),
-        Shader => shaders().into_iter().chain([ours("ghostty.conf")]).map(|f| delete(&f)).collect(),
+        Shader => shaders().into_iter().chain([ours("ghostty.conf"), ours("ghostty.told")]).map(|f| delete(&f)).collect(),
         Ghostty => {
             let mut said = String::new();
             for f in configs().1 {
@@ -1550,13 +1623,18 @@ fn command(pieces: &[Piece]) -> String {
 
 /// What puts a piece right that is not: a flag, or his own hand.
 fn fix(p: Piece, s: State) -> Option<String> {
+    // For who has not chosen yet: each piece by itself, and the way that asks no keychain.
+    let new = remembered().is_err();
+    let ad_hoc = if new { " --ad-hoc" } else { "" };
     match (p, s) {
         (_, Done | NotApplicable) => None,
         (Cdp, Differs) => Some("ph setup (it asks whether ph's may take its place)".into()),
         (Tmux, Differs) => Some("by hand".into()),
         (Trust, _) => Some(format!("ph setup --trust, or {}", trust_step())),
-        (Notify, _) if notify::cli::source().is_none() && !notify::cli::repository() => Some("make install in ph's repository, then ph setup --notify".into()),
+        (Notify, _) if notify::cli::source().is_none() && !notify::cli::repository() => Some(format!("make install in ph's repository, then ph setup --notify{ad_hoc}")),
         (Hook, Differs) => Some("ph notify mode=on hook=send, or ph setup --undo hook to have it as it was".into()),
+        (Notify, _) => Some(format!("ph setup --notify{ad_hoc}")),
+        _ if new => Some(format!("ph setup --{}", p.name().replace(' ', "-"))),
         _ => Some(command(&[p])),
     }
 }
@@ -1597,17 +1675,26 @@ fn check(json: bool) -> i32 {
         return 0;
     }
     let (mut left, mut apply) = (Vec::new(), 0);
+    // Who has not set up ph yet sees all that it would do.
+    let new = remembered().is_err();
     for p in ALL {
         let (s, about) = state(p);
         apply += (s != NotApplicable) as usize;
         let word = word(s);
         println!("{:<14} {word:<15} {}", p.name(), under(&about, 31));
         if let Some(f) = fix(p, s) {
+            let would = if new { plan(p) } else { String::new() };
+            if !would.is_empty() {
+                println!("{:31}{}{}", "", if p == Hook { "" } else { "would " }, under(&would, 31));
+            }
             println!("{:31}-> {f}", "");
             left.push(p);
         }
     }
     println!("\n{}", if left.is_empty() { "everything is set up".into() } else { format!("{} of {apply} to do. ph setup asks for each, and says first what it would change.", left.len()) });
+    if new {
+        println!("Nothing was changed. A file of yours is copied first, to FILE.before-ph, and ph setup --undo gives it back.");
+    }
     if let Ok(mine) = remembered() {
         println!("ph setup --again does what you chose before: {}", mine.join(" "));
     }
@@ -1653,7 +1740,7 @@ fn next(done: &[Piece]) {
 
 /// `ph setup` in a terminal: one question for each piece that is not done.
 fn walk() -> i32 {
-    println!("What ph needs outside itself, one by one. Nothing is changed before you say yes.\nEnter takes the answer in capitals, Ctrl-C stops. Without questions: ph setup minimal, standard or full.\n");
+    println!("What ph needs outside itself, one by one. Nothing is changed before you say yes,\nand a file of yours is copied first, to FILE.before-ph.\nEnter takes the answer in capitals, Ctrl-C stops. Without questions: ph setup minimal, standard or full.\n");
     let mut how = How { replace: true, ..How::default() };
     let (mut done, mut skipped, mut failed) = (Vec::new(), Vec::new(), Vec::new());
     for p in ALL {
@@ -1767,13 +1854,16 @@ fn undo_all(pieces: &[Piece]) -> i32 {
     let mut all: Vec<Piece> = ALL.into_iter().filter(|p| pieces.contains(p) || p.needs().is_some_and(|n| pieces.contains(&n))).collect();
     all.sort_by_key(|p| p.needs().is_none());
     let (mut said, mut code) = (false, 0);
-    if pieces.len() == ALL.len() {
+    let whole = pieces.len() == ALL.len();
+    let before: Vec<(String, String)> = his_files().into_iter().map(|f| (f.clone(), read(&f).unwrap_or_default())).collect();
+    if whole {
         let gone = delete(&ours(MINE)).unwrap_or_else(|e| format!("ph: {e}\n"));
         said = !gone.is_empty();
         say(&gone);
     }
-    for p in all {
-        match undo(p) {
+    let undone = all.into_iter().map(undo).collect::<Vec<_>>();
+    for done in undone.into_iter().chain(before.iter().map(|(f, was)| tidy(f, was, whole))) {
+        match done {
             Ok(t) => {
                 said |= !t.is_empty();
                 say(&t);
@@ -1791,6 +1881,9 @@ fn undo_all(pieces: &[Piece]) -> i32 {
     }
     if pieces.contains(&Trust) {
         println!("Trust in {} is Claude Code's own record, which ph does not touch.", short(&client::dir()));
+    }
+    if whole && !apart() {
+        println!("{LEFT}");
     }
     code
 }

@@ -87,6 +87,7 @@ pub struct SPane {
     pub shown: String,  // the state as drawn
     pub cwd: String,
     pub msg: String,
+    pub children: Vec<serde_json::Value>,
     pub session: String,
     #[serde(default)]
     pub temporary: String,

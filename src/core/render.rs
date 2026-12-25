@@ -17,7 +17,8 @@ use crate::rows;
 use crate::stream::Sub;
 use crate::vt::{Mode, columns};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// Over this many bytes not yet read by a client, frames wait: the client
 /// gets one fresh frame when it catches up instead of every one in between.

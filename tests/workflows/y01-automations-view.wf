@@ -27,6 +27,8 @@ write now "2026-12-24 16:12"
 # scan was missed, so it runs now; flaky has a missed line and a run that failed again.
 expect scan.state=working auto/runs.jsonl.lines=8
 expect flaky.exit=1
+# That exit may still be the one before, and a run that ended is written down 0.2 s later: no command's run is open.
+expect auto/runs.jsonl!~="\"exit\":null,\"outcome\":\"\",\"reason\":\"\",\"agent\":\"\""
 termkeys T C-a a
 expect view=automations list_at=flaky focus=p1
 expect T.screen~="deps" T.screen~="○ nothing-to-do" T.screen~="tomorrow" T.screen~="✕ failed" T.screen~="overdue 12m · 17:00" T.screen~="◐ running" T.screen~="paused" T.screen~="has not run"

@@ -23,7 +23,10 @@
 //                            "restart runs" or "crash runs": a run of an automation that
 //                            was cut off begins again in a new pane, or not at all
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder)
-//   sleep MS                 only for fault timing, never to wait for state
+//   advance MS               send the daemon's clock ahead: whatever is due in that time
+//                            happens now, in its order. For a wait on ph's own timers
+//                            (an expect@N after it has that much less patience, and 5 s at least)
+//   sleep MS                 only for what a program other than the daemon times
 //   term, termkeys, ...      the real client in a pty: see term.rs
 //   tmuxcopy ...             what tmux copies for the same keys: see tmuxref.rs
 //
@@ -36,6 +39,7 @@ use crate::proto::{Req, Snap, op};
 use ph_tools::{atoi, lossy, quote, unquote_prefix, write_file};
 use serde::Serialize;
 use std::fmt;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Default)]
@@ -108,6 +112,10 @@ fn fields(mut l: &str) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
+pub fn load_workflow(dir: &str, name: &str) -> Result<Workflow, String> {
+    parse_workflow(name, &std::fs::read_to_string(format!("{dir}/{name}.wf")).map_err(|e| format!("{name}: {e}"))?)
+}
+
 pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| format!("{dir}: {e}"))?
@@ -115,10 +123,7 @@ pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
         .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".wf").map(String::from))
         .collect();
     names.sort();
-    names
-        .iter()
-        .map(|n| parse_workflow(n, &std::fs::read_to_string(format!("{dir}/{n}.wf")).map_err(|e| format!("{n}: {e}"))?))
-        .collect()
+    names.iter().map(|n| load_workflow(dir, n)).collect()
 }
 
 /// Where a workflow failed, what was wrong, and the evidence.
@@ -204,6 +209,9 @@ pub fn flatten(s: &Snap) -> Keys {
         key("shown", p.shown.clone());
         key("cwd", p.cwd.clone());
         key("msg", p.msg.clone());
+        // `writer working, reader blocked approve Bash: make`
+        let child = |c: &serde_json::Value| ["name", "state", "question"].map(|k| c[k].as_str().unwrap_or("")).join(" ").trim().to_string();
+        key("children", p.children.iter().map(child).collect::<Vec<_>>().join(", "));
         key("session", p.session.clone());
         key("temporary", p.temporary.clone());
         if !p.redraw.is_empty() {
@@ -223,6 +231,9 @@ pub fn flatten(s: &Snap) -> Keys {
     }
     m
 }
+
+/// The end of what `drawn_invariants` says of a window without a border in the focus's colour.
+pub const NO_FOCUS: &str = ": 0 focused borders drawn, want 1";
 
 /// Things that must hold after any step of any workflow.
 pub fn invariants(s: &Snap) -> Vec<String> {
@@ -342,6 +353,10 @@ pub struct Outcome {
     pub ok: bool,
     pub steps: usize,
     pub ms: f64,
+    pub cpu_ms: f64,
+    pub costs: Costs,
+    /// The steps that took a quarter of a second and more, as `LINE STEP` and their ms.
+    pub slow: Vec<(String, f64)>,
     #[serde(rename = "failing_line", skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
     #[serde(rename = "failing_step", skip_serializing_if = "String::is_empty")]
@@ -358,6 +373,37 @@ pub struct Outcome {
     pub failure: Option<Failure>,
 }
 
+/// Where a workflow's time goes: how often each part ran and its milliseconds, for tmp/test.json.
+pub type Costs = std::collections::BTreeMap<&'static str, (usize, f64)>;
+static COSTS: std::sync::Mutex<Costs> = std::sync::Mutex::new(Costs::new());
+
+pub fn timed<T>(part: &'static str, work: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let done = work();
+    let mut costs = COSTS.lock().unwrap();
+    let c = costs.entry(part).or_default();
+    *c = (c.0 + 1, c.1 + ms_since(start));
+    done
+}
+
+/// Processor time so far, in ms, of this runner and of what it started and has seen the end of.
+pub fn cpu_ms() -> f64 {
+    [libc::RUSAGE_SELF, libc::RUSAGE_CHILDREN].into_iter().map(|who| {
+        // SAFETY: getrusage fills the plain data it is given.
+        let r = unsafe {
+            let mut r: libc::rusage = std::mem::zeroed();
+            libc::getrusage(who, &mut r);
+            r
+        };
+        let ms = |t: libc::timeval| t.tv_sec as f64 * 1000.0 + t.tv_usec as f64 / 1000.0;
+        ms(r.ru_utime) + ms(r.ru_stime)
+    }).sum()
+}
+
+pub fn costs() -> Costs {
+    COSTS.lock().unwrap().clone()
+}
+
 /// Milliseconds since `t`, to the microsecond.
 pub fn ms_since(t: Instant) -> f64 {
     t.elapsed().as_micros() as f64 / 1000.0
@@ -370,10 +416,36 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     let mut trail: Vec<String> = Vec::new();
     for st in &wf.steps {
         res.steps += 1;
-        let done = do_step(d, st).and_then(|()| {
-            let check = |s: &Snap| Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
+        let part = match &*st.arg(0) {
+            "sleep" => "sleep",
+            "advance" => "advance",
+            w if w.starts_with("expect") => "expect",
+            "restart" | "crash" => "restart",
+            "phrun" => "phrun",
+            "term" => "term",
+            _ => "step",
+        };
+        let began = Instant::now();
+        let done = timed(part, || do_step(d, st)).and_then(|()| timed("guards", || {
+            let mut faded = 0;
+            let check = |s: &Snap| {
+                let bad = Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
+                // In cells the light of the focus fades over for 0.2 s, after nearly every step.
+                if faded < 400 && bad.iter().any(|b| b.ends_with(NO_FOCUS)) {
+                    let ms = if faded == 0 { 200 } else { 50 };
+                    faded += ms;
+                    let _ = d.advance(ms);
+                }
+                bad
+            };
             settle(d, check).map_err(|bad| format!("invariant broken after this step: {bad}"))
-        });
+        }));
+        if ms_since(began) >= 250.0 {
+            res.slow.push((format!("{} {}", st.line, st.text.chars().take(80).collect::<String>()), ms_since(began)));
+        }
+        if part != "advance" {
+            d.ahead.store(0, Ordering::SeqCst);
+        }
         if let Err(msg) = done {
             let mut m = d.snap().map_or(Keys::new(), |s| flat(d, &s));
             // And the screen of the client a term step names (`termkeys T ...`).
@@ -414,7 +486,9 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
 }
 
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
-    let deadline = Instant::now() + patience;
+    let began = Instant::now();
+    let deadline = began + patience;
+    let mut wait = 1;
     loop {
         // Judged by a look that began after the deadline: on a busy machine
         // one look can take that long, and show how it was at its start.
@@ -427,7 +501,10 @@ fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Ve
         if last {
             return Err(bad.join("; "));
         }
-        sleep_ms(2);
+        // Soon at first, then less often: a look costs the daemon and us half a millisecond.
+        sleep_ms(wait);
+        let most = if began.elapsed() < Duration::from_millis(500) { 16 } else { 50 };
+        wait = (wait * 2).min(most);
     }
 }
 
@@ -578,6 +655,17 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         }
         "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termwait" | "termclose" | "phrun" | "phbg" => d.term_step(st),
         "tmuxcopy" => d.tmux_copy(&a1, n2, st.num(3), &st.arg(4), &st.args(5)),
+        // What a client got is dated to the end of a slice, so the last 2 s go in small ones.
+        "advance" => {
+            d.ahead.store(n1, Ordering::SeqCst);
+            let mut left = n1;
+            while left > 0 {
+                let slice = if left > 2500 { 500 } else { left.min(100) };
+                d.advance(slice as u64)?;
+                left -= slice;
+            }
+            Ok(())
+        }
         "sleep" => {
             sleep_ms(n1.max(0) as u64);
             Ok(())
@@ -598,7 +686,9 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
 
 fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
-    let patience = if secs > 0 { Duration::from_secs(secs as u64) } else { PATIENCE };
+    // What an advance took of it is gone, but for the five seconds that a program may need to start.
+    let left = (secs * 1000 - d.ahead.load(Ordering::SeqCst)).max(secs.min(5) * 1000);
+    let patience = if secs > 0 { Duration::from_millis(left as u64) } else { PATIENCE };
     let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);

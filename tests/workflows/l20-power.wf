@@ -13,21 +13,24 @@ term G 100 30 +shader
 expect clients=1 tabs=1 G.fx=on G.fx.level=255
 phrun L look
 expect L.out~="colours  auto " L.out~="auto: on mains power, so all lights rest a minute after your last key"
-sleep 7500
+advance 7500
 expect G.fx.level=255 G.quiet<=300
 # He pulls the plug.
 write power battery
 termraw G "\x1b[O\x1b[I"
 expect G.fx.level=255
+advance 6000
 expect@12 G.fx.level=0 G.quiet>=600
 phrun L look
 expect L.out~="auto: on battery, so all lights rest 5 s after your last key"
 # And puts it in again, without touching the window.
 write power mains
+advance 31000
 expect@35 G.fx.level=255
-sleep 6500
+advance 6500
 expect G.fx.level=255 G.quiet<=300
 # Set by hand, the power says nothing.
 phrun L look colours=active
 expect L.out!~="auto:"
+advance 6000
 expect@12 G.fx.level=0 G.quiet>=600

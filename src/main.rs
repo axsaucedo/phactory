@@ -3,6 +3,7 @@
 mod agents;
 mod auto;
 mod client;
+mod clock;
 mod copy;
 mod core;
 mod draw;
@@ -142,6 +143,7 @@ fn main() {
             0
         }
         "screen-text" => match (arg(1).parse(), arg(2).parse()) {
+            (Ok(cols), Ok(rows)) if arg(3) == "follow" => screen::follow(cols, rows, std::io::stdin().lock(), std::io::stdout().lock()).map_or_else(|e| fail(&e), |_| 0),
             (Ok(cols), Ok(rows)) => match screen::replay(cols, rows, std::io::stdin()) {
                 Ok(d) => {
                     println!("{d}");
@@ -149,7 +151,7 @@ fn main() {
                 }
                 Err(e) => fail(&e),
             },
-            _ => fail("usage: ph screen-text COLS ROWS < bytes"),
+            _ => fail("usage: ph screen-text COLS ROWS [follow] < bytes"),
         },
         "" | "attach" => match client::ensure_daemon() {
             Ok(()) if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
@@ -487,7 +489,7 @@ fn ls(as_json: bool) -> i32 {
             panes.iter().map(move |p| {
                 let mut row = json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 });
                 // The list has only panes, and this is about one that is gone, so each says it.

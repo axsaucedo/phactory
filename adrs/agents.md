@@ -21,6 +21,20 @@ Why hooks: they are documented. The message of the root record changes at that m
 
 Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
 
+## Subagents are a number on their agent's row, and one that waits makes the pane wait
+
+The owner, 2026-12-25: "when you run multiple subagents here, they are actually not visible in phactory ... I believe that is actually a blind spot. We should be able to engage with all sessions and track them to understand what is running." Claude Code had sent ph a record for each of them all along, and ph dropped every record with an id. Now `src/core/children.rs` keeps them on the pane (`Pane::children`): id, name, state, question, since when.
+
+- **Three levels of detail, and ph has the first two.** What he needs to see what goes on: the number on the row (`client.md`) and that one waits. What an agent needs of the agents it works with: `children` in `ph ls --json`. The full trace stays in each agent's own files, and a subagent's result with the agent that started it; ph copies neither.
+- **The third hook, `PermissionRequest`, says which child.** Claude Code's own record says `blocked` when a subagent asks, but not whose question it is, and the subagent's record says `working`. The hook has the id. Its question is written as the record writes it, and equal words make the two one question, so he is told once. If the words are not equal, as with a tool whose record we have not seen, the pane says what it said before: the question without a name.
+- **While a hook of his own holds a question** Claude Code says only `working`. The child that ph knows to wait makes the pane `blocked` there too.
+- **The list cannot only grow.** Claude Code stays `working` while anything runs behind it, so its `done` or `idle` ends all children, also one whose end was never said. So does the end of the agent. There is no time limit, since a subagent can work for an hour without a word.
+- **No tree.** The records have no parent, so a nested subagent looks like any other, and one that waits for its own child is gone from the list until that is done: the number goes down and up. It counts what Claude Code reports, which has been seen to include background commands.
+- **A record with an id and no name is no subagent.** Codex asks "Hooks need review" that way before it reports anything of itself, and its row said nothing while it waited. It makes the pane `blocked` and is not counted.
+
+Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
+
+
 ## One state per pane, and what the owner sees of it
 
 

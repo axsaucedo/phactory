@@ -3,6 +3,7 @@ name = "ph-view"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "Apache-2.0"
 description = "Reads Markdown as a page with real type, in a terminal that shows pictures (kitty graphics)"
 
 # A crate of its own that knows nothing of ph, since it is to be a project of its

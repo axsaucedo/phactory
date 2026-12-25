@@ -15,14 +15,17 @@ say W work
 termkeys G C-h
 expect focus=p1 G.fx.level=255
 write now "2026-12-26 09:01"
+advance 1500
 expect@6 G.fx.level=0 G.quiet>=600
 termkeys G C-l
 expect focus=W G.fx.active=2 G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
 write now "2026-12-26 09:02"
+advance 1500
 expect@6 G.fx.level=0 G.quiet>=600
 termkeys G M-2
 expect active=2 G.fx.front=2 G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
 write now "2026-12-26 09:03"
+advance 1500
 expect@6 G.fx.level=0 G.quiet>=600
 termkeys G z
 expect S.text~="z" G.since.first<=250 G.fx.since.typed=1

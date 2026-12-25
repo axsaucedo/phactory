@@ -1,8 +1,10 @@
 [package]
 name = "ph"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 publish = false
+license = "Apache-2.0"
+description = "A terminal multiplexer made for agents: panes, tabs and who needs you, drawn in Ghostty"
 
 # libghostty-vt through our own thin binding (src/vt.rs), linking the signed
 # prebuilt library that `make setup` fetches (see the Makefile and build.rs).

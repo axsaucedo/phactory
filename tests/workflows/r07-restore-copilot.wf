@@ -22,7 +22,7 @@ expect@5 B.text~="$ copilot\n" B.text~=" ready" B.text!~="unsaid-2" B.text!~="no
 expect@5 C.text~="no session gone-3"
 say C clear; copilot --session-id=unseen
 expect C.text~="agent unseen ready"
-sleep 1500
+advance 1500
 crash
 expect@5 A.text~="resumed said-1" B.text~="resumed fake-"
 sleep 500

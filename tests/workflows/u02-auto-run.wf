@@ -31,10 +31,11 @@ expect deps-check.state=working auto/runs.jsonl~="\"end\":null"
 say deps-check finish
 say deps-check work
 expect deps-check.state=working
-sleep 2500
+advance 2500
 expect auto/runs.jsonl~="\"end\":null"
 write now "2026-12-26 09:12"
 say deps-check finish
+advance 2700
 expect@6 auto/runs.jsonl~="\"outcome\":\"ok\"" auto/runs.jsonl.lines=1 auto/runs.jsonl~="\"exit\":null"
 phrun G auto log deps-check
 expect G.out~="2026-12-26 09:00  ok  12 min  deps-check-20261226-0900"

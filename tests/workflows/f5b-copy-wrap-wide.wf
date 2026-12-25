@@ -7,12 +7,12 @@ size 20 10
 attach
 newtab A
 say A echo abcdefghijklmnopqrstuvwxyz0123
-expect A.text~="0123"
+expect A.text~="uvwxyz0123\n$"
 keys C-a [ k k 0 v j $ y
 buffer
 expect buffer="abcdefghijklmnopqrstuvwxyz0123"
 say A echo ab漢字cd
-expect A.text~="ab漢字cd"
+expect A.text~="\nab漢字cd\n$"
 keys C-a [ k 0 l l v l y
 buffer
 expect buffer="漢字"

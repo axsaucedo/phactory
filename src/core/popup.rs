@@ -66,7 +66,7 @@ impl Shape {
     }
 }
 
-fn ph() -> String {
+pub(super) fn ph() -> String {
     std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned())
 }
 

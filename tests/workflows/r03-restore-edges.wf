@@ -24,7 +24,7 @@ say E claude --session-id S8
 expect D.session=S7 E.session=S8
 # The daemon looks at a pane's folder a second after its output settles,
 # so a crash must come later than that to know about the cd above.
-sleep 1500
+advance 1500
 crash
 expect A.text!~="--resume" A.text!~="resumed"
 expect B.text~="no longer exists" B.cwd!~="gone"

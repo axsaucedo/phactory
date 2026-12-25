@@ -24,7 +24,7 @@ say B rename blue fan
 expect B.text~="renamed blue fan"
 say A ask
 expect A.state=blocked
-sleep 1300
+advance 1300
 focus S
 say S clear; cd shop
 expect S.cwd~="/shop"

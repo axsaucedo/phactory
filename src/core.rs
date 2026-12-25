@@ -8,10 +8,11 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
+mod children;
 mod keys;
 mod list;
 mod pane;
@@ -47,7 +48,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
-use std::time::{Duration, Instant};
+use crate::clock::{self, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 /// What a pane says whose agent waits while things still run behind it.
 fn still(n: usize) -> String {
@@ -56,6 +59,8 @@ fn still(n: usize) -> String {
 
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
+/// Requests to stop whose answer is not written yet: server.rs writes it on a thread of its own.
+pub static OWED: AtomicUsize = AtomicUsize::new(0);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
 /// How long it has after SIGKILL before ph says that it does not end. Nothing can refuse that
@@ -134,6 +139,9 @@ struct TabRow {
 }
 
 pub struct Core {
+    /// How far a test still sends the clock ahead, what every window is sent once it is
+    /// there, so that the test knows when all before that has come, and whom to tell.
+    ahead: Option<(Duration, Vec<u8>, SyncSender<Option<Reply>>)>,
     cfg: Config,
     tx: Sender<Msg>,
     panes: BTreeMap<PaneId, Pane>,
@@ -305,6 +313,7 @@ impl Core {
             logos: Logos::default(),
             look_due: None,
             behind_due: None,
+            ahead: None,
             power_seen: Instant::now(),
             front_seen: Instant::now(),
             working: false,
@@ -370,6 +379,12 @@ impl Core {
             // paste to end, the end of a shutdown. With nothing due the
             // core blocks, so an idle daemon uses no CPU at all.
             let first = match self.next_due() {
+                // A test sends the clock ahead: from one thing that is due to the
+                // next, each at its time, and what comes meanwhile goes first.
+                due if self.ahead.is_some() => rx.try_recv().ok().or_else(|| {
+                    self.go_ahead(due);
+                    None
+                }),
                 None => match rx.recv() {
                     Ok(m) => Some(m),
                     Err(_) => return, // every sender is gone
@@ -417,9 +432,30 @@ impl Core {
                 if self.restarting {
                     self.send_restart();
                 }
+                // Who asked for this has the answer first, or ph restart says that it failed.
+                let until = Instant::now() + Duration::from_millis(500);
+                while OWED.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
                 eprintln!("ph: stopped");
                 std::process::exit(0);
             }
+        }
+    }
+
+    fn go_ahead(&mut self, due: Option<Duration>) {
+        let Some((left, mark, reply)) = self.ahead.take() else { return };
+        let step = due.map_or(left, |d| d.min(left));
+        clock::skip(step);
+        if step < left {
+            self.ahead = Some((left - step, mark, reply));
+        } else {
+            self.guard("a timer", Self::tick);
+            self.guard("a frame", Self::render);
+            for c in self.ui.iter().filter(|c| c.pane.is_none()) {
+                c.sub.push(&frame(b'O', &mark));
+            }
+            let _ = reply.send(Some(Reply::ok()));
         }
     }
 
@@ -450,7 +486,7 @@ impl Core {
     fn handle(&mut self, m: Msg) {
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer" | "wait")) && !matches!(m, Msg::ClientIn(..));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer" | "wait" | "advance")) && !matches!(m, Msg::ClientIn(..));
         match m {
             Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
@@ -470,6 +506,9 @@ impl Core {
             Msg::Req(r, _, reply) if r.op == "wait" => {
                 self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
                 self.wait(*r, reply)
+            }
+            Msg::Req(r, _, reply) if r.op == "advance" && self.ahead.is_none() && std::env::var_os("PH_NOW_FILE").is_some() => {
+                self.ahead = Some((Duration::from_millis(r.a.max(0) as u64), r.data, reply));
             }
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
@@ -693,12 +732,12 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => {
+                Some(r) => {
                     self.note_reporter(id);
-                    self.reported(id, &st, &k, &msg);
+                    if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
                 }
                 None => {
-                    if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                    if self.panes.get(&id).is_some_and(|p| p.state != "none" || !p.children.is_empty()) {
                         self.set_status(id, "none", "", "");
                         self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
@@ -941,6 +980,9 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
+            // It has ended, and close_pane must know: it would hang up and then
+            // kill the group of a process that is gone, and call it stuck.
+            self.panes.get_mut(&id).expect("pane exists").exit = status;
             self.discard(id);
         } else {
             self.end_notes(id, Some(&format!("the reader ended with {status}")));
@@ -1116,8 +1158,9 @@ impl Core {
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
     fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        p.agent_says(state, msg);
         match (p.behind, state) {
-            (1.., "working") if p.state != "blocked" => {}
+            (1.., "working") if p.own.0 != "blocked" => {}
             // He has answered something that runs behind it: it waits again.
             (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
             (_, "blocked") => self.set_status(id, state, kind, msg),
@@ -1134,7 +1177,7 @@ impl Core {
     fn turn_ended(&mut self, id: PaneId, behind: usize) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.behind = behind;
-        if behind > 0 && p.state != "blocked" {
+        if behind > 0 && p.own.0 != "blocked" {
             self.set_status(id, "done", "", &still(behind));
         }
         self.run_turns(id);
@@ -1149,7 +1192,19 @@ impl Core {
         self.run_turns(id);
     }
 
+    /// The state of the pane's agent itself. None, or an end of its program, is also the
+    /// end of what ran behind it.
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.own = (state.into(), msg.into(), kind.into());
+        if state == "none" || p.pid == 0 {
+            p.children.clear();
+        }
+        self.settle(id);
+    }
+
+    /// What the pane shows (`Core::settle`), and who is told of it.
+    fn show_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         if p.state != state || p.kind != kind {

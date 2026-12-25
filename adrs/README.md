@@ -69,23 +69,24 @@ flowchart TD
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
+  clock
   copy --> input & screen & vt
-  core --> agents & auto & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
+  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
-  fx --> auto & draw & layout & look
+  fx --> auto & clock & draw & layout & look
   index --> agents & client & temp
-  input --> vt
+  input --> clock & vt
   layout
   look
   marks --> look
   notes
-  notify --> client & layout
+  notify --> client & clock & layout
   pictures --> draw & marks & vt
   proc
   proto
   pty
-  quick --> agents & auto & client & draw & find & input & look & rows & temp & vt
+  quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
   rows --> layout
   screen --> vt
   server --> core & proto & pty
@@ -133,6 +134,7 @@ flowchart TD
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
+make uninstall      # take those out again
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
