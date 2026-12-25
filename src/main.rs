@@ -17,6 +17,7 @@ mod marks;
 mod notes;
 mod notify;
 mod pictures;
+mod plug;
 mod proc;
 mod proto;
 mod pty;
@@ -121,7 +122,10 @@ fn main() {
     // without it, and with it `ph help` and the skill have it.
     let name = arg(0).trim_start_matches('-').to_string();
     let documented = rows::COMMANDS.iter().any(|c| c.name() == name);
-    if !name.is_empty() && !documented && !rows::HIDDEN.contains(&name.as_str()) && name != "h" {
+    if !name.is_empty() && !plug::owned(&name) && arg(0) != "-h" {
+        if let Ok(p) = plug::read(&client::dir(), &arg(0)) {
+            fail_exit(&p.run(&a[1..]));
+        }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
@@ -330,14 +334,14 @@ fn main() {
             0
         }
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
-            t if t.is_empty() => fail(&format!("unknown command {:?}; ph help lists them", arg(1))),
+            t if t.is_empty() => say(plug::read(&client::dir(), &arg(1)).map(|p| p.help()).map_err(|_| format!("unknown command {:?}; ph help lists them", arg(1)))),
             t => {
                 print!("{}", rows::keyed(&t, client::leader()));
                 0
             }
         },
         "-h" | "--help" | "help" => {
-            println!("{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()));
+            println!("{}{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
             0
         }
         // In the table, but without the arguments it needs.

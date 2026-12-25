@@ -65,7 +65,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & input & notify & quick & rows & screen & server & setup & view
+  main --> auto & client & find & input & notify & plug & quick & rows & screen & server & setup & view
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
@@ -83,6 +83,7 @@ flowchart TD
   notes
   notify --> client & clock & layout
   pictures --> draw & marks & vt
+  plug --> client & rows
   proc
   proto
   pty
