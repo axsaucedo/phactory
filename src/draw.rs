@@ -1156,7 +1156,10 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
             seg(g, x, &text, b.state("error"), key, fx::state_no("error"), tint("error"));
             break;
         }
-        if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
+        // Alone it is something said just now: the start of it is better than nothing.
+        let short = if says.len() == 1 { cut(d, right - x - columns(k) - 3, b.ascii) } else { d.to_string() };
+        let d = short.as_str();
+        if key == PREFIX || d.is_empty() || x + columns(k) + columns(d) + 3 > right {
             break;
         }
         x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);
