@@ -70,7 +70,7 @@ flowchart TD
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
   copy --> input & screen & vt
-  core --> agents & auto & copy & draw & find & fx & index & input & layout & look & marks & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
+  core --> agents & auto & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> auto & draw & layout & look
@@ -79,6 +79,7 @@ flowchart TD
   layout
   look
   marks --> look
+  notes
   notify --> client & layout
   pictures --> draw & marks & vt
   proc
@@ -91,7 +92,7 @@ flowchart TD
   setup --> client & fx & marks & notify & proc
   stream --> layout
   temp --> agents & client
-  view --> client & find & look & rows
+  view --> client & find & look & notes & rows
   vt
 ```
 <!-- /modgraph -->
@@ -122,7 +123,8 @@ flowchart TD
 - `proto`: the frames, requests and replies on the socket, and the protocol version.
 - `pty`: a pane's program on its own pty: start, resize, signal, reap.
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
-- `view`: `ph view`: which program shows a file, where, and his notes back.
+- `view`: `ph view`: which program shows a file, and where.
+- `notes`: the file that his notes on a page come in, which is there once the page is closed.
 - `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
 
 ## How to run it

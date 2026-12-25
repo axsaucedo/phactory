@@ -79,6 +79,7 @@ The snapshot (section 4) gives each pane's `session`: the id of the agent sessio
 
 
 
+
 ## 2. Transport and framing
 
 A Unix stream socket. Every message in both directions is a frame:

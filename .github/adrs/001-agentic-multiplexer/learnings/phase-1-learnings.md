@@ -319,3 +319,6 @@ Appended as they happen, newest last.
 - 2026-12-25. Neon selection. Code that never runs costs all the same: looking for a program's selection in the first file made every picture 0.04 ms dearer with nothing selected, and in the second 0.013. Results kept in globals across the shader cost more than working them out twice.
 - 2026-12-25. Neon selection. While he selected, every pixel of the window took the long way, for a selection of one line too: 1.5 ms a picture. Leaving out only the rows it is in halved that.
 - 2026-12-25. Neon selection. Reading a number at a place that depends on the pixel (which rows have neon) cost 0.15 ms a picture; the first and last of those rows, worked out once, took it away.
+- 2026-12-25. Notes. An option that switches a key on was found by nobody: he pressed `c` on a page and nothing happened. What a page can do must not hang on how it was opened.
+- 2026-12-25. Notes. `ph-view` ended with 0 after SIGTERM and SIGHUP, as after `q`, so a reader that was ended from outside looked like a page he had closed. It ends with 1 now.
+- 2026-12-25. Notes. A file that comes only when the page closes is worth nothing if a daemon that dies takes the promise with it. The draft on disk is what lets the next daemon keep it.

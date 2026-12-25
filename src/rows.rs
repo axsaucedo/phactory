@@ -227,14 +227,17 @@ const fn c(group: &'static str, usage: &'static str, prints: &'static str, json:
 const PANE: &str = "the pane's name";
 const PANE_JSON: &str = r#"{"pane":"p5"}"#;
 
+const VIEWED: &str = "the pane's name, then the path of the file that appears when it is closed, then a line that says so";
+const VIEWED_JSON: &str = r#"{"pane":"p5","notes":"/path/notes/plan-1.txt"}"#;
+
 pub const COMMANDS: &[Command] = &[
     c(PERSON, "attach", "", "", "attach, starting the daemon if it is not running; so does ph alone"),
     c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
     c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell)"),
     c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). Its own options come before COMMAND; -- ends them"),
     c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
-    c(OPEN, "view [--split | --tab] [--line N] [--wait] FILE", "the pane's name; with --wait his notes, each with its line, the text it is about and what he wrote", "", "a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. HTML and pictures open outside of ph. With --wait it returns when he closes it, and in a page he can leave notes"),
-    c(OPEN, "view --diff REF [FILE] [--wait]", PANE, "", "what has changed since a commit, in the same way"),
+    c(OPEN, "view [--split | --tab] [--line N] FILE", VIEWED, VIEWED_JSON, "a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line \"no notes\", or, if he did not close it himself, with \"closed early: \" and why as the last line. HTML and pictures open outside of ph"),
+    c(OPEN, "view --diff REF [FILE]", VIEWED, VIEWED_JSON, "what has changed since a commit, in the same way. A diff and code take no notes, so their file only says that he has closed them"),
     c(OPEN, "view --print [--all] [FILE]", "the page", "", "Markdown as a page into the output here, as cat would, also from a pipe; the first 240 rows, or --all. In a terminal without pictures it is coloured text"),
     c(TYPE, "send <pane> [TEXT] [--key KEY]... [--enter]", "", "", "type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab"),
     c(TYPE, "read <pane> [--history]", "the text", r#"{"text":"..."}"#, "the pane's visible text (--history: scrollback too)"),

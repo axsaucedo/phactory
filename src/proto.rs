@@ -134,6 +134,8 @@ pub struct Req {
     /// it was started from.
     pub temporary: String,
     pub parent: String,
+    /// `popup`, `newtab`, `split`: the file that comes when the pane is closed (notes.rs).
+    pub notes: String,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.

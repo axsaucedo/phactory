@@ -27,6 +27,7 @@ use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
 use crate::look::Look;
 use crate::marks::Logos;
+use crate::notes;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::notify::{self, Notify};
 use crate::proto::{Facts, Reply, Req, frame};
@@ -800,9 +801,26 @@ impl Core {
         std::thread::spawn(move || {
             loop {
                 crate::temp::drop_held(&dir);
+                notes::sweep(&dir);
                 std::thread::sleep(Duration::from_secs(3600));
             }
         });
+    }
+
+    /// The pages that were open when the last daemon stopped. Before the first request,
+    /// or it would end one of now.
+    pub fn end_left_notes(&self) {
+        if let Some(dir) = self.dir() {
+            notes::end_left(&dir);
+        }
+    }
+
+    /// If the pane is a page of `ph view`, its notes are there from now on. Always before
+    /// anybody hears that it is closed, or whoever waits for that reads too early.
+    fn end_notes(&mut self, id: PaneId, early: Option<&str>) {
+        if let Some(file) = self.panes.get_mut(&id).and_then(|p| p.notes.take()) {
+            notes::end(&file, early);
+        }
     }
 
     /// The folder ph keeps everything in: the one the layout file is in.
@@ -826,6 +844,7 @@ impl Core {
         } else {
             self.keep_log(id);
         }
+        self.end_notes(id, self.shutting.map(|_| "ph stopped"));
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
@@ -894,6 +913,7 @@ impl Core {
         if status == "0" || !self.panes[&id].explicit {
             self.discard(id);
         } else {
+            self.end_notes(id, Some(&format!("the reader ended with {status}")));
             let p = self.panes.get_mut(&id).expect("pane exists");
             p.exit = status;
             p.fg = None;
