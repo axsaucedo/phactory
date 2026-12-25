@@ -350,3 +350,5 @@ Appended as they happen, newest last.
 - 2026-12-25. Integrating a merge. The runner's `A.text` has no spaces at the end of a line, so `expect S.text~="$ "` never holds for a shell that waits at its prompt. Wait for `"$"`. The new wait of `j06` failed 8 of 8 before this was seen.
 - 2026-12-25. Integrating a merge. `make walkthrough` stops, because most newer files of `src/` are in none of its chapters.
 - 2026-12-25. Integrating a merge. Docs that were written beside a change of the test suite said how the suite was before it. Text about commands has to be read again after a merge, also where git sees no conflict.
+- 2026-12-25. Integrating a merge. `tar` writes the owner of each file into an archive. A check of what is handed out has to read the archive itself, and not only the files in it.
+- 2026-12-25. Integrating a merge. At low priority (`taskpolicy -c utility`) and beside other jobs, `w14` (a flood seen within 3 s), `l32` (400 programs started within 20 s) and once each `d32` and `anything_in_any_order` of `ph-view` do not meet their time. They measure speed or give a program little time, so a red one there says something only on a calm machine.
