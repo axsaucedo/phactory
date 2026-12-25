@@ -1,0 +1,49 @@
+# One key closes all headings but his own and opens them all again. The owner, 2026-12-25: "I would like to have a fast
+# expand / shrink (or toggle)", and then "Toggle works ... maybe e for expand". C-a e from anywhere, and e where letters
+# move. A heading that is closed has its count and the mark of the one that waits, as when he closes it himself (o09).
+ref: own
+term T 160 40
+expect clients=1 tabs=1
+newtab M /bin/sh
+say M mkdir -p shop/.git docs/.git infra/.git; for d in shop docs infra; do $PH_BIN new -n $d -c $d $PH_FAKE agent; $PH_BIN new --right $d -n $d-b -c $d $PH_FAKE agent; done; exit
+expect@20 tabs=4 infra-b.state=idle
+phrun C close p1
+phrun L look sidebar=on
+focus docs
+say infra ask
+expect infra.state=blocked T.row.7~="│ shop " T.row.7~="▾ │" T.row.11~="│ docs " T.row.11~="▾ │" T.row.15~="│ infra " T.row.15~="▾ │"
+# From a pane.
+termkeys T C-a e
+expect side_at= focus=docs T.row.7~="│ shop " T.row.7~="2 ▸ │" T.row.9~="│ docs " T.row.9~="▾ │" T.row.13~="│ infra " T.row.13~="▲ 2 ▸ │"
+termkeys T C-a e
+expect T.row.7~="▾ │" T.row.11~="▾ │" T.row.15~="▾ │"
+# In the sidebar it is about what is selected, which stays.
+termkeys T C-a g k k k e
+expect side_at=shop T.row.7~="▾ │" T.row.11~="2 ▸ │" T.row.12~="▲ 2 ▸ │"
+# One that he opened himself counts as open.
+termkeys T j j j Enter
+expect side_at="heading infra" T.row.13~="▌infra" T.row.13~="▾ │"
+termkeys T e
+expect side_at="heading infra" T.row.7~="2 ▸ │" T.row.8~="2 ▸ │" T.row.10~="▾ │"
+termkeys T e
+expect side_at="heading infra" T.row.15~="▌infra" T.row.15~="▾ │"
+# On an entry it is about the pane in front.
+termkeys T C-k C-a e
+expect side_at~="new" T.row.7~="2 ▸ │" T.row.9~="│ docs" T.row.9~="▾ │"
+# By tab, where the headings are others, and in the overview, which has the same ones closed.
+termkeys T Tab
+expect T.row.7~="│ 1 shop " T.row.7~="▾ │" T.row.11~="│ 2 docs " T.row.11~="▾ │"
+termkeys T e
+expect T.row.7~="2 ▸ │" T.row.9~="│ 2 docs " T.row.9~="▾ │" T.row.13~="▲ 2 ▸ │"
+termkeys T C-a w
+expect view=overview T.screen~="│ 1 shop "
+termkeys T C-a e
+expect view=overview T.screen~=" ▾ "
+termkeys T Escape Escape
+# Searching, e is a letter. Without a sidebar it says so.
+termkeys T C-a / e
+expect T.row.2~="/  e"
+termkeys T Escape Escape
+phrun L look sidebar=off
+termkeys T C-a e
+expect T.row.39~="no sidebar" unhandled=0

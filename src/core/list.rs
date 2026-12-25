@@ -347,6 +347,26 @@ impl Core {
         self.side.from = None;
     }
 
+    /// `e`, and `C-a e`: every heading closes but that of what is selected, or of the pane in
+    /// front, and when they are closed all open.
+    pub(super) fn fold_all(&mut self) {
+        if self.list.is_none() && self.side_width() == 0 {
+            return self.say("no sidebar", format!("C-{} g opens it, with the headings that this closes and opens", self.leader));
+        }
+        let groups = self.groups(&self.side_panes(), "");
+        let has = |g: &&Group, id| g.id() == id || g.panes.iter().any(|o| o.row.id == id);
+        let at = self.list_at().filter(|at| groups.iter().any(|g| has(&g, *at))).or(self.front()).unwrap_or(0);
+        let (own, others): (Vec<&Group>, Vec<&Group>) = groups.iter().filter(|g| !g.panes.is_empty()).partition(|g| has(g, at));
+        let shut = others.iter().any(|g| !g.closed);
+        for g in others.iter().filter(|_| shut) {
+            self.closed.insert(g.key.clone());
+        }
+        for g in own.iter().chain(others.iter().filter(|_| !shut)) {
+            self.closed.remove(&g.key);
+        }
+        self.side.from = None;
+    }
+
     /// `*` or `p` in the sidebar: pin the project of what is selected, or no more.
     fn pin_key(&mut self) {
         let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
@@ -567,6 +587,7 @@ impl Core {
                 "l" => self.side_in(),
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
+                "e" => self.fold_all(),
                 n if n.parse::<u8>().is_ok() => self.search_for(n),
                 _ => {}
             },

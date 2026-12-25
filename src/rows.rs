@@ -128,6 +128,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a x", On::Pane, "ph close PANE", "close it"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
     k("C-a g", On::Pane, "ph look sidebar=on", "sidebar: open it and go to it, from inside close it"),
+    k("C-a e", On::Any, "ph press C-a e", "close every heading of the sidebar but that of the pane in front, and again open them all; in the list e alone"),
     k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
     k("C-a p", On::Pane, "ph press C-a p", "projects: pick one, for a new tab in it"),
     k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications and keys, to change on the spot"),

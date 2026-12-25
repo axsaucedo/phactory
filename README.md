@@ -99,6 +99,7 @@ Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another 
 | `C-a S` | the settings: each with its value and what it does, to change on the spot ([The look](#the-look)) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
 | `C-a /` | search the panes: in the sidebar if it is open, else in the overview |
+| `C-a e` | close all headings of the sidebar but the one you are in, and again open them all; with the keys in the list `e` alone |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
 | `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, or with Tab a command for a shell, which then runs in the popup (below) |
