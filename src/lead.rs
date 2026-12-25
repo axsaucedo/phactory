@@ -15,7 +15,7 @@ const ABOUT: &str = include_str!("lead.md");
 /// His notes, and what is in them at first. The day's file comes when there is something to say.
 const NOTES: [(&str, &str); 3] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
-    ("tasks.md", "# Tasks\n\n## To do\n\n## Under way\n\n## Waits for you\n\n## Done\n"),
+    ("tasks.md", "# Tasks\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
     ("learned.md", "# Learned\n\nWhat went wrong, and what to do instead.\n"),
 ];
 /// What it is asked when it starts, so that its first words are how things stand.
@@ -37,12 +37,13 @@ fn me() -> String {
 
 /// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
+/// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
 fn settings() -> String {
     let (me, ph) = (me(), client::dir());
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Edit(/{ph}/mandate-ledger.md)")]);
     let v = json!({
-        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": ["Edit(CLAUDE.md)", "Edit(.claude/**)", format!("Edit(/{ph}/mandate.md)")]},
+        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", format!("Edit(/{ph}/mandate.md)")]},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": hook},
     });
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
