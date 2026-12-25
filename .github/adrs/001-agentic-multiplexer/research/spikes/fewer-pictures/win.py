@@ -4,7 +4,8 @@
 
 Every NAME is a build of ph with the shader file that belongs to it, and settings for `ph look`. Each has a daemon and
 panes of its own; the one window goes from one to the next (its config is read again with SIGUSR2, and the client in it
-is started anew), ROUNDS times in turns, since a share of the GPU is no steady unit: compare rows of one run only.
+is started anew), ROUNDS times in turns, since a share of the GPU is no steady unit: compare rows of one run only. A row counts only if a part of our window could
+be seen all the time (seen.swift): Ghostty draws nothing in one that is covered. It waits for that, at most 25 minutes in all.
 States: rest, idle (the fake clock two minutes on), work (two agents), ask (the 6 s after a question), and idlework
 (idle with those two at work and one blocked). Nothing is activated and no Apple event is sent. All is stopped by pid."""
 import base64, fcntl, json, os, pathlib, pty, re, select, signal, statistics as st, subprocess, sys, termios, threading, time, tty, zlib
@@ -15,7 +16,7 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
 def client():
     """In the window: run the client that `now.json` names, say that it has the focus, and count what ph writes."""
     fcntl_size = lambda fd: fcntl.ioctl(fd, termios.TIOCSWINSZ, fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8)))
-    tty.setraw(0); end = time.time() + 1500; log = open(TMP / "sent.log", "a", buffering=1)
+    tty.setraw(0); end = time.time() + 1800; log = open(TMP / "sent.log", "a", buffering=1)
     while time.time() < end:
         want = (TMP / "now.json").read_text(); j = json.loads(want)
         if not j: return
@@ -57,10 +58,10 @@ class Build:
         text = pathlib.Path(glsl).read_bytes(); self.id = "%08x" % zlib.crc32(text)
         (self.dir / "a.glsl").write_bytes(text); (self.dir / "b.glsl").write_bytes(text.replace(b"#define PART 1", b"#define PART 2", 1))
         (self.dir / "power").write_text("mains"); self.later()
-        self.p = subprocess.Popen([self.ph, "daemon", self.sock, self.dir / "layout.json"], env={**ENV, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now"), "PH_NOTIFY_DRY": str(self.dir / "banners"), "PH_AWAKE_DRY": str(self.dir / "awake")}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([self.ph, "daemon", self.sock, self.dir / "layout.json"], env={**ENV, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now"), "PH_NOTIFY_DRY": str(self.dir / "banners"), "PH_AWAKE_DRY": str(self.dir / "awake")}, cwd=self.dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         end = time.time() + 10
         while not os.path.exists(self.sock) and time.time() < end: time.sleep(0.02)
-        self.agent("newtab", "a"); self.do("kill", pane="p1")
+        self.agent("newtab", "a")
         for n, of, how in (("b", "a", "h"), ("c", "b", "h"), ("d", "a", "v"), ("e", "b", "v"), ("f", "c", "v")): self.agent("split", n, pane=of, data=how)
         for n in ("t2", "t3"): self.agent("newtab", n)
         self.do("focus", pane="a"); self.do("look", text=" ".join(["sidebar=on", *look]))
@@ -88,9 +89,9 @@ class Build:
 
 def main():
     secs, rounds = float(sys.argv[1]), int(sys.argv[2]); TMP.mkdir(parents=True, exist_ok=True); (TMP / "sent.log").write_text("")
-    builds, pid, rows = [], None, {}
+    builds, pid, rows, done = [], None, {}, threading.Event()
     try:
-        for a in sys.argv[3:]: builds.append(Build(a))
+        for a in sys.argv[3:]: b = Build.__new__(Build); builds.append(b); b.__init__(a)      # one that fails half way is stopped too
         builds[0].show(None); (TMP / "room").mkdir(exist_ok=True)
         cfg = TMP / "ghostty.cfg"
         subprocess.run(["open", "-g", "-n", "-a", "Ghostty", str(TMP / "room"), "--args", "--config-default-files=false", f"--config-file={cfg}"], env=ENV, timeout=20)
@@ -98,12 +99,27 @@ def main():
         while time.time() < end and not pid:
             out = subprocess.run(["pgrep", "-f", f"MacOS/ghostty.*{cfg}"], capture_output=True, text=True).stdout.split(); pid = int(out[0]) if out else None; time.sleep(0.2)
         if not pid: raise SystemExit("no window")
-        print("ghostty pid", pid, flush=True); time.sleep(4)
+        print("ghostty pid", pid, flush=True); front = [0, 0]
+        def watch():                                                   # only whether our window is in front, never which app is
+            while not done.is_set():
+                out = subprocess.run("lsappinfo info -only pid $(lsappinfo front)", shell=True, capture_output=True, text=True).stdout
+                front[0] += 1; front[1] += re.search(r"\b%d\b" % pid, out) is not None; done.wait(1)
+        threading.Thread(target=watch, daemon=True).start(); time.sleep(4)
+        seen = lambda: int(subprocess.run([ROOT / "tmp/seen", str(pid)], capture_output=True, text=True).stdout or 0)
+        until, skipped, waited = time.time() + 1500, [], 0
         def measure(b, state, secs):
-            t0, g0, c0 = time.time(), gpu(pid), cpu(pid); time.sleep(secs); t1, g1, c1 = time.time(), gpu(pid), cpu(pid)
-            n = sum(t0 <= float(l) < t1 for l in (TMP / "sent.log").read_text().split()); rows.setdefault((state, b.name), []).append((n / (t1 - t0), (g1 - g0) / (t1 - t0) * 100, (c1 - c0) / (t1 - t0) * 100))
+            t0, g0, c0, least = time.time(), gpu(pid), cpu(pid), 100
+            while (left := t0 + secs - time.time()) > 0: least = min(least, seen()); time.sleep(min(0.4, left))
+            t1, g1, c1 = time.time(), gpu(pid), cpu(pid)
+            n = sum(t0 <= float(l) < t1 for l in (TMP / "sent.log").read_text().split())
+            if least == 0: skipped.append(state); return
+            rows.setdefault((state, b.name), []).append((n / (t1 - t0), (g1 - g0) / (t1 - t0) * 100, (c1 - c0) / (t1 - t0) * 100))
         for r in range(rounds):
             for b in builds if r % 2 == 0 else builds[::-1]:
+                t = time.time()
+                while not seen() and time.time() < until: time.sleep(2)
+                waited += time.time() - t
+                if time.time() > until: break
                 b.show(pid); time.sleep(3.5); b.act(); time.sleep(1); measure(b, "rest", secs)
                 b.later(); time.sleep(2.5); measure(b, "idle", secs)
                 b.act(); b.say("b", "work"); b.say("e", "work"); time.sleep(1); measure(b, "work", secs)
@@ -114,6 +130,7 @@ def main():
         print(f"{'state':10}{'build':12}{'pictures/s':>11}{'GPU %':>8}{'ms each':>9}{'Ghostty CPU %':>15}   GPU % of each round")
         for (state, name), v in sorted(rows.items(), key=lambda x: ["rest", "idle", "work", "ask", "idlework"].index(x[0][0])):
             n, g, c = (st.mean(x[i] for x in v) for i in range(3)); print(f"{state:10}{name:12}{n:11.1f}{g:8.2f}{(g * 10 / n if n > 1 else float('nan')):9.2f}{c:15.1f}   {' '.join(f'{x[1]:.1f}' for x in v)}")
+        print(f"waited {waited:.0f} s to be seen; {len(skipped)} rows left out because it was covered"); done.set(); print(f"our window was in front in {front[1]} of {front[0]} samples, one a second")
     finally:
         (TMP / "now.json").write_text("null"); time.sleep(0.5)
         if pid:
