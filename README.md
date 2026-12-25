@@ -503,4 +503,6 @@ make shader-check   # the Ghostty shader off screen: it compiles and never hides
 make run            # a daemon on ~/.ph-dev.sock; Ctrl-C stops it
 ```
 
+`docs/plugins.md` says how to give ph a command, a key or a viewer of files with a plugin.
+
 `make` lists every target. The architecture as it is now, with a map of the repository, is in `adrs/README.md`, one file per area; read it before changing the code. `docs/protocol.md` is what the daemon speaks and where it keeps things. `.github/adrs/001-agentic-multiplexer/` is the design record of how the decisions were reached.

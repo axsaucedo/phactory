@@ -330,3 +330,10 @@ The selected row stands on cells and not on the shader's tile, also with the sha
 A popup can open over it. The shader is told of one floating box, so then the zoomed pane is a pane that covers others to it, and is the floating one again when the popup goes.
 
 Why: with a zoom that replaces the layout, as tmux's does, nothing on screen says where the rest went ("float is what we'd expect"). The pane that floats costs 8 columns and 4 rows of a window of 120 by 40.
+
+## A plugin is a folder that is read when it is used
+
+
+- **ph's own commands and keys always win,** and of two plugins the first by name. Whoever gets no key is told by `ph plugins`, with what to do. The keys work only after the prefix, for the reason above. They are listed in `C-a ?`.
+- **`--env` on `ph new` and `ph popup`** is for a program that needs a variable again after a restart, which the shell that started it cannot give a second time. The values are in the layout file, in plain text.
+
