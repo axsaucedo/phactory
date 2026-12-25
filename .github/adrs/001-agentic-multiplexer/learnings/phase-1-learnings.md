@@ -293,3 +293,7 @@ Appended as they happen, newest last.
 - 2026-12-25. Prefix round. `Tab::arranged` compares boxes and not trees, since a ratio of 1/3 does not come back from JSON to the last bit.
 - 2026-12-25. Prefix round. Turning mouse mode 1003 off also ends 1002 in Ghostty, where the modes share one state, so what was on before has to be asked for again.
 - 2026-12-25. Prefix round. A pipe hides that `call` answers Ok for a refused request: `ph layout` exited with 0 and no word. `client::ask` is the one that turns a refusal into an error.
+- 2026-12-25. View round. The jolt in `ph view` was the one of 2026-12-22 again: sideways wheel reports (66, 67) read by their lowest bit. The fix was in ph's own scroll, and a program that asks for the mouse gets the raw reports, so each such program of ours has to know it. The script that tried the reader sent clean swipes only, one report at a time.
+- 2026-12-25. View round. A lone ESC at the end of a read is not the Escape key. Read as one, the `[` after it was a key as well, and in the reader that key goes back a heading.
+- 2026-12-25. View round. A pty is slow enough on macOS that 36 KB of placeholders were half of the time from a wheel report to its frame. REP (`CSI n b`) repeats the placeholder without its marks in libghostty-vt, which is what the protocol wants of the cells after the first.
+- 2026-12-25. View round. The check that a client shows what was sent skipped the cells of pictures, so a page one row off would have passed every workflow.
