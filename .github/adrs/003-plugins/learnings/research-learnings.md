@@ -29,3 +29,8 @@
 - 2026-12-25: `--session-id X` in a pane's command becomes `--resume X` after a restart for any program, not only for known agents. It also keeps an `/usr/bin/env NAME=value` before it.
 - 2026-12-25: ph runs a pane's `/bin/sh -c '...'` again after a restart, because its program is a shell. Any other program is not run again.
 - 2026-12-25: A plugin that read `log.jsonl` took another plugin's `wait` for `blocked` for a blocked pane. A log of requests and events in one file is no event stream.
+- 2026-12-25: A sidebar row for a session without a pane is cheapest as a pane that has not begun: a shell waits in it and becomes the program when he goes there. Everything that ph does for an agent's pane then holds for it.
+- 2026-12-25: OSC 7501 carries `app` and `title`, and ph dropped both. An unknown agent was called `bash` only for that reason.
+- 2026-12-25: On macOS `set_read_timeout` fails on a socket whose peer has closed, though an answer still waits in its buffer. ph's `read_full` gave up there and said "no answer from the daemon" for a refusal. Fixed in patch 03.
+- 2026-12-25: The workflow `d32` fails when the repository's path is long, also without any change. It looks for one line on a screen that a longer path pushes it off.
+- 2026-12-25: 50,000 requests a second on one connection do not slow `ph ls`, since the server waits for the core after each. The state changes they cause still fill `log.jsonl`, up to 2 MB in 5 s.
