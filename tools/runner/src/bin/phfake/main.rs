@@ -305,9 +305,9 @@ fn turns(ends: &[i64], gap: i64) {
         if i > 0 {
             // The gap goes by on the daemon's clock, among its own timers: what was written
             // above gets there first. Each turn begins at its time however long the hooks of
-            // the last one took.
+            // the last one took, but never before ph has taken its end for one (2 s).
             sleep_ms(100);
-            let left = (i as i64 * (gap + 300) - ahead - began.elapsed().as_millis() as i64).max(0);
+            let left = (i as i64 * (gap + 300) - ahead - began.elapsed().as_millis() as i64).max(2100);
             ahead += left;
             let ask = format!(r#""$PH_BIN" do "$PH_SOCK" '{{"op":"advance","a":{left}}}'"#);
             let _ = Command::new("/bin/sh").args(["-c", &ask]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
