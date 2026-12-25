@@ -192,21 +192,24 @@ impl Daemon {
     }
 
     /// Fill {sock} {state} {log} {dir} {restore} in the daemon command.
-    fn expand(&self, restore: bool) -> String {
-        self.tmpl
-            .replace("{sock}", &self.sock)
-            .replace("{state}", &self.state)
-            .replace("{log}", &self.log)
-            .replace("{dir}", &self.dir)
-            .replace("{restore}", if restore { "restore" } else { "" })
+    fn expand(&self, restore: bool) -> Vec<String> {
+        let fill = |w: &str| {
+            w.replace("{sock}", &self.sock)
+                .replace("{state}", &self.state)
+                .replace("{log}", &self.log)
+                .replace("{dir}", &self.dir)
+                .replace("{restore}", if restore { "restore" } else { "" })
+        };
+        self.tmpl.split_whitespace().map(fill).filter(|w| !w.is_empty()).collect()
     }
 
     pub fn start(&self, restore: bool) -> Result<(), String> {
         let bin = ph_bin();
         let bin_dir = bin.rsplit_once('/').map_or(".", |(d, _)| d);
         let stderr = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(self.stderr_path()).map_err(|e| e.to_string())?;
-        let child = Command::new("/bin/sh")
-            .args(["-c", &format!("exec {}", self.expand(restore))])
+        let words = self.expand(restore);
+        let child = Command::new(words.first().ok_or("no daemon command")?)
+            .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
             .env("PH_SCROLLBACK_BYTES", "4194304")
             .env("PH_CLIENT_BUFFER", "8388608")

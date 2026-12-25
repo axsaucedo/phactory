@@ -11,7 +11,7 @@
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
 //!                   fail, quit, die, rename NAME, and as Claude Code with work behind it:
 //!                   task N [N...] is a turn that ends with N things still running,
-//!                   then one that it starts by itself 3 s later for each further N.
+//!                   then one that it starts by itself 3 s later (gap=MS) for each further N.
 //!                   The hooks of ph setup run in it, and the report stays `working`
 //!                   until nothing is left. bg-ask asks for something behind it.
 //!                   --session-id S / --resume S. Started as claude
@@ -299,14 +299,14 @@ fn osc7501(state: &str, kind: &str) -> String {
 /// Turns of Claude Code, one for each number: how many things still run when it
 /// ends. What it reports and when the hooks run was measured with 2.1.353
 /// (research/spikes/agent-state in the design record) and is documented.
-fn turns(ends: &[i64]) {
+fn turns(ends: &[i64], gap: i64) {
     for (i, n) in ends.iter().enumerate() {
         if i > 0 {
-            // 3 s by the daemon's clock, which counts them for its own timers: what was
-            // written above gets there first.
+            // The gap goes by on the daemon's clock, among its own timers: what was written
+            // above gets there first.
             sleep_ms(100);
-            let ask = r#""$PH_BIN" do "$PH_SOCK" '{"op":"advance","a":2900}'"#;
-            let _ = Command::new("/bin/sh").args(["-c", ask]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            let ask = format!(r#""$PH_BIN" do "$PH_SOCK" '{{"op":"advance","a":{}}}'"#, gap - 100);
+            let _ = Command::new("/bin/sh").args(["-c", &ask]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         out(osc7501("working", "") + "working...\r\n");
         hook(r#"{"hook_event_name":"UserPromptSubmit","prompt":"x"}"#);
@@ -463,8 +463,9 @@ impl FakeProg {
         }
         let s = match line {
             _ if line.starts_with("task ") => {
-                let ends: Vec<i64> = w[1..].iter().map(|n| atoi(n)).collect();
-                std::thread::spawn(move || turns(&ends));
+                let gap = w.iter().find_map(|w| w.strip_prefix("gap=")).map_or(3000, atoi);
+                let ends: Vec<i64> = w[1..].iter().filter(|n| !n.starts_with("gap=")).map(|n| atoi(n)).collect();
+                std::thread::spawn(move || turns(&ends, gap));
                 String::new()
             }
             "bg-ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",

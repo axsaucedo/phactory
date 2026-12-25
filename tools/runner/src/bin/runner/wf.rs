@@ -112,6 +112,10 @@ fn fields(mut l: &str) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
+pub fn load_workflow(dir: &str, name: &str) -> Result<Workflow, String> {
+    parse_workflow(name, &std::fs::read_to_string(format!("{dir}/{name}.wf")).map_err(|e| format!("{name}: {e}"))?)
+}
+
 pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| format!("{dir}: {e}"))?
@@ -119,10 +123,7 @@ pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
         .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".wf").map(String::from))
         .collect();
     names.sort();
-    names
-        .iter()
-        .map(|n| parse_workflow(n, &std::fs::read_to_string(format!("{dir}/{n}.wf")).map_err(|e| format!("{n}: {e}"))?))
-        .collect()
+    names.iter().map(|n| load_workflow(dir, n)).collect()
 }
 
 /// Where a workflow failed, what was wrong, and the evidence.
@@ -482,7 +483,8 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
 }
 
 fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
-    let deadline = Instant::now() + patience;
+    let began = Instant::now();
+    let deadline = began + patience;
     let mut wait = 1;
     loop {
         // Judged by a look that began after the deadline: on a busy machine
@@ -498,7 +500,8 @@ fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Ve
         }
         // Soon at first, then less often: a look costs the daemon and us half a millisecond.
         sleep_ms(wait);
-        wait = (wait * 2).min(16);
+        let most = if began.elapsed() < Duration::from_millis(500) { 16 } else { 50 };
+        wait = (wait * 2).min(most);
     }
 }
 

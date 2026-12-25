@@ -8,7 +8,7 @@
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
 //!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
-//! CMD starts a daemon in the foreground. It may use {sock} {state} {log} {dir}
+//! CMD starts a daemon in the foreground: words between spaces, no shell. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
 //! See docs/protocol.md for what the daemon must speak.
 mod battery;
@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use wf::{Outcome, Workflow, load_workflows, ms_since};
+use wf::{Outcome, Workflow, load_workflow, load_workflows, ms_since};
 
 /// phfake next to this runner binary.
 fn fake_path() -> String {
@@ -156,7 +156,7 @@ fn main() {
     let start = Instant::now();
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
-            let s = run_workflows(&cmd, &dirs, &only, jobs, repeat);
+            let s = run_workflows(&cmd, &dirs, &only, jobs, repeat, &json);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
@@ -210,7 +210,10 @@ struct RunSummary {
 /// "the client whose parent is the runner", the tmux to compare with is one
 /// per run, and a pty or socket opened by one thread leaks into what another
 /// starts at that moment, which then keeps it open.
-fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: usize) -> RunSummary {
+///
+/// The longest go first, by the summary that the last run left in `last`, so that the end of
+/// a run is not one long workflow and idle processors. One that is not in there may be long.
+fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: usize, last: &str) -> RunSummary {
     let mut names = Vec::new();
     for dir in dirs {
         let wfs = load_workflows(dir).unwrap_or_else(|e| usage(&e));
@@ -219,6 +222,9 @@ fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: us
     if names.is_empty() {
         usage(&format!("no workflow is called {only}"));
     }
+    let last: serde_json::Value = std::fs::read(last).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let took = |name: &str| last["results"].as_array().into_iter().flatten().find(|r| r["name"] == name).and_then(|r| r["ms"].as_f64()).unwrap_or(f64::MAX);
+    names.sort_by(|a, b| took(&b.1).total_cmp(&took(&a.1)));
     fake_bin(&fake_path()); // before anything runs from it
     let start = Instant::now();
     let queue = Mutex::new(names.iter().cycle().take(names.len() * repeat.max(1)));
@@ -262,8 +268,7 @@ fn start_one(cmd: &str, dir: &str, name: &str) -> serde_json::Value {
 }
 
 fn one_workflow(cmd: &str, dir: &str, name: &str, json: &str) -> i32 {
-    let wfs = load_workflows(dir).unwrap_or_else(|e| usage(&e));
-    let wf = wfs.into_iter().find(|wf| wf.name == name).unwrap_or_else(|| usage(&format!("no workflow is called {name}")));
+    let wf = load_workflow(dir, name).unwrap_or_else(|e| usage(&e));
     let res = run_one(cmd, &Arc::new(wf));
     if res.ok {
         println!("PASS {name:<34} steps={:<3} ms={:.0}", res.steps, res.ms);
