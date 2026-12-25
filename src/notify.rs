@@ -59,7 +59,7 @@ pub const SETTINGS: [Setting; 4] = [
 
 /// Settings there were: one that was saved is ignored, one that is typed says this.
 const GONE: [(&str, &str); 3] = [
-    ("inside", "ph sends a notification wherever you are"),
+    ("inside", "ph sends a notification wherever you are, but not of the tab in front of you"),
     ("work", "ph tells you of every agent that finishes, however short it worked"),
     ("cap", "there is no limit to the notifications of a day"),
 ];
@@ -129,12 +129,13 @@ pub struct Event {
     pub stranger: bool,
 }
 
-/// The rule: a reason to send a notification, or (Err) a reason not to. Where the owner
-/// is, in ph or at that very pane, is no part of it, nor how long the agent
-/// worked, nor how many there were today (his decisions). The reasons
+/// The rule: a reason to send a notification, or (Err) a reason not to. `front`: the
+/// pane is in the tab in front of a window that has the focus, so he sees it there (his
+/// decision of 2026-12-25). Where else he is, in ph or not, is no part of it, nor how long the agent
+/// worked, nor how many there were today (his decisions too). The reasons
 /// are fixed texts, so the log can count them. What only time can tell, a
 /// blocked agent answered within the wait, has been settled before this.
-fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'static str> {
+fn decide(s: &Settings, e: &Event, resumed: bool, front: bool) -> Result<&'static str, &'static str> {
     if e.stranger {
         return Err("not an agent");
     }
@@ -145,6 +146,9 @@ fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'stat
     // question too, and idle_prompt, which comes a minute after the end.
     if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && e.kind != "auth")) {
         return Err("your own hook announces it");
+    }
+    if front {
+        return Err("it is in the tab in front of you");
     }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
@@ -281,8 +285,7 @@ impl Notify {
     }
 
     /// The owner came to this pane from elsewhere, or typed in it: what is up has
-    /// done its work. That he was there already when it came says nothing. One
-    /// that is still to be decided is sent all the same.
+    /// done its work.
     pub fn seen(&mut self, id: PaneId) {
         if let Some(w) = self.panes.get_mut(&id) {
             w.came = true;
@@ -323,7 +326,7 @@ impl Notify {
         !go.is_empty()
     }
 
-    pub fn judge(&mut self, id: PaneId) {
+    pub fn judge(&mut self, id: PaneId, front: bool) {
         let today = local("%Y-%m-%d");
         if today != self.day {
             (self.day, self.sent) = (today, 0);
@@ -331,7 +334,7 @@ impl Notify {
         let Some(w) = self.panes.get_mut(&id) else { return };
         w.due = None;
         let e = w.event.clone();
-        match decide(&self.settings, &e, w.resumed) {
+        match decide(&self.settings, &e, w.resumed, front) {
             Err(why) => self.write(&e, "nothing", why, None, id),
             // At most one that alerts until he asks again or comes to the pane,
             // and then only when nothing runs behind it any more.
@@ -642,9 +645,10 @@ mod tests {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, false), *want, "{set} {agent} {state} {kind}");
-            assert!(decide(&s, &e, true).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, false).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, false, false), *want, "{set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, false, true).is_err(), "he looks at it: {agent} {state}");
+            assert!(decide(&s, &e, true, false).is_err(), "old news after a restart: {agent} {state}");
+            assert!(decide(&s, &Event { stranger: true, ..e }, false, false).is_err(), "not an agent: {state}");
         }
     }
 }
