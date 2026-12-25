@@ -44,7 +44,7 @@ bool LOGOS;                     // an agent's state is the colour of its tool's 
 vec3 PAPER, C1, C2, C3, HAZE;
 int PAD;
 int ICONS;                      // how the icons are drawn, 0 for none: look::ICONS
-float BLUR = 0.55;              // how soft their edges are, in pixels: more of it under a popup
+float BLUR = 0.55, SHADE = 1.0; // how soft their edges are, in pixels, and how bright they are: under a popup softer and darker
 float SPAN;                     // how many pixels of a line one turn of the colours takes
 float SHELF;                    // how far the tab bar reaches down into the first panes' title row
 float LEVEL;                    // the light round what is in front: full while he is active, less at rest
@@ -480,7 +480,7 @@ vec3 capRise(vec3 col, vec2 v, vec2 h, float u, vec3 c, float dim, float lit) { 
     if (lit < 0.5) return ink(col, c * dim, ia(under, HAIR));
     float sd = sdRound(v, vec4(1.5 * u - h.x, -h.y, h.x - 1.5 * u, h.y * 2.0), h.y * 0.60) + HAIR;
     float d = min(v.y < h.y - 2.0 * HAIR ? abs(sd) : 1e3, max(under, h.x - 1.5 * u - abs(v.x))), up = clamp(0.5 - v.y / h.y * 0.5, 0.0, 1.0);
-    col = mix(col, c, ia(max(sd, v.y - h.y), 0.0) * up * up * 0.30);
+    col = mix(col, c * dim, ia(max(sd, v.y - h.y), 0.0) * up * up * 0.30);
     return stroke(col, c * dim, ia(d, HAIR), v.y < h.y ? exp(-d / 2.2) * 0.34 * GLOW * (1.0 - smoothstep(1.0, 5.0, max(abs(v.x) - h.x, -v.y - h.y))) : 0.0);
 }
 float capSize() { return min(floor(CELL.y * 0.70), 2.0 * CELL.x - 1.0); }                       // that of a logo in 2 cells
@@ -491,7 +491,7 @@ vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
     bool sw = g == 13 || g == 14, bare = ICONS >= 4;
     vec2 h = vec2(sw ? S + floor(CELL.x * 3.2) - 1.0 : S, S) * 0.5, v = p - at - h;
     if (max(abs(v.x) - h.x, abs(v.y) - h.y) > 5.0) return col;
-    float pale = 0.30 * (1.0 - lit), dim = mix(DIMMED, 1.0, lit), box = 13.0, line = 2.1, white = 0.40;
+    float pale = 0.30 * (1.0 - lit), dim = mix(DIMMED, 1.0, lit) * SHADE, box = 13.0, line = 2.1, white = 0.40;
     vec3 c = mix(field(p), vec3(1.0), pale);
     if (ICONS == 1) { col = capLiquid(col, v, h, u, p, c, dim, pale); box = 12.5; white = 0.88; }
     if (ICONS == 2) { col = capFlat(col, v, h, u, c, dim); line = 2.0; white = 0.55; }
@@ -684,21 +684,6 @@ vec3 litRow(vec3 c, vec2 s, vec4 text, bool inPopup) {
     return sd > 1.0 ? c : min(c + (tile - PAPER) * (1.0 - letter(c)), vec3(1.0));
 }
 
-// A pixel of the sidebar: c with the icons of its row, and between their ground and them its lit row. The
-// characters under an icon are what everyone else sees, and give way to the blank cell beside them.
-vec3 sideCell(vec3 c, vec2 s, vec4 text, bool tile) {
-    int row = int((s.y - ORG.y) / CELL.y), w = ICONS == 0 || row >= 96 ? 0 : (W(ICONROWS + row / 2) >> ((row & 1) * 12)) & 0xfff;
-    int a = w >> 5, b = (w >> 1) & 15;                               // at the left, or a pin from 17 on, by its column; at the right
-    float x = floor((s.x - text.x) / CELL.x), col = a > 16 ? float(a - 17) : 1.0, last = floor((text.z - s.x) / CELL.x), lit = float(w & 1);
-    if (a > 0 && x >= col && x < col + (a == 13 || a == 14 ? 5.0 : 1.0)) c = src(s - vec2((x - col + 1.0) * CELL.x, 0.0));
-    else if (b > 0 && last == 1.0) c = src(s + vec2(CELL.x, 0.0));
-    if (tile) c = litRow(c, s, text, false);
-    if (w == 0) return c;
-    vec2 at = vec2(floor(CELL.x * 0.25), ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5));
-    if (a > 0) c = icon(c, s, vec2(text.x + col * CELL.x, 0.0) + (a < 10 ? vec2(1.0, at.y) : at), a > 16 ? 21 : a, lit);
-    return b > 0 ? icon(c, s, vec2(text.z - 2.0 * CELL.x, 0.0) + at, 16 + b, lit) : c;
-}
-
 // ---- the popup: it lifts off what is under it ----------------------------------------------------------------
 // box: its cells in pixels; open: or closing; lift: 0 to 1 on the one curve. The picture holds the popup's
 // cells from its first frame on, and none of them any more when it closes.
@@ -715,12 +700,18 @@ vec3 soft(vec2 s, vec4 e, vec4 box, bool open, float lift) {
     }
     return n > 0.0 ? sum / n : PAPER;
 }
-vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float note) {
+// Where it is on its way, and how much it darkens what is under it, more in its shadow.
+vec4 risen(vec4 box, float lift) {
     vec4 full = floor(box + vec4(CELL * 0.5, -CELL * 0.5) + 0.5);
-    vec2 mid = (full.xy + full.zw) * 0.5, rise = vec2(0.0, floor((1.0 - lift) * CELL.y * 1.2 + 0.5)), s = p - rise;   // whole pixels, so letters stay sharp
-    vec4 e = vec4(mix(mid, full.xy, 0.86 + 0.14 * lift), mix(mid, full.zw, 0.86 + 0.14 * lift)) + rise.xyxy;
+    vec2 mid = (full.xy + full.zw) * 0.5, rise = vec2(0.0, floor((1.0 - lift) * CELL.y * 1.2 + 0.5));
+    return vec4(mix(mid, full.xy, 0.86 + 0.14 * lift), mix(mid, full.zw, 0.86 + 0.14 * lift)) + rise.xyxy;
+}
+float shadow(vec2 p, vec4 e, float lift) { return (0.50 + 0.30 * exp(-max(sdRound(p - vec2(0.0, CELL.y * 0.6), e, CELL.x), 0.0) / (CELL.y * 0.9))) * lift; }
+vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float note) {
+    vec4 e = risen(box, lift);
+    vec2 s = p - vec2(0.0, floor((1.0 - lift) * CELL.y * 1.2 + 0.5));               // whole pixels, so letters stay sharp
     float sd = sdRound(p, e, CELL.x * 0.8), d = abs(sd);
-    col = mix(col, PAPER, (0.50 + 0.30 * exp(-max(sdRound(p - vec2(0.0, CELL.y * 0.6), e, CELL.x), 0.0) / (CELL.y * 0.9))) * lift);   // dimmed, and its shadow
+    col = mix(col, PAPER, shadow(p, e, lift));   // dimmed, and its shadow
     vec2 c = floor((s - box.xy) / CELL), n = floor((box.zw - box.xy) / CELL + 0.5);
     bool lab = open && c.y == 0.0 && c.x < n.x - 2.0 && ((c.x >= 2.0 && c.x < 2.0 + float(label)) || c.x >= n.x - 2.0 - note);
     if (lab) col = mix(PAPER, plain(title(s)), smoothstep(0.80, 1.0, lift));            // its title and note come last, when the line is there
@@ -732,6 +723,20 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     col = stroke(col, pc, aa(d, HAIR) * lift, (halo(d) * (sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0) + fall(max(sd, 0.0), 20.0) * step(0.0, sd) * 0.10) * lift);
     // A zoomed pane that floats is mostly one with an agent at work: it shows it as every pane does.
     return open && (W(23) & 4) != 0 ? workLine(col, d, around(p, e), true, sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0, lift, 0) : col;
+}
+
+// ---- the icons of the sidebar -----------------------------------------------------------------------------------
+// In the second file, over what the first one drew: in that, which most of the window needs, only the code for them
+// made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
+// what is in the blank cell beside them. text: where the sidebar's cells are; w: the 12 bits of its row.
+vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
+    int a = w >> 5, b = (w >> 1) & 15;                               // at the left, or a pin from 17 on, by its column; at the right
+    float x = floor((p.x - text.x) / CELL.x), at = a > 16 ? float(a - 17) : 1.0, end = text.z - 2.0 * CELL.x, lit = float(w & 1);
+    float y = ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5), left = floor(CELL.x * 0.25);
+    if (a > 0 && x >= at && x < at + (a == 13 || a == 14 ? 5.0 : 1.0)) col = src(vec2(text.x + (at - 0.4) * CELL.x, p.y));
+    else if (b > 0 && p.x >= end && p.x < end + CELL.x) col = src(vec2(text.z - CELL.x * 0.5, p.y));
+    if (a > 0) col = icon(col, p, vec2(text.x + at * CELL.x + (a < 10 ? 1.0 : left), y), a > 16 ? 21 : a, lit);
+    return b > 0 ? icon(col, p, vec2(end + left, y), 16 + b, lit) : col;
 }
 
 // ---- the cursor -------------------------------------------------------------------------------------------------
@@ -845,7 +850,22 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     pop = px(pop);
 
 #if PART == 2
-    if (!body) {
+    if (body && ICONS > 0) {
+        int wh = W(PANES + 1);
+        float right = ORG.x + float(wh >> 14) * CELL.x;               // of the sidebar, the first box if there is one
+        if (p.x < right && (wh & 3) == 2 && nPanes <= 11) {
+            int row = int((p.y - ORG.y) / CELL.y), w = row >= 96 ? 0 : (W(ICONROWS + row / 2) >> ((row & 1) * 12)) & 0xfff;
+            if (w != 0) {
+                float a = moving ? age(W(PANES + 4) >> 8) : 1e6;      // it comes in from the left
+                bool there = a >= MOVE || p.x < mix(px(rectOf(W(PANES + 2), W(PANES + 3))).z, right, ease(a, MOVE));
+                if (lift > 0.0 && pop.x < right - 0.5) {              // what floats beside it leaves it clear
+                    vec4 e = risen(pop, lift);
+                    BLUR += 2.0 * lift; SHADE = 1.0 - shadow(p, e, lift); there = there && sdRound(p, e, CELL.x * 0.8) >= 1.0;
+                }
+                if (there) col = sideIcons(col, p, textOf(px(rectOf(W(PANES), wh))), row, w);
+            }
+        }
+    } else if (!body) {
         if (wide && p.y < bodyTop) col = tabBar(col, p, nTabs);
         else if (wide && p.y >= foot && p.y < foot + CELL.y + 3.0) {
             col = statusBar(col, p, foot);
@@ -899,8 +919,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         int lit = W(23);
         float litY = ORG.y + float(lit >> 12) / 16.0 * CELL.y, litH = float((lit >> 5) & 127) / 16.0 * CELL.y;
         bool sideRow = (lit & 1) == 0 && p.y > litY - 2.0 && p.y < litY + litH + 2.0;
-        bool icons = side && ICONS > 0 && nPanes <= 11;
-        if (!icons) ICONS = 0;
         if (!moving && lift <= 0.0 && (W(PICK + 3) & 3) == 0 && !neonAt(p)) for (int i = 0; i < 4; i++) {
             int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1);
             ivec2 a = qc - ivec2(at >> 12, at & 0xfff), b = ivec2((wh >> 14) & 0x3ff, (wh >> 4) & 0x3ff) - 1 - a;
@@ -909,10 +927,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             if (in_ < (PAD > 0 ? 2 : 1) || (i == 0 && side && sideRow) || (((W(PANES + i * 6 + 4) >> 4) & 0xf) == 3 && age(W(PANES + i * 6 + 5) >> 8) < 700.0)) break;
             if (ring && ra < MOVE) {
                 if (abs(sdRound(q, ringL, CELL.x * 0.8)) < 60.0) break;
-            } else if (swA >= MOVE && (i > 0 || !icons)) return;
+            } else if (swA >= MOVE) return;
             if (slide.x != 0.0 || fade < 1.0) col = mix(PAPER, src(q), fade);
             if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
-            if (i == 0 && icons) col = sideCell(col, q, textOf(px(rectOf(at, wh))), false);
             fragColor = vec4(col, rawA.a);
             return;
         }
@@ -955,7 +972,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 col = lift > 0.0 ? soft(s, fin, pop, popOpen, lift) : src(s);
                 if (text && (W(o + 1) & 4) != 0 && neonAt(s)) col = neon(col, s, lift > 0.0 ? 0.0 : front);
                 if (text && lift <= 0.0) col = selection(col, s);
-                if (text && hit == 0 && side) { BLUR += 2.0 * lift; col = sideCell(col, s, textOf(fin), true); }
+                if (text && hit == 0 && side) col = litRow(col, s, textOf(fin), false);
             }
             if (shown && lab && st >= 1 && st <= 5 && label > 16.0) {
                 float sa = age(sv >> 8);
