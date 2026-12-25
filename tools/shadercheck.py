@@ -313,15 +313,14 @@ def icons(d, c, sh):
         p[31] = p[31] & ~(1 << 9) | icons << 9
         p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p)).astype(int)
     none, a = draw(0), draw(); off = np.abs(a - none).max(axis=2); left = np.ones(off.shape, bool); least = 1e9; n = 0
-    def at(x, y, cells=1):                                         # an icon has its cell and the next one, and a little light round it
+    def at(x, y):                                         # an icon has its cell and the next one, and a little light round it
         nonlocal least, n
-        s = np.s_[y * CH:(y + 1) * CH, x * CW - 6:(x + cells + 1) * CW + 6]; least = min(least, int((off[s] > 25).sum())); left[s] = False; n += 1
+        s = np.s_[y * CH:(y + 1) * CH, x * CW - 6:(x + 2) * CW + 6]; least = min(least, int((off[s] > 25).sum())); left[s] = False; n += 1
     for i in range(min(c.pal[20] >> 8 & 255, 9)): at((c.pal[40 + i * 4] >> 12) + 1, 0)
     for y in range(ROWS):
         w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
         if w: at(2, y)
         if w >> 1 & 7 > 1 and w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
-        if w >> 1 & 7 == 1 and w >> 8 & 7: long = (w >> 8 & 7) + 4 * (w >> 11); at(32 - long, y, long)      # the key beside it
         if w >> 1 & 7 == 3: heading = y
     out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 18 and least > 20
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
@@ -332,7 +331,7 @@ def icons(d, c, sh):
     # After C-a the signs with such a key are that key, at once and in their own tiles, and after Escape all is as it was.
     c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(wait - a).max(axis=2)[CH:-CH] > 25
     cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y for y, x in cells if x in (2, 3)}
-    out[f"icons: after C-a {len(rows)} of them are keys, and nothing else moves"] = len(rows) == 5 and all(x in (2, 3) or x > 20 for y, x in cells if x < 34) and np.abs(back - a)[CH:-CH].max() == 0
+    out[f"icons: after C-a {len(rows)} of them are keys, and nothing else moves"] = len(rows) == 5 and all(x in (2, 3) for y, x in cells if x < 34) and np.abs(back - a)[CH:-CH].max() == 0
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20

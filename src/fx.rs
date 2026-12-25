@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -131,9 +131,6 @@ pub struct Icon {
     pub kind: u32,
     /// Which entry (`list::ICONS`), or the number on the folder.
     pub which: u32,
-    /// Of the key at the right of an entry: the letters of its last cap, and whether one
-    /// of three is before that (`C-a`). 0 if there is none.
-    pub key: (u32, bool),
     /// The column of a pin, on a folder that has no number.
     pub pin: Option<u32>,
     /// It is selected or in front.
@@ -144,7 +141,7 @@ impl Icon {
     /// 12 bits for the shader; 0 is none.
     pub fn number(&self) -> u32 {
         let n = match self.kind {
-            1 => (self.which - 10) & 15 | (self.key.0 & 7) << 4 | (self.key.1 as u32) << 7,
+            1 => (self.which - 10) & 15,
             _ => self.pin.map_or(if self.which < 100 { self.which } else { 0 }, |x| 128 + x.min(127)),
         };
         if self.kind == 0 { 0 } else { n << 4 | self.kind << 1 | self.lit as u32 }

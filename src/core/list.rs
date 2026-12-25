@@ -50,7 +50,7 @@ const SPACE_ICON: u32 = 20;
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
 const SWITCH: usize = 3;
-/// With fewer columns the entries have no keys beside them, and one number for the counts.
+/// With fewer columns there is one number for the counts of the automations.
 pub(super) const NARROW: i32 = 28;
 /// In a sidebar of fewer rows they scroll with the list, or it would have none.
 const SHORT: i32 = 15;
@@ -769,23 +769,6 @@ impl Core {
         b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
     }
 
-    /// The key that does the same as a row whose name has `name` columns, at its right after
-    /// what it has there, and its caps for the shader, which draws them round the letters.
-    /// None in a narrow sidebar, nor where it has no room on its row.
-    fn hint(&self, key: &str, name: i32, right: &mut Vec<(String, Style)>, w: i32, b: &Brush) -> (u32, bool) {
-        let caps = rows::caps(key);
-        let text = caps.join(" ");
-        let had: i32 = right.iter().map(|r| columns(&r.0) + 2).sum();
-        if w < NARROW || caps.is_empty() || 4 + name + 2 + had + columns(&text) + 1 > w {
-            return (0, false);
-        }
-        if had > 0 {
-            right.push(("  ".into(), Style::default()));
-        }
-        right.push((text, draw::fg(if self.side_icons(b) { (255, 255, 255) } else { draw::GREY })));
-        (columns(caps[caps.len() - 1]) as u32, caps.len() > 1)
-    }
-
     fn side_zones(&self, groups: &[Group], at: PaneId, r: Rect, b: &Brush) -> Zones {
         let typed = self.side_typed();
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
@@ -801,9 +784,8 @@ impl Core {
             };
             let sign_ink = if press.is_some() && self.side_icons(b) { draw::fg((255, 255, 255)) } else if on { ink_of(true) } else { lead };
             let ink = ink_of(on);
-            let mut right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
-            let key = self.hint(ENTRIES[i].2, columns(name), &mut right, r.w, b);
-            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which, key, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }
+            let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
+            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
         let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b), some(TOP, ENTRIES.len()));
@@ -842,12 +824,6 @@ impl Core {
             let mut g = draw::grid(r.w as u16, r.h as u16);
             let seen = zones.placed(r.h, top);
             search_row(&mut g, typed.as_ref(), r.w);
-            let mut right = Vec::new();
-            // Without an icon the sign says the key already.
-            let key = if typed.is_some() || !self.side_icons(brush) { (0, false) } else { self.hint("sidebar /", columns(SEARCH_WORD), &mut right, r.w, brush) };
-            for (t, st) in &right {
-                draw::put(&mut g, r.w - 1 - columns(t), 0, t, *st, r.w);
-            }
             for (y, l) in &seen {
                 l.draw(&mut g, *y, 0, r.w, brush);
             }
@@ -866,7 +842,7 @@ impl Core {
                 rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
             }
             if self.side_icons(brush) && r.h > 0 {
-                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, key, lit: typed.is_some(), ..Default::default() }.number();
+                icons[r.y as usize] = fx::Icon { kind: 1, which: SEARCH_ICON, lit: typed.is_some(), ..Default::default() }.number();
                 rows_of[r.y as usize] = SEARCH;
             }
             // Equal rows stay the same rows, so that only new ones are sent on.

@@ -169,16 +169,10 @@ pub const KEYS: &[KeyRow] = &[
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
 
-/// The keys of a row of `KEYS`, as caps that he presses one after the other: `C-a` and
-/// `Space`, or in the sidebar only `Tab`. None if the table has no such row any more.
-pub fn caps(key: &str) -> Vec<&'static str> {
-    KEYS.iter().find(|k| k.key == key).map_or(Vec::new(), |k| k.key.split(' ').filter(|w| *w != "sidebar").collect())
-}
-
 /// What an icon becomes after C-a: the key of that row, in one character. None if it has no
 /// such key, or the table no such row.
 pub fn after_prefix(key: &str, ascii: bool) -> Option<char> {
-    let k = caps(key).join(" ").strip_prefix("C-a ")?.to_string();
+    let k = KEYS.iter().find(|k| k.key == key)?.key.strip_prefix("C-a ")?;
     if k == "Space" { Some(if ascii { '_' } else { '␣' }) } else { k.chars().next().filter(|_| k.len() == 1) }
 }
 
