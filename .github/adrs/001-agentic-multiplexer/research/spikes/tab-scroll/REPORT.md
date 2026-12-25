@@ -1,5 +1,91 @@
 # Spike: scroll the tab row, as in a browser
 
+## Part two: the smaller form, built to be tried
+
+2026-12-25, later. The owner: "yes i'd say (2) is closer to the chrome/firefox behaviour. Let's keep the spike and i want to test in a dev server to see how this would feel / look like. and then i want to see what the overhead complexity of adding it would be." This part is what the branch does now. Part one, below, is the sketch he read. Where they differ (8 letters, the glide, the runner's patch, a click on a mark), this part counts.
+
+### The rule
+
+Names get shorter as today, down to 3 characters, and every tab is in view as long as they fit like that; from the first tab that would not fit, the row scrolls by whole tabs and the names stay at 3.
+
+One agent in each tab, 169 columns, run with the real daemon:
+
+| Tabs | Longest name | In view | Before |
+|---|---|---|---|
+| 11 | whole | 11 | the same |
+| 12 | 7: `phacto…` | 12 | the same |
+| 13 | 5: `phac…` | 13 | the same |
+| 14 | 4: `pha…` | 14 | the same |
+| 15 | 3: `ph…` | 15 | the same |
+| 16 | 3 | 15, and `1›` | the 16th cut at the edge |
+| 17 | 3 | 15, and `2›` | the 17th not drawn |
+| 18 | 3 | 15, and `3›` | 2 not drawn |
+| 19 | 3 | 15, and `4›` | 3 not drawn |
+| 20 | 3 | 15, and `5›` | 4 not drawn |
+
+Before, nothing said that tabs were missing. The number is one constant, `NAME_LEAST`. At 5 names read as `phac…` and the row scrolls from 14 tabs on. At 8 it is the sketch of part one.
+
+### What he sees with 18 tabs
+
+`row-smaller-form.png`, through the shader, off screen: at rest, the last tab waits, scrolled to the end, the last tab in front, after `C-a`, back at the start, tab 1 in front.
+
+- Swipe sideways or turn the wheel over the row: it goes by whole tabs, and the tab he is in stays. `TAB_TURN` says how far the fingers go for a tab. It is a guess that wants his fingers.
+- Click `3›` or `‹3`: a page that way.
+- `M-1`, `C-a n`, the sidebar: the tab he goes to comes into view.
+- **Tabs 17 and 18 look plainer than the others.** The shader is told of 16 tabs, so cells draw the rest: no line under them, and a filled tile when one is in front. That is so today too, only that at his width they were never drawn. To tell the shader of the 16 that are in the row needs one more number and a new version of the table. Not built. With 16 tabs all of it is the shader's.
+
+### What it costs
+
+| | Added | Removed |
+|---|---|---|
+| `src/draw.rs`: which tabs are in the row, the marks | 62 | 11 |
+| `src/core/keys.rs`: the wheel, the click on a mark | 29 | 2 |
+| `src/core.rs`: the state | 18 | 0 |
+| `src/core/render.rs` | 14 | 3 |
+| `src/fx.rs`: the step | 6 | 1 |
+| **`src/` in all** | **129** | **17** |
+| `shader/phactory.glsl` | 5 | 3 |
+| the runner | 4 | 1 |
+
+**New state:** one struct, `TabRow`, with 6 fields: the first tab in the row, the one after the last, the page he asked for, whether he has just scrolled it, the wheel's reports since the last tab, and what was in front when it was last brought into view. None of it is saved. After a restart the row starts where the tab in front is in view.
+
+**One for the session, not for each window.** ph makes one frame for all windows, in the size of the one that came or changed last, and a smaller window shows its part of it. The row is in that frame. So two windows scroll together, and in a narrower one the right end of the row with its `3›` is cut off, as the panes are. One for each window would need a frame for each.
+
+**What it touches, and what guards it:**
+
+| Behaviour | What could go wrong | Guard |
+|---|---|---|
+| Click on a tab | another tab than the one under the pointer, after a scroll | `o30`: three clicks after a scroll. A click in the few ms before the new picture is not covered |
+| Click on a mark | goes to a tab | `o30` |
+| The tab in front | stays out of view after a key, a command, a new or a moved tab | `o30` |
+| A tab that waits | is out of view and nothing says so | `o30`, both ends |
+| Icons of the numbers | a wrong number over a count | pictures only: 18 tabs at 169 columns, 20 at 60. No check in the suite |
+| Numbers lit after `C-a` | the count lights up as if it were a key | pictures only |
+| Sparks from a clicked tab | in the wrong place | `tools/shadercheck.py`, but not for a scrolled row |
+| Names, the φ, 15 tabs | get shorter otherwise than before | `l19`, all its old lines unchanged |
+| Two windows | see above | `o30` has two of one size; of two sizes nothing is checked |
+| `C-a 1` to `9`, the sidebar, the status line and its `dev` | not touched | as before |
+
+**The two test rules.** `l19` passed as it was. It keeps every line, and has new ones for 18 tabs that do not fit. The runner's check after each step was: row 0 is the logo and then `1 `. It is: the logo and then `1 `, or `‹N` and then tab N+1. A row that begins anywhere else still fails, and so does a wrong count.
+
+**The merge.** The three lines in `Fx::update_tabs`, one word below them, and the field `Scene::row_from` are all there is in `src/fx.rs`. A trial merge with `perf/fewer-pictures` had no conflict, built, and passed `o30`, `l19` and that branch's `l4*`.
+
+### Is it worth it?
+
+Yes, at this size, but for the smaller reason. The 16th tab and those after it vanish today, and one that waits there is silent. The marks and bringing the tab in front into view fix that, and they are about two thirds of the lines. The wheel is the other third, and it is the part that he may use seldom: it moves the row by 1 to 5 tabs at the numbers he has. If it does not feel right, drop `turn_row` (about 20 lines) and keep the rest. What it does not do is make `ph…` readable. For that `NAME_LEAST` has to go up, and he gives up seeing all 15.
+
+### Checks
+
+- `make lint` passes. `make test`: 246 of 246, with the runner of this branch.
+- `tools/shadercheck.py`: 189 of 189.
+- One tab further by the wheel is 1 picture, and a swipe of 24 reports in 0.4 s is 3. At rest it is 0.
+- `make bench` misses one of 15: the wheel through a pane's history is 0.20 times tmux, where the baseline allows 0.18. The build from before this branch, run right before on the same machine, misses the same one with the same 0.20 (0.62 ms, and 0.60 with this branch). The machine was never quiet: a load of 11 to 18 in these runs. An earlier run at 89 missed one more and says nothing.
+- Not run: `make battery`. Not seen: his trackpad over the row, a real Ghostty window, two windows of different widths.
+
+---
+
+## Part one: the sketch
+
 2026-12-25, branch `spike/tab-scroll`, Claude Opus 5.6. The question, in the owner's words: "run a spike to see how doable it would be to make it similar to chrome/firefox on tabs where if i scroll horiz on the tabs i would scroll back and forth."
 
 ## Recommendation
@@ -125,3 +211,4 @@ With scrolling the names stay whole and 11 tabs are in view. `‹2` and `4›` a
 
 ## Files
 
+`row.png`, `row-smaller-form.png` (part two), `shot.py` (makes that one off screen, from the top of the repository, with the packages of `make shader-check`: `python shot.py <ph> <columns> <tabs> <picture>`), and `tests/workflows/o30-tab-row-scrolls.wf`.
