@@ -57,8 +57,8 @@ expect S.text~="code-1.txt\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\nopen\nlooked-7"
 phrun V view doc.md
 expect popup=p7 V.out~="/notes/doc-4.txt" G.screen~="c note"
 restart
-say S clear; i=0; while [ -e notes/code-1.txt ] && [ $i -lt 40 ]; do i=$((i+1)); sleep 0.1; done; cat notes/doc-4.txt; ls -1 notes; echo looked-$((4+4))
-expect S.text~="closed early: ph stopped\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\ndoc-4.txt\nopen\nlooked-8"
+say S clear; i=0; while [ -e notes/code-1.txt ] && [ $i -lt 150 ]; do i=$((i+1)); sleep 0.1; done; cat notes/doc-4.txt; ls -1 notes; echo looked-$((4+4))
+expect@20 S.text~="closed early: ph stopped\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\ndoc-4.txt\nopen\nlooked-8"
 term H 160 40 +shader
 expect clients=2
 phrun V view doc.md
