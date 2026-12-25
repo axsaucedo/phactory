@@ -860,7 +860,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
                 bool there = a >= MOVE || p.x < mix(px(rectOf(W(PANES + 2), W(PANES + 3))).z, right, ease(a, MOVE));
                 if (lift > 0.0 && pop.x < right - 0.5) {              // what floats beside it leaves it clear
                     vec4 e = risen(pop, lift);
-                    BLUR += 2.0 * lift; SHADE = 1.0 - shadow(p, e, lift); there = there && sdRound(p, e, CELL.x * 0.8) >= 1.0;
+                    BLUR += 2.0 * lift; SHADE = 1.0 - shadow(p, e, lift); there = there && sdRound(p, e, CELL.x * 0.8) >= 5.0;
                 }
                 if (there) col = sideIcons(col, p, textOf(px(rectOf(W(PANES), wh))), row, w);
             }
