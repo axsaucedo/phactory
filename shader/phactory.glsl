@@ -566,13 +566,15 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         float wide = (W(16) & 0x80) != 0 ? 2.0 : 1.0;                 // a blank between them; a logo has both cells
         if (LOGOS) from = floor(from / wide); else if (wide > 1.0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
-        if (ICONS && i < 9) {   // its number and the blank after it
+        bool more = n.y < 5.0, num = i < 9 && !more;                  // no tab is so narrow: it is the mark that counts those out of the row
+        digit = 0;
+        if (ICONS && num) {     // its number and the blank after it
             digit = i + 1; digitAt = vec2(t.x + CELL.x + 1.0, top + floor(CELL.y * MARKY) - floor(capSize() * 0.5));
             if (floor(x) == n.x + 1.0) cov = 0.0;
         }
-        bool key = WAITS && i < 9 && floor(x) == n.x + 1.0;           // its number, where it is no icon
+        bool key = WAITS && num && floor(x) == n.x + 1.0;             // its number, where it is no icon
         if (LOGOS && m > 0) { cov = 0.0; pic = logoOf(plain(c) - PAPER, (x - n.x - n.y + 1.0) / wide + from + 1.0, m); }
-        else if (faint) {}
+        else if (faint || more) {}
         else if (isNews(m)) text = stateHue(m, 0.0);
         else if (m == 0) {          // a name lights up as the rise comes over it, and changes over to a state's colour
             float over = front == 255 ? 0.0 : smoothstep(a.x - 6.0, a.x + 10.0, p.x) * (1.0 - smoothstep(a.z - 10.0, a.z + 6.0, p.x));
