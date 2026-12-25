@@ -14,7 +14,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 
 ## These files and the design record
 
-The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. Where a numbered ADR and these files differ, these files are right: ADR-003 still plans permissions for agents, for example, and the owner decided against them (`agents.md`).
+The design record is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and name a file of the record (`research/...`, `learnings/...`, an ADR by its number) where the reasoning or the measurements behind a choice are. Where a numbered ADR and these files differ, these files are right: ADR-003 still plans permissions for agents, for example, and the owner decided against them (`agents.md`).
 
 [`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
 
@@ -69,23 +69,24 @@ flowchart TD
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
+  clock
   copy --> input & screen & vt
-  core --> agents & auto & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
+  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
-  fx --> auto & draw & layout & look
+  fx --> auto & clock & draw & layout & look
   index --> agents & client & temp
-  input --> vt
+  input --> clock & vt
   layout
   look
   marks --> look
   notes
-  notify --> client & layout
+  notify --> client & clock & layout
   pictures --> draw & marks & vt
   proc
   proto
   pty
-  quick --> agents & auto & client & draw & find & input & look & rows & temp & vt
+  quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
   rows --> layout
   screen --> vt
   server --> core & proto & pty
@@ -133,6 +134,7 @@ flowchart TD
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
+make uninstall      # take those out again
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
@@ -158,6 +160,8 @@ make clean          # remove build output and test leftovers
 | Path | What is there |
 |---|---|
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
+| `README.md`, `docs/guide.md`, `docs/troubleshooting.md` | For whoever uses ph: the first 10 minutes, everything to look up, and what to do when something does not work. |
+| `CONTRIBUTING.md` | How to build, test and send a change. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
@@ -176,4 +180,3 @@ make clean          # remove build output and test leftovers
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
-| `.github/adrs/001-agentic-multiplexer/` | The design record. |

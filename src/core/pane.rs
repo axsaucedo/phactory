@@ -20,7 +20,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// Most input bytes queued for one pane whose program does not read them.
 const MAX_PENDING_INPUT: usize = 4 << 20;
@@ -28,6 +29,9 @@ const MAX_PENDING_INPUT: usize = 4 << 20;
 const PTY_CREDIT: i32 = 4;
 /// Longest a new pane's input waits for its program's first output.
 const READY_WAIT: Duration = Duration::from_millis(500);
+/// The same for ph's own boxes, which always draw first: started late on a busy
+/// machine, they lost what he typed after C-a Space, and a ^o never came.
+const OWN_WAIT: Duration = Duration::from_secs(10);
 /// How long after a pane's output we look at its processes again.
 pub(super) const LEARN_AFTER: Duration = Duration::from_secs(1);
 
@@ -439,11 +443,12 @@ impl Core {
         let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
         let master = Rc::new(sp.master);
         let wpending = pending.clone();
+        let wait = if run.first() == Some(&super::popup::ph()) { OWN_WAIT } else { READY_WAIT };
         std::thread::Builder::new()
             .name(format!("pane-{id}-in"))
             .spawn(move || {
                 use std::io::Write;
-                let _ = ready_rx.recv_timeout(READY_WAIT);
+                let _ = ready_rx.recv_timeout(wait);
                 for b in wrx {
                     let ok = wf.write_all(&b).is_ok();
                     wpending.fetch_sub(b.len(), Ordering::SeqCst);

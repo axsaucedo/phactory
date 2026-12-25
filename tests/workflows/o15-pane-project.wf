@@ -23,7 +23,7 @@ expect J.out~="\"folder\":\"/usr\"" J.out~="/shop\",\"session\":" J.out~="\"pane
 # In another tab, and after a restart, where the shell starts in the folder it was last in.
 phrun R move-pane S 1
 expect tabs=3 T.row.10~="│ shop " T.row.11~="bash · tab 1 · usr"
-sleep 1500
+advance 1500
 crash
 term U2 140 40
 expect S.cwd=/usr U2.row.10~="│ shop " U2.row.11~="bash · tab 1 · usr" U2.row.13~="│ misc "

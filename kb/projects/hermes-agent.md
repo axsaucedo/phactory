@@ -4,7 +4,7 @@ Last read: 2026-12-25, the documentation at hermesagent.com of that day (1.1.1 w
 
 ## What it is
 
-An open agent from Nous Research that runs on your own machine and is reached from a terminal, a desktop app or a chat app. It is the clearest example of an agent that keeps a small memory, a searched archive and procedures it writes for itself. We read it for the [global session](../../.github/adrs/002-global-session/research/desk-research.md), not as a multiplexer.
+An open agent from Nous Research that runs on your own machine and is reached from a terminal, a desktop app or a chat app. It is the clearest example of an agent that keeps a small memory, a searched archive and procedures it writes for itself. We read it for the global session (one lasting agent that leads the others), not as a multiplexer.
 
 Source: https://github.com/NousResearch/hermes-agent and https://hermesagent.com/docs.
 

@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -42,7 +42,7 @@ start serve: run
 tests: test
 
 help: ## Show the targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
 setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the Rust crates
 	@if [ "$$(cat $(GHOSTTY_DIR)/VERSION 2>/dev/null)" = "$(GHOSTTY_VT_VERSION)" ]; then \
@@ -82,6 +82,13 @@ install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on y
 	@cp $(VIEW) $(HOME)/.local/share/ph/ph-view.new && mv $(HOME)/.local/share/ph/ph-view.new $(HOME)/.local/share/ph/ph-view
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
+# What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
+uninstall: ## Take out what make install put in ~/.local; run ph setup --undo and ph kill-server before it
+	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/ph-view
+	rm -rf $(HOME)/.local/share/ph/φactory.app
+	@rmdir $(HOME)/.local/share/ph 2>/dev/null || true
+	@echo "$(HOME)/.ph is yours: ph setup --undo said what is in it"
+
 # One command for a new build. What ph setup did is done again first, by the new ph, so
 # the shader, the prompt and the app are of the same build when the windows come back;
 # if that fails nothing has been stopped. The restart is last, since this may run in a
@@ -112,6 +119,21 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 view: ## Build ph-view, which draws the pages of ph view (target/view)
 	cargo build --release --locked $(VIEWER)
 
+# The folders in it are those that ph looks in, so that bin and share can be copied to ~/.local.
+# A Rust binary holds the paths of the sources it was built from: the home folder is taken out of them.
+# An archive holds the name of who made it: that is root here.
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+DIST := ph-$(VERSION)-aarch64-apple-darwin
+dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and ph-view, with a checksum
+	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper view
+	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
+	cp $(PH) tmp/dist/$(DIST)/bin/
+	cp $(VIEW) tmp/dist/$(DIST)/share/ph/
+	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
+	cp LICENSE NOTICE tmp/dist/$(DIST)/
+	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
+	cd tmp/dist && shasum -a 256 $(DIST).tar.gz > $(DIST).tar.gz.sha256
+
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
 	cargo build --release --locked $(HELPER)
@@ -119,20 +141,36 @@ tools: ## Build the test runner and the fake programs (target/tools)
 
 # How many workflows run at once: see "The suite runs several workflows at once" in
 # adrs/verification.md for how it was chosen. JOBS=1 runs them one after the other.
-JOBS := 8
+JOBS := 10
 comma := ,
-WORKFLOWS := $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS)
+empty :=
+space := $(empty) $(empty)
+# What a workflow runs with. One that passed with these very files and has not changed itself is
+# not run again by `make test`: tmp/passed.txt has their checksums.
+INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(VIEW) Makefile $(shell command -v tmux) $(shell command -v fzf)
+WORKFLOWS = $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS) --passed tmp/passed.txt --inputs '$(subst $(space),$(comma),$(strip $(INPUTS)))'
 
-test: build tools ## Run every workflow in tests/workflows against ph, 8 at once, about 2 minutes (and the binding's one test, and the pictures of ph-view)
+# The binding's tests and the pictures of ph-view, only when a file of theirs changed. ph-view has
+# the processors for itself: it gives its terminal half a second to answer, and beside the
+# workflows its tests did not always make it. $(call once,NAME,FILES,COMMAND)
+once = k=$$({ sysctl -n kern.osversion; find $(2) -type f | sort | xargs shasum -a 256; } | shasum); \
+	if [ -z "$(ALL)$$GOLDEN" ] && [ "$$(cat tmp/passed-$(1) 2>/dev/null)" = "$$k" ]; then echo "$(1): passed before, unchanged"; \
+	else rm -f tmp/passed-$(1); $(3) && echo "$$k" > tmp/passed-$(1); fi
+
+test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests, and the pictures of ph-view)
 	@mkdir -p tmp
-	cargo test --locked --quiet
-	cargo test --locked --quiet $(VIEWER)
-	$(WORKFLOWS) --json tmp/test.json
+	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
+	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
+	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
+	wait $$units || bad=1; cat tmp/units.log; exit $$bad
+
+test-all: ## Run everything whatever passed before: the check before a merge
+	@$(MAKE) test ALL=1
 
 test-quick: build tools ## Run only the workflows whose names start with ONLY, for use while developing: make test-quick ONLY=q (or ONLY=q,p0)
 	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
 	@mkdir -p tmp
-	$(WORKFLOWS) --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
+	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
 lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
@@ -163,9 +201,6 @@ skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
 	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
-
-walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
-	python3 docs/walkthrough-src/build.py
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

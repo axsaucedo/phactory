@@ -15,6 +15,7 @@ focus p1
 expect G.fx.ring="rest 50,1,50,28"
 say W ask
 expect G.fx.pane.2.state=blocked G.fx.pane.2.news=moving G.fx.tab.1.news=moving
+advance 6500
 expect@8 G.fx.pane.2.news=rest G.fx.tab.1.news=rest
 kill W
 expect G.fx.panes=1 G.fx.moving=0

@@ -14,7 +14,7 @@ use crate::{auto, draw};
 use crate::vt::{Key, Mods, clusters, columns};
 use serde_json::{Value, json};
 use std::io::Write;
-use std::time::Instant;
+use crate::clock::Instant;
 
 /// `ph quick`: with a prompt it runs at once, without one it is the box. Returns
 /// the pane, and whether --json was among the options.
@@ -217,7 +217,9 @@ impl Box {
     }
 
     fn run(&mut self) -> Result<String, String> {
-        let mut keys = Decoder::new(true);
+        // Not as from a terminal with kitty keys: a key typed before SETUP came as from one
+        // without, and an Escape was then taken for the start of something and lost.
+        let mut keys = Decoder::new(false);
         let mut had = size();
         self.draw(had);
         loop {
@@ -255,7 +257,8 @@ impl Box {
                         Did::Nothing | Did::Edited => continue,
                         Did::Leave => return Ok(String::new()),
                         Did::Pick => {
-                            // It drops down under what he typed.
+                            // It drops down under what he typed, some of it perhaps in this very read.
+                            self.draw(had);
                             out(TEARDOWN);
                             let from = (2 + self.rows(had.0).len()).min(had.1.saturating_sub(8)) + 1;
                             out(format!("\x1b[{from};1H\x1b[J").as_bytes());

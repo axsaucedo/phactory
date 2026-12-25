@@ -3,6 +3,7 @@
 // socket, and looks at it from outside with ps and lsof.
 use crate::proto::{Conn, Reply, Req, Snap, call, hang_up, op, read_frame};
 use crate::term::{Own, Term, ph_bin};
+use crate::wf::timed;
 use ph_tools::{atoi, lossy, mkdir_all};
 use std::collections::BTreeMap;
 use std::io::BufReader;
@@ -11,7 +12,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::Duration;
 
@@ -145,6 +146,8 @@ pub struct Daemon {
     pub dir: String,
     pub fake: String,
     timeout: Duration,
+    /// How far, in ms, the step before this one sent the daemon's clock ahead.
+    pub ahead: AtomicI64,
     proc: Mutex<Option<Arc<Proc>>>,
     conns: Mutex<Vec<BufReader<Conn>>>,
     pub pids: Mutex<BTreeMap<String, i32>>,
@@ -174,6 +177,7 @@ impl Daemon {
             dir: dir.into(),
             fake: fake.into(),
             timeout,
+            ahead: Default::default(),
             proc: Default::default(),
             conns: Default::default(),
             pids: Default::default(),
@@ -188,21 +192,24 @@ impl Daemon {
     }
 
     /// Fill {sock} {state} {log} {dir} {restore} in the daemon command.
-    fn expand(&self, restore: bool) -> String {
-        self.tmpl
-            .replace("{sock}", &self.sock)
-            .replace("{state}", &self.state)
-            .replace("{log}", &self.log)
-            .replace("{dir}", &self.dir)
-            .replace("{restore}", if restore { "restore" } else { "" })
+    fn expand(&self, restore: bool) -> Vec<String> {
+        let fill = |w: &str| {
+            w.replace("{sock}", &self.sock)
+                .replace("{state}", &self.state)
+                .replace("{log}", &self.log)
+                .replace("{dir}", &self.dir)
+                .replace("{restore}", if restore { "restore" } else { "" })
+        };
+        self.tmpl.split_whitespace().map(fill).filter(|w| !w.is_empty()).collect()
     }
 
     pub fn start(&self, restore: bool) -> Result<(), String> {
         let bin = ph_bin();
         let bin_dir = bin.rsplit_once('/').map_or(".", |(d, _)| d);
         let stderr = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(self.stderr_path()).map_err(|e| e.to_string())?;
-        let child = Command::new("/bin/sh")
-            .args(["-c", &format!("exec {}", self.expand(restore))])
+        let words = self.expand(restore);
+        let child = Command::new(words.first().ok_or("no daemon command")?)
+            .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
             .env("PH_SCROLLBACK_BYTES", "4194304")
             .env("PH_CLIENT_BUFFER", "8388608")
@@ -293,7 +300,7 @@ impl Daemon {
     }
 
     pub fn snap(&self) -> Result<Snap, String> {
-        let rep = self.request(&op("state"));
+        let rep = timed("- state", || self.request(&op("state")));
         if !rep.ok {
             return Err(rep.err);
         }
@@ -498,9 +505,21 @@ fn start_time(pid: i32) -> Option<u64> {
     (n == size).then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
-/// "" if no such process, else ps's STAT (Z = zombie).
+/// "" if no such process, else the first letter of ps's STAT (Z = zombie, T = stopped). Not
+/// from ps itself, which was started 268 times a run to ask.
 pub fn proc_state(pid: i32) -> String {
-    ps("stat=", pid)
+    let mut name = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid];
+    let mut info = [0u8; 1024]; // a kinfo_proc, of 648 bytes; p_stat is at 36
+    let mut size = info.len();
+    // SAFETY: four numbers, a buffer and its size, which is set to what was written.
+    let r = unsafe { libc::sysctl(name.as_mut_ptr(), 4, info.as_mut_ptr().cast(), &mut size, std::ptr::null_mut(), 0) };
+    match info[36] {
+        _ if r != 0 || size == 0 => "",
+        4 => "T",
+        5 => "Z",
+        _ => "S",
+    }
+    .into()
 }
 
 pub fn rss_mb(pid: i32) -> f64 {

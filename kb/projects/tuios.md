@@ -8,6 +8,7 @@ A terminal window manager in Go for people who run many agents: tiled panes, an 
 
 ## Source
 
+https://github.com/Gaurav-Gosain/tuios. The full study is `research/codebases/tuios.md` in the design record.
 
 ## Architecture in brief
 

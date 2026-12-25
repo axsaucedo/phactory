@@ -2,6 +2,7 @@
 
 This is everything the `ph` daemon does that a client, an agent or a test can see: how it starts, where it keeps things, the wire format, the requests, the state snapshot, keys, panes, streams and layout. The workflows in `tests/workflows` and the battery check it from outside, through the socket. When the code and this page differ, one of them has a bug: fix it or change the page on purpose.
 
+It began as the contract of the language experiment (kept in the design record as it was), where both daemons were built and judged against it. Section 9 still names the five features that experiment added.
 
 ## 0. Where things live
 
@@ -147,7 +148,9 @@ Request fields (all optional except `op`):
 | `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
 | `press` | A key of ph's by name (`data`: `C-a s`, `C-k`; `C-a` is the prefix whichever that is, and its real name does too), as if the owner had pressed it in the window he typed in last, or else used last. The palette closes first. An error if ph has no such key. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
+| `advance` | For the tests, and refused unless `PH_NOW_FILE` is set: the daemon's own clock goes `a` ms ahead. What is due in that time happens in its order, each at its time, and what panes print meanwhile is handled first. `data` is then sent to every window, so that a test knows when it has all that came before. An error while another one is still under way. | ok, once the clock is there |
 | `state` | The snapshot (section 4). `a` = 1 also fills each pane's `redraw` field. | `text` = JSON |
+| `frames` | For the tests: a change that waits for its frame is drawn first, then what each client that draws the window should show by now, a list of rows of cells for each. A cell is its text, empty for a blank one and for the second half of a wide one. With them the links, and the numbers of the programs' pictures in each row. Not logged. | `text` = JSON |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |

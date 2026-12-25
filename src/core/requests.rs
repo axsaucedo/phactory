@@ -21,7 +21,8 @@ use crate::stream;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::SyncSender;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// A `ph wait`: the panes with what each has come to, the states that end it,
 /// text that ends it once on a pane's screen, whether for all of them, the
@@ -332,6 +333,12 @@ impl Core {
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
             // For the tests: what each client that draws the window should show.
             "frames" => {
+                // What waits for its frame is drawn first, or a test looks at a window that is
+                // as it should be and about to change.
+                if self.dirty {
+                    self.drawn = None;
+                    self.render();
+                }
                 let uri = |c: &draw::Cell| c.link.as_ref().and_then(|l| l.split_once(';')).map_or(String::new(), |l| l.1.into());
                 let of = |c: &Client| {
                     let cells: Vec<Vec<_>> = c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect();

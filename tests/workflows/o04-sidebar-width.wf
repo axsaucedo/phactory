@@ -35,7 +35,7 @@ termkeys T C-a l j
 expect side=49 side_at=A
 termkeys T C-a Up C-a j
 expect side=49 side_at=A p1.text!~="l"
-sleep 700
+advance 700
 # Later h and l move in the list again (o13).
 termkeys T h
 expect side=49 side_at~="heading"

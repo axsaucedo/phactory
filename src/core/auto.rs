@@ -10,7 +10,8 @@ use crate::notify::Event;
 use crate::{draw, proc, pty, temp};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// The tab they are in, made when it is needed.
 const TAB: &str = "auto";

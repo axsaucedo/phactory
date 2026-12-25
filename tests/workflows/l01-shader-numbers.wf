@@ -33,4 +33,5 @@ tab 1
 expect G.fx.front=1 G.fx.panes=2 G.fx.light~="rest 10,11 "
 # At rest nothing is sent, not even the time: 5 s after the last act the
 # colours come to rest, and a blocked agent has breathed for its 6 s.
+advance 8000
 expect@20 G.fx.level=0 G.quiet>=1500 G.fx.moving=0

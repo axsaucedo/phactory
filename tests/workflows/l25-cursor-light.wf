@@ -14,6 +14,7 @@ expect G.fx.moving=0
 # whether they came at all since the key (fx.since), and then that they are over.
 termkeys G x
 expect G.fx.since.typed=1 G.fx.since.moves=1
+advance 600
 expect@3 G.fx.cursor.typed=0 G.fx.cursor.moves=0
 # A program that prints, long after his last key.
 termkeys G C-u
@@ -24,6 +25,7 @@ expect@5 B.text~="over-2" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 # To another pane it flies, and nothing was typed.
 termkeys G C-h
 expect focus=p1 G.fx.since.moves=1 G.fx.since.typed=0
+advance 600
 expect@3 G.fx.cursor.moves=0
 # With motion off it does nothing at all.
 phrun L look motion=off

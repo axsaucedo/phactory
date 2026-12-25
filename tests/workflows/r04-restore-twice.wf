@@ -16,7 +16,7 @@ expect A.session~="X1000" B.session=S1
 crash
 expect A.text~="resumed X1000" B.text~="no agent yet"
 # The daemon looks again a second after output settles.
-sleep 1500
+advance 1500
 expect A.session~="X1000" B.session=S1
 write ready ""
 crash

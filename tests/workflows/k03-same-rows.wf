@@ -16,7 +16,7 @@ say B codex --session-id live-2
 expect@20 A.session=live-1 B.session~="live-2"
 say A rename red lamp
 expect A.text~="renamed red lamp"
-sleep 1300
+advance 1300
 tab 1
 termkeys T C-a w
 expect list_at=p1 T.screen~=" 2 lamps " T.screen~="  ✻ red lamp" T.screen~="  ⬢ fans" T.screen!~="○"

@@ -26,38 +26,49 @@ expect tabs=7 G.row.0~="6 factory" G.row.0~="1›"
 say H ask
 expect H.shown=blocked G.fx.tab.7.state=blocked G.sgr.78.0="\x1b[0;38;2;255;185;41m"
 write now "2026-12-26 09:01"
+advance 8000
 expect@12 G.fx.level=0 G.quiet>=900
 expect G.fx.tab.7.state=blocked G.sgr.78.0="\x1b[0;38;2;255;185;41m" G.sgr.79.0="\x1b[0;38;2;255;185;41m"
 # With nothing that turns, what is sent is what the scroll itself costs.
 phrun L look colours=off
+advance 2000
 expect@12 L.code=0 G.quiet>=900
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
 expect active=1 G.row.0~=" φ  ‹1   2 bakery " G.row.0~="6 factory"
+advance 1000
 expect@4 G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40 G.fx.roll=0
 # Two tabs back are one glide too, and a click on a mark is one.
 termkeys G
 termraw G "\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M"
+advance 1000
 expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600
 termkeys G
 termraw G "\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M"
+advance 1000
 expect@4 G.row.0~=" φ   1 phactory " G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
 termkeys G
 termraw G "\x1b[<0;79;1M\x1b[<0;79;1m"
+advance 1000
 expect@4 active=1 G.row.0~=" φ  ‹" G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
 termraw G "\x1b[<0;6;1M\x1b[<0;6;1m"
+advance 1000
 expect@4 G.row.0~=" φ   1 phactory " G.quiet>=600
 # One report back in the same breath, and it is there at once.
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<66;30;1M"
+advance 1000
 expect@4 G.row.0~=" φ  ‹1   2 bakery " G.quiet>=600 G.fx.since.ticks<=1
 # Without motion it is a step.
 phrun L look motion=off
+advance 800
 expect@4 L.code=0 G.quiet>=600
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
+advance 1000
 expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600 G.fx.since.ticks<=1
 phrun L look motion=on
+advance 800
 expect@4 L.code=0 G.quiet>=600
 # Another tab in front is news for the light, which flies there as ever.
 termkeys G M-7

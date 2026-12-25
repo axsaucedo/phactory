@@ -17,6 +17,9 @@ phrun R auto run cmd
 expect scan.session=s-1 once.session=s-2 cmd.text~="at work" auto/runs.jsonl.lines=3 focus=S
 expect auto/runs.jsonl~="\"session\":\"s-1\"" auto/runs.jsonl~="\"session\":\"s-2\""
 write now "2026-12-24 15:40"
+# What a run printed is kept each time ph looks at the clock: a crash loses what came since.
+expect scan.text~="Scan it all id=s-1"
+advance 500
 crash runs
 expect auto/runs.jsonl.lines=5 tab.2.panes=scan,cmd tabs=2 focus=S
 expect scan.text~="claude --resume s-1 --model 'claude-opus-5-6' \"$(/bin/cat" scan.text~="resumed s-1" scan.text~="go on and finish it" scan.state=working scan.session=s-1

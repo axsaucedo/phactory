@@ -10,7 +10,7 @@ phrun R rename-tab 1 one
 newtab B fake agent
 phrun R rename-tab 2 two
 split B h C fake agent
-expect G.fx.ring~="rest" G.fx.light~="rest" G.fx.moving=0
+expect G.fx.ring~="rest" G.fx.light~="rest" G.fx.moving=0 G.fx.tab.2=18,12
 focus p1
 expect G.fx.ring="rest 50,1,50,28" G.fx.light="rest 10,7 18,12" G.fx.front=1
 tab 2

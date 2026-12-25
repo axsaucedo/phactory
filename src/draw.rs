@@ -1247,7 +1247,9 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
         // less than we think would move all that comes after it. So each of these
         // is put at its own column, and then the rest, over what one of them took
         // too much. On a row that is clear, and from the right: a terminal joins
-        // what it prints to the cell at its left if the two make one character.
+        // what it prints to the cell at its left if the two make one character. Without
+        // wrapping (?7): at the end of a row one that is wider there went on in the next
+        // row, and so did all that came after it.
         // Few rows have one, and looking for it first would cost all of them.
         let (mut x, mut at, mut some) = (0, 0, false);
         while let Some(cell) = row.get(x) {
@@ -1276,11 +1278,12 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 // Again from the start, this time with those put first.
                 (some, cur, open) = (true, None, None);
                 out.truncate(from);
-                out.extend_from_slice(format!("\x1b[{};1H\x1b[2K", y + 1).as_bytes());
+                out.extend_from_slice(format!("\x1b[{};1H\x1b[2K\x1b[?7l", y + 1).as_bytes());
                 for (x, c) in row.iter().enumerate().rev().filter(|(x, c)| disputed(c) && !(*x > 0 && row[x - 1].wide)) {
                     out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
                     write(&mut out, &mut cur, &mut open, instead(c).as_ref().unwrap_or(c));
                 }
+                out.extend_from_slice(b"\x1b[?7h");
                 (x, at) = (0, usize::MAX);
                 continue;
             }

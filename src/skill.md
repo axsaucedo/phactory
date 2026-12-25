@@ -88,10 +88,10 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
-He says "scan the jobs every Saturday at 9". That is one command:
+He says "check the dependencies every Saturday at 9". That is one command:
 
 ```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h "Run the weekly dependency check skill"
 # deps-check: every Saturday at 09:00, next 2026-12-26 09:00
 ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
 ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'

@@ -9,9 +9,9 @@ expect clients=1 tabs=1
 newtab K fake keylog
 expect K.text~="keys ready"
 termraw T "\x1b[200~first half\nsec"
-sleep 700
+advance 700
 termraw T "ond half\nend\x1b[20"
-sleep 300
+advance 300
 termraw T "1~"
 expect K.text~="all=\\x1b[200~first half\\nsecond half\\nend\\x1b[201~"
 kill K
@@ -19,18 +19,18 @@ kill K
 split p1 h L fake keylog
 expect L.text~="keys ready" focus=L
 termraw T "\x1b"
-sleep 300
+advance 300
 termraw T "[<0;10"
-sleep 300
+advance 300
 termraw T ";10M\x1b[<0;10;10m"
 expect focus=p1 p1.text="$" L.text!~="all="
 focus L
 termraw T "\x1b[13;"
-sleep 300
+advance 300
 termraw T "2u"
 expect L.text~="all=\\x1b[13;2u"
 # Half a character is not typed either.
 termraw T "\xc3"
-sleep 200
+advance 200
 termraw T "\xa9"
 expect L.text~="all=\\x1b[13;2ué"

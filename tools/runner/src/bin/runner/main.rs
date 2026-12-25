@@ -2,13 +2,17 @@
 //! its socket and looks at it from outside (ps, lsof). It shares no code with
 //! ph; src/lib.rs says why.
 //!
-//!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME,'PREFIX*'] [--jobs N] [--repeat N] [--json FILE]
+//!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME,'PREFIX*'] [--jobs N] [--repeat N] [--json FILE] [--passed FILE --inputs A,B,... [--all yes]]
 //!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
 //!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
-//! CMD starts a daemon in the foreground. It may use {sock} {state} {log} {dir}
+//! --passed is where `run` keeps what each workflow last passed with: the workflow and every
+//! file in --inputs (ph, this runner, the fakes, ...), by their content. One that would be the
+//! same again is not run, unless --all.
+//!
+//! CMD starts a daemon in the foreground: words between spaces, no shell. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
 //! See docs/protocol.md for what the daemon must speak.
 mod battery;
@@ -24,10 +28,11 @@ use serde::Serialize;
 use std::os::unix::fs::DirBuilderExt;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use wf::{Outcome, Workflow, load_workflows, ms_since};
+use wf::{Outcome, Workflow, load_workflow, load_workflows, ms_since};
 
 /// phfake next to this runner binary.
 fn fake_path() -> String {
@@ -41,7 +46,14 @@ fn make_temp(prefix: &str) -> String {
     let root = root.to_string_lossy();
     ph_tools::mkdir_all(&root, 0o700);
     loop {
-        let t = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos() as u32;
+        // Neither digits nor vowels, and no x or z: the name is on many a screen, and "100" in it
+        // was taken for what must not be there (y02), and "zz" for what matches nothing (o05).
+        let mut n = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos() as usize;
+        let mut t = String::new();
+        for _ in 0..7 {
+            t.push(b"bcdfghjkmnpqrstvw"[n % 17] as char);
+            n /= 17;
+        }
         let dir = format!("{root}/{prefix}{t}");
         match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -117,7 +129,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
-    let mut baseline = String::new();
+    let (mut baseline, mut before) = (String::new(), Before::default());
     let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
@@ -138,6 +150,9 @@ fn main() {
             "repeat" => repeat = number(a, &value),
             "json" => json = value,
             "baseline" => baseline = value,
+            "passed" => before.file = value,
+            "inputs" => before.inputs = value.split(',').map(String::from).collect(),
+            "all" => before.all = true,
             "soak-seconds" => opts.soak_seconds = number(a, &value),
             "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
             "seed" => opts.seed = number(a, &value),
@@ -156,7 +171,7 @@ fn main() {
     let start = Instant::now();
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
-            let s = run_workflows(&cmd, &dirs, &only, jobs, repeat);
+            let s = run_workflows(&cmd, &dirs, &only, jobs, repeat, &json, &before);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
@@ -181,6 +196,7 @@ fn main() {
         eprintln!("{json}: {e}");
     }
     println!("{passed} passed, {failed} failed in {:.1} s", start.elapsed().as_secs_f64());
+    before.say();
     if load > BUSY {
         println!("The machine was busy when this began, with {load:.1} programs for each processor: its times are not comparable.");
     }
@@ -194,7 +210,7 @@ const BUSY: f64 = 2.0;
 /// Whether `name` is in the comma separated list `only`, where `q*` is every
 /// name that starts with q, or the list is empty.
 fn chosen(only: &str, name: &str) -> bool {
-    only.is_empty() || only.split(',').any(|o| o.strip_suffix('*').map_or(o == name, |start| name.starts_with(start)))
+    only.is_empty() || only.split(',').any(|o| o.strip_suffix('*').map_or(o == name, |start| name.starts_with(start.trim_end_matches('*'))))
 }
 
 #[derive(Default, Serialize)]
@@ -210,7 +226,10 @@ struct RunSummary {
 /// "the client whose parent is the runner", the tmux to compare with is one
 /// per run, and a pty or socket opened by one thread leaks into what another
 /// starts at that moment, which then keeps it open.
-fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: usize) -> RunSummary {
+///
+/// The longest go first, by the summary that the last run left in `last`, so that the end of
+/// a run is not one long workflow and idle processors. One that is not in there may be long.
+fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: usize, last: &str, before: &Before) -> RunSummary {
     let mut names = Vec::new();
     for dir in dirs {
         let wfs = load_workflows(dir).unwrap_or_else(|e| usage(&e));
@@ -219,6 +238,15 @@ fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: us
     if names.is_empty() {
         usage(&format!("no workflow is called {only}"));
     }
+    let keys = before.keys(&names);
+    let done = before.read();
+    let same = |dir: &str, name: &str| keys.get(&format!("{dir}/{name}")).is_some_and(|k| done.contains(k));
+    let known = names.len();
+    names.retain(|(dir, name)| before.all || !same(dir, name));
+    before.skipped.store(known - names.len(), Ordering::SeqCst);
+    let last: serde_json::Value = std::fs::read(last).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let took = |name: &str| last["results"].as_array().into_iter().flatten().find(|r| r["name"] == name).and_then(|r| r["ms"].as_f64()).unwrap_or(f64::MAX);
+    names.sort_by(|a, b| took(&b.1).total_cmp(&took(&a.1)));
     fake_bin(&fake_path()); // before anything runs from it
     let start = Instant::now();
     let queue = Mutex::new(names.iter().cycle().take(names.len() * repeat.max(1)));
@@ -235,9 +263,79 @@ fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: us
         }
     });
     let mut results = results.into_inner().unwrap();
+    before.write(&names, &keys, done, &results);
+    // Of what was not run only how long it took, for the order of the next run.
+    let old = last["results"].as_array().into_iter().flatten().filter(|r| !results.iter().any(|n| n["name"] == r["name"]));
+    let old: Vec<_> = old.map(|r| serde_json::json!({"name": r["name"], "ms": r["ms"], "ran": false})).collect();
     results.sort_by_key(|r| r["name"].to_string());
     let passed = results.iter().filter(|r| r["ok"] == true).count();
-    RunSummary { passed, failed: results.len() - passed, total_ms: ms_since(start), results }
+    let failed = results.len() - passed;
+    results.extend(old);
+    RunSummary { passed, failed, total_ms: ms_since(start), results }
+}
+
+/// What passed before and need not run again.
+#[derive(Default)]
+struct Before {
+    file: String,
+    inputs: Vec<String>,
+    all: bool,
+    skipped: AtomicUsize,
+}
+
+impl Before {
+    /// For each workflow the sum of its own content and of everything it runs with. Empty
+    /// when there is no --passed, or when one of the files cannot be read: then all run.
+    fn keys(&self, names: &[(&String, String)]) -> BTreeMap<String, String> {
+        if self.file.is_empty() {
+            return BTreeMap::new();
+        }
+        let files: Vec<String> = names.iter().map(|(dir, name)| format!("{dir}/{name}.wf")).collect();
+        let sums = |files: &[String]| -> Vec<String> {
+            let o = Command::new("/usr/bin/shasum").args(["-a", "256"]).args(files).output();
+            let o = o.ok().filter(|o| o.status.success()).map(|o| ph_tools::lossy(&o.stdout)).unwrap_or_default();
+            o.lines().filter_map(|l| l.split(' ').next()).map(String::from).collect()
+        };
+        let (with, own) = (sums(&self.inputs), sums(&files));
+        if with.len() != self.inputs.len() || own.len() != files.len() {
+            return BTreeMap::new();
+        }
+        let system = Command::new("/usr/sbin/sysctl").args(["-n", "kern.osversion"]).output().map(|o| ph_tools::lossy(&o.stdout)).unwrap_or_default();
+        let with = format!("{} {}", with.join(" "), system.trim());
+        files.iter().zip(own).map(|(f, own)| (f.trim_end_matches(".wf").into(), format!("{own} {with}"))).collect()
+    }
+
+    /// The keys that are in the file, one a line.
+    fn read(&self) -> BTreeSet<String> {
+        std::fs::read_to_string(&self.file).unwrap_or_default().lines().map(String::from).collect()
+    }
+
+    /// Keep those that passed and forget those that failed. Nothing is kept of a run during
+    /// which a file changed (a build beside it): nobody knows then what was tested.
+    fn write(&self, names: &[(&String, String)], keys: &BTreeMap<String, String>, mut done: BTreeSet<String>, results: &[serde_json::Value]) {
+        if self.file.is_empty() || self.keys(names) != names.iter().filter_map(|(d, n)| keys.get_key_value(&format!("{d}/{n}"))).map(|(k, v)| (k.clone(), v.clone())).collect() {
+            return;
+        }
+        // Those of another build go, or the file grows with every one.
+        let with = |k: &String| k.split_once(' ').map(|k| k.1.to_string());
+        let now = keys.values().next().and_then(with);
+        done.retain(|k| with(k) == now);
+        for (dir, name) in names {
+            let Some(key) = keys.get(&format!("{dir}/{name}")) else { continue };
+            let mut own = results.iter().filter(|r| r["name"] == *name).peekable();
+            if own.peek().is_some() && own.all(|r| r["ok"] == true) { done.insert(key.clone()) } else { done.remove(key) };
+        }
+        if let Err(e) = std::fs::write(&self.file, done.into_iter().collect::<Vec<_>>().join("\n")) {
+            eprintln!("{}: {e}", self.file);
+        }
+    }
+
+    fn say(&self) {
+        let n = self.skipped.load(Ordering::SeqCst);
+        if n > 0 {
+            println!("{n} not run: they passed before with this very ph, these tools and this text. make test-all runs them all, as before a merge.");
+        }
+    }
 }
 
 /// One workflow in a process of its own, which prints its line itself.
@@ -262,8 +360,7 @@ fn start_one(cmd: &str, dir: &str, name: &str) -> serde_json::Value {
 }
 
 fn one_workflow(cmd: &str, dir: &str, name: &str, json: &str) -> i32 {
-    let wfs = load_workflows(dir).unwrap_or_else(|e| usage(&e));
-    let wf = wfs.into_iter().find(|wf| wf.name == name).unwrap_or_else(|| usage(&format!("no workflow is called {name}")));
+    let wf = load_workflow(dir, name).unwrap_or_else(|e| usage(&e));
     let res = run_one(cmd, &Arc::new(wf));
     if res.ok {
         println!("PASS {name:<34} steps={:<3} ms={:.0}", res.steps, res.ms);
@@ -286,7 +383,7 @@ fn first_line(s: &str) -> String {
 fn run_one(cmd: &str, wf: &Arc<Workflow>) -> Outcome {
     let dir = make_temp(&format!("{}-", wf.name));
     let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, &fake_path(), Duration::from_secs(5)));
-    if let Err(e) = d.start(false) {
+    if let Err(e) = wf::timed("start", || d.start(false)) {
         return Outcome { name: wf.name.clone(), msg: format!("daemon did not start: {e}"), ..Default::default() };
     }
     let (done, result) = channel();
@@ -294,13 +391,14 @@ fn run_one(cmd: &str, wf: &Arc<Workflow>) -> Outcome {
     std::thread::spawn(move || {
         let _ = done.send(wf::run(&wf2, &d2));
     });
-    let res = result.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Outcome {
+    let mut res = result.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Outcome {
         name: wf.name.clone(),
         msg: "workflow hung: no result in 120 s".into(),
         ms: 30000.0,
         ..Default::default()
     });
-    d.close();
+    wf::timed("close", || d.close());
+    (res.cpu_ms, res.costs) = (wf::cpu_ms(), wf::costs());
     if res.ok {
         let _ = std::fs::remove_dir_all(&dir);
     }
