@@ -4,8 +4,8 @@
 // Not here: the agent's own state (core.rs), and what the row looks like (list.rs).
 use super::Core;
 use super::pane::{Pane, Report};
-use crate::layout::PaneId;
 use crate::clock::Instant;
+use crate::layout::PaneId;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The kind of what a session itself says it needs him for (`ph needs`).
@@ -72,10 +72,14 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         let at = p.children.iter().position(|c| c.id == r.id);
         if matches!(r.state, "none" | "done" | "error") {
-            at.map(|i| p.children.remove(i));
+            if let Some(i) = at {
+                p.children.remove(i);
+                p.worker = Some(Instant::now());
+            }
         } else if at.is_some() || p.children.len() < MOST {
             let i = at.unwrap_or(p.children.len());
             if at.is_none() {
+                p.worker = Some(Instant::now());
                 p.children.push(Child { id: r.id, name: String::new(), state: String::new(), kind: String::new(), question: String::new(), hooked: false, since: SystemTime::now() });
             }
             let c = &mut p.children[i];

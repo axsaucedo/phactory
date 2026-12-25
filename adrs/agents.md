@@ -225,6 +225,8 @@ Why: "where did this come from" is the one question he had; a tree of kinds of r
 
 ## A pane remembers the pane whose command opened it
 
+`Pane::about` is one line of what a session is for and where it ends, set by `ph about` or `ph new --about`, by whoever leads it or by itself. ph never makes it up from the screen or the prompt. It is saved with the layout and belongs to the pane, not to the agent's session, so it stays when that is over. The sidebar and the overview cut it to one dim line, over the agent's own message; the JSON has all of it.
+
 `Pane::by` is the pane that asked for a new one, whatever the command was: `ph new`, `quick`, `open`, `popup`, `tmp restore`. For the box of the quick prompt, which has no pane of its own to name, it is the pane under it. It is saved with the layout. `ph ls --json` has its name as `parent` while it is open, and the sidebar and the overview say it on the row, `← factory`. Closing a pane does not close what it opened.
 
 Why: with agents that start agents, "who started this" is the first question about a pane he does not know, and the first an agent has when it cleans up after itself. This link is between panes. The one above is between sessions, and outlives them.

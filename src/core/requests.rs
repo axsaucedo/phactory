@@ -2,6 +2,7 @@
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
 use super::children::{self, NEEDS};
+use super::news::Any;
 use super::pane::{Fg, Pane};
 use super::popup::Kind;
 use super::render::Client;
@@ -33,6 +34,8 @@ pub(super) struct Wait {
     want: Vec<String>,
     text: String,
     all: bool,
+    /// For no pane by name, but for the next thing that happens to any other.
+    pub(super) any: Option<Any>,
     pub(super) deadline: Option<Instant>,
     reply: SyncSender<Option<Reply>>,
 }
@@ -56,10 +59,20 @@ pub(super) const REACTS: Duration = Duration::from_secs(3);
 /// What `ph wait --state` takes: the states of `ph ls`, and the two ways to go.
 const STATES: [&str; 9] = ["working", "blocked", "done", "idle", "error", "unknown", "none", "quit", "closed"];
 
+/// A text of somebody's, as one line of a list.
+pub(super) fn one_line(s: &str) -> String {
+    s.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
     pub(super) fn wait(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+        if r.any {
+            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline, reply });
+            return self.end_waits();
+        }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
         let mut panes = Vec::new();
         for n in names {
@@ -78,12 +91,12 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {}", STATES.join(", ")))));
             return;
         }
-        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
-        self.waits.push(Wait { panes, want, text: r.text, all: r.all, deadline, reply });
+        self.waits.push(Wait { panes, want, text: r.text, all: r.all, any: None, deadline, reply });
         self.end_waits();
     }
 
     pub(super) fn end_waits(&mut self) {
+        self.find_stalled();
         let mut waits = std::mem::take(&mut self.waits);
         waits.retain_mut(|w| {
             for i in 0..w.panes.len() {
@@ -92,7 +105,14 @@ impl Core {
                 }
             }
             let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
-            let rep = if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
+            let late = w.deadline.is_some_and(|d| Instant::now() >= d);
+            let rep = if let Some(a) = &w.any {
+                match self.any_news(a) {
+                    Some(r) => r,
+                    None if late => Reply::err(format!("timed out: nothing happened; go on with --since {}", self.latest())),
+                    None => return true,
+                }
+            } else if if w.all { w.panes.iter().all(over) } else { w.panes.iter().any(over) } {
                 let met = w.panes.iter().filter_map(|(_, name, m)| {
                     let m = m.as_ref()?;
                     let mut v = serde_json::json!({"pane": name, "state": m.state, "text": m.text, "ok": m.ok});
@@ -102,7 +122,7 @@ impl Core {
                     Some(v)
                 });
                 Reply::text(serde_json::Value::Array(met.collect()).to_string())
-            } else if w.deadline.is_some_and(|d| Instant::now() >= d) {
+            } else if late {
                 let left = w.panes.iter().filter(|p| !over(p)).filter_map(|(id, name, _)| Some(format!("{name} is {}", self.shown_now(self.panes.get(id)?))));
                 Reply::err(format!("timed out: {}", left.collect::<Vec<_>>().join(", ")))
             } else {
@@ -155,7 +175,7 @@ impl Core {
 
     // ---- requests ----
 
-    fn pane_by_name(&self, name: &str) -> Option<PaneId> {
+    pub(super) fn pane_by_name(&self, name: &str) -> Option<PaneId> {
         if name.is_empty() {
             return self.focus();
         }
@@ -209,8 +229,17 @@ impl Core {
             },
             "kill" => match need(target) {
                 Ok(id) => {
+                    self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                     self.end_notes(id, Some("by ph close"));
                     self.discard(id);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            // `ph about`: what the session in a pane is about, or no more with no text.
+            "about" => match need(target) {
+                Ok(id) => {
+                    self.panes.entry(id).and_modify(|p| p.about = one_line(&r.text));
                     Reply::ok()
                 }
                 Err(e) => e,
@@ -247,6 +276,7 @@ impl Core {
                     Reply::err(self.no_tab())
                 } else {
                     for id in ids {
+                        self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                         self.end_notes(id, Some("by ph close"));
                         self.discard(id);
                     }
@@ -595,7 +625,7 @@ impl Core {
     }
 
     /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane.
-    fn type_into(&mut self, id: PaneId, he: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+    pub(super) fn type_into(&mut self, id: PaneId, he: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
@@ -694,7 +724,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": if p.needs.0 == NEEDS { &p.needs.1 } else { "" }, "children": children::json(p),
+                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": if p.needs.0 == NEEDS { &p.needs.1 } else { "" }, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,

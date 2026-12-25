@@ -60,6 +60,8 @@ struct SavedPane {
     #[serde(default)]
     parent: String,
     #[serde(default)]
+    about: String,
+    #[serde(default)]
     by: PaneId,
     /// The automation it ran, and whether that run went on.
     #[serde(default)]
@@ -151,7 +153,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: if p.needs.0 == NEEDS { p.needs.1.clone() } else { String::new() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: if p.needs.0 == NEEDS { p.needs.1.clone() } else { String::new() } }))
                 .collect(),
         }
     }
@@ -289,6 +291,7 @@ impl Core {
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
+                p.about = sp.about.clone();
                 p.by = sp.by;
                 p.auto = sp.auto.clone();
                 if let Some(project) = &sp.project {

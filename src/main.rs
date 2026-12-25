@@ -26,6 +26,7 @@ mod screen;
 mod server;
 mod setup;
 mod stream;
+mod tell;
 mod temp;
 mod view;
 mod vt;
@@ -167,8 +168,8 @@ fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
-            let (mut dir, mut name, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -180,6 +181,7 @@ fn main() {
                     }
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) if o == "--about" => about = v.clone(),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
@@ -188,7 +190,7 @@ fn main() {
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
@@ -208,6 +210,13 @@ fn main() {
             r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
             r["argv"] = json!(rest.collect::<Vec<_>>());
             opened(call(r), as_json)
+        }
+        "about" if a.len() > 1 => {
+            let (pane, text) = if a.len() > 2 && client::is_pane(&a[1]) { (client::pane(&a[1]), &a[2..]) } else { (me, &a[1..]) };
+            if pane.is_empty() {
+                fail_exit("not in a pane of ph, so say which one: ph about <pane> TEXT");
+            }
+            quiet(json!({"op": "about", "pane": pane, "text": text.join(" ")}))
         }
         "send" if a.len() > 2 => {
             let (mut words, mut keys) = (Vec::new(), Vec::new());
@@ -232,6 +241,7 @@ fn main() {
             let text = Some(("send", words.as_str())).filter(|t| !t.1.is_empty());
             text.into_iter().chain(keys).map(|(op, d)| quiet(json!({"op": op, "pane": client::pane(&arg(1)), "data": client::b64(d)}))).find(|c| *c != 0).unwrap_or(0)
         }
+        "tell" if a.len() > 2 => tell::tell(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().find(|w| !w.starts_with("--")) {
             Some(p) => told(client::ask(&me, json!({"op": "read", "pane": client::pane(p), "history": flag("--history")})), json, "text"),
             None => wrong(),
@@ -396,6 +406,7 @@ fn direction(word: &str) -> Option<&'static str> {
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
     let (mut state, mut text) = (String::new(), String::new());
+    let (mut any, mut since, mut stall) = (false, 0, 1800.0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_else(|| fail_exit(&format!("{w} needs a value")));
@@ -404,11 +415,16 @@ fn wait(a: &[String]) -> i32 {
             "--text" => text = value(),
             "--timeout" => secs = value().parse::<f64>().unwrap_or_else(|_| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
-            "--any" => all = false,
+            "--any" => (all, any) = (false, true),
+            "--since" => since = value().parse::<u64>().unwrap_or_else(|_| fail_exit("--since is the number that the last ph wait --any printed")),
+            "--stall" => stall = value().parse::<f64>().ok().filter(|s| *s > 0.0).unwrap_or_else(|| fail_exit("--stall is in seconds, like 1800")),
             "--json" => as_json = true,
             o if o.starts_with("--") => fail_exit(&format!("unknown option {o}; {}", rows::usage("wait"))),
             _ => panes.push(client::pane(w)),
         }
+    }
+    if panes.is_empty() && any && state.is_empty() && text.is_empty() {
+        return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
@@ -441,6 +457,22 @@ fn wait(a: &[String]) -> i32 {
         }
     }
     code
+}
+
+/// `ph wait --any`: a line for each thing that happened, and the number to go on from.
+fn wait_any(req: Value, as_json: bool) -> i32 {
+    say(client::ask(&client::my_pane(), req).map(|r| {
+        let v: Value = serde_json::from_str(&r).unwrap_or_default();
+        if as_json {
+            return r;
+        }
+        let line = |e: &Value| {
+            let said: Vec<&str> = ["kind", "message"].iter().filter_map(|k| e[k].as_str()).filter(|t| !t.is_empty()).collect();
+            let [pane, why] = ["pane", "why"].map(|k| e[k].as_str().unwrap_or(""));
+            format!("{pane} {why}{}{}\n", if said.is_empty() { "" } else { ": " }, said.join(": ")).trim_start().to_string()
+        };
+        v["events"].as_array().into_iter().flatten().map(line).collect::<String>() + &format!("since {}", v["since"])
+    }))
 }
 
 /// The reply to a request that opens a pane, with its name under that name too.
@@ -514,7 +546,7 @@ fn panes(s: &Value) -> Vec<Value> {
         for p in t["panes"].as_array().into_iter().flatten() {
             let mut row = json!({
                 "tab": if i < count && t["lead"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true && p["name"] == "lead",
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true && p["name"] == "lead",
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.
@@ -562,6 +594,9 @@ fn ls(as_json: bool) -> i32 {
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });
+            if p["about"] != "" {
+                println!("            {}", text(&p["about"]));
+            }
             // On its own line, so a long question does not hide the columns.
             let msg = says(&p["kind"], &p["msg"]);
             if !msg.is_empty() {
