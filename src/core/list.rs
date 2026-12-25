@@ -16,6 +16,7 @@ use crate::index;
 use crate::input::{self, Ev, KeyEv, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
+use crate::proc;
 use crate::rows::{self, Filter, Row};
 use crate::temp;
 use crate::vt::{Key, Mods, Style, columns};
@@ -160,6 +161,8 @@ pub(super) struct Side {
     cells: Grid,
     top: usize,
     shown: PaneId,
+    /// The heading it was under.
+    under: PaneId,
     row: Option<fx::RowAt>,
     icons: Vec<u32>,
     /// Whose the icon of each row is.
@@ -193,7 +196,7 @@ impl Core {
         let mut ids = Vec::new();
         self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
         let panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
-        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.panes[&row.id].project.clone(), row, by: String::new() }).collect();
+        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new() }).collect();
         for (i, p) in panes.iter().enumerate().filter(|(_, p)| p.by > 0) {
             // An agent by its name, a shell by its tab's.
             let called = |r: &Row| if r.agent.is_empty() && !r.tab_name.is_empty() { r.tab_name.clone() } else { r.name.clone() };
@@ -211,6 +214,30 @@ impl Core {
             return String::new();
         }
         index::repository(&folder).or_else(|| self.pins.iter().filter(|p| Path::new(&folder).starts_with(p)).max_by_key(|p| p.len()).cloned()).unwrap_or_default()
+    }
+
+    /// The project a pane is in now: of a shell the one it was opened in, and while an agent
+    /// runs in it, the one that agent was started in.
+    pub(super) fn project_of<'a>(&self, p: &'a Pane) -> &'a str {
+        if self.agent_here(p) { &p.agent_project.1 } else { &p.project }
+    }
+
+    /// The agent it was last seen with runs, or is on its way back after a restart.
+    pub(super) fn agent_here(&self, p: &Pane) -> bool {
+        let pid = p.fg.as_ref().and_then(|f| f.agent).map(|a| a.0);
+        p.resuming || pid.is_some_and(|pid| pid == p.agent_project.0)
+    }
+
+    /// An agent was just seen in this pane. If it is another one than before, look where it
+    /// was started, once: what it does after that moves nothing, as `cd` does not.
+    pub(super) fn place_agent(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let Some((pid, _)) = p.fg.as_ref().and_then(|f| f.agent).filter(|a| a.0 != p.agent_project.0) else { return };
+        // One that ph resumes comes back where it was.
+        let project = if p.resuming { p.agent_project.1.clone() } else { proc::cwd(pid).map_or(p.project.clone(), |d| self.project_at(&d)) };
+        if let Some(p) = self.panes.get_mut(&id) {
+            p.agent_project = (pid, project);
+        }
     }
 
     /// Which heading a pane is under. A tab is known by its first pane, since its
@@ -282,7 +309,7 @@ impl Core {
 
     /// The heading over a pane. It stands for it while it is closed.
     fn heading_of(&self, id: PaneId) -> Option<PaneId> {
-        Some(id_of(&self.group_of(id, &self.panes.get(&id)?.project)))
+        Some(id_of(&self.group_of(id, self.project_of(self.panes.get(&id)?))))
     }
 
     /// What is selected, for the snapshot, if it is a heading.
@@ -808,7 +835,9 @@ impl Core {
             // What is selected, or in front, is in view when that changes, and
             // the wheel moves away from it.
             let (_, h) = zones.body(r.h);
-            let top = if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
+            // Also if its row went to another heading, as when an agent starts.
+            let under = self.heading_of(shown).unwrap_or(0);
+            let top = if (shown, under) != (self.side.shown, self.side.under) { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
             let seen = zones.placed(r.h, top);
@@ -844,7 +873,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, cells: g, top, shown, row, icons, rows: rows_of };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, cells: g, top, shown, under, row, icons, rows: rows_of };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }

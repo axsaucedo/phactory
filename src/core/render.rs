@@ -333,6 +333,7 @@ impl Core {
                 news |= p.fg.as_ref() != Some(&fg);
                 (p.fg, p.fg_old) = (Some(fg), false);
             }
+            self.place_agent(id);
         }
         news
     }
