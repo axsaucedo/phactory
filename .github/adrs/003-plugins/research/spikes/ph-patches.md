@@ -6,6 +6,7 @@
 
 
 
+With the plugins of spike 5 unchanged but for one line `key = t`, and `ph-patches/feeders` (42 lines) for the four that had no place:
 
 ```
 │ #  Projects                    ││
