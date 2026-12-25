@@ -49,7 +49,7 @@ Source: https://github.com/openclaw/openclaw, documentation under `docs/`.
 3. **Nightly consolidation was removed.** "Dreaming" promoted notes into `MEMORY.md`. In one workspace, 30 nights and 2,974 candidates led to no promotion; the request says that this is one audit and that no token bill was measured. It left `main` on 2026-12-17. [#213463](https://github.com/openclaw/openclaw/issues/213463), [#222218](https://github.com/openclaw/openclaw/pull/222218) `[issue]`
 4. **A safeguard silently took the memory away.** A write in a turn that had seen the web marked the whole file as untrusted, and it was no longer loaded, with no word to the owner. One gateway ran 47 days without its owner's instructions. The quarantine has since been taken out. [#153426](https://github.com/openclaw/openclaw/issues/153426), [#209164](https://github.com/openclaw/openclaw/issues/209164) `[issue]`
 5. **So planted text is not checked now.** The page warns that anyone who can write the folder can change what the agent remembers. `[docs]`
-6. **Skills from strangers.** An audit of 2,857 skills on its hub found 341 malicious ones, as reported by [Unit 42](https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/) (2026-06-23), which found five more. [CertiK](https://www.certik.com/blog/skill-scanning-is-not-a-security-boundary) (2026-03-16) got a harmful one past the hub's scan. `[press]`
+6. **Skills from strangers.** An audit by Koi Security found 341 malicious skills on its hub, as reported by [Unit 42](https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/) (2026-06-23), which found five more. [CertiK](https://www.certik.com/blog/skill-scanning-is-not-a-security-boundary) (2026-03-16) got a harmful one past the hub's scan. `[press]`
 
 ## Tools of its kind
 
@@ -57,4 +57,4 @@ Seen on 2026-12-25, not studied further. **nanobot** (`HKUDS/nanobot` at `3ec4ff
 
 ## 8. For ph
 
-**Take:** Home as the first entry, and a key that opens it beside what you are doing with what you look at attached and visible; short notices that wait for the next turn and never wake it; the shape of `USER.md`; standing orders with a trigger that lives elsewhere, which is what `ph auto` is. **Do not take:** a heartbeat, a nightly pass that rewrites memory, origin tracking, or search by meaning. They built the first two and took them out.
+**Take:** Home as the first entry, and a key that opens it beside what you are doing with what you look at attached and visible; short notices that wait for the next turn and never wake it; the shape of `USER.md`; standing orders with a trigger that lives elsewhere, which is what `ph auto` is. **Do not take:** a heartbeat, a nightly pass that rewrites memory, origin tracking, or search by meaning. They built the heartbeat, the nightly pass and the quarantine by origin, and took all three out.
