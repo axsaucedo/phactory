@@ -30,4 +30,4 @@ expect S.cwd~="inside-it/src"
 phrun L3 ls
 expect L3.out~="none     ...for-a-project/and-another-one-inside-it/src" L3.out!~="a-rather-long"
 phrun J ls --json
-expect J.out~="[{\"" J.out~="\"pane\":\"S\"" J.out~="a-rather-long-folder-name-for-a-project/and-another-one-inside-it/src" J.out!~="session:"
+expect J.out~="\"command\":[\"/bin/sh\"],\"exit\":\"\"" J.out~="[{\"" J.out~="\"pane\":\"S\"" J.out~="a-rather-long-folder-name-for-a-project/and-another-one-inside-it/src" J.out!~="session:"
