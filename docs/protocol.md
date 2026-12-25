@@ -266,6 +266,8 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 
+The decoded `msg` may have 2,048 bytes of UTF-8 and no newline: with more, or with one, the whole report is dropped, state and all. A program that is not sure folds its blanks and cuts.
+
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 

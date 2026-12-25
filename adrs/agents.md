@@ -6,6 +6,7 @@
 ## Status comes from the agent's own OSC 7501 report
 
 
+
 Why: the agent's own report is the only source that is exact and needs nothing installed; a prompt mark is the cheap proof that it has exited.
 
 ## A turn that has ended is his turn, whatever runs behind it

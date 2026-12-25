@@ -218,6 +218,10 @@ pub struct Pane {
     pub(super) run: Option<Box<Live>>,
     /// The pane whose command opened it, 0 for none. That pane may be gone.
     pub(super) by: PaneId,
+    /// Who reported its state: the job that was in front then, and of that job the agent, if
+    /// one was in it and the job had not reported before the agent came. The state is theirs
+    /// for as long as they live.
+    pub(super) reporter: Option<(i32, Option<i32>)>,
     /// An agent was in front when it was looked up last.
     pub(super) had: bool,
     /// The agent that ran in it is gone, and nothing was typed since.
@@ -503,6 +507,7 @@ impl Core {
                 auto: String::new(),
                 run: None,
                 by: 0,
+                reporter: None,
                 had: false,
                 quit: false,
                 asked: None,
@@ -547,6 +552,17 @@ impl Core {
         self.fg_job(p).into_iter().find_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k)))
     }
 
+    /// The pane's program has reported a state: remember who that was. Output says not which
+    /// process wrote it, so a job that reported before an agent came into it goes on as itself.
+    pub(super) fn note_reporter(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id).filter(|p| p.pid > 0) else { return };
+        let Some(job) = pty::foreground(p.master.as_raw_fd()) else { return };
+        if p.reporter.is_none_or(|r| r.0 != job || !lives(r)) {
+            let who = Some((job, self.fg_agent(p).map(|a| a.0)));
+            self.panes.entry(id).and_modify(|p| p.reporter = who);
+        }
+    }
+
     /// Tell a pane's terminal the owner's colours and cell size, so it
     /// answers programs that ask (Neovim and Codex shade from the
     /// background colour) with his terminal's values, not the library's.
@@ -585,7 +601,12 @@ impl Core {
             // Not every shell prints a mark with its prompt, and without one an
             // agent that has quit would keep its last state.
             let runs = fg.agent.is_some();
-            let left = p.had && !runs;
+            // The state is for whoever reported it to lose: not an agent that a program
+            // started in its own job, and not that program when the agent leaves.
+            let left = match p.reporter {
+                Some(r) if p.state != "none" => !lives(r),
+                _ => p.had && !runs,
+            };
             (p.had, p.quit) = (runs, (p.quit || left) && !runs);
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
@@ -638,6 +659,12 @@ fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
         StatusKind::None => "",
     };
     Some((s, k))
+}
+
+/// Whether who reported a state (`Pane::reporter`) is still there.
+fn lives((job, agent): (i32, Option<i32>)) -> bool {
+    let all = proc::group(job);
+    agent.map_or(!all.is_empty(), |a| all.contains(&a))
 }
 
 /// `rrggbb` as a colour.

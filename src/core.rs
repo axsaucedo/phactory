@@ -692,7 +692,10 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => self.reported(id, &st, &k, &msg),
+                Some((st, k, msg)) => {
+                    self.note_reporter(id);
+                    self.reported(id, &st, &k, &msg);
+                }
                 None => {
                     if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                         self.set_status(id, "none", "", "");
