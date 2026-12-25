@@ -9,6 +9,7 @@ Date: 2026-12-25. This is the reading part of [round 2](proposed-round-2.md). It
 3. **Shape 2 can do much more than we thought,** since a plugin may now run code inside Claude Code. It is the one to beat. What it cannot give is another model, a small standing cost that is certain, and a program that does not change under us.
 4. **What decides is not known yet:** whether a model on that endpoint leads well enough. That is the first thing for the spikes.
 
+This departs from round 1, which called it an ordinary session with a fixed place. The reading supports a program of its own, as long as it is not a coding harness.
 
 ## Is a meta-harness a harness at all?
 
@@ -104,6 +105,7 @@ They stay as planned, with these changes. One more fits in front and is cheap.
 
 **Shape 4, on Pydantic's harness, with Pax as its face, as the thing to try first. Shape 2 built as well as it can be beside it, as the measure.**
 
+The reasons, in order. Of the products of round 1, those that say anything on it (Claude Code's Projects, Gas Town, Grok Bot, Codex's advice) say that the main session coordinates and does not do the work, so it needs nothing of a coding harness. The people who make Pax gave their own orchestrator twelve tools and no shell. What breaks in such leads is reaching and watching the workers, and that is what ph is good at. It is the smallest program that is ours, on a model he allowed, and the work stays with the best agents he has. It is also a new kind of thing for him, and not one more Claude Code.
 
 **What would have to be true for the others:**
 
