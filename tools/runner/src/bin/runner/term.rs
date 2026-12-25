@@ -40,7 +40,9 @@
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
 // look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
-// then, and "now" at the end while they do.
+// then, and "now" at the end while they do. N.fx.since.ticks is how many times the clock was
+// sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
+// to the first thing written after it, and N.since.over to the end of the flight of the light in front.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Snap, call, op};
 use crate::wf::{Step, outer_key, settle};
@@ -71,6 +73,10 @@ struct Seen {
     out: Vec<u8>,
     /// How much of `out` there was when the last key went to the client.
     keyed: usize,
+    keyed_at: Instant,
+    /// What came after it: the first output, and when the light in front had arrived.
+    first: Option<Instant>,
+    over: Option<Instant>,
     last: Instant,
     cols: i64,
     rows: i64,
@@ -146,11 +152,43 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
 /// The text of every cell, row by row.
 type Cells = Vec<Vec<String>>;
 
-/// A frame the daemon sent: its cells, and its links as [row, from, to, uri].
+/// A frame the daemon sent: its cells, its links as [row, from, to, uri], and the numbers
+/// of the programs' pictures in each row.
 #[derive(serde::Deserialize, PartialEq)]
 struct Sent {
     cells: Cells,
     links: Value,
+    pictures: Vec<Vec<u32>>,
+}
+
+/// The number of a program's picture that a cell with this style shows a part of.
+fn of_program(cell: &Value, sgr: &Value) -> Option<u32> {
+    let c = cell.as_str().filter(|c| c.starts_with('\u{10eeee}')).and(sgr.as_str()?.split("38;2;").nth(1))?;
+    let n = c.split([';', 'm']).take(3).fold(0, |n, v| n << 8 | v.parse::<u32>().unwrap_or(0));
+    (0x60_0000..0x80_0000).contains(&n).then_some(n)
+}
+
+/// Where a program's picture stands wrong: another one than was sent, or another row of
+/// it, or one the terminal has not got (`held`). `astray` can't say, since a cell that
+/// goes on from the one before is written without the marks that say which part it is.
+fn misplaced(cells: &Value, styles: &Value, sent: &Sent, held: &BTreeMap<u32, String>) -> Option<String> {
+    let row_mark = |c: &str| c.chars().nth(1);
+    sent.cells.iter().zip(&sent.pictures).enumerate().find_map(|(y, (row, numbers))| {
+        let shows: Vec<Option<u32>> = (0..row.len()).map(|x| of_program(&cells[y][x], &styles[y][x])).collect();
+        let mut all: Vec<u32> = shows.iter().flatten().copied().collect();
+        all.dedup();
+        if all != *numbers {
+            return Some(format!("row {y} shows the pictures {all:?}, and {numbers:?} were sent"));
+        }
+        if let Some(n) = all.iter().find(|n| held.get(n).is_none_or(|d| d.starts_with('-'))) {
+            return Some(format!("row {y} shows picture {n}, which the terminal has not got"));
+        }
+        let mut part = None;
+        (0..row.len()).filter(|x| shows[*x].is_some()).find_map(|x| {
+            part = row_mark(cells[y][x].as_str().unwrap_or("")).or(part);
+            (part != row_mark(&row[x]) && row_mark(&row[x]).is_some()).then(|| format!("row {y} shows another row of its picture than was sent, from column {x} on"))
+        })
+    })
 }
 
 /// Where a screen is not the frame the daemon sent: the first such cell. Only
@@ -312,6 +350,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".name".into(), pair(w[14]));
     key(".flow.at".into(), w[21].to_string());
     key(".style".into(), format!("pad={} glow={}", w[15] >> 4 & 15, w[15] & 15));
+    key(".slow".into(), (w[15] >> 10 & 1).to_string());
     key(".waves".into(), if w[15] >> 8 & 1 == 0 { "on" } else { "off" }.into());
     key(".cursor.typed".into(), (w[2] >> 4 & 1).to_string());
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());
@@ -456,6 +495,12 @@ fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
             let mut s = t.seen.lock().unwrap();
             s.out.extend_from_slice(q);
             s.last = Instant::now();
+            let now = s.last;
+            s.first.get_or_insert(now);
+            // The time of that flight is entry 7 of the numbers, 0 when it is over.
+            if q.windows(5).position(|w| w == b";23;#").is_some_and(|i| q[i + 5..].starts_with(b"0000")) {
+                s.over = Some(now);
+            }
         }
         answer_as(&m, q, &kind);
     }
@@ -592,6 +637,11 @@ impl Term {
         m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
         let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
+        let ticks = s.out[s.keyed.min(s.out.len())..].windows(5).filter(|w| *w == b";17;#").count();
+        m.insert(format!("{name}.fx.since.ticks"), ticks.to_string());
+        for (k, t) in [("first", s.first), ("over", s.over)] {
+            m.insert(format!("{name}.since.{k}"), t.map_or(String::new(), |t| t.duration_since(s.keyed_at).as_millis().to_string()));
+        }
         m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
         m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
         m.insert(format!("{name}.fx.since.pressed"), pressed_since(&s.out, s.keyed));
@@ -672,7 +722,7 @@ impl Daemon {
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: left.into(), keyed: 0, last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), keyed: 0, keyed_at: Instant::now(), first: None, over: None, last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
             sock,
         });
@@ -730,9 +780,11 @@ impl Daemon {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
             let links = v.as_ref().map_or(Value::Null, |v| v["links"].clone());
+            let (all, styles) = v.as_ref().map_or((Value::Null, Value::Null), |v| (v["cells"].clone(), v["styles"].clone()));
+            let held = held(&t.seen.lock().unwrap().out);
             t.keys_of(name, v, &mut m);
             let other = |f: &Sent| (f.links != links).then(|| format!("its links are {links}, and {} were sent", f.links));
-            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f))).collect();
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f)).or_else(|| misplaced(&all, &styles, f, &held))).collect();
             // A program's bytes in a link must not reach the terminal as commands.
             if let Some(l) = self::links(&t.seen.lock().unwrap().out).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
                 bad.push(format!("client {name}: a link was sent that a terminal could take for commands, or drop: {}", quote(l)));
@@ -845,7 +897,7 @@ impl Daemon {
                 };
                 {
                     let mut s = t.seen.lock().unwrap();
-                    s.keyed = s.out.len();
+                    (s.keyed, s.keyed_at, s.first, s.over) = (s.out.len(), Instant::now(), None, None);
                 }
                 write_all(&*t.master()?, &b)
             }

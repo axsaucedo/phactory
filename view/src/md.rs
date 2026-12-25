@@ -371,27 +371,31 @@ impl Md {
     }
 
     fn heading(&mut self, text: Text, level: HeadingLevel, x: f64, right: f64) {
-        let (size, before) = match level {
-            HeadingLevel::H1 => (30.0, 4.0),
-            HeadingLevel::H2 => (20.0, 22.0),
-            HeadingLevel::H3 => (17.0, 14.0),
-            _ => (15.0, 10.0),
+        // Each size is a clear step from the next, and there is more room above a heading
+        // than under it, so that it belongs to what follows. From the fourth on it is the
+        // size of the text: more sizes than these are hard to tell apart.
+        let (size, before, after) = match level {
+            HeadingLevel::H1 => (36.0, 4.0, 18.0),
+            HeadingLevel::H2 => (25.0, 28.0, 13.0),
+            HeadingLevel::H3 => (19.0, 18.0, 8.0),
+            _ => (SIZE, 12.0, 5.0),
         };
+        let quiet = level > HeadingLevel::H4;
         self.y += before * self.u;
         let words: String = text.iter().map(|t| t.0.as_str()).collect();
         let name: String = words.to_lowercase().chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).map(|c| if c == ' ' { '-' } else { c }).collect();
         self.map.anchors.push((name, self.y));
         self.map.headings.push(self.y);
         self.block += 1;
-        let bold: Text = text.into_iter().map(|(t, s)| (t, Style { bold: true, ..s })).collect();
+        let bold: Text = text.into_iter().map(|(t, s)| (t, Style { bold: true, dim: quiet || s.dim, ..s })).collect();
         let lines = self.lines(&bold, size * self.u, (255, 255, 255), right - x, false);
         let first = level == HeadingLevel::H1;
-        self.y = self.set(lines, x, self.y, size * 1.4 * self.u, first);
+        self.y = self.set(lines, x, self.y, size * 1.35 * self.u, first);
         if level == HeadingLevel::H2 {
             self.fill(Rect { x, y: self.y + 5.0 * self.u, w: right - x, h: self.u }, LINE, 0.0);
             self.y += 5.0 * self.u;
         }
-        self.y += if first { 16.0 } else { 11.0 } * self.u;
+        self.y += after * self.u;
     }
 
     fn code(&mut self, language: &str, code: &str, x: f64, right: f64) {

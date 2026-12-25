@@ -54,6 +54,8 @@ Environment the runner sets for the daemon:
 |---|---|
 | `PH_DEFAULT_CMD` | The program for a pane opened without argv (by `newtab`/`split` with empty argv, or by `C-a c`, `C-a s`, `C-a i`). Split on spaces. Falls back to `$SHELL`. The runner sets it to `<phfake> sh`. |
 | `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304. |
+| `PH_POWER_FILE` | For tests: a file that says `mains` or `battery`, read instead of asking macOS what powers the machine; no such file is a machine that cannot tell: the lights rest as on battery, and there is no mark. Runner sets `power` in the test's folder. |
+| `PH_NOW_FILE` | For tests: a file with the local time for automations, `2026-12-26 09:00`. While it is there the daemon looks what is due every 200 ms, not every minute. The minute after which the lights rest goes by it too. Runner sets `now` in the test's folder. |
 | `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
@@ -310,12 +312,14 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 
 **What is touched, and when it is given back.** Only entries 16 to 255, and only while the client is attached. The client sends `OSC 104`, which gives the terminal its own palette back, when it leaves: on a detach, when the daemon goes, on SIGTERM, SIGHUP, SIGINT and SIGQUIT, and when it panics. The daemon sends the same on `shader=off`. Nothing can do it at `kill -9` of the client, so every client and `ph look` send it first when they start in a terminal with `PH_SHADER` set (to any version) and not inside tmux; `printf '\e]104\e\\'` does it by hand. A program in a pane that uses a colour from 16 on is drawn for such a client in the true colour xterm gives that number.
 
+**When they are sent.** All 240 with a client's first frame, then only those that changed, in the same synchronised update as the cells they belong to, at most 100 in one `OSC 4` (Ghostty drops one over 2 KiB whole). Each light asks for the pace it needs and the fastest is sent: every 8 ms while something goes from one place to another and for the fast part of news (0.7 s of a blocked agent, 1.3 s of a done one, 0.6 s of an error); every 16 ms (33 on battery) for the light of the cursor and while an agent works; every 33 ms while the colours turn and for the rest of a blocked agent's 6 s; every 125 ms while an agent works with `colours=off`; what goes on by itself no more often than `lights` says (33 or 50 ms; 50 is the default); and not at all while the window has no focus, nor when the owner has been idle (a minute, or 5 s on battery, `colours`), but for the flash of news: then entry 1 stands with it. Only the window he is in gets ticks: of those attached the one he did something in last, and none while the focus is in no window of ours. To the others all is where it goes from the first frame on, their clocks and colours stand, and they get a frame, with its numbers, every 250 ms at most and only when something else changed. A tick is not a frame: it never makes the next frame wait. A client with more than 4 KiB unread gets no ticks, and one frame when all is at rest. At rest nothing is sent.
 
 
 | Entry less 16 | What |
 |---|---|
 | 0 | `0x5048` and the version. Anything else: the shader shows the plain picture |
 | 1 | the daemon's clock in ms, 24 bits |
+| 2 | a cell's width and height in pixels (8 bits each); then bit 0 nothing may move, 1 the window has the focus, 2 ph waits for the key after its prefix (light round the icons that are keys), 3 a pane moves, 4 the cursor flares because he typed, 5 it has just moved, 6 the marks on the tabs and in the titles are logos, which are pictures, 7 there are more tabs than the 16 of entries 24 to 87, which cells draw |
 | 3 | columns, rows of the layout |
 | 4 | how many panes, how many tabs, which pane has the focus (8 bits each, 255 for none, as while a popup has it) |
 | 5, 6, 7 | the box the line in front comes from (a box, below), since when |

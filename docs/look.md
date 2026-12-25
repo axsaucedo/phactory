@@ -65,6 +65,7 @@ What it cannot do. A program's own ground that is nearly the deep one (within ab
 
 ## Rest and power
 
+Every light rests when the owner is idle: with `colours=auto`, the default, a minute after his last act and on battery 5 s after it, with `active` 5 s after it on both, with `always` never. `off` stops the turning of the colours for good and rests like `auto`. The colours' own turn (`DRIFT` in the shader) sinks to its rest over 1.5 s; the clock (`NOW`), which only what shows a working agent uses, then stops where it is and goes on from the time it is when he comes back, so what uses it must look right at any moment. A daemon started with `PH_POWER_FILE` reads the power from that file, to try either.
 
 The mark at the right end of the status line (`powerMark`) is a battery, as high as the pieces beside it and nearly three cells wide. On mains power a bolt stands in it. On battery there is a light in it in the turning colours, which wanes to a grey crescent moon as they come to rest, so it says that too. The daemon sends one number for it, 0 to 255, already eased. Cells have `ϟ` and `▯`, ASCII `ac` and `bat`. A Mac without a battery shows the bolt.
 
@@ -83,6 +84,7 @@ What is drawn there is shapes, not characters, as on a web page: whole pixels fo
 - The strings at the right (`strings`, placed by `piece`) start at the last tab and take the rest of the row, at most 64 cells. They are anchored in cells from their start, so when a tab opens they are pushed aside with the same ease as the tabs, and under 12 cells they fade out before they are a stub. They get two numbers, how many agents work and how many wait, already on their way from what they were (`Fx::counted`), so nothing jumps. Those make them a little livelier and warmer and nobody can read them off the strings: the logos on the tabs count.
 - Their clock (`FLOW`) is made by the daemon: it adds up the time, slower as the colours come to rest and faster while agents work. A speed that is multiplied with a clock in the shader would make everything jump when it changes.
 - The ground of the logo stands on the line under the tabs, as a folder does. The row is one cell high and the y reaches down to that line, so a ground with a bottom edge of its own would cut through it.
+- What shows work moves by the clock at one steady speed, 20 times a second (`ph look lights`; with `60`, 60 on mains power and 30 on battery). A light that crosses the window in seconds shows its steps at 30, so at 20 it goes a third as fast.
 - A faint light over many pixels gets a grain of half a step (`grain`), or one sees rings in it.
 
 What a web page has and this cannot: names and titles are in the terminal's font, at its one size and on its cells, so there is no smaller or lighter text, and no spacing finer than a cell. The bar is one row high, so nothing has air above and below it.

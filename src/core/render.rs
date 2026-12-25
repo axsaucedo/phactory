@@ -401,7 +401,7 @@ impl Core {
     }
 
     /// The status line shows the power, and with `colours=auto` it decides
-    /// whether they rest. It is asked when
+    /// how soon the lights rest. It is asked when
     /// a window attaches, when the owner comes back to one, and this often while
     /// he is in it: macOS can tell us of a change only through a run loop, which
     /// the daemon does not have.
@@ -418,14 +418,14 @@ impl Core {
         self.fx.set_power(now);
         self.dirty = true;
         if was.is_some() && self.notice.is_none() && self.fx.look.choice(look::COLOURS) == "auto" {
-            let (key, text) = if now == Some(true) { ("plugged in", "colours keep turning") } else { ("on battery", "colours rest while you are idle") };
+            let (key, text) = if now == Some(true) { ("plugged in", "lights rest a minute after your last key") } else { ("on battery", "lights rest 5 s after your last key") };
             self.say(key, text.into());
         }
     }
 
     /// When the working mark of the clients drawn in cells turns on.
     pub(super) fn spin_due(&self) -> Option<Instant> {
-        (self.cells_move() && self.working && self.term_focus).then(|| self.spun.1 + SPIN)
+        (self.cells_move() && self.working && self.term_focus && !self.fx.idle()).then(|| self.spun.1 + SPIN)
     }
 
     /// When cells that fade or slide take their next step.

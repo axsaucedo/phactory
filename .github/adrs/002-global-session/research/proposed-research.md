@@ -1,5 +1,6 @@
 # Proposed research: one session that runs phactory
 
+Status: approved by the owner on 2026-12-25 ("yes sounds good"), with two additions, marked below. Round 1 is running.
 
 ## The question
 
@@ -33,6 +34,12 @@ Read how each of these does its one "main" session, and write a page per tool in
 - **Claude Code itself**: what it already offers a long-lived session (memory files, skills, hooks, subagents, scheduled prompts, messages between sessions, remote control), so that we use it and build nothing twice.
 - **The agent managers already in `kb/`** (cmux, herdr, tuios) and the GitHub Copilot app: whether any has a session above the others, and what it shows there.
 - **Orchestrators for coding agents** (Claude Code's agent teams, Codex's cloud tasks, and one or two open ones such as Gas Town): how a lead session keeps track of workers, and where that broke for the people who wrote about it.
+
+## Added by the owner on approval
+
+"i would also link it to knowledgebase, do research on muse, and instinct and grok and all these like openclaw that build knowledge as they build and profile and etc."
+
+- **Tools that build knowledge as they work.** Besides Hermes and OpenClaw: Muse, Instinct and Grok, as he named them, and any other that keeps a profile of its user and a memory that grows by itself. For each: what it writes down without being asked, in what form, how it finds it again, how it forgets or corrects, and what the user can see and edit. The first task of the desk research is to say exactly which products these names are, since each is used by more than one.
 
 ## Spikes
 
