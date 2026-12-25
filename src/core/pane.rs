@@ -263,6 +263,8 @@ pub struct Pane {
     /// The agent last seen in it, by its process, and the project that one was started in.
     /// While it runs the pane is in that (`Core::project_of`).
     pub(super) agent_project: (i32, String),
+    /// The plugin whose key opened it.
+    pub(super) plugin: String,
     /// The variables asked for it, which it has again after a restart.
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
@@ -546,6 +548,7 @@ impl Core {
                 fg_old: false,
                 project,
                 agent_project: Default::default(),
+                plugin: String::new(),
                 env: more.iter().filter(|(k, _)| !k.starts_with("PH_")).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
             },

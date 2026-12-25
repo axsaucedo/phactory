@@ -26,11 +26,11 @@ expect T.code=0 T.out="changed now"
 phrun L ls
 expect L.code=0 L.out!~="stolen" L.out~="session:"
 phrun N none
-expect N.code=1 N.out= N.err~="ph: none: " N.err~="plugins/none/plugin.conf has no line run = COMMAND"
+expect N.code=1 N.out= N.err~="ph: none: no line run = COMMAND in /" N.err~="/plugins/none/plugin.conf"
 phrun G gone
 expect G.code=1 G.out= G.err~="ph: gone: no program no-such-program on the PATH (" G.err~="/bin"
 phrun P plain
-expect P.code=1 P.err~="plugins/plain/plugin.conf is not there, or is not executable"
+expect P.code=1 P.err~="ph: plain: not there, or not executable: /" P.err~="/plugins/plain/plugin.conf"
 phrun B bad
 expect B.code=2 B.err~="unknown command \"bad\""
 phrun W "two words"

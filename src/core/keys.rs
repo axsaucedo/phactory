@@ -9,6 +9,7 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
+use crate::plug;
 use crate::rows;
 use crate::vt::{self, Key, Mode, Mods};
 use crate::clock::Instant;
@@ -361,7 +362,7 @@ impl Core {
     }
 
     /// The folder the focused pane's program is in now (not where it started).
-    fn here(&self) -> String {
+    pub(super) fn here(&self) -> String {
         self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
     }
 
@@ -383,6 +384,15 @@ impl Core {
         self.back = None; // a key goes where it says
         let none = Mods::empty();
         let k: &KeyEv = k;
+        // The files are read at each press of a key that ph has not, so a new plugin needs no restart.
+        if (k.mods == none || k.mods == Mods::SHIFT) && !k.text.is_empty() && rows::taken(&k.text).is_none()
+            && let Some(p) = plug::all(&self.dir().unwrap_or_default()).iter().find(|p| p.get("key") == k.text)
+        {
+            if let Err(e) = self.open_plugin(p) {
+                self.say(&p.name, e);
+            }
+            return;
+        }
         // A quick prompt's agent in the popup goes where a new pane would.
         if self.running().is_some() {
             match k.text.as_str() {

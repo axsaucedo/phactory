@@ -52,16 +52,40 @@ impl Plugin {
     /// looked for here, or what is said of a missing one would not say where.
     pub fn argv(&self, key: &str) -> Result<Vec<String>, String> {
         let mut argv: Vec<String> = self.get(key).split_whitespace().map(|w| w.strip_prefix("./").map_or(w.into(), |f| self.dir.join(f).display().to_string())).collect();
-        let Some(program) = argv.first_mut() else { return Err(format!("{}/plugin.conf has no line {key} = COMMAND", self.dir.display())) };
+        let Some(program) = argv.first_mut() else { return Err(format!("no line {key} = COMMAND in {}/plugin.conf", self.dir.display())) };
         use std::os::unix::fs::PermissionsExt;
         let runs = |p: &Path| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
         if program.contains('/') {
-            return if runs(Path::new(program)) { Ok(argv) } else { Err(format!("{program} is not there, or is not executable")) };
+            return if runs(Path::new(program)) { Ok(argv) } else { Err(format!("not there, or not executable: {program}")) };
         }
         let path = std::env::var("PATH").unwrap_or_default();
         let found = std::env::split_paths(&path).map(|d| d.join(&*program)).find(|p| runs(p));
         *program = found.ok_or(format!("no program {program} on the PATH ({path})"))?.display().to_string();
         Ok(argv)
+    }
+
+    /// Where its view opens.
+    pub fn place(&self) -> Result<&str, String> {
+        match self.get("place") {
+            "" => Ok("popup"),
+            p if ["popup", "right", "below", "tab"].contains(&p) => Ok(p),
+            p => Err(format!("place = {p} is not popup, right, below or tab")),
+        }
+    }
+
+    /// The key after ph's prefix that opens its view, empty without one, or why it does not get it.
+    pub fn key(&self, all: &[Plugin]) -> Result<&str, String> {
+        let key = self.get("key");
+        if key.chars().count() > 1 {
+            return Err(format!("key = {key} is not one character"));
+        }
+        if let Some(does) = rows::taken(key) {
+            return Err(format!("C-a {key} is ph's own ({does}); choose another key"));
+        }
+        match all.iter().find(|p| !key.is_empty() && p.get("key") == key) {
+            Some(p) if p.name != self.name => Err(format!("the plugin {} has C-a {key}; choose another key", p.name)),
+            _ => Ok(key),
+        }
     }
 
     /// What its programs know beside the variables of any pane.
@@ -81,14 +105,23 @@ impl Plugin {
     }
 
     /// Its line in `ph help`.
-    pub fn help(&self) -> String {
-        format!("  ph {:<26} {}", self.name, self.get("about"))
+    pub fn help(&self, all: &[Plugin]) -> String {
+        let key = self.key(all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| rows::keyed(&format!(" (C-a {k})"), client::leader()));
+        format!("  ph {:<26} {}{key}", self.name, self.get("about"))
     }
+}
+
+/// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.
+pub fn keys(ph_dir: &str) -> Vec<(String, String)> {
+    let all = all(ph_dir);
+    let key = |p: &Plugin| p.key(&all).ok().filter(|k| !k.is_empty()).map(|k| (format!("C-a {k}"), format!("{}: {}", p.name, p.get("about"))));
+    all.iter().filter_map(key).collect()
 }
 
 /// What `ph help` says of them, or nothing without any.
 pub fn help() -> String {
     let dir = client::dir();
-    let lines: Vec<String> = all(&dir).iter().filter(|p| !owned(&p.name)).map(Plugin::help).collect();
+    let all = all(&dir);
+    let lines: Vec<String> = all.iter().filter(|p| !owned(&p.name)).map(|p| p.help(&all)).collect();
     if lines.is_empty() { String::new() } else { format!("\n\nPlugins, from {dir}/plugins:\n{}", lines.join("\n")) }
 }

@@ -6,6 +6,7 @@ use super::list::List;
 use super::pane::env_of;
 use super::{Core, Tab, size};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
+use crate::plug::Plugin;
 use crate::proto::Req;
 
 pub(super) struct Popup {
@@ -48,7 +49,7 @@ const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
 const LEAST: (i32, i32) = (20, 5);
 
 impl Shape {
-    fn read(r: &Req) -> Result<Shape, String> {
+    fn read(size: &str, at: &str) -> Result<Shape, String> {
         let pair = |s: &str, or: (i32, i32), least: i32| match s.replace('%', "").split_once(['x', ',']) {
             _ if s.is_empty() => Ok(or),
             Some((a, b)) => match (a.trim().parse(), b.trim().parse()) {
@@ -57,7 +58,7 @@ impl Shape {
             },
             None => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
         };
-        Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
+        Ok(Shape { size: pair(size, CENTRED.size, 1)?, at: pair(at, CENTRED.at, 0)? })
     }
 
     pub(super) fn rect(&self, a: Rect) -> Rect {
@@ -98,7 +99,7 @@ impl Core {
     /// `ph popup`. One at a time: a second is refused, since whoever asks for
     /// it cannot know what the owner is doing in the first.
     pub(super) fn request_popup(&mut self, r: &Req) -> Result<PaneId, String> {
-        let shape = Shape::read(r)?;
+        let shape = Shape::read(&r.size, &r.at)?;
         if let Some(p) = &self.popup {
             return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
         }
@@ -128,29 +129,59 @@ impl Core {
     /// one in front, or only that.
     pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
         let again = self.popup.as_ref().is_some_and(|p| p.kind == Kind::Own(key));
+        let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
+        let mut argv = vec![ph()];
+        argv.extend(command.split(' ').chain(["--pane"]).map(String::from));
+        // About the agent in the popup, and seen from the pane under that.
+        argv.extend(name(self.running()).into_iter().chain(name(self.front())));
+        if let Err(e) = self.float(again, Kind::Own(key), argv, title, shape, &[]) {
+            self.say(&format!("C-{} {}", self.leader, if key == ' ' { "Space".into() } else { key.to_string() }), e);
+        }
+    }
+
+    /// What a key opens in a popup, in place of what floats there but for a quick prompt's agent,
+    /// which waits under it. `again`: it is what floats there, and only goes.
+    fn float(&mut self, again: bool, kind: Kind, argv: Vec<String>, title: &str, shape: Shape, env: &[(&str, String)]) -> Result<(), String> {
         if self.popup.as_ref().is_some_and(|p| !matches!(p.kind, Kind::Quick { .. })) {
             self.close_top();
         }
         if again {
-            return;
+            return Ok(());
         }
         let under = self.popup.take().map(Box::new);
         self.close_popup(); // the overview
-        let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
-        let front = name(self.front());
-        let mut argv = vec![ph()];
-        argv.extend(command.split(' ').chain(["--pane"]).map(String::from));
-        // About the agent in the popup, and seen from the pane under that.
-        argv.extend(name(under.as_ref().map(|u| u.id)).into_iter().chain(front));
-        let opened = self.open_popup(argv, "", title, shape, &[]);
-        match (&mut self.popup, opened) {
-            (Some(p), Ok(_)) => (p.kind, p.under) = (Kind::Own(key), under),
-            (p, Ok(_)) => *p = under.map(|u| *u),
-            (p, Err(e)) => {
-                *p = under.map(|u| *u);
-                self.say(&format!("C-{} {}", self.leader, if key == ' ' { "Space".into() } else { key.to_string() }), e);
-            }
+        let opened = self.open_popup(argv, "", title, shape, env);
+        match (&mut self.popup, &opened) {
+            (Some(p), Ok(_)) => (p.kind, p.under) = (kind, under),
+            (p, _) => *p = under.map(|u| *u),
         }
+        opened.map(|_| ())
+    }
+
+    /// A plugin's key: its view, in the place it names and about the folder of the pane in front. In
+    /// a popup the key again closes it, and one in a tab is there once: the key goes to it.
+    pub(super) fn open_plugin(&mut self, p: &Plugin) -> Result<(), String> {
+        let (argv, place, shape, env) = (p.argv("view")?, p.place()?, Shape::read(p.get("size"), "")?, p.env());
+        let there = self.panes.values().find(|q| q.plugin == p.name && (self.tab_of(q.id).is_some() == (place != "popup"))).map(|q| (q.id, q.exit.is_empty()));
+        if place == "popup" {
+            self.float(there.is_some(), Kind::Asked, argv, &p.name, shape, &env)?;
+        } else {
+            self.close_popup();
+            match there.filter(|_| place == "tab") {
+                Some((id, true)) => {
+                    self.focus_pane(id);
+                    return Ok(());
+                }
+                Some((id, false)) => self.close_pane(id), // it failed, and he tries again
+                None => {}
+            }
+            let (at, dir) = (self.front().filter(|_| place != "tab"), if place == "below" { Dir::V } else { Dir::H });
+            self.open(at, dir, "", argv, &self.here(), &env)?;
+        }
+        if let Some(q) = self.focus().and_then(|id| self.panes.get_mut(&id)).filter(|_| there.is_none() || place != "popup") {
+            q.plugin = p.name.clone();
+        }
+        Ok(())
     }
 
     /// A quick prompt that starts: its agent takes the place of the box it was

@@ -209,6 +209,12 @@ pub fn after_prefix(key: &str, ascii: bool) -> Option<char> {
     if k == "Space" { Some(if ascii { '_' } else { '␣' }) } else { k.chars().next().filter(|_| k.len() == 1) }
 }
 
+/// What ph does itself with this key after the prefix, if anything.
+pub fn taken(key: &str) -> Option<&'static str> {
+    let of = |k: &KeyRow| k.key.strip_prefix("C-a ").is_some_and(|all| all.split(' ').any(|w| w == key) || all.starts_with('1') && matches!(key.as_bytes(), [b'1'..=b'9']));
+    KEYS.iter().find(|k| of(k)).map(|k| k.does)
+}
+
 /// A command of ph's. One list again: `ph help` and the skill for agents
 /// (`ph skill`) are made from it, and main.rs runs no command that is not in it.
 pub struct Command {

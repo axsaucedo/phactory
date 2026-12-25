@@ -71,9 +71,9 @@ flowchart TD
   client --> fx & proc & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & temp & view & vt
+  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
-  find --> agents & client & draw & index & look & proc & rows & temp
+  find --> agents & client & draw & index & look & plug & proc & rows & temp
   fx --> auto & clock & draw & layout & look
   index --> agents & client & temp
   input --> clock & vt

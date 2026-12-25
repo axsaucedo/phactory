@@ -250,9 +250,10 @@ fn main() {
         "finder" => find::finder(&a[1..], ""),
         "keys" if arg(1).contains('=') => say(client::ask("", json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
-            let (leader, all) = (client::leader(), rows::KEYS.iter());
-            let said = |t: &str| rows::keyed(t, leader);
-            println!("{}", Value::Array(all.map(|k| json!({"key": said(k.key), "does": said(k.does), "command": said(k.command)})).collect()));
+            let leader = client::leader();
+            let said = |key: &str, does: &str, command: &str| json!({"key": rows::keyed(key, leader), "does": rows::keyed(does, leader), "command": rows::keyed(command, leader)});
+            let plugins = plug::keys(&client::dir()).into_iter().map(|(key, does)| said(&key, &does, &format!("ph press {key}")));
+            println!("{}", Value::Array(rows::KEYS.iter().map(|k| said(k.key, k.does, k.command)).chain(plugins).collect()));
             0
         }
         "keys" => find::finder(&a[1..], "?"),
@@ -337,7 +338,7 @@ fn main() {
             0
         }
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
-            t if t.is_empty() => say(plug::read(&client::dir(), &arg(1)).map(|p| p.help()).map_err(|_| format!("unknown command {:?}; ph help lists them", arg(1)))),
+            t if t.is_empty() => say(plug::read(&client::dir(), &arg(1)).map(|p| p.help(&plug::all(&client::dir()))).map_err(|_| format!("unknown command {:?}; ph help lists them", arg(1)))),
             t => {
                 print!("{}", rows::keyed(&t, client::leader()));
                 0
