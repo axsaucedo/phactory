@@ -120,6 +120,7 @@ const fn k(key: &'static str, on: On, command: &'static str, does: &'static str)
 pub const KEYS: &[KeyRow] = &[
     k("C-a s", On::Pane, "ph new --right PANE", "split right"),
     k("C-a i", On::Pane, "ph new --below PANE", "split below"),
+    k("C-a m", On::Pane, "ph move-pane PANE TAB", "move it to another tab: j k, its number or the mouse, then Enter"),
     k("C-a !", On::Pane, "ph move-pane PANE", "move it to a new tab"),
     k("C-a }", On::Pane, "ph swap-pane PANE", "change places with the next pane"),
     k("C-a {", On::Pane, "ph swap-pane PANE --back", "change places with the pane before"),

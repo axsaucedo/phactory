@@ -75,6 +75,8 @@ pub(super) struct Client {
     pub(super) pics: Vec<Has>,
     /// Its terminal says where the mouse is in pixels.
     pub(super) pixels: bool,
+    /// It says where the mouse is with no button down.
+    pub(super) hover: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -216,7 +218,7 @@ impl Core {
             }
             let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
-            let lead = self.fx.look.theme()[0];
+            let (lead, held) = (self.fx.look.theme()[0], self.held().is_some());
             let cl = &mut self.ui[i];
             let fitted;
             let own = (cl.win.cols, cl.win.rows);
@@ -257,6 +259,12 @@ impl Core {
             if fine != cl.pixels {
                 cl.pixels = fine;
                 bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });
+            }
+            // While he picks a tab for a pane it says where the pointer is. Without that it is as
+            // it was, by the clicks and drags of 1002, which the end of 1003 ends too.
+            if held != cl.hover {
+                cl.hover = held;
+                bytes.extend_from_slice(if held { b"\x1b[?1003h" } else { b"\x1b[?1003l\x1b[?1002h" });
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {

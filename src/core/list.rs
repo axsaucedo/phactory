@@ -47,6 +47,8 @@ const SEARCH_WORD: &str = "search";
 /// space bar the shader draws, since no font has it in the middle.
 const LETTER_ICON: u32 = 18;
 const SPACE_ICON: u32 = 20;
+/// The last line while a pane is being moved: a tab of its own.
+const NEW_TAB: PaneId = SEARCH - 3;
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
@@ -71,7 +73,7 @@ fn entry(id: PaneId) -> Option<usize> {
 
 /// An entry by its name, for the snapshot.
 pub(super) fn entry_name(id: PaneId) -> Option<String> {
-    if id == SEARCH { Some(SEARCH_WORD.into()) } else { entry(id).map(|i| ENTRIES[i].1.to_lowercase()) }
+    if id == NEW_TAB { Some("new tab".into()) } else if id == SEARCH { Some(SEARCH_WORD.into()) } else { entry(id).map(|i| ENTRIES[i].1.to_lowercase()) }
 }
 
 /// What the sidebar shows under the line to type in: what stays at the top, what
@@ -118,6 +120,17 @@ pub(super) struct List {
     pub(super) ask: Option<String>,
     /// In the sidebar: where he was when he began to search.
     pub(super) from: PaneId,
+    /// The pane that he moves to another tab, which he picks here.
+    pub(super) held: Option<Held>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Held {
+    pub(super) pane: PaneId,
+    /// He took it up in the list, and Escape leads back there.
+    inside: bool,
+    /// The number of a tab as far as he has typed it.
+    typed: usize,
 }
 
 /// A line of the list as drawn: whose it is, and what a click on it means.
@@ -165,6 +178,7 @@ pub(super) struct Side {
     prefix: bool,
     /// What was typed at its top, if he searched.
     typed: Option<String>,
+    held: Option<Held>,
     cells: Grid,
     top: usize,
     shown: PaneId,
@@ -258,7 +272,8 @@ impl Core {
     }
 
     fn by_tab(&self) -> bool {
-        self.fx.look.choice(look::GROUP) == "tabs"
+        // Where a pane can go is a tab, whatever he has the list by.
+        self.held().is_some() || self.fx.look.choice(look::GROUP) == "tabs"
     }
 
     /// The panes by project or by tab, those that wait first in each, the longest
@@ -345,6 +360,19 @@ impl Core {
             self.closed.insert(g.key);
         }
         self.side.from = None;
+    }
+
+    /// `C-a x` in the sidebar: the pane selected closes, and the next one is selected. In the
+    /// overview it is the way to close that, where who waits is selected and not he.
+    pub(super) fn close_listed(&mut self) -> bool {
+        let Some(id) = self.list_at().filter(|id| self.held().is_none() && self.list.is_none() && self.tab_of(*id).is_some()) else { return false };
+        self.list_step(1);
+        if self.list_at().is_none_or(|at| self.tab_of(at).is_none()) {
+            self.keyed().into_iter().for_each(|l| l.at = id);
+            self.list_step(-1);
+        }
+        self.discard(id);
+        true
     }
 
     /// `e`, and `C-a e`: every heading closes but that of what is selected, or of the pane in
@@ -521,6 +549,9 @@ impl Core {
         if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
             return self.view_key(e);
         }
+        if let (Some(held), Ev::Key(k)) = (self.held(), e) {
+            return self.held_key(held, k);
+        }
         let popup = self.list.is_some();
         let searching = self.keyed_ref().is_some_and(|l| l.typing);
         let k = match e {
@@ -651,8 +682,112 @@ impl Core {
         }
     }
 
+    // ---- moving a pane to another tab ----
+
+    pub(super) fn held(&self) -> Option<Held> {
+        self.keyed_ref().and_then(|l| l.held).filter(|h| self.tab_of(h.pane).is_some())
+    }
+
+    /// `C-a m`: the pane in front, or the one selected in the list, is taken up, and he picks
+    /// a tab for it in the sidebar, or without one in the overview.
+    pub(super) fn take_up(&mut self) {
+        let inside = self.keyed_ref().is_some_and(|l| l.what == What::Panes);
+        let Some(pane) = (if inside { self.list_at() } else { self.front() }) else { return };
+        if self.tab_of(pane).is_none() {
+            return self.say("cannot move it", "select a pane first".into());
+        }
+        if !inside {
+            self.close_popup();
+            if self.side_width() > 0 { self.enter_side() } else { self.toggle_list() }
+        }
+        self.keyed().into_iter().for_each(|l| *l = List { at: 0, held: Some(Held { pane, inside, typed: 0 }), ..Default::default() });
+        let all = self.places(pane);
+        let next = self.tab_of(pane).map_or(0, |t| t + 2);
+        // The next tab, or the last that there is.
+        let at = (next..=self.tabs.len()).find_map(|n| self.tab_place(n).filter(|p| all.contains(p))).or(all.first().copied());
+        match at {
+            Some(at) => self.keyed().into_iter().for_each(|l| l.at = at),
+            None => {
+                self.put_back();
+                self.say("cannot move it", "there is no other tab".into());
+            }
+        }
+    }
+
+    /// The heading of a tab, by its number.
+    fn tab_place(&self, n: usize) -> Option<PaneId> {
+        self.tabs.get(n.checked_sub(1)?).and_then(|t| self.heading_of(t.root.first()))
+    }
+
+    /// Where a pane can go: every tab but its own, and one of its own if it is not alone.
+    fn places(&self, pane: PaneId) -> Vec<PaneId> {
+        let own = self.heading_of(pane);
+        let alone = self.tab_of(pane).is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)));
+        (1..=self.tabs.len()).filter_map(|n| self.tab_place(n)).filter(|p| Some(*p) != own).chain((!alone).then_some(NEW_TAB)).collect()
+    }
+
+    /// The keys while he picks: j and k from tab to tab, a number, Enter and Escape. The keys
+    /// that go to another tab do that, and with it he has let go.
+    fn held_key(&mut self, held: Held, k: &KeyEv) -> bool {
+        match (k.key, k.cp) {
+            _ if tab_key(k).is_some() => return false,
+            (Key::Escape, _) => self.put_back(),
+            (Key::Enter, _) => self.put_down(held.pane),
+            (Key::ArrowDown, _) | (_, 'j') => self.list_step(1),
+            (Key::ArrowUp, _) | (_, 'k') => self.list_step(-1),
+            (_, c @ '0'..='9') => {
+                let (d, all) = (c as usize - '0' as usize, self.places(held.pane));
+                // 1 and then 2 is tab 12, if there is one.
+                let to = [held.typed * 10 + d, d].into_iter().find_map(|n| Some((n, self.tab_place(n).filter(|p| all.contains(p))?)));
+                if let (Some((typed, at)), Some(l)) = (to, self.keyed()) {
+                    (l.at, l.held) = (at, Some(Held { typed, ..held }));
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    fn put_back(&mut self) {
+        let back = self.held().filter(|h| h.inside).map(|h| List { at: h.pane, ..Default::default() });
+        if self.list.is_some() { self.list = back } else { self.side_keys = back }
+    }
+
+    /// `ph move-pane` to the tab he picked, and he goes with it.
+    fn put_down(&mut self, pane: PaneId) {
+        let Some(at) = self.list_at() else { return };
+        let tab = (1..=self.tabs.len()).find(|n| self.tab_place(*n) == Some(at)).unwrap_or(0);
+        self.log(serde_json::json!({"op": "move-pane", "pane": self.panes[&pane].name, "tab": tab, "from": format!("client {}", self.from.unwrap_or(0))}));
+        match self.move_pane(pane, tab as i64, Dir::H) {
+            Ok(()) => {
+                (self.list, self.side_keys) = (None, None);
+                self.focus_pane(pane);
+            }
+            Err(e) => self.say("cannot move it", e),
+        }
+    }
+
+    /// The list while he moves a pane: that one says so, and a new tab is at the end.
+    fn held_lines(&self, lines: &mut Vec<Line>, at: PaneId, b: &Brush) {
+        let Some(h) = self.held() else { return };
+        for l in lines.iter_mut().filter(|l| l.pane == Some(h.pane)) {
+            l.wash = 1;
+        }
+        if let Some(l) = lines.iter_mut().find(|l| l.pane == Some(h.pane)) {
+            l.right = vec![("moving".into(), Style { bold: true, ..draw::fg(look::bright(b.look.theme()[0])) })];
+        }
+        if self.places(h.pane).contains(&NEW_TAB) {
+            let on = at == NEW_TAB;
+            lines.push(Line::default());
+            lines.push(Line { pane: Some(NEW_TAB), head: true, text: vec![(" +  new tab".into(), Style { bold: true, ..draw::fg(if on { draw::BRIGHT } else { draw::DIM }) })], wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which: ICONS[0], lit: on, ..Default::default() }, ..Default::default() });
+        }
+    }
+
     /// What can be selected, in order.
     fn stops(&self, l: &List) -> Vec<PaneId> {
+        if let Some(h) = l.held {
+            return self.places(h.pane);
+        }
         if l.what != What::Panes {
             let mut all: Vec<PaneId> = self.view_lines(l, 0, BOTH, &self.brush()).iter().filter_map(|l| l.pane).collect();
             all.dedup();
@@ -746,6 +881,8 @@ impl Core {
         let popup = self.list_box();
         let Some(bx) = popup.or(self.side_box()).filter(|b| b.has(m.x, m.y)) else { return false };
         let up = m.b & 1 == 0;
+        // While he moves a pane the pointer picks as well, by the row it is on.
+        let points = m.b & 35 == 35 && self.held().is_some();
         if wheel && m.b & 2 == 0 {
             if popup.is_some() {
                 self.list_step(if up { -1 } else { 1 });
@@ -753,9 +890,9 @@ impl Core {
                 self.side.top = if up { self.side.top.saturating_sub(1) } else { self.side.top + 1 };
             }
         }
-        if click {
+        if click || points {
             let r = layout::inner(bx, self.pad());
-            if m.y == r.y && self.list.as_ref().is_none_or(|l| l.what == What::Panes) {
+            if m.y == r.y && self.held().is_none() && self.list.as_ref().is_none_or(|l| l.what == What::Panes) {
                 self.search();
                 return true;
             }
@@ -771,7 +908,7 @@ impl Core {
                     }
                     let hit = usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y);
                     // Here the selection says what is in view, so it goes to what is out of it.
-                    if let Some(i) = hit.as_ref().and_then(|l| [ABOVE, BELOW].iter().position(|id| l.pane == Some(*id))) {
+                    if let Some(i) = hit.as_ref().filter(|_| self.held().is_none()).and_then(|l| [ABOVE, BELOW].iter().position(|id| l.pane == Some(*id))) {
                         self.keyed().into_iter().for_each(|l| l.at = next[i].unwrap_or(l.at));
                         return true;
                     }
@@ -785,8 +922,8 @@ impl Core {
                     zones.turn_to(r.h, top, &self.brush());
                     let hit = zones.placed(r.h, top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone());
                     match hit.as_ref().and_then(|l| l.pane) {
-                        Some(ABOVE) => self.side.top = top.saturating_sub(page),
-                        Some(BELOW) => self.side.top = top + page,
+                        Some(ABOVE) if click => self.side.top = top.saturating_sub(page),
+                        Some(BELOW) if click => self.side.top = top + page,
                         _ => {}
                     }
                     hit.filter(|l| l.pane != Some(ABOVE) && l.pane != Some(BELOW))
@@ -798,7 +935,11 @@ impl Core {
                 }
                 return true;
             }
-            if let Some(id) = hit.and_then(|l| l.pane) {
+            let id = hit.and_then(|l| l.pane);
+            if let Some(h) = self.held() {
+                let place = id.and_then(|id| self.heading_of(id)).or(id).filter(|p| self.places(h.pane).contains(p));
+                self.keyed().zip(place).into_iter().for_each(|(l, p)| l.at = p);
+            } else if let Some(id) = id {
                 self.jump(Some(id));
             }
         }
@@ -817,7 +958,9 @@ impl Core {
             return self.view_lines(l, at, w, b);
         }
         // The shader has its icons for the sidebar only, so these are characters.
-        group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), !l.filter.is_empty(), false, w, b)
+        let mut lines = group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), !l.filter.is_empty(), false, w, b);
+        self.held_lines(&mut lines, at, b);
+        lines
     }
 
     fn side_typed(&self) -> &str {
@@ -826,7 +969,7 @@ impl Core {
 
     /// What an entry is called.
     fn entry_label(&self, i: usize) -> &'static str {
-        if i == SWITCH { self.fx.look.choice(look::GROUP) } else { ENTRIES[i].1 }
+        if i == SWITCH { if self.by_tab() { "tabs" } else { "projects" } } else { ENTRIES[i].1 }
     }
 
     /// Whether an entry has a name that begins as typed. Not anywhere in it, or a few
@@ -861,6 +1004,7 @@ impl Core {
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
         let mut body = group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b);
+        self.held_lines(&mut body, at, b);
         // So is the number of a tab, if a key goes there.
         for l in body.iter_mut().filter(|l| self.prefix && (1..=9).contains(&l.icon.which)) {
             l.icon.lit = true;
@@ -885,8 +1029,8 @@ impl Core {
         let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
         let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| l.filter.clone());
         let rows = self.side_panes();
-        let late = self.auto_late();
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix) == (late, self.prefix);
+        let (late, held) = (self.auto_late(), self.held());
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix, s.held) == (late, self.prefix, held);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
             let mut zones = self.side_zones(&self.groups(&rows, self.side_typed()), at, r, brush);
@@ -928,7 +1072,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, cells: g, top, shown, under, row, icons, rows: rows_of };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, held, cells: g, top, shown, under, row, icons, rows: rows_of };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }

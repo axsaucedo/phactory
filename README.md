@@ -87,7 +87,7 @@ Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another 
 |---|---|
 | `C-a s`, `C-a i` | split right, split below, in the folder the pane's program is in now |
 | `C-a c` | a new tab there |
-| `C-a x` | close the pane. A temporary one is discarded, and can be brought back for a day |
+| `C-a x` | close the pane, or in the sidebar the one selected there. A temporary one is discarded, and can be brought back for a day |
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
 | `C-a n`, `C-a 1`..`9` | next or numbered tab |
@@ -107,6 +107,7 @@ Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another 
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
+| `C-a m` | move the pane to another tab: the sidebar (or without it the overview) shows the tabs, you pick one with `j` and `k`, its number or the mouse, and Enter moves it. Escape leaves it where it is. In the sidebar it is the pane selected there |
 | `C-a !` | move the pane to a tab of its own |
 | `C-a }`, `C-a {` | the pane changes places with the next pane, or the one before |
 | `C-a =` | rearrange the tab's panes: columns, rows, the one you are in large at the left, or on top, tiled, and then as you had them. `ph layout 2 tiled` goes to one at once |
