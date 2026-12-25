@@ -1,0 +1,62 @@
+# With more tabs than the row has room for, it scrolls as a browser's. The owner, 2026-12-25: "similar to
+# chrome/firefox on tabs where if i scroll horiz on the tabs i would scroll back and forth".
+ref: own
+term T 80 24
+term G 80 24 +shader
+phrun R rename-tab 1 one
+newtab B fake agent
+phrun R rename-tab 2 bakery
+newtab C fake sh
+phrun R rename-tab 3 phactory
+newtab D fake sh
+phrun R rename-tab 4 lantern
+newtab E fake sh
+phrun R rename-tab 5 garden
+newtab F fake sh
+phrun R rename-tab 6 factory
+newtab H fake sh
+phrun R rename-tab 7 phactory
+newtab I fake sh
+phrun R rename-tab 8 harbour
+tab 1
+# All 8 do not fit: names keep 8 letters, and the marks say how many are further on.
+expect T.row.0=" φ   1 one   2 bakery ›   3 phactory   4 lantern   5 garden   6 factory       2›"
+expect G.fx.logo=4 G.fx.tab.1=4,7 G.fx.tab.7=78,2 G.fx.tab.8=78,2
+# Six columns sideways are a tab, and the tab in front stays: five do nothing yet.
+termraw T "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
+expect T.row.0~=" φ   1 one " active=1
+termraw T "\x1b[<67;30;1M"
+expect T.row.0=" φ  ‹1   2 bakery ›   3 phactory   4 lantern   5 garden   6 factory           2›" active=1
+# One notch of a wheel, which is three reports, is one too, and with shift it is the same.
+termraw T "\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M"
+expect T.row.0=" φ  ‹2   3 phactory   4 lantern   5 garden   6 factory   7 phactory           1›" active=1
+expect G.fx.tab.1=4,3 G.fx.tab.2=4,3 G.fx.tab.3=8,12
+# The tab that is under the pointer is the one that is drawn there, not the one that was.
+termraw T "\x1b[<0;25;1M\x1b[<0;25;1m"
+expect active=4 T.row.0~=" φ  ‹2   3 phactory   4 lantern "
+termraw T "\x1b[<0;11;1M\x1b[<0;11;1m"
+expect active=3 T.row.0~=" φ  ‹2   3 phactory   4 lantern "
+termraw T "\x1b[<0;66;1M\x1b[<0;66;1m"
+expect active=7 T.row.0~=" φ  ‹2   3 phactory   4 lantern "
+# A mark is no tab.
+termraw T "\x1b[<0;6;1M\x1b[<0;6;1m\x1b[<0;79;1M\x1b[<0;79;1m"
+expect active=7
+# One that waits out of view shows in the mark at its side, in its colour and with its line.
+say B ask
+expect B.shown=blocked T.sgr.4.0="\x1b[0;4;38;2;251;183;41m" T.sgr.5.0="\x1b[0;4;38;2;251;183;41m"
+# It goes no further than its ends.
+termraw T "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
+expect T.row.0=" φ  ‹3   4 lantern   5 garden   6 factory   7 phactory   8 harbour" active=7
+# Another tab in front comes into view, by a key and by a command.
+termkeys T M-1
+expect active=1 T.row.0~=" φ   1 one   2 bakery "
+focus I
+expect active=8 T.row.0~=" 8 harbour"
+focus B
+expect active=2 T.row.0~=" φ  ‹1   2 bakery "
+# With room for all there are no marks and nothing to scroll.
+termsize G 160 24
+termsize T 160 24
+expect T.row.0~=" φactory   1 one   2 bakery " T.row.0~="8 harbour" T.row.0!~="‹"
+termraw T "\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M"
+expect T.row.0~=" φactory   1 one "

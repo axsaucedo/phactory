@@ -508,15 +508,24 @@ impl Core {
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
-        let bar = draw::tab_bar(&mut top, &tabs, self.prefix, &brush);
-        self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
+        // The tab in front comes into view when another one is, or the row is another one.
+        let now = (self.tabs.get(self.cur).map_or(0, |t| t.root.first()), tabs.len(), cols);
+        let show = (self.row.shown != now).then_some(self.cur);
+        let bar = draw::tab_bar(&mut top, &tabs, self.prefix, (self.row.first, show), &brush);
+        (self.row.first, self.row.shown) = (bar.seen.0, now);
+        // A click finds only what is in the row, so those that are not have no columns here.
+        self.tab_spans = bar.tabs.iter().enumerate().map(|(i, t)| if i >= bar.seen.0 && i < bar.seen.1 { (t.from, t.to) } else { (t.from, t.from) }).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = v.marks.iter().map(|m| m.0).max_by_key(|s| draw::rank(s)).unwrap_or("none");
             // The two columns of `+3` have the place of one logo or of two.
             let more = if v.more == 0 { 0 } else if bar.apart { 1 } else { 2 };
-            let marks = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n("none", more)).collect();
+            let mut marks: Vec<_> = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n("none", more)).collect();
+            // Scrolled out it stands where the mark at that side is, which has no logos.
+            if !(bar.seen.0..bar.seen.1).contains(&scene.tabs.len()) {
+                marks.clear();
+            }
             scene.tabs.push(fx::TabAt { id: t.root.first(), at: *at, state, marks });
         }
         // What has the light: the list, the sidebar, or the pane with the keys.

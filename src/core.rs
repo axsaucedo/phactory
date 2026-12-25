@@ -101,6 +101,16 @@ pub struct Config {
     pub client_buffer: usize,
 }
 
+/// The tab row where the tabs do not fit: a window onto a longer one.
+#[derive(Default)]
+struct TabRow {
+    first: usize,
+    /// The wheel's reports since the last tab it went by.
+    turned: i32,
+    /// The tab in front, how many there are, and the window's columns, when it was last brought into view.
+    shown: (PaneId, usize, u16),
+}
+
 pub struct Core {
     cfg: Config,
     tx: Sender<Msg>,
@@ -151,6 +161,7 @@ pub struct Core {
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
     tab_spans: Vec<(i32, i32)>,
+    row: TabRow,
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
@@ -260,6 +271,7 @@ impl Core {
             typist: None,
             repeat: None,
             tab_spans: Vec::new(),
+            row: TabRow::default(),
             waits: Vec::new(),
             log: None,
             last: None,

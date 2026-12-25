@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
 /// Two clicks closer than this, on the same cell, are a double click.
+/// So many columns of the fingers' way scroll the tab row by one tab.
+const TAB_TURN: i32 = 6;
 const CLICK_TIME: Duration = Duration::from_millis(400);
 /// How long a selection is still shown after it was copied.
 const FLASH: Duration = Duration::from_millis(look::COPY as u64);
@@ -540,6 +542,10 @@ impl Core {
                 return;
             }
         }
+        if wheel && m.y < self.area().y && self.list.is_none() && self.popup.is_none() {
+            self.turn_row(m.b);
+            return;
+        }
         // The sidebar's edge is its line and that of the pane beside it, as between
         // two panes, but not under something that floats there.
         let edge = self.area().x;
@@ -689,6 +695,18 @@ impl Core {
     }
 
     /// The pointer moved with the button held.
+    /// The wheel over the tab row scrolls it and leaves the tab in front, as a browser's.
+    /// Ghostty sends a report for each column the fingers go sideways and for each row
+    /// they go up or down, which is two columns, and three for a notch of a wheel.
+    fn turn_row(&mut self, b: u32) {
+        let d: i32 = if b & 2 != 0 { 1 } else { 2 } * if b & 1 == 0 { -1 } else { 1 };
+        // Back the other way it answers at once, without what was left.
+        self.row.turned = if self.row.turned.signum() == -d.signum() { d } else { self.row.turned + d };
+        let tabs = self.row.turned / TAB_TURN;
+        self.row.turned %= TAB_TURN;
+        self.row.first = self.row.first.saturating_add_signed(tabs as isize);
+    }
+
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Side { grab } => self.set_side_width(m.x - grab),
