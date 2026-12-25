@@ -384,9 +384,10 @@ def icons(d, c, sh):
     d.look("group=tabs"); c.run(0.6); im = c.image(); a = draw()
     heads = [y for y in range(ROWS) if (c.pal[170 + y // 2] >> 12 * (y % 2) & 0xfff) >> 1 & 7 > 1]; y = heads[0]
     c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.6); im = c.image(); b = draw(); px = lambda a, x, dy: tuple(int(v) for v in a[y * CH + dy, 2 * CW + x])
+    at = np.s_[y * CH + 12:y * CH + 26, 2 * CW + 4:2 * CW + 18]; ink = a[at].max(axis=2) > 240   # behind its number the row may be lit
     lines, free = [(px(v, 8, 8), px(v, 22, 20)) for v in (a, b)], (px(a, 2, 20), px(a, 8, 30))
     out[f"icons: the {len(heads)} headings by tab are corners, with a line on top and one at the right and no other {free}"] = min(max(v) for v in lines[0]) > 200 and max(max(v) for v in free) < 25
-    out["icons: the lines of a tab that is closed are dim, and its number is as it was"] = all(40 < max(z) < 0.55 * max(x) for x, z in zip(*lines)) and np.abs(a - b)[y * CH + 12:y * CH + 26, 2 * CW + 4:2 * CW + 18].max() == 0
+    out["icons: the lines of a tab that is closed are dim, and its number is as it was"] = all(40 < max(z) < 0.55 * max(x) for x, z in zip(*lines)) and ink.sum() > 20 and np.abs(a - b)[at][ink].max() <= 2
     c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.3); d.look("group=projects"); c.run(0.6)
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
