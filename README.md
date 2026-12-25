@@ -199,19 +199,19 @@ If the daemon was stopped with `ph kill-server`, the folders of what was open ar
 ph can start an agent by itself, at set times:
 
 ```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop "Run the weekly dependency check skill"
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop "Run the weekly dependency check skill"
 # deps-check: every Saturday at 09:00, next 2026-12-26 09:00
 ```
 
-Or ask any agent in ph for it: "scan the jobs every Saturday at 9". The time is `hourly`, `daily 07:00`, `weekly sat 09:00` or five fields of cron. `--agent codex` takes another agent, `--model claude-opus-5-6` a model by its whole id, `--timeout 2h` ends a run that takes longer, and `--cmd "make report"` runs a command in place of an agent.
+Or ask any agent in ph for it: "check the dependencies every Saturday at 9". The time is `hourly`, `daily 07:00`, `weekly sat 09:00` or five fields of cron. `--agent codex` takes another agent, `--model claude-opus-5-6` a model by its whole id, `--timeout 2h` ends a run that takes longer, and `--cmd "make report"` runs a command in place of an agent.
 
 A run is a pane in the tab `auto`, with the automation's name. It takes neither your keys nor your screen. ph gives it no permissions and takes none away: if the agent asks something, it waits in its pane, and you are told as of any agent. The pane stays until the next run.
 
 ```sh
 ph auto                    # each one: when, how the last run went, the next, whether it is overdue
-ph auto log deps-check     # its runs; with the id of one, what was on its screen
-ph auto run deps-check     # now
-ph auto pause deps-check   # and ph auto resume deps-check
+ph auto log deps-check      # its runs; with the id of one, what was on its screen
+ph auto run deps-check      # now
+ph auto pause deps-check    # and ph auto resume deps-check
 ph auto edit deps-check --when "daily 07:00"
 ph auto rm deps-check
 ```
@@ -356,8 +356,8 @@ ph quick --right -c . --agent codex "count the tests"   # Codex, in this folder,
 ph quick --shell "make test"      # a command in your shell, here, which stays open
 ph keep p5 --name lamp            # it stays: a name, and its folder in ~/.ph/kept
 ph tmp list                       # what is temporary or held; ph tmp restore brings the last one back
-ph auto add jobs --when "weekly sat 09:00" -c ~/code/jobs "Run the dependency check"   # an agent at set times (see Automations)
-ph auto                           # what runs by itself: last, next, overdue; ph auto log jobs for its runs
+ph auto add deps --when "weekly sat 09:00" -c ~/code/shop "Check the dependencies"   # an agent at set times (see Automations)
+ph auto                           # what runs by itself: last, next, overdue; ph auto log deps for its runs
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # notifications: what is set (see Notifications)
