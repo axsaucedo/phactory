@@ -487,7 +487,7 @@ fn ls(as_json: bool) -> i32 {
             panes.iter().map(move |p| {
                 let mut row = json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "session": p["session"], "parent": p["parent"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 });
                 // The list has only panes, and this is about one that is gone, so each says it.

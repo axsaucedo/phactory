@@ -8,10 +8,11 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
+mod children;
 mod keys;
 mod list;
 mod pane;
@@ -693,12 +694,12 @@ impl Core {
         self.drop_subs(dropped);
         for ev in seen {
             match ev {
-                Some((st, k, msg)) => {
+                Some(r) => {
                     self.note_reporter(id);
-                    self.reported(id, &st, &k, &msg);
+                    if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
                 }
                 None => {
-                    if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                    if self.panes.get(&id).is_some_and(|p| p.state != "none" || !p.children.is_empty()) {
                         self.set_status(id, "none", "", "");
                         self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
@@ -1116,8 +1117,9 @@ impl Core {
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
     fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        p.agent_says(state, msg);
         match (p.behind, state) {
-            (1.., "working") if p.state != "blocked" => {}
+            (1.., "working") if p.own.0 != "blocked" => {}
             // He has answered something that runs behind it: it waits again.
             (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
             (_, "blocked") => self.set_status(id, state, kind, msg),
@@ -1134,7 +1136,7 @@ impl Core {
     fn turn_ended(&mut self, id: PaneId, behind: usize) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.behind = behind;
-        if behind > 0 && p.state != "blocked" {
+        if behind > 0 && p.own.0 != "blocked" {
             self.set_status(id, "done", "", &still(behind));
         }
         self.run_turns(id);
@@ -1149,7 +1151,19 @@ impl Core {
         self.run_turns(id);
     }
 
+    /// The state of the pane's agent itself. None, or an end of its program, is also the
+    /// end of what ran behind it.
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.own = (state.into(), msg.into(), kind.into());
+        if state == "none" || p.pid == 0 {
+            p.children.clear();
+        }
+        self.settle(id);
+    }
+
+    /// What the pane shows (`Core::settle`), and who is told of it.
+    fn show_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         if p.state != state || p.kind != kind {

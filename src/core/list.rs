@@ -446,6 +446,7 @@ impl Core {
             says: says(p, state),
             age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
             program: fg.prog,
+            children: p.count,
         }
     }
 
@@ -1318,10 +1319,16 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
     let name = plain(if r.front || r.waits || r.id == at { draw::BRIGHT } else { draw::DIM });
     let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty() && !b.logos()).map(|i| format!("{i} ")).unwrap_or_default();
     let state = b.state(&r.state);
+    // At the right, where a narrow sidebar cuts nothing.
+    let many = match r.children {
+        0 => String::new(),
+        n if r.age.is_empty() => format!("+{n}"),
+        n => format!("+{n} "),
+    };
     out.push(Line {
         pane: Some(r.id),
         text: vec![("  ".to_string(), state), sign, (icon, plain(lead)), (r.name.clone(), name), (more, plain(draw::DIM))],
-        right: vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })],
+        right: vec![(many, plain(draw::DIM)), (r.age.clone(), if r.waits { state } else { plain(draw::GREY) })],
         wash,
         ..Default::default()
     });

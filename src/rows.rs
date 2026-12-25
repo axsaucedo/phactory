@@ -31,6 +31,8 @@ pub struct Row {
     pub says: String,
     /// How long it has been in its state.
     pub age: String,
+    /// How many subagents work behind its agent.
+    pub children: usize,
 }
 
 impl Row {

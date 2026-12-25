@@ -1,6 +1,7 @@
 // The socket's requests: one arm per op, `ph wait`, and the state snapshot.
 // Not here: framing and connections (server.rs), and the work behind an op,
 // which is a method in the file it belongs to.
+use super::children;
 use super::pane::{Fg, Pane};
 use super::popup::Kind;
 use super::render::Client;
@@ -279,12 +280,13 @@ impl Core {
                 Reply::ok()
             }
             // `ph hook`: Claude Code begins a turn, or has ended one with `a`
-            // things still running behind it.
+            // things still running behind it, or its subagent `name` asks for `data`.
             "hook" => match need(target) {
                 Ok(id) => {
                     match r.text.as_str() {
                         "began" => self.turn_began(id),
                         "ended" => self.turn_ended(id, r.a.max(0) as usize),
+                        "asks" => self.child_asks(id, &r.name, &String::from_utf8_lossy(&r.data)),
                         other => return Some(Reply::err(format!("unknown event {other:?}"))),
                     }
                     Reply::ok()
@@ -655,7 +657,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
+                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,
