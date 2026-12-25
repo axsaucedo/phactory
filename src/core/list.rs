@@ -282,7 +282,7 @@ impl Core {
         let (by_tab, filter) = (self.by_tab(), Filter::new(typed));
         let new = |key: &str, tab: Option<&Row>| Group {
             key: key.into(),
-            name: tab.map_or_else(|| folder_name(key), |r| format!("{} {}", r.tab + 1, r.tab_name)),
+            name: tab.map_or_else(|| folder_name(key), |r| format!("{} {}", r.number(), r.tab_name)),
             of: String::new(),
             pinned: !by_tab && self.pins.iter().any(|p| p == key),
             closed: typed.is_empty() && self.closed.contains(key),
@@ -291,7 +291,7 @@ impl Core {
         let mut out: Vec<Group> = self.pins.iter().filter(|_| !by_tab).map(|p| new(p, None)).collect();
         // The number of its tab is among what a pane is found by, and the name of its project,
         // whose path would have every word in it that his folders do.
-        let found = |o: &Open| o.row.is_in(&format!("{} {}", o.row.tab + 1, if by_tab { String::new() } else { folder_name(&o.project) }), &filter);
+        let found = |o: &Open| o.row.is_in(&format!("{} {}", o.row.number(), if by_tab { String::new() } else { folder_name(&o.project) }), &filter);
         for o in all.iter().filter(|o| typed.is_empty() || found(o)) {
             let key = self.group_of(o.row.id, &o.project);
             let i = out.iter().position(|g| g.key == key).unwrap_or_else(|| {
@@ -312,7 +312,7 @@ impl Core {
         // A number is first of all the tab that has it, and there the pane in front, before
         // others with it somewhere.
         if let Ok(n) = typed.trim().parse::<usize>() {
-            let far = |o: &Open| (o.row.tab + 1 != n) as u8 * 2 + self.tabs.get(o.row.tab).is_none_or(|t| t.active != o.row.id) as u8;
+            let far = |o: &Open| (o.row.number() != n) as u8 * 2 + self.tabs.get(o.row.tab).is_none_or(|t| t.active != o.row.id) as u8;
             out.iter_mut().for_each(|g| g.panes.sort_by_key(far));
             out.sort_by_key(|g| g.panes.iter().map(far).min().unwrap_or(3));
         }
@@ -433,6 +433,7 @@ impl Core {
         let name = if agent.is_empty() { fg.prog.clone() } else { [named, p.auto.clone(), tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
         Row {
             tab: tab.unwrap_or(usize::MAX),
+            lead: tab.is_some() && tab == self.lead_tab(),
             tab_name,
             id: p.id,
             pane: p.name.clone(),
@@ -699,7 +700,7 @@ impl Core {
         let all = self.places(pane);
         let next = self.tab_of(pane).map_or(0, |t| t + 2);
         // The next tab, or the last that there is.
-        let at = (next..=self.tabs.len()).find_map(|n| self.tab_place(n).filter(|p| all.contains(p))).or(all.first().copied());
+        let at = (next..=self.numbered()).find_map(|n| self.tab_place(n).filter(|p| all.contains(p))).or(all.first().copied());
         match at {
             Some(at) => self.keyed().into_iter().for_each(|l| l.at = at),
             None => {
@@ -718,7 +719,7 @@ impl Core {
     fn places(&self, pane: PaneId) -> Vec<PaneId> {
         let own = self.heading_of(pane);
         let alone = self.tab_of(pane).is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)));
-        (1..=self.tabs.len()).filter_map(|n| self.tab_place(n)).filter(|p| Some(*p) != own).chain((!alone).then_some(NEW_TAB)).collect()
+        (1..=self.numbered()).filter_map(|n| self.tab_place(n)).filter(|p| Some(*p) != own).chain((!alone).then_some(NEW_TAB)).collect()
     }
 
     /// The keys while he picks: j and k from tab to tab, a number, Enter and Escape. The keys
@@ -751,7 +752,7 @@ impl Core {
     /// `ph move-pane` to the tab he picked, and he goes with it.
     fn put_down(&mut self, pane: PaneId) {
         let Some(at) = self.list_at() else { return };
-        let tab = (1..=self.tabs.len()).find(|n| self.tab_place(*n) == Some(at)).unwrap_or(0);
+        let tab = (1..=self.numbered()).find(|n| self.tab_place(*n) == Some(at)).unwrap_or(0);
         self.log(serde_json::json!({"op": "move-pane", "pane": self.panes[&pane].name, "tab": tab, "from": format!("client {}", self.from.unwrap_or(0))}));
         match self.move_pane(pane, tab as i64, Dir::H) {
             Ok(()) => {
@@ -1285,7 +1286,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
             right.push((sign.into(), plain(draw::GREY)));
         }
         let lit = id == at || front;
-        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit };
+        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.number() as u32), pin: g.pinned.then_some(0), lit };
         // All of it or nothing: a piece of it would say something else.
         let taken: i32 = text.iter().chain(&right).map(|t| columns(&t.0)).sum();
         if g.key == MISC && taken + 3 > w {
@@ -1297,7 +1298,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
         for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
             let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
             if !by_tab {
-                more += &format!("{dot}tab {}", r.tab + 1);
+                more += &format!("{dot}tab {}", r.number());
             }
             if !by.is_empty() {
                 more += &format!(" {} {by}", if b.ascii { "<-" } else { "←" });

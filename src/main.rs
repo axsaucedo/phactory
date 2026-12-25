@@ -250,6 +250,7 @@ fn main() {
             0
         }
         "keys" => find::finder(&a[1..], "?"),
+        "lead" => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
@@ -487,7 +488,7 @@ fn ls(as_json: bool) -> i32 {
     let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&popup).collect();
     let tabs: Vec<(&Value, &Vec<Value>)> = all.iter().filter_map(|t| Some((*t, t["panes"].as_array()?))).collect();
     let count_tabs = tabs.len() - popup.is_some() as usize;
-    let number = |i: usize| if i < count_tabs { i + 1 } else { 0 };
+    let number = |i: usize| if i < count_tabs && tabs[i].0["lead"] != true { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();
     if as_json {
@@ -496,7 +497,7 @@ fn ls(as_json: bool) -> i32 {
             panes.iter().map(move |p| {
                 let mut row = json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true,
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 });
                 // The list has only panes, and this is about one that is gone, so each says it.
@@ -519,7 +520,7 @@ fn ls(as_json: bool) -> i32 {
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {
-        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
+        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["lead"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });

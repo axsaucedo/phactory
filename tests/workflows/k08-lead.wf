@@ -1,0 +1,121 @@
+# The way in to the lead, the one session that is always a key away: a click on the φ, C-a g and M-0 open the pane
+# `lead` or go to it, and from it lead back. The owner, 2026-12-25, of "A click on φ, and C-a g, open or go to the pane
+# lead in a tab of its own; the same again takes you back": "ok", and "also alt-0". ph knows only the command that opens
+# the pane. The lead's tab has no number and no place in the row, so M-1..9 are what they were.
+ref: own
+term T 140 40
+expect clients=1 tabs=1
+newtab A fake agent
+newtab B fake keys
+expect B.text~="keys ready" tabs=3 active=3
+# With no command each way in says how to set one, and does nothing else.
+termkeys T C-a g
+expect T.row.39~="no command starts the lead yet: ph lead cmd=COMMAND sets it" tabs=3 focus=B
+advance 3000
+expect T.row.39!~="ph lead cmd"
+termkeys T M-0
+expect T.row.39~="ph lead cmd=COMMAND sets it" tabs=3 focus=B
+advance 3000
+expect T.row.39!~="ph lead cmd"
+termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
+expect T.row.39~="ph lead cmd=COMMAND sets it" tabs=3 focus=B unhandled=0
+phrun L lead
+expect L.code=1 L.err~="ph lead cmd=COMMAND sets it"
+phrun L lead start=x
+expect L.code=1 L.err~="there is cmd=COMMAND"
+expect B.text!~="got"
+# The command opens the pane itself, as the program that is the lead now does.
+write lead.sh "$PH_BIN new -n lead -- $PH_FAKE agent && $PH_BIN focus lead"
+phrun L lead "cmd=. $PH_DIR/lead.sh"
+expect L.code=0 L.out~="lead.sh" tabs=3
+# Each of the three opens it, goes to it, and leads back to where he was.
+termkeys T C-a g
+expect focus=lead lead.text~="ready" tabs=4 active=4 lead.state=idle
+termkeys T C-a g
+expect focus=B active=3 tabs=4
+termkeys T M-1 M-0
+expect focus=lead
+termkeys T M-0
+expect focus=p1 active=1
+termkeys T M-2
+termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
+expect focus=lead tabs=4
+termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
+expect focus=A active=2
+phrun L lead
+expect L.code=0 L.out=lead focus=lead
+phrun L lead
+expect L.code=0 L.out=A focus=A
+# So does one that he came to in another way, and from what floats and from the sidebar.
+focus lead
+termkeys T M-0
+expect focus=A
+termkeys T C-a w
+expect view=overview
+termkeys T C-a g
+expect view= focus=lead
+termkeys T C-a S M-0
+expect view= focus=A
+termkeys T C-a m M-0
+expect side_at= focus=lead
+phrun K look sidebar=off
+# It is not in the row, and no key for a numbered tab goes there: 3 tabs, so M-4 is nothing.
+expect T.row.0~=" 1 " T.row.0~=" 2 " T.row.0~=" 3 " T.row.0!~=" 4 "
+termkeys T M-3 M-4
+expect focus=B
+termkeys T C-a n
+expect active=1
+termkeys T C-S-Tab
+expect active=3
+termkeys T M-0 C-Tab
+expect active=1
+termkeys T M-0 C-S-Tab
+expect active=3
+# A new tab has the next number, and the lead's is still behind it.
+termkeys T C-a c
+expect tabs=5 active=4 lead.tab=5 T.row.0~=" 4 "
+termkeys T M-3 M-4
+expect active=4
+termkeys T C-a x
+expect tabs=4 active=3 focus=B lead.tab=4
+# No command takes its tab for a numbered one.
+phrun N focus --tab 4
+expect N.code=1 N.err~="tabs are numbered 1 to 3"
+phrun N move-tab 1 4
+expect N.code=1 N.err~="tabs are numbered 1 to 3"
+phrun N close-tab 4
+expect N.code=1 lead.state=idle
+phrun N move-pane lead 1
+expect N.code=1 N.err~="the lead keeps a tab of its own"
+# For an agent it is a pane like any other, which says that it is the lead.
+write one.sh "$PH_BIN ls --json | jq -c '[.[] | select(.lead) | .pane, .tab]' > one; $PH_BIN ls --json | jq -c '[.[] | select(.lead | not) | .tab]' >> one; cat one"
+newtab S /bin/sh
+say S sh $PH_DIR/one.sh
+expect@20 S.text~="[\"lead\",0]" S.text~="[1,2,3,4]"
+kill S
+phrun N ls
+expect N.out~="\n 0 "
+# Closed, it leads him back, and the next time it is opened anew.
+termkeys T M-2 M-0
+expect focus=lead
+termkeys T C-a x
+expect tabs=3 focus=A
+termkeys T M-0
+expect tabs=4 focus=lead lead.text~="ready"
+termkeys T M-0
+expect focus=A
+# What goes wrong with the command is said, in its last words.
+kill lead
+phrun L lead "cmd=echo no such folder; exit 3"
+termkeys T M-0
+expect T.row.39~="the lead did not start: no such folder" tabs=3 focus=A
+phrun L lead "cmd=true"
+termkeys T M-0
+expect T.row.39~="opened no pane called lead" tabs=3 focus=A
+# Without a command there is no lead, and a pane of that name is one like any other.
+phrun L lead cmd=
+newtab lead fake agent
+newtab C
+expect tabs=5 lead.tab=4 T.row.0~=" 5 "
+termkeys T M-4
+expect focus=lead unhandled=0
