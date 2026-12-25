@@ -8,7 +8,7 @@ newtab S /bin/sh
 newtab A fake:claude agent
 term T 120 40
 focus S
-phrun N notify mode=on wait=1 sound=blocked
+phrun N notify mode=on wait=1
 say A work
 say A finish
 advance 3000

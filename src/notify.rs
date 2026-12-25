@@ -52,7 +52,7 @@ const HOOK: usize = 2;
 const WAIT: usize = 3;
 pub const SETTINGS: [Setting; 4] = [
     set("mode", "on: send them; log: only write down what would be sent; off: neither", &["log", "on", "off"], "log"),
-    set("sound", "which notifications make a sound", &["none", "blocked", "all"], "none"),
+    set("sound", "which notifications make a sound; blocked: only those of an agent that needs you", &["none", "blocked", "all"], "blocked"),
     set("hook", "what a Claude Code hook of your own announces too: send it as well, or skip it", &["send", "skip"], "send"),
     set("wait", "seconds a blocked agent waits for you before the notification", &[], "6"),
 ];
