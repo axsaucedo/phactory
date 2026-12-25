@@ -47,6 +47,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{Receiver, Sender, SyncSender};
 use crate::clock::{self, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// What a pane says whose agent waits while things still run behind it.
@@ -56,6 +57,8 @@ fn still(n: usize) -> String {
 
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
+/// Requests to stop whose answer is not written yet: server.rs writes it on a thread of its own.
+pub static OWED: AtomicUsize = AtomicUsize::new(0);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(1);
 
@@ -412,6 +415,11 @@ impl Core {
                 let _ = std::fs::remove_file(sock_path);
                 if self.restarting {
                     self.send_restart();
+                }
+                // Who asked for this has the answer first, or ph restart says that it failed.
+                let until = Instant::now() + Duration::from_millis(500);
+                while OWED.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(1));
                 }
                 eprintln!("ph: stopped");
                 std::process::exit(0);

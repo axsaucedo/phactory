@@ -1,7 +1,7 @@
 // The socket side: refuse to replace a live daemon, accept connections, read
 // one request per connection with a deadline and a size limit, hand it to the
 // core, write the reply. A subscribe connection becomes a stream.
-use crate::core::{Config, Core, Msg};
+use crate::core::{Config, Core, Msg, OWED};
 use crate::proto::{self, ReadErr, Reply, Req};
 use crate::pty;
 use std::io::{Read, Write};
@@ -219,11 +219,16 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     };
     let sid = conn.as_ref().map(|c| c.0);
     let (rtx, rrx) = sync_channel(1);
+    let last = matches!(req.op.as_str(), "kill-server" | "restart");
+    OWED.fetch_add(last as usize, Ordering::SeqCst);
     if tx.send(Msg::Req(Box::new(req), conn, rtx)).is_err() {
         return;
     }
     match rrx.recv() {
-        Ok(Some(r)) => reply(&mut s, r),
+        Ok(Some(r)) => {
+            reply(&mut s, r);
+            OWED.fetch_sub(last as usize, Ordering::SeqCst);
+        }
         Ok(None) => {
             // Now a stream: the writer thread sends. Here we read what an
             // attached client sends (I frames of typed bytes, J frames such
