@@ -8,7 +8,7 @@ say A work
 expect A.state=working
 phrun N notify mode=on wait=2
 phrun H harness
-expect@10 lead.text~="1 works: parser."
+expect@10 lead.text~="1 is working: parser."
 write logged-out "x"
 say lead how is it going
 expect@10 lead.state=blocked lead.text~="ph has lost your login" lead.text~="no login" lead.text!~="◐ parser                                            working"

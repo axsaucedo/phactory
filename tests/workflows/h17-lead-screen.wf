@@ -22,7 +22,7 @@ focus lead
 expect@5 lead.text~="▲ 1 waits for you" lead.text~="permission: edit main.go"
 # In a narrow pane it is one above the other.
 size 80 30
-expect@5 lead.text~="▲ docs" lead.text~="φ 1 works" lead.text~="say what you want"
+expect@5 lead.text~="▲ docs" lead.text~="φ 1 is working" lead.text~="say what you want"
 # The first row under "waits for you" is the third of the pane, and a click goes there.
 type lead "\x1b[<0;8;4M\x1b[<0;8;4m"
 expect focus=B

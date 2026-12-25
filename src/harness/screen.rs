@@ -1,7 +1,7 @@
 // What the lead's pane shows: at the left what was said and the line to type in, at the right
 // who waits for the owner, the sessions under their projects, and the list. In a narrow pane
 // one above the other. Only drawing: the state is Lead's (harness.rs).
-use super::{Lead, Mode, known};
+use super::{Lead, Mode, fleet, known};
 use crate::look::{Rgb, mix};
 use crate::quick::Box as Field;
 use crate::vt::{clusters, columns};
@@ -94,7 +94,7 @@ impl Lead {
             out.push(head(project, self.colours[0]));
             for p in self.fleet.sessions().filter(|p| p.project == project) {
                 let dead = !self.login && p.shown == "working";
-                let state = if dead { "no login" } else { &p.shown };
+                let state = if dead { "no login" } else { fleet::says(&p.shown) };
                 let c = if dead { FAINT } else { draw::state_color(&p.shown) };
                 let kids = if p.kids.is_empty() { String::new() } else { format!(" +{}", p.kids.len()) };
                 let right = format!("{state} {}{kids}", p.age);
@@ -157,10 +157,10 @@ impl Lead {
     fn head(&self) -> Row {
         let f = &self.fleet;
         let mut line: Line = vec![(draw::NEON, true, " φ lead".into()), (FAINT, false, "   ".into())];
-        for (state, says) in [("blocked", "waits for you"), ("error", "failed"), ("done", "landed"), ("working", "working")] {
+        for state in ["blocked", "error", "done", "working"] {
             let n = f.count(state);
             if n > 0 {
-                line.push((draw::state_color(state), false, format!("{} {n} {says}   ", draw::mark(state, false))));
+                line.push((draw::state_color(state), false, format!("{} {n} {}   ", draw::mark(state, false), fleet::says(state))));
             }
         }
         if self.thinking.is_some() {

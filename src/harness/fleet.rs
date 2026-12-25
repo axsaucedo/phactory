@@ -36,6 +36,16 @@ pub struct Fleet {
     pub front: String,
 }
 
+/// The words for a state on this screen: the same in the count, in the list and in what is said.
+pub fn says(state: &str) -> &str {
+    match state {
+        "blocked" => "waits for you",
+        "error" => "failed",
+        "done" => "landed",
+        s => s,
+    }
+}
+
 impl Pane {
     pub fn session(&self) -> bool {
         !self.agent.is_empty() || self.state != "none"
@@ -76,14 +86,14 @@ impl Fleet {
     pub fn greeting(&self, next: usize) -> String {
         let of = |s: &str, why: bool| self.sessions().filter(|p| p.shown == s).map(|p| if why && !p.why().is_empty() { format!("{} ({})", p.title, p.why()) } else { p.title.clone() }).collect::<Vec<_>>();
         let mut out = Vec::new();
-        for (state, one, many, why) in [("blocked", "waits for you", "wait for you", true), ("error", "failed", "failed", true), ("done", "landed", "landed", false), ("working", "works", "work", false), ("unknown", "has not said how it is", "have not said how they are", false)] {
+        for (state, one, many, why) in [("blocked", "waits for you", "wait for you", true), ("error", "failed", "failed", true), ("done", "landed", "landed", false), ("working", "is working", "are working", false), ("unknown", "has not said how it is", "have not said how they are", false)] {
             let names = of(state, why);
             if !names.is_empty() {
                 out.push(format!("{} {}: {}.", names.len(), if names.len() == 1 { one } else { many }, names.join(", ")));
             }
         }
         if out.is_empty() {
-            out.push("Nothing works and nothing waits.".into());
+            out.push("Nothing is running, and nothing waits for you.".into());
         }
         if next > 0 {
             out.push(format!("{next} on the list."));
@@ -105,6 +115,9 @@ pub fn now(me: &str) -> Result<Fleet, String> {
             let kids = p["children"].as_array().into_iter().flatten().map(|c| [text(&c["name"]), text(&c["state"]), text(&c["question"])]).collect();
             let agent = text(&row["agent"]);
             let title = if agent.is_empty() { text(&t["name"]) } else { text(&row["name"]) };
+            // A tab without a name of its own is called as its folder, and two may be in one. A name that was given to the pane says more.
+            let given = !p["name"].as_str().unwrap_or("").trim_start_matches('p').chars().all(|c| c.is_ascii_digit());
+            let title = if given && title == last(&text(&p["cwd"])) { text(&p["name"]) } else { title };
             f.panes.push(Pane { name: text(&p["name"]), tab: i + 1, title, agent, program: text(&p["prog"]), folder: text(&p["cwd"]), project: last(&project), state: text(&p["state"]), shown: text(&p["shown"]), kind: text(&p["kind"]), msg: text(&p["msg"]), parent: text(&p["parent"]), about: text(&p["about"]), age: text(&row["age"]), kids });
         }
     }
@@ -135,7 +148,11 @@ impl Watch {
         let first = self.seen.is_none();
         let seen = self.seen.get_or_insert_default();
         let (now, mut out) = (Instant::now(), Vec::new());
-        let named = |p: &Pane| format!("{} ({}{})", p.title, p.name, if p.parent == me { ", which you started" } else { "" });
+        let named = |p: &Pane| match (p.title == p.name, p.parent == me) {
+            (true, false) => p.title.clone(),
+            (true, true) => format!("{} (which you started)", p.title),
+            (false, own) => format!("{} ({}{})", p.title, p.name, if own { ", which you started" } else { "" }),
+        };
         seen.retain(|name, s| {
             let there = f.get(name).is_some_and(|p| p.session());
             if !there && s.pane.session() {

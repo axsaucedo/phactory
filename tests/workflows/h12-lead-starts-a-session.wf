@@ -6,7 +6,7 @@ newtab S /bin/sh
 say S mkdir proj; echo made-$((1+1))
 expect S.text~="made-2"
 phrun H harness
-expect@10 lead.text~="Nothing works and nothing waits."
+expect@10 lead.text~="Nothing is running, and nothing waits for you."
 write mind "{\"say\":\"Noted.\",\"actions\":[{\"do\":\"write\",\"path\":\"rules.md\",\"text\":\"small commits\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
 say lead from now on, small commits
 expect@10 lead/rules.md~="- small commits" lead.text~="φ Noted." lead.state=idle

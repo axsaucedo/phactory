@@ -8,7 +8,7 @@ say A work
 expect A.state=working
 newtab S /bin/sh
 phrun H harness
-expect@10 lead.text~="1 works: parser."
+expect@10 lead.text~="1 is working: parser."
 write mind "{\"say\":\"I will tell you when parser is done.\",\"actions\":[]}\n{\"say\":\"parser is done, all tests pass.\",\"actions\":[]}\n"
 say lead tell me when the parser is done
 expect@10 lead.text~="› tell me when the parser is done" lead.text~="φ I will tell you when parser is done." mind.calls.lines=1

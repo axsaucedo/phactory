@@ -6,7 +6,7 @@ newtab A fake:claude agent
 phrun R rename-tab 1 parser
 expect A.state=idle
 newtab lead /usr/bin/env PH_LEAD_STALL=5 ph harness --session-id lead
-expect@10 lead.text~="Nothing works" awake=
+expect@10 lead.text~="Nothing is running" awake=
 say A work
 expect@5 awake.lines=1 awake~="caffeinate -i -w " lead.text~="awake"
 write mind "{\"say\":\"It hangs on a download.\",\"actions\":[{\"do\":\"look\",\"pane\":\"A\"},{\"do\":\"needs\",\"text\":\"parser hangs on a download\"}]}\n{\"say\":\"\",\"actions\":[]}\n"

@@ -5,7 +5,7 @@ size 150 40
 newtab A fake:claude agent
 phrun R rename-tab 1 parser
 phrun H harness
-expect@10 lead.text~="Nothing works"
+expect@10 lead.text~="Nothing is running"
 write mandate.md "# Mandate\n\n**Who:** the `master` session.\n\n1. A research plan that downloads nothing.\n"
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"yes\",\"pane\":\"A\",\"line\":\"1\",\"about\":\"may I research\",\"text\":\"Go on.\"}]}\n{\"say\":\"It waits for you.\",\"actions\":[]}\n"
 say lead see to the parser
