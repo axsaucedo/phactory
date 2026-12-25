@@ -201,7 +201,7 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
         let mut row: Vec<Cell> = Vec::with_capacity(from.len());
         let (mut neon, mut pictures) = (false, false);
         for x in 0..from.len() {
-            if from.repeats(x) {
+            if from.repeats(x) && row[x - 1].more.is_none() {
                 row.push(row[x - 1].clone());
                 continue;
             }

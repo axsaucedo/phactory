@@ -731,12 +731,12 @@ impl RowCells<'_> {
         }
     }
 
-    /// Cell `x` has the same text and style as the one before it, though maybe
-    /// another link. Most of a row is runs of the same cell, blanks above all.
+    /// Cell `x` has the same character and style as the one before it, though maybe
+    /// another link. Most of a row is runs of the same cell, blanks above all. What
+    /// combines with a character is kept elsewhere: two cells that have some may
+    /// differ in it and look the same here.
     pub fn repeats(&self, x: usize) -> bool {
-        // A cell with combining characters keeps them elsewhere, so two that
-        // differ may look the same here.
-        x > 0 && self.raw[x] == self.raw[x - 1] && !matches!(cell_get(self.raw[x], ffi::GhosttyCellData::GHOSTTY_CELL_DATA_CONTENT_TAG), Ok(CONTENT_GRAPHEME))
+        x > 0 && self.raw[x] == self.raw[x - 1]
     }
 
     pub fn wide(&self, x: usize) -> CellWide {
