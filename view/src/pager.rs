@@ -36,6 +36,8 @@ struct View {
     old: Vec<(Instant, PathBuf)>,
     /// What goes out after the next frame: pictures that it no longer shows.
     after: String,
+    /// The last frame, as it was sent.
+    last: String,
     sel: Option<(Spot, Spot)>,
     /// Where the button went down, on the page.
     press: Option<(f64, f64)>,
@@ -84,6 +86,7 @@ impl View {
         let line = self.doc.map.runs.iter().find(|r| r.at.y >= y).map(|r| r.line);
         (self.size, self.sel, self.pointed) = (size, None, None);
         self.forget();
+        self.last.clear();
         self.doc = open_doc(&self.file, self.source.as_deref(), self.theme, size)?;
         if !self.found.is_empty() {
             self.found = self.doc.map.find(&self.query);
@@ -197,16 +200,22 @@ impl View {
         for n in self.top.div_euclid(ROWS as i64)..=(self.top + self.shown() - 1).div_euclid(ROWS as i64) {
             s += &self.strip(n);
         }
-        s += "\x1b[?2026h\x1b[?25l";
+        let new = !s.is_empty() || !self.after.is_empty();
+        let mut frame = String::from("\x1b[?2026h\x1b[?25l");
         for y in 0..self.shown() {
             let (n, r) = ((self.top + y).div_euclid(ROWS as i64), (self.top + y).rem_euclid(ROWS as i64));
             let id = self.strips.get(&n).map_or(0, |s| s.id);
-            s += &format!("\x1b[{};1H{}", y + 1, term::place(id, r as usize, self.size.cols));
+            frame += &format!("\x1b[{};1H{}", y + 1, term::place(id, r as usize, self.size.cols));
         }
-        s += &self.status();
-        s += "\x1b[?2026l";
-        s += &std::mem::take(&mut self.after);
-        self.tty.write(&s);
+        frame += &self.status();
+        frame += "\x1b[?2026l";
+        // At the end of the page the rest of a swipe moves nothing.
+        if new || frame != self.last {
+            s += &frame;
+            s += &std::mem::take(&mut self.after);
+            self.tty.write(&s);
+            self.last = frame;
+        }
         let now = Instant::now();
         self.old.retain(|(at, f)| {
             let keep = now.duration_since(*at) < Duration::from_secs(2);
@@ -506,7 +515,7 @@ pub fn read(mut tty: Tty, file: &Path, source: Option<String>, line: u32, notes_
     std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     tty.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h");
     let mut v = View {
-        tty, doc, file: file.into(), source, theme, size, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), sel: None, press: None,
+        tty, doc, file: file.into(), source, theme, size, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), last: String::new(), sel: None, press: None,
         clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file, back: Vec::new(), says: String::new(),
     };
     if line > 1 {

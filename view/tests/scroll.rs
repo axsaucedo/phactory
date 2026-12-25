@@ -163,3 +163,14 @@ fn a_report_that_is_cut() {
     assert!(seen.iter().all(|t| *t > 30), "{seen:?}");
     assert_eq!(r.top, 32);
 }
+
+/// Each step is a few KB, or its way through a multiplexer is what he waits for.
+#[test]
+fn a_step_is_small() {
+    let mut r = Reader::open("step");
+    let steps = r.swipe("d d d d d d d d d d d d d d d d d d d d").len() - 1;
+    assert!(r.bytes < steps * 6000, "{} bytes for {steps} steps", r.bytes);
+    // At the end of the page what is left of a swipe changes nothing, and draws nothing.
+    r.swipe("uuuuuuuuuuuuu uuuuuuuuuuuu");
+    assert_eq!((r.top, r.swipe("u u u u u")), (0, vec![0]));
+}

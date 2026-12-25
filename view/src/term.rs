@@ -65,9 +65,11 @@ pub fn number(id: u32) -> String {
     format!("\x1b[38;2;{};{};{}m", id >> 16 & 255, id >> 8 & 255, id & 255)
 }
 
-/// The characters for one row of a picture. Those after the first go on from it.
+/// The characters for one row of a picture. Those after the first go on from it, and
+/// are asked for as a repeat (REP): written out they are 36 KB for each step of a
+/// scroll, and a pty is slow.
 pub fn place(id: u32, row: usize, cols: usize) -> String {
-    format!("{}{PLACE}{}{}{}", number(id), mark(row), mark(0), PLACE.to_string().repeat(cols - 1))
+    format!("{}{PLACE}{}{}{PLACE}\x1b[{}b", number(id), mark(row), mark(0), cols - 2)
 }
 
 /// The same with each saying its own column, for a line that may be broken later.
