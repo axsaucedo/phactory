@@ -233,6 +233,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
+| `m` | the keys go to the sidebar, which comes if it is not there; if it has them, away with it. A popup that is open closes. |
 | `a` | the automations in a popup, or away with it (section 12) |
 | `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
 | `1`..`9` | tab by number |
@@ -273,6 +274,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 **The mouse.** A left press on a border between two panes grabs the divider and a drag moves it, whatever the programs asked for, as tmux does with the mouse on. In a pane whose program did not ask for the mouse, a left drag selects inside that pane only: the pointer past the pane's sides stays at its edge, and past its top or bottom the view scrolls a row a move. Releasing copies the selection (buffer and clipboard). This is not a mode: `mode` stays empty and no key goes to the selection. While the button is down, output does not move the view. At the release a pane that was live is live again; one that was scrolled back, before or by the drag, stays where it is. Selected text has its letters in the turning colours on a dim wash of the theme's leading colour. The clipboard is written at the release; after it, for 300 ms, a light runs through what was copied from where the drag ended and takes the wash along (with `motion=off` the wash only stays that long). What copy mode copies does the same where the live screen shows it. A double click selects and copies a word, a triple click a row, in the same way. In copy mode the mouse copies too, and the mode goes on. A pane whose program asked for the mouse gets presses, drags and releases as before. Holding Shift makes Ghostty (and most terminals) keep the mouse for its own selection, which runs across pane borders.
 
 **The mouse and a popup.** Inside the popup everything is as in any pane, but there is no divider to grab. A press outside closes it and does nothing else, except on a tab, where it goes to that tab. The wheel and the pointer outside do nothing.
+
 
 
 

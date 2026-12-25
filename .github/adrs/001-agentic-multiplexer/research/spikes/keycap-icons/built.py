@@ -58,7 +58,7 @@ def main():
         gap = lambda a: np.pad(a, ((0, 0), (0, 8), (0, 0)), constant_values=60)
         Image.fromarray(np.hstack([gap(rows(a, w)) for a, w in ((rest, 60), (wait, 60), (own, 34), (off, 34))])).save(OUT / 'prefix.png')
         # The search, begun and with something typed; the narrow width; and the overview, which has the same rows.
-        d.look('icons=on group=projects'); c.type(b'\x01g'); c.run(.4); c.type(b'/'); c.run(1); a = shot(sh); c.type(b'web'); c.run(.6); b = shot(sh)
+        d.look('icons=on group=projects'); c.type(b'\x01m'); c.run(.4); c.type(b'/'); c.run(1); a = shot(sh); c.type(b'web'); c.run(.6); b = shot(sh)
         c.type(b'\x1b[27u'); c.run(.2); c.type(b'\x1b[27u'); c.run(.2); d.look('width=22'); c.run(.6); n = shot(sh); d.look('width=34'); c.run(.6)
         Image.fromarray(np.hstack([gap(x[:30 * CH, :w * CW]) for x, w in ((a, 35), (b, 35), (n, 23))])).save(OUT / 'search-and-narrow.png')
         c.type(b'\x01w'); c.run(1); Image.fromarray(shot(sh)).save(OUT / 'overview.png'); c.type(b'\x1b[27u'); c.run(.3)

@@ -406,7 +406,7 @@ impl Core {
             return;
         }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S", "p", "/", "e", "m"].contains(&k.text.as_str()) {
+        if self.keyed().is_some() && !["w", "d", "f", "?", " ", "a", "S", "p", "/", "e", "m"].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -494,8 +494,6 @@ impl Core {
             self.toggle_list();
         } else if k.text == "/" {
             self.search_key();
-        } else if k.is('m', none) {
-            self.take_up();
         } else if k.is('e', none) {
             self.fold_all();
         } else if k.is('a', none) {
@@ -504,7 +502,7 @@ impl Core {
             self.toggle_view(What::Settings, "");
         } else if k.is('p', none) {
             self.toggle_popup('p', "project", "projects", LIST);
-        } else if k.is('g', none) {
+        } else if k.is('m', none) {
             self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();

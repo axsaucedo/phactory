@@ -29,7 +29,7 @@ expect G.fx.icon.8="closed pin@8 lit" G.row.8~="│ ▸ shop * " G.row.8~=" 3 �
 termraw G "\x1b[<0;3;9M\x1b[<0;3;9m"
 expect G.fx.icon.9="open pin@8 lit" G.row.9~="│ ▾ shop *  "
 # What is selected is lit, and not what was.
-termkeys G C-a g C-k
+termkeys G C-a m C-k
 expect side_at=new G.fx.icon.3="new lit" G.fx.icon.4=automations
 termkeys G Down
 expect G.fx.icon.3=new G.fx.icon.4="automations lit"

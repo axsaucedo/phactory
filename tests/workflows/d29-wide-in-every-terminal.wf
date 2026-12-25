@@ -31,7 +31,7 @@ split M h N fake tui 2
 expect M.text~="ready" N.text~="ready" T.screen~="ready"
 type M "one\n"
 type N "one\n"
-termkeys T C-a g
+termkeys T C-a m
 termkeys T Escape
 phrun R look width=34
 phrun R look width=20

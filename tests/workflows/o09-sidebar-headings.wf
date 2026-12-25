@@ -13,7 +13,7 @@ phrun R rename-tab 2 desk
 say S for n in A B C D; do $PH_BIN new -n $n $PH_FAKE agent; done; echo rea''dy
 expect@5 S.text~="ready" tabs=6 D.state=idle
 tab 1
-termkeys T C-a g
+termkeys T C-a m
 # All of them, however many.
 expect T.row.10~="│ shop " T.row.11~="bash · tab 2" T.row.12~="tab 3" T.row.13~="tab 4" T.row.14~="tab 5" T.row.15~="tab 6"
 termkeys T j
@@ -37,7 +37,7 @@ expect T.row.10~=" ▾ │" T.row.11~="phfake · tab 4 ← desk" T.row.12~="perm
 tab 3
 termraw T "\x1b[<0;6;11M\x1b[<0;6;11m"
 expect T.row.10~="▲ 5 ▸ │" focus=A
-termkeys T C-a g
+termkeys T C-a m
 expect side_at="heading shop" focus=A
 termkeys T Enter j j j
 expect side_at=A T.row.10~=" ▾ │"
@@ -46,7 +46,7 @@ expect T.row.10~=" 5 ▸ │"
 # A tab's heading does the same, each for itself.
 phrun L look group=tabs
 expect T.row.7~="1 o09" T.row.16~="│ 4 shop"
-termkeys T Escape C-a g k Enter
+termkeys T Escape C-a m k Enter
 expect side_at="heading 3 shop" T.row.13~="▌3 shop" T.row.13~=" 1 ▸ │" T.row.15~="│ 4 shop"
 # The tab before it goes, and its number changes.
 kill S

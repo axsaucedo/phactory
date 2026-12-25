@@ -10,7 +10,7 @@ newtab D fake sh
 newtab E fake sh
 newtab F fake sh
 tab 1
-termkeys T C-a g
+termkeys T C-a m
 expect side_at=p1 T.row.3~="+  New" T.row.7~="│ 1 " T.row.19~="~  tabs" T.row.20~="=  Settings" T.row.21~="?  Keys" T.screen!~="│ 6 "
 termkeys T j j j j j j j j j j
 expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.18~="│ ────" T.row.17~="▌" T.row.16~="│ 6 " T.row.20~="=  Settings" T.screen!~="│ 1 "

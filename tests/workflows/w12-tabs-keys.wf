@@ -52,9 +52,9 @@ termraw T "\x1b[27;6;9~"
 expect active=5
 # From the sidebar and from the overview, which they leave.
 phrun L look sidebar=on
-termkeys T C-a g C-Tab
+termkeys T C-a m C-Tab
 expect active=1 side_at= side=34
-termkeys T C-a g / x C-S-Tab
+termkeys T C-a m / x C-S-Tab
 expect active=5 side_at=
 termkeys T C-a w C-S-Tab
 expect active=4 view=
