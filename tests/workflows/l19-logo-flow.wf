@@ -1,7 +1,9 @@
 # The name stands at the far left of the tab bar, in the theme's purple. It takes
 # all of it only where the tabs leave the room, and else is its first letter alone, which stays. The owner, 2026-12-25:
 # "I thought that it becomes a phi if smaller, but it completely disappeared. let's make it so that its
-# the former". Then the names of the tabs get shorter, all alike, so that each number is there. What moves at the far right is the shader's: it takes
+# the former". Then the names of the tabs get shorter, all alike, so that each number is there, while they fit
+# with 3 letters each. From one tab more the row scrolls, and says how many are further on: "similar to chrome/firefox on tabs",
+# and of this form, to be tried, "(2) is closer to the chrome/firefox behaviour" (the owner, 2026-12-25). What moves at the far right is the shader's: it takes
 # what the last tab leaves of the row, so it needs no number but
 # its own clock, which goes with the colours and faster while an agent works.
 ref: own
@@ -85,6 +87,16 @@ expect tabs=16 H.fx.tabs.more=0
 kill Y5
 termsize H 160 30
 expect tabs=15 H.fx.logo=4 H.fx.tabs=15 H.row.0~=" φ   1 shop " H.row.0~=" 15 l19" H.row.0~="… "
+# In a narrower one 18 do not fit with 3 letters: the last ones are counted, where they were not drawn before.
+newtab Y5 fake sh
+newtab Y6 fake sh
+newtab Y7 fake sh
+tab 1
+termsize H 140 30
+expect cols=140 tabs=18 H.fx.tabs=16 H.row.0~=" φ   1 sh…   2 ba…" H.row.0~=" 15 l1…          3›"
+kill Y7
+kill Y6
+kill Y5
 termsize H 480 30
 expect H.fx.logo=10 H.row.0~=" φactory   1 shop "
 newtab Y5 fake sh

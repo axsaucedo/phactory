@@ -105,10 +105,16 @@ pub struct Config {
 #[derive(Default)]
 struct TabRow {
     first: usize,
+    /// The first one after those in the row.
+    end: usize,
+    /// He asked for the page that ends with this one.
+    last: Option<usize>,
+    /// He scrolled it, so nothing in it glides.
+    stepped: bool,
     /// The wheel's reports since the last tab it went by.
     turned: i32,
     /// The tab in front, how many there are, and the window's columns, when it was last brought into view.
-    shown: (PaneId, usize, u16),
+    shown: (usize, usize, u16),
 }
 
 pub struct Core {

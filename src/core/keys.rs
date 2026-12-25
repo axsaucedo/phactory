@@ -589,8 +589,16 @@ impl Core {
         }
         if m.y < area.y {
             if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
-                self.switch_tab(i as i64 + 1, 0);
-                self.pressed = Some(crate::fx::Press::Tab(i));
+                // One out of the row has the columns of the mark at its side, which goes a page that way.
+                self.row.stepped = !(self.row.first..self.row.end).contains(&i);
+                if i < self.row.first {
+                    (self.row.last, self.row.first) = (Some(self.row.first - 1), 0);
+                } else if i >= self.row.end {
+                    self.row.first = self.row.end;
+                } else {
+                    self.switch_tab(i as i64 + 1, 0);
+                    self.pressed = Some(crate::fx::Press::Tab(i));
+                }
             }
             return;
         }
@@ -705,6 +713,7 @@ impl Core {
         let tabs = self.row.turned / TAB_TURN;
         self.row.turned %= TAB_TURN;
         self.row.first = self.row.first.saturating_add_signed(tabs as isize);
+        self.row.stepped |= tabs != 0;
     }
 
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
