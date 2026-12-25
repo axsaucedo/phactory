@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, Look, MOTION, MOVE, PAD, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -59,6 +59,11 @@ const BASE: usize = 16;
 const SLOTS: usize = 240;
 const TAB: usize = 24;
 const PANE: usize = 88;
+/// The icons of the sidebar, two rows of the window in each. They have the places of
+/// the 12th pane to the 19th: with more than 11, characters stand there.
+const ICON: usize = 154;
+const ICON_PANES: usize = 11;
+pub const ICON_ROWS: usize = 2 * (NEON - ICON);
 const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
@@ -118,6 +123,28 @@ pub struct RowAt {
     pub strong: bool,
 }
 
+/// The icons in one row of the sidebar. The shader draws them over the characters that
+/// say the same, so a row is whole without them.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Icon {
+    /// What is at its left: 1 to 9 a tab, from 10 on an entry (`list::ENTRIES`).
+    pub left: u32,
+    /// Or the column of a pin.
+    pub pin: Option<u32>,
+    /// What is at the right of a heading: see `list::Group::folder`.
+    pub right: u32,
+    /// It is selected or in front.
+    pub lit: bool,
+}
+
+impl Icon {
+    /// 12 bits for the shader; 0 is none.
+    pub fn number(&self) -> u32 {
+        let left = self.pin.map_or(self.left, |x| 17 + x.min(63));
+        if left + self.right == 0 { 0 } else { left << 5 | self.right << 1 | self.lit as u32 }
+    }
+}
+
 /// The popup, while it is open.
 #[derive(Clone, Copy, Default)]
 pub struct PopupAt {
@@ -158,6 +185,8 @@ pub struct Scene {
     pub picked: Option<draw::Picked>,
     pub popup: Option<PopupAt>,
     pub row: Option<RowAt>,
+    /// The icons of each row of the window, as `Icon::number`.
+    pub icons: Vec<u32>,
     /// The cursor's cell while it shows: with Ghostty's own cursor uniform it
     /// gives the shader the exact place of cell 0,0.
     pub cursor: Option<(i32, i32)>,
@@ -701,7 +730,9 @@ impl Fx {
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().filter(|(_, p)| watched || !p.ghost).collect();
         let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
         order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
-        order.truncate(MAX_PANES);
+        // What closed gives way to the icons.
+        let icons = l.on(ICONS) && order.iter().filter(|(_, p)| !p.ghost).count() <= ICON_PANES;
+        order.truncate(if icons { ICON_PANES } else { MAX_PANES });
         let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);
         let front = active.map_or(255, |i| i as u32);
         let moving = order.iter().any(|(_, p)| p.geo.stamp(now) > 0);
@@ -720,7 +751,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = (l.get(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -751,6 +782,11 @@ impl Fx {
             w[o + 3] = size(p.old, p.was);
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
+        }
+        if icons {
+            for (y, n) in s.icons.iter().enumerate().take(ICON_ROWS) {
+                w[ICON + y / 2] |= n << (12 * (y % 2));
+            }
         }
         if order.len() < MAX_PANES {
             w[NEON..SEG].copy_from_slice(&s.neon); // the place of the 20th pane, which is hardly ever there

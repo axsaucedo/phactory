@@ -532,8 +532,8 @@ impl Core {
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
         let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
-        if let Some((bx, cells, row)) = self.side_cells(&brush) {
-            scene.row = row;
+        if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
+            (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
             views.push(named(bx, focused, lit(SIDE)));
             contents.push(cells);

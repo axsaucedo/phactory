@@ -308,6 +308,20 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".active".into(), if active == 255 { "none".into() } else { (active + 1).to_string() });
     let rows: Vec<String> = (0..144).filter(|y| panes < 20 && w[202 + y / 24] >> (y % 24) & 1 == 1).map(|y| y.to_string()).collect();
     key(".neon".into(), if rows.is_empty() { "none".into() } else { rows.join(" ") });
+    key(".icons".into(), ["none", "liquid", "flat", "neon", "rise", "glyph"].get((w[15] >> 9 & 7) as usize).unwrap_or(&"?").to_string());
+    for y in 0..96 {
+        // Past 11 panes the places of these have other panes in them.
+        let n = if panes <= 11 && w[15] >> 9 & 7 > 0 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
+        let left = match n >> 5 {
+            0 => String::new(),
+            t @ 1..=9 => t.to_string(),
+            e @ 10..=16 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys"][e as usize - 10].into(),
+            x => format!("pin@{}", x - 17),
+        };
+        let right = ["", "folder", "folder-open", "tab", "tab-open"].get((n >> 1 & 15) as usize).unwrap_or(&"?").to_string();
+        let all: Vec<String> = [left, right, if n & 1 == 1 { "lit".into() } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect();
+        key(format!(".icon.{y}"), if n == 0 { "none".into() } else { all.join(" ") });
+    }
     for i in 0..panes.min(20) {
         let o = 88 + i * 6;
         let k = format!(".pane.{}", i + 1);

@@ -10,7 +10,7 @@ use super::popup::LIST;
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
 use super::{Core, Dir};
-use crate::draw::{self, Brush, Grid};
+use crate::draw::{self, Brush, Cell, Grid};
 use crate::fx;
 use crate::index;
 use crate::input::{self, Ev, MouseEv};
@@ -37,6 +37,8 @@ const DEEP: usize = 4;
 /// five new shapes and a character for where there are none, and these say as much.
 /// The switch has the name of what it is set to (`Core::entry_label`).
 const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
+/// Their icons in the shader are numbered from here on, the switch with one for each side.
+const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
@@ -109,6 +111,7 @@ pub(super) struct Line {
     pub(super) head: bool,
     /// How strongly it stands on the theme's colour: selected, in front, or not.
     pub(super) wash: u8,
+    pub(super) icon: fx::Icon,
 }
 
 /// A pane in the sidebar: its row, the project it is in, and what the pane is
@@ -145,6 +148,7 @@ pub(super) struct Side {
     top: usize,
     shown: PaneId,
     row: Option<fx::RowAt>,
+    icons: Vec<u32>,
 }
 
 pub(super) fn age(since: Instant) -> String {
@@ -691,7 +695,7 @@ impl Core {
             let ink = if on { draw::fg(draw::BRIGHT) } else { plain };
             let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
             let sign = if i != SWITCH { format!(" {sign} ") } else if self.by_tab() { " (o| )".into() } else { " ( |o)".into() };
-            Line { pane: Some(entry_id(i)), text: vec![(sign, if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, ..Default::default() }
+            Line { pane: Some(entry_id(i)), text: vec![(sign, if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { left: ICONS[i] + (i == SWITCH && self.by_tab()) as u32, lit: on, ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
         let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), r.w, b), some(TOP, ENTRIES.len()));
@@ -705,7 +709,7 @@ impl Core {
 
     /// The sidebar's box and cells. They are made again only if something in
     /// them is new, and so are the groups: every key that is echoed asks for them.
-    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>)> {
+    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>, Vec<u32>)> {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
@@ -741,13 +745,17 @@ impl Core {
                 draw::put(&mut g, 3, 1, "nothing matches", draw::fg(draw::DIM), r.w);
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
+            let mut icons = vec![0; (r.y + r.h).max(0) as usize];
+            for (y, l) in &seen {
+                icons[(r.y + y) as usize] = l.icons(&g[*y as usize]).number();
+            }
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, typed, cells: g, top, shown, row };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, typed, cells: g, top, shown, row, icons };
         }
-        Some((bx, self.side.cells.clone(), self.side.row))
+        Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }
 
     /// The popup's cells, the column of the cursor in the filter if he types there,
@@ -917,9 +925,11 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             };
             right.push((sign.into(), plain(draw::GREY)));
         }
+        let lit = id == at || front;
+        let icon = fx::Icon { left: g.panes.first().filter(|_| by_tab).filter(|o| o.row.tab < 9).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), right: g.folder(by_tab), lit };
         // While he types, Enter is for what he finds and not for what that is under.
         let pane = Some(id).filter(|_| !typed || g.panes.is_empty());
-        out.push(Line { tab: usize::MAX, pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 } });
+        out.push(Line { tab: usize::MAX, pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, icon });
         for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
             let mut more = if !by_tab { format!("{dot}tab {}", r.tab + 1) } else if r.temporary { format!("{dot}temporary") } else { String::new() };
             if !by.is_empty() {
@@ -986,9 +996,25 @@ impl Group {
     fn id(&self) -> PaneId {
         id_of(&self.key)
     }
+
+    /// The icon at its right: 1 a closed folder, 3 a closed tab, and one more if it is open.
+    fn folder(&self, by_tab: bool) -> u32 {
+        1 + 2 * by_tab as u32 + !(self.closed || self.panes.is_empty()) as u32
+    }
 }
 
 impl Line {
+    /// Its icons where there is room for them in the row as drawn: each has the cell of
+    /// its character and a blank one after it.
+    fn icons(&self, row: &[Cell]) -> fx::Icon {
+        let blank = |x: usize| row.get(x).is_some_and(|c| c.text().is_empty());
+        let n = row.len();
+        let pin = self.icon.pin.and_then(|_| row.iter().rposition(|c| c.ch == '*')).filter(|x| blank(x + 1)).map(|x| x as u32);
+        // A pinned project with nothing open has no character there, and a long name may.
+        let right = if n > 3 && blank(n - 3) && (!self.right.is_empty() || blank(n - 2)) { self.icon.right } else { 0 };
+        fx::Icon { pin, right, ..self.icon }
+    }
+
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
         let lead = b.look.theme()[0];
         let right: i32 = self.right.iter().map(|r| columns(&r.0)).sum();

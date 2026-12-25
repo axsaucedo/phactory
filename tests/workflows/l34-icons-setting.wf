@@ -1,0 +1,36 @@
+# How the icons are drawn is a setting like the others: kept over a restart, and in the list of C-a S, where right and
+# left go through the five ways, so that he can try them one after the other. The number of a tab stays in its cell,
+# and the tab as wide as it was.
+ref: own
+term G 160 44 +shader
+expect clients=1 tabs=1 G.fx=on G.fx.icons=none
+newtab B fake agent
+expect G.row.0~=" 2 "
+phrun L look
+expect L.out~="icons    off " L.out~="off liquid flat neon rise glyph" G.fx.tab.1=10,24 G.fx.tab.2=35,27
+termkeys G C-a S
+termkeys G / i c o n s Enter
+expect list_at=icons G.screen~="icons       ‹ off ›" G.screen~="ph look icons=liquid" G.screen~="off   liquid   flat   neon   rise   glyph"
+termkeys G Right
+expect G.fx.icons=liquid G.screen~="‹ liquid ›"
+termkeys G Right
+expect G.fx.icons=flat G.screen~="‹ flat ›"
+termkeys G Right
+expect G.fx.icons=neon G.screen~="‹ neon ›"
+termkeys G Right
+expect G.fx.icons=rise G.screen~="‹ rise ›"
+termkeys G Right
+expect G.fx.icons=glyph G.screen~="‹ glyph ›"
+termkeys G Right
+expect G.fx.icons=none G.screen~="‹ off ›"
+termkeys G Left Left
+expect G.fx.icons=rise
+termkeys G Escape Escape
+expect G.row.0~=" 1 " G.row.0~=" 2 " G.fx.tab.1=10,24 G.fx.tab.2=35,27
+crash
+term H 160 44 +shader
+expect H.fx.icons=rise
+phrun L look icons=square
+expect L.code=1 L.err~="icons is one of off, liquid, flat, neon, rise, glyph" H.fx.icons=rise
+phrun L look icons=off
+expect H.fx.icons=none unhandled=0
