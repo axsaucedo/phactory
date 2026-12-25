@@ -1,7 +1,8 @@
 # At the right end of the status line stands a small mark that says whether the
 # machine is on mains power or on its battery. The counts stand before it and
 # move over nothing when it changes. A change is said in words for 2 s, with what
-# it does to the colours. A machine that does not say what it runs on (here:
+# it does to the lights (since 2026-12-25 they rest on mains too, only later: "what
+# should've been", the owner). A machine that does not say what it runs on (here:
 # without the file, see l20) has no mark, and a window too narrow neither.
 ref: own
 term G 100 30 +shader
@@ -17,11 +18,11 @@ expect T.row.29~="  ▲ 1 blocked   ϟ" G.fx.segs="97+3:7 83+13:3"
 # He pulls the plug. The number goes there and does not jump.
 write power battery
 termraw G "\x1b[O\x1b[I"
-expect T.row.29~=" on battery colours rest while you are idle" T.row.29~="  ▲ 1 blocked   ▯" G.fx.power=0 G.fx.segs~="97+3:7 83+13:3"
+expect T.row.29~=" on battery lights rest 5 s after your last key" T.row.29~="  ▲ 1 blocked   ▯" G.fx.power=0 G.fx.segs~="97+3:7 83+13:3"
 expect@4 T.row.29!~="on battery" T.row.29~="  ▲ 1 blocked   ▯"
 write power mains
 termraw G "\x1b[O\x1b[I"
-expect T.row.29~=" plugged in colours keep turning" T.row.29~="  ▲ 1 blocked   ϟ" G.fx.power=255
+expect T.row.29~=" plugged in lights rest a minute after your last key" T.row.29~="  ▲ 1 blocked   ϟ" G.fx.power=255
 # With colours set by hand the power changes nothing about them.
 phrun L look colours=active
 expect@4 T.row.29!~="plugged in"

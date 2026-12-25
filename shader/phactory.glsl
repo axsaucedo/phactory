@@ -37,6 +37,7 @@ float lo12(int w) { return float(w & 0xfff); }
 vec4 rectOf(int a, int b) { return vec4(hi12(a), lo12(a), float((b >> 14) & 0x3ff), float((b >> 4) & 0x3ff)); }  // x y w h, in cells
 
 float NOW, DRIFT;               // the daemon's clock, ms; where the colours are in their turn
+float LAP;                      // the clock of what shows an agent at work: a third as fast with lights=20-slow
 vec2 CELL, ORG, GRID;           // pixels, pixels, cells
 bool FOCUSED, STILL;            // the window has the focus; nothing may move by itself
 bool MORE;                      // there are more tabs than the 16 we are told of; cells draw those
@@ -270,7 +271,7 @@ vec3 markOf(vec3 col, vec3 c, vec2 v, int st) {
 // A working one on the tab: a ring with a light going round it, paler on the tab in front, whose fill has blue in it.
 vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
     vec2 v = p - mid;
-    float turn = STILL ? 0.0 : NOW / 1300.0, t = fract(atan(v.y, v.x) / TAU - turn);
+    float turn = STILL ? 0.0 : LAP / 1300.0, t = fract(atan(v.y, v.x) / TAU - turn);
     col = ink(col, c, aa(abs(length(v) - r), 1.3) * (0.22 + 0.78 * t * t));
     vec2 h = mid + r * vec2(cos(turn * TAU), sin(turn * TAU));
     return shine(ink(col, mix(c, vec3(1.0), 0.6), aa(length(p - h), 1.6)), BLUE, exp(-length(p - h) / 1.8) * 0.45);
@@ -279,13 +280,13 @@ vec3 markRing(vec3 col, vec3 c, vec2 p, vec2 mid, float r) {
 // u: 0 to 1 over its cells.
 vec3 logoOf(vec3 pic, float u, int st) {
     if (st != 2 || STILL) return pic;
-    float d = (u - fract(NOW / 1500.0) * 2.4 + 0.7) * 3.2;
+    float d = (u - fract(LAP / 1500.0) * 2.4 + 0.7) * 3.2;
     return min(pic * 0.70 + smoothstep(0.0, 0.30, inkOf(pic)) * mix(BLUE, vec3(1.0), 0.6) * exp(-d * d) * 0.75 * inkOf(pic), vec3(1.0));
 }
 // Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
 // has the line there: he mostly watches the one agent he is with.
 vec3 workLine(vec3 col, float d, float per, bool act, float free, float w, int i) {
-    float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
+    float h = STILL ? 0.06 : fract(LAP / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
     vec3 c = mix(BLUE, vec3(1.0), 0.75 * exp(-h * 30.0));
     return stroke(col, c, aa(d, act ? HAIR * 1.35 : HAIR) * min(t * 1.5, 1.0) * free * w, t * (exp(-d / 3.0) * 0.50 + exp(-d / 9.0) * 0.18) * free * w);
 }
@@ -741,16 +742,6 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
     return open && (W(23) & 4) != 0 ? workLine(col, d, around(p, e), true, sd < 0.0 ? 1.0 - smoothstep(0.0, CELL.x * 0.5, d) : 1.0, lift, 0) : col;
 }
 
-// While ph waits for the key after C-a: a line round the whole window, since every key is ph's then, and light that
-// falls inwards from it. Over all else, also a popup.
-vec3 waiting(vec3 col, vec2 p) {
-    vec2 v = min(p, iResolution.xy - p);
-    if (min(v.x, v.y) > 44.0) return col;
-    float sd = -sdRound(p, vec4(2.5, 2.5, iResolution.xy - 2.5), 28.0);   // as round as the corners of a window, or those cut it
-    vec3 c = mix(field(p), vec3(1.0), 0.18);
-    return stroke(col, c, aa(abs(sd), 2.0), (exp(-max(sd, 0.0) / 5.0) * 0.70 + exp(-max(sd, 0.0) / 14.0) * 0.45) * smoothstep(44.0, 20.0, min(v.x, v.y)));
-}
-
 // ---- the icons of the sidebar -----------------------------------------------------------------------------------
 // In the second file, over what the first one drew: in that, which most of the window needs, only the code for them
 // made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
@@ -867,7 +858,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     MORE = (hdr & 128) != 0; LOGOS = (hdr & 64) != 0; STILL = (hdr & 1) != 0; FOCUSED = (hdr & 2) != 0;
     bool moving = (hdr & 8) != 0;
-    NOW = float(W(1));
+    NOW = float(W(1)); LAP = (styles & 0x400) != 0 ? NOW / 3.0 : NOW;
     DRIFT = float(W(18) >> 8) / 65535.0; LEVEL = mix(0.55, 1.0, float(W(18) & 0xff) / 255.0);
     PAD = (styles >> 4) & 0xf;
     ICONS = (styles & 512) != 0;
@@ -929,67 +920,79 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         lightFrom(press);
         if (nearCursor(p)) col = cursorLight(col, p, (hdr & 16) != 0 || press != 0, (hdr & 32) != 0 && press == 0);
     }
-    if (WAITS) col = waiting(col, p);
 #else
-    // ---- which pane is here, and which pixel of it ---------------------------------------------
-    if (body) {
-        int sw = W(17);
-        float swA = age(sw >> 8);
-        vec2 slide = vec2(0.0);
-        float fade = 1.0;
-        if (swA < MOVE) {       // a tab switch: the new tab's panes glide in from its side
-            float u = ease(swA, MOVE);
-            slide.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 3) == 2 ? 1.0 : -1.0);
-            fade = mix(0.15, 1.0, u);
+    // ---- what is the same for every pixel ------------------------------------------------------
+    // The compiler does this once for a picture and not for each pixel, as long as no pixel decides whether it is done.
+    int sw = W(17);
+    float swA = age(sw >> 8), ra = age(W(7) >> 8), smear = 0.0, faded = 1.0;
+    vec2 slid = vec2(0.0);
+    if (swA < MOVE) {           // a tab switch: the new tab's panes glide in from its side
+        float u = ease(swA, MOVE);
+        slid.x = floor((1.0 - u) * 5.0 * CELL.x) * ((sw & 3) == 2 ? 1.0 : -1.0);
+        faded = mix(0.15, 1.0, u);
+    }
+    // The sidebar, the first box if there is one, is of no tab and stays.
+    bool side = (W(PANES + 1) & 3) == 2;
+    float sideEnd = side ? ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x : -1e6;
+    bool sideFree = side && pop.x >= sideEnd - 0.5;                   // what floats beside it leaves it clear: a zoomed pane does for hours
+    // The ring round the pane in front: where it is on its way from the last one.
+    bool ring = actI < nPanes && FOCUSED;
+    vec4 ringTo = vec4(0.0), ringR = ringTo, ringL = ringTo;
+    if (ring) {
+        int o = PANES + actI * 6;
+        float a = moving ? age(W(o + 4) >> 8) : 1e6;
+        vec4 to = px(rectOf(W(o), W(o + 1)));
+        if (a < MOVE) to = mix(px(rectOf(W(o + 2), W(o + 3))), to, ease(a, MOVE));
+        vec4 r = to;
+        if (ra < MOVE) {        // edges that lead get there fast, edges that trail catch up: that stretch is the smear
+            vec4 from = px(rectOf(W(5), W(6)));
+            float f = ease(ra, MOVE * 0.7), l = trail(ra, MOVE);
+            r = mix(from, to, vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l));
+            smear = 1.0 - l;
         }
-        // The sidebar, the first box if there is one, is of no tab and stays.
-        bool side = (W(PANES + 1) & 3) == 2;
-        float sideEnd = ORG.x + float((W(PANES) >> 12) + ((W(PANES + 1) >> 14) & 0x3ff)) * CELL.x;
-        if (side && p.x < sideEnd) {
-            slide = vec2(0.0); fade = 1.0;
-            if (pop.x >= sideEnd - 0.5) lift = 0.0;                   // what floats beside it leaves it clear: a zoomed pane does for hours
-        }
-        vec2 q = p - slide;
-        ivec2 qc = ivec2(floor((q - ORG) / CELL));
-        // The ring round the pane in front: where it is on its way from the last one.
-        float ra = age(W(7) >> 8), smear = 0.0;
-        bool ring = actI < nPanes && FOCUSED;
-        vec4 ringTo = vec4(0.0), ringR = ringTo, ringL = ringTo;
-        if (ring) {
-            int o = PANES + actI * 6;
-            float a = moving ? age(W(o + 4) >> 8) : 1e6;
-            vec4 to = px(rectOf(W(o), W(o + 1)));
-            if (a < MOVE) to = mix(px(rectOf(W(o + 2), W(o + 3))), to, ease(a, MOVE));
-            vec4 r = to;
-            if (ra < MOVE) {    // edges that lead get there fast, edges that trail catch up: that stretch is the smear
-                vec4 from = px(rectOf(W(5), W(6)));
-                float f = ease(ra, MOVE * 0.7), l = trail(ra, MOVE);
-                r = mix(from, to, vec4(to.x < from.x ? f : l, to.y < from.y ? f : l, to.z > from.z ? f : l, to.w > from.w ? f : l));
-                smear = 1.0 - l;
-            }
-            ringTo = to; ringR = r; ringL = lineOf(r);
-        }
-        // Text with no line, no neon and nothing else of ours near it is most of the screen, and it is done here:
-        // as it is, or while a tab comes in or the ring flies with only what those do to it. Ghostty runs all of
-        // this for every pixel of every picture, so what a move costs is what these pixels cost. The boxes are
-        // read by numbers that the compiler knows: one that is computed takes the GPU several times as long.
-        int lit = W(23);
-        float litY = ORG.y + float(lit >> 12) / 16.0 * CELL.y, litH = float((lit >> 5) & 127) / 16.0 * CELL.y;
-        bool sideRow = (lit & 1) == 0 && p.y > litY - 2.0 && p.y < litY + litH + 2.0;
-        if (!moving && lift <= 0.0 && (W(PICK + 3) & 3) == 0 && !neonAt(p)) for (int i = 0; i < 4; i++) {
-            int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1);
-            ivec2 a = qc - ivec2(at >> 12, at & 0xfff), b = ivec2((wh >> 14) & 0x3ff, (wh >> 4) & 0x3ff) - 1 - a;
-            int in_ = min(min(a.x, a.y), min(b.x, b.y));
-            if (i >= nPanes || in_ < 0 || (i == 0 && side && slide.x != 0.0)) continue;
-            if (in_ < (PAD > 0 ? 2 : 1) || (i == 0 && side && sideRow) || (((W(PANES + i * 6 + 4) >> 4) & 0xf) == 3 && age(W(PANES + i * 6 + 5) >> 8) < 700.0)) break;
-            if (ring && ra < MOVE) {
-                if (abs(sdRound(q, ringL, CELL.x * 0.8)) < 60.0) break;
-            } else if (swA >= MOVE) return;
-            if (slide.x != 0.0 || fade < 1.0) col = mix(PAPER, src(q), fade);
+        ringTo = to; ringR = r; ringL = lineOf(r);
+    }
+    // Text with no line, no neon and nothing else of ours near it is most of the screen, and it is done here: as it is,
+    // or while a tab comes in or the ring flies with only what those do to it. Ghostty runs all of this for every pixel of
+    // every picture, so what a move costs is what these pixels cost. Each box is a middle and a half size by now. The boxes
+    // are read by numbers that the compiler knows: one that is computed takes the GPU several times as long.
+    bool calm = !moving && (W(PICK + 3) & 3) == 0, bare = lift <= 0.0, plainText = false;
+    vec2 v;
+    float rim_ = PAD > 0 ? 2.0 : 1.0, litY = ORG.y + float(W(23) >> 12) / 16.0 * CELL.y, litH = float((W(23) >> 5) & 127) / 16.0 * CELL.y;
+    vec2 litRow_ = side && (W(23) & 1) == 0 ? vec2(litY + litH * 0.5, litH * 0.5 + 2.0) : vec2(-1e5, 0.0);
+#define BOX(i, more) { \
+        int at = W(PANES + i * 6), wh = W(PANES + i * 6 + 1); \
+        bool ok = calm && i < nPanes && (bare || (i == 0 && sideFree)) && !(((W(PANES + i * 6 + 4) >> 4) & 0xf) == 3 && age(W(PANES + i * 6 + 5) >> 8) < 700.0); \
+        vec4 e = px(rectOf(at, wh)) + vec4(rim_, rim_, -rim_, -rim_) * CELL.xyxy; \
+        if (i > 0 || !side) { e.xz += slid.x; e.x = max(e.x, sideEnd); } \
+        vec2 mid = ok ? (e.xy + e.zw) * 0.5 : vec2(-1e6), h = ok ? (e.zw - e.xy) * 0.5 : vec2(0.0); \
+        v = abs(p - mid); plainText = plainText || (v.x < h.x && v.y < h.y more); }
+    BOX(0, && abs(p.y - litRow_.x) > litRow_.y)
+    BOX(1, ) BOX(2, )
+    if (nPanes > 3) { BOX(3, ) BOX(4, ) BOX(5, ) }
+    if (!bare) {                // a popup that is there and still: its own text
+        bool ok = calm && popOpen && lift >= 1.0 && ((W(23) & 1) == 0 || (W(23) & 0xfe0) == 0);
+        vec2 h = ok ? (pop.zw - pop.xy) * 0.5 - CELL : vec2(0.0);
+        v = abs(p - (pop.xy + pop.zw) * 0.5); plainText = plainText || (v.x < h.x && v.y < h.y);
+    }
+    if (body && plainText && !((W(NEONROWS) | W(NEONROWS + 1) | W(NEONROWS + 2) | W(NEONROWS + 3) | W(NEONROWS + 4) | W(NEONROWS + 5) | int(nPanes == MAXPANES)) != 0 && neonAt(p))) {
+        bool flies = ring && ra < MOVE && bare;
+        if (swA >= MOVE && !flies) return;
+        vec2 q = p.x < sideEnd ? p : p - slid;
+        if (!flies || abs(sdRound(q, ringL, CELL.x * 0.8)) >= 60.0) {
+            if (swA < MOVE && p.x >= sideEnd) col = mix(PAPER, src(q), faded);
             if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
             fragColor = vec4(col, rawA.a);
             return;
         }
+    }
+    // ---- which pane is here, and which pixel of it ---------------------------------------------
+    if (body) {
+        vec2 slide = p.x < sideEnd ? vec2(0.0) : slid;
+        float fade = p.x < sideEnd ? 1.0 : faded;
+        if (p.x < sideEnd && sideFree) lift = 0.0;
+        vec2 q = p - slide;
+        ivec2 qc = ivec2(floor((q - ORG) / CELL));
         int hit = -1;
         bool ghost = false, known = false, text = false;         // text: here is what a program wrote, and no line's light falls on it
         vec4 now = vec4(0.0), fin = vec4(0.0);

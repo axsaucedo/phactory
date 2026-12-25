@@ -55,6 +55,12 @@ Who gets them: the client says so in its `ui` request, if `PH_SHADER` names the 
 The numbers have room for 16 tabs, 20 panes in a tab and 10 segments of the status line (`fx.rs`). What is past them is drawn in cells for this client too.
 
 
+The clock is sent only while something moves, and each light asks for the pace that it needs (`Fx::due`): a pane that flies every 8 ms, a breath 33, a working agent and the colours 50. An agent that asks was 684 pictures in its 6 s and is 226, and each is the same as before (`research/spikes/fewer-pictures/same_news.py`). A tick never counts as a frame, or the echo of a key would wait for it. 
+
+**When he is idle everything rests, and then ph sends no pictures at all** (`Fx::idle`): a minute after his last act on mains power, 5 s after it on battery (`colours=auto`, the default). The owner, 2026-12-25, of this in place of colours that rested on battery alone: "an enhanced version (ie what should've been) of the battery only feature". A minute on mains, since there he may watch an agent without touching a key. An act is a key, the mouse, coming to the window or moving the focus; a program's output is none, or nothing would rest beside a working agent. The colours sink and stand, the light of a working agent stops where it is, and so does the working mark in cells. What waits for him stays lit in the colour of its state, without a breath. News still flashes, in the window he is in: a question ripples and breathes once (1.5 s, `fx::state_ms`), which ends as bright as it stays, and then all stands again. The clock stands with it, or each line that a program prints would move the lights on. A move is drawn at full pace from its first frame, resting or not (`l42`; `pace.py`: 1.7 ms to the first picture and 205 to the last, both ways).
+
+
+`Core::check_power` asks macOS (one call, `proc::mains`) when a window attaches, when he comes back to one, for `ph look`, and every 30 s while he is in one, never for a frame or a key. A small mark at the right end of the status line shows which it is, and with `auto` a change is said there in words for 2 s.
 
 Why: the palette is the only channel into a stock Ghostty's shader that is exact, wide enough and invisible (`research/spikes/looks-shader/REPORT.md` in the design record lists the others), and the daemon already knows everything the shader needs.
 
@@ -80,6 +86,8 @@ Why not pictures, as the logos are: the colour is in a picture, so it could not 
 
 **After `C-a` the icons are keys.** The owner: "when i hit ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective shortcuts". While ph waits for the next key, each entry of the sidebar whose row in `rows::KEYS` has a key after `C-a` has that key for its sign (`rows::after_prefix`), lit, and in cells as well; what has none keeps its sign. He added the search ("you need to also add slash into it"), and that it has to be plain to see:
 
+- **No line lights up,** neither round the window nor under the tabs in cells. A line round the whole window was built and taken back on the day he saw it (2026-12-25): "i can see that c-a lights everything; however i dont want it to also light all the borders of the window. that's too distracting". The thicker ring round the pane in front that it had replaced did not come back either. `C-a` on the status line says it when the sidebar is closed, with the numbers of the tabs.
+- **In cells** the signs are the keys as well, and the numbers are bright.
 - **It costs nothing at rest:** one bit that the shader had already (`hdr & 4`).
 
 It is a state and no motion, there and gone with the frame of the key, so `motion=off` changes nothing in it. The letter is the terminal's own, moved to the middle of the tile by the shader, so any key that the table gets later needs nothing; only the space bar is drawn, since its character stands at the foot of its cell. Letters drawn as the signs are were tried and are smaller and harder to read (`built/prefix.png`).
@@ -131,6 +139,7 @@ Why: moving lines inside their cells is not enough to give text room, since what
 |---|---|---|
 | `shader` | `on`, `off` | Ghostty's shader draws the light, or plain cells do. |
 | `glow` | `medium`, `off`, `low`, `high` | The light round a line. |
+| `colours` | `auto`, `active`, `always`, `off` | When the lights rest: `auto` a minute after his last act, on battery 5 s; `active` 5 s always; `always` never. `off`: the colours do not turn, and the rest is as with `auto`. |
 | `motion` | `on`, `off` | Whether anything moves by itself. |
 | `pad` | `0`, `1`, `2` | Blank cells between things. |
 | `sidebar`, `width` | `off`, `on`; `34`, from 20 to 64 | The sidebar and its columns. |

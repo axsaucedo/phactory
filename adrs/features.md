@@ -85,6 +85,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
+| Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
 | Find a tab past the ninth by its number. | a number in the overview or the sidebar, then Enter: `C-a w 1 2` | `o19`. Fakes only. |

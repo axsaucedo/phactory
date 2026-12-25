@@ -855,10 +855,9 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
             break;
         }
     }
-    // In cells one quiet line runs under all of it, which has a tab's colour under news. It
-    // lights up while ph waits for the key after its prefix.
+    // In cells one quiet line runs under all of it, which has a tab's colour under news.
     if !b.shader {
-        let quiet = rgb(if waits { bright(lead) } else { quiet(lead) });
+        let quiet = rgb(quiet(lead));
         for c in row_mut(g, 0).into_iter().flatten() {
             c.st.underline = true;
             if c.blank() {

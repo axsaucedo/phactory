@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, Look, MOTION, MOVE, PAD, ease};
+use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, LIGHTS, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -47,9 +47,17 @@ const HIS: u32 = 1000;
 const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
 const SLOWEST: u32 = 125;
-/// `colours=active`, and `auto` on battery: how long after the owner's last act they still turn, how
-/// long they take to come to rest, and to get going again.
-const SETTLE_AFTER: u32 = 5000;
+/// What goes on by itself, the colours and the light of a working agent, is sent no more often
+/// than this, by the choice of `lights`: 60 is each at its own pace, as above.
+const LIGHTS_EVERY: [u32; 3] = [0, 33, 50];
+/// The choice with which a working agent's light goes a third as fast, so that it moves no
+/// further from one picture to the next than it does at 60.
+const LIGHTS_SLOW: usize = 2;
+/// How long after the owner's last act all lights come to rest (`colours`): on battery, and always with
+/// `active`; on mains power, where he may watch an agent without a key. Then how long the colours take to
+/// come to rest, and to get going again.
+const RESTS: u32 = 5000;
+const RESTS_ON_MAINS: u32 = 60_000;
 const REST: f64 = 1500.0;
 const WAKE: f64 = 300.0;
 /// One turn of the colours.
@@ -253,6 +261,8 @@ pub struct Fx {
     power: (Option<bool>, f64, Ev),
     /// When the owner last did something, and how fast the colours turn now, 0 to 1.
     acted: u32,
+    /// The same by the clock on the wall, which a test can set (PH_NOW_FILE).
+    acted_at: i64,
     pace: f64,
     phase: f64,
     /// The clock of what moves at the right of the tab bar, in ms: it goes with
@@ -287,8 +297,10 @@ pub struct Fx {
     cursor: [u32; 2],
     /// Something moves until then; `settled` once the shader was told it is over.
     until: u32,
-    /// Until then it is something that needs every tick: a flare does not.
+    /// Until then it is something that needs every tick, and until then the light of
+    /// the cursor, which does with fewer. After both it is a slow one, as a breath.
     fine: u32,
+    flare: u32,
     settled: bool,
 }
 
@@ -298,12 +310,25 @@ pub fn state_no(s: &str) -> u32 {
     STATES.iter().position(|x| *x == s).unwrap_or(0) as u32
 }
 
-/// How long a state's arrival is shown.
-fn state_ms(s: u32) -> u32 {
+/// How long a state's arrival is shown. When he has been idle a blocked pane breathes once and not
+/// four times: enough to be noticed from the side, and it ends as bright as it stays.
+fn state_ms(s: u32, idle: bool) -> u32 {
     match s {
+        3 if idle => 1500,
         3 => 6000, // blocked breathes for 6 s, then rests bright
         4 => 1600,
         5 => 1000,
+        _ => MOVE,
+    }
+}
+
+/// How much of that is fast: the ripple of a blocked pane, the light that runs round a
+/// done one, the two blinks of an error. What comes after needs no more than the colours do.
+fn fast_ms(s: u32) -> u32 {
+    match s {
+        3 => 700,
+        4 => 1300,
+        5 => 600,
         _ => MOVE,
     }
 }
@@ -339,6 +364,7 @@ impl Fx {
             look,
             power: (power, 0.0, Ev::default()),
             acted: 1000,
+            acted_at: crate::auto::now(),
             pace: 0.0,
             phase: 0.0,
             flow: 0.0,
@@ -363,6 +389,7 @@ impl Fx {
             cursor: [0; 2],
             until: 0,
             fine: 0,
+            flare: 0,
             settled: true,
         }
     }
@@ -395,7 +422,7 @@ impl Fx {
     /// The owner did something: typed, clicked, moved. A program that prints
     /// does not count, or the colours would never rest beside a working agent.
     pub fn act(&mut self) {
-        self.acted = self.now();
+        (self.acted, self.acted_at) = (self.now(), crate::auto::now());
         if self.pace == 0.0 {
             self.ticked = self.acted; // the time asleep must not count as turning
         }
@@ -407,43 +434,53 @@ impl Fx {
     }
 
     fn turning(&self) -> bool {
-        self.look.on(MOTION)
-            && match self.look.choice(COLOURS) {
-                "always" => true,
-                "auto" if self.power.0 == Some(true) => true,
-                "active" | "auto" => self.now() < self.acted + SETTLE_AFTER,
-                _ => false,
-            }
+        self.look.on(MOTION) && self.look.on(COLOURS) && !self.idle()
+    }
+
+    /// He has done nothing for so long that nothing moves by itself any more.
+    pub fn idle(&self) -> bool {
+        let after = match self.look.choice(COLOURS) {
+            "always" => return false,
+            "active" => RESTS,
+            _ if self.power.0 == Some(true) => RESTS_ON_MAINS,
+            _ => RESTS,
+        };
+        self.now() >= self.acted + after || crate::auto::now() - self.acted_at >= after as i64 / 1000
     }
 
     /// When the next tick is due, if anything moves.
     pub fn due(&self) -> Option<Instant> {
         let at = |ms: u32| self.t0 + Duration::from_millis(ms.saturating_sub(1000) as u64);
         let now = self.now();
-        if now < self.until {
-            let every = if now < self.fine { TICK } else if self.power.0 == Some(true) { SMOOTH } else { SLOW };
-            return Some(at((self.ticked + every).max(now)));
-        }
-        if !self.settled {
+        if now >= self.until && !self.settled {
             return Some(at(now));
         }
-        // Nobody watches a slow light in a window without the focus.
-        if !self.look.on(MOTION) || !self.last.focus {
-            return None;
-        }
-        let working = self.last.agents[0] > 0;
-        let every = match working {
-            true if self.power.0 == Some(true) && self.look.on(COLOURS) => SMOOTH,
-            _ if self.look.on(COLOURS) => SLOW,
-            _ => SLOWEST,
-        };
-        (working || self.turning() || self.pace > 0.0).then(|| at(self.ticked + every))
+        // Each light asks for the pace that it needs, and the fastest one is sent. Nobody
+        // watches what goes on by itself in a window without the focus.
+        let by_itself = self.look.on(MOTION) && self.last.focus;
+        let working = by_itself && self.last.agents[0] > 0 && !self.idle();
+        let smooth = if self.power.0 == Some(true) { SMOOTH } else { SLOW };
+        let least = LIGHTS_EVERY[self.look.get(LIGHTS)];
+        let every = [
+            (now < self.fine, TICK),
+            (now < self.flare, smooth),
+            (working && self.look.on(COLOURS), smooth.max(least)),
+            (now < self.until, SLOW),
+            (by_itself && (self.turning() || self.pace > 0.0), SLOW.max(least)),
+            (working, SLOWEST),
+        ];
+        every.iter().filter(|e| e.0).map(|e| e.1).min().map(|ms| at((self.ticked + ms).max(now)))
     }
 
     fn start(&mut self, dur: u32) -> Ev {
+        self.start_with(dur, dur)
+    }
+
+    /// The first `fast` ms of it need every tick.
+    fn start_with(&mut self, dur: u32, fast: u32) -> Ev {
         let t = self.now();
         self.until = self.until.max(t + dur);
-        self.fine = self.fine.max(t + dur);
+        self.fine = self.fine.max(t + fast);
         self.settled = false;
         Ev { t, dur }
     }
@@ -461,7 +498,8 @@ impl Fx {
         if self.typed > 0 && now < self.typed + HIS {
             (self.cursor[0], self.typed) = (now + FLARE, 0);
         }
-        self.until = self.until.max(self.cursor[0]).max(self.cursor[1]);
+        self.flare = self.flare.max(self.cursor[0]).max(self.cursor[1]);
+        self.until = self.until.max(self.flare);
         self.settled = false;
     }
 
@@ -505,7 +543,8 @@ impl Fx {
         let free = self.pick.1 != Pick::Selecting && self.pick.2.stamp(now) == 0;
         if let Some(at) = s.pressed.filter(|_| free && !still && self.look.on(ICONS) && self.look.on(CURSOR)) {
             self.press = (at, Ev { t: now, dur: FLARE });
-            self.until = self.until.max(now + FLARE);
+            self.flare = self.flare.max(now + FLARE);
+            self.until = self.until.max(self.flare);
             self.settled = false;
         }
         let counts = s.agents.map(|n| n.min(15) as f64);
@@ -589,8 +628,8 @@ impl Fx {
     }
 
     fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
-        let geo = Ev { t: now, dur: MOVE };
-        let (mut moved, mut news) = (false, 0);
+        let (geo, idle) = (Ev { t: now, dur: MOVE }, self.idle());
+        let (mut moved, mut news) = (false, (0, 0));
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
         let gone: Vec<PaneId> = self.panes.iter().filter(|(id, p)| !p.ghost && !s.panes.iter().any(|q| q.id == **id)).map(|(id, _)| *id).collect();
@@ -622,8 +661,8 @@ impl Fx {
                     p.was = p.state;
                 }
                 if !still && (p.state != sn || (back && sn == 3)) {
-                    p.st = Ev { t: now, dur: state_ms(sn) };
-                    news = news.max(p.st.dur);
+                    p.st = Ev { t: now, dur: state_ms(sn, idle) };
+                    news = (news.0.max(p.st.dur), news.1.max(fast_ms(sn)));
                 }
                 (p.state, p.title, p.neon) = (sn, q.title, q.neon);
                 continue;
@@ -638,8 +677,8 @@ impl Fx {
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
         }
-        if moved || news > 0 {
-            self.start(news.max(MOVE));
+        if moved || news.0 > 0 {
+            self.start_with(news.0.max(MOVE), news.1.max(MOVE));
         }
         if let Some((id, cells)) = note {
             self.note = (id, cells, self.start(MOVE));
@@ -648,9 +687,9 @@ impl Fx {
 
     /// Tabs make room for a new one and close over one that went.
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
-        let at = self.tabs_ev.at(now);
+        let (at, idle) = (self.tabs_ev.at(now), self.idle());
         let cur = |t: &TabFx| span(t.old, t.new, at);
-        let (mut moved, mut news) = (false, 0);
+        let (mut moved, mut news) = (false, (0, 0));
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
             (self.gone, moved) = (cur(t), true);
         } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
@@ -672,9 +711,11 @@ impl Fx {
                         // A tab shows its most urgent pane. When that calms
                         // down, what is left is not news.
                         let more = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
-                        n.st = if more { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
+                        n.st = if more { Ev { t: now, dur: state_ms(sn, idle) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
-                        news = news.max(n.st.dur);
+                        if more {
+                            news = (news.0.max(n.st.dur), news.1.max(fast_ms(sn)));
+                        }
                     }
                     n
                 }
@@ -690,8 +731,8 @@ impl Fx {
             }
         }
         self.tabs = next;
-        if news > 0 {
-            self.start(news);
+        if news.0 > 0 {
+            self.start_with(news.0, news.1);
         }
         if let Some(t) = s.tabs.get(s.tab) {
             let to = (t.at.from, t.at.to - t.at.from);
@@ -768,7 +809,7 @@ impl Fx {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = ((l.get(LIGHTS) == LIGHTS_SLOW) as u32) << 10 | (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
         if let Some(r) = self.row.0 {
@@ -854,13 +895,12 @@ impl Fx {
             for i in [1, 18, 21] {
                 w[i] = sent[i];
             }
-            if w[..] == sent[..] {
-                return out;
-            }
         }
-        // The clock and the colours alone are no news once all is at rest.
-        let same = !full && (0..SLOTS).all(|i| i == 1 || i == 18 || w[i] == sent[i]);
-        if same && self.due().is_none() && (w[18] == sent[18]) {
+        // At rest the clock stands too, or a program that prints would move the lights on with each line.
+        if !full && self.due().is_none() {
+            w[1] = sent[1];
+        }
+        if w[..] == sent[..] {
             return out;
         }
         // Ghostty drops an OSC longer than 2 KiB whole, so at most 100 entries in one.

@@ -40,7 +40,9 @@
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
 // look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
-// then, and "now" at the end while they do.
+// then, and "now" at the end while they do. N.fx.since.ticks is how many times the clock was
+// sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
+// to the first thing written after it, and N.since.over to the end of the flight of the light in front.
 use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Snap, call, op};
 use crate::wf::{Step, outer_key, settle};
@@ -71,6 +73,10 @@ struct Seen {
     out: Vec<u8>,
     /// How much of `out` there was when the last key went to the client.
     keyed: usize,
+    keyed_at: Instant,
+    /// What came after it: the first output, and when the light in front had arrived.
+    first: Option<Instant>,
+    over: Option<Instant>,
     last: Instant,
     cols: i64,
     rows: i64,
@@ -344,6 +350,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".name".into(), pair(w[14]));
     key(".flow.at".into(), w[21].to_string());
     key(".style".into(), format!("pad={} glow={}", w[15] >> 4 & 15, w[15] & 15));
+    key(".slow".into(), (w[15] >> 10 & 1).to_string());
     key(".waves".into(), if w[15] >> 8 & 1 == 0 { "on" } else { "off" }.into());
     key(".cursor.typed".into(), (w[2] >> 4 & 1).to_string());
     key(".cursor.moves".into(), (w[2] >> 5 & 1).to_string());
@@ -488,6 +495,12 @@ fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
             let mut s = t.seen.lock().unwrap();
             s.out.extend_from_slice(q);
             s.last = Instant::now();
+            let now = s.last;
+            s.first.get_or_insert(now);
+            // The time of that flight is entry 7 of the numbers, 0 when it is over.
+            if q.windows(5).position(|w| w == b";23;#").is_some_and(|i| q[i + 5..].starts_with(b"0000")) {
+                s.over = Some(now);
+            }
         }
         answer_as(&m, q, &kind);
     }
@@ -624,6 +637,11 @@ impl Term {
         m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
         let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
+        let ticks = s.out[s.keyed.min(s.out.len())..].windows(5).filter(|w| *w == b";17;#").count();
+        m.insert(format!("{name}.fx.since.ticks"), ticks.to_string());
+        for (k, t) in [("first", s.first), ("over", s.over)] {
+            m.insert(format!("{name}.since.{k}"), t.map_or(String::new(), |t| t.duration_since(s.keyed_at).as_millis().to_string()));
+        }
         m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
         m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
         m.insert(format!("{name}.fx.since.pressed"), pressed_since(&s.out, s.keyed));
@@ -704,7 +722,7 @@ impl Daemon {
         let t = Arc::new(Term {
             master: Mutex::new(Some(m)),
             proc,
-            seen: Mutex::new(Seen { out: left.into(), keyed: 0, last: Instant::now(), cols, rows }),
+            seen: Mutex::new(Seen { out: left.into(), keyed: 0, keyed_at: Instant::now(), first: None, over: None, last: Instant::now(), cols, rows }),
             composed: args.is_empty(),
             sock,
         });
@@ -876,7 +894,7 @@ impl Daemon {
                 };
                 {
                     let mut s = t.seen.lock().unwrap();
-                    s.keyed = s.out.len();
+                    (s.keyed, s.keyed_at, s.first, s.over) = (s.out.len(), Instant::now(), None, None);
                 }
                 write_all(&*t.master()?, &b)
             }

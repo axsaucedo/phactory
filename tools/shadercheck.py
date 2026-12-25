@@ -26,12 +26,13 @@ def font(bold):
 class Daemon:
     def __init__(self):
         self.sock = os.path.expanduser(f"{os.environ.get('PH_SHADER_SOCK', '~/.ph-shader-check')}-{os.getpid()}.sock")
-        self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True)
+        self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True); (self.dir / "now").unlink(missing_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
-        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power")}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now")}, cwd=self.dir, stderr=subprocess.DEVNULL)
         self.power("mains")
         while not os.path.exists(self.sock): time.sleep(0.01)
     def power(self, on): (self.dir / "power").write_text(on)
+    def now(self, t): (self.dir / "now").write_text(t)
     def do(self, op, **k):
         if "data" in k: k["data"] = base64.b64encode(k["data"].encode()).decode()
         r = json.loads(subprocess.run([PH, "do", self.sock, json.dumps({"op": op, **k})], capture_output=True, text=True).stdout)
@@ -138,7 +139,7 @@ def works(d, c, sh):
     d.agent("newtab", "f", "front"); d.agent("split", "g", pane="f", data="h"); d.agent("newtab", "h", "back"); d.look("colours=off")
     def look(front):
         d.do("focus", pane=front); c.run(0.7); im, shots = c.image(), []
-        for t in range(0, 5200, 650):
+        for t in range(0, 15600, 1950):          # three times as long with lights=20-slow, the default
             p = list(c.pal); p[17] = p[17] + t & 0xffffff; shots.append(np.asarray(sh.run(im, p)).astype(int))
         return shots
     def changed(a, b, x0, y0, x1, y1): return max(int((np.abs(j - i)[y0:y1, x0:x1].max(axis=2) > 60).sum()) for i, j in zip(a, b))
@@ -329,21 +330,19 @@ def icons(d, c, sh):
     tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
     out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
     # After C-a the signs with such a key are that key, at once and in their own tiles, they and the numbers of the tabs
-    # shine, and there is a line round the window; nothing else is touched, and after Escape all is as it was.
+    # shine; nothing else is touched, and after Escape all is as it was. There was a line round the window too, until the
+    # owner, 2026-12-25: "i dont want it to also light all the borders of the window. that's too distracting".
     c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.pal[18] &= ~4; dark = draw(); c.pal[18] |= 4
     c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(dark - a).max(axis=2)[CH:-CH] > 25
     cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y + 1 for y, x in cells if x in (2, 3)}
     out[f"after C-a {len(rows)} of the icons are keys, and nothing else moves"] = len(rows) == 6 and all(x in (2, 3) for y, x in cells) and np.abs(back - a)[CH:-CH].max() == 0
-    glow = np.abs(wait - dark).max(axis=2); edge = np.ones(glow.shape, bool); edge[44:-44, 44:-44] = False
-    ring = np.concatenate([wait[40:-40, 2], wait[40:-40, -3], wait[2, 40:-40], wait[-3, 40:-40]]).max(axis=1); inner = glow.copy(); inner[edge] = 0; inner[:CH] = 0
+    glow = np.abs(wait - dark).max(axis=2); inner = glow.copy(); inner[:CH] = 0
     for y in rows: inner[y * CH:(y + 1) * CH, CW:5 * CW] = 0
-    out[f"after C-a a line goes round the window ({ring.min()} at least)"] = ring.min() > 170
-    out[f"after C-a the text of the panes stays as it is ({inner.max()})"] = inner.max() == 0
+    out[f"after C-a all but the icons stays as it is, to the edge of the window ({inner.max()})"] = inner.max() == 0
     lamp = min(int(np.median(wait[14:18, ((c.pal[40 + i * 4] >> 12) + 1) * CW + 4].max(axis=1))) for i in range(5)); shine = min(int(glow[y * CH + 16, 4 * CW + 2]) for y in rows)
-    out[f"after C-a every tab's number is bright ({lamp}), and light is round the keys ({shine})"] = lamp > 230 and shine > 25
-    got = tuple(int(v) for v in wait[ROWS * CH // 2, 2]), tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); want = (229, 131, 169), (195, 204, 255)
-    far = max(abs(x - y) for g, w in zip(got, want) for x, y in zip(g, w))
-    out["after C-a: the exact colours" + ("" if far <= 2 else f" {got}")] = far <= 2
+    out[f"after C-a every tab's number is bright ({lamp}), and light is round the keys ({shine})"] = lamp > 200 and shine > 25     # the line round the window had put 20 more on the numbers
+    got = tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); far = max(abs(x - y) for x, y in zip(got, (195, 204, 255)))
+    out["after C-a: the exact colour" + ("" if far <= 2 else f" {got}")] = far <= 2
     # By tab a heading has a tab and no folder: full when it is open, and else only its line with the number under it.
     d.look("group=tabs"); c.run(0.6); im = c.image(); a = draw()
     heads = [y for y in range(ROWS) if (c.pal[170 + y // 2] >> 12 * (y % 2) & 0xfff) >> 1 & 7 > 1]; y = heads[0]
