@@ -329,7 +329,6 @@ impl Core {
         let found: Vec<(PaneId, Fg)> = self.panes.values().filter(|p| which(p)).map(|p| (p.id, self.fg_info(p))).collect();
         let mut news = false;
         for (id, fg) in found {
-            self.place(id, &fg.cwd);
             if let Some(p) = self.panes.get_mut(&id) {
                 news |= p.fg.as_ref() != Some(&fg);
                 (p.fg, p.fg_old) = (Some(fg), false);

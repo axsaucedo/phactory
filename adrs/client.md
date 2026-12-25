@@ -230,8 +230,11 @@ Why: as a pane it gets scrollback, copy mode, selection, colours and key encodin
 
 
 
+- **A project** is the repository of the folder that a pane was started in, for a worktree the one it was made from (`index::repository`), or a folder without one that he has pinned (`Core::project_at`). It is worked out once, when the pane starts, and kept with the layout: `cd` changes the folder that the row says and nothing else. The owner: "I don't like that when you just change the folder of a specific shell it just moves across projects, that's weird". The projects are in the order of the layout, and one that waits does not move, but in its group a pane that waits rises to the top. If two that are listed have one name, the folder each is in stands beside it.
+- **`misc`** is the last heading, for all that was started in no project: temporary work, an agent in the home folder, a stray shell. He: "a grouping with agents and chats that indeed do not belong to a project at all", and "let's call it Misc instead, and make it clear that it's temporary or such". So it says `temporary, loose` after its name, all of it or nothing where there is no room. A temporary pane says so on its row, and nothing in it is grouped further. It cannot be pinned.
 - **A tab** is a heading in the order of the tab row, with its own panes under it and no other's.
 - **A heading is open or closed.** Enter or a click changes it, in both groupings. Closed, it says how many panes it has and has the mark of the one that has waited longest, so that nothing that needs him is hidden, and it stands for the pane in front if that is under it. Which are closed is kept while ph runs and not over a restart. Searching finds panes under closed ones too, and then Enter is for a pane and never for a heading.
+- **Nothing of this is worked out for a picture.** The folder's repository is looked for when a pane starts. The rows themselves are made for each frame to be compared, as before.
 
 
 ## The automations are a second list in the overview's popup

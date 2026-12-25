@@ -1,28 +1,29 @@
 # The sidebar has the panes by project, whichever tab they are in, or by tab. The owner,
-# 2026-12-25: "Let's make projects the default." A project is the repository of a pane's
-# folder, for a worktree the one it was made from, and else the folder; what is temporary
-# is under one heading. A switch over the settings says which it is, and a click or Enter
+# 2026-12-25: "Let's make projects the default." A project is the repository of the folder
+# that a pane was started in, for a worktree the one it was made from; what was started in
+# none is under one heading at the end (o15). A switch over the settings says which it is, and a click or Enter
 # on it changes to the other. Neither the pane in front nor what is selected moves. It is
 # kept over a restart.
 ref: own
 term T 140 40
 expect clients=1 tabs=1
-newtab S /bin/sh
+newtab M /bin/sh
+say M mkdir -p shop/.git/worktrees/fix shop/src trees/fix docs/.git; echo "gitdir: $PWD/shop/.git/worktrees/fix" > trees/fix/.git; cd shop/src; $PH_BIN new -n S /bin/sh; exit
+expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S mkdir -p shop/.git/worktrees/fix shop/src trees/fix docs/.git; echo "gitdir: $PWD/shop/.git/worktrees/fix" > trees/fix/.git; echo ma''de
-expect S.text~="made"
-say S cd shop/src; $PH_BIN new -n W -c ../../trees/fix /bin/sh; $PH_BIN new -n D -c ../../docs $PH_FAKE agent; $PH_BIN new -n P -c /usr /bin/sh; echo rea''dy
+say S $PH_BIN new -n W -c ../../trees/fix /bin/sh; $PH_BIN new -n D -c ../../docs $PH_FAKE agent; $PH_BIN new -n P -c /usr /bin/sh; echo rea''dy
 expect@5 S.text~="ready" tabs=5
 tab 1
 phrun L look sidebar=on
 # S and W share a heading: one is in a folder of the repository, the other in a worktree of it.
 expect side=34 T.row.35~="│ ~  projects" T.row.36~="Settings"
-expect T.row.10~="│ shop " T.row.10~="▾ │" T.row.11~="│    bash · tab 2 · src" T.row.12~="│    bash · tab 3 ← desk · fix" T.row.14~="│ docs " T.row.15~="phfake · tab 4 ← desk" T.row.17~="│ usr " T.row.18~="│    bash · tab 5 ← desk"
-# A pane that goes to another folder goes under that one's heading.
+expect T.row.10~="│ shop " T.row.10~="▾ │" T.row.11~="│    bash · tab 2 · src" T.row.12~="│    bash · tab 3 ← desk · fix" T.row.14~="│ docs " T.row.15~="phfake · tab 4 ← desk" T.row.17~="│ misc " T.row.18~="│    bash · tab 5 ← desk · usr"
+# A shell that goes to another folder stays where it was started, and says the folder. The owner, 2026-12-25: "I don't
+# like that when you just change the folder of a specific shell it just moves across projects, that's weird."
 say S cd ../../docs
-expect T.row.10~="│ docs " T.row.11~="bash · tab 2 " T.row.12~="tab 4 ← desk" T.row.14~="│ shop " T.row.15~="tab 3 ← desk"
+expect T.row.10~="│ shop " T.row.11~="bash · tab 2 · docs" T.row.12~="tab 3 ← desk" T.row.14~="│ docs " T.row.15~="tab 4 ← desk"
 say S cd ../shop/src
-expect T.row.10~="│ shop "
+expect T.row.11~="bash · tab 2 · src"
 # What waits is first in its group and moves no group.
 say D ask
 expect D.state=blocked T.row.10~="│ shop " T.row.14~="│ docs " T.sgr.4.15~="38;2;251;183;41"

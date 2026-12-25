@@ -6,11 +6,11 @@
 ref: own
 term T 140 40
 expect clients=1 tabs=1
-newtab S /bin/sh
+newtab M /bin/sh
+say M mkdir -p work/shop/.git play/shop/.git 'my docs/.git' 'my docs/a b' lamps/.git; cd work/shop; $PH_BIN new -n S /bin/sh; exit
+expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S mkdir -p work/shop/.git play/shop/.git 'my docs/.git' 'my docs/a b' lamps/.git; echo ma''de
-expect S.text~="made"
-say S cd work/shop; $PH_BIN new -n L -c ../../lamps $PH_FAKE agent; echo rea''dy
+say S $PH_BIN new -n L -c ../../lamps $PH_FAKE agent; echo rea''dy
 expect@5 S.text~="ready" tabs=3 L.state=idle
 tab 1
 termkeys T C-a g
@@ -50,21 +50,21 @@ term U 140 40
 expect U.row.7~="│ lamps *" U.row.10~="│ my docs *" U.row.11~="│ shop · play *"
 # Enter opens it, in a tab of its own; and a click.
 termkeys U C-a g / m y Space d o c s Enter
-expect side_at= tabs=4 active=4 p5.cwd~="/my docs" focus=p5 U.row.11~="│    "
-kill p5
+expect side_at= tabs=4 active=4 p6.cwd~="/my docs" focus=p6 U.row.11~="│    "
+kill p6
 expect tabs=3 U.row.11~="│ shop · play *"
 termraw U "\x1b[<0;6;12M\x1b[<0;6;12m"
-expect tabs=4 p6.cwd~="/play/shop" focus=p6
-kill p6
+expect tabs=4 p7.cwd~="/play/shop" focus=p7
+kill p7
 # One whose folder is gone says so.
 say S cd ../..; rm -r play; $PH_BIN look 'unpin=my docs'
-expect U.row.10~="│ shop *" U.screen!~="my docs"
+expect U.row.10~="│ shop · play *" U.screen!~="my docs"
 termraw U "\x1b[<0;6;11M\x1b[<0;6;11m"
 expect tabs=3 U.row.39~="shop its folder is gone"
-# What is temporary is no project.
+# What was started in no project is under one heading, which is none.
 newtab Q /bin/sh
 say Q $PH_BIN quick "help id=q-1"
-expect@5 tabs=5 U.screen~="│ temporary "
-termkeys U C-a g j *
-expect side_at="heading temporary" U.row.39~="cannot pin it" U.screen!~="temporary *"
+expect@5 tabs=5 U.screen~="│ misc · temporary, loose "
+termkeys U C-a g C-j k h *
+expect side_at="heading misc" U.row.39~="cannot pin it" U.screen!~="misc *"
 expect unhandled=0

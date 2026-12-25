@@ -7,11 +7,11 @@ ref: own
 term G 140 40 +shader
 term T 140 40
 expect clients=2 tabs=1 G.fx=on
-newtab S /bin/sh
+newtab M /bin/sh
+say M mkdir -p shop/.git infra/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
+expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S mkdir -p shop/.git infra/.git; echo ma''de
-expect S.text~="made"
-say S cd shop; for n in A B; do $PH_BIN new -n $n $PH_FAKE agent; done; $PH_BIN look sidebar=on pin=../infra pin=.; echo rea''dy
+say S for n in A B; do $PH_BIN new -n $n $PH_FAKE agent; done; $PH_BIN look sidebar=on pin=../infra pin=.; echo rea''dy
 expect@5 S.text~="ready" tabs=4 B.state=idle side=34
 tab 2
 phrun L look icons=off

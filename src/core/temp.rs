@@ -131,8 +131,9 @@ impl Core {
         let t = p.temp.clone().ok_or(format!("{} is not temporary: it has no folder of its own to move", p.name))?;
         let name = temp::title(name, &t.key);
         let folder = temp::keep_folder(&dir, &t.key, &name, to)?;
+        let project = self.project_at(&folder);
         if let Some(p) = self.panes.get_mut(&id) {
-            p.temp = None;
+            (p.temp, p.project) = (None, project); // it is work of that place now
         }
         // Programs in it are in the new place already. What we remember of
         // panes that were in it is not.

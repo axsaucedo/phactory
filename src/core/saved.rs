@@ -64,6 +64,9 @@ struct SavedPane {
     auto: String,
     #[serde(default)]
     running: bool,
+    /// None from a ph that did not keep it: then it is that of the folder.
+    #[serde(default)]
+    project: Option<String>,
 }
 
 /// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
@@ -132,7 +135,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()) }))
                 .collect(),
         }
     }
@@ -272,6 +275,9 @@ impl Core {
                 p.parent = sp.parent.clone();
                 p.by = sp.by;
                 p.auto = sp.auto.clone();
+                if let Some(project) = &sp.project {
+                    p.project = project.clone();
+                }
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.

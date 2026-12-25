@@ -19,9 +19,9 @@ phrun J ls --json
 expect J.out~="\"pane\":\"kid\",\"parent\":\"A\"" J.out~="\"pane\":\"side\",\"parent\":\"A\"" J.out~="\"pane\":\"p5\",\"parent\":\"A\"" J.out~="\"pane\":\"grandkid\",\"parent\":\"kid\"" J.out~="\"pane\":\"other\",\"parent\":\"\"" J.out~="\"pane\":\"A\",\"parent\":\"\""
 tab 1
 phrun L look sidebar=on
-# By project, in the order of the layout: all are in one, but for the two in /usr. An
+# By project, in the order of the layout: all are in one, but for the three in /usr, which is no project. An
 # agent that opened something is named by its name, a shell by its tab's.
-expect T.row.8~="│    phfake · tab 1" T.row.9~="│    bash · tab 2" T.row.10~="│    bash · tab 2 ← work" T.row.11~="│    bash · tab 5" T.row.13~="│ usr " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    bash · tab 3 ← work" T.row.16~="│    bash · tab 4 ← usr"
+expect T.row.8~="│    phfake · tab 1" T.row.9~="│    bash · tab 2" T.row.10~="│    bash · tab 2 ← work" T.row.11~="│    bash · tab 5" T.row.13~="│ misc " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    bash · tab 3 ← work" T.row.16~="│    bash · tab 4 ← usr"
 # By tab each is in its own, and none is moved in.
 phrun L look group=tabs
 expect T.row.7~="│ 1 shop " T.row.8~="│    phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    bash" T.row.13~="│    bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    bash ← work" T.row.18~="│ 4 " T.row.19~="│    bash ← usr"

@@ -48,8 +48,10 @@ const AUTOMATIONS: usize = 1;
 const SWITCH: usize = 3;
 /// In a sidebar of fewer rows they scroll with the list, or it would have none.
 const SHORT: i32 = 15;
-/// The project of what is temporary, whatever folder that has.
-const TEMPORARY: &str = "temporary";
+/// The one heading, the last, for all that was started in no project: temporary work, an
+/// agent in the home folder, a stray shell. And what it says of itself where there is room.
+const MISC: &str = "misc";
+const MISC_NOTE: &str = "temporary, loose";
 
 /// An entry has a number like a pane's, from the end: no pane gets that far.
 fn entry_id(i: usize) -> PaneId {
@@ -225,7 +227,7 @@ impl Core {
         let mut ids = Vec::new();
         self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
         let panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
-        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project(row.id, &row.path), row, by: String::new() }).collect();
+        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.panes[&row.id].project.clone(), row, by: String::new() }).collect();
         for (i, p) in panes.iter().enumerate().filter(|(_, p)| p.by > 0) {
             // An agent by its name, a shell by its tab's.
             let called = |r: &Row| if r.agent.is_empty() && !r.tab_name.is_empty() { r.tab_name.clone() } else { r.name.clone() };
@@ -235,27 +237,14 @@ impl Core {
         all
     }
 
-    /// The project of a pane whose program is in this folder. The files are asked
-    /// when it goes to another one (`place`), not for a list.
-    fn project(&self, id: PaneId, folder: &str) -> String {
-        match self.panes.get(&id) {
-            Some(p) if p.temp.is_some() => TEMPORARY.into(),
-            Some(p) if p.project.0 == folder => p.project.1.clone(),
-            _ => self.project_of(folder),
+    /// The project of a pane that starts in this folder: the repository it is in, else a
+    /// folder he has pinned as one, else none. The files are asked once, here.
+    pub(super) fn project_at(&self, folder: &str) -> String {
+        let folder = std::fs::canonicalize(folder).map_or(folder.to_string(), |f| f.to_string_lossy().into_owned());
+        if self.dir().is_some_and(|d| Path::new(&folder).starts_with(temp::root(&d))) {
+            return String::new();
         }
-    }
-
-    /// Its program is in this folder: find the project, if it was in another one.
-    pub(super) fn place(&mut self, id: PaneId, folder: &str) {
-        if self.panes.get(&id).is_some_and(|p| p.project.0 != folder) {
-            let project = self.project_of(folder);
-            self.panes.entry(id).and_modify(|p| p.project = (folder.into(), project));
-        }
-    }
-
-    fn project_of(&self, folder: &str) -> String {
-        let temporary = self.dir().is_some_and(|d| Path::new(folder).starts_with(temp::root(&d)));
-        if temporary { TEMPORARY.into() } else { index::project_of(folder) }
+        index::repository(&folder).or_else(|| self.pins.iter().filter(|p| Path::new(&folder).starts_with(p)).max_by_key(|p| p.len()).cloned()).unwrap_or_default()
     }
 
     /// Which heading a pane is under. A tab is known by its first pane, since its
@@ -263,6 +252,7 @@ impl Core {
     fn group_of(&self, id: PaneId, project: &str) -> String {
         match self.tab_of(id) {
             Some(t) if self.by_tab() => format!("tab {}", self.tabs[t].root.first()),
+            _ if project.is_empty() => MISC.into(),
             _ => project.into(),
         }
     }
@@ -293,6 +283,10 @@ impl Core {
             });
             out[i].panes.push(o.clone());
         }
+        if let Some(i) = out.iter().position(|g| g.key == MISC) {
+            let misc = out.remove(i);
+            out.push(misc);
+        }
         let named = |g: &Group| !filter.agents && filter.words.iter().all(|w| g.key.to_lowercase().contains(w.as_str()));
         out.retain(|g| !g.panes.is_empty() || named(g));
         for g in &mut out {
@@ -311,9 +305,7 @@ impl Core {
 
     /// The heading over a pane. It stands for it while it is closed.
     fn heading_of(&self, id: PaneId) -> Option<PaneId> {
-        let p = self.panes.get(&id)?;
-        let folder = p.fg.as_ref().map_or_else(|| self.fg_info(p).cwd, |f| f.cwd.clone());
-        Some(id_of(&self.group_of(id, &self.project(id, &folder))))
+        Some(id_of(&self.group_of(id, &self.panes.get(&id)?.project)))
     }
 
     /// What is selected, for the snapshot, if it is a heading.
@@ -348,8 +340,8 @@ impl Core {
     fn pin_key(&mut self) {
         let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
         let Some(g) = self.side_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
-        if g.key == TEMPORARY {
-            self.say("cannot pin it", "what is temporary is no project".into());
+        if g.key == MISC {
+            self.say("cannot pin it", "it was started in no project".into());
         } else {
             self.pin(&g.key, !g.pinned);
         }
@@ -1019,7 +1011,8 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
         // The number of a tab has the folder's place already.
         let place = if !icons || by_tab { "" } else if open { "▾ " } else { "▸ " };
         let mut text = vec![(format!(" {place}{}", g.name), Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) })];
-        text.push((if g.of.is_empty() { String::new() } else { format!("{dot}{}", g.of) }, plain(draw::DIM)));
+        let of = if g.key == MISC { MISC_NOTE } else { &g.of };
+        text.push((if of.is_empty() { String::new() } else { format!("{dot}{of}") }, plain(draw::DIM)));
         text.push((if g.pinned { " *".into() } else { String::new() }, plain(lead)));
         let mut right = Vec::new();
         if g.closed {
@@ -1037,11 +1030,19 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
         }
         let lit = id == at || front;
         let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit };
+        // All of it or nothing: a piece of it would say something else.
+        let taken: i32 = text.iter().chain(&right).map(|t| columns(&t.0)).sum();
+        if g.key == MISC && taken + 3 > w {
+            text[1].0.clear();
+        }
         // While he types, Enter is for what he finds and not for what that is under.
         let pane = Some(id).filter(|_| !typed || g.panes.is_empty());
         out.push(Line { tab: usize::MAX, pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, icon });
         for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
-            let mut more = if !by_tab { format!("{dot}tab {}", r.tab + 1) } else if r.temporary { format!("{dot}temporary") } else { String::new() };
+            let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
+            if !by_tab {
+                more += &format!("{dot}tab {}", r.tab + 1);
+            }
             if !by.is_empty() {
                 more += &format!(" {} {by}", if b.ascii { "<-" } else { "←" });
             }

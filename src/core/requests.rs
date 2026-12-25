@@ -637,7 +637,7 @@ impl Core {
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg,
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
-                "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(),
+                "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": p.project,
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,
             });
             if check_redraw {

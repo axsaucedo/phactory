@@ -6,11 +6,11 @@
 ref: own
 term T 140 40
 expect clients=1 tabs=1
-newtab S /bin/sh
+newtab M /bin/sh
+say M mkdir -p shop/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
+expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S mkdir -p shop/.git; echo ma''de
-expect S.text~="made"
-say S cd shop; for n in A B C D; do $PH_BIN new -n $n $PH_FAKE agent; done; echo rea''dy
+say S for n in A B C D; do $PH_BIN new -n $n $PH_FAKE agent; done; echo rea''dy
 expect@5 S.text~="ready" tabs=6 D.state=idle
 tab 1
 termkeys T C-a g
