@@ -2,6 +2,7 @@
 
 Spike of 2026-12-25, on branch `spike/link-open`, not merged. The owner: "Could we make it also that clicking actually opens the folder in a nvim for opening the folder in an editor or such?"
 
+**Yes, and it is small: about 120 lines.** alt+click on a link, or on a path that is no link, opens a folder in Neovim in a popup and a file in `ph view`. It works in the test terminal (`x04-link-open`). It was not tried with a real mouse, nor with his Neovim.
 
 ## 1. Who gets the click
 
@@ -57,6 +58,7 @@ His own check, two minutes, once a build with part A runs:
 | Where | Lines |
 |---|---|
 | `src/link.rs` | 66 |
+| `src/core/keys.rs`: the click, the word under it, starting the command | 46 |
 | `src/core.rs`, `src/main.rs`, `src/rows.rs` | 6 |
 
 To finish it: a row in the help, a row in `adrs/features.md` and a decision in `adrs/client.md`, the module graph, and a try with his Neovim and a real mouse. An hour or two of an agent's time is a guess, not a measure.
@@ -84,3 +86,4 @@ To finish it: a row in the help, a row in `adrs/features.md` and a decision in `
 
 ## For TODO.md
 
+- [ ] **alt+click opens a folder in Neovim and a file in `ph view` (owner, 2026-12-25; spike done).** ph passes links on, and Ghostty opens them on shift+cmd+click, asking each time for `vscode:` links. The spike has ph open them itself: alt+click on a link or a plain path, a folder in `nvim` in a popup, a file in `ph view` at its line, web addresses outside, and `~/.ph/link` instead of all that if he has one. About 120 lines on branch `spike/link-open` with a workflow, not merged and not tried with a real mouse. Take it up if Ghostty's question gets in his way. `research/spikes/link-open/REPORT.md` on that branch has the traps (ssh, `$EDITOR`, what must never go to `open`).
