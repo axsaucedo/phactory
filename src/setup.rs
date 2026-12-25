@@ -137,7 +137,7 @@ impl Piece {
             Agents => "Claude Code, Codex and Copilot know that they are in ph, and how to use it",
             Notify => "the app that shows a notification when an agent needs you",
             Hook => "one notification, not two, when Claude Code needs you and a hook of yours says so as well",
-            Trust => "Claude Code trusts the new folders of the quick prompt (C-a Space)",
+            Trust => "Claude Code trusts the new folders of the quick prompt",
         }
     }
 
@@ -356,6 +356,12 @@ fn our_shaders() -> [(String, String); 2] {
     fx::shaders().map(|(name, text)| (ours(&name), text))
 }
 
+/// Ghostty takes these two for tabs of its own, also while it has only one, so ph would
+/// never see them.
+const TAB_KEYS: &str = "keybind = ctrl+tab=unbind\nkeybind = ctrl+shift+tab=unbind\n";
+
+const TAB_NOTE: &str = "It gives ctrl+tab and ctrl+shift+tab to ph, for its tabs. For Ghostty's own cmd+shift+] and cmd+shift+[ stay.";
+
 /// The file that loads the shader. PH_SHADER comes with it into every window
 /// that has it: by that a client knows (client.rs), and by its value, which
 /// one. The same value is in the shader's name: Ghostty means to load its
@@ -372,7 +378,7 @@ fn conf_text() -> String {
     // The staging window takes his own shaders back, so there it is always off.
     let still = if !client::staging() && configs().1.iter().any(|f| has_shaders(f, 0)) { "" } else { "custom-shader-animation = false\n" };
     let shaders = our_shaders().map(|s| format!("custom-shader = {}\n", s.0)).concat();
-    let ours = format!("{shaders}{still}env = PH_SHADER={}\n", fx::shader_id());
+    let ours = format!("{shaders}{still}{TAB_KEYS}env = PH_SHADER={}\n", fx::shader_id());
     if !client::staging() {
         return format!("{head}{ours}");
     }
@@ -1304,7 +1310,7 @@ fn look(p: Piece) -> Result<(State, String), String> {
 fn plan(p: Piece) -> String {
     let add = |file: &str, line: &str| format!("add {} {}:\n\n  {COMMENT}\n  {line}\n", with_line(file, &read(file).unwrap_or_default(), line).1, told(file));
     match p {
-        Shader => format!("write {}, {} and {}", short(&our_shaders()[0].0), short(&our_shaders()[1].0), short(&ours("ghostty.conf"))),
+        Shader => format!("write {}, {} and {}\n  {TAB_NOTE}", short(&our_shaders()[0].0), short(&our_shaders()[1].0), short(&ours("ghostty.conf"))),
         Ghostty => add(&config(), &config_line()),
         Prompt => format!("write {}", short(&ours("prompt.zsh"))),
         Colours if read(&rc()).is_ok_and(|t| doubled(&t).is_some()) => format!("take out of {}, or switch off if it is your own:\n\n  {OLD_SOURCE}\n", told(&rc())),
@@ -1349,7 +1355,7 @@ fn apply(p: Piece, how: &mut How) -> Result<String, String> {
             for old in shaders().iter().filter(|f| new.iter().all(|n| n.0 != **f)) {
                 said += &delete(old)?;
             }
-            Ok(said)
+            Ok(if said.contains(&format!("wrote {}", short(&ours("ghostty.conf")))) { said + TAB_NOTE + "\n" } else { said })
         }
         Ghostty => {
             let by_hand = |e| format!("{e}\nAdd this line to your Ghostty config yourself:\n\n  {}", config_line());

@@ -33,6 +33,7 @@ use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
 use crate::pty;
+use crate::rows;
 use keys::Drag;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
@@ -84,6 +85,10 @@ pub struct Tab {
     /// zoomed tab comes back zoomed.
     #[serde(default)]
     pub zoom: Option<PaneId>,
+    /// While `ph layout` has arranged it: the panes as he had them, which arrangement it is
+    /// and what that made. When the tab is no longer that, he has changed it.
+    #[serde(default)]
+    pub arranged: Option<(Node, usize, Node)>,
 }
 
 pub struct Config {
@@ -110,7 +115,9 @@ pub struct Core {
     unhandled: u64,
     /// For the raw `input` request; each client has its own.
     dec: Decoder,
+    /// ph waits for the key after its prefix, which is ctrl and `leader`.
     prefix: bool,
+    leader: char,
     /// A name being typed for the tab this pane is in. None while
     /// nothing was typed: the name it has is only shown.
     rename: Option<(PaneId, Option<String>)>,
@@ -232,6 +239,7 @@ impl Core {
             unhandled: 0,
             dec: Decoder::default(),
             prefix: false,
+            leader: 'a',
             rename: None,
             next_id: 1,
             dying: Vec::new(),
@@ -709,7 +717,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None, arranged: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -894,6 +902,39 @@ impl Core {
         Ok(())
     }
 
+    /// `C-a =`: the panes of a tab in the next arrangement that changes something, round to
+    /// the one he had, or in the one that is named. The pane in front is the large one.
+    fn arrange(&mut self, ti: usize, how: &str) -> Result<&'static str, String> {
+        let names = layout::ARRANGED;
+        let named = names.iter().position(|n| *n == how);
+        if named.is_none() && how != "next" {
+            return Err(format!("no layout {how:?}; there are next, {}", names.join(", ")));
+        }
+        let area = self.area();
+        let t = &mut self.tabs[ti];
+        if matches!(t.root, Node::Leaf(_)) {
+            return Err("it is the only pane of its tab".into());
+        }
+        let boxes = |n: &Node| layout::tab_boxes(n, area);
+        let (now, own) = (boxes(&t.root), names.len() - 1);
+        let (his, at) = t.arranged.take().filter(|a| boxes(&a.2) == now).map_or((t.root.clone(), own), |a| (a.0, a.1));
+        let mut ids = Vec::new();
+        his.leaves(&mut ids);
+        let make = |k: usize| if k == own { Some(his.clone()) } else { layout::arranged(k, &ids, t.active, area) };
+        let found = match named {
+            Some(k) => make(k).map(|n| (k, n)),
+            None => (1..=names.len()).map(|i| (at + i) % names.len()).filter_map(|k| make(k).map(|n| (k, n))).find(|(_, n)| boxes(n) != now),
+        };
+        let Some((k, root)) = found else {
+            t.arranged = (at != own).then(|| (his, at, t.root.clone()));
+            return Err(format!("{} panes have no room for {}", ids.len(), named.map_or("another layout", |k| names[k])));
+        };
+        t.arranged = (k != own).then(|| (his, k, root.clone()));
+        (t.root, t.zoom) = (root, None);
+        self.relayout();
+        Ok(names[k])
+    }
+
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
         if tab < 0 || tab as usize > self.tabs.len() {
@@ -937,7 +978,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1161,7 +1202,7 @@ impl Core {
         } else {
             let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.say("C-a N", say.into());
+            self.say(&rows::keyed("C-a N", self.leader), say.into());
         }
     }
 

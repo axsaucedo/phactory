@@ -185,6 +185,40 @@ impl Node {
     }
 }
 
+/// The arrangements of a tab's panes in the order they go round, tmux's five, and at the
+/// end the one he made himself.
+pub const ARRANGED: [&str; 6] = ["columns", "rows", "main-left", "main-top", "tiled", "own"];
+/// What the large pane has of the tab.
+const MAIN: f64 = 0.6;
+/// No arrangement gives a pane a smaller box than this.
+const USABLE: (i32, i32) = (12, 4);
+
+/// Equal parts, side by side or one above the other.
+fn even(dir: Dir, mut parts: Vec<Node>) -> Node {
+    let n = parts.len();
+    let first = parts.remove(0);
+    if n == 1 { first } else { Node::Split { dir, ratio: 1.0 / n as f64, a: Box::new(first), b: Box::new(even(dir, parts)) } }
+}
+
+/// The panes in one of the first five, `main` the large one of those that have one. None if
+/// one of them would be too small to use in `r`.
+pub fn arranged(how: usize, ids: &[PaneId], main: PaneId, r: Rect) -> Option<Node> {
+    let leaves = |ids: &[PaneId]| ids.iter().map(|id| Node::Leaf(*id)).collect::<Vec<_>>();
+    let large = |dir, rest_dir| {
+        let rest: Vec<PaneId> = ids.iter().copied().filter(|id| *id != main).collect();
+        Node::Split { dir, ratio: MAIN, a: Box::new(Node::Leaf(main)), b: Box::new(even(rest_dir, leaves(&rest))) }
+    };
+    let root = match how {
+        0 => even(Dir::H, leaves(ids)),
+        1 => even(Dir::V, leaves(ids)),
+        2 => large(Dir::H, Dir::V),
+        3 => large(Dir::V, Dir::H),
+        // As many columns as rows, or one more: a window is wider than high. The last row shares its width.
+        _ => even(Dir::V, ids.chunks((ids.len() as f64).sqrt().ceil() as usize).map(|c| even(Dir::H, leaves(c))).collect()),
+    };
+    tab_boxes(&root, r).values().all(|b| b.w >= USABLE.0 && b.h >= USABLE.1).then_some(root)
+}
+
 /// The smallest box: a border around one cell.
 const MIN_BOX: i32 = 3;
 

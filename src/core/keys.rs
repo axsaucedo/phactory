@@ -9,6 +9,7 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
+use crate::rows;
 use crate::vt::{self, Key, Mode, Mods};
 use std::time::{Duration, Instant};
 
@@ -48,7 +49,7 @@ impl Core {
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
-                if !matches!(&e, Ev::Key(k) if k.is('a', Mods::CTRL)) {
+                if !matches!(&e, Ev::Key(k) if k.is(self.leader, Mods::CTRL)) {
                     continue; // C-a goes on to what it begins
                 }
             }
@@ -61,7 +62,7 @@ impl Core {
                 if only.is_some() {
                     match &e {
                         Ev::Key(k) if k.is('d', Mods::empty()) => self.detach_from(),
-                        Ev::Key(k) if k.is('a', Mods::CTRL) => self.type_key(only, k),
+                        Ev::Key(k) if k.is(self.leader, Mods::CTRL) => self.type_key(only, k),
                         _ => self.unhandled += 1,
                     }
                 } else {
@@ -70,7 +71,7 @@ impl Core {
                 continue;
             }
             if let Ev::Key(k) = &e {
-                if k.is('a', Mods::CTRL) {
+                if k.is(self.leader, Mods::CTRL) {
                     self.prefix = true;
                     self.repeat = None;
                     continue;
@@ -274,7 +275,7 @@ impl Core {
     }
 
     /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
-    /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
+    /// pick a tab, C-Tab and C-S-Tab the next and the previous one.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
         let dir = match k.cp {
             'h' => Some(b'L'),
@@ -304,14 +305,9 @@ impl Core {
             }
             return true;
         }
-        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) {
+        if let Some((to, by)) = tab_key(k) {
             self.close_popup();
-            self.switch_tab(k.cp as i64 - '0' as i64, 0);
-            return true;
-        }
-        if k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
-            self.close_popup();
-            self.switch_tab(0, if k.key == Key::PageUp { -1 } else { 1 });
+            self.switch_tab(to, by);
             return true;
         }
         false
@@ -329,8 +325,10 @@ impl Core {
         self.from = self.ui.iter().max_by_key(|c| (Some(c.sub.id) == self.typist, c.used)).map(|c| c.sub.id);
         let was = self.unhandled;
         let known = match &keys[..] {
-            [a, k] if a.is('a', Mods::CTRL) => {
-                self.binding(&Ev::Key(k.clone()));
+            // `C-a` is what the prefix is called in our own list, whichever it is.
+            [a, k] if a.is('a', Mods::CTRL) || a.is(self.leader, Mods::CTRL) => {
+                let k = if k.is('a', Mods::CTRL) { input::named_key(&format!("C-{}", self.leader)).unwrap_or(k.clone()) } else { k.clone() };
+                self.binding(&Ev::Key(k));
                 self.unhandled == was
             }
             [k] => self.root_binding(k),
@@ -338,6 +336,15 @@ impl Core {
         };
         self.from = None;
         known
+    }
+
+    /// `prefix=C-b`, by the command or in the settings.
+    pub(super) fn change_keys(&mut self, words: &str) -> Result<(), String> {
+        if !words.is_empty() {
+            let key = words.strip_prefix("prefix=").ok_or_else(|| format!("{words:?} is not a setting of the keys; there is prefix=C-b"))?;
+            (self.leader, self.prefix) = (rows::leader(key)?, false);
+        }
+        Ok(())
     }
 
     /// After C-a and a resize key, more resize keys within a moment resize
@@ -369,7 +376,7 @@ impl Core {
             self.unhandled += 1;
             return;
         };
-        self.log_key("C-a", k);
+        self.log_key(&format!("C-{}", self.leader), k);
         self.back = None; // a key goes where it says
         let none = Mods::empty();
         let k: &KeyEv = k;
@@ -384,7 +391,7 @@ impl Core {
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "{", "}", "N", "n", "p"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // In the sidebar the resize keys are about its width, the one size it has.
@@ -393,8 +400,11 @@ impl Core {
             self.repeat = Some(Instant::now() + REPEAT_TIME);
             return;
         }
+        if self.keyed().is_some() && k.is('x', none) && self.close_listed() {
+            return;
+        }
         // The overview has no use for the others that are about a pane.
-        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S", "P"].contains(&k.text.as_str()) {
+        if self.keyed().is_some() && !["w", "g", "d", "f", "?", " ", "a", "S", "p", "/", "e", "m"].contains(&k.text.as_str()) {
             self.close_popup();
             return;
         }
@@ -465,6 +475,9 @@ impl Core {
             // With one pane in the tab there is nothing to change places with: the key
             // is known and does nothing, where the command says why.
             let _ = self.swap_pane(f.unwrap_or_default(), k.text == "{");
+        } else if k.text == "=" && f.is_some() {
+            let said = self.arrange(self.cur, "next").map_or_else(|e| e, String::from);
+            self.say("layout", said);
         } else if k.is('f', none) {
             self.toggle_popup('f', "finder", "find", LIST);
         } else if k.text == "?" {
@@ -477,22 +490,26 @@ impl Core {
             }
         } else if k.is('w', none) {
             self.toggle_list();
+        } else if k.text == "/" {
+            self.search_key();
+        } else if k.is('m', none) {
+            self.take_up();
+        } else if k.is('e', none) {
+            self.fold_all();
         } else if k.is('a', none) {
             self.toggle_view(What::Autos, "");
         } else if k.text == "S" {
             self.toggle_view(What::Settings, "");
-        } else if k.text == "P" {
-            self.toggle_popup('P', "project", "projects", LIST);
+        } else if k.is('p', none) {
+            self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('g', none) {
             self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();
         } else if k.is('n', none) {
             self.switch_tab(0, 1);
-        } else if k.is('p', none) {
-            self.switch_tab(0, -1);
-        } else if k.is('a', Mods::CTRL) {
-            self.type_key(None, k); // C-a C-a: a literal C-a for the program
+        } else if k.is(self.leader, Mods::CTRL) {
+            self.type_key(None, k); // pressed twice it is the program's
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
             self.switch_tab(k.cp as i64 - '0' as i64, 0);
         } else {
@@ -750,6 +767,17 @@ impl Core {
 /// Vim or Neovim, by process name.
 fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
+}
+
+/// A key that goes to another tab without the prefix: to which, or how many further. Only
+/// a terminal with kitty keys tells C-Tab from Tab.
+pub(super) fn tab_key(k: &KeyEv) -> Option<(i64, i64)> {
+    match k.key {
+        _ if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) => Some((k.cp as i64 - '0' as i64, 0)),
+        Key::Tab if k.mods == Mods::CTRL => Some((0, 1)),
+        Key::Tab if k.mods == Mods::CTRL | Mods::SHIFT => Some((0, -1)),
+        _ => None,
+    }
 }
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

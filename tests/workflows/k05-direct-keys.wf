@@ -1,4 +1,4 @@
-# None of ph's keys work without C-a but those that move: C-h, C-j, C-k, C-l, C-\, M-1..9, C-PageUp and C-PageDown.
+# None of ph's keys work without C-a but those that move: C-h, C-j, C-k, C-l, C-\, M-1..9, C-Tab and C-S-Tab.
 # For two days seven others did (ctrl+p, ctrl+Space, ctrl+n, ctrl+s, ctrl+i, ctrl+m, ctrl+enter), with a setting to give
 # them back. The owner, 2026-12-25: "going back to removing the direct shortcuts and keeping them under the leader ... So
 # we dont have any overlaps", and "completely remove the functionality". So each goes to the program in the pane, from a

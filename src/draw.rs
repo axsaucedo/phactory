@@ -16,13 +16,14 @@
 // the face too. With `ph look tools=off`, and always in ASCII, every state is a
 // shape as well as a colour.
 use crate::fx;
-use crate::layout::{self, Rect};
+use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
 use crate::marks::{self, Mark};
 use crate::pictures::{self, Pictures};
 use crate::rows;
 use crate::screen::sgr;
 use crate::vt::{clusters, columns, CellWide, Changes, Style, StyleColor, Terminal};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
@@ -48,6 +49,9 @@ pub struct Cell {
     /// What combines with the character, which few have.
     pub more: Option<Box<str>>,
     pub st: Style,
+    /// The link (OSC 8) it is part of, as `link` says it to a terminal. What ph
+    /// draws itself has none, so whatever covers a cell takes its link away.
+    pub link: Option<Rc<String>>,
     pub wide: bool, // the next cell is its tail and is not drawn
 }
 
@@ -145,6 +149,28 @@ fn sanitise(c: StyleColor) -> StyleColor {
     StyleColor::Rgb(n(r), n(g), n(b))
 }
 
+/// A longer link is left out: Ghostty drops a sequence over 2 KiB whole, and then
+/// the link before it would go on.
+const MAX_LINK: usize = 2000;
+
+/// What OSC 8 says for a link to `uri` in a pane, or none if it is not one to pass on.
+/// A control character in it could end the sequence early and have the rest taken for
+/// commands, in a terminal that knows them as single bytes too: such a link is dropped.
+/// Other characters than ASCII are written as in a URL, as the convention wants it.
+/// The id makes one link of its rows and pieces. It is ph's own, since two programs
+/// may use the same one, and since the library doesn't tell us theirs.
+fn link(pane: PaneId, uri: &[u8]) -> Option<Rc<String>> {
+    let text = std::str::from_utf8(uri).ok().filter(|t| !t.is_empty() && !t.contains(|c: char| c.is_control()))?;
+    let mut id = DefaultHasher::new();
+    text.hash(&mut id);
+    let mut out = format!("id=ph{pane}-{:x};", id.finish());
+    let most = out.len() + MAX_LINK;
+    for b in text.bytes() {
+        if b.is_ascii() { out.push(b.into()) } else { out += &format!("%{b:02X}") }
+    }
+    (out.len() <= most).then(|| Rc::new(out))
+}
+
 /// What a pane shows, read from its terminal as far as it changed.
 pub struct Drawn {
     pub cells: Grid,
@@ -165,7 +191,7 @@ impl Drawn {
 /// Bring what we know of a pane's viewport (the live screen, unless the owner
 /// scrolled back) up to date. Only rows the library marked are read, and one
 /// that reads as it was stays the same row.
-pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
+pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
         *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
@@ -196,6 +222,17 @@ pub fn read_pane(d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
         }
         if pictures {
             pics.place(&mut row);
+        }
+        if from.linked {
+            let (mut uri, mut last, mut now) = (Vec::new(), Vec::new(), None);
+            for (x, c) in row.iter_mut().enumerate() {
+                from.uri(x, &mut uri);
+                if uri != last {
+                    now = link(id, &uri);
+                    last.clone_from(&uri);
+                }
+                c.link.clone_from(&now);
+            }
         }
         if let Some(n) = d.neon.get_mut(y) {
             *n = neon;
@@ -323,7 +360,7 @@ pub fn put(g: &mut Grid, x: i32, y: i32, s: &str, st: Style, max_x: i32) -> i32 
         if x >= 0 {
             let mut chars = t.chars();
             let ch = chars.next().filter(|c| *c != ' ' && !c.is_control()).unwrap_or_default();
-            row[x as usize] = Cell { ch, more: Some(chars.as_str()).filter(|m| !m.is_empty()).map(Into::into), st, wide: n == 2 };
+            row[x as usize] = Cell { ch, more: Some(chars.as_str()).filter(|m| !m.is_empty()).map(Into::into), st, link: None, wide: n == 2 };
             if n == 2 {
                 row[x as usize + 1] = Cell { st, ..Default::default() };
             }
@@ -346,14 +383,14 @@ pub fn cut(s: &str, max: i32, ascii: bool) -> String {
 
 /// How a pane's program ended and how to close the pane, on the row under
 /// its last text, or over the last row when the screen is full.
-fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str) {
+fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str, leader: char) {
     let how = match exit.strip_prefix("sig").and_then(|n| n.parse().ok()) {
         Some(n) => format!("ended by a signal ({})", crate::pty::signal_name(n)),
         None => format!("ended with status {exit}"),
     };
     let text = cells.iter().rposition(|row| row.iter().any(|c| !c.blank()));
     let y = text.map_or(0, |y| y as i32 + 1).min(r.h - 1);
-    let line = format!("{:<w$}", format!("{how}, C-a x closes"), w = r.w.max(0) as usize);
+    let line = format!("{:<w$}", format!("{how}, C-{leader} x closes"), w = r.w.max(0) as usize);
     put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color("error")) }, r.x + r.w);
 }
 
@@ -466,7 +503,7 @@ pub fn logo_ink(m: Mark) -> Rgb {
 fn logo_char(c: &Cell, m: Mark) -> Cell {
     let ch = marks::TOOLS.get(m.tool).and_then(|t| rows::icon(t, false).chars().next()).unwrap_or('›');
     let first = c.more.as_deref() == Some(marks::FIRST);
-    Cell { ch: if first { ch } else { '\0' }, more: None, st: Style { fg_color: rgb(logo_ink(m)), ..c.st }, wide: false }
+    Cell { ch: if first { ch } else { '\0' }, more: None, st: Style { fg_color: rgb(logo_ink(m)), ..c.st }, link: None, wide: false }
 }
 
 /// More agents than this in a tab, and the others are a number.
@@ -558,7 +595,7 @@ pub fn panes(last: Option<Panes>, size: (u16, u16), brush: Brush, views: Vec<Pan
         if r.w > 0 && r.h > 0 {
             blit_new(&mut g, cells, &[], r, Rest::of(v, &brush));
             if !v.exit.is_empty() {
-                ended(&mut g, cells, r, &v.exit);
+                ended(&mut g, cells, r, &v.exit, brush.leader);
             }
             for (dy, a, b) in &v.matches {
                 paint(&mut g, r, *dy, *a, *b, MATCH);
@@ -642,6 +679,8 @@ pub struct Brush {
     pub look: Look,
     /// Which quarter the working mark shows.
     pub spin: usize,
+    /// The prefix is ctrl and this.
+    pub leader: char,
 }
 
 /// Selected text as a window shows it: from and to in reading order, between
@@ -726,37 +765,49 @@ pub struct Bar {
     pub apart: bool,
 }
 
-/// The logo in the widths it comes in: whole, the letter alone, nothing. The
-/// "ph" of phactory is the Greek letter phi.
-fn logos(ascii: bool) -> [&'static str; 3] {
-    if ascii { [" phactory  ", " ph  ", ""] } else { [" φactory  ", " φ  ", ""] }
+/// The logo whole, and the letter alone: it never goes. The "ph" of phactory is the
+/// Greek letter phi.
+fn logos(ascii: bool) -> [&'static str; 2] {
+    if ascii { [" phactory  ", " ph  "] } else { [" φactory  ", " φ  "] }
 }
+
+/// The most and the fewest characters of a tab's name.
+const NAME_MOST: usize = 20;
+const NAME_LEAST: usize = 3;
 
 /// The columns of a tab, the blank after it included, as `tab_bar` draws it,
-/// with a blank between its marks or without.
-fn tab_width(i: usize, t: &TabView, apart: bool, logos: bool) -> i32 {
+/// with a blank between its marks or without, and at most so much of its name.
+fn tab_width(i: usize, t: &TabView, apart: bool, most: usize, logos: bool) -> i32 {
     let marks = t.marks.len() as i32;
     let marks = if apart { 2 * marks + (logos && marks > 0) as i32 } else { marks + (marks > 0) as i32 } + 2 * (t.more > 0) as i32;
-    columns(&format!(" {} {}  ", i + 1, tab_name(t))) + 2 * t.zoom as i32 + marks
+    columns(&format!(" {} {}  ", i + 1, tab_name(t, most, false))) + 2 * t.zoom as i32 + marks
 }
 
-fn tab_name(t: &TabView) -> String {
-    t.name.chars().take(20).collect()
+fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
+    let mut name: String = t.name.chars().take(most).collect();
+    if most < NAME_MOST && t.name.chars().count() > most {
+        name.pop();
+        name.push(if ascii { '~' } else { '…' });
+    }
+    name
 }
 
-/// Row 0: the logo, as wide as the tabs leave room for it, then each tab's number
+/// Row 0: the logo, whole if the tabs leave room for that, then each tab's number
 /// and name and one mark per agent pane: the logo of its tool, in two cells or in
 /// one. The name of the tab in front is bold in the turning colours, and its state
 /// stays on the marks; any other tab that needs the owner has its name in that
-/// colour. Marks of several agents stand apart if that leaves room for the logo.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
+/// colour. Marks of several agents stand apart if that leaves room for the logo. While ph
+/// `waits` for the key after its prefix the numbers that are one are bright.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
-    let need = |apart| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, b.logos())).sum::<i32>();
-    let apart = need(true) + columns(logos(b.ascii)[0]) <= w;
-    let need = need(apart);
-    let logo = logos(b.ascii).into_iter().find(|l| need + columns(l) <= w).unwrap_or_default();
+    let need = |apart, most| tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, most, b.logos())).sum::<i32>();
+    let [whole, letter] = logos(b.ascii);
+    let apart = need(true, NAME_MOST) + columns(whole) <= w;
+    let logo = if need(apart, NAME_MOST) + columns(whole) <= w { whole } else { letter };
+    // Too many tabs for the row: their names give way, all to the same length, so that each has its number in view.
+    let most = (NAME_LEAST..=NAME_MOST).rev().find(|n| need(apart, *n) + columns(logo) <= w).unwrap_or(NAME_LEAST);
     let lead = b.look.theme()[0];
     let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
     let logo = x;
@@ -772,8 +823,8 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
         let n0 = x;
         // The number is there to be found, the name to be read.
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
-        x = put(g, x, 0, &format!("{} ", i + 1), of(NUMBER), w);
-        x = put(g, x, 0, &tab_name(t), of(NAME), w);
+        x = put(g, x, 0, &format!("{} ", i + 1), if waits && i < 9 { Style { bold: true, ..fg(BRIGHT) } } else { of(NUMBER) }, w);
+        x = put(g, x, 0, &tab_name(t, most, b.ascii), of(NAME), w);
         if t.active {
             b.colour(g, n0, x, 0);
         }
@@ -804,9 +855,10 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], b: &Brush) -> Bar {
             break;
         }
     }
-    // In cells one quiet line runs under all of it, which has a tab's colour under news.
+    // In cells one quiet line runs under all of it, which has a tab's colour under news. It
+    // lights up while ph waits for the key after its prefix.
     if !b.shader {
-        let quiet = rgb(quiet(lead));
+        let quiet = rgb(if waits { bright(lead) } else { quiet(lead) });
         for c in row_mut(g, 0).into_iter().flatten() {
             c.st.underline = true;
             if c.blank() {
@@ -1029,7 +1081,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
     let mut x = (w - columns(power) - full).max(0);
     let right = x;
     if prefix {
-        x = seg(g, x, " C-a ", Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
+        x = seg(g, x, &format!(" C-{} ", b.leader), Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
     for (st, text) in &needs {
         let kind = fx::state_no(st);
@@ -1079,6 +1131,7 @@ pub struct Cursor {
 /// palette entries from 16 on are the shader's, so a program's use of one goes
 /// out as the true colour it stands for. Without, neon is the theme's `lead`.
 /// The logos in it are added to `logos`; without that they are characters.
+/// A link (OSC 8) is open only while its cells are written: every row closes its own.
 pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: bool, lead: Rgb, mut logos: Option<&mut Vec<Mark>>) -> Vec<u8> {
     let plain = |c: StyleColor| match c {
         c if !numbers && is_neon(c) => rgb(flat_neon(c, lead)),
@@ -1102,7 +1155,12 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
             continue;
         }
         let mut cur: Option<Style> = None;
-        let write = |out: &mut Vec<u8>, cur: &mut Option<Style>, cell: &Cell| {
+        let mut open: Option<Rc<String>> = None;
+        let write = |out: &mut Vec<u8>, cur: &mut Option<Style>, open: &mut Option<Rc<String>>, cell: &Cell| {
+            if *open != cell.link {
+                out.extend_from_slice(format!("\x1b]8;{}\x1b\\", cell.link.as_ref().map_or(";", |l| l)).as_bytes());
+                open.clone_from(&cell.link);
+            }
             if *cur != Some(cell.st) {
                 out.extend_from_slice(sgr(&Style { fg_color: plain(cell.st.fg_color), bg_color: plain(cell.st.bg_color), ..cell.st }).as_bytes());
                 if cell.ch == marks::PLACE && cell.st.underline {
@@ -1135,27 +1193,30 @@ pub fn diff(prev: &Grid, next: &Grid, pc: Option<&Cursor>, c: &Cursor, numbers: 
                 }
                 if cell.ch == marks::PLACE {
                     let other = instead(cell).or_else(|| pictures::follows((x > 0 && at == x).then(|| &row[x - 1]), cell).then(|| Cell { more: None, ..cell.clone() }));
-                    write(&mut out, &mut cur, other.as_ref().unwrap_or(cell));
+                    write(&mut out, &mut cur, &mut open, other.as_ref().unwrap_or(cell));
                     if let Some(l) = &mut logos {
                         l.extend(logo_in(cell));
                     }
                 } else {
-                    write(&mut out, &mut cur, cell);
+                    write(&mut out, &mut cur, &mut open, cell);
                 }
                 at = x + 1;
             } else if !some {
                 // Again from the start, this time with those put first.
-                (some, cur) = (true, None);
+                (some, cur, open) = (true, None, None);
                 out.truncate(from);
                 out.extend_from_slice(format!("\x1b[{};1H\x1b[2K", y + 1).as_bytes());
                 for (x, c) in row.iter().enumerate().rev().filter(|(x, c)| disputed(c) && !(*x > 0 && row[x - 1].wide)) {
                     out.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
-                    write(&mut out, &mut cur, instead(c).as_ref().unwrap_or(c));
+                    write(&mut out, &mut cur, &mut open, instead(c).as_ref().unwrap_or(c));
                 }
                 (x, at) = (0, usize::MAX);
                 continue;
             }
             x += 1 + cell.wide as usize;
+        }
+        if open.is_some() {
+            out.extend_from_slice(b"\x1b]8;;\x1b\\");
         }
         out.extend_from_slice(b"\x1b[0m");
     }

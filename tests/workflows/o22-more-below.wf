@@ -1,0 +1,58 @@
+# A list that goes on out of view says so. The owner, 2026-12-25: "misc is good, but i dont see it". It was there, the last
+# heading by project, under the edge of a list that looked whole. So its last row in view says how many panes and headings
+# are below, and the first how many are above. j and k go on through them, a click turns a page, and the overview has the same.
+# Here are 10 tabs with 15 panes, three of them of no project.
+ref: own
+term T 160 30
+term G 160 30 +shader
+expect clients=2 tabs=1
+newtab M /bin/sh
+say M mkdir -p shop/.git docs/.git infra/.git; for d in shop docs infra; do (cd $d; for n in 1 2; do $PH_BIN new -n $d$n $PH_FAKE agent; [ $d$n = infra2 ] || $PH_BIN new --right $d$n -n $d$n-b $PH_FAKE agent; done); done; for n in 1 2 3; do $PH_BIN new -n loose$n -c /usr /bin/sh; done; exit
+expect@20 tabs=10 loose3.cwd=/usr
+phrun K close p1
+phrun N new -n shop3 -c shop fake agent
+expect@5 tabs=10
+phrun L look sidebar=on
+phrun F focus shop1
+termkeys T C-a g
+expect side_at=shop1 T.row.7~="│ shop " T.row.23~="│ ↓  5 more below   " T.row.24~="│ ────" T.screen!~="│ misc" T.screen!~="more above" G.row.23~="│ ↓  5 more below   " G.fx.icon.23=none
+# j goes on through it: the list moves, and what is selected is never under one of the two.
+termkeys T j j j j j j j j j j j j j
+expect side_at=infra2 T.row.7~="│ ↑  2 more above   " T.row.22~="▌ › phfake · tab 6" T.row.23~="│ ↓  4 more below   "
+termkeys T j
+expect side_at="heading misc" T.row.22~="▌misc · temporary, loose" T.row.23~="3 more below"
+termkeys T j j j
+expect side_at=loose3 T.row.23~="▌   bash · tab 9 · usr" T.screen~="│ misc · temporary, loose" T.screen!~="more below" T.row.7~="more above"
+termkeys T j
+expect side_at=switch
+# And back, to where nothing is above.
+termkeys T C-k
+expect side_at=shop1 T.screen!~="more above" T.row.23~="5 more below"
+termkeys T Escape
+# A click turns the page, there and back, and moves nothing else.
+termraw T "\x1b[<0;8;24M\x1b[<0;8;24m"
+expect T.row.7~="more above" T.screen!~="more below" T.screen~="│ misc · temporary, loose" focus=shop1 side_at=
+termraw T "\x1b[<0;8;8M\x1b[<0;8;8m"
+expect T.row.7~="│ shop " T.row.23~="5 more below" focus=shop1
+# By tab as well.
+phrun L look group=tabs
+expect T.row.7~="│ 1 " T.row.23~="more below" T.screen!~="│ 10 "
+# In the overview, where a click selects the first that was out of view.
+phrun L look group=projects sidebar=off
+termkeys T C-a w
+expect list_at=shop1 T.screen~=" ↓  3 more below" T.screen!~="more above"
+termraw T "\x1b[<0;20;26M\x1b[<0;20;26m"
+expect view=overview list_at=loose2 T.screen!~="more below" T.screen~="more above"
+termkeys T Enter
+expect view= focus=loose2
+# A list that is all in view says nothing.
+termsize T 160 60
+termsize G 160 60
+phrun L look sidebar=on
+expect T.screen!~=" more " T.screen~="│ misc · temporary, loose"
+# The words after misc stay down to 29 columns inside, with the folder of the icons and without.
+phrun L look width=31
+expect G.screen~="▾ misc · temporary, loose" T.screen~="misc · temporary, loose"
+phrun L look width=30
+expect G.screen!~="loose  " G.screen~="▾ misc  " T.screen~="misc · temporary, loose"
+expect unhandled=0

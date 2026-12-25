@@ -33,7 +33,10 @@
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once), N.programs (the pictures of programs that
 // the terminal has now, each as its data) and N.fx.*, what a shader would read in the
-// terminal's palette (docs/protocol.md section 10, see fx_keys). N.fx.since.typed
+// terminal's palette (docs/protocol.md section 10, see fx_keys). N.links are the
+// links (OSC 8) in the cells, as `3-9,2 https://example.com, ...`: from and to
+// column, row, where it leads. N.links.ids is how many ids the client gave links so
+// far: two links with one id are one link to a terminal. N.fx.since.typed
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
 // look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
@@ -149,6 +152,13 @@ pub fn find(b: &[u8], what: &str) -> Option<usize> {
 /// The text of every cell, row by row.
 type Cells = Vec<Vec<String>>;
 
+/// A frame the daemon sent: its cells, and its links as [row, from, to, uri].
+#[derive(serde::Deserialize, PartialEq)]
+struct Sent {
+    cells: Cells,
+    links: Value,
+}
+
 /// Where a screen is not the frame the daemon sent: the first such cell. Only
 /// the daemon knows what it put for the logo of a client that has no pictures.
 fn astray(shows: &Cells, sent: &Cells) -> Option<String> {
@@ -228,6 +238,16 @@ fn pictures(out: &[u8]) -> Vec<String> {
         let covered = rgba.chunks(4).filter(|p| p.get(3).is_some_and(|a| *a > 127)).count();
         Some(format!("{} {}x{}:{}%", logo(of("i=")?)?, of("s=")?, of("v=")?, covered * 400 / rgba.len().max(1)))
     }).collect()
+}
+
+/// What the client said between `ESC ] 8 ;` and its end, each time: `ID;URI`.
+fn links(out: &[u8]) -> Vec<&[u8]> {
+    let (mut all, mut b) = (Vec::new(), out);
+    while let Some(i) = find(b, "\x1b]8;") {
+        b = &b[i + 4..];
+        all.push(&b[..find(b, "\x1b").unwrap_or(b.len())]);
+    }
+    all
 }
 
 /// What stands between the last `start` and the string terminator after it.
@@ -331,9 +351,6 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
             _ => String::new(),
         };
         let all: Vec<String> = [what.into(), more, if n & 1 == 1 { "lit".into() } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect();
-        // The caps of the key beside an entry, by their letters.
-        let caps = if n >> 1 & 7 == 1 { n >> 4 } else { 0 };
-        key(format!(".key.{y}"), if caps >> 4 & 7 == 0 { "none".into() } else { format!("{}{}", if caps >> 7 & 1 == 1 { "3+" } else { "" }, caps >> 4 & 7) });
         key(format!(".icon.{y}"), if n == 0 { "none".into() } else { all.join(" ") });
     }
     for i in 0..panes.min(20) {
@@ -548,6 +565,8 @@ impl Term {
             m.insert(format!("{name}.logos.{y}"), logos(&list(&v["cells"][y]), &list(&v["styles"][y]), &held).join(", "));
             m.insert(format!("{name}.row.{y}"), r);
         }
+        let all: Vec<String> = list(&v["links"]).iter().map(|l| format!("{}-{},{} {}", l[1], l[2], l[0], text(&l[3]))).collect();
+        m.insert(format!("{name}.links"), all.join(", "));
         for (y, r) in list(&v["styles"]).iter().enumerate() {
             for (x, c) in list(r).iter().enumerate() {
                 m.insert(format!("{name}.sgr.{x}.{y}"), text(c));
@@ -578,6 +597,8 @@ impl Term {
         m.insert(format!("{name}.clip"), lossy(&clip));
         m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
         m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
+        let ids: std::collections::BTreeSet<&[u8]> = links(&s.out).into_iter().filter(|l| *l != b";").map(|l| l.split(|c| *c == b';').next().unwrap_or_default()).collect();
+        m.insert(format!("{name}.links.ids"), ids.len().to_string());
         let sent = pictures(&s.out);
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());
         m.insert(format!("{name}.pictures"), sent.join(", "));
@@ -717,7 +738,7 @@ impl Daemon {
                 continue;
             }
             let mut m = Keys::new();
-            let frames = || -> Vec<Cells> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
+            let frames = || -> Vec<Sent> { call(&t.sock, &op("frames"), Duration::from_secs(5)).ok().and_then(|r| serde_json::from_str(&r.0.text).ok()).unwrap_or_default() };
             let sent = frames();
             let v = t.screen();
             let cells = |k: &str| -> Cells { v.as_ref().ok().and_then(|v| serde_json::from_value(v[k].clone()).ok()).unwrap_or_default() };
@@ -725,8 +746,14 @@ impl Daemon {
             if let Some(m) = moved(&screen, &plain) {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
+            let links = v.as_ref().map_or(Value::Null, |v| v["links"].clone());
             t.keys_of(name, v, &mut m);
-            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, f)).collect();
+            let other = |f: &Sent| (f.links != links).then(|| format!("its links are {links}, and {} were sent", f.links));
+            let off: Vec<String> = sent.iter().map_while(|f| astray(&screen, &f.cells).or_else(|| other(f))).collect();
+            // A program's bytes in a link must not reach the terminal as commands.
+            if let Some(l) = self::links(&t.seen.lock().unwrap().out).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
+                bad.push(format!("client {name}: a link was sent that a terminal could take for commands, or drop: {}", quote(l)));
+            }
             // Under a program that never stops printing it is behind by a frame, always.
             // And one that is stopped shows an old frame.
             if off.len() == sent.len() && frames() == sent && !proc_state(t.proc.pid).starts_with('T') {
@@ -816,7 +843,7 @@ impl Daemon {
                     u.keys("x", &mut b);
                     let empty = String::new();
                     a.iter()
-                        .filter(|(k, _)| k.contains(".row.") || k.contains(".sgr.") || *k == "x.cursor")
+                        .filter(|(k, _)| k.contains(".row.") || k.contains(".sgr.") || *k == "x.cursor" || *k == "x.links")
                         .map(|(k, v)| (k, v, b.get(k).unwrap_or(&empty)))
                         .find(|(_, v, w)| v != w)
                         .map(|(k, v, w)| format!("the screens differ at {k}: {} against {}", quote(v.as_bytes()), quote(w.as_bytes())))

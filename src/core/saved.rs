@@ -11,6 +11,7 @@ use crate::notify;
 use crate::proto::Facts;
 use crate::proc;
 use crate::pty;
+use crate::rows;
 use crate::temp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -85,6 +86,9 @@ pub struct Settings {
     /// The projects pinned in the sidebar.
     #[serde(default)]
     pins: Vec<String>,
+    /// `C-b`, or empty from a ph that did not keep it.
+    #[serde(default)]
+    prefix: String,
 }
 
 impl Core {
@@ -107,11 +111,12 @@ impl Core {
         self.fx.look = Look::restored(&s.look);
         self.notify.set(&s.notify);
         self.pins = s.pins;
+        self.leader = rows::leader(&s.prefix).unwrap_or('a');
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader) }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -230,7 +235,7 @@ impl Core {
             let active = if ids.contains(&t.active) { t.active } else { ids[0] };
             // A layout from before tabs had names: the one he saw last.
             let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
-            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom });
+            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom, arranged: t.arranged });
         }
         let dir = self.dir();
         if let Some((t, d)) = s.popup_temp.zip(dir.as_ref())

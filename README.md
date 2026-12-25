@@ -61,7 +61,7 @@ Your own files are only changed by a word or flag that says so or by your yes. E
 
 ## First run
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end as long as the tabs leave room for it (with the shader, the strings that swing at its right end are livelier while agents work and warmer while one waits for you), and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end, or only its φ where the tabs need the room (with the shader, the strings that swing at its right end are livelier while agents work and warmer while one waits for you), and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. `C-a N` goes to the one that has waited longest. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
 A pane running an agent shows a face, the logo of its tool and a word for what the agent says it is doing. The logo has the colour of the state. A known agent (Claude Code, Codex or Copilot) that has not said anything yet is unknown. A shell, an editor or anything else shows none of that. Each tab shows the logo of every agent in it, each in the colour of its own state; of more than 6, those that need you least are a number (`+2`). A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its logos say the rest.
 
@@ -81,23 +81,25 @@ Without the shader the line of a pane has the same colours and stands still, and
 
 ## Keys
 
-Your tmux keys, with `C-a` as the prefix:
+Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another one, or Enter on `prefix` in the settings (`C-a S`) and then the key: ctrl and a letter, but for `h i j k l m`, which are ph's own, Tab or Enter. All that names it in ph then says the new one.
 
 | Keys | What they do |
 |---|---|
 | `C-a s`, `C-a i` | split right, split below, in the folder the pane's program is in now |
 | `C-a c` | a new tab there |
-| `C-a x` | close the pane. A temporary one is discarded, and can be brought back for a day |
+| `C-a x` | close the pane, or in the sidebar the one selected there. A temporary one is discarded, and can be brought back for a day |
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
-| `C-a n`, `C-a p`, `C-a 1`..`9` | next, previous, or numbered tab |
+| `C-a n`, `C-a 1`..`9` | next or numbered tab |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
 | `C-a a` | your automations: when each runs, how it went, its runs and their logs ([Automations](#automations)) |
-| `C-a P` | your projects: pick one, for a new tab in it |
+| `C-a p` | your projects: pick one, for a new tab in it |
 | `C-a S` | the settings: each with its value and what it does, to change on the spot ([The look](#the-look)) |
 | `C-a g` | the sidebar: the same list, always in view. Opens it and goes to it; from inside, closes it |
+| `C-a /` | search the panes: in the sidebar if it is open, else in the overview |
+| `C-a e` | close all headings of the sidebar but the one you are in, and again open them all; with the keys in the list `e` alone |
 | `C-a f` | the palette: panes, sessions, files and commands (below), in a popup. Again, or Escape, closes it |
 | `C-a ?` | every key and what it does: type to search, Enter presses the one you picked |
 | `C-a Space` | the quick prompt: a box to type a prompt in for a throwaway agent, or with Tab a command for a shell, which then runs in the popup (below) |
@@ -105,22 +107,25 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a C-a` | a literal `C-a` |
 | `C-a [` | copy mode (below) |
 | `C-a PageUp` | copy mode, a page up |
+| `C-a m` | move the pane to another tab: the sidebar (or without it the overview) shows the tabs, you pick one with `j` and `k`, its number or the mouse, and Enter moves it. Escape leaves it where it is. In the sidebar it is the pane selected there |
 | `C-a !` | move the pane to a tab of its own |
 | `C-a }`, `C-a {` | the pane changes places with the next pane, or the one before |
+| `C-a =` | rearrange the tab's panes: columns, rows, the one you are in large at the left, or on top, tiled, and then as you had them. `ph layout 2 tiled` goes to one at once |
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
-| `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
+| `M-1`..`M-9` | pick a tab |
+| ctrl+tab, ctrl+shift+tab | the next and the previous tab, round at the ends |
 
-Nothing else works without `C-a`, so every other key is your program's.
+Nothing else works without `C-a`, so every other key is your program's. Ghostty has ctrl+tab and ctrl+shift+tab for tabs of its own; `ph setup --shader` gives them to ph, in every window of that Ghostty, and cmd+shift+] and cmd+shift+[ stay for Ghostty's. A terminal without kitty keys can't tell ctrl+tab from Tab, and there it is Tab. For a program that wants ctrl+tab itself: `ph send PANE --key C-Tab`.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
 ## Who is waiting
 
-`C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, `/` searches, and Escape closes it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
+`C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The one that has waited longest is selected, so Enter goes straight to it. `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, `/` searches, from anywhere `C-a /`, and Escape closes it. The row of the search can be selected as well, and then whatever you type goes into it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
 
-`C-a g` keeps the same list in view, with the same keys, in a sidebar at the left. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does searching for how it begins, as in `/se` and Enter. What it opened leads back to it when you close it. Each says its key at its right, and after `C-a` its icon is that key. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
+`C-a g` keeps the same list in view, with the same keys, in a sidebar at the left. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does searching for how it begins, as in `/se` and Enter. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, all that can be pressed shines, and a line glows round the window until you press it. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. It stays in a narrow window too, where the panes have at least half.
 
 The sidebar has the panes by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Enter or a click on the switch, `~ projects`, or Tab from anywhere in the sidebar, changes to `~ tabs`, where each tab has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
 

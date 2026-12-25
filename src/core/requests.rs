@@ -324,7 +324,12 @@ impl Core {
             "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
             // For the tests: what each client that draws the window should show.
             "frames" => {
-                let of = |c: &Client| c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect::<Vec<Vec<_>>>();
+                let uri = |c: &draw::Cell| c.link.as_ref().and_then(|l| l.split_once(';')).map_or(String::new(), |l| l.1.into());
+                let of = |c: &Client| {
+                    let cells: Vec<Vec<_>> = c.prev.iter().map(|r| r.iter().map(draw::Cell::text).collect()).collect();
+                    let links: Vec<_> = c.prev.iter().enumerate().flat_map(|(y, r)| screen::link_runs(y, r.iter().map(uri))).collect();
+                    serde_json::json!({"cells": cells, "links": links})
+                };
                 Reply::text(serde_json::to_string(&self.ui.iter().filter(|c| c.pane.is_none()).map(of).collect::<Vec<_>>()).unwrap_or_default())
             }
             // What the finder asks at every letter, so only what is known
@@ -387,7 +392,7 @@ impl Core {
                 }
                 let cell = r.facts.as_ref().map_or((0, 0), |f| (f.cell_w, f.cell_h));
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, win, sent: Vec::new(), drew: None });
+                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, sent: Vec::new(), drew: None });
                 self.clients += 1;
                 // Tabs of runs that began before he came are not a place for him.
                 if pane.is_none() && (0..self.tabs.len()).all(|t| self.of_runs(t)) {
@@ -448,6 +453,8 @@ impl Core {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
             },
+            "layout" if r.tab < 1 || r.tab > self.tabs.len() as i64 => Reply::err(self.no_tab()),
+            "layout" => self.arrange(r.tab as usize - 1, if r.text.is_empty() { "next" } else { &r.text }).map_or_else(Reply::err, |n| Reply::text(n.into())),
             "rename-tab" => {
                 if r.tab < 1 || r.tab > self.tabs.len() as i64 {
                     Reply::err(self.no_tab())
@@ -497,6 +504,11 @@ impl Core {
                     Err(e) => Reply::err(e),
                 }
             }
+            // `ph keys prefix=C-b`, or with no `text` only what the prefix is.
+            "keys" => match self.change_keys(&r.text) {
+                Ok(()) => Reply::text(format!("C-{}", self.leader)),
+                Err(e) => Reply::err(e),
+            },
             // `ph notify`: what is set about notifications (`text`: mode=on wait=10
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {

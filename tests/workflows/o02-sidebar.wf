@@ -2,9 +2,10 @@
 # goes to it, and from inside it closes it: the panes give it the columns and
 # get them back. C-h and C-l go round through it as if it were one more pane at the
 # left: from the leftmost pane, from the rightmost, and out at either end, also from
-# an editor at its edge. It is kept over a restart, its width can be set, and a window
-# under 110 columns has none: there C-a g opens the popup. The list begins under the
-# fixed entries (o05), in the seventh row of the window. A heading is a row like the
+# an editor at its edge. It is kept over a restart, its width can be set, and it
+# stays in a window of any width, where the panes have at least half. The owner, 2026-12-25: "I also dont like that the
+# sidebar currently closes if the width lower, which we dont need, so you can remove this feature". The list begins under
+# the fixed entries (o05), in the seventh row of the window. A heading is a row like the
 # others: Enter or a click on it closes and opens it (o09).
 ref: own
 term T 140 40
@@ -128,12 +129,22 @@ expect side=48 B.size=90x36
 term U 140 40
 expect U.row.1~="╭─ overview ─" U.row.7~="│ 1 shop "
 termsize U 109 40
-expect side=0 B.size=107x36 U.row.1!~="overview"
+expect side=48 B.size=59x36 U.row.1~="╭─ overview ─"
 termkeys U C-a g
-expect list_at=B side=0
+expect list_at= side=48 side_at=B
+termkeys U Escape C-h
+expect side_at=B
 termkeys U C-a g
-expect list_at= side=0
-termkeys U C-h
-expect list_at= side_at= focus=B
+expect side=0 B.size=107x36
+termkeys U C-a g Escape
+expect side=48
+# Narrower than two of its width, it and the panes have a half each.
+termsize U 80 40
+expect side=40 B.size=38x36 U.row.1~="╭─ overview ─" U.row.3~="│ +  New"
+termsize U 30 40
+expect side=15 B.size=13x36 U.row.3~="│ +  New"
+termsize U 12 12
+expect side=6 B.size=4x8
+termkeys U C-a g j j k / x Escape Escape
 termsize U 110 40
 expect side=48 B.size=60x36

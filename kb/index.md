@@ -41,6 +41,7 @@ What several tools learned about one subject, and what phactory does today.
 - [input](concepts/input.md): sequences in pieces, pastes that pause, stray replies, the clipboard.
 - [past sessions](concepts/past-sessions.md): where agents keep them, what is in a transcript, and what resuming needs.
 - [drawing](concepts/drawing.md): a limit on frames, and synchronised output.
+- [links](concepts/links.md): OSC 8, what to check before passing one on, and which click opens one in Ghostty.
 - [kitty graphics](concepts/kitty-graphics.md): how a program sends a picture, and how it gets through a multiplexer.
 - [banners on macOS](concepts/banners-on-macos.md): what an app needs to show one, the permission, and how others keep the number down.
 - [telling agents about a tool](concepts/telling-agents.md): skills, marked sections, hooks and printed guides, and which of them agents really look at.

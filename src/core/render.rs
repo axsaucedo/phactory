@@ -75,6 +75,8 @@ pub(super) struct Client {
     pub(super) pics: Vec<Has>,
     /// Its terminal says where the mouse is in pixels.
     pub(super) pixels: bool,
+    /// It says where the mouse is with no button down.
+    pub(super) hover: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
     pub(super) sent: Vec<u32>,
@@ -216,7 +218,7 @@ impl Core {
             }
             let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
-            let lead = self.fx.look.theme()[0];
+            let (lead, held) = (self.fx.look.theme()[0], self.held().is_some());
             let cl = &mut self.ui[i];
             let fitted;
             let own = (cl.win.cols, cl.win.rows);
@@ -257,6 +259,12 @@ impl Core {
             if fine != cl.pixels {
                 cl.pixels = fine;
                 bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });
+            }
+            // While he picks a tab for a pane it says where the pointer is. Without that it is as
+            // it was, by the clicks and drags of 1002, which the end of 1003 ends too.
+            if held != cl.hover {
+                cl.hover = held;
+                bytes.extend_from_slice(if held { b"\x1b[?1003h" } else { b"\x1b[?1003l\x1b[?1002h" });
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
@@ -478,7 +486,7 @@ impl Core {
 
     fn compose(&mut self, ascii: bool, shader: bool) -> (Grid, Cursor) {
         self.load_autos();
-        let brush = Brush { ascii, shader, look: self.fx.look, spin: if shader { 0 } else { self.spun.0 } };
+        let brush = Brush { ascii, shader, look: self.fx.look, spin: if shader { 0 } else { self.spun.0 }, leader: self.leader };
         let (cols, rows) = (self.ui_cols, self.ui_rows);
         let mut top = draw::grid(cols, 1);
         let mut tabs = Vec::new();
@@ -500,7 +508,7 @@ impl Core {
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
-        let bar = draw::tab_bar(&mut top, &tabs, &brush);
+        let bar = draw::tab_bar(&mut top, &tabs, self.prefix, &brush);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, ..Default::default() };
@@ -592,7 +600,7 @@ impl Core {
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
-                    (false, None) if self.running() == Some(id) => format!("{}C-a s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }),
+                    (false, None) if self.running() == Some(id) => format!("{}C-{} s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }, self.leader),
                     (false, None) => String::new(),
                 };
                 let lit = lit(id);

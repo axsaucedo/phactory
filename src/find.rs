@@ -379,10 +379,11 @@ fn palette(q: &Query) -> Vec<Hit> {
     let typed = q.typed.trim_start();
     match typed.chars().next() {
         Some(c @ ('>' | '?')) => {
-            let words = Filter::new(&typed[1..]).words;
+            let (words, leader) = (Filter::new(&typed[1..]).words, client::leader());
+            let said = |t: &str| rows::keyed(t, leader);
             let rows = KEYS.iter().filter(|k| c == '?' || k.on == On::Pane);
-            let is = |k: &&rows::KeyRow| words.iter().all(|w| format!("{} {}", k.key, k.does).to_lowercase().contains(w.as_str()));
-            rows.filter(is).map(|k| hit(format!("{}:{}", if k.on == On::Read { "note" } else { "key" }, k.key), format!(" {} {}", paint.theme(0, &format!("{:<13}", k.key)), k.does))).collect()
+            let is = |k: &&rows::KeyRow| words.iter().all(|w| said(&format!("{} {}", k.key, k.does)).to_lowercase().contains(w.as_str()));
+            rows.filter(is).map(|k| hit(format!("{}:{}", if k.on == On::Read { "note" } else { "key" }, k.key), format!(" {} {}", paint.theme(0, &format!("{:<13}", said(k.key))), said(k.does)))).collect()
         }
         Some('/') => {
             let folder = client::panes().iter().find(|p| p["pane"] == q.pane.as_str()).and_then(|p| p["folder"].as_str().map(String::from)).unwrap_or_default();

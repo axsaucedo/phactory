@@ -610,7 +610,7 @@ fn scribble(seed: u64) {
             let mut b = String::new();
             for _ in 0..=r.intn(4) {
                 b.push_str(&format!("\x1b[{};{}H", 1 + r.intn(20), 1 + r.intn(60)));
-                b.push_str(&match r.intn(12) {
+                b.push_str(&match r.intn(13) {
                     0 => format!("\x1b[{}K", r.intn(3)),
                     1 => format!("\x1b[{}J", r.intn(2)),
                     2 => format!("\x1b[{}{}", 1 + r.intn(3), ["L", "M", "P", "@", "X", "S", "T"][r.intn(7)]),
@@ -622,6 +622,8 @@ fn scribble(seed: u64) {
                     8 => "e\u{302}\u{301}e\u{301}e\u{300}".into(),
                     9 => format!("\x1b[?1049{}", ["h", "l"][r.intn(2)]),
                     10 => "\r\n".repeat(r.intn(9)),
+                    // The same letters as above, so that often only the link of a cell changes.
+                    11 => format!("\x1b]8;id=x;https://example.com/{}\x1b\\{}\x1b]8;;\x1b\\", r.intn(3), "same".repeat(1 + r.intn(9))),
                     _ => format!("w{}", "rap ".repeat(r.intn(40))),
                 });
             }

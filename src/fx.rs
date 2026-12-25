@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -68,7 +68,6 @@ const NEON: usize = 202;
 const SEG: usize = 208;
 const SEG_OLD: usize = 218;
 const SEG_AT: usize = 228;
-const PREFIX: usize = 229;
 const NOTE: usize = 230;
 const PICK: usize = 232;
 const POPUP: usize = 236;
@@ -131,9 +130,6 @@ pub struct Icon {
     pub kind: u32,
     /// Which entry (`list::ICONS`), or the number on the folder.
     pub which: u32,
-    /// Of the key at the right of an entry: the letters of its last cap, and whether one
-    /// of three is before that (`C-a`). 0 if there is none.
-    pub key: (u32, bool),
     /// The column of a pin, on a folder that has no number.
     pub pin: Option<u32>,
     /// It is selected or in front.
@@ -144,8 +140,8 @@ impl Icon {
     /// 12 bits for the shader; 0 is none.
     pub fn number(&self) -> u32 {
         let n = match self.kind {
-            1 => (self.which - 10) & 15 | (self.key.0 & 7) << 4 | (self.key.1 as u32) << 7,
-            _ => self.pin.map_or(if self.which < 100 { self.which } else { 0 }, |x| 128 + x.min(127)),
+            1 => (self.which - 10) & 15,
+            _ => self.pin.map_or(self.which.min(100), |x| 128 + x.min(127)),
         };
         if self.kind == 0 { 0 } else { n << 4 | self.kind << 1 | self.lit as u32 }
     }
@@ -272,7 +268,6 @@ pub struct Fx {
     tab: ((i32, i32), (i32, i32), Ev), // now, before, since
     switch: (u32, Ev),
     segs: ([draw::Seg; MAX_SEGS], [draw::Seg; MAX_SEGS], Ev), // now, before, since
-    prefix: Ev,
     /// The pane whose note on the right (how far back it is) opens or closes,
     /// and the cells the note had before.
     note: (PaneId, i32, Ev),
@@ -370,7 +365,6 @@ impl Fx {
             tab: Default::default(),
             switch: Default::default(),
             segs: Default::default(),
-            prefix: Ev::default(),
             note: Default::default(),
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
             press: Default::default(),
@@ -523,9 +517,6 @@ impl Fx {
             self.switch = (if s.tab > self.last.tab { 2 } else { 1 }, self.start(MOVE));
         }
         self.update_tabs(&s, first || resized || still, now, still);
-        if s.prefix != self.last.prefix && !still {
-            self.prefix = self.start(MOVE);
-        }
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
         // They have the numbers of the selection, so not while there is one.
@@ -748,7 +739,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.prefix, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
                 e.t = 0;
             }
         }
@@ -842,7 +833,6 @@ impl Fx {
             (w[SEG + i], w[SEG_OLD + i]) = (seg(&self.segs.0[i]), seg(&self.segs.1[i]));
         }
         w[SEG_AT] = self.segs.2.stamp(now) << 8 | (self.power_at(now) * 255.0).round() as u32;
-        w[PREFIX] = self.prefix.stamp(now) << 8;
         let noted = order.iter().position(|(id, _)| **id == self.note.0).unwrap_or(255) as u32;
         (w[NOTE], w[NOTE + 1]) = (self.note.2.stamp(now) << 8 | noted, {
             let [busy, asks] = self.counted(now).map(|n| (n * 64.0).round() as u32);

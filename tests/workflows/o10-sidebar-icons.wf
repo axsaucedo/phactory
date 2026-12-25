@@ -33,7 +33,9 @@ termkeys G C-a g C-k
 expect side_at=new G.fx.icon.3="new lit" G.fx.icon.4=automations
 termkeys G Down
 expect G.fx.icon.3=new G.fx.icon.4="automations lit"
-# By tab the same folder, with the number of the tab on it, where the number is in the cells.
+# By tab it is a tab and no folder, with its number on it, where the number is in the cells. The owner, the same day: "the
+# tabs view actually looks like folders, i dont like this, it should look like tabs". A number is what makes it one (make
+# shader-check has the shape).
 termkeys G C-j C-j Enter
 expect side_at=switch G.fx.icon.35="by-tab lit" G.row.35~="│ ~  tabs"
 expect G.fx.icon.10="open 2 lit" G.row.10~="│ 2 desk " G.row.10!~="▾" G.fx.icon.13="open 3"
@@ -61,7 +63,7 @@ split C7 v C10 fake agent
 expect G.fx.panes=12 G.fx.icon.3=none G.row.3~="│ +  New" G.row.10~="│ 2 desk" G.row.10~=" ▾ │"
 kill C10
 expect G.fx.panes=11 G.fx.icon.3=new G.row.10!~="▾"
-# A tab past the ninth has its number on the folder too.
+# A tab past the ninth has its number on it too.
 newtab T5 /bin/sh
 newtab T6 /bin/sh
 newtab T7 /bin/sh

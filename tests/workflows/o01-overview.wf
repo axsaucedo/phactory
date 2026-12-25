@@ -30,9 +30,12 @@ termkeys T C-j
 expect list_at=A
 termkeys T k C-k
 expect list_at=B
-termkeys T k k k
+termkeys T k
 expect list_at="heading 1 shop"
-termkeys T j
+# Over it is only the search, which is a stop since the owner asked for that (o21).
+termkeys T k k
+expect T.row.5~="/  k"
+termkeys T Escape Down j
 expect list_at=B
 # Alive: another one asks, and moves up in its tab, under the selection.
 say A ask

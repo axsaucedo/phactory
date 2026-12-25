@@ -1,8 +1,8 @@
 # While ph waits for the key after C-a, each icon that has such a key becomes it. The owner, 2026-12-25: "when i hit
 # ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective
 # shortcuts that if i press then i would then go towards it. Say I press ctrl+a then for example new would change to the
-# space icon." The keys are those of the table, so what has none there keeps its sign: the switch, which has Tab, and
-# the search, which has /. A tab has its number already. Without icons the signs change just so.
+# space icon." The keys are those of the table, so what has none there keeps its sign: the switch, which has Tab. "you need to
+# also add slash into it", he said of the search, which is C-a / now (o21). A tab has its number already. Without icons the signs change just so.
 ref: own
 term T 140 40
 term G 140 40 +shader
@@ -11,9 +11,9 @@ newtab S /bin/sh
 phrun L look sidebar=on
 expect T.row.3~="│ +  New" T.row.4~="│ @  Autom" G.fx.icon.3=new G.fx.prefix=0
 termkeys G C-a
-expect G.fx.prefix=1 G.fx.icon.3="space lit" G.fx.icon.4="letter lit" G.fx.icon.5="letter lit" G.fx.icon.36="letter lit" G.fx.icon.37="letter lit" G.row.4~="│ a  Autom" G.row.5~="│ P  Proj" G.row.36~="│ S  Sett" G.row.37~="│ ?  Keys"
-expect G.fx.icon.2=search G.fx.icon.35=by-project G.row.2~="│ /  search" G.row.35~="│ ~  projects"
-expect T.row.3~="│ ␣  New" T.row.4~="│ a  Autom" T.row.5~="│ P  Proj" T.row.35~="│ ~  proj" T.row.36~="│ S  Sett" T.row.37~="│ ?  Keys"
+expect G.fx.prefix=1 G.fx.icon.3="space lit" G.fx.icon.4="letter lit" G.fx.icon.5="letter lit" G.fx.icon.36="letter lit" G.fx.icon.37="letter lit" G.row.4~="│ a  Autom" G.row.5~="│ p  Proj" G.row.36~="│ S  Sett" G.row.37~="│ ?  Keys"
+expect G.fx.icon.2="letter lit" G.fx.icon.35=by-project G.row.2~="│ /  search" G.row.35~="│ ~  projects"
+expect T.row.3~="│ ␣  New" T.row.4~="│ a  Autom" T.row.5~="│ p  Proj" T.row.35~="│ ~  proj" T.row.36~="│ S  Sett" T.row.37~="│ ?  Keys"
 # The key goes there, and they are signs again.
 termkeys G a
 expect view=automations G.fx.prefix=0 G.fx.icon.3=new T.row.3~="│ +  New"
@@ -35,4 +35,32 @@ expect G.row.3~="│ ␣  New" G.row.4~="│ a  Autom" G.fx.icon.4=none
 termkeys G S
 expect view=settings G.row.3~="│ +  New"
 termkeys G Escape
-expect unhandled=1
+phrun L look icons=on group=tabs
+# By tab the headings with a number that is a key are lit with it, for as long as ph waits. In cells the number in the tab
+# bar and the heading are bright, and the line under the tabs has the colour of what is in front.
+tab 1
+expect T.sgr.36.0~="38;2;112;112;120"
+termkeys T C-a
+expect T.sgr.36.0~="38;2;230;230;230"
+termkeys T Escape
+expect T.sgr.36.0~="38;2;112;112;120"
+newtab T3 /bin/sh
+newtab T4 /bin/sh
+newtab T5 /bin/sh
+newtab T6 /bin/sh
+newtab T7 /bin/sh
+newtab T8 /bin/sh
+newtab T9 /bin/sh
+newtab TA /bin/sh
+tab 1
+expect tabs=10 G.fx.icon.7="open 1 lit" G.fx.icon.10="open 2"
+termkeys T C-a
+expect G.fx.prefix=1 G.fx.icon.7="open 1 lit" G.fx.icon.10="open 2 lit" G.fx.icon.13="open 3 lit"
+termkeys T Escape
+expect G.fx.icon.7="open 1 lit" G.fx.icon.10="open 2" G.fx.icon.13="open 3"
+# By project a folder has no number, and no key.
+phrun L look group=projects
+termkeys T C-a
+expect G.fx.icon.7="open lit" G.fx.icon.4="letter lit"
+termkeys T Escape
+expect unhandled=4

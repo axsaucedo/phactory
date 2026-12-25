@@ -1,0 +1,100 @@
+# C-a m takes up a pane, he picks a tab, and Enter moves it there. The owner, 2026-12-25: "i'd like also a simple way to
+# move things from tab location, so perhaps if i click ctrl+a and another button like <m> ... m should allow me to then
+# move my mouse and then i press enter", and "you go to one pane, you click m and then you move it to another tab". The
+# sidebar shows the tabs meanwhile, whatever it is by, or without one the overview does. It is ph move-pane underneath.
+ref: own
+term T 160 40
+term G 160 40 +shader
+expect clients=2 tabs=1
+phrun R rename-tab 1 one
+newtab A fake agent
+split A h B fake agent
+newtab C fake agent
+newtab D fake agent
+phrun R rename-tab 2 two
+phrun R rename-tab 3 three
+phrun R rename-tab 4 four
+phrun L look sidebar=on
+focus B
+expect T.row.35~="~  projects" T.screen!~="moving"
+# From a pane, by the keys. The next tab is picked at first.
+termkeys T C-a m
+expect side_at="heading 3 three" T.row.35~="~  tabs" T.screen~="▌3 three" T.screen~=" moving │" T.screen~="│ +  new tab" T.cursor_visible=false
+termkeys T j
+expect side_at="heading 4 four"
+termkeys T j j
+expect side_at="new tab" T.screen~="▌+  new tab" G.fx.icon.20~="new lit"
+# Its own tab is no place to go to.
+termkeys T k k k k
+expect side_at="heading 1 one"
+termkeys T j
+expect side_at="heading 3 three"
+termkeys T Enter
+expect tab.2.panes=A tab.3.panes=C,B focus=B active=3 side_at= T.row.35~="~  projects" T.screen!~="moving"
+# By its number, and Escape leaves all as it was. Other letters are nothing.
+termkeys T C-a m 2
+expect side_at="heading 2 two"
+termkeys T x e / p
+expect side_at="heading 2 two"
+termkeys T Escape
+expect side_at= focus=B tab.3.panes=C,B T.row.35~="~  projects"
+termkeys T C-a m 2 Enter
+expect tab.2.panes=A,B focus=B active=2
+# With the mouse: the row under the pointer, a pane's too, with no button down. A click picks as well, and Enter moves.
+termkeys T C-a m
+expect side_at="heading 3 three"
+termraw T "\x1b[<35;10;19M"
+expect T.row.18~="phfake" side_at="heading 4 four"
+termraw T "\x1b[<35;10;8M"
+expect side_at="heading 1 one"
+termraw T "\x1b[<35;10;11M\x1b[<35;10;4M\x1b[<35;90;14M"
+expect side_at="heading 1 one"
+termraw T "\x1b[<0;10;18M\x1b[<0;10;18m"
+expect side_at="heading 4 four" focus=B
+termkeys T Enter
+expect tab.4.panes=D,B focus=B
+# To a tab of its own. Alone in one, there is none to go to but the others.
+termkeys T C-a m k k k k j j j Enter
+expect tabs=5 tab.5.panes=B focus=B active=5
+termkeys T C-a m
+expect side_at="heading 1 one" T.screen!~="new tab"
+termkeys T Escape
+phrun R rename-tab 5 five
+# From inside the sidebar it is the one selected there, and Escape leads back to it.
+termkeys T C-a g k
+expect side_at=D
+termkeys T C-a m
+expect side_at="heading 5 five" T.screen~="moving"
+termkeys T Escape
+expect side_at=D T.row.35~="~  projects"
+termkeys T C-a m 2 Enter
+expect tab.2.panes=A,D tabs=4 focus=D side_at=
+# A click on a pane or another tab lets go of it.
+termkeys T C-a m
+termkeys T C-Tab
+expect side_at= active=3 tab.2.panes=A,D T.screen!~="moving"
+# A heading or an entry is no pane.
+termkeys T C-a g C-k C-a m
+expect side_at=new T.row.39~="select a pane first"
+termkeys T Escape
+# C-a x in the list closes the one selected and stays there.
+termkeys T C-a g
+focus A
+termkeys T C-a g
+expect side_at=A
+termkeys T C-a x
+expect tab.2.panes=D side_at=D
+termkeys T Escape
+# Without a sidebar he picks in the overview, and no program is resized for it.
+phrun L look sidebar=off
+expect D.size=158x36
+termkeys T C-a m
+expect view=overview list_at="heading 3 three" T.screen~=" moving " D.size=158x36
+termkeys T Enter
+expect view= tab.2.panes=C,D focus=D tabs=3 unhandled=0
+# The only pane there is has no place to go.
+kill C
+kill B
+kill p1
+termkeys T C-a m
+expect tabs=1 view= T.row.39~="there is no other tab"
