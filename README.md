@@ -132,7 +132,7 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 `C-a g` keeps the same list in view, in a sidebar at the left, and gives it the keys: `j` and `k` or the arrows move, Enter goes to the pane, and any other letter searches. Escape leads back to the pane you were in and leaves it open. Over the list are three fixed entries, New (the quick prompt), Automations and Projects (a project in a new tab), and under it a switch, Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one, and so does typing how it begins, as in `se` and Enter. Beside Automations is how many are late and how many run now. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a g` from anywhere goes into it too, and `C-a g` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph look width=40` does the same. In a window under 110 columns there is no room for it, and `C-a g` opens the popup instead.
 
-The sidebar has the panes by project, whichever tab they are in. A project is a repository with its worktrees, or else a folder. Enter or a click on the switch, `( |o) projects`, changes to `(o| ) tabs`, where each tab has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `*` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
+The sidebar has the panes by project, whichever tab they are in. A project is a repository with its worktrees, or else a folder. Enter or a click on the switch, `~ projects`, changes to `~ tabs`, where each tab has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `*` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
 
 Both are there so that you can find out which one you like better.
 
@@ -318,7 +318,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 | `sidebar` | `off`, `on`: the overview always in view (`C-a g`) |
 | `width` | the columns of the sidebar, 20 to 64 and at most half of the window; 34 at first |
 | `group` | `projects`, `tabs`: what the sidebar's panes are under |
-| `icons` | `liquid`, `flat`, `neon`, `rise`, `glyph`: five ways to draw the sidebar's signs, folders and pins and the numbers of the tabs as icons, in Ghostty with the shader. `off`, the default: characters |
+| `icons` | `frosted`, `glyph`: the sidebar's signs and the numbers of the tabs as icons, on soft tiles or alone, and a folder before every heading, in Ghostty with the shader. `off`, the default: characters |
 | `pin=DIR`, `unpin=DIR` | the project that DIR is in stays at the top of the sidebar, or no more |
 | `cursor` | `sparks`: a smear behind the cursor as it moves, and sparks as you type. `plain`: neither |
 | `flow` | `on`: waves at the right end of the tab bar. `off`: nothing there |

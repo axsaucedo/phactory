@@ -274,3 +274,5 @@ Appended as they happen, newest last.
 - 2026-12-25. Icons. All 240 numbers for the shader are taken, but the places of the 12th pane to the 19th are empty in every tab he has. What gives way there must have a plain form in the cells, as the icons do.
 - 2026-12-25. Icons. `y04` types `sideb` in the settings to find `sidebar`, and `l18` asks that no line of `ph look` has "tabs " in it, so the words that describe a new setting are part of what those find.
 - 2026-12-25. Tests. `tools/shadercheck.py` keeps its settings in `tmp/shader-check` from one run to the next: a script that uses the same folder and leaves the sidebar on makes 15 checks fail that have nothing to do with it.
+- 2026-12-25. Icons. A digit cut out of a solid folder reads at 9 pixels high; the same digit drawn inside an outlined folder had no room. A shape of 23 pixels says more filled than as lines.
+- 2026-12-25. Icons. The theme's pink as a surface is much nearer to the red of an error than as a line, so a tile needs its own, paler colour. It showed only with the colours turned until the pink stood on what is in front, beside a real failed agent.

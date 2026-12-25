@@ -36,7 +36,7 @@ const DEEP: usize = 4;
 /// the name, and the key after C-a that does the same. The shader can draw an icon over
 /// the sign (`ICONS`), and these are for everybody else.
 /// The switch has the name of what it is set to (`Core::entry_label`).
-const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
+const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "Space"), ("@", "Automations", "a"), ("/", "Projects", ""), ("~", "Switch", ""), ("=", "Settings", "S"), ("?", "Keys", "?")];
 /// Their icons in the shader are numbered from here on, the switch with one for each side.
 const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
 /// So many of them are at the top.
@@ -687,6 +687,12 @@ impl Core {
         self.entry_label(i).to_lowercase().starts_with(&typed.trim().to_lowercase())
     }
 
+    /// Whether the shader draws icons in the sidebar. It is told of them where there are few
+    /// panes in the tab, the sidebar one of them.
+    fn side_icons(&self, b: &Brush) -> bool {
+        b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
+    }
+
     fn side_zones(&self, groups: &[Group], at: PaneId, r: Rect, b: &Brush) -> Zones {
         let typed = self.side_typed();
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
@@ -694,11 +700,10 @@ impl Core {
             let (on, sign, name) = (entry_id(i) == at, ENTRIES[i].0, self.entry_label(i));
             let ink = if on { draw::fg(draw::BRIGHT) } else { plain };
             let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
-            let sign = if i != SWITCH { format!(" {sign} ") } else if self.by_tab() { " (o| )".into() } else { " ( |o)".into() };
-            Line { pane: Some(entry_id(i)), text: vec![(sign, if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { left: ICONS[i] + (i == SWITCH && self.by_tab()) as u32, lit: on, ..Default::default() }, ..Default::default() }
+            Line { pane: Some(entry_id(i)), text: vec![(format!(" {sign} "), if on { ink } else { lead }), (format!(" {name}"), ink)], right, wash: if on { 2 } else { 0 }, icon: fx::Icon { kind: 1, which: ICONS[i] + (i == SWITCH && self.by_tab()) as u32, lit: on, ..Default::default() }, ..Default::default() }
         };
         let some = |from: usize, to: usize| (from..to).filter(|i| self.fits(*i, typed)).map(line).collect::<Vec<_>>();
-        let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), r.w, b), some(TOP, ENTRIES.len()));
+        let (head, body, foot) = (some(0, TOP), group_lines(groups, at, self.by_tab(), !typed.is_empty(), self.side_icons(b), r.w, b), some(TOP, ENTRIES.len()));
         let alone = |body| Zones { head: Vec::new(), body, foot: Vec::new() };
         match (typed.is_empty(), r.h < SHORT) {
             (true, false) => Zones { head, body, foot },
@@ -746,8 +751,8 @@ impl Core {
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
             let mut icons = vec![0; (r.y + r.h).max(0) as usize];
-            for (y, l) in &seen {
-                icons[(r.y + y) as usize] = l.icons(&g[*y as usize]).number();
+            for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
+                icons[(r.y + y) as usize] = l.icon(&g[*y as usize]).number();
             }
             // Equal rows stay the same rows, so that only new ones are sent on.
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
@@ -897,7 +902,9 @@ fn lines(list: &[Row], at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
 
 /// The sidebar's groups as lines: a heading, and under it its panes, unless it is
 /// closed. Then it says how many there are, and has the mark of the first that waits.
-fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, b: &Brush) -> Vec<Line> {
+/// With `icons` a folder before the name says whether it is open, and has the number of a
+/// tab on it. Else that is said by a sign at the right.
+fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: bool, w: i32, b: &Brush) -> Vec<Line> {
     let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
     let dot = if b.ascii { " - " } else { " · " };
     let mut out: Vec<Line> = Vec::new();
@@ -908,7 +915,10 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             out.push(Line { tab: usize::MAX, ..Default::default() });
         }
         let (id, front) = (g.id(), g.panes.iter().any(|o| o.row.front));
-        let mut text = vec![(format!(" {}", g.name), Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) })];
+        let open = !(g.closed || g.panes.is_empty());
+        // The number of a tab has the folder's place already.
+        let place = if !icons || by_tab { "" } else if open { "▾ " } else { "▸ " };
+        let mut text = vec![(format!(" {place}{}", g.name), Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) })];
         text.push((if g.of.is_empty() { String::new() } else { format!("{dot}{}", g.of) }, plain(draw::DIM)));
         text.push((if g.pinned { " *".into() } else { String::new() }, plain(lead)));
         let mut right = Vec::new();
@@ -916,7 +926,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             right.extend(g.panes.first().filter(|o| o.row.waits).map(|o| (format!("{} ", draw::mark(&o.row.state, b.ascii)), b.state(&o.row.state))));
             right.push((g.panes.len().to_string(), plain(draw::NAME)));
         }
-        if !g.panes.is_empty() {
+        if !g.panes.is_empty() && !icons {
             let sign = match (g.closed, b.ascii) {
                 (true, false) => " ▸",
                 (false, false) => "▾",
@@ -926,7 +936,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             right.push((sign.into(), plain(draw::GREY)));
         }
         let lit = id == at || front;
-        let icon = fx::Icon { left: g.panes.first().filter(|_| by_tab).filter(|o| o.row.tab < 9).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), right: g.folder(by_tab), lit };
+        let icon = fx::Icon { kind: 2 + open as u32, which: g.panes.first().filter(|_| by_tab).map_or(0, |o| o.row.tab as u32 + 1), pin: g.pinned.then_some(0), lit };
         // While he types, Enter is for what he finds and not for what that is under.
         let pane = Some(id).filter(|_| !typed || g.panes.is_empty());
         out.push(Line { tab: usize::MAX, pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, icon });
@@ -996,23 +1006,15 @@ impl Group {
     fn id(&self) -> PaneId {
         id_of(&self.key)
     }
-
-    /// The icon at its right: 1 a closed folder, 3 a closed tab, and one more if it is open.
-    fn folder(&self, by_tab: bool) -> u32 {
-        1 + 2 * by_tab as u32 + !(self.closed || self.panes.is_empty()) as u32
-    }
 }
 
 impl Line {
-    /// Its icons where there is room for them in the row as drawn: each has the cell of
-    /// its character and a blank one after it.
-    fn icons(&self, row: &[Cell]) -> fx::Icon {
+    /// Its icon, with the place of the pin in the row as drawn, if that and a blank cell
+    /// after it fitted in.
+    fn icon(&self, row: &[Cell]) -> fx::Icon {
         let blank = |x: usize| row.get(x).is_some_and(|c| c.text().is_empty());
-        let n = row.len();
         let pin = self.icon.pin.and_then(|_| row.iter().rposition(|c| c.ch == '*')).filter(|x| blank(x + 1)).map(|x| x as u32);
-        // A pinned project with nothing open has no character there, and a long name may.
-        let right = if n > 3 && blank(n - 3) && (!self.right.is_empty() || blank(n - 2)) { self.icon.right } else { 0 };
-        fx::Icon { pin, right, ..self.icon }
+        fx::Icon { pin, ..self.icon }
     }
 
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {

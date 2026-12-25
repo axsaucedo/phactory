@@ -424,8 +424,8 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
 // ---- icons ----------------------------------------------------------------------------------------------------
 // The signs of the sidebar and the numbers of the tabs, drawn over their cells. Every glyph is lines round 0, 0 in
 // a box from -1 to 1 that it fills evenly to both sides, so that it is in the middle of its cap.
-// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, then what is
-// at the right of a heading: 17 a closed folder, 18 an open one, 19 and 20 a tab closed and open; 21 a pin. g and v: which, and where in that box. px: how many pixels 1 is.
+// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, 17 a pin.
+// g and v: which, and where in that box. px: how many pixels 1 is.
 float sdIcon(int g, vec2 v, float px) {
     #define L(a, b, c, d) sdSeg(v, vec2(a, b), vec2(c, d))
     #define A(x, y, r, m, h) sdArc(v - vec2(x, y), r, vec2(cos(radians(m)), sin(radians(m))), radians(h))
@@ -447,65 +447,47 @@ float sdIcon(int g, vec2 v, float px) {
         return min(O(0., 0., .58), sdSeg(length(v) * vec2(cos(a), sin(a)), vec2(.66, 0.), vec2(1., 0.)));
     }
     if (g == 16) return min(min(A(0., -.48, .52, 282.5, 102.5), L(.471, -.26, .12, .10)), min(L(.12, .10, 0., .38), L(0., .98, 0., 1.)));
-    if (g == 19) return min(L(-.36, -.72, .36, 0.), L(.36, 0., -.36, .72));
-    if (g == 20) return min(L(-.72, -.36, 0., .36), L(0., .36, .72, -.36));
-    if (g == 21) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
-    if (g == 18) {                                        // open: its front leans out, and is full
-        float back = min(min(L(-1., .72, -1., -.76), L(-1., -.76, -.28, -.76)), min(L(-.28, -.76, .04, -.42), L(.04, -.42, .62, -.42)));
-        return min(back, max(abs(v.y - .38) - .38, abs(v.x + .55 * (v.y - .38)) * .876 - .69));
-    }
+    if (g == 13 || g == 14) return max(sdSeg(v, vec2(-.50, 0.), vec2(.50, 0.)) - .46, .52 - length(v - vec2(g == 13 ? .50 : -.50, 0.)));   // a pill, its knob at one end
+    if (g == 17) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
     return min(min(L(-1., .76, -1., -.76), L(-1., -.76, -.28, -.76)), min(min(L(-.28, -.76, .04, -.42), L(.04, -.42, 1., -.42)), min(L(1., -.42, 1., .76), L(1., .76, -1., .76))));
 }
 float ia(float d, float w) { return 1.0 - smoothstep(w - BLUR, w + BLUR, d); }
-// The five ways to draw one. v: from the middle of the cap, h: half its size, u: a 23rd of its height. c: the
-// colour of its place, paler at rest, and dim: how bright. Each has its cap, and icon() lays the glyph over it.
-vec3 capLiquid(vec3 col, vec2 v, vec2 h, float u, vec2 p, vec3 c, float dim, float pale) {        // a drop: an edge of glass shows what is beside it
-    float sd = sdRound(v, vec4(-h, h), h.y * 0.76), in_ = ia(sd, 0.0), way = dot(v / (length(v) + 1e-4), vec2(-0.62, -0.78));
-    vec3 beside = mix(cycle(DRIFT + 0.10 + (p.x + p.y) / SPAN), vec3(1.0), pale);
-    col = mix(col, c * 0.30 * dim, in_ * 0.55);
-    col = mix(col, beside * dim, in_ * exp(-max(-sd, 0.0) / (2.6 * u)) * 0.80);
-    return mix(col, vec3(dim), ia(abs(sd + 0.75 * u), 0.75 * u) * (pow(max(way, 0.0), 2.2) * 0.95 + pow(max(-way, 0.0), 4.0) * 0.70));
-}
-vec3 capFlat(vec3 col, vec2 v, vec2 h, float u, vec3 c, float dim) {                              // a rim, and a breath of its colour in it
-    float sd = sdRound(v, vec4(-h, h), h.y * 0.52), w = max(floor(u * 1.5 + 0.5) * 0.5, 0.5), down = clamp(v.y / h.y * 0.5 + 0.5, 0.0, 1.0);
-    col = mix(col, c * dim, ia(sd, 0.0) * mix(0.26, 0.10, down));
-    return mix(col, mix(c, vec3(1.0), 0.35 * pow(1.0 - down, 3.0)) * dim, ia(abs(sd + w), w) * 0.85);
-}
-vec3 capNeon(vec3 col, vec2 v, vec2 h, vec3 c, float dim, float lit) {                            // the line of a pane, and its light
-    float d = abs(sdRound(v, vec4(-h, h), h.y * 0.52) + HAIR), far = max(abs(v.x) - h.x, abs(v.y) - h.y);
-    return stroke(col, c * dim, ia(d, HAIR), halo(d) * 1.5 * lit * (1.0 - smoothstep(1.0, 5.0, far)));
-}
-vec3 capRise(vec3 col, vec2 v, vec2 h, float u, vec3 c, float dim, float lit) {                   // the line under the tabs, which rises over the one in front
-    float under = max(abs(v.y - h.y + HAIR), abs(v.x) - h.x + HAIR);
-    if (lit < 0.5) return ink(col, c * dim, ia(under, HAIR));
-    float sd = sdRound(v, vec4(1.5 * u - h.x, -h.y, h.x - 1.5 * u, h.y * 2.0), h.y * 0.60) + HAIR;
-    float d = min(v.y < h.y - 2.0 * HAIR ? abs(sd) : 1e3, max(under, h.x - 1.5 * u - abs(v.x))), up = clamp(0.5 - v.y / h.y * 0.5, 0.0, 1.0);
-    col = mix(col, c * dim, ia(max(sd, v.y - h.y), 0.0) * up * up * 0.30);
-    return stroke(col, c * dim, ia(d, HAIR), v.y < h.y ? exp(-d / 2.2) * 0.34 * GLOW * (1.0 - smoothstep(1.0, 5.0, max(abs(v.x) - h.x, -v.y - h.y))) : 0.0);
-}
 float capSize() { return min(floor(CELL.y * 0.70), 2.0 * CELL.x - 1.0); }                       // that of a logo in 2 cells
-// An icon with its upper left corner at `at`. lit: 1 for what is in front, 0 at rest. That is paler than a line at
-// rest, or the pink of a theme at half would be the red of an error.
+// The colour of an icon at a place: paler at rest than a line there, or the pink of a theme at half would be the red
+// of an error. lit: 1 for what is in front, 0 at rest. A tile is paler still, since there is so much more of it.
+vec3 iconInk(vec2 p, float lit) { return mix(field(p), vec3(1.0), 0.30 * (1.0 - lit)); }
+float iconDim(float lit) { return mix(DIMMED, 1.0, lit) * SHADE; }
+vec3 tileInk(vec3 c, float down, float lit) { return mix(c, vec3(1.0), mix(0.62, 0.42, clamp(down, 0.0, 1.0)) * mix(0.35, 1.0, lit)); }
+// An icon with its upper left corner at `at`: a hole in a soft tile, or alone. A pin is always alone.
 vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
-    float S = capSize(), u = S / 23.0;
-    bool sw = g == 13 || g == 14, bare = ICONS >= 4;
-    vec2 h = vec2(sw ? S + floor(CELL.x * 3.2) - 1.0 : S, S) * 0.5, v = p - at - h;
-    if (max(abs(v.x) - h.x, abs(v.y) - h.y) > 5.0) return col;
-    float pale = 0.30 * (1.0 - lit), dim = mix(DIMMED, 1.0, lit) * SHADE, box = 13.0, line = 2.1, white = 0.40;
-    vec3 c = mix(field(p), vec3(1.0), pale);
-    if (ICONS == 1) { col = capLiquid(col, v, h, u, p, c, dim, pale); box = 12.5; white = 0.88; }
-    if (ICONS == 2) { col = capFlat(col, v, h, u, c, dim); line = 2.0; white = 0.55; }
-    if (ICONS == 3) { col = capNeon(col, v, h, c, dim, lit); box = 12.0; line = 2.0; white = 0.30; }
-    if (ICONS == 4) col = capRise(col, v, h, u, c, dim, lit);
-    if (ICONS == 5) { box = 18.0; line = 2.6; white = 0.15; }
-    float w = max(line * u, 1.5), r = (box * u - w) * 0.5, d;
-    if (sw) {                                                        // a pill with its knob on what is set, and a point where it could go
-        float side = (g == 13 ? 1.0 : -1.0) * (h.x - h.y), k = h.y * 0.52;
-        d = min(length(v - vec2(side, 0.0)) - k, length(v + vec2(side, 0.0)) - 1.9 * u);
-        if (bare) d = min(d, abs(sdRound(v, vec4(-h.x, 3.0 * u - h.y, h.x, h.y - 3.0 * u), h.y) + w * 0.5) - w * 0.5);
-    } else d = sdIcon(g, v / r, r) * r - w * 0.5;
-    return mix(col, mix(c, vec3(1.0), white) * dim, ia(d, 0.0));
+    float S = capSize(), u = S / 23.0, dim = iconDim(lit);
+    vec2 v = p - at - S * 0.5;
+    if (max(abs(v.x), abs(v.y)) > S * 0.5 + 3.0) return col;
+    bool tile = ICONS == 1 && g != 17;
+    float w = max((tile ? 2.4 : 2.6) * u, 1.6), r = ((tile ? 14.0 : 18.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
+    vec3 c = iconInk(p, lit);
+    if (!tile) return mix(col, mix(c, vec3(1.0), 0.15) * dim, on);
+    return mix(col, tileInk(c, v.y / S + 0.5, lit) * dim, ia(sdRound(v, vec4(-S, -S, S, S) * 0.5, S * 0.27), 0.0) * (1.0 - on));
 }
+// The folder of a heading, whatever that is of. Open, its front leans out of it. n: a number up to 99 that is cut
+// out of its front, or 0. In a box of 23 by 23.
+vec3 folder(vec3 col, vec2 p, vec2 at, bool open, int n, float lit) {
+    float u = capSize() / 23.0, dim = iconDim(lit), back = 1e3, front, hole = 1e3, r = 4.6;     // half a digit is 4.6 high
+    vec2 v = (p - at) / u, mid = open ? vec2(11.7, 14.9) : vec2(11.5, 13.2);                     // mid: of its front
+    if (min(v.x, v.y) < -3.0 || max(v.x, v.y) > 26.0) return col;
+    if (open) {
+        back = min(sdRound(v, vec4(0.0, 4.5, 18.5, 20.0), 2.5), sdRound(v, vec4(0.0, 1.5, 9.5, 9.0), 2.0));
+        front = sdRound(v + vec2((v.y - mid.y) * 0.28, 0.0), vec4(2.4, 8.4, 21.0, 21.4), 2.2) * 0.96;
+    } else front = min(sdRound(v, vec4(0.5, 5.0, 22.5, 21.4), 2.5), sdRound(v, vec4(0.5, 1.8, 10.5, 10.0), 2.0));
+    vec2 d = (v - mid) / r, two = vec2(3.7 / r, 0.0);
+    if (n > 9 && n < 20) d.x += 0.7 / r;                             // a 1 leaves room at its left
+    if (n > 9) hole = min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u));
+    else if (n > 0) hole = sdIcon(n, d, r * u);
+    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * dim;
+    col = mix(col, c * 0.55, ia(back * u, 0.0) * (1.0 - ia((front - 1.3) * u, 0.0)));
+    return mix(col, c, ia(front * u, 0.0) * (1.0 - ia((hole * r - 0.95) * u, 0.0)));
+}
+
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     float top = ORG.y, bot = ORG.y + CELL.y;
     // What the window has to spare above is used for the folder's top.
@@ -730,13 +712,17 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
 // made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
 // what is in the blank cell beside them. text: where the sidebar's cells are; w: the 12 bits of its row.
 vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
-    int a = w >> 5, b = (w >> 1) & 15;                               // at the left, or a pin from 17 on, by its column; at the right
-    float x = floor((p.x - text.x) / CELL.x), at = a > 16 ? float(a - 17) : 1.0, end = text.z - 2.0 * CELL.x, lit = float(w & 1);
-    float y = ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5), left = floor(CELL.x * 0.25);
-    if (a > 0 && x >= at && x < at + (a == 13 || a == 14 ? 5.0 : 1.0)) col = src(vec2(text.x + (at - 0.4) * CELL.x, p.y));
-    else if (b > 0 && p.x >= end && p.x < end + CELL.x) col = src(vec2(text.z - CELL.x * 0.5, p.y));
-    if (a > 0) col = icon(col, p, vec2(text.x + at * CELL.x + (a < 10 ? 1.0 : left), y), a > 16 ? 21 : a, lit);
-    return b > 0 ? icon(col, p, vec2(end + left, y), 16 + b, lit) : col;
+    int kind = (w >> 1) & 7, n = w >> 4, pin = kind > 1 && n >= 128 ? n - 128 : -1;                // 1 an entry, 2 and 3 a folder closed and open
+    float x = floor((p.x - text.x) / CELL.x), lit = float(w & 1), left = text.x + CELL.x;
+    float y = ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5);
+    if (x == 1.0 || x == 2.0) col = src(vec2(text.x + CELL.x * 0.6, p.y));
+    if (kind == 1) return icon(col, p, vec2(left + floor(CELL.x * 0.25), y), n, lit);
+    if (pin >= 0) {
+        float at = text.x + float(pin) * CELL.x;
+        if (int(x) == pin) col = src(vec2(at - CELL.x * 0.4, p.y));
+        col = icon(col, p, vec2(at + floor(CELL.x * 0.25), y), 17, lit);
+    }
+    return folder(col, p, vec2(left + 1.0, y), kind == 3, pin < 0 ? n : 0, lit);
 }
 
 // ---- the cursor -------------------------------------------------------------------------------------------------

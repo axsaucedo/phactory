@@ -303,10 +303,10 @@ def icons(d, c, sh):
     """The icons of the sidebar and of the tabs, in each way to draw them: every one is there, at rest and lit, in the
     theme's colour of its place; nothing else in the window is different; they stand still with motion=off; and none
     shows through a popup."""
-    out, kinds = {}, ("liquid", "flat", "neon", "rise", "glyph")
-    # The colours of two of them, from 0 to 255: the middle of the plus of New, at rest, and of the number of the tab in
-    # front, with the theme purple and the colours at the start of their turn.
-    exact = {"liquid": ((120, 123, 128), (229, 244, 255)), "flat": ((99, 111, 128), (157, 213, 255)), "neon": ((83, 101, 128), (103, 190, 255)), "rise": ((89, 105, 128), (125, 199, 255)), "glyph": ((73, 96, 128), (70, 176, 255))}
+    out, kinds = {}, ("frosted", "glyph")
+    # The colours of three of them, from 0 to 255: of New, at rest, of the number of the tab in front, and of the open
+    # folder of a project, with the theme purple and the colours at the start of their turn.
+    exact = {"frosted": ((80, 97, 128), (154, 209, 255), (122, 214, 255)), "glyph": ((73, 96, 128), (70, 176, 255), (122, 214, 255))}
     d.look("sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
     def draw(icons=None, turn=0, ms=0):
         p = list(c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
@@ -318,16 +318,16 @@ def icons(d, c, sh):
             nonlocal least, n
             s = np.s_[y * CH:(y + 1) * CH, x * CW - 6:(x + cells + 1) * CW + 6]; least = min(least, int((off[s] > 25).sum())); left[s] = False; n += 1
         for i in range(min(c.pal[20] >> 8 & 255, 9)): at((c.pal[40 + i * 4] >> 12) + 1, 0)
-        side = (c.pal[105] >> 14) - 2                                  # the columns of its text, from the first on
         for y in range(ROWS):
-            w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff; sign, right = w >> 5, w >> 1 & 15
-            if sign: at(1 + (sign - 17 if sign > 16 else 1), y, 5 if sign in (13, 14) else 1)
-            if right: at(1 + side - 2, y)
+            w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
+            if w: at(2, y)
+            if w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
+            if w >> 1 & 7 == 3: heading = y
         out[f"icons={name}: all {n} are there ({least} pixels at least)"] = n >= 12 and least > 20
         out[f"icons={name}: all else is as without ({off[left].max()})"] = off[left].max() == 0
         out[f"icons={name}: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
         out[f"icons={name}: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
-        tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 17, 2 * CW + 15]), tuple(a[17, tab * CW + 13])); far = max(abs(int(x) - y) for g, w in zip(got, exact[name]) for x, y in zip(g, w))
+        tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + (17 if name == "glyph" else 10), 2 * CW + (15 if name == "glyph" else 7)]), tuple(a[17, tab * CW + (13 if name == "glyph" else 5)]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact[name]) for x, y in zip(g, w))
         out[f"icons={name}: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]

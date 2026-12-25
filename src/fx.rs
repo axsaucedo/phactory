@@ -62,7 +62,7 @@ const PANE: usize = 88;
 /// The icons of the sidebar, two rows of the window in each. They have the places of
 /// the 12th pane to the 19th: with more than 11, characters stand there.
 const ICON: usize = 154;
-const ICON_PANES: usize = 11;
+pub const ICON_PANES: usize = 11;
 pub const ICON_ROWS: usize = 2 * (NEON - ICON);
 const NEON: usize = 202;
 const SEG: usize = 208;
@@ -127,12 +127,12 @@ pub struct RowAt {
 /// say the same, so a row is whole without them.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Icon {
-    /// What is at its left: 1 to 9 a tab, from 10 on an entry (`list::ENTRIES`).
-    pub left: u32,
-    /// Or the column of a pin.
+    /// 0 none, 1 an entry, 2 a heading that is closed, 3 one that is open: a folder.
+    pub kind: u32,
+    /// Which entry (`list::ICONS`), or the number on the folder.
+    pub which: u32,
+    /// The column of a pin, on a folder that has no number.
     pub pin: Option<u32>,
-    /// What is at the right of a heading: see `list::Group::folder`.
-    pub right: u32,
     /// It is selected or in front.
     pub lit: bool,
 }
@@ -140,8 +140,8 @@ pub struct Icon {
 impl Icon {
     /// 12 bits for the shader; 0 is none.
     pub fn number(&self) -> u32 {
-        let left = self.pin.map_or(self.left, |x| 17 + x.min(63));
-        if left + self.right == 0 { 0 } else { left << 5 | self.right << 1 | self.lit as u32 }
+        let n = self.pin.map_or(if self.which < 100 { self.which } else { 0 }, |x| 128 + x.min(127));
+        if self.kind == 0 { 0 } else { n << 4 | self.kind << 1 | self.lit as u32 }
     }
 }
 
@@ -730,7 +730,7 @@ impl Fx {
         let mut order: Vec<(&PaneId, &PaneFx)> = self.panes.iter().filter(|(_, p)| watched || !p.ghost).collect();
         let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
         order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
-        // What closed gives way to the icons.
+        // What closed gives way to the icons. `Core::side_icons` counts the same.
         let icons = l.on(ICONS) && order.iter().filter(|(_, p)| !p.ghost).count() <= ICON_PANES;
         order.truncate(if icons { ICON_PANES } else { MAX_PANES });
         let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);

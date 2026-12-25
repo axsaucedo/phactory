@@ -1,7 +1,8 @@
-# The signs of the sidebar as icons, in five ways to draw them. The owner, 2026-12-25: "let's use 2, 3, 5, 7, 8 - so
-# we can cycle across", and "i also want the folder build, expand flags, and whole experience to also leverage what
-# could custom icons". The shader draws them over the characters, which stay in the cells: so nothing moves, a click
-# goes where it did, and without the shader, or with icons=off, the row says the same in text.
+# The signs of the sidebar as icons, in two ways to draw them. The owner, 2026-12-25: "let's also try between frosted
+# tile and glyph only", and "i want a folder icon for next to the folders / tabs on the side menu". So a folder stands
+# before the name of every heading, open or closed as the heading is, and nothing at its right says that again; that
+# of a tab has its number on it. The shader draws them over characters, so without it, and with icons=off, a row is as
+# it was. The number of a tab has the folder's place already; the name of a project moves two columns for it.
 ref: own
 term G 140 40 +shader
 term T 140 40
@@ -13,46 +14,39 @@ expect S.text~="made"
 say S cd shop; for n in A B; do $PH_BIN new -n $n $PH_FAKE agent; done; $PH_BIN look sidebar=on pin=../infra pin=.; echo rea''dy
 expect@5 S.text~="ready" tabs=4 B.state=idle side=34
 tab 2
-# Off is what it was: characters, and the shader is told of no icon.
-expect G.fx.icons=none G.fx.icon.3=none G.fx.icon.7=none G.row.3~="│ +  New" G.row.7~="│ infra *" G.row.9~="│ shop * " G.row.9~=" ▾ │" G.row.35~="│ ( |o) projects"
-# Each way: the same icons in the same rows, and the cells as they were.
-phrun L look icons=liquid
-expect L.code=0 G.fx.icons=liquid G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.35=by-project G.fx.icon.36=settings G.fx.icon.37=keys
-expect G.fx.icon.7="pin@7 folder" G.fx.icon.9="pin@6 folder-open lit" G.fx.icon.10=none
-expect G.row.3~="│ +  New" G.row.7~="│ infra *" G.row.9~="│ shop * " G.row.9~=" ▾ │" G.row.35~="│ ( |o) projects" G.row.37~="│ ?  Keys" side=34 S.pos=35,2
-phrun L look icons=flat
-expect G.fx.icons=flat G.fx.icon.3=new G.fx.icon.9="pin@6 folder-open lit" G.fx.icon.37=keys G.row.9~="│ shop * "
-phrun L look icons=neon
-expect G.fx.icons=neon G.fx.icon.3=new G.fx.icon.9="pin@6 folder-open lit" G.fx.icon.37=keys G.row.9~="│ shop * "
-phrun L look icons=rise
-expect G.fx.icons=rise G.fx.icon.3=new G.fx.icon.9="pin@6 folder-open lit" G.fx.icon.37=keys G.row.9~="│ shop * "
+# Off: characters, and the shader is told of no icon.
+expect G.fx.icons=none G.fx.icon.3=none G.fx.icon.7=none G.row.3~="│ +  New" G.row.7~="│ infra *" G.row.9~="│ shop * " G.row.9~=" ▾ │" G.row.35~="│ ~  projects"
+phrun L look icons=frosted
+expect L.code=0 G.fx.icons=frosted G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.35=by-project G.fx.icon.36=settings G.fx.icon.37=keys
+expect G.fx.icon.7="closed pin@9" G.fx.icon.9="open pin@8 lit" G.fx.icon.10=none
+expect G.row.3~="│ +  New" G.row.7~="│ ▸ infra *" G.row.9~="│ ▾ shop *  " G.row.9!~=" ▾ │" G.row.10~="│    bash · tab 2" G.row.35~="│ ~  projects" side=34 S.pos=35,2
 phrun L look icons=glyph
-expect G.fx.icons=glyph G.fx.icon.3=new G.fx.icon.9="pin@6 folder-open lit" G.fx.icon.37=keys G.row.9~="│ shop * "
-# Another terminal has the characters all the while.
+expect G.fx.icons=glyph G.fx.icon.3=new G.fx.icon.7="closed pin@9" G.fx.icon.9="open pin@8 lit" G.fx.icon.37=keys G.row.9~="│ ▾ shop *  "
+# Another terminal is as with icons=off.
 expect T.row.3~="│ +  New" T.row.9~="│ shop * " T.row.9~=" ▾ │"
-# The folder closes with its heading, by a click where it was, and opens again. Closed, it stands with the one over it.
-termraw G "\x1b[<0;33;10M\x1b[<0;33;10m"
-expect G.fx.icon.8="pin@6 folder lit" G.row.8~=" 3 ▸ │" G.fx.icon.9=none
-termraw G "\x1b[<0;33;9M\x1b[<0;33;9m"
-expect G.fx.icon.9="pin@6 folder-open lit" G.row.9~=" ▾ │"
+# A click on the folder is one on its heading. Closed, it stands with the one over it, with its number of panes.
+termraw G "\x1b[<0;3;10M\x1b[<0;3;10m"
+expect G.fx.icon.8="closed pin@8 lit" G.row.8~="│ ▸ shop * " G.row.8~=" 3 │" G.fx.icon.9=none
+termraw G "\x1b[<0;3;9M\x1b[<0;3;9m"
+expect G.fx.icon.9="open pin@8 lit" G.row.9~="│ ▾ shop *  "
 # What is selected is lit, and not what was.
 termkeys G C-a g C-k
 expect side_at=new G.fx.icon.3="new lit" G.fx.icon.4=automations
 termkeys G Down
 expect G.fx.icon.3=new G.fx.icon.4="automations lit"
-# By tab: the number of the tab at the left, and at the right whether its heading is open.
+# By tab the same folder, with the number of the tab on it, where the number is in the cells.
 termkeys G C-j C-j Enter
-expect side_at=switch G.fx.icon.35="by-tab lit" G.row.35~="│ (o| ) tabs"
-expect G.fx.icon.10="2 tab-open lit" G.row.10~="│ 2 desk" G.fx.icon.13="3 tab-open"
+expect side_at=switch G.fx.icon.35="by-tab lit" G.row.35~="│ ~  tabs"
+expect G.fx.icon.10="open 2 lit" G.row.10~="│ 2 desk " G.row.10!~="▾" G.fx.icon.13="open 3"
 termkeys G Escape
-termraw G "\x1b[<0;6;14M\x1b[<0;6;14m"
-expect G.fx.icon.13="3 tab"
+termraw G "\x1b[<0;3;14M\x1b[<0;3;14m"
+expect G.fx.icon.13="closed 3" G.row.13~=" 1 │"
 # Without the shader there is only text, and it all comes back.
 phrun L look shader=off
-expect G.fx=off G.row.3~="│ +  New" G.row.10~="│ 2 desk"
+expect G.fx=off G.row.3~="│ +  New" G.row.10~="│ 2 desk" G.row.10~=" ▾ │"
 phrun L look shader=on
-expect G.fx.icons=glyph G.fx.icon.3=new G.fx.icon.10="2 tab-open lit"
-# More panes in one tab than there is room for beside the icons: characters again.
+expect G.fx.icons=glyph G.fx.icon.3=new G.fx.icon.10="open 2 lit"
+# More panes in one tab than there is room for beside the icons: characters again, with their arrows.
 expect G.fx.panes=2
 split S h C1 fake agent
 split S v C2 fake agent
@@ -63,11 +57,19 @@ split C2 h C6 fake agent
 split C3 h C7 fake agent
 split C2 v C8 fake agent
 split C3 v C9 fake agent
-expect G.fx.panes=11 G.fx.icon.3=new G.fx.icon.10="2 tab-open lit"
+expect G.fx.panes=11 G.fx.icon.3=new G.fx.icon.10="open 2 lit"
 split C7 v C10 fake agent
-expect G.fx.panes=12 G.fx.icon.3=none G.row.3~="│ +  New"
+expect G.fx.panes=12 G.fx.icon.3=none G.row.3~="│ +  New" G.row.10~="│ 2 desk" G.row.10~=" ▾ │"
 kill C10
-expect G.fx.panes=11 G.fx.icon.3=new
+expect G.fx.panes=11 G.fx.icon.3=new G.row.10!~="▾"
+# A tab past the ninth has its number on the folder too.
+newtab T5 /bin/sh
+newtab T6 /bin/sh
+newtab T7 /bin/sh
+newtab T8 /bin/sh
+newtab T9 /bin/sh
+newtab TA /bin/sh
+expect tabs=10 G.row.32~="│ 10 " G.fx.icon.32~="open 10"
 phrun L look sidebar=off
 expect side=0 G.fx.icon.3=none
 expect unhandled=0

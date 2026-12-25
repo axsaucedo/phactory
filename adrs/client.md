@@ -59,6 +59,9 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 ## The signs of the sidebar and the numbers of the tabs are icons, drawn by the shader
 
 
+- **What stays a character:** the number of a tab from the 10th on in the tab bar, since its second digit has the blank cell; the `←` of who opened a pane, which has text on both sides and is to be a dim mark; how many panes a closed heading has.
+- **Every sign is in the middle of its tile,** within 0.1 pixel at 23 (`sheet.py` in the spike measures it on the shader).
+- **How the shader knows.** 12 bits for each row of the window (`fx::Icon`). The tabs it has already. All 240 entries are taken, so the rows have the places of the 12th pane to the 19th (`fx::ICON`), and in a tab with more than 10 panes beside the sidebar the characters are back. They change only with a row, so at rest nothing is sent.
 
 Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
 
