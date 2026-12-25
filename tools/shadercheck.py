@@ -26,12 +26,13 @@ def font(bold):
 class Daemon:
     def __init__(self):
         self.sock = os.path.expanduser(f"{os.environ.get('PH_SHADER_SOCK', '~/.ph-shader-check')}-{os.getpid()}.sock")
-        self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True)
+        self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True); (self.dir / "now").unlink(missing_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
-        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power")}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now")}, cwd=self.dir, stderr=subprocess.DEVNULL)
         self.power("mains")
         while not os.path.exists(self.sock): time.sleep(0.01)
     def power(self, on): (self.dir / "power").write_text(on)
+    def now(self, t): (self.dir / "now").write_text(t)
     def do(self, op, **k):
         if "data" in k: k["data"] = base64.b64encode(k["data"].encode()).decode()
         r = json.loads(subprocess.run([PH, "do", self.sock, json.dumps({"op": op, **k})], capture_output=True, text=True).stdout)

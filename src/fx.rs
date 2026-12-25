@@ -292,8 +292,10 @@ pub struct Fx {
     cursor: [u32; 2],
     /// Something moves until then; `settled` once the shader was told it is over.
     until: u32,
-    /// Until then it is something that needs every tick: a flare does not.
+    /// Until then it is something that needs every tick, and until then the light of
+    /// the cursor, which does with fewer. After both it is a slow one, as a breath.
     fine: u32,
+    flare: u32,
     settled: bool,
 }
 
@@ -309,6 +311,17 @@ fn state_ms(s: u32) -> u32 {
         3 => 6000, // blocked breathes for 6 s, then rests bright
         4 => 1600,
         5 => 1000,
+        _ => MOVE,
+    }
+}
+
+/// How much of that is fast: the ripple of a blocked pane, the light that runs round a
+/// done one, the two blinks of an error. What comes after needs no more than the colours do.
+fn fast_ms(s: u32) -> u32 {
+    match s {
+        3 => 700,
+        4 => 1300,
+        5 => 600,
         _ => MOVE,
     }
 }
@@ -369,6 +382,7 @@ impl Fx {
             cursor: [0; 2],
             until: 0,
             fine: 0,
+            flare: 0,
             settled: true,
         }
     }
@@ -426,30 +440,33 @@ impl Fx {
     pub fn due(&self) -> Option<Instant> {
         let at = |ms: u32| self.t0 + Duration::from_millis(ms.saturating_sub(1000) as u64);
         let now = self.now();
-        if now < self.until {
-            let every = if now < self.fine { TICK } else if self.power.0 == Some(true) { SMOOTH } else { SLOW };
-            return Some(at((self.ticked + every).max(now)));
-        }
-        if !self.settled {
+        if now >= self.until && !self.settled {
             return Some(at(now));
         }
-        // Nobody watches a slow light in a window without the focus.
-        if !self.look.on(MOTION) || !self.last.focus {
-            return None;
-        }
-        let working = self.last.agents[0] > 0;
-        let every = match working {
-            true if self.power.0 == Some(true) && self.look.on(COLOURS) => SMOOTH,
-            _ if self.look.on(COLOURS) => SLOW,
-            _ => SLOWEST,
-        };
-        (working || self.turning() || self.pace > 0.0).then(|| at(self.ticked + every))
+        // Each light asks for the pace that it needs, and the fastest one is sent. Nobody
+        // watches what goes on by itself in a window without the focus.
+        let by_itself = self.look.on(MOTION) && self.last.focus;
+        let working = by_itself && self.last.agents[0] > 0;
+        let smooth = if self.power.0 == Some(true) { SMOOTH } else { SLOW };
+        let every = [
+            (now < self.fine, TICK),
+            (now < self.flare, smooth),
+            (working && self.look.on(COLOURS), smooth),
+            (now < self.until || by_itself && (self.turning() || self.pace > 0.0), SLOW),
+            (working, SLOWEST),
+        ];
+        every.iter().find(|e| e.0).map(|e| at((self.ticked + e.1).max(now)))
     }
 
     fn start(&mut self, dur: u32) -> Ev {
+        self.start_with(dur, dur)
+    }
+
+    /// The first `fast` ms of it need every tick.
+    fn start_with(&mut self, dur: u32, fast: u32) -> Ev {
         let t = self.now();
         self.until = self.until.max(t + dur);
-        self.fine = self.fine.max(t + dur);
+        self.fine = self.fine.max(t + fast);
         self.settled = false;
         Ev { t, dur }
     }
@@ -467,7 +484,8 @@ impl Fx {
         if self.typed > 0 && now < self.typed + HIS {
             (self.cursor[0], self.typed) = (now + FLARE, 0);
         }
-        self.until = self.until.max(self.cursor[0]).max(self.cursor[1]);
+        self.flare = self.flare.max(self.cursor[0]).max(self.cursor[1]);
+        self.until = self.until.max(self.flare);
         self.settled = false;
     }
 
@@ -514,7 +532,8 @@ impl Fx {
         let free = self.pick.1 != Pick::Selecting && self.pick.2.stamp(now) == 0;
         if let Some(at) = s.pressed.filter(|_| free && !still && self.look.on(ICONS) && self.look.on(CURSOR)) {
             self.press = (at, Ev { t: now, dur: FLARE });
-            self.until = self.until.max(now + FLARE);
+            self.flare = self.flare.max(now + FLARE);
+            self.until = self.until.max(self.flare);
             self.settled = false;
         }
         let counts = s.agents.map(|n| n.min(15) as f64);
@@ -599,7 +618,7 @@ impl Fx {
 
     fn update_panes(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let geo = Ev { t: now, dur: MOVE };
-        let (mut moved, mut news) = (false, 0);
+        let (mut moved, mut news) = (false, (0, 0));
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
         let gone: Vec<PaneId> = self.panes.iter().filter(|(id, p)| !p.ghost && !s.panes.iter().any(|q| q.id == **id)).map(|(id, _)| *id).collect();
@@ -632,7 +651,7 @@ impl Fx {
                 }
                 if !still && (p.state != sn || (back && sn == 3)) {
                     p.st = Ev { t: now, dur: state_ms(sn) };
-                    news = news.max(p.st.dur);
+                    news = (news.0.max(p.st.dur), news.1.max(fast_ms(sn)));
                 }
                 (p.state, p.title, p.neon) = (sn, q.title, q.neon);
                 continue;
@@ -647,8 +666,8 @@ impl Fx {
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
         }
-        if moved || news > 0 {
-            self.start(news.max(MOVE));
+        if moved || news.0 > 0 {
+            self.start_with(news.0.max(MOVE), news.1.max(MOVE));
         }
         if let Some((id, cells)) = note {
             self.note = (id, cells, self.start(MOVE));
@@ -659,7 +678,7 @@ impl Fx {
     fn update_tabs(&mut self, s: &Scene, jump: bool, now: u32, still: bool) {
         let at = self.tabs_ev.at(now);
         let cur = |t: &TabFx| span(t.old, t.new, at);
-        let (mut moved, mut news) = (false, 0);
+        let (mut moved, mut news) = (false, (0, 0));
         if let Some((_, t)) = self.tabs.iter().find(|(id, _)| !s.tabs.iter().any(|q| q.id == **id)) {
             (self.gone, moved) = (cur(t), true);
         } else if self.tabs_ev.t > 0 && now >= self.tabs_ev.t + MOVE {
@@ -683,7 +702,9 @@ impl Fx {
                         let more = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
                         n.st = if more { Ev { t: now, dur: state_ms(sn) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
-                        news = news.max(n.st.dur);
+                        if more {
+                            news = (news.0.max(n.st.dur), news.1.max(fast_ms(sn)));
+                        }
                     }
                     n
                 }
@@ -699,8 +720,8 @@ impl Fx {
             }
         }
         self.tabs = next;
-        if news > 0 {
-            self.start(news);
+        if news.0 > 0 {
+            self.start_with(news.0, news.1);
         }
         if let Some(t) = s.tabs.get(s.tab) {
             let to = (t.at.from, t.at.to - t.at.from);
