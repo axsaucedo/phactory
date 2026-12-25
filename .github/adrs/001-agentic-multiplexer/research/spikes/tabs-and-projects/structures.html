@@ -1,0 +1,24 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>phactory: tabs and projects</title><style>
+:root{color-scheme:dark;--bg:#0f1115;--fg:#e6e6e6;--dim:#9aa0aa;--line:#2a2e37;--panel:#171a21;--on:#a870ff}
+*{box-sizing:border-box}html{scroll-padding-top:60px}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px;display:flex;gap:8px 14px;align-items:center;z-index:9}
+header b{font-size:16px;margin-right:8px}header a{color:var(--fg);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px}header a.pick{border-color:var(--on)}
+main{padding:0 22px 80px;width:1600px}section{padding-top:8px}h2{margin:36px 0 4px;font-size:25px}h3{margin:44px 0 4px;font-size:19px}h4{margin:26px 0 8px;font-size:15px;color:var(--dim);font-weight:600}
+p{max-width:920px;margin:6px 0}p.cap{font-size:15.5px;margin:4px 0 14px}.dim{color:var(--dim)}
+.tag{display:inline-block;margin-left:10px;padding:1px 9px;border-radius:9px;border:1px solid var(--on);color:#cdb2ff;font-size:12.5px;font-weight:600;vertical-align:2px}
+.row{display:flex;gap:20px;align-items:flex-start}.row>div>p{font-size:14px;color:var(--dim);margin:8px 0 0;line-height:1.45}.row>div>p b{color:var(--fg)}
+.scr{position:relative;background:#000;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--line);font:13px/17px Menlo,"DejaVu Sans Mono",monospace;letter-spacing:.173px;flex:none}
+.lay,.lay svg{position:absolute;inset:0}.lay i{position:absolute;font-style:normal;white-space:pre;height:17px}.lay.dim{opacity:.36}
+table{border-collapse:collapse;margin:10px 0 6px;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:7px 18px 7px 0;text-align:left;vertical-align:top}th{color:var(--dim);font-weight:600}td.n{text-align:right}
+code{font:13px Menlo,monospace;color:#cdb2ff}ol li,ul li{max-width:900px;margin:5px 0}.pickbox{border:1px solid var(--on);background:var(--panel);border-radius:10px;padding:12px 20px 14px;margin:16px 0;max-width:1280px}
+
+.rows{display:grid;grid-template-columns:210px auto;gap:7px 14px;align-items:center;margin:8px 0 18px;font-size:13.5px;color:var(--dim)}.rows b{color:var(--fg)}.rows .scr{border-radius:4px}
+.cap2{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 20px 10px;margin:14px 0 18px;max-width:1280px}.cap2 td{font-size:14px;padding:6px 18px 6px 0}.cap2 td:first-child{color:var(--dim);width:170px;white-space:nowrap}.cap2 tr:last-child td{border:0}
+.cmp td,.cmp th{max-width:310px}.cmp td:first-child{color:var(--dim);width:170px}.cmp code{white-space:nowrap}.row>div{flex:none}
+</style><svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="380" y2="240" spreadMethod="repeat"><stop offset="0" stop-color="#a870ff"/><stop offset=".33" stop-color="#00b0ff"/><stop offset=".67" stop-color="#ff5e87"/><stop offset="1" stop-color="#a870ff"/></linearGradient>
+<linearGradient id="blocked" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0" spreadMethod="reflect"><stop offset="0" stop-color="#fbb729"/><stop offset="1" stop-color="#ffd648"/></linearGradient>
+<linearGradient id="done" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0" spreadMethod="reflect"><stop offset="0" stop-color="#29c979"/><stop offset="1" stop-color="#6cff9e"/></linearGradient>
+<linearGradient id="error" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0" spreadMethod="reflect"><stop offset="0" stop-color="#ff5c5c"/><stop offset="1" stop-color="#ff8080"/></linearGradient>
+<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs></svg>
+<header><b>phactory: tabs and projects</b><a class=pick href="#s1">1 by tab</a><a href="#s2">2 by project</a><a href="#s3">3 projects own tabs</a><a href="#s4">4 switch</a><a href="#s5">5 no fifth</a><a href="#s6">6 side by side</a></header>
