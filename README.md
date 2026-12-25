@@ -481,7 +481,8 @@ Nothing about tmux is changed. Close the Ghostty window or press `C-a d`, open a
 ## For developers
 
 ```sh
-make test           # every workflow in tests/workflows, one line each and a total
+make test           # every workflow in tests/workflows that has not passed with this very build, one line each and a total
+make test-all       # every workflow, whatever passed before
 make helper         # φactory.app, which shows the notifications
 make view           # ph-view, which draws the pages of ph view
 make lint           # clippy with warnings as errors, the module graph in adrs/README.md, and the skill

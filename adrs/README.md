@@ -134,7 +134,8 @@ make build          # target/release/ph
 make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
-make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
+make test           # the workflows, the 2 unit tests and the pictures of ph-view, but for what passed with this very build and is unchanged
+make test-all       # all of them: the check before a merge
 make test-quick ONLY=q  # only the workflows whose names start with q
 make view           # ph-view, which draws the pages of ph view
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
