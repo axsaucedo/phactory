@@ -112,6 +112,16 @@ expect T.row.39~="the lead did not start: no such folder" tabs=3 focus=A
 phrun L lead "cmd=true"
 termkeys T M-0
 expect T.row.39~="opened no pane called lead" tabs=3 focus=A
+# One that does not end is not started twice, and gives way to the next command.
+phrun L lead "cmd=exec sleep 100"
+termkeys T M-0
+expect T.row.39~="starting the lead"
+termkeys T M-0
+expect T.row.39~="the lead is being started" tabs=3 focus=A
+phrun L lead "cmd=. $PH_DIR/lead.sh"
+termkeys T M-0
+expect tabs=4 focus=lead
+kill lead
 # Without a command there is no lead, and a pane of that name is one like any other.
 phrun L lead cmd=
 newtab lead fake agent

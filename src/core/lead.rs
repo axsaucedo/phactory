@@ -129,6 +129,7 @@ impl Core {
     /// `cmd=COMMAND`, kept with the other settings; empty for no lead.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
         let cmd = words.strip_prefix("cmd=").ok_or_else(|| format!("{words:?} is not a setting of the lead; there is cmd=COMMAND"))?;
+        self.stop_starting_lead(); // one that never ends would keep this one from starting
         self.lead.cmd = cmd.trim().into();
         self.relayout();
         Ok(if self.lead.cmd.is_empty() { "ph has no lead now".into() } else { format!("a click on φ, C-{} g, M-0 or ph lead starts it: {}", self.leader, self.lead.cmd) })

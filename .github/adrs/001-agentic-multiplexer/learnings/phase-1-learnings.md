@@ -350,3 +350,4 @@ Appended as they happen, newest last.
 - 2026-12-25. The way in to the lead. The lead that exists opens its pane itself and stops if it finds one of that name, so a command that ph runs in a pane called `lead` would have found itself. ph runs the command outside of any pane.
 - 2026-12-25. The way in to the lead. A tab without a number is simplest at the end of the list, not at the front: then every other place is still its number, and only what goes round or takes a number had to learn that the last one does not count.
 - 2026-12-25. The way in to the lead. The shader draws the φ over its cells and never looks at them, so its state needed an entry of its own (229) and version 16.
+- 2026-12-25. `l32` fails under a wrapper that lowers the priority (`taskpolicy -c utility`), with main's ph too: its 400 times `sleep 0.01` take 31 s there and 7 s without, and it waits 20 s.
