@@ -24,9 +24,6 @@ use crate::vt::{Key, Mods, Style, columns};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// In a narrower window there is no sidebar: two panes beside it would each
-/// have less than 40 columns.
-const WIDE: u16 = 110;
 /// How often the times in the list are made anew while nothing else happens.
 const AGES: Duration = Duration::from_secs(20);
 /// The popup shows the selected pane beside the list from this width on.
@@ -408,10 +405,9 @@ impl Core {
 
     // ---- opening and closing ----
 
-    /// The columns the sidebar takes from the panes.
+    /// The columns the sidebar takes from the panes, which keep half of any window.
     pub(super) fn side_width(&self) -> i32 {
-        let on = self.fx.look.on(look::SIDEBAR) && self.ui_cols >= WIDE;
-        if on { self.fx.look.get(look::WIDTH).min(self.ui_cols as usize / 2) as i32 } else { 0 }
+        if self.fx.look.on(look::SIDEBAR) { self.fx.look.get(look::WIDTH).min(self.ui_cols as usize / 2) as i32 } else { 0 }
     }
 
     /// The sidebar's edge goes to this column, by the mouse or a key.
@@ -449,11 +445,8 @@ impl Core {
     }
 
     /// C-a g: to the sidebar, which comes if it is not there, and from inside it
-    /// away with it. Where there is no room for one, the popup.
+    /// away with it.
     pub(super) fn toggle_side(&mut self) {
-        if self.ui_cols < WIDE {
-            return self.toggle_list();
-        }
         let inside = self.side_keys.is_some() && self.list.is_none();
         self.close_popup();
         self.set_side(!inside);

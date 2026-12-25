@@ -277,6 +277,7 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 ## 8. Layout
 
+Row 0 is the tab bar and the last row is the status line. With the sidebar, its columns at the left are not the panes' (`side` in the snapshot): what `width` says, and at most half of the window. The rows between are cut into one box per pane, and every box has a border on all four sides, so a pane's terminal is its box less one cell on each side.
 
 The look setting `pad` adds blank cells inside the boxes, which are the same at every level. At 0, the default, there are none. From 1 a pane's terminal starts one row lower if its box has at least 8 rows, and has one column less on each side if its box has at least 20 columns. At 2 it also ends one row earlier (at least 8 rows). The snapshot says where the boxes are: `area` is the first row of the boxes and the row after their last, and every pane has its `box`. The numbers in this section and in the examples are those of `pad=0`.
 
