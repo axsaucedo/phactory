@@ -171,7 +171,9 @@ impl Tty {
                 match s.strip_prefix("\x1b[<") {
                     Some(m) => {
                         let v: Vec<f64> = m[..m.len() - 1].split(';').filter_map(|v| v.parse().ok()).collect();
-                        if let [b, x, y] = v[..] {
+                        // No swipe is quite straight, so sideways reports of the wheel (66
+                        // and 67) are mixed into it. A page has nowhere to go for them.
+                        if let [b, x, y] = v[..] && b as u32 & 66 != 66 {
                             all.push(In::Mouse(b as u32, x, y, m.ends_with('M')));
                         }
                     }

@@ -367,7 +367,8 @@ impl View {
 
     fn mouse(&mut self, b: u32, x: f64, y: f64, press: bool) {
         if b & 64 != 0 {
-            self.go(self.top + if b & 1 == 0 { -2 } else { 2 });
+            // A row for each: a terminal has turned the fingers' way into rows.
+            self.go(self.top + if b & 1 == 0 { -1 } else { 1 });
             return;
         }
         let page_y = y + self.top as f64 * self.size.cell.1 as f64;
