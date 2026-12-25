@@ -185,6 +185,7 @@ Why: it is the hook for the terminal's own tabs or a native window later, withou
 
 
 
+
 Why: a tab's name that followed the pane in front would change as he moves, and he could not find a tab by it. The pane's border already says where its program is. ph must read correctly without the shader, so cells are a look of their own: this is what iTerm2, tmux and a plain Ghostty show. For a client with the shader `draw::Brush` leaves out what the shader draws in their place (tiles, the line under the tabs, the dimming under a popup, the wash of a selection), so both looks take the same cells.
 
 ## Input is decoded once and encoded again for the pane that gets it

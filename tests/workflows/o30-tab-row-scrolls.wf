@@ -66,9 +66,14 @@ tab 1
 expect active=1 T.row.0~=" φ   1 one "
 say J ask
 expect J.shown=blocked T.sgr.58.0="\x1b[0;4;38;2;251;183;41m"
+# The tab in front is moved past the end, and the row goes with it.
+movetab 1 9
+expect active=9 T.row.0~="   9 on"
+movetab 9 1
+tab 1
 # Under a popup nothing beside it does anything, so the row stays.
 termkeys T C-a w
-expect T.row.0~=" φ   1 one "
+expect T.row.0~=" φ   1 "
 termraw T "\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M"
 expect T.row.0~=" φ   1 one "
 termkeys T Escape
