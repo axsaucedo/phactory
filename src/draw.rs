@@ -191,13 +191,13 @@ impl Drawn {
 /// Bring what we know of a pane's viewport (the live screen, unless the owner
 /// scrolled back) up to date. Only rows the library marked are read, and one
 /// that reads as it was stays the same row.
-pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
+pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &Terminal, pics: &Pictures) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
         *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
     }
     let Some(d) = d else { return };
-    let _ = d.changes.read(t, |y, from| {
+    let _ = d.changes.read(t, |y, mut from| {
         let mut row: Vec<Cell> = Vec::with_capacity(from.len());
         let (mut neon, mut pictures) = (false, false);
         for x in 0..from.len() {
@@ -241,7 +241,7 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
             *to = Rc::new(row);
         }
     });
-    d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true));
+    d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.is_cursor_visible().unwrap_or(true));
 }
 
 /// Search matches in copy mode: tmux's cyan, off the reserved keys.

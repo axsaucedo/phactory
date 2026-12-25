@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -62,7 +62,7 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 	cargo fetch --locked --manifest-path helper/Cargo.toml
 	cargo fetch --locked --manifest-path view/Cargo.toml
 
-# A fresh clone has no libghostty-vt yet, and build.rs cannot link without
+# A fresh clone has no libghostty-vt yet, and nothing can link without
 # it, so anything that compiles fetches it first (once).
 $(GHOSTTY_DIR)/VERSION:
 	$(MAKE) setup
@@ -188,9 +188,6 @@ run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops i
 	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
 	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
 	$(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
-
-ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
-	tools/gen-ffi.sh
 
 # A run's socket folder goes only once its runner is gone (kill -0 fails), and
 # only a name that ends in digits, so nothing else in the home can match.

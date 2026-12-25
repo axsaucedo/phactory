@@ -59,11 +59,11 @@ pub fn dump(t: &Terminal) -> Value {
         let mut uris = Vec::new();
         for x in 0..cols {
             let Ok(r) = t.grid_ref(Point::Active(Coordinate { x, y: y.into() })) else { continue };
-            let style = r.style().unwrap_or_default();
+            let style = vt::style_at(&r).unwrap_or_default();
             st.push(sgr(&style));
-            r.uri(&mut uri);
+            vt::uri_at(&r, &mut uri);
             uris.push(String::from_utf8_lossy(&uri).into_owned());
-            let wide = r.wide().unwrap_or(CellWide::Narrow);
+            let wide = r.cell().and_then(|c| c.wide()).unwrap_or(CellWide::Narrow);
             if wide == CellWide::SpacerTail {
                 row.push(String::new());
                 continue;
@@ -133,7 +133,7 @@ pub fn redraw(t: &Terminal) -> Vec<u8> {
 /// and compare cells and cursor with the pane: "same" or what differs.
 pub fn redraw_check(t: &Terminal) -> String {
     let (c, r) = (t.cols().unwrap_or(1), t.rows().unwrap_or(1));
-    let Ok(mut fresh) = Terminal::new(c, r) else { return "cannot make a terminal".into() };
+    let Ok(mut fresh) = vt::terminal(c, r) else { return "cannot make a terminal".into() };
     fresh.vt_write(&redraw(t));
     let d = diff(&dump(t), &dump(&fresh));
     if d["text_rows"] == 0 && d["style_cells"] == 0 && d["links_same"] == true && d["cursor_same"] == true {
@@ -151,23 +151,23 @@ pub fn redraw_check(t: &Terminal) -> String {
 pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String> {
     let mut b = Vec::new();
     from.read_to_end(&mut b).map_err(|e| e.to_string())?;
-    let mut t = Terminal::new(cols, rows).map_err(|e| format!("cannot make a terminal: {e:?}"))?;
+    let mut t = vt::terminal(cols, rows).map_err(|e| format!("cannot make a terminal: {e:?}"))?;
     t.vt_write(&b);
     let mut d = dump(&t);
-    let _ = t.set_mode(vt::Mode::CLUSTERS, false);
+    let _ = t.set_default_mode(vt::Mode::GRAPHEME_CLUSTER, false);
     t.vt_write(b"\x1bc");
     t.vt_write(&b);
     d["plain"] = dump(&t)["cells"].take();
     let m = |x| t.mode(x).unwrap_or(false);
-    d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
+    d["cursor_visible"] = json!(t.is_cursor_visible().unwrap_or(false));
     d["modes"] = json!(format!(
         "alt={} mouse={} paste={} focus={} kitty={}{}",
-        t.alt_screen().unwrap_or(false) as u8,
-        t.mouse_tracking().unwrap_or(false) as u8,
+        vt::alt_screen(&t) as u8,
+        t.is_mouse_tracking().unwrap_or(false) as u8,
         m(vt::Mode::BRACKETED_PASTE) as u8,
-        m(vt::Mode::FOCUS_EVENTS) as u8,
-        t.kitty_flags().unwrap_or(0),
-        if m(vt::Mode::MOUSE_PIXELS) { " pixels=1" } else { "" }
+        m(vt::Mode::FOCUS_EVENT) as u8,
+        vt::kitty_flags(&t),
+        if m(vt::Mode::SGR_PIXELS_MOUSE) { " pixels=1" } else { "" }
     ));
     Ok(d)
 }

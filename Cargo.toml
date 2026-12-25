@@ -4,9 +4,10 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
-# libghostty-vt through our own thin binding (src/vt.rs), linking the signed
-# prebuilt library that `make setup` fetches (see the Makefile and build.rs).
+# libghostty-vt through the community's safe wrapper, linking the signed prebuilt
+# library that `make setup` fetches (see the Makefile and .cargo/config.toml).
 [dependencies]
+libghostty-vt = { path = "tmp/libghostty-rs/crates/libghostty-vt" }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

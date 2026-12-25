@@ -290,6 +290,6 @@ impl Core {
         if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| p.kind != Kind::Asked) {
             return false;
         }
-        !p.exit.is_empty() || !(p.term.alt_screen().unwrap_or(false) || p.term.kitty_flags().unwrap_or(0) > 0)
+        !p.exit.is_empty() || !(crate::vt::alt_screen(&p.term) || crate::vt::kitty_flags(&p.term) > 0)
     }
 }

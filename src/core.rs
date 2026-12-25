@@ -1164,7 +1164,7 @@ impl Core {
         for (id, b) in [(old, b"\x1b[O"), (new, b"\x1b[I")] {
             if let Some(p) = id.and_then(|i| self.panes.get(&i))
                 && p.exit.is_empty()
-                && p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false)
+                && p.term.mode(Mode::FOCUS_EVENT).unwrap_or(false)
             {
                 p.input.send(b.to_vec());
             }

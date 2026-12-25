@@ -1,0 +1,4 @@
+# Where the wrapper finds the prebuilt library that `make setup` fetched. Without
+# this it asks pkg-config.
+[env]
+GHOSTTY_DIR = { value = "deps/ghostty-vt", relative = true }

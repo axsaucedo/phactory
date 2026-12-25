@@ -12,7 +12,9 @@ use crate::pictures::Pictures;
 use crate::proc;
 use crate::pty;
 use crate::screen;
-use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
+use crate::vt::effect::{self, ProgramStatus, ProgramStatusKind, ProgramStatusState};
+use crate::vt::{self, Coordinate, Point, ScrollViewport, Terminal};
+use libghostty_vt::Terminal as Term;
 use std::cell::{Cell, RefCell};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
@@ -60,35 +62,62 @@ struct Fx {
     seen: Rc<RefCell<Seen>>,
 }
 
-impl vt::Effects for Fx {
-    fn pty_write(&mut self, data: &[u8]) {
-        self.input.send(data.to_vec());
+impl effect::OnPtyWrite for Fx {
+    fn on_pty_write<'t>(&mut self, _: &'t Term<'_>, data: &'t [u8]) {
+        vt::caught(|| self.input.send(data.to_vec()));
     }
-    fn program_status(&mut self, r: vt::ProgramStatus) {
-        if let Some((st, k)) = status_names(&r) {
-            let msg = String::from_utf8_lossy(r.message).into_owned();
-            self.seen.borrow_mut().status.push(Some((st.into(), k.into(), msg)));
+}
+impl effect::OnProgramStatus for Fx {
+    fn on_program_status<'t>(&mut self, _: &'t Term<'_>, r: ProgramStatus<'t>) {
+        vt::caught(|| {
+            if let Some((st, k)) = status_names(r) {
+                let msg = String::from_utf8_lossy(r.message()).into_owned();
+                self.seen.borrow_mut().status.push(Some((st.into(), k.into(), msg)));
+            }
+        });
+    }
+}
+impl effect::OnSemanticPrompt for Fx {
+    fn on_semantic_prompt<'t>(&mut self, _: &'t Term<'_>, p: effect::SemanticPrompt<'t>) {
+        if let Ok(effect::SemanticPromptKind::PromptStart) = p.kind() {
+            vt::caught(|| self.seen.borrow_mut().status.push(None));
         }
     }
-    fn prompt_start(&mut self) {
-        self.seen.borrow_mut().status.push(None);
+}
+impl effect::OnSize for Fx {
+    fn on_size(&mut self, _: &Term<'_>) -> Option<vt::SizeReportSize> {
+        let (columns, rows, cell_width, cell_height) = vt::caught(|| self.seen.borrow().size)?;
+        Some(vt::SizeReportSize { rows, columns, cell_width, cell_height })
     }
-    fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
-        self.seen.borrow().size
+}
+impl effect::OnBell for Fx {
+    fn on_bell(&mut self, _: &Term<'_>) {
+        vt::caught(|| self.seen.borrow_mut().bell = true);
     }
-    fn bell(&mut self) {
-        self.seen.borrow_mut().bell = true;
+}
+impl effect::OnClipboardWrite for Fx {
+    /// Taken as the standard clipboard, which is the only one on macOS, wherever
+    /// the program aimed it.
+    fn on_clipboard_write<'t>(&mut self, _: &'t Term<'_>, w: effect::ClipboardWrite<'t>) -> effect::Replied {
+        let taken = vt::caught(|| {
+            let text = w.contents().find(|c| c.mime.starts_with(b"text/plain")).map(|c| c.data).filter(|d| !d.is_empty() && d.len() <= MAX_CLIP);
+            if let Some(d) = text {
+                self.seen.borrow_mut().clip = Some(d.to_vec());
+            }
+            text.is_some()
+        });
+        w.reply(if taken { Ok(()) } else { Err(effect::ClipboardWriteError::Unsupported) }).finish()
     }
-    fn clipboard_write(&mut self, text: &[u8]) -> bool {
-        let fits = !text.is_empty() && text.len() <= MAX_CLIP;
-        if fits {
-            self.seen.borrow_mut().clip = Some(text.to_vec());
-        }
-        fits
+}
+impl effect::OnRenderHold for Fx {
+    fn on_render_hold(&mut self, _: &Term<'_>, held: bool) {
+        vt::caught(|| self.seen.borrow_mut().held = held.then(|| Instant::now() + HOLD_MAX));
     }
-    fn render_hold(&mut self, held: bool) {
-        self.seen.borrow_mut().held = held.then(|| Instant::now() + HOLD_MAX);
-    }
+}
+
+fn listen(t: &mut Terminal, fx: Fx) -> vt::Result<()> {
+    t.register_effects(fx)?.with_on_pty_write()?.with_on_program_status()?.with_on_semantic_prompt()?.with_on_size()?.with_on_bell()?.with_on_clipboard_write()?.with_on_render_hold()?;
+    Ok(())
 }
 
 /// Input for one pane's program, written by its own thread so a program that
@@ -185,7 +214,7 @@ pub struct Pane {
     /// The first row shown while the view is not live (scrolled back, in
     /// copy mode or while the mouse selects), followed by the library as output scrolls and old rows
     /// are trimmed, so new output never moves what the owner is reading.
-    pub(super) hold: Option<vt::Tracked>,
+    pub(super) hold: Option<vt::TrackedGridRef<'static>>,
     /// Which screen the hold was made on: a switch drops it.
     held_alt: bool,
     pub(super) msg: String,
@@ -287,7 +316,7 @@ impl Pane {
     /// The first row shown, in screen space (row 0 is the oldest kept).
     pub(super) fn top(&self) -> u32 {
         match &self.hold {
-            Some(h) => h.at().map_or(0, |c| c.y),
+            Some(h) => h.point(vt::Space::Screen).ok().flatten().map_or(0, |c| c.y),
             None => self.term.scrollbar().map_or(0, |s| s.offset as u32),
         }
     }
@@ -304,16 +333,16 @@ impl Pane {
         let bottom = self.bottom() as i64;
         match top.map(|y| y.clamp(0, bottom)) {
             Some(y) if y < bottom || self.copy.is_some() || self.sel.is_some() => {
-                self.term.scroll(0, Some(y as u64));
-                self.hold = self.term.track(Point::Viewport(Coordinate { x: 0, y: 0 }));
-                self.held_alt = self.term.alt_screen().unwrap_or(false);
+                let _ = self.term.scroll_viewport(ScrollViewport::Row(y as usize));
+                self.hold = self.term.track_grid_ref(Point::Viewport(Coordinate { x: 0, y: 0 })).ok();
+                self.held_alt = vt::alt_screen(&self.term);
                 for c in self.copy.iter_mut().chain(&mut self.sel) {
                     c.viewed(y as u32);
                 }
             }
             _ => {
                 self.hold = None;
-                self.term.scroll(0, None);
+                let _ = self.term.scroll_viewport(ScrollViewport::Bottom);
             }
         }
     }
@@ -324,13 +353,13 @@ impl Pane {
         if self.hold.is_none() {
             return;
         }
-        if self.term.alt_screen().unwrap_or(false) != self.held_alt {
+        if vt::alt_screen(&self.term) != self.held_alt {
             (self.copy, self.sel) = (None, None);
             self.show(None);
             return;
         }
         let y = self.top();
-        self.term.scroll(0, Some(y as u64));
+        let _ = self.term.scroll_viewport(ScrollViewport::Row(y as usize));
         for c in self.copy.iter_mut().chain(&mut self.sel) {
             c.rebase(y, &self.term);
         }
@@ -391,10 +420,13 @@ pub(super) struct Fg {
 impl Core {
     pub(super) fn start_pane(&mut self, id: PaneId, name: String, argv: Vec<String>, run: Vec<String>, (cwd, more): (String, &[(&str, String)]), (cols, rows): (u16, u16)) -> Result<(), String> {
         let project = self.project_at(&cwd);
-        let mut term = Terminal::new(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
-        let _ = term.set_scrollback_max_lines(None);
-        let _ = term.no_pictures();
-        let _ = term.set_scrollback_max_bytes(Some(self.cfg.scrollback_bytes));
+        let mut term = vt::terminal(cols, rows).map_err(|e| format!("terminal: {e:?}"))?;
+        let _ = term.set_scrollback_max_lines(usize::MAX);
+        // Keep no pictures, and answer no program that sends or asks for one: ph does
+        // both (pictures.rs). The library would hold a second copy of each, and say
+        // yes to a program whose pictures nobody would see.
+        let _ = term.set_kitty_image_storage_limit(0u64);
+        let _ = term.set_scrollback_max_bytes(self.cfg.scrollback_bytes);
         // Every pane knows its own name and the socket, and says it can do
         // 256 colours and true colour however the daemon was started.
         let mut env = vec![("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
@@ -457,7 +489,7 @@ impl Core {
             })
             .map_err(fail)?;
         let seen = Rc::new(RefCell::new(Seen::default()));
-        term.set_effects(Box::new(Fx { input: input.clone(), seen: seen.clone() }))
+        listen(&mut term, Fx { input: input.clone(), seen: seen.clone() })
             .map_err(|e| {
                 pty::kill_group(pid, libc::SIGKILL);
                 format!("effects: {e:?}")
@@ -556,7 +588,7 @@ impl Core {
         if f.is_empty() {
             return;
         }
-        let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
+        let _ = vt::set_colors(&mut p.term, hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
             p.stale = true; // a resize ends a hold, so what was kept for it is old
@@ -619,23 +651,24 @@ impl Core {
     }
 }
 
-fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
-    if !r.id.is_empty() {
+fn status_names(r: ProgramStatus) -> Option<(&'static str, &'static str)> {
+    if !r.id().is_empty() {
         return None; // only the root record is the pane's own state
     }
-    let s = match r.state? {
-        StatusState::Idle => "idle",
-        StatusState::Working => "working",
-        StatusState::Done => "done",
-        StatusState::Blocked => "blocked",
-        StatusState::Error => "error",
-        StatusState::Clear => "none",
+    let s = match r.state().ok()? {
+        ProgramStatusState::Idle => "idle",
+        ProgramStatusState::Working => "working",
+        ProgramStatusState::Done => "done",
+        ProgramStatusState::Blocked => "blocked",
+        ProgramStatusState::Error => "error",
+        ProgramStatusState::Clear => "none",
+        _ => return None, // a state this code doesn't know
     };
-    let k = match r.kind {
-        StatusKind::Permission => "permission",
-        StatusKind::Question => "question",
-        StatusKind::Auth => "auth",
-        StatusKind::None => "",
+    let k = match r.kind() {
+        Ok(ProgramStatusKind::Permission) => "permission",
+        Ok(ProgramStatusKind::Question) => "question",
+        Ok(ProgramStatusKind::Auth) => "auth",
+        _ => "",
     };
     Some((s, k))
 }

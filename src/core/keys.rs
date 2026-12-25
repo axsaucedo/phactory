@@ -115,7 +115,7 @@ impl Core {
                 // The pane under a popup too: it is in front when that closes.
                 let under = self.front().filter(|f| only.is_none() && self.focus() != Some(*f));
                 for p in only.or(self.focus()).into_iter().chain(under).filter_map(|id| self.panes.get(&id)) {
-                    if p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false) {
+                    if p.term.mode(Mode::FOCUS_EVENT).unwrap_or(false) {
                         p.input.send(if on { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() });
                     }
                 }
@@ -180,7 +180,7 @@ impl Core {
             p.quit = false;
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
-            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
+            let fzf = over && vt::kitty_flags(&p.term) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
@@ -622,7 +622,7 @@ impl Core {
         // A left press in a pane whose program did not ask for the mouse:
         // one starts a selection if it drags, two select a word and three a
         // row, copied at once, as tmux's.
-        let tracking = self.panes.get(&id).is_some_and(|p| p.term.mouse_tracking().unwrap_or(false));
+        let tracking = self.panes.get(&id).is_some_and(|p| p.term.is_mouse_tracking().unwrap_or(false));
         if click && left && !tracking && m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h {
             let now = Instant::now();
             let again = self.clicks.0.is_some_and(|t| now.duration_since(t) < CLICK_TIME) && (self.clicks.1, self.clicks.2) == (m.x, m.y);
@@ -643,14 +643,14 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         // A swipe that is not quite straight mixes sideways reports (66, 67)
         // in. Only a program that asked for the mouse has a use for them.
-        let asked = p.term.mouse_tracking().unwrap_or(false);
+        let asked = p.term.is_mouse_tracking().unwrap_or(false);
         if wheel && !asked && m.b & 2 != 0 {
             return;
         }
         // The wheel over a program that did not ask for the mouse scrolls
         // the pane's history, a row a report: Ghostty has already turned the
         // fingers' movement (or a notch) into rows, one report for each.
-        if wheel && !asked && !p.term.alt_screen().unwrap_or(false) {
+        if wheel && !asked && !vt::alt_screen(&p.term) {
             let d = if m.b & 1 == 0 { -1 } else { 1 };
             let top = p.top() as i64 + d;
             p.show(Some(top));
@@ -665,14 +665,14 @@ impl Core {
         }
         let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) else { return };
         let t = &p.term;
-        if t.mouse_tracking().unwrap_or(false) {
-            let any = t.mode(Mode::MOUSE_ANY).unwrap_or(false);
-            if motion && !(any || t.mode(Mode::MOUSE_BUTTON).unwrap_or(false)) {
+        if t.is_mouse_tracking().unwrap_or(false) {
+            let any = t.mode(Mode::ANY_MOUSE).unwrap_or(false);
+            if motion && !(any || t.mode(Mode::BUTTON_MOUSE).unwrap_or(false)) {
                 return;
             }
             let (x, y) = ((m.x - r.x).clamp(0, r.w - 1), (m.y - r.y).clamp(0, r.h - 1));
             let cell = (self.facts.cell_w as i32, self.facts.cell_h as i32);
-            if cell.0 > 0 && cell.1 > 0 && t.mode(Mode::MOUSE_PIXELS).unwrap_or(false) {
+            if cell.0 > 0 && cell.1 > 0 && t.mode(Mode::SGR_PIXELS_MOUSE).unwrap_or(false) {
                 // The middle of the cell, where the terminal says no more.
                 let px = m.px.unwrap_or((m.x * cell.0 + cell.0 / 2, m.y * cell.1 + cell.1 / 2));
                 let at = |v: i32, from: i32, n: i32, c: i32| (v - from * c).clamp(0, n * c - 1);
@@ -680,8 +680,8 @@ impl Core {
                 p.input.send(format!("\x1b[<{};{x};{y}{}", m.b, if m.press { 'M' } else { 'm' }).into_bytes());
                 return;
             }
-            p.input.send(mouse_bytes(t.mode(Mode::MOUSE_SGR).unwrap_or(false), m.b, x, y, m.press));
-        } else if wheel && t.alt_screen().unwrap_or(false) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
+            p.input.send(mouse_bytes(t.mode(Mode::SGR_MOUSE).unwrap_or(false), m.b, x, y, m.press));
+        } else if wheel && vt::alt_screen(t) && t.mode(Mode::ALT_SCROLL).unwrap_or(false) {
             let key = if m.b & 1 == 0 { Key::ArrowUp } else { Key::ArrowDown };
             let k = input::KeyEv { key, mods: Mods::empty(), text: String::new(), cp: '\0' };
             p.input.send(input::encode_for(t, &k));
