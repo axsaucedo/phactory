@@ -134,6 +134,7 @@ flowchart TD
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
 make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
+make uninstall      # take those out again
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view

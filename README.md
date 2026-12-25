@@ -12,6 +12,7 @@ You need Rust (rustup picks the stable toolchain from `rust-toolchain.toml`), `c
 make setup      # fetch the pinned libghostty-vt into deps/, checksum verified, and the crates
 make build      # target/release/ph
 make install    # copy it to ~/.local/bin, if that folder exists and is on your PATH, and its app for notifications and its reader of Markdown to ~/.local/share/ph
+make uninstall  # take those out again; "Taking ph out" says what comes before it
 make upgrade    # after an upgrade: install, do again what ph setup did, and restart ph; your window stays, tabs and agents come back
 ```
 
@@ -29,7 +30,7 @@ Everything `ph` needs outside itself is set up by one command. It can ask, or ta
 ph setup            # asks for each piece, and shows the exact file and lines before you say yes
 ph setup standard   # no questions: a profile, from the table below
 ph setup --again    # once more what you chose before: for after an upgrade
-ph setup check      # how each piece stands and what would put it right; changes nothing
+ph setup check      # how each piece stands, what it would change and what does it; changes nothing
 ```
 
 | Profile | What it does |
@@ -55,9 +56,18 @@ A profile is only a name for flags. You can use those too, alone or after a prof
 | `--trust` | starts `claude` once in `~/.ph`, where you say that you trust the folder, so that a quick prompt does not ask each time | Claude Code's own record |
 | `--all` | all of these; it signs nothing and switches nothing on unless you say so | |
 
-Your own files are only changed by a word or flag that says so or by your yes. Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), and your own spelling of a line counts, also in a file that your `.zshrc` sources. In a `.zshrc` with sections, ph's lines are in one section of their own whose header looks like the others. They always come before a last line that starts tmux, or a last section called "Wrap Up". A new `.zshrc` is first tried in a shell of its own and not written if zsh does not get to its end. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag.
+Your own files are only changed by a word or flag that says so or by your yes, and the first time a file of yours is changed, a copy of it as it was is put beside it (`~/.zshrc.before-ph`). Every line goes under a comment that names `ph setup`, a link stays a link (the real path is printed), and your own spelling of a line counts, also in a file that your `.zshrc` sources. In a `.zshrc` with sections, ph's lines are in one section of their own whose header looks like the others. They always come before a last line that starts tmux, or a last section called "Wrap Up". A new `.zshrc` is first tried in a shell of its own and not written if zsh does not get to its end. The line that attaches to tmux is only changed if ph knows its form; else you are shown the line. A `cdp` of your own is only replaced when you say yes to the question, never by a flag.
 
-`ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. What Claude Code trusts is its own to forget.
+`ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. The copies go too, except beside a file that you have changed yourself since. What Claude Code trusts is its own to forget.
+
+**Taking ph out.** In this order, since the first two need `ph`:
+
+```sh
+ph setup --undo     # your files as they were, and what ph setup wrote is gone
+ph kill-server      # ends every pane
+make uninstall      # in this repository: ph, its app and its reader of Markdown
+rm -rf ~/.ph        # your settings, logs and temporary work; look at ~/.ph/kept and ~/.ph/tmp first
+```
 
 ## First run
 
@@ -413,7 +423,7 @@ ph notify test                 # one notification; click it from another app
 
 It installs φactory.app, the small app that shows them, in `~/.ph/`. `make install` puts it beside `ph`, so you do not need the repository; in the repository `ph setup` builds it if it is missing. Three things on the screen need you:
 
-- **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
+- **Signing.** If your keychain has exactly one Apple Development identity, ph says its name and asks whether to sign the app with it. macOS may then show a window: "codesign wants to sign using key ... in your keychain". Type your Mac's password and click Always Allow. Without an identity, or with `ph setup --notify --ad-hoc`, which does not look in your keychain at all, the app is signed ad hoc, which means by nobody. That is fine on the Mac it was built on, but software that guards a company's Mac may stop it.
 - **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
 - **The first click.** macOS asks once more, whether φactory may control Ghostty. That is how the right window comes to the front.
 

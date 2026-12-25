@@ -271,6 +271,12 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
             println!("codesign did not sign it, so it stays signed ad hoc. ph setup --notify --sign tries again.");
         }
     }
+    // The build signed it ad hoc, on this Mac or another. Where that does not hold, nobody's
+    // name is put in again, which takes no keychain.
+    let quiet = |args: &[&str]| Command::new("codesign").args(args).arg(&tmp).output().is_ok_and(|o| o.status.success());
+    if !quiet(&["--verify", "--strict"]) && !quiet(&["--force", "--timestamp=none", "-s", "-"]) {
+        println!("codesign could not sign the app, not even ad hoc. If macOS refuses it, notifications stay off, and ph works without them.");
+    }
     if Path::new(&app).exists() {
         std::fs::remove_dir_all(&app).map_err(fail)?;
     }
@@ -284,7 +290,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
     // Started this way once, macOS knows the app from then on: before, it
     // refuses everything from it without a question.
     if !Command::new("/usr/bin/open").args(["-g", "-n", &app, "--args", "ask"]).status().map_err(fail)?.success() {
-        return Err(format!("macOS does not start {app}"));
+        return Err(format!("macOS does not start {app}, so notifications stay off. ph works without them"));
     }
     let (until, mut told) = (Instant::now() + ANSWER, false);
     loop {
@@ -297,7 +303,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
             return Ok(format!("macOS says: {word}. `ph notify test` shows one notification"));
         }
         if word == "denied" || Instant::now() > until {
-            return Err(format!("macOS says: {word}. Open System Settings, Notifications, φactory, switch on Allow notifications, and run this again"));
+            return Err(format!("macOS says: {word}, so no notification is shown. ph works without them. To have them, open System Settings, Notifications, φactory, switch on Allow notifications, and run this again"));
         }
         if !told {
             told = true;
