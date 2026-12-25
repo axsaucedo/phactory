@@ -159,7 +159,7 @@ pub const KEYS: &[KeyRow] = &[
     d("C-a N", "C-n", On::Any, "ph focus --waiting", "go to the next pane that waits for you"),
     k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
     d("C-a f", "C-p", On::Any, "ph press C-a f", "palette: panes and sessions, @ agents (project= harness=), / files, > commands, ? keys"),
-    k("C-a ?", On::Any, "ph keys --json", "palette, on this list"),
+    d("C-a ?", "C-?", On::Any, "ph keys --json", "the keyboard shortcuts: this list, to look one up or press it"),
     d("C-a Space", "C-Space", On::Any, "ph quick PROMPT", "quick prompt, or a quick shell with Tab"),
     k("C-a d", On::Any, "ph press C-a d", "detach; everything keeps running"),
     k("C-a C-a", On::Any, "ph send PANE --key C-a", "a C-a for the program in front"),

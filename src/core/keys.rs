@@ -759,10 +759,14 @@ impl Core {
 
 /// The key after C-a that does the same as this one without it.
 pub(super) fn direct(k: &KeyEv) -> Option<KeyEv> {
-    if k.mods != Mods::CTRL {
+    // `?` is shift and `/`, and a terminal that has bytes for ctrl+? says it so. Any other
+    // sends DEL, which is Backspace: there it does not exist.
+    let asks = k.mods == Mods::CTRL | Mods::SHIFT && matches!(k.cp, '/' | '?');
+    if k.mods != Mods::CTRL && !asks {
         return None;
     }
-    let is = |r: &&KeyRow| !r.direct.is_empty() && input::named_key(r.direct).is_some_and(|d| (d.key, d.cp) == (k.key, k.cp));
+    let cp = if asks { '?' } else { k.cp };
+    let is = |r: &&KeyRow| !r.direct.is_empty() && input::named_key(r.direct).is_some_and(|d| (d.key, d.cp) == (if asks { d.key } else { k.key }, cp));
     KEYS.iter().find(is).and_then(|r| input::named_key(r.key.strip_prefix("C-a ")?))
 }
 
