@@ -1,12 +1,12 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
 // and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app
-// that shows notifications, two hooks by which Claude Code says when it has ended
-// a turn, his own hook that shows them too, and the folder that Claude Code must
+// that shows notifications, three hooks by which Claude Code says when it has ended
+// a turn and which subagent asks, his own hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
 // changed only when he says so, by whole lines under a comment that names this
-// command (Claude Code's settings, which can have no comment, by two whole hooks), and every change is said and can be taken out again. Not here: what
+// command (Claude Code's settings, which can have no comment, by three whole hooks), and every change is said and can be taken out again. Not here: what
 // the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;

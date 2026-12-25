@@ -120,6 +120,12 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
 | `quit`, `closed` | only from `ph wait`, with exit 1 unless you asked for it with `--state`: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
 
+The subagents of another agent: `children` in `ph ls --json` has, for each that its agent reports, an `id`, a `name`, a `state`, the `question` it asks and `since` when (seconds, as `date +%s`). Claude Code reports its own, at any depth but without saying whose child one is, and its background commands too; Codex and Copilot report none, so an empty list there does not say that none runs. A subagent that waits for a permission makes its pane `blocked`, with its name first in `message`, so `ph wait` ends there as for the agent itself. What a subagent found out is not in ph: its result goes to the agent that started it, so ask that one.
+
+```sh
+ph ls --json | jq -r '.[] | .pane as $p | .children[] | "\($p) \(.name): \(.state) \(.question)"'
+```
+
 Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
 
 ## Commands
