@@ -34,3 +34,7 @@
 - 2026-12-25: On macOS `set_read_timeout` fails on a socket whose peer has closed, though an answer still waits in its buffer. ph's `read_full` gave up there and said "no answer from the daemon" for a refusal. Fixed in patch 03.
 - 2026-12-25: The workflow `d32` fails when the repository's path is long, also without any change. It looks for one line on a screen that a longer path pushes it off.
 - 2026-12-25: 50,000 requests a second on one connection do not slow `ph ls`, since the server waits for the core after each. The state changes they cause still fill `log.jsonl`, up to 2 MB in 5 s.
+- 2026-12-25: A fresh agent believed ph's false "does not end" warning and told the person not to use its own correct plugin. A wrong warning costs more with agents than with people.
+- 2026-12-25: Agents check a plugin by `ph ls --json`, `ph read`, `ph press` and `ph send`. No command prints the sidebar or the status line, so there they work blind.
+- 2026-12-25: Run every command on a page for agents before an agent gets it. Three on ours were wrong, and the agents found a fourth mistake.
+- 2026-12-25: "Turns" of Claude Code are its tool calls, not the model's answers: 54 against 20 in one run. Say which is meant when a cap is agreed.
