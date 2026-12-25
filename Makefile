@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install upgrade dev-reinstall helper dist tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -111,6 +111,20 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 
 view: ## Build ph-view, which draws the pages of ph view (target/view)
 	cargo build --release --locked $(VIEWER)
+
+# The folders in it are those that ph looks in, so that bin and share can be copied to ~/.local.
+# A Rust binary holds the paths of the sources it was built from: the home folder is taken out of them.
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+DIST := ph-$(VERSION)-aarch64-apple-darwin
+dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and ph-view, with a checksum
+	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper view
+	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
+	cp $(PH) tmp/dist/$(DIST)/bin/
+	cp $(VIEW) tmp/dist/$(DIST)/share/ph/
+	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
+	cp LICENSE NOTICE tmp/dist/$(DIST)/
+	COPYFILE_DISABLE=1 tar -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
+	cd tmp/dist && shasum -a 256 $(DIST).tar.gz > $(DIST).tar.gz.sha256
 
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
