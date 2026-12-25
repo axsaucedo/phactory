@@ -41,6 +41,9 @@ const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Auto
 const ICONS: [u32; 6] = [10, 11, 12, 13, 15, 16];
 /// The row at the top to search in, which is in the overview too. Selected, all that he types goes in it.
 const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
+/// The first and the last row of a list that goes on there. A click turns the page.
+const ABOVE: PaneId = SEARCH - 1;
+const BELOW: PaneId = SEARCH - 2;
 const SEARCH_ICON: u32 = 17;
 const SEARCH_WORD: &str = "search";
 /// The letter in the cell in place of a sign: a small one, and after it a tall one. The
@@ -88,6 +91,12 @@ impl Zones {
         let with_rule = |l: &[Line]| if l.is_empty() { 0 } else { l.len() as i32 + 1 };
         let from = 1 + with_rule(&self.head);
         (from, (h - from - with_rule(&self.foot)).max(0) as usize)
+    }
+
+    /// The body begins with its line `top`, and says at its edges what is out of view.
+    fn turn_to(&mut self, h: i32, top: usize, b: &Brush) {
+        let (_, room) = self.body(h);
+        mark_more(&mut self.body, room, top, b);
     }
 
     /// Each line in view with its row; `top` is the first of the body.
@@ -740,11 +749,34 @@ impl Core {
                 (Some(_), Some(l)) => {
                     let (r, _) = split(r, &l.what);
                     let sel = self.list_at().unwrap_or(0);
-                    let lines = self.lines_of(l, sel, r.w, &self.brush());
-                    let top = scroll(&lines, sel, room(r, &l.what), 0);
-                    usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y)
+                    let (mut lines, h) = (self.lines_of(l, sel, r.w, &self.brush()), room(r, &l.what));
+                    let top = scroll(&lines, sel, h, 0);
+                    let next = [top.checked_sub(1), Some(top + h)].map(|i| lines.get(i?)?.pane);
+                    if l.what == What::Panes {
+                        mark_more(&mut lines, h, top, &self.brush());
+                    }
+                    let hit = usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y);
+                    // Here the selection says what is in view, so it goes to what is out of it.
+                    if let Some(i) = hit.as_ref().and_then(|l| [ABOVE, BELOW].iter().position(|id| l.pane == Some(*id))) {
+                        self.keyed().into_iter().for_each(|l| l.at = next[i].unwrap_or(l.at));
+                        return true;
+                    }
+                    hit
                 }
-                _ => self.side_zones(&self.keyed_groups(), 0, r, &self.brush()).placed(r.h, self.side.top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone()),
+                _ => {
+                    let mut zones = self.side_zones(&self.keyed_groups(), 0, r, &self.brush());
+                    let h = zones.body(r.h).1;
+                    // The wheel may have gone further since it was drawn.
+                    let (top, page) = (self.side.top.min(zones.body.len().saturating_sub(h)), h.saturating_sub(2));
+                    zones.turn_to(r.h, top, &self.brush());
+                    let hit = zones.placed(r.h, top).into_iter().find(|(y, _)| *y == m.y - r.y).map(|(_, l)| l.clone());
+                    match hit.as_ref().and_then(|l| l.pane) {
+                        Some(ABOVE) => self.side.top = top.saturating_sub(page),
+                        Some(BELOW) => self.side.top = top + page,
+                        _ => {}
+                    }
+                    hit.filter(|l| l.pane != Some(ABOVE) && l.pane != Some(BELOW))
+                }
             };
             if self.list.as_ref().is_some_and(|l| l.what != What::Panes) {
                 if let Some(id) = hit.and_then(|l| l.pane) {
@@ -835,7 +867,7 @@ impl Core {
         let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix) == (late, self.prefix);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
-            let zones = self.side_zones(&self.groups(&rows, self.side_typed()), at, r, brush);
+            let mut zones = self.side_zones(&self.groups(&rows, self.side_typed()), at, r, brush);
             // The pane in front, or the heading that stands for it.
             let front = self.front().unwrap_or(0);
             let front = if zones.body.iter().any(|l| l.pane == Some(front)) { front } else { self.heading_of(front).unwrap_or(0) };
@@ -848,6 +880,7 @@ impl Core {
             let top = if (shown, under) != (self.side.shown, self.side.under) { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
+            zones.turn_to(r.h, top, brush);
             let mut seen = zones.placed(r.h, top);
             let none = seen.is_empty();
             let search = search_line(typed.as_ref(), at, self.prefix);
@@ -901,7 +934,7 @@ impl Core {
         let at = self.list_at();
         let end = if view { filter_line(&mut g, &l.filter, if l.typing { "type to filter" } else { "/ to filter" }, left.w, brush) } else { 4 + columns(&l.filter) };
         let end = Some(end).filter(|_| l.typing);
-        let all = self.lines_of(l, at.unwrap_or(0), left.w, brush);
+        let mut all = self.lines_of(l, at.unwrap_or(0), left.w, brush);
         let h = room(left, &l.what);
         // The shader's lit row is at most 63 columns wide, so this one stands on cells.
         let cells = Brush { shader: brush.shader && l.what.beside(), ..*brush };
@@ -909,6 +942,9 @@ impl Core {
             self.view_head(&mut g, left);
         }
         let top = scroll(&all, at.unwrap_or(0), h, 0);
+        if !view {
+            mark_more(&mut all, h, top, brush);
+        }
         let seen = &all[top.min(all.len())..(top + h).min(all.len())];
         for (y, line) in seen.iter().enumerate() {
             line.draw(&mut g, y as i32 + 2, 0, left.w, &cells);
@@ -1011,12 +1047,42 @@ fn room(r: Rect, what: &What) -> usize {
 }
 
 /// The first line to show of `lines` in `h` rows, so that the one of `at` is in
-/// view with its heading; `top` if it is with that.
+/// view with its heading, and off a row that says what is out of view; `top` if it is with that.
 fn scroll(lines: &[Line], at: PaneId, h: usize, top: usize) -> usize {
     let of = |l: &Line| l.pane == Some(at);
     let (Some(a), Some(b)) = (lines.iter().position(of), lines.iter().rposition(of)) else { return top };
     let a = if a > 0 && (lines[a - 1].head || lines[a - 1].pane.is_none()) { a - 1 } else { a };
-    top.max((b + 1).saturating_sub(h)).min(a)
+    let edge = marks_more(lines, h) as usize;
+    let last = b + 1 == lines.len();
+    top.max((b + 1 + if last { 0 } else { edge }).saturating_sub(h)).min(a.saturating_sub(edge))
+}
+
+/// Whether a list says at its edges that it goes on: if it does, and has room for that.
+fn marks_more(lines: &[Line], h: usize) -> bool {
+    lines.len() > h && h >= 5
+}
+
+/// The first and the last of the `h` lines in view give way to how many panes and headings
+/// there are over them and under them, if there are any: a list that ended at its edge
+/// looked whole, and `misc` is the last heading.
+fn mark_more(lines: &mut [Line], h: usize, top: usize, b: &Brush) {
+    if !marks_more(lines, h) {
+        return;
+    }
+    let count = |of: &[Line]| {
+        let mut ids: Vec<PaneId> = of.iter().filter_map(|l| l.pane).collect();
+        ids.dedup();
+        ids.len()
+    };
+    let line = |n: usize, id, sign: &str, way| Line { pane: Some(id), text: vec![(format!(" {sign}  {n} more {way}"), draw::fg(draw::DIM))], ..Default::default() };
+    let end = top + h;
+    let below = (end < lines.len()).then(|| line(count(&lines[end - 1..]), BELOW, if b.ascii { "v" } else { "↓" }, "below"));
+    if top > 0 {
+        lines[top] = line(count(&lines[..=top]), ABOVE, if b.ascii { "^" } else { "↑" }, "above");
+    }
+    if let Some(l) = below {
+        lines[end - 1] = l;
+    }
 }
 
 /// The groups as lines: a heading, and under it its panes, unless it is
