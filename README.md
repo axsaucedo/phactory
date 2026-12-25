@@ -125,6 +125,7 @@ Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another 
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9` | pick a tab |
+| `C-a g`, `M-0`, a click on the φ | the lead, one session that is always a key away: opens it or goes to it, and from it back to where you were. `ph lead cmd=COMMAND` says once what opens it: a command that runs `ph new -n lead ...`. It has no number and no place in the tab row; the φ is white while it is open and has the colour of its state when it waits for you |
 | ctrl+tab, ctrl+shift+tab | the next and the previous tab, round at the ends |
 
 Nothing else works without `C-a`, so every other key is your program's. Ghostty has ctrl+tab and ctrl+shift+tab for tabs of its own; `ph setup --shader` gives them to ph, in every window of that Ghostty, and cmd+shift+] and cmd+shift+[ stay for Ghostty's. A terminal without kitty keys can't tell ctrl+tab from Tab, and there it is Tab. For a program that wants ctrl+tab itself: `ph send PANE --key C-Tab`.

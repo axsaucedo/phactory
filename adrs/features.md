@@ -49,6 +49,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
+| Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
 
 ## Popups and zoom
 

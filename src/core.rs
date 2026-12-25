@@ -8,12 +8,13 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// children.rs, pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, lead.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
 mod keys;
+mod lead;
 mod list;
 mod pane;
 mod popup;
@@ -37,6 +38,7 @@ use crate::vt::Mode;
 use crate::pty;
 use crate::rows;
 use keys::Drag;
+use lead::Lead;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
@@ -145,8 +147,10 @@ pub struct Core {
     cfg: Config,
     tx: Sender<Msg>,
     panes: BTreeMap<PaneId, Pane>,
+    /// In the order of their numbers, and the lead's, which has none, at the end (lead.rs).
     tabs: Vec<Tab>,
     cur: usize,
+    lead: Lead,
     ui_cols: u16,
     ui_rows: u16,
     clients: i64,
@@ -191,6 +195,8 @@ pub struct Core {
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
     tab_spans: Vec<(i32, i32)>,
+    /// And the φ before them, the way in to the lead.
+    logo: i32,
     row: TabRow,
     waits: Vec<Wait>,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
@@ -272,6 +278,7 @@ impl Core {
             panes: BTreeMap::new(),
             tabs: Vec::new(),
             cur: 0,
+            lead: Lead::default(),
             ui_cols: 120,
             ui_rows: 40,
             clients: 0,
@@ -301,6 +308,7 @@ impl Core {
             typist: None,
             repeat: None,
             tab_spans: Vec::new(),
+            logo: 0,
             row: TabRow::default(),
             waits: Vec::new(),
             log: None,
@@ -558,6 +566,7 @@ impl Core {
             Msg::Shutdown => {
                 if self.shutting.is_none() {
                     self.shutting = Some(Instant::now());
+                    self.stop_starting_lead();
                     let ids: Vec<PaneId> = self.panes.keys().copied().collect();
                     for id in ids {
                         self.close_pane(id);
@@ -566,6 +575,7 @@ impl Core {
             }
             Msg::PtyOut(..) => {}
         }
+        self.note_place();
         self.come_back();
     }
 
@@ -911,6 +921,7 @@ impl Core {
             self.keep_log(id);
         }
         self.end_notes(id, self.shutting.map(|_| "ph stopped"));
+        let back = self.after_lead(id);
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
@@ -936,6 +947,9 @@ impl Core {
             return;
         }
         self.remove_from_layout(id);
+        if let Some(b) = back.filter(|b| self.tab_of(*b).is_some()) {
+            self.focus_pane(b);
+        }
         if self.tabs.is_empty() {
             self.close_popup(); // nothing is left for it to float over
             self.side_keys = None;
@@ -949,8 +963,9 @@ impl Core {
             self.tabs.remove(ti);
             if ti < self.cur {
                 self.cur -= 1;
+            } else if ti == self.cur {
+                self.cur = ti.min(self.numbered().saturating_sub(1)); // not to the lead, if there is another
             }
-            self.cur = self.cur.min(self.tabs.len().saturating_sub(1));
         } else if let Some(took) = t.root.remove(id)
             && t.active == id
         {
@@ -968,7 +983,7 @@ impl Core {
             }
             return;
         }
-        if self.checked(pid, &status) {
+        if self.lead_started(pid, &status) || self.checked(pid, &status) {
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
@@ -1051,8 +1066,11 @@ impl Core {
 
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
-        if tab < 0 || tab as usize > self.tabs.len() {
+        if tab < 0 || tab as usize > self.numbered() {
             return Err(format!("no tab {tab}"));
+        }
+        if tab > 0 && self.lead() == Some(id) {
+            return Err("the lead keeps a tab of its own".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {
@@ -1103,7 +1121,7 @@ impl Core {
 
     /// Move tab `tab` to position `to` (both 1-based); the tab in front stays in front.
     fn move_tab(&mut self, tab: i64, to: i64) -> Result<(), String> {
-        let n = self.tabs.len() as i64;
+        let n = self.numbered() as i64;
         if tab < 1 || tab > n || to < 1 || to > n {
             return Err(format!("tabs are numbered 1 to {n}"));
         }
@@ -1300,7 +1318,7 @@ impl Core {
 
     fn switch_tab(&mut self, a: i64, b: i64) {
         self.back = None;
-        let n = self.tabs.len() as i64;
+        let n = self.numbered() as i64;
         if n == 0 {
             return;
         }
@@ -1308,7 +1326,9 @@ impl Core {
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
-            self.cur = ((self.cur as i64 + b.signum()).rem_euclid(n)) as usize;
+            // From the lead, which is before the first and after the last.
+            let cur = if self.cur as i64 == n && b > 0 { -1 } else { self.cur as i64 };
+            self.cur = (cur + b.signum()).rem_euclid(n) as usize;
         }
         self.mark_seen();
         self.focus_moved(old);
@@ -1385,6 +1405,7 @@ impl Core {
     }
 
     fn relayout(&mut self) {
+        self.lead_last();
         // Zoom ends when the focus moves off the zoomed pane (a movement
         // key, a split, a close) or it is alone, as tmux unzooms.
         for t in &mut self.tabs {

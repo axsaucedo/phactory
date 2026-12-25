@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct Row {
     /// Which tab, from 0, and what it is called. The popup is in none.
     pub tab: usize,
+    /// It is the lead's, which has the number 0.
+    pub lead: bool,
     pub tab_name: String,
     pub id: PaneId,
     pub pane: String,
@@ -36,6 +38,11 @@ pub struct Row {
 }
 
 impl Row {
+    /// The number of its tab, as he sees it.
+    pub fn number(&self) -> usize {
+        if self.lead { 0 } else { self.tab.wrapping_add(1) }
+    }
+
     /// Whether it is of the kind asked for and has every word.
     pub fn is(&self, f: &Filter) -> bool {
         self.is_in("", f)
@@ -141,6 +148,8 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a n", On::Any, "ph focus --tab next", "next tab"),
     k("C-a 1 .. 9", On::Read, "ph focus --tab N", "go to a tab by its number"),
     k("M-1 .. 9", On::Read, "ph focus --tab N", "the same without the prefix"),
+    k("C-a g", On::Any, "ph lead", "the lead: open it or go to it, and from it back to where you were; a click on φ too"),
+    k("M-0", On::Any, "ph lead", "the same without the prefix"),
     k("C-Tab", On::Any, "ph focus --tab next", "next tab, without the prefix"),
     k("C-S-Tab", On::Any, "ph focus --tab previous", "previous tab, without the prefix"),
     k("C-h", On::Any, "ph move left PANE", "go to the pane on the left (Vim's splits first), round through the sidebar if it is open"),
@@ -246,7 +255,7 @@ const VIEWED_JSON: &str = r#"{"pane":"p5","notes":"/path/notes/plan-1.txt"}"#;
 pub const COMMANDS: &[Command] = &[
     c(PERSON, "attach", "", "", "attach, starting the daemon if it is not running; so does ph alone"),
     c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
-    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
+    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","lead":false,"focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether its tab is that of the lead, the session behind the φ (lead; the tab is 0 then), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
     c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--no-focus] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. Its own options come before COMMAND; -- ends them"),
     c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
     c(OPEN, "view [--split | --tab] [--line N] FILE", VIEWED, VIEWED_JSON, "a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line \"no notes\", or, if he did not close it himself, with \"closed early: \" and why as the last line. HTML and pictures open outside of ph"),
@@ -288,6 +297,8 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
+    c(PERSON, "lead", "the pane in front then", "", "go to the lead, the one session that is always behind the φ at the left of the tab row, or start it; from it, back to where you were. The same as C-a g, M-0 and a click on φ"),
+    c(PERSON, "lead cmd=COMMAND", "what it is now", "", "the command that starts the lead, kept for next time; without one there is none. It runs outside of any pane, has to open the pane called lead (cmd='ph new -n lead claude') and then end. An empty one takes it away"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),

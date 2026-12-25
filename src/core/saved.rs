@@ -73,7 +73,7 @@ struct SavedPane {
     agent_project: Option<String>,
 }
 
-/// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -89,6 +89,9 @@ pub struct Settings {
     /// `C-b`, or empty from a ph that did not keep it.
     #[serde(default)]
     prefix: String,
+    /// What starts the lead; empty without one.
+    #[serde(default)]
+    lead: String,
 }
 
 impl Core {
@@ -112,11 +115,12 @@ impl Core {
         self.notify.set(&s.notify);
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
+        self.lead.cmd = s.lead;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader) }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

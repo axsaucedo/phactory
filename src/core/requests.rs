@@ -216,7 +216,7 @@ impl Core {
                 Err(e) => e,
             },
             "tab" => {
-                let n = self.tabs.len();
+                let n = self.numbered();
                 if n == 0 || r.a < 0 || r.a > n as i64 {
                     Reply::err(self.no_tab())
                 } else {
@@ -470,10 +470,10 @@ impl Core {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
             },
-            "layout" if r.tab < 1 || r.tab > self.tabs.len() as i64 => Reply::err(self.no_tab()),
+            "layout" if r.tab < 1 || r.tab > self.numbered() as i64 => Reply::err(self.no_tab()),
             "layout" => self.arrange(r.tab as usize - 1, if r.text.is_empty() { "next" } else { &r.text }).map_or_else(Reply::err, |n| Reply::text(n.into())),
             "rename-tab" => {
-                if r.tab < 1 || r.tab > self.tabs.len() as i64 {
+                if r.tab < 1 || r.tab > self.numbered() as i64 {
                     Reply::err(self.no_tab())
                 } else {
                     self.rename_tab(r.tab as usize - 1, &r.name);
@@ -524,6 +524,11 @@ impl Core {
             // `ph keys prefix=C-b`, or with no `text` only what the prefix is.
             "keys" => match self.change_keys(&r.text) {
                 Ok(()) => Reply::text(format!("C-{}", self.leader)),
+                Err(e) => Reply::err(e),
+            },
+            // `ph lead`: to the lead and back, or with `text` = cmd=COMMAND what starts it.
+            "lead" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
+                Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
             // `ph notify`: what is set about notifications (`text`: mode=on wait=10
@@ -585,12 +590,12 @@ impl Core {
         pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv)
     }
 
-    fn name_of(&self, id: Option<PaneId>) -> String {
+    pub(super) fn name_of(&self, id: Option<PaneId>) -> String {
         id.and_then(|id| self.panes.get(&id)).map(|p| p.name.clone()).unwrap_or_default()
     }
 
     fn no_tab(&self) -> String {
-        match self.tabs.len() {
+        match self.numbered() {
             0 => "there is no tab".into(),
             n => format!("tabs are numbered 1 to {n}"),
         }
@@ -599,7 +604,7 @@ impl Core {
     /// The panes of tab `tab` (1-based), none if there is no such tab.
     fn tab_panes(&self, tab: i64) -> Vec<PaneId> {
         let mut ids = Vec::new();
-        if let Some(t) = usize::try_from(tab - 1).ok().and_then(|i| self.tabs.get(i)) {
+        if let Some(t) = usize::try_from(tab - 1).ok().filter(|i| *i < self.numbered()).and_then(|i| self.tabs.get(i)) {
             t.root.leaves(&mut ids);
         }
         ids
@@ -707,7 +712,7 @@ impl Core {
                 panes.push(of(p, r, b, &fg, shown));
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "lead": self.lead_tab() == Some(ti)}));
         }
         let area = self.area();
         let mut s = json!({
