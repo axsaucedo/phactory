@@ -46,6 +46,7 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 
 ## Workflows only, with two documented exceptions
 
+There are no unit tests of one function or module, except where something must be pinned as a design decision, with the reason in a comment above it. `terminal_life` at the end of `src/vt.rs` is one: the binding's ownership rules cannot be seen through the socket, and breaking one is memory corruption that a workflow could pass by luck. `the_rule` at the end of `src/notify.rs` is the other: the owner's rule for notifications as one table, which twenty workflows would only hide. Beside them are the three pictures of `ph-view` (`view/src/golden.rs`): how a page is laid out is a decision too, and to a workflow a page is bytes. They are compared with some tolerance, since letters differ a little between versions of macOS. `view/tests/scroll.rs` drives the real `ph-view` in a terminal of its own and looks at every frame of a swipe, because a workflow looks only once the screen is quiet, and a page that jumps back on the way is right again by then. A new feature arrives with workflows that fail before it and pass after, and a workflow is never weakened or deleted to make it pass.
 
 Why: tests of internals freeze the design and pass while the tool is broken. The exceptions are a rule whose failure is invisible from outside, and one that is a table and best read as such.
 
