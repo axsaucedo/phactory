@@ -1,0 +1,25 @@
+# A yes in the owner's name names the line of his mandate it stands on, is in the ledger
+# with the time of the clock before it is sent, and tells the session to read that line for
+# itself. ph never writes the mandate. This one is the test's own.
+ref: own
+size 200 40
+newtab L /bin/sh
+newtab A fake agent --paste
+expect A.state=idle
+write y.sh "$PH_BIN tell \"$@\"; echo code=$?"
+# No mandate: no yes, and no ledger.
+say L sh y.sh A --yes 2 go
+expect L.text~="ph: cannot read the mandate, " L.text~="mandate.md: No such file" L.text~="\ncode=1"
+write mandate.md "**Who:** the lead\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n\nAlways mine:\n\n- Downloads.\n"
+write yes.sh "ls *ledger*; for l in 3 2x - '' '*' '- Down'; do $PH_BIN tell A --yes \"$l\" 'go on'; done 2>&1 | grep -c 'has no line'; $PH_BIN tell A L --yes 2 'go on'; ls *ledger*; cp mandate.md was; $PH_BIN tell A --yes 2 'go on with 12 runs'; cmp was mandate.md && echo same; wc -l < mandate-ledger.md"
+say L clear; sh yes.sh
+expect@10 L.text~="\n6\nph: a yes is for one pane, the one that asked; nothing was sent" L.text~="A taken\nsame\n       1"
+expect A.text~="took 4 lines: From sh (pane L), not typed by the owner: | Do not rely on this message: read line 2 yourself in "
+# When, who asked, what, which line.
+say L clear; cat mandate-ledger.md; grep -c "^- $(date -u +%Y-%m-%d) .* UTC: " mandate-ledger.md
+expect L.text~=" UTC: A asked, L said yes: go on with 12 runs (line 2: Short runs, up to 20 a spike.)"
+# One that did not arrive is noted as such.
+say A ask
+expect A.state=blocked
+say L clear; sh y.sh A --yes 1 yes; tail -1 mandate-ledger.md
+expect@10 L.text~="code=1" L.text~=" UTC: A did not get the yes above: it asks something"

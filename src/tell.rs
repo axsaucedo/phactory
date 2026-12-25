@@ -1,17 +1,26 @@
 // `ph tell`: one message for the agents in several panes. The typing is the daemon's
-// (core/tell.rs).
+// (core/tell.rs). With --yes it is a yes in the owner's name: under a line of the mandate,
+// which only he writes, and with a line in the ledger.
 use crate::client;
 use crate::rows;
 use serde_json::{Value, json};
 
 pub fn tell(a: &[String]) -> i32 {
     let as_json = a.iter().any(|w| w == "--json");
-    let words: Vec<&String> = a.iter().filter(|w| *w != "--json").collect();
+    let mut words: Vec<&String> = a.iter().filter(|w| *w != "--json").collect();
+    let yes = words.iter().position(|w| *w == "--yes").map(|i| words.drain(i..words.len().min(i + 2)).nth(1).map_or("", |l| l.as_str()));
     let Some((text, panes)) = words.split_last().filter(|w| !w.1.is_empty() && !w.0.trim().is_empty()) else {
         eprintln!("ph: {}", rows::usage("tell"));
         return 1;
     };
     let me = client::my_pane();
+    let text = match yes.map(|line| allowed(line, &me, panes, text)).transpose() {
+        Ok(yes) => yes.unwrap_or_else(|| text.to_string()),
+        Err(e) => {
+            eprintln!("ph: {e}; nothing was sent");
+            return 1;
+        }
+    };
     let (mut all, mut code) = (Vec::new(), 0);
     for pane in panes.iter().map(|p| client::pane(p)) {
         let (answer, why) = match client::ask(&me, json!({"op": "tell", "pane": pane, "text": text})) {
@@ -20,6 +29,9 @@ pub fn tell(a: &[String]) -> i32 {
         };
         if !why.is_empty() {
             code = 1;
+            if yes.is_some() && let Err(e) = note(&format!("{pane} did not get the yes above: {why}")) {
+                eprintln!("ph: {e}");
+            }
             eprintln!("ph: {pane} did not get it: {why}");
         } else if !as_json {
             println!("{pane} {answer}");
@@ -30,4 +42,37 @@ pub fn tell(a: &[String]) -> i32 {
         println!("{}", Value::Array(all));
     }
     code
+}
+
+/// The words of a yes under line `n` of the mandate, once the ledger has it: the session
+/// that gets it looks there, and counts a yes without a line in it for nothing.
+fn allowed(n: &str, me: &str, panes: &[&String], text: &str) -> Result<String, String> {
+    let (mandate, one) = (format!("{}/mandate.md", client::dir()), |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" "));
+    let [pane] = panes else { return Err("a yes is for one pane, the one that asked".into()) };
+    if me.is_empty() {
+        return Err("a yes comes from a pane of ph".into());
+    }
+    let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
+    let number = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let line = all.lines().find_map(|l| l.trim().strip_prefix(n)?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
+    note(&format!("{} asked, {me} said yes: {} (line {n}: {})", client::pane(pane), one(text), one(line)))?;
+    Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", ledger()))
+}
+
+fn ledger() -> String {
+    format!("{}/mandate-ledger.md", client::dir())
+}
+
+/// One more line in the ledger, with the time of the clock, in UTC.
+fn note(what: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut buf = [0u8; 32];
+    // SAFETY: gmtime_r fills a tm we own, and strftime writes at most the size it is given.
+    let n = unsafe {
+        let (t, mut tm) = (libc::time(std::ptr::null_mut()), std::mem::zeroed());
+        libc::gmtime_r(&t, &mut tm);
+        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d %H:%M:%S UTC".as_ptr(), &tm)
+    };
+    let line = format!("- {}: {what}\n", String::from_utf8_lossy(&buf[..n]));
+    std::fs::OpenOptions::new().create(true).append(true).open(ledger()).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {}: {e}", ledger()))
 }
