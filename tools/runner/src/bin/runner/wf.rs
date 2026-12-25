@@ -25,7 +25,7 @@
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder)
 //   advance MS               send the daemon's clock ahead: whatever is due in that time
 //                            happens now, in its order. For a wait on ph's own timers
-//                            (an expect@N after it has that much less patience, and 2 s at least)
+//                            (an expect@N after it has that much less patience, and 5 s at least)
 //   sleep MS                 only for what a program other than the daemon times
 //   term, termkeys, ...      the real client in a pty: see term.rs
 //   tmuxcopy ...             what tmux copies for the same keys: see tmuxref.rs
@@ -683,8 +683,9 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
 
 fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
-    let left = secs * 1000 - d.ahead.load(Ordering::SeqCst);
-    let patience = if secs > 0 { Duration::from_millis(left.max(2000) as u64) } else { PATIENCE };
+    // What an advance took of it is gone, but for the five seconds that a program may need to start.
+    let left = (secs * 1000 - d.ahead.load(Ordering::SeqCst)).max(secs.min(5) * 1000);
+    let patience = if secs > 0 { Duration::from_millis(left as u64) } else { PATIENCE };
     let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
