@@ -25,3 +25,7 @@
 - 2026-12-25: Claude Code has no approval of a plugin's hook by hash. A changed script or command runs, also in its own cache.
 - 2026-12-25: Codex clones OpenAI's plugin catalogue, 112 MB, on its first `exec`, with analytics and update checks off. We did not look for a switch. Look at the network use of a tool, not only at its switches.
 - 2026-12-25: Without a model a Codex turn does not end when the server cannot be reached: it retries without limit. A local server that answers 400 ends it at once.
+- 2026-12-25: ph calls every program that ended with 0 in a closed pane stuck, 11 s later, and tells the owner to restart the Mac. The pid was already reaped when it went on the list of dying ones. Also in `main`. Found only because a view that is left with `q` ends with 0.
+- 2026-12-25: `--session-id X` in a pane's command becomes `--resume X` after a restart for any program, not only for known agents. It also keeps an `/usr/bin/env NAME=value` before it.
+- 2026-12-25: ph runs a pane's `/bin/sh -c '...'` again after a restart, because its program is a shell. Any other program is not run again.
+- 2026-12-25: A plugin that read `log.jsonl` took another plugin's `wait` for `blocked` for a blocked pane. A log of requests and events in one file is no event stream.
