@@ -2,8 +2,11 @@
 
 **The hypothesis held for the folder, and half held for approval.** One folder with one `plugin.json` at its root installs in both, and its skill and hook load in both. But Claude Code only reads that file, it does not follow the format: it takes any `$schema`, and its validator does not look at the file at all. Codex notices every change of the plugin's files and stops the hook. Claude Code has no approval by hash: a changed script or command just runs.
 
+**Recommendation: a manifest of ph's own for the first version, laid out so that an agent plugin can sit in the same folder.** Nobody else would run the ph part, so the shared format gives ph no reach by itself.
 
+Run on 2026-12-25 on macOS with Claude Code 2.1.358 and Codex 0.180.0, in a sandbox home, without a login. "Read" marks what I only read. No model was called: Claude Code runs `SessionStart` before it says `Not logged in`, and Codex talked to a local server that answers only error 400.
 
+**Telemetry and updates.** Off with the switches in the brief; their names are in the binaries. **Codex still cloned OpenAI's plugin catalogue by itself** on the first `exec`, 112 MB in `$CODEX_HOME/.tmp/plugins`. I had not planned this download and did not look for a switch. Nothing from it was installed.
 
 ## 1. What the author writes
 
@@ -20,6 +23,7 @@
 | Only `.claude-plugin/plugin.json` | works | works |
 | All three, other versions | takes `.claude-plugin` | takes the root |
 
+So one file is enough, in two ways: the root file, or Claude's own. Codex's page says `hooks/hooks.json` is found by default; with a root manifest it was not. Claude's manifest page names only its own file (read).
 
 ## 2. Install, update, pin, turn off, remove
 
@@ -31,14 +35,15 @@
 | Turn off | `plugin disable` | `enabled = false`, or tab in `/plugins`; no command |
 | Left after removal | every cached version, marked `.orphaned_at` | the hook's trust: the same files installed again are trusted at once |
 
-
 ## 3 and 4. Drawing and talking to the host
 
+This plugin draws nothing in either. A hook is a new process per event, with JSON on stdin and an answer on stdout (read).
 
 **The ph section** passed in silence in both, also when I made it a string instead of an object. In `.claude-plugin/plugin.json` the validator says `Unknown field 'extensions'. Claude Code ignores it at load time.` Only ph can check ph's part.
 
 ## 5. Another version of the host
 
+Not run: only one version of each was here. The nearest thing is `$schema`: Codex refuses a format version it does not know without naming that as the reason, and Claude Code accepted `9.0.0`.
 
 ## 6. What stops a bad plugin
 
@@ -66,6 +71,7 @@ The check happens when the hook runs. A script changed under an open Codex gave 
 | Child holds stdout | goes on, **child stays** | waits 5 s, fails, child gone |
 | Detached child | **stays** | **stays** |
 
+The default limit is 600 seconds in both (read).
 
 ## 7. What the author sees
 
@@ -81,6 +87,7 @@ The check happens when the hook runs. A script changed under an open Codex gave 
 | Reach | one install unit for skill, hook and ph part, but the user still installs it in each program | ph only; an agent plugin can lie beside it |
 | Cost | `$schema` to track, a closed top level, a domain ph controls for the key, two hosts that ignore mistakes in ph's part | a format to document |
 
+The lines are equal, and a folder with both files is also one folder. Moving to `extensions` later changes the wrapper, not the content.
 
 ## What ph should take
 
@@ -92,6 +99,8 @@ The check happens when the hook runs. A script changed under an open Codex gave 
 
 - A hash of the definition alone. The script is what changes.
 - "Modified" without naming the file. ph should list the changed files.
+- Letting a plugin write into the folder that is hashed: one new file ends the trust.
+- A validator that passes a file it did not read.
 
 ## Not run
 

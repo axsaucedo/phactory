@@ -23,4 +23,5 @@
 - 2026-12-25: With a root manifest, Codex saw our hook only when `extensions.com.openai.hooks` named the file. Its documentation says the default place is enough. The install succeeded and nothing said that the hook was missing.
 - 2026-12-25: Codex keeps two hashes per hook: the definition, and every file of the plugin. It checks them when the hook runs. An empty folder ends the trust, a lost execute bit does not.
 - 2026-12-25: Claude Code has no approval of a plugin's hook by hash. A changed script or command runs, also in its own cache.
+- 2026-12-25: Codex clones OpenAI's plugin catalogue, 112 MB, on its first `exec`, with analytics and update checks off. We did not look for a switch. Look at the network use of a tool, not only at its switches.
 - 2026-12-25: Without a model a Codex turn does not end when the server cannot be reached: it retries without limit. A local server that answers 400 ends it at once.
