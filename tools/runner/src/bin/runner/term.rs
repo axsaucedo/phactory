@@ -33,7 +33,10 @@
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once), N.programs (the pictures of programs that
 // the terminal has now, each as its data) and N.fx.*, what a shader would read in the
-// terminal's palette (docs/protocol.md section 10, see fx_keys). N.fx.since.typed
+// terminal's palette (docs/protocol.md section 10, see fx_keys). N.links are the
+// links (OSC 8) in the cells, as `3-9,2 https://example.com, ...`: from and to
+// column, row, where it leads. N.links.ids is how many ids the client gave links so
+// far: two links with one id are one link to a terminal. N.fx.since.typed
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
 // look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
@@ -222,6 +225,16 @@ fn pictures(out: &[u8]) -> Vec<String> {
         let covered = rgba.chunks(4).filter(|p| p.get(3).is_some_and(|a| *a > 127)).count();
         Some(format!("{} {}x{}:{}%", logo(of("i=")?)?, of("s=")?, of("v=")?, covered * 400 / rgba.len().max(1)))
     }).collect()
+}
+
+/// What the client said between `ESC ] 8 ;` and its end, each time: `ID;URI`.
+fn links(out: &[u8]) -> Vec<&[u8]> {
+    let (mut all, mut b) = (Vec::new(), out);
+    while let Some(i) = find(b, "\x1b]8;") {
+        b = &b[i + 4..];
+        all.push(&b[..find(b, "\x1b").unwrap_or(b.len())]);
+    }
+    all
 }
 
 /// What stands between the last `start` and the string terminator after it.
@@ -536,6 +549,8 @@ impl Term {
             m.insert(format!("{name}.logos.{y}"), logos(&list(&v["cells"][y]), &list(&v["styles"][y]), &held).join(", "));
             m.insert(format!("{name}.row.{y}"), r);
         }
+        let all: Vec<String> = list(&v["links"]).iter().map(|l| format!("{}-{},{} {}", l[1], l[2], l[0], text(&l[3]))).collect();
+        m.insert(format!("{name}.links"), all.join(", "));
         for (y, r) in list(&v["styles"]).iter().enumerate() {
             for (x, c) in list(r).iter().enumerate() {
                 m.insert(format!("{name}.sgr.{x}.{y}"), text(c));
@@ -566,6 +581,8 @@ impl Term {
         m.insert(format!("{name}.clip"), lossy(&clip));
         m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
         m.insert(format!("{name}.quiet"), s.last.elapsed().as_millis().to_string());
+        let ids: std::collections::BTreeSet<&[u8]> = links(&s.out).into_iter().filter(|l| *l != b";").map(|l| l.split(|c| *c == b';').next().unwrap_or_default()).collect();
+        m.insert(format!("{name}.links.ids"), ids.len().to_string());
         let sent = pictures(&s.out);
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());
         m.insert(format!("{name}.pictures"), sent.join(", "));
@@ -799,7 +816,7 @@ impl Daemon {
                     u.keys("x", &mut b);
                     let empty = String::new();
                     a.iter()
-                        .filter(|(k, _)| k.contains(".row.") || k.contains(".sgr.") || *k == "x.cursor")
+                        .filter(|(k, _)| k.contains(".row.") || k.contains(".sgr.") || *k == "x.cursor" || *k == "x.links")
                         .map(|(k, v)| (k, v, b.get(k).unwrap_or(&empty)))
                         .find(|(_, v, w)| v != w)
                         .map(|(k, v, w)| format!("the screens differ at {k}: {} against {}", quote(v.as_bytes()), quote(w.as_bytes())))

@@ -154,6 +154,7 @@ unsafe extern "C" {
     fn ghostty_terminal_grid_ref_track(t: ffi::GhosttyTerminal, p: ffi::GhosttyPoint, out: *mut *mut std::ffi::c_void) -> ffi::GhosttyResult::Type;
     fn ghostty_tracked_grid_ref_point(r: *mut std::ffi::c_void, tag: ffi::GhosttyPointTag::Type, out: *mut ffi::GhosttyPointCoordinate) -> ffi::GhosttyResult::Type;
     fn ghostty_tracked_grid_ref_free(r: *mut std::ffi::c_void);
+    fn ghostty_grid_ref_hyperlink_uri(r: *const ffi::GhosttyGridRef, buf: *mut u8, len: usize, out: *mut usize) -> ffi::GhosttyResult::Type;
 }
 
 /// A cell the library keeps following as output scrolls, the scrollback is
@@ -560,6 +561,25 @@ impl GridRef<'_> {
 
     pub fn has_text(&self) -> Result<bool> {
         cell_get(self.cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_TEXT)
+    }
+
+    /// Where the link (OSC 8) that the cell is part of leads, as the program
+    /// wrote it: any bytes. Empty if there is none.
+    pub fn uri(&self) -> Vec<u8> {
+        let mut b = vec![0; 256];
+        let mut n = 0;
+        if !matches!(cell_get(self.cell, ffi::GhosttyCellData::GHOSTTY_CELL_DATA_HAS_HYPERLINK), Ok(true)) {
+            return Vec::new();
+        }
+        // SAFETY: r is valid for the borrow, b for its length. A longer one is
+        // not written at all, and n says how long it is.
+        let mut r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
+        if r == ffi::GhosttyResult::GHOSTTY_OUT_OF_SPACE {
+            b.resize(n, 0);
+            r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
+        }
+        b.truncate(if r == ffi::GhosttyResult::GHOSTTY_SUCCESS { n } else { 0 });
+        b
     }
 
     /// The cell's characters into `out`; how many were written.
