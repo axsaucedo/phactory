@@ -514,7 +514,7 @@ fn panes(s: &Value) -> Vec<Value> {
         for p in t["panes"].as_array().into_iter().flatten() {
             let mut row = json!({
                 "tab": if i < count && t["lead"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true,
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true && p["name"] == "lead",
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.
