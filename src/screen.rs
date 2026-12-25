@@ -2,19 +2,21 @@
 // bytes, and a cell-level dump and diff for the redraw self-check.
 use crate::vt::{self, CellWide, Coordinate, Point, Style, StyleColor, Terminal};
 use serde_json::{json, Value};
+use std::fmt::Write;
 use std::io::Read;
 
 fn color(c: StyleColor, base: u8, out: &mut String) {
-    match c {
-        StyleColor::Palette(i) => out.push_str(&format!(";{base}8;5;{i}")),
-        StyleColor::Rgb(r, g, b) => out.push_str(&format!(";{base}8;2;{r};{g};{b}")),
-        StyleColor::None => {}
-    }
+    let _ = match c {
+        StyleColor::Palette(i) => write!(out, ";{base}8;5;{i}"),
+        StyleColor::Rgb(r, g, b) => write!(out, ";{base}8;2;{r};{g};{b}"),
+        StyleColor::None => Ok(()),
+    };
 }
 
 /// SGR sequence that sets exactly this style from a reset.
 pub fn sgr(s: &Style) -> String {
-    let mut o = String::from("\x1b[0");
+    let mut o = String::with_capacity(64);
+    o.push_str("\x1b[0");
     if s.bold { o.push_str(";1") }
     if s.faint { o.push_str(";2") }
     if s.italic { o.push_str(";3") }
