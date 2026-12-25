@@ -5,6 +5,7 @@
 // is a command too, and goes the way that takes. Letters are keys here, so a filter
 // begins with /.
 use super::Core;
+use super::keys::tab_key;
 use super::list::{Line, List, wrap};
 use super::popup::{LIST, Shape};
 use crate::auto::{self, Run};
@@ -294,7 +295,7 @@ impl Core {
             Ev::Key(k) => k,
             _ => return true,
         };
-        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+        if tab_key(k).is_some() {
             return false;
         }
         if !l.typing && id > 0 {

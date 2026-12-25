@@ -6,6 +6,7 @@
 // and in the frame (render.rs), and what the other lists in the same popup have in them
 // (views.rs).
 use super::pane::Pane;
+use super::keys::tab_key;
 use super::popup::LIST;
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
@@ -511,7 +512,7 @@ impl Core {
             _ => return true,
         };
         // To another tab, which closes it.
-        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) || k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
+        if tab_key(k).is_some() {
             return false;
         }
         match (k.key, k.cp) {

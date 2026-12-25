@@ -90,7 +90,7 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a x` | close the pane. A temporary one is discarded, and can be brought back for a day |
 | `C-a d` | detach; everything keeps running |
 | `C-a` and an arrow or `h/j/k/l` | resize; press again quickly to repeat |
-| `C-a n`, `C-a 1`..`9` | next or numbered tab; the previous one is `C-PageUp` |
+| `C-a n`, `C-a 1`..`9` | next or numbered tab |
 | `C-a ,` | rename the tab. Its name is shown dimmed: type a new one over it, or press Tab to edit it. Enter accepts (with nothing typed the name stays), Escape cancels, `C-u` and Enter goes back to its first pane's folder |
 | `C-a N` | the next pane waiting for you (blocked, failed, or done and not looked at), longest waiting first; press again to go round them all |
 | `C-a w` | the overview: every tab and pane, who waits first (below) |
@@ -110,9 +110,10 @@ Your tmux keys, with `C-a` as the prefix:
 | `C-a z` | zoom: the pane floats over the tab at nearly its full size, and back. A click beside it ends it too |
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
-| `M-1`..`M-9`, `C-PageUp`, `C-PageDown` | pick a tab |
+| `M-1`..`M-9` | pick a tab |
+| ctrl+tab, ctrl+shift+tab | the next and the previous tab, round at the ends |
 
-Nothing else works without `C-a`, so every other key is your program's.
+Nothing else works without `C-a`, so every other key is your program's. Ghostty has ctrl+tab and ctrl+shift+tab for tabs of its own; `ph setup --shader` gives them to ph, in every window of that Ghostty, and cmd+shift+] and cmd+shift+[ stay for Ghostty's. A terminal without kitty keys can't tell ctrl+tab from Tab, and there it is Tab. For a program that wants ctrl+tab itself: `ph send PANE --key C-Tab`.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 

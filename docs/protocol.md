@@ -237,6 +237,7 @@ How the runner writes keys: plain printable keys and Enter (`\r`) as themselves;
 
 
 
+Without the prefix: `C-h` `C-j` `C-k` `C-l` move to the pane left, below, above or right, wrapping to the far side at the window's edge as tmux does, and `C-\` goes back to the pane the focus last moved away from, if that is in the same tab (else it does nothing; opening a split is not a move). When Vim or Neovim (a process named `vi`, `vim`, `nvim`, `view`, `vimdiff`, `nvimdiff` or `gvim`) is anywhere in the focused pane's foreground job, these five keys go to the pane instead, so the editor moves between its own splits and calls `ph move` at its edge. Otherwise they never reach programs. `M-1`..`M-9` pick a tab, `C-Tab` and `C-S-Tab` the next and previous tab, round at the ends (`ESC[9;5u` and `ESC[9;6u`; a terminal without kitty keys sends a plain Tab, which is the program's). They never reach a program but by `key`. Tabs are renumbered when one closes.
 
 
 

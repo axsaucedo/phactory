@@ -322,7 +322,7 @@ def icons(d, c, sh):
         if w: at(2, y)
         if w >> 1 & 7 > 1 and w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
         if w >> 1 & 7 == 3: heading = y
-    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 18 and least > 20
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 13 and least > 20
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
     out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20

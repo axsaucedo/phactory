@@ -274,7 +274,7 @@ impl Core {
     }
 
     /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
-    /// pick a tab, C-PageUp/C-PageDown the previous and next tab.
+    /// pick a tab, C-Tab and C-S-Tab the next and the previous one.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
         let dir = match k.cp {
             'h' => Some(b'L'),
@@ -304,14 +304,9 @@ impl Core {
             }
             return true;
         }
-        if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) {
+        if let Some((to, by)) = tab_key(k) {
             self.close_popup();
-            self.switch_tab(k.cp as i64 - '0' as i64, 0);
-            return true;
-        }
-        if k.mods == Mods::CTRL && (k.key == Key::PageUp || k.key == Key::PageDown) {
-            self.close_popup();
-            self.switch_tab(0, if k.key == Key::PageUp { -1 } else { 1 });
+            self.switch_tab(to, by);
             return true;
         }
         false
@@ -748,6 +743,17 @@ impl Core {
 /// Vim or Neovim, by process name.
 fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
+}
+
+/// A key that goes to another tab without the prefix: to which, or how many further. Only
+/// a terminal with kitty keys tells C-Tab from Tab.
+pub(super) fn tab_key(k: &KeyEv) -> Option<(i64, i64)> {
+    match k.key {
+        _ if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) => Some((k.cp as i64 - '0' as i64, 0)),
+        Key::Tab if k.mods == Mods::CTRL => Some((0, 1)),
+        Key::Tab if k.mods == Mods::CTRL | Mods::SHIFT => Some((0, -1)),
+        _ => None,
+    }
 }
 
 /// A resize key after the prefix: arrows or h/j/k/l, as L R U D.

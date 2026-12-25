@@ -1,8 +1,11 @@
 # Tabs and panes from the keyboard, as in a tmux prefix table, but for C-a p. The owner, 2026-12-25: "I don't
 # like that ctrl+a p is a new tab or something, that's weird, we should make it the one for ... projects". So that opens
-# the projects (o16), C-a P is nothing, and the previous tab is C-PageUp.
+# the projects (o16), C-a P is nothing, and the next and the previous tab
+# have a key without the prefix: "previous tab ctrl+pageup no, should be ctrl+tab and ctrl+shift+tab for forward and
+# back" (the same day). They go round, from a pane, the sidebar and what floats, and C-PageUp and C-PageDown, which did
+# that before, are the program's.
 ref: tmux
-size 120 40
+size 140 40
 attach
 newtab A
 newtab B
@@ -11,7 +14,7 @@ keys C-a 1
 expect active=1 focus=A
 keys C-a n
 expect active=2 focus=B
-keys C-PageUp C-PageUp
+keys C-S-Tab C-S-Tab
 expect active=3 focus=C unhandled=0
 keys C-a p
 expect@20 active=3 popup=p4
@@ -25,3 +28,30 @@ keys C-a s
 expect tab.4.panes~=","
 keys C-a x
 expect tab.4.panes!~=","
+# Without the prefix, through a real client, and round at both ends.
+newtab K fake keys
+expect K.text~="keys ready" tabs=5 active=5
+term T 140 40
+termkeys T C-Tab
+expect active=1 focus=A
+termkeys T C-S-Tab
+expect active=5 focus=K
+termkeys T C-S-Tab
+expect active=4
+termkeys T C-Tab
+expect active=5
+# From the sidebar and from the overview, which they leave.
+phrun L look sidebar=on
+termkeys T C-a g C-Tab
+expect active=1 side_at= side=34
+termkeys T C-a g / x C-S-Tab
+expect active=5 side_at=
+termkeys T C-a w C-S-Tab
+expect active=4 view=
+termkeys T C-a S C-Tab
+expect active=5 view=
+# Tab and S-Tab are the program's, and so are the two keys from before.
+termkeys T Tab S-Tab C-PageUp C-PageDown
+expect K.text~="got \\t" K.text~="[9;2u" K.text~="[5;5~" K.text~="[6;5~" active=5
+phrun J keys --json
+expect J.out~="\"key\":\"C-Tab\"" J.out~="\"key\":\"C-S-Tab\"" J.out!~="C-PageUp" unhandled=1
