@@ -29,6 +29,7 @@ term H 100 30 +shader
 expect H.fx.style="pad=0 glow=3" H.fx.theme="2bb7fd ff5c8f a880ff"
 # Colours that are off do not turn, and nothing at all moves with motion off.
 phrun L look colours=off
+advance 3000
 expect@8 H.quiet>=700 H.fx.level=255
 termkeys H x
 sleep 100
@@ -40,4 +41,5 @@ say W ask
 expect H.fx.pane.2.state=blocked H.fx.pane.2.news=rest H.fx.tab.1.news=rest
 split W v V fake agent
 expect H.fx.panes=3 H.fx.moving=0 H.fx.pane.3.box=rest H.fx.pane.3.from=50,15,50,14 H.fx.ring~="rest"
+advance 1000
 expect@4 H.quiet>=500

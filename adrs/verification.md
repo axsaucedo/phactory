@@ -4,20 +4,32 @@
 
 ## Tests are workflows against the real binary
 
+A test is a plain-text `.wf` file in `tests/workflows/`: a list of steps (open a tab, split, type keys, let a fake agent say something, crash the daemon, restart it) and `expect` lines on the daemon's state snapshot, flattened into `pane.key=value` pairs. The step language is listed at the top of `tools/runner/src/bin/runner/wf.rs`. An `expect` waits up to five seconds for the state to match (`expect@N` waits N), so workflows do not sleep. For a timer of ph's own (a notification, lights that rest, the power) a step `advance MS` sends the daemon's clock ahead (`src/clock.rs`, the request `advance`): everything due in that time happens at once, each at its time, and the runner goes on when every window has what came of it. What an `advance` took is taken from the patience of the `expect@N` after it, down to five seconds. `sleep` is left for what another program times. A check ends as soon as it holds, so the patience costs a passing workflow nothing; it was two seconds, too little on a machine with five programs waiting for each processor. How fast a thing happens is the bench's to judge. A `ref:` line names what the expected behaviour is checked against: `own` for our own rules, `tmux` where tmux does the same thing. `make test-all` builds `ph` and the tools and runs every workflow, plus the two unit tests, and writes a JSON summary to `tmp/test.json`; `make test` is the same without what passed before (below).
 
 Why: a multi-step workflow catches the bugs that live between features (a restart after a move, a paste after a resize), and it cannot be written against internals that change.
 
 ## The suite runs several workflows at once
 
 
+`tmp/test.json` says of each workflow how long it took, its processor time, how much of it went to which part of the runner, and which steps took a quarter of a second and more.
+
 A suite, battery or bench that begins with more than 2 programs for each processor says so in its last line, since its times then say little. It neither waits nor refuses.
 
 
 A workflow that fails only when others run beside it has found something: two that share what they should not, or an order of events that was luck. Find which. Never raise its patience for it.
 
+## What passed before and is unchanged is not run again
+
+
+`make test-all` asks nobody what passed before and runs everything. It is the check before a merge.
+
+Why: he waits for the tests many times a day, and most of those times little has changed. The rule knows only contents and never guesses which tests a change touches. What it can hide is a workflow that passes only most of the time: it is run once for a build and not again. That is why a merge needs `make test-all`.
+
 ## Invariants are checked after every step
 
 After each step the runner checks rules that must always hold (`invariants` in `wf.rs`): every box stays between the tab bar and the status line, boxes do not overlap and cover the area (a zoomed pane and a popup float over the others), exactly one tab is active, the focus is in it or in the popup, every terminal and program has its pane's size, and a focused pane with a client attached is never unseen. With a real client that shows the whole window at the layout's size it also checks what the client drew (`drawn_invariants` in `term.rs`): that every cell shows what the daemon thinks it shows and has the link it should (the request `frames`), that nothing but printable ASCII was sent in a link, that the letters and lines are at the same places in a terminal that counts the columns of emoji in another way, and that the tab bar and the focused border are there.
+
+A client is looked at again only when it wrote something or the daemon sent another frame, and what waits for its frame is drawn before `frames` answers. In cells the light of the focus fades over for 0.2 s; the guard sends the clock over that.
 
 Why: most layout bugs break one of these somewhere in the middle of a workflow, long before an `expect` would notice. The comparison of cells is there because a row that was moved by an emoji went unseen for days: two clients that are both wrong show the same, and the emulator that read them back counted as ph did and not as Ghostty does. `d29` makes hundreds of repaints like Claude Code's with such characters, and `phfake tui` is the program that does.
 
@@ -29,6 +41,7 @@ Why: real agents are slow, cost money and change every week; a fake that speaks 
 
 ## The real client is tested in a real pty, read back through the real emulator
 
+`term` steps (`tools/runner/src/bin/runner/term.rs`) start `ph` itself in a pty as the owner runs it, send what his terminal would send for keys, pastes, the mouse and focus, and read what the client drew by feeding its bytes to the hidden `ph screen-text`, a fresh libghostty-vt terminal that prints every cell, style and mode. One runs beside each client and is given what is new; a client that gets another size gets a new one, fed from the start. The `ph` commands are run the same way, as an agent would. A `term` step ends when the client has drawn its first whole frame, and the steps after it check its screen.
 
 Why: drawing, input encoding and restoring the owner's terminal on exit can only be judged from the bytes his terminal receives.
 

@@ -8,7 +8,8 @@ use crate::draw;
 use crate::layout::{PaneId, Rect};
 use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, LIGHTS, Look, MOTION, MOVE, PAD, ease};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// The shader this ph ships, which `ph setup` writes out.
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");

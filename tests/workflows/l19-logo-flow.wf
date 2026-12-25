@@ -66,6 +66,7 @@ phrun L look flow=waves
 expect L.code=1 L.err~="flow is one of off, on"
 phrun L look flow=on
 expect H.fx.waves=on H.fx.flow.at>=1
+advance 6500
 expect@15 H.fx.level=0 H.quiet>=600
 # With more tabs than the shader is told of, cells draw those and nothing is there.
 termsize H 480 30

@@ -11,7 +11,7 @@
 //!   phfake agent    reports OSC 7501 states on cue lines: work, ask, y, finish,
 //!                   fail, quit, die, rename NAME, and as Claude Code with work behind it:
 //!                   task N [N...] is a turn that ends with N things still running,
-//!                   then one that it starts by itself 3 s later for each further N.
+//!                   then one that it starts by itself 3 s later (gap=MS) for each further N.
 //!                   The hooks of ph setup run in it, and the report stays `working`
 //!                   until nothing is left. bg-ask asks for something behind it.
 //!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
@@ -301,10 +301,22 @@ fn osc7501(state: &str, kind: &str) -> String {
 /// Turns of Claude Code, one for each number: how many things still run when it
 /// ends. What it reports and when the hooks run was measured with 2.1.353
 /// (research/spikes/agent-state in the design record) and is documented.
-fn turns(ends: &[i64]) {
+fn turns(ends: &[i64], gap: i64) {
+    let (began, mut ahead) = (std::time::Instant::now(), 0);
     for (i, n) in ends.iter().enumerate() {
         if i > 0 {
-            sleep_ms(3000);
+            // The gap goes by on the daemon's clock, among its own timers: what was written
+            // above gets there first. Each turn begins at its time however long the hooks of
+            // the last one took, but never before ph has taken its end for one (2 s).
+            sleep_ms(100);
+            let left = (i as i64 * (gap + 300) - ahead - began.elapsed().as_millis() as i64).max(2100);
+            ahead += left;
+            // Asked right here: a program for it took two seconds to start on a busy machine.
+            let ask = format!(r#"{{"op":"advance","a":{left}}}"#);
+            if let Ok(mut s) = std::os::unix::net::UnixStream::connect(std::env::var("PH_SOCK").unwrap_or_default()) {
+                let _ = s.write_all(&[b"J", &(ask.len() as u32).to_be_bytes()[..], ask.as_bytes()].concat());
+                let _ = std::io::Read::read_to_end(&mut s, &mut Vec::new());
+            }
         }
         out(osc7501("working", "") + "working...\r\n");
         hook(r#"{"hook_event_name":"UserPromptSubmit","prompt":"x"}"#);
@@ -461,8 +473,9 @@ impl FakeProg {
         }
         let s = match line {
             _ if line.starts_with("task ") => {
-                let ends: Vec<i64> = w[1..].iter().map(|n| atoi(n)).collect();
-                std::thread::spawn(move || turns(&ends));
+                let gap = w.iter().find_map(|w| w.strip_prefix("gap=")).map_or(3000, atoi);
+                let ends: Vec<i64> = w[1..].iter().filter(|n| !n.starts_with("gap=")).map(|n| atoi(n)).collect();
+                std::thread::spawn(move || turns(&ends, gap));
                 String::new()
             }
             _ if line.starts_with("report ") => {

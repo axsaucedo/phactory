@@ -9,11 +9,14 @@ expect clients=1 tabs=1 G.fx=on
 split p1 h B fake agent
 focus p1
 phrun L look colours=off
+advance 800
 expect@3 G.quiet>=300
 termkeys G x
+advance 1000
 expect@3 G.fx.cursor.typed=0 G.quiet>=300 G.fx.since.ticks<=60
 say B ask
 expect G.fx.pane.2.state=blocked
+advance 7000
 expect@9 G.fx.pane.2.news=rest G.quiet>=300
 # 88 for the ripple, 160 for the breath, and what x had.
 expect G.fx.since.ticks>=60 G.fx.since.ticks<=330

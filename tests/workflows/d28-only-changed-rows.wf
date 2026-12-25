@@ -33,7 +33,8 @@ expect V.screen~="step 6" V.screen!~="other screen" V.screen~="row 8 same"
 type A 7
 expect V.screen~="step 7"
 type A 8
-expect V.screen~="step 8"
+advance 1500
+expect V.screen~="step 8" V.row.1~=" cat · "
 termkill V 9
 expect clients=0
 term W 60 18

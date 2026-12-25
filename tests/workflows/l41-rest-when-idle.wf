@@ -17,41 +17,50 @@ say W work
 say B ask
 termkeys G x
 expect W.shown=working B.shown=blocked G.fx.level=255 G.quiet<=300 T.quiet<=600
+advance 6500
 expect@9 G.fx.pane.3.news=rest
 expect G.quiet<=300 G.fx.level=255
 # A minute later. The working mark in cells stands too.
 write now "2026-12-26 09:01"
+advance 2000
 expect@6 G.fx.level=0 G.quiet>=900 T.quiet>=900
 expect G.fx.pane.2.state=working G.fx.pane.3.state=blocked G.fx.pane.3.news=rest G.fx.tab.1.state=blocked G.fx.counts="1 1"
 # What a program prints is shown, and wakes nothing.
 termkeys G
 say p1 echo still asleep
 expect G.screen~="still asleep" G.fx.level=0
+advance 800
 expect@4 G.quiet>=600 G.fx.since.ticks=0
 # News: the question of another agent flashes and rests, 1.5 s and not 6. So does one that is done.
 termkeys G
 say W ask
 expect G.fx.pane.2.state=blocked G.fx.pane.2.news=moving
+advance 2300
 expect@4 G.fx.pane.2.news=rest G.quiet>=600 G.fx.level=0
 expect G.fx.since.ticks>=40 G.fx.since.ticks<=190
 say W y
 expect W.shown=working
+advance 2300
 expect@4 G.quiet>=600
 termkeys G
 say W fail
 expect W.shown=error G.fx.pane.2.state=error
+advance 2300
 expect@4 G.fx.pane.2.news=rest G.quiet>=600 G.fx.since.ticks>=30 G.fx.level=0
 say W work
 expect W.shown=working
+advance 2300
 expect@4 G.quiet>=600
 # A key, a click and coming back to the window wake it.
 termkeys G x
 expect G.fx.level=255 G.quiet<=300
 write now "2026-12-26 09:02"
+advance 2000
 expect@6 G.fx.level=0 G.quiet>=600
 termraw G "\x1b[<0;20;10M\x1b[<0;20;10m"
 expect G.fx.level=255 G.quiet<=300
 write now "2026-12-26 09:03"
+advance 2000
 expect@6 G.fx.level=0 G.quiet>=600
 termraw G "\x1b[O"
 expect looking=false
@@ -62,10 +71,11 @@ phrun L look colours=off
 expect G.quiet<=300
 write now "2026-12-26 09:04"
 # What waits for him said so again as he came back, for its 6 s.
+advance 7500
 expect@12 G.quiet>=900
 # And for who wants none of it, it never rests.
 phrun L look colours=always
 expect G.fx.level=255 G.quiet<=300
 write now "2026-12-26 19:00"
-sleep 1500
+advance 1500
 expect G.fx.level=255 G.quiet<=300

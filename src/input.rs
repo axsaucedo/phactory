@@ -3,7 +3,8 @@
 // libghostty-vt's key encoder, set from that pane's terminal modes.
 // Replies to the client's own queries never become events.
 use crate::vt::{self, Key, Mods, Terminal};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ev {

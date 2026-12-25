@@ -51,3 +51,14 @@ termkeys T C-o
 expect@10 p7.text~="folder>"
 termkeys T Enter
 expect p7.text~="in temporary"
+# Words and ^o in one breath: they are there, above the list.
+termkeys T h o w C-o
+expect@10 p7.text~="› how" p7.text~="folder>"
+# Escape typed before the box is up leaves it too.
+termkeys T Escape
+expect p7.text!~="folder>"
+termkeys T Escape
+expect popup=
+termkeys T C-a Space Escape
+expect popup=p8
+expect popup=

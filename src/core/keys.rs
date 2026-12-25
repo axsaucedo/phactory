@@ -11,7 +11,8 @@ use crate::layout::{self, Dir, PaneId};
 use crate::look;
 use crate::rows;
 use crate::vt::{self, Key, Mode, Mods};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// Cells a resize key moves a divider, and how long it repeats.
 const RESIZE_STEP: i32 = 5;
@@ -637,7 +638,7 @@ impl Core {
         let tracking = self.panes.get(&id).is_some_and(|p| p.term.mouse_tracking().unwrap_or(false));
         if click && left && !tracking && m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h {
             let now = Instant::now();
-            let again = self.clicks.0.is_some_and(|t| now.duration_since(t) < CLICK_TIME) && (self.clicks.1, self.clicks.2) == (m.x, m.y);
+            let again = self.clicks.0.is_some_and(|t| now - t < CLICK_TIME) && (self.clicks.1, self.clicks.2) == (m.x, m.y);
             let n = if again { (self.clicks.3 % 3) + 1 } else { 1 };
             self.clicks = (Some(now), m.x, m.y, n);
             let Some(p) = self.panes.get_mut(&id) else { return };

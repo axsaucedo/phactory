@@ -16,9 +16,9 @@ say W work
 expect W.shown=working
 phrun L look
 expect L.out~="lights   20-slow " L.out~="60 30 20-slow" L.out!~="20-slow 15"
-sleep 600
+advance 600
 termkeys G
-sleep 2000
+advance 2000
 expect G.fx.since.ticks>=15 G.fx.since.ticks<=60
 termkeys G C-h
 expect focus=p1 G.fx.ring~="rest" G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
@@ -26,17 +26,17 @@ termkeys G M-2
 expect active=2 G.fx.switch=rest G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
 phrun L look lights=30
 expect L.code=0 G.fx.slow=0
-sleep 600
+advance 600
 termkeys G
-sleep 2000
+advance 2000
 expect G.fx.since.ticks>=25 G.fx.since.ticks<=80
 termkeys G M-1
 expect active=1 G.fx.switch=rest G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
 phrun L look lights=60
 expect L.code=0 G.fx.slow=0
-sleep 600
+advance 600
 termkeys G
-sleep 2000
+advance 2000
 expect G.fx.since.ticks>=80
 phrun L look lights=15
 expect L.code=1 L.err~="lights is one of 60, 30, 20-slow"

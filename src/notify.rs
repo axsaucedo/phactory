@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::mpsc::{Sender, channel};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// A finished agent often goes on by itself at once: only then is it done.
 const SETTLE: Duration = Duration::from_secs(2);

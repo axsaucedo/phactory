@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view install upgrade dev-reinstall helper tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -119,20 +119,36 @@ tools: ## Build the test runner and the fake programs (target/tools)
 
 # How many workflows run at once: see "The suite runs several workflows at once" in
 # adrs/verification.md for how it was chosen. JOBS=1 runs them one after the other.
-JOBS := 8
+JOBS := 10
 comma := ,
-WORKFLOWS := $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS)
+empty :=
+space := $(empty) $(empty)
+# What a workflow runs with. One that passed with these very files and has not changed itself is
+# not run again by `make test`: tmp/passed.txt has their checksums.
+INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(VIEW) Makefile $(shell command -v tmux) $(shell command -v fzf)
+WORKFLOWS = $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS) --passed tmp/passed.txt --inputs '$(subst $(space),$(comma),$(strip $(INPUTS)))'
 
-test: build tools ## Run every workflow in tests/workflows against ph, 8 at once, about 2 minutes (and the binding's one test, and the pictures of ph-view)
+# The binding's tests and the pictures of ph-view, only when a file of theirs changed. ph-view has
+# the processors for itself: it gives its terminal half a second to answer, and beside the
+# workflows its tests did not always make it. $(call once,NAME,FILES,COMMAND)
+once = k=$$({ sysctl -n kern.osversion; find $(2) -type f | sort | xargs shasum -a 256; } | shasum); \
+	if [ -z "$(ALL)$$GOLDEN" ] && [ "$$(cat tmp/passed-$(1) 2>/dev/null)" = "$$k" ]; then echo "$(1): passed before, unchanged"; \
+	else rm -f tmp/passed-$(1); $(3) && echo "$$k" > tmp/passed-$(1); fi
+
+test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests, and the pictures of ph-view)
 	@mkdir -p tmp
-	cargo test --locked --quiet
-	cargo test --locked --quiet $(VIEWER)
-	$(WORKFLOWS) --json tmp/test.json
+	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
+	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
+	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
+	wait $$units || bad=1; cat tmp/units.log; exit $$bad
+
+test-all: ## Run everything whatever passed before: the check before a merge
+	@$(MAKE) test ALL=1
 
 test-quick: build tools ## Run only the workflows whose names start with ONLY, for use while developing: make test-quick ONLY=q (or ONLY=q,p0)
 	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
 	@mkdir -p tmp
-	$(WORKFLOWS) --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
+	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
 lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
