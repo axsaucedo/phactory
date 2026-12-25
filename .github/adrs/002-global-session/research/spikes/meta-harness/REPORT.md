@@ -164,3 +164,4 @@ Ctrl-C in the first window ends all of it. It uses your login for the model serv
 - Stand-ins only, with short and clean screens.
 - Four runs with Haiku, one each with Sonnet and Pydantic. Between the first and the second run of Haiku the code and the prompt were changed, and a sentence about the tried schedule and the mark after his own answer were changed later. So the numbers are of slightly different versions.
 - The first transcript ends at scene 4: I stopped it, since a stand-in did not react and the day hung.
+- Used in all: 178 of 300 calls, 647,000 of 1,500,000 tokens, about 25 cents without the Pydantic run, whose cost was not read.
