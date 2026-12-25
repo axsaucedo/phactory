@@ -567,7 +567,7 @@ pub fn fake_bin(fake: &str) -> String {
         mkdir_all(&dir, 0o755);
         use std::os::unix::fs::MetadataExt;
         let ino = |path: &str| std::fs::metadata(path).map(|m| m.ino()).ok();
-        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "open"] {
+        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty"] {
             // Already this build's: another workflow may be starting it now.
             if ino(&format!("{dir}/{n}")) == ino(fake) {
                 continue;

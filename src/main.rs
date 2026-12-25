@@ -11,7 +11,6 @@ mod fx;
 mod index;
 mod input;
 mod layout;
-mod link;
 mod look;
 mod marks;
 mod notify;
@@ -252,7 +251,6 @@ fn main() {
         },
         "hook" => client::hook(),
         "index" => say(find::index()),
-        "link" => say(link::link(&arg(1))),
         "move" => match direction(&arg(1)) {
             Some(d) => quiet(json!({"op": "move-focus", "pane": a.get(2).map_or(me, |p| client::pane(p)), "dir": d})),
             None => wrong(),

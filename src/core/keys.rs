@@ -31,8 +31,6 @@ pub(super) enum Drag {
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
     /// Moving the sidebar's edge, held this many cells right of it.
     Side { grab: i32 },
-    /// alt+click on what is a link or a path at (column, row): it opens at the release.
-    Link { pane: PaneId, x: i32, y: i32 },
 }
 
 impl Core {
@@ -604,11 +602,6 @@ impl Core {
         if r.w < 1 || r.h < 1 {
             return; // squeezed to nothing by a small window: no cell to point at
         }
-        // alt+click, whatever the program asked for. On anything else it is the program's.
-        if click && left && m.b & 8 != 0 && self.link_at(id, m.x - r.x, m.y - r.y).is_some() {
-            self.drag = Some(Drag::Link { pane: id, x: m.x - r.x, y: m.y - r.y });
-            return;
-        }
         // A left press in a pane whose program did not ask for the mouse:
         // one starts a selection if it drags, two select a word and three a
         // row, copied at once, as tmux's.
@@ -682,7 +675,6 @@ impl Core {
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Side { grab } => self.set_side_width(m.x - grab),
-            Drag::Link { .. } => self.drag = None, // he thought better of it
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };
@@ -726,49 +718,11 @@ impl Core {
     /// The button came up: the selection is copied. A pane that was live is
     /// live again; one that was scrolled back stays where it is.
     fn drag_end(&mut self, d: Drag) {
-        if let Drag::Link { pane, x, y } = d {
-            return self.open_link(pane, x, y);
-        }
         let Drag::Select { pane, on: true, live, .. } = d else { return };
         self.copy_selection(pane);
         if let Some(p) = self.panes.get_mut(&pane).filter(|_| live) {
             p.show(None);
         }
-    }
-
-    /// The link of a cell of a pane, or the word there if it looks like a path or an
-    /// address: that is in the cells that are drawn anyway.
-    fn link_at(&self, id: PaneId, x: i32, y: i32) -> Option<String> {
-        let row = self.panes.get(&id)?.drawn.as_ref()?.cells.get(usize::try_from(y).ok()?)?;
-        let x = usize::try_from(x).ok()?;
-        if let Some(l) = &row.get(x)?.link {
-            return Some(l.split_once(';')?.1.into());
-        }
-        let part = |c: &crate::draw::Cell| !c.text().is_empty() && !"\"'`()[]{}<>|,;".contains(c.ch);
-        let from = row[..=x].iter().rposition(|c| !part(c)).map_or(0, |i| i + 1);
-        let word: String = row.get(from..)?.iter().take_while(|c| part(c)).map(|c| c.text()).collect();
-        let word = word.trim_end_matches(['.', ':']);
-        (from <= x && word.contains('/')).then(|| word.into())
-    }
-
-    /// `ph link` in the folder of the pane, on a thread: a disk can take its time.
-    fn open_link(&mut self, id: PaneId, x: i32, y: i32) {
-        let (Some(link), Some(p), Ok(ph), Some(dir)) = (self.link_at(id, x, y), self.panes.get(&id), std::env::current_exe(), self.dir()) else { return };
-        let mut cmd = std::process::Command::new(ph);
-        cmd.args(["link", &link]).env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env("PH_PANE", &p.name).current_dir(self.fg_info(p).cwd);
-        let tx = self.tx.clone();
-        use std::{io::Read, process::Stdio};
-        std::thread::spawn(move || {
-            // Not its status: the core reaps every child, and may be first.
-            let mut said = String::new();
-            match cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn() {
-                Ok(mut c) => drop(c.stderr.take().map(|mut e| e.read_to_string(&mut said))),
-                Err(e) => said = e.to_string(),
-            }
-            if !said.trim().is_empty() {
-                let _ = tx.send(super::Msg::Failed(link, said.trim().into()));
-            }
-        });
     }
 
     /// Stop painting the selection that was copied last.
