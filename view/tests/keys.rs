@@ -306,6 +306,8 @@ fn anything_in_any_order() {
             h.take(3, 1);
         }
     }
+    // It may still be drawing what came of the last hundred.
+    h.take(5000, 1000);
     assert!(h.child.try_wait().unwrap().is_none(), "it ended");
     h.does("\x1b[27u");
     h.does("\x1b[27u");

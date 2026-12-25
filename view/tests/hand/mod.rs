@@ -35,6 +35,7 @@ impl Hand {
         let (tty, slave) = unsafe {
             assert_eq!(libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null_mut(), &mut size), 0);
             libc::fcntl(m, libc::F_SETFD, libc::FD_CLOEXEC);
+            libc::fcntl(m, libc::F_SETFL, libc::O_NONBLOCK);
             (File::from_raw_fd(m), File::from_raw_fd(s))
         };
         let end = || Stdio::from(slave.try_clone().unwrap());
@@ -63,7 +64,15 @@ impl Hand {
     }
 
     pub fn send_bytes(&mut self, b: &[u8]) {
-        self.tty.write_all(b).unwrap();
+        // Neither side reads while it writes, so with both ways full both would wait for ever.
+        let mut b = b;
+        while !b.is_empty() {
+            match self.tty.write(b) {
+                Ok(n) => b = &b[n..],
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => self.take(20, 0),
+                Err(e) => panic!("the reader is gone: {e}"),
+            }
+        }
     }
 
     /// Take what comes until nothing has for this long.
