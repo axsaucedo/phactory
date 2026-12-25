@@ -324,8 +324,8 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// An agent started with --session-id X comes back with --resume X, or as it
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
-    // The lead's own program finds its conversation by itself (lead.rs).
-    if argv.get(1).is_some_and(|a| a == "lead-run") {
+    // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
+    if argv.get(1).is_some_and(|a| a == "lead-run" || a == "harness") {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
