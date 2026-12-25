@@ -68,6 +68,8 @@ pub enum Msg {
     ClientReq(u64, Box<Req>),
     /// One program or more ended (SIGCHLD).
     Exited,
+    /// A command that the daemon started for him failed: which, and why.
+    Failed(String, String),
     SubGone(u64),
     Shutdown,
 }
@@ -458,6 +460,7 @@ impl Core {
                 }
                 let _ = reply.send(rep);
             }
+            Msg::Failed(what, why) => self.say(&what, why),
             Msg::Exited => {
                 // Nobody else reaps, so a pid is not another process's before
                 // the core has found its pane.
