@@ -152,7 +152,7 @@ fn recent(changed: i64) -> f64 {
     8.0 * 0.5f64.powf((index::now() - changed).max(0) as f64 / (30.0 * 86400.0))
 }
 
-fn age(t: i64) -> String {
+pub fn age(t: i64) -> String {
     let s = (index::now() - t).max(0);
     match s {
         0..60 => "now".into(),

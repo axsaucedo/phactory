@@ -371,6 +371,7 @@ ph auto                           # what runs by itself: last, next, overdue; ph
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # notifications: what is set (see Notifications)
+ph waiting                        # who waits for you now, the newest first, and why
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands

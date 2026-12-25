@@ -9,6 +9,7 @@ use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::draw;
 use crate::fx::Win;
+use crate::index;
 use crate::input::{self, Decoder};
 use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
@@ -673,7 +674,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "children": children::json(p),
+                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,
