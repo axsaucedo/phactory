@@ -1,0 +1,28 @@
+# Proposed plan: plugins, built and proven
+
+
+The spike patches show the size. The code is written anew on today's `main`, since from the third patch on they clash with it.
+
+## Pull request 1: command, key, view, kind of file
+
+
+## Pull request 2: the feed
+
+
+If either grows past one and a half times its number, I stop and say why.
+
+## How it is verified
+
+1. **Workflows first.** Each piece has a workflow that fails before it and passes after. The nine of the spike are the start. New ones: a broken manifest, a key that is taken, a hanging command, a feed that floods, one that is killed, one that ends at once, a restart of ph with an open row, `opens` with and without the program installed.
+3. **Someone who tries to break it.** After each pull request a fresh worker gets only the page and the binary, and the task to make ph hang, lose his focus or leave something behind.
+4. **Fresh agents again.** Three new tasks from `docs/plugins.md` with Sonnet 5.6, at most 40 tool calls or 20 minutes each. Done when all three work and none names a wrong line on the page. At most two rounds, so six runs. A try cost about 0.40 dollars at list price.
+5. **The gates.** `make test-all`, `make lint` and `make bench` before each report, and `make battery` once at the end. Speed must not get worse with ten plugins installed and one feed running.
+
+## Who does what
+
+One Opus 5.6 worker builds, one pull request at a time, in a worktree of its own. A second one only breaks. I read every diff, run the gates myself and drive each plugin by hand. Reports say what I ran, what a worker said, and what nobody ran.
+
+## What stays his
+
+- How it looks in his real Ghostty window. No test shows that.
+- Downloads: none are planned.
