@@ -115,6 +115,7 @@ fn a_paste() {
     h.send("\x1b[200~first\r\nq\rthi");
     std::thread::sleep(std::time::Duration::from_millis(150));
     h.does("rd\x1b[3~\n\nlast\x1b[201~ and on");
+    assert_eq!(h.field(), ["first", "q", "third[3~", "", "last and on"]);
     h.does("\r");
     assert_eq!(h.notes(), "page.md:1: first\n    q\n    third[3~\n    \n    last and on\n    > Plan\n");
     // Into a search as one line, and into the page not at all.
@@ -122,6 +123,65 @@ fn a_paste() {
     assert!(h.foot().contains("1 of 1"), "{}", h.foot());
     h.does("\x1b[200~q\x1b[201~");
     assert!(h.child.try_wait().unwrap().is_none(), "a pasted q closed the page");
+}
+
+/// A long note is in view as he types it: it goes on in the next row, and past six the
+/// cursor's rows stay in view.
+#[test]
+fn a_long_note() {
+    let mut h = noting("long", "");
+    let words = |n: std::ops::Range<usize>| n.map(|i| format!("word{i:02} ")).collect::<String>();
+    for i in 0..20 {
+        h.send(&words(i..i + 1));
+        h.take(20, 5);
+    }
+    h.look();
+    let last = |h: &Hand| h.field().last().unwrap().to_string();
+    assert_eq!(h.field(), [words(0..13).trim(), words(13..20).trim()]);
+    assert_eq!(h.cursor, Some((29, 2 + 7 * 7)));
+    h.does(&words(20..99));
+    assert_eq!((h.field().len(), last(&h).ends_with("word98")), (6, true), "{:?}", h.field());
+    // Up, and to the first row, which comes into view. Then down again.
+    h.does(&"\x1b[A".repeat(20));
+    assert_eq!((h.field()[0].starts_with("word00"), h.cursor), (true, Some((24, 2))));
+    h.does(&"\x1b[B".repeat(20));
+    assert!(last(&h).ends_with("word98"));
+    // A word longer than a row is broken, and the cursor is never outside.
+    h.does(&format!("\x15{}", "x".repeat(250)));
+    assert_eq!(h.field().iter().map(|r| r.len()).collect::<Vec<_>>(), [96, 96, 58]);
+    assert_eq!(h.cursor, Some((29, 2 + 58)));
+    // Lines of his own: alt+Enter, shift+Enter and ctrl+j.
+    h.does("\x15a\x1b\rb\x1b[13;2uc\nd");
+    assert_eq!(h.field(), ["a", "b", "c", "d"]);
+    h.does("\r");
+    assert_eq!(h.notes(), "page.md:1: a\n    b\n    c\n    d\n    > Plan\n");
+}
+
+/// In a window of another size it is laid out again, and what he types while the reader
+/// asks for that size is not lost. A window of few rows and columns has it too.
+#[test]
+fn a_note_in_a_window_that_changes() {
+    let mut h = noting("resize", "a note of some more words than one row of the small window has");
+    h.resize((30, 8));
+    h.answer(", and");
+    h.look();
+    h.does(" more");
+    let all = h.field().join(" ");
+    assert_eq!(all, "a note of some more words than one row of the small window has, and more");
+    assert_eq!((h.rows.len(), h.cursor.unwrap().0), (8, 7));
+    assert!(h.rows.iter().all(|r| r.chars().count() <= 30), "{:?}", h.rows);
+    h.resize((20, 3));
+    h.answer("");
+    h.look();
+    h.does("!");
+    assert_eq!(h.field(), ["has, and more!"]);
+    // And the file is gone meanwhile, as when an agent moves it: the page stays.
+    std::fs::remove_file(h.dir.join("page.md")).unwrap();
+    h.resize((100, 30));
+    h.answer("");
+    h.look();
+    h.does("\r");
+    assert!(h.notes().starts_with("page.md:1: a note of") && h.notes().ends_with("more!\n    > Plan\n"), "{}", h.notes());
 }
 
 /// With the mouse while he writes: the note stays open and about what it was about.

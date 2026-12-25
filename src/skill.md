@@ -59,13 +59,16 @@ He asks you to open a file for him to read or review: open it, wait until he clo
 ph view docs/plan.md --json        # {"pane":"p7","notes":"/Users/sam/.ph/notes/plan-1.txt"}
 ph wait p7 --state closed          # returns when he closes it: run it in the background
 cat /Users/sam/.ph/notes/plan-1.txt
-# docs/plan.md:14: too long, cut this in two
+# docs/plan.md:14: too long, cut this in two:
+#     what it owns, and what it does not
 #     > The daemon owns every pane, and so
+# docs/plan.md:31: (unfinished) and here I would
+#     > Later we add
 ```
 
 The file is the signal: it is not there while the page is open, and it is there once the page is closed. So if `ph wait` says `no such pane` or that the program failed, read the file all the same. What is in it:
 
-- Notes: each has its line in the file, what he wrote, and the text it is about. Act on them.
+- Notes: each begins with the file and the line, then what he wrote. Further lines of it are set in by 4 spaces, and the text it is about comes last, after `>`. Act on them. `(unfinished)` is one that he was still writing when the page closed: ask before you act on that.
 - `no notes`: he closed it and wrote nothing. Go on, but it does not say that he agrees.
 - `closed early: ` and why, as the last line: it was not he who closed it. What he had written until then is above it.
 

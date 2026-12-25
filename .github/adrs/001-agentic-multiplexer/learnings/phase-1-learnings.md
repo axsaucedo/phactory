@@ -322,3 +322,7 @@ Appended as they happen, newest last.
 - 2026-12-25. Notes. An option that switches a key on was found by nobody: he pressed `c` on a page and nothing happened. What a page can do must not hang on how it was opened.
 - 2026-12-25. Notes. `ph-view` ended with 0 after SIGTERM and SIGHUP, as after `q`, so a reader that was ended from outside looked like a page he had closed. It ends with 1 now.
 - 2026-12-25. Notes. A file that comes only when the page closes is worth nothing if a daemon that dies takes the promise with it. The draft on disk is what lets the next daemon keep it.
+- 2026-12-25. Notes. He met three bugs in his first ten minutes with the field for notes, and our workflows none: they typed one short tidy note, in a window without the sidebar. Tests of something he types into now send the bytes of real terminals, cut in pieces and in any order (`view/tests/keys.rs`).
+- 2026-12-25. Notes. The sidebar was asked for each click before the popup over it. Whatever floats over all of the window has to be asked first, and a test of a popup needs the sidebar open.
+- 2026-12-25. Notes. While the reader asks the terminal for its size it threw away what was typed. Take the answers out of the input and leave the rest.
+- 2026-12-25. Notes. A worktree called `notes` made `n01`, `n03` and `n04` fail: they look for that word in paths. Do not name a worktree by a common word.

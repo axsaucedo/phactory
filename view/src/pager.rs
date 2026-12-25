@@ -79,7 +79,7 @@ struct About {
 }
 
 /// The rows a note has at most. In more it scrolls.
-const HIGH: usize = 1;
+const HIGH: usize = 6;
 
 impl About {
     /// The note in the file: its other lines are set in, as what it is about is.
