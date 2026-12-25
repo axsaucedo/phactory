@@ -224,8 +224,29 @@ pub fn write_all(mut f: &File, mut b: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// By its first byte, since all that a client ever wrote is searched again and again.
 pub fn find(b: &[u8], what: &str) -> Option<usize> {
-    b.windows(what.len()).position(|w| w == what.as_bytes())
+    let mut at = 0;
+    loop {
+        // SAFETY: memchr reads within the rest of the slice and returns a place in it, or null.
+        let p = unsafe { libc::memchr(b[at..].as_ptr().cast(), what.as_bytes()[0].into(), b.len() - at) };
+        if p.is_null() {
+            return None;
+        }
+        at = p as usize - b.as_ptr() as usize;
+        if b[at..].starts_with(what.as_bytes()) {
+            return Some(at);
+        }
+        at += 1;
+    }
+}
+
+fn count(mut b: &[u8], what: &str) -> usize {
+    let mut n = 0;
+    while let Some(i) = find(b, what) {
+        (b, n) = (&b[i + 1..], n + 1);
+    }
+    n
 }
 
 /// The text of every cell, row by row.
@@ -318,7 +339,8 @@ fn logos(row: &[String], styles: &[String], held: &BTreeMap<u32, String>) -> Vec
 /// number of each and its data as sent. One that is not in place has a `-` before.
 fn held(out: &[u8]) -> BTreeMap<u32, String> {
     let (mut all, mut last) = (BTreeMap::new(), 0);
-    for c in lossy(out).split("\x1b_G").skip(1).filter_map(|c| c.split_once("\x1b\\")) {
+    let Some(first) = find(out, "\x1b_G") else { return all };
+    for c in lossy(&out[first..]).split("\x1b_G").skip(1).filter_map(|c| c.split_once("\x1b\\")) {
         let (head, data) = c.0.split_once(';').unwrap_or((c.0, ""));
         let key = |k: &str| head.split(',').find_map(|w| w.strip_prefix(k)?.strip_prefix('='));
         let id = key("i").and_then(|i| i.parse().ok()).unwrap_or(last);
@@ -340,7 +362,8 @@ fn held(out: &[u8]) -> BTreeMap<u32, String> {
 /// The pictures that were sent, in their order, each with its size in pixels and
 /// how much of that is not left clear.
 fn pictures(out: &[u8]) -> Vec<String> {
-    let all = lossy(out);
+    let Some(first) = find(out, "\x1b_Ga=t,") else { return Vec::new() };
+    let all = lossy(&out[first..]);
     all.split("\x1b_Ga=t,").skip(1).filter_map(|p| {
         let of = |k: &str| p.split(';').next()?.split(',').find_map(|w| w.strip_prefix(k)?.parse::<u32>().ok());
         // Its data comes in parts, the last of which says m=0; what puts it in place has none.
@@ -363,7 +386,7 @@ fn links(out: &[u8]) -> Vec<&[u8]> {
 
 /// What stands between the last `start` and the string terminator after it.
 fn last_osc<'a>(b: &'a [u8], start: &str) -> Option<&'a [u8]> {
-    let i = b.windows(start.len()).rposition(|w| w == start.as_bytes())?;
+    let i = (0..b.len()).rev().find(|i| b[*i] == start.as_bytes()[0] && b[*i..].starts_with(start.as_bytes()))?;
     let rest = &b[i + start.len()..];
     find(rest, "\x1b\\").map(|j| &rest[..j])
 }
@@ -728,14 +751,14 @@ impl Term {
         m.insert(format!("{name}.tty"), if cooked { "cooked" } else { "raw" }.into());
         m.insert(format!("{name}.code"), self.proc.code());
         let s = self.seen.lock().unwrap();
-        m.insert(format!("{name}.bells"), s.out.iter().filter(|b| **b == 7).count().to_string());
+        m.insert(format!("{name}.bells"), count(&s.out, "\x07").to_string());
         if let Some(t) = last_osc(&s.out, "\x1b]2;") {
             m.insert(format!("{name}.title"), lossy(t));
         }
         // The last clipboard write (OSC 52) the client sent its terminal, decoded.
         let clip = last_osc(&s.out, "\x1b]52;c;").map_or(Vec::new(), b64_decode);
         m.insert(format!("{name}.clip"), lossy(&clip));
-        m.insert(format!("{name}.frames"), s.out.windows(8).filter(|w| *w == b"\x1b[?2026h").count().to_string());
+        m.insert(format!("{name}.frames"), count(&s.out, "\x1b[?2026h").to_string());
         m.insert(format!("{name}.quiet"), now().saturating_duration_since(s.last).as_millis().to_string());
         let ids: std::collections::BTreeSet<&[u8]> = links(&s.out).into_iter().filter(|l| *l != b";").map(|l| l.split(|c| *c == b';').next().unwrap_or_default()).collect();
         m.insert(format!("{name}.links.ids"), ids.len().to_string());
@@ -744,7 +767,7 @@ impl Term {
         m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
         let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
-        let ticks = s.out[s.keyed.min(s.out.len())..].windows(5).filter(|w| *w == b";17;#").count();
+        let ticks = count(&s.out[s.keyed.min(s.out.len())..], ";17;#");
         m.insert(format!("{name}.fx.since.ticks"), ticks.to_string());
         for (k, t) in [("first", s.first), ("over", s.over)] {
             m.insert(format!("{name}.since.{k}"), t.map_or(String::new(), |t| t.duration_since(s.keyed_at).as_millis().to_string()));
@@ -895,7 +918,6 @@ impl Daemon {
             if !t.composed || !t.proc.alive() || s.tabs.is_empty() || (cols, rows) != (s.cols, s.rows) || s.clients == 0 {
                 continue;
             }
-            let mut m = Keys::new();
             let frames = || call(&t.sock, &op("frames"), Duration::from_secs(5)).map(|r| r.0.text).unwrap_or_default();
             let (said, sent) = all_sent.entry(&t.sock).or_insert_with(|| (frames(), Vec::new()));
             let v = t.screen();
@@ -908,17 +930,18 @@ impl Daemon {
                 *sent = serde_json::from_str(said).unwrap_or_default();
             }
             let shows = v.as_ref().cloned().unwrap_or_default();
-            let wrong = bad.len();
+            let (wrong, checked) = (bad.len(), t.good.lock().unwrap().0);
             if let Some(m) = moved(&shows.cells, &shows.plain) {
                 bad.push(format!("client {name} in a terminal that counts each character: {m}"));
             }
             let links = &shows.links;
             let held = held(&t.seen.lock().unwrap().out);
-            t.keys_of(name, v, false, &mut m);
             let other = |f: &Sent| (f.links != *links).then(|| format!("its links are {links}, and {} were sent", f.links));
             let off: Vec<String> = sent.iter().map_while(|f| astray(&shows.cells, &f.cells).or_else(|| other(f)).or_else(|| misplaced(&shows.cells, &shows.styles, f, &held))).collect();
             // A program's bytes in a link must not reach the terminal as commands.
-            if let Some(l) = self::links(&t.seen.lock().unwrap().out).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
+            // Those from before the last look in order are checked, but for one that was cut there.
+            let since = checked.saturating_sub(4096);
+            if let Some(l) = self::links(&t.seen.lock().unwrap().out[since..]).into_iter().find(|l| l.len() > 2044 || l.iter().any(|b| !(0x20..0x7f).contains(b))) {
                 bad.push(format!("client {name}: a link was sent that a terminal could take for commands, or drop: {}", quote(l)));
             }
             // Under a program that never stops printing it is behind by a frame, always.
@@ -927,13 +950,14 @@ impl Daemon {
             if behind && frames() == *said && !proc_state(t.proc.pid).starts_with('T') {
                 bad.push(format!("client {name} does not show what it was sent: {}", off.first().map_or("no frame", |s| s)));
             }
-            let pictures = m.get(&format!("{name}.pictures")).cloned().unwrap_or_default();
-            for l in (0..rows).filter_map(|y| m.get(&format!("{name}.logos.{y}"))).flat_map(|l| l.split(", ")).filter(|l| !l.is_empty() && !l.starts_with("picture ")) {
-                if !pictures.split(", ").any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
+            let drawn: Vec<String> = shows.cells.iter().zip(&shows.styles).flat_map(|(c, s)| logos(c, s, &held)).filter(|l| !l.starts_with("picture ")).collect();
+            let sent = if drawn.is_empty() { Vec::new() } else { pictures(&t.seen.lock().unwrap().out) };
+            for l in drawn {
+                if !sent.iter().any(|s| s.rsplit_once(' ').is_some_and(|s| s.0 == l)) {
                     bad.push(format!("client {name}: the logo {l:?} is shown and its picture was not sent"));
                 }
             }
-            let row0 = m.get(&format!("{name}.row.0")).cloned().unwrap_or_default();
+            let row0 = shows.rows.first().cloned().unwrap_or_default();
             // The logo as far as it has room, a slope or a blank, and the first tab.
             let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);
             // Scrolled, `‹3` says that the first one here is the 4th.
