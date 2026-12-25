@@ -309,8 +309,12 @@ fn turns(ends: &[i64], gap: i64) {
             sleep_ms(100);
             let left = (i as i64 * (gap + 300) - ahead - began.elapsed().as_millis() as i64).max(2100);
             ahead += left;
-            let ask = format!(r#""$PH_BIN" do "$PH_SOCK" '{{"op":"advance","a":{left}}}'"#);
-            let _ = Command::new("/bin/sh").args(["-c", &ask]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            // Asked right here: a program for it took two seconds to start on a busy machine.
+            let ask = format!(r#"{{"op":"advance","a":{left}}}"#);
+            if let Ok(mut s) = std::os::unix::net::UnixStream::connect(std::env::var("PH_SOCK").unwrap_or_default()) {
+                let _ = s.write_all(&[b"J", &(ask.len() as u32).to_be_bytes()[..], ask.as_bytes()].concat());
+                let _ = std::io::Read::read_to_end(&mut s, &mut Vec::new());
+            }
         }
         out(osc7501("working", "") + "working...\r\n");
         hook(r#"{"hook_event_name":"UserPromptSubmit","prompt":"x"}"#);
