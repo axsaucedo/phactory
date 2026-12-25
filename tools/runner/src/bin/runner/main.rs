@@ -264,8 +264,9 @@ fn run_workflows(cmd: &str, dirs: &[String], only: &str, jobs: usize, repeat: us
     });
     let mut results = results.into_inner().unwrap();
     before.write(&names, &keys, done, &results);
-    // What was not run keeps its line of the last time: how long it takes is asked next time.
-    let old = last["results"].as_array().into_iter().flatten().filter(|r| !results.iter().any(|n| n["name"] == r["name"])).cloned().collect::<Vec<_>>();
+    // Of what was not run only how long it took, for the order of the next run.
+    let old = last["results"].as_array().into_iter().flatten().filter(|r| !results.iter().any(|n| n["name"] == r["name"]));
+    let old: Vec<_> = old.map(|r| serde_json::json!({"name": r["name"], "ms": r["ms"], "ran": false})).collect();
     results.sort_by_key(|r| r["name"].to_string());
     let passed = results.iter().filter(|r| r["ok"] == true).count();
     let failed = results.len() - passed;
