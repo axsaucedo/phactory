@@ -2,9 +2,7 @@
 
 φactory (phactory; the command is `ph`) is a terminal multiplexer for people who run many coding agents at once: tabs and splits that show what each agent is doing, and commands that let agents use it too.
 
-<!-- The picture goes here. It is not recorded yet:
-![ph in a Ghostty window, with several agents at work](docs/screenshots/hero.png)
--->
+<!-- The picture goes here when it is recorded: docs/screenshots/hero.png, "ph in a Ghostty window, with several agents at work". -->
 
 - **You see your agents.** Its tab, its pane and one list of all panes show whether it is working, blocked, done, idle or failed. ph has that from the agent itself (Claude Code, Codex and Copilot CLI) and does not guess it from the screen.
 - **Nothing is lost when you close the window.** A daemon in the background owns the panes. After a crash or a reboot the tabs, splits and folders come back, and the agents are resumed in their own conversations. Other programs and the scrollback are not.
