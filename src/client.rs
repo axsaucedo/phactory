@@ -174,7 +174,8 @@ fn become_new(path: &[u8]) -> String {
     format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
-/// `ph hook`, which Claude Code runs when a turn begins and when it ends
+/// `ph hook`, which Claude Code runs when a turn begins, when it ends, and when a
+/// permission is asked for
 /// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
 /// nothing and never fails: a word of ours would reach the agent, and an error
 /// him. After 2 s it gives up.
@@ -188,13 +189,25 @@ pub fn hook() -> i32 {
     let mut said = Vec::new();
     let _ = std::io::stdin().read_to_end(&mut said);
     let e: Value = serde_json::from_slice(&said).unwrap_or_default();
-    let (text, behind) = match e["hook_event_name"].as_str() {
-        Some("UserPromptSubmit") => ("began", 0),
-        Some("Stop") => ("ended", e["background_tasks"].as_array().map_or(0, Vec::len)),
+    let (mut behind, mut who, mut question) = (0, "", String::new());
+    let text = match (e["hook_event_name"].as_str(), e["agent_id"].as_str()) {
+        (Some("UserPromptSubmit"), _) => "began",
+        (Some("Stop"), _) => {
+            behind = e["background_tasks"].as_array().map_or(0, Vec::len);
+            "ended"
+        }
+        // Of a subagent: the agent reports its own. In the words of its record, by which
+        // the two are known to be one question.
+        (Some("PermissionRequest"), Some(id)) => {
+            let what = ["command", "file_path"].iter().find_map(|k| e["tool_input"][k].as_str()).map_or(String::new(), |w| format!(": {w}"));
+            who = id;
+            question = format!("approve {}{what}", e["tool_name"].as_str().unwrap_or("a tool")).chars().map(|c| if c.is_control() { ' ' } else { c }).take(2000).collect();
+            "asks"
+        }
         _ => return 0,
     };
     if !nested && !my_pane().is_empty() {
-        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "v": proto::PROTO}).to_string());
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "v": proto::PROTO}).to_string());
     }
     0
 }

@@ -214,6 +214,8 @@ Each of `panes`:
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
 | `auto` | The automation whose run it is or was, else empty. |
 | `shell` | Whether its own shell is in front, so that what is typed is a command. |
+| `msg` | The agent's own message from its last OSC 7501 report, or `2 things still running` for one that has ended its turn with that many behind it. When a child asks, the child's name comes first: `docs: approve Bash: make`. |
+| `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
@@ -270,6 +272,11 @@ A pane's program is started on a new pty with the pane's size, as a session lead
 
 
 The decoded `msg` may have 2,048 bytes of UTF-8 and no newline: with more, or with one, the whole report is dropped, state and all. A program that is not sure folds its blanks and cuts.
+
+**Children.** A record with `id=<id>` is not the agent's own state but that of a child: `ESC ] 7501 ; state=<s> : id=<id> [: title=<base64>] ... ESC \`. Claude Code sends one for each subagent, at every depth, and for its background shells: `working` with the name as `title` when it starts, and `clear` when it ends. A subagent that waits for one of its own is cleared and comes back. None says who its parent is, so a nested one looks like any other. ph keeps them per pane (`children`, section 4), at most 256. One goes with a record of its own that says `clear`, `done` or `error`. All go when the agent itself reports `done` or `idle`, since Claude Code stays `working` for as long as anything runs behind it, and when the agent or the pane's program is gone. They are not saved: after a restart the list is empty until the agent reports again.
+
+
+Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permission:id=startup/hooks` before any record of its own. It has no title, so the row does not count it, and the pane is `blocked` with `startup/hooks` as its message until the record is cleared.
 
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.

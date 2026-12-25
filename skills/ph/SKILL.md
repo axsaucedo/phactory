@@ -120,13 +120,19 @@ Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
 | `quit`, `closed` | only from `ph wait`, with exit 1 unless you asked for it with `--state`: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
 
+The subagents of another agent: `children` in `ph ls --json` has, for each that its agent reports, an `id`, a `name`, a `state`, the `question` it asks and `since` when (seconds, as `date +%s`). Claude Code reports its own, at any depth but without saying whose child one is, and its background commands too; Codex and Copilot report none, so an empty list there does not say that none runs. A subagent that waits for a permission makes its pane `blocked`, with its name first in `message`, so `ph wait` ends there as for the agent itself. What a subagent found out is not in ph: its result goes to the agent that started it, so ask that one.
+
+```sh
+ph ls --json | jq -r '.[] | .pane as $p | .children[] | "\($p) \(.name): \(.state) \(.question)"'
+```
+
 Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
 
 ## Commands
 
 ### Look around
 
-- `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), and whether its shell waits for a command (shell). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart. Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"Bash: make","session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]`
+- `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart. Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]`
 - `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
 - `ph help [COMMAND]`: every command, or one; so does ph COMMAND --help. Prints this.
 

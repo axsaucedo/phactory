@@ -2,6 +2,7 @@
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
+use super::children::Child;
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::agents::{self, Session};
@@ -36,12 +37,21 @@ const MAX_CLIP: usize = 1 << 20;
 /// one that never lets go must not freeze its pane.
 const HOLD_MAX: Duration = Duration::from_secs(1);
 
+/// A status report (OSC 7501). With an id it is not the agent's own (children.rs).
+pub(super) struct Report {
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) state: &'static str,
+    pub(super) kind: &'static str,
+    pub(super) msg: String,
+}
+
 /// What a terminal's callbacks saw during one vt_write.
 #[derive(Default)]
 pub(super) struct Seen {
     /// Status reports and shell prompt marks (None), in the order they came:
     /// a prompt then an agent's first report must end as the report.
-    pub(super) status: Vec<Option<(String, String, String)>>,
+    pub(super) status: Vec<Option<Report>>,
     /// Columns, rows and the cell size in pixels, for size queries; None
     /// until a client has said how big its cells are.
     pub(super) size: Option<(u16, u16, u32, u32)>,
@@ -65,9 +75,9 @@ impl vt::Effects for Fx {
         self.input.send(data.to_vec());
     }
     fn program_status(&mut self, r: vt::ProgramStatus) {
-        if let Some((st, k)) = status_names(&r) {
-            let msg = String::from_utf8_lossy(r.message).into_owned();
-            self.seen.borrow_mut().status.push(Some((st.into(), k.into(), msg)));
+        if let Some((state, kind)) = status_names(&r) {
+            let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+            self.seen.borrow_mut().status.push(Some(Report { id: text(r.id), title: text(r.title), state, kind, msg: text(r.message) }));
         }
     }
     fn prompt_start(&mut self) {
@@ -168,8 +178,14 @@ pub struct Pane {
     pub(super) credit: Arc<Credit>,
     pub cols: u16,
     pub rows: u16,
+    /// What it shows, with its message `msg`: its agent's own state, or that a child waits.
     pub state: String,
     pub kind: String,
+    /// What its agent said last of itself: state, message, kind.
+    pub(super) own: (String, String, String),
+    pub(super) children: Vec<Child>,
+    /// How many of them have a name: what its row says, counted when a record comes.
+    pub(super) count: usize,
     pub unseen: bool,
     /// When it last became blocked, failed or done: since when it waits for
     /// the owner, if it does.
@@ -487,6 +503,9 @@ impl Core {
                 rows,
                 state: "none".into(),
                 kind: String::new(),
+                own: ("none".into(), String::new(), String::new()),
+                children: Vec::new(),
+                count: 0,
                 unseen: false,
                 waiting: Instant::now(),
                 since: Instant::now(),
@@ -607,7 +626,7 @@ impl Core {
             // The state is for whoever reported it to lose: not an agent that a program
             // started in its own job, and not that program when the agent leaves.
             let left = match p.reporter {
-                Some(r) if p.state != "none" => !lives(r),
+                Some(r) if p.state != "none" || !p.children.is_empty() => !lives(r),
                 _ => p.had && !runs,
             };
             (p.had, p.quit) = (runs, (p.quit || left) && !runs);
@@ -644,9 +663,6 @@ impl Core {
 }
 
 fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
-    if !r.id.is_empty() {
-        return None; // only the root record is the pane's own state
-    }
     let s = match r.state? {
         StatusState::Idle => "idle",
         StatusState::Working => "working",
