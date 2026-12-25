@@ -261,6 +261,13 @@ impl Core {
         for g in &mut out {
             g.panes.sort_by_key(|o| (!o.row.waits, o.row.waits.then(|| self.panes[&o.row.id].waiting)));
         }
+        // A number is first of all the tab that has it, and there the pane in front, before
+        // others with it somewhere.
+        if let Ok(n) = typed.trim().parse::<usize>() {
+            let far = |o: &Open| (o.row.tab + 1 != n) as u8 * 2 + self.tabs.get(o.row.tab).is_none_or(|t| t.active != o.row.id) as u8;
+            out.iter_mut().for_each(|g| g.panes.sort_by_key(far));
+            out.sort_by_key(|g| g.panes.iter().map(far).min().unwrap_or(3));
+        }
         let names: Vec<String> = out.iter().map(|g| g.name.clone()).collect();
         for g in out.iter_mut().filter(|g| !by_tab && names.iter().filter(|n| **n == g.name).count() > 1) {
             g.of = g.key.rsplit_once('/').map(|d| folder_name(d.0)).unwrap_or_default();
@@ -528,6 +535,11 @@ impl Core {
                 "l" => self.side_in(),
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
+                n if n.parse::<u8>().is_ok() => {
+                    self.search();
+                    self.keyed().into_iter().for_each(|l| l.filter = n.into());
+                    self.first_found();
+                }
                 _ => {}
             },
         }
