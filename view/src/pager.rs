@@ -373,6 +373,9 @@ impl View {
         let Some((i, quote)) = self.about() else { return };
         let run = &self.doc.map.runs[i];
         self.says = if run.line > 0 { format!("noted at line {}", run.line) } else { "noted".into() };
+        if let Some(name) = self.notes_file.as_ref().and_then(|f| f.file_name()) {
+            self.says += &format!(" in {}", name.to_string_lossy());
+        }
         let block = run.block;
         let name = std::env::current_dir().ok().and_then(|d| self.file.strip_prefix(d).ok()).unwrap_or(&self.file);
         let note = format!("{}:{}: {text}\n    > {}\n", name.display(), run.line, quote.replace('\n', "\n    > "));
@@ -569,6 +572,7 @@ impl View {
             self.draw();
             ahead = true;
         }
-        Ok(())
+        // Whoever started it can tell this from a page that he closed.
+        Err("ended from outside".into())
     }
 }
