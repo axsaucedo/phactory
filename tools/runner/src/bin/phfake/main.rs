@@ -493,7 +493,7 @@ impl FakeProg {
                 String::new()
             }
             _ if line.starts_with("prompts ") => {
-                hook(&format!(r#"{{"hook_event_name":"Notification","notification_type":"permission_prompt","message":{}}}"#, quote(line[8..].as_bytes())));
+                hook(&format!(r#"{{"hook_event_name":"Notification","notification_type":"permission_prompt","message":{}}}"#, quote(&line.as_bytes()[8..])));
                 String::new()
             }
             _ if line.starts_with("needs ") => {
