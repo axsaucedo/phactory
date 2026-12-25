@@ -65,9 +65,11 @@ pub fn number(id: u32) -> String {
     format!("\x1b[38;2;{};{};{}m", id >> 16 & 255, id >> 8 & 255, id & 255)
 }
 
-/// The characters for one row of a picture. Those after the first go on from it.
+/// The characters for one row of a picture. Those after the first go on from it, and
+/// are asked for as a repeat (REP): written out they are 36 KB for each step of a
+/// scroll, and a pty is slow.
 pub fn place(id: u32, row: usize, cols: usize) -> String {
-    format!("{}{PLACE}{}{}{}", number(id), mark(row), mark(0), PLACE.to_string().repeat(cols - 1))
+    format!("{}{PLACE}{}{}{PLACE}\x1b[{}b", number(id), mark(row), mark(0), cols - 2)
 }
 
 /// The same with each saying its own column, for a line that may be broken later.
@@ -152,6 +154,7 @@ impl Tty {
     /// Keys and mouse out of what came in. What is not whole yet stays.
     pub fn events(&mut self) -> Vec<In> {
         let mut all = Vec::new();
+        let mut waited = false;
         while let Some(&first) = self.buf.first() {
             let n = if first != 0x1b {
                 let n = match first {
@@ -171,17 +174,25 @@ impl Tty {
                 match s.strip_prefix("\x1b[<") {
                     Some(m) => {
                         let v: Vec<f64> = m[..m.len() - 1].split(';').filter_map(|v| v.parse().ok()).collect();
-                        if let [b, x, y] = v[..] {
+                        // No swipe is quite straight, so sideways reports of the wheel (66
+                        // and 67) are mixed into it. A page has nowhere to go for them.
+                        if let [b, x, y] = v[..] && b as u32 & 66 != 66 {
                             all.push(In::Mouse(b as u32, x, y, m.ends_with('M')));
                         }
                     }
                     None => all.push(In::Key(s)),
                 }
                 end + 3
+            } else if self.buf.len() == 1 && !waited {
+                // A report that came in two pieces, or the key: that comes alone.
+                waited = true;
+                self.wait(100);
+                continue;
             } else {
                 all.push(In::Key("\x1b".into()));
                 1
             };
+            waited = false;
             self.buf.drain(..n);
         }
         all
