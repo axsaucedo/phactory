@@ -219,6 +219,7 @@ Each of `panes`:
 | `state`, `kind` | From OSC 7501 (section 6): `none`, `idle`, `working`, `blocked`, `done`, `error`; kind `permission`, `question`, `auth`, `needs` (section 6) or empty. |
 | `msg` | The agent's own message from its last OSC 7501 report, or `2 things still running` for one that has ended its turn with that many behind it. When a child asks, the child's name comes first: `docs: approve Bash: make`. |
 | `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
+| `needs` | What its session needs the owner for (section 6), else empty. It stays while another question is `msg`. `ph ls --json` has it too. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |

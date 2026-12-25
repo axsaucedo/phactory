@@ -2,7 +2,7 @@
 # waits like one with a question, with the reason as the words of its row and of the
 # notification. It stays: looking at the pane does not end it, nor the end of the turn,
 # nor what another agent sends. Enter typed there by him does, or the session with
-# --clear. While the session goes on working it is shown as working, with the reason.
+# --done. While the session goes on working it is shown as working, with the reason.
 ref: the owner, 2026-12-25, of two sessions that had stopped for him: "why these finish and I am not notified? ... I would've expected to know when I would be expected to do something"
 size 140 40
 newtab S /bin/sh
@@ -25,7 +25,7 @@ expect A.state=blocked A.kind=needs A.msg="3 decisions wait for you" tab.2.mark=
 advance 3000
 expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	sound	intent-log · claude	3 decisions wait for you	" banners.last~="▲ blocked	Go to it" banners.last!~="finished"
 phrun J ls --json
-expect J.out~="\"kind\":\"needs\"" J.out~="\"message\":\"3 decisions wait for you\""
+expect J.out~="\"kind\":\"needs\"" J.out~="\"needs\":\"3 decisions wait for you\"" J.out~="\"message\":\"3 decisions wait for you\""
 phrun J ls
 expect J.out~="needs you: 3 decisions wait for you"
 # He looks, goes on elsewhere, and it still waits. So it does after another end.
@@ -53,13 +53,15 @@ expect@5 banners.lines=3 banners.last~="	I go on, but I want 4 downloads	" A.sta
 # A permission in the middle is a question of its own, and its Enter answers only that.
 say S sh cue.sh ask
 expect@5 A.state=blocked A.kind=permission A.msg="edit main.go"
+phrun J ls --json
+expect J.out~="\"needs\":\"I go on, but I want 4 downloads\""
 say A y
 expect A.state=working A.kind=needs A.msg="I go on, but I want 4 downloads"
 # What another agent sends is not his answer.
 say S sh cue.sh and the tests?
 expect@5 A.text~="and the tests?" A.kind=needs
 # It is settled in another way, and the session says so.
-say A needs --clear
+say A needs --done
 expect@5 A.state=working A.kind= A.msg= T.row.39!~="blocked"
 phrun W wait A --state blocked --timeout 0.2
 expect W.code=1
@@ -76,4 +78,4 @@ phrun E needs something
 expect E.code=1 E.err~="in a pane of ph"
 write bare.sh "$PH_BIN needs 2>&1; echo code=$?"
 say S clear; sh bare.sh
-expect@5 S.text~="usage: ph needs REASON | --clear" S.text~="code=1"
+expect@5 S.text~="usage: ph needs REASON | --done" S.text~="code=1"

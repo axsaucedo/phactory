@@ -73,6 +73,6 @@ say C task 0 0 gap=5000
 expect@8 banners.last~="post	C	C	" banners.last~="	sound	"
 focus C
 focus S
-expect@20 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"why\":\"finished\"" banners.last~="post	C	C	" banners.last~="	sound	" banners.last!~="quiet"
+expect@20 banners.lines=11 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"why\":\"finished\"" banners.last~="post	C	C	" banners.last~="	sound	" banners.last!~="quiet"
 phrun M notify
 expect M.out~="today: 6 sent"

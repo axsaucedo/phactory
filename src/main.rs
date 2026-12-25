@@ -239,7 +239,7 @@ fn main() {
         "needs" if a.len() > 1 => match (me.is_empty(), a[1..].join(" ")) {
             (true, _) => fail("ph needs is for a session in a pane of ph, and this is none"),
             (_, reason) if reason.trim().is_empty() => wrong(),
-            (_, reason) => quiet(json!({"op": "needs", "pane": me, "text": if reason == "--clear" { String::new() } else { client::one_line(reason.trim()) }})),
+            (_, reason) => quiet(json!({"op": "needs", "pane": me, "text": if reason == "--done" { String::new() } else { client::one_line(reason.trim()) }})),
         },
         "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
@@ -513,7 +513,7 @@ fn panes(s: &Value) -> Vec<Value> {
         for p in t["panes"].as_array().into_iter().flatten() {
             let mut row = json!({
                 "tab": if i < count { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"],
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"],
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.
