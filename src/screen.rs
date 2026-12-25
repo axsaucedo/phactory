@@ -44,47 +44,58 @@ pub fn link_runs(y: usize, row: impl Iterator<Item = String>) -> Vec<(usize, usi
     runs
 }
 
+/// A row as `dump` says it.
+#[derive(PartialEq)]
+struct Row {
+    text: String,
+    cells: Vec<String>,
+    styles: Vec<Style>,
+    links: Vec<(usize, usize, usize, String)>,
+}
+
+fn row(t: &Terminal, y: u16, cols: u16) -> Row {
+    let (mut text, mut cells, mut styles, mut uris) = (String::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut uri, mut buf) = (Vec::new(), ['\0'; 16]);
+    for x in 0..cols {
+        let Ok(r) = t.grid_ref(Point::Active(Coordinate { x, y: y.into() })) else { continue };
+        styles.push(r.style().unwrap_or_default());
+        r.uri(&mut uri);
+        uris.push(String::from_utf8_lossy(&uri).into_owned());
+        let wide = r.wide().unwrap_or(CellWide::Narrow);
+        if wide == CellWide::SpacerTail {
+            cells.push(String::new());
+            continue;
+        }
+        let n = r.graphemes(&mut buf).unwrap_or(0);
+        cells.push(buf[..n].iter().filter(|c| !matches!(c, '\0' | ' ')).collect());
+        if n == 0 || wide == CellWide::SpacerHead {
+            text.push(' ');
+        } else {
+            text.extend(&buf[..n]);
+        }
+    }
+    text.truncate(text.trim_end().len());
+    Row { text, cells, styles, links: link_runs(y.into(), uris.into_iter()) }
+}
+
+fn rows(t: &Terminal) -> Vec<Row> {
+    let cols = t.cols().unwrap_or(0);
+    (0..t.rows().unwrap_or(0)).map(|y| row(t, y, cols)).collect()
+}
+
 /// {"rows":[text...], "cells":[[text per cell]...], "styles":[[sgr per cell]...],
 /// "links":[link_runs...], "cursor":[x,y]}. A blank cell and the second half of a wide one are "".
-pub fn dump(t: &Terminal) -> Value {
-    let (cols, rows) = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
-    let mut texts = Vec::new();
-    let mut styles = Vec::new();
-    let mut cells = Vec::new();
-    let mut links = Vec::new();
-    let mut uri = Vec::new();
-    let mut buf = ['\0'; 16];
-    for y in 0..rows {
-        let mut line = String::new();
-        let mut st = Vec::new();
-        let mut row = Vec::new();
-        let mut uris = Vec::new();
-        for x in 0..cols {
-            let Ok(r) = t.grid_ref(Point::Active(Coordinate { x, y: y.into() })) else { continue };
-            let style = r.style().unwrap_or_default();
-            st.push(sgr(&style));
-            r.uri(&mut uri);
-            uris.push(String::from_utf8_lossy(&uri).into_owned());
-            let wide = r.wide().unwrap_or(CellWide::Narrow);
-            if wide == CellWide::SpacerTail {
-                row.push(String::new());
-                continue;
-            }
-            let n = r.graphemes(&mut buf).unwrap_or(0);
-            row.push(buf[..n].iter().filter(|c| !matches!(c, '\0' | ' ')).collect());
-            if n == 0 || wide == CellWide::SpacerHead {
-                line.push(' ');
-            } else {
-                line.extend(&buf[..n]);
-            }
-        }
-        texts.push(line.trim_end().to_string());
-        styles.push(st);
-        cells.push(row);
-        links.extend(link_runs(y.into(), uris.into_iter()));
-    }
-    json!({"ok":true,"cols":cols,"rows":texts,"cells":cells,"styles":styles,"links":links,
+/// A row that is the same in `before` is null, but for its links.
+fn say(t: &Terminal, all: &[Row], before: &[Row]) -> Value {
+    let news: Vec<Option<&Row>> = all.iter().enumerate().map(|(y, r)| Some(r).filter(|r| before.get(y) != Some(r))).collect();
+    let of = |f: &dyn Fn(&Row) -> Value| news.iter().map(|r| r.map_or(Value::Null, f)).collect::<Vec<_>>();
+    json!({"ok":true,"cols":t.cols().unwrap_or(0),"rows":of(&|r| json!(r.text)),"cells":of(&|r| json!(r.cells)),
+           "styles":of(&|r| r.styles.iter().map(sgr).collect()),"links":all.iter().flat_map(|r| &r.links).collect::<Vec<_>>(),
            "cursor":[t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0)]})
+}
+
+fn dump(t: &Terminal) -> Value {
+    say(t, &rows(t), &[])
 }
 
 /// Count differing rows and differing style cells between two dumps, and whether links and cursor are the same.
@@ -155,7 +166,7 @@ pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String
     from.read_to_end(&mut b).map_err(|e| e.to_string())?;
     let mut two = Two::new(cols, rows)?;
     two.write(&b);
-    Ok(two.dump())
+    Ok(two.dump(&mut Default::default()))
 }
 
 /// The same for bytes that keep coming: each part is its length (4 bytes, big-endian) and
@@ -164,23 +175,12 @@ pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String
 /// row that is as in the line before is null.
 pub fn follow(cols: u16, rows: u16, mut from: impl Read, mut to: impl std::io::Write) -> Result<(), String> {
     let mut two = Two::new(cols, rows)?;
-    let mut before = Value::Null;
-    let mut n = [0; 4];
+    let (mut before, mut n) = (Default::default(), [0; 4]);
     while from.read_exact(&mut n).is_ok() {
         let mut b = vec![0; u32::from_be_bytes(n) as usize];
         from.read_exact(&mut b).map_err(|e| e.to_string())?;
         two.write(&b);
-        let now = two.dump();
-        let mut news = now.clone();
-        for k in ["rows", "cells", "styles", "plain"] {
-            for (y, row) in news[k].as_array_mut().into_iter().flatten().enumerate() {
-                if *row == before[k][y] {
-                    *row = Value::Null;
-                }
-            }
-        }
-        before = now;
-        writeln!(to, "{news}").and_then(|_| to.flush()).map_err(|e| e.to_string())?;
+        writeln!(to, "{}", two.dump(&mut before)).and_then(|_| to.flush()).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -201,10 +201,13 @@ impl Two {
         self.1.vt_write(b);
     }
 
-    fn dump(&self) -> Value {
+    /// What both show, but null for a row that is as in `before`, which is then this.
+    fn dump(&self, before: &mut (Vec<Row>, Vec<Row>)) -> Value {
         let t = &self.0;
-        let mut d = dump(t);
-        d["plain"] = dump(&self.1)["cells"].take();
+        let now = (rows(t), rows(&self.1));
+        let mut d = say(t, &now.0, &before.0);
+        d["plain"] = say(&self.1, &now.1, &before.1)["cells"].take();
+        *before = now;
         let m = |x| t.mode(x).unwrap_or(false);
         d["cursor_visible"] = json!(t.cursor_visible().unwrap_or(false));
         d["modes"] = json!(format!(
