@@ -1,0 +1,15 @@
+# `ph setup --lead` makes the lead that is Claude Code itself: its folder in ph's own, with what it is and what it may
+# do, one hook that tells it how things stand, and the notes it keeps in Markdown, which are his. It changes nothing of
+# his outside of that folder, a second run changes only what is ph's, and --undo lead leaves the notes. The state that the
+# hook tells has who waits first, says nothing with his words when nothing is new, and a lost login before all else.
+# What Claude Code makes of it is tried with the real one (tools/lead-eval), not here.
+ref: features.md of the global session, B1 and G4
+size 110 60
+newtab S /bin/sh
+newtab A fake:claude agent
+write t.sh "d=$PH_DIR/lead; r() { $PH_BIN \"$@\" > out 2>&1; }; said() { grep -qF -- \"$1\" out; }\nmade() { r setup --lead && said 'trust that folder' && [ -d $d/days ] && grep -q 'You are the lead' $d/CLAUDE.md && [ \"$(jq -r .permissions.defaultMode $d/.claude/settings.json)\" = dontAsk ] && jq -e '.permissions.deny | index(\"Edit(CLAUDE.md)\")' $d/.claude/settings.json > j && grep -q '## Waits for you' $d/tasks.md && [ -s $d/rules.md ] && [ -s $d/learned.md ]; }\nagain() { echo '- small commits' >> $d/rules.md; echo mine > $d/tasks.md; echo old > $d/CLAUDE.md; r setup --lead && said 'wrote' && grep -q 'You are the lead' $d/CLAUDE.md && [ $(cat $d/tasks.md) = mine ] && grep -q 'small commits' $d/rules.md && r setup --lead && ! said 'wrote'; }\nhook() { echo \"{\\\"hook_event_name\\\":\\\"$1\\\",\\\"transcript_path\\\":\\\"/t\\\"}\" | $PH_BIN lead-state --hook > out 2>&1; }\ntells() { hook SessionStart && said 'How things stand, from ph' && said 'small commits' && said mine && grep -A2 'Needs him' out | grep -q '^- A ' && [ $(cat $d/.transcript) = /t ]; }\nquiet() { hook UserPromptSubmit && [ ! -s out ] && echo more >> $d/tasks.md && hook UserPromptSubmit && said more && hook UserPromptSubmit && [ ! -s out ] && hook SessionStart && said more; }\nlogin() { mkdir -p b; printf '#!/bin/sh\\necho \\{\\\"loggedIn\\\": false\\}; exit 1\\n' > b/claude; chmod +x b/claude; PATH=$PWD/b:$PATH; hook UserPromptSubmit && sed -n 3p out | grep -q 'THE LOGIN IS GONE' && said 'ph restart'; }\nlong() { yes 'a line that says nothing much at all' | head -900 > $d/rules.md; hook SessionStart && [ $(wc -c < out) -lt 9900 ] && said 'cut here'; }\nundone() { r setup --undo lead && [ ! -e $d/CLAUDE.md ] && [ ! -e $d/.claude ] && grep -q more $d/tasks.md && said 'Your notes stay' && r lead; [ $? = 1 ] && said 'no command starts the lead'; }\nfor t in $*; do $t && echo \"$t: ok\" || { echo \"$t: BAD\"; cat out; }; done\necho end"
+say A report state=blocked,app=claude-code,kind=permission,msg=approve Bash: make
+expect A.state=blocked
+say S clear; bash $PH_DIR/t.sh made again tells quiet login long undone
+expect@60 S.text~="\nend"
+expect S.text~="made: ok" S.text~="again: ok" S.text~="tells: ok" S.text~="quiet: ok" S.text~="login: ok" S.text~="long: ok" S.text~="undone: ok"
