@@ -46,7 +46,14 @@ fn make_temp(prefix: &str) -> String {
     let root = root.to_string_lossy();
     ph_tools::mkdir_all(&root, 0o700);
     loop {
-        let t = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos() as u32;
+        // Neither digits nor vowels: the name is on many a screen, and "100" or "old" in it was
+        // taken for what a workflow says must not be there (y02).
+        let mut n = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos() as usize;
+        let mut t = String::new();
+        for _ in 0..7 {
+            t.push(b"bcdfghjkmnpqrstvwxz"[n % 19] as char);
+            n /= 19;
+        }
         let dir = format!("{root}/{prefix}{t}");
         match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
