@@ -22,6 +22,13 @@
 
 It replaces what he decided that morning, every tab's number in view. `adrs/client.md` says so. The code is that of part two with one constant changed, so its lines, state and guards hold, but for this: `o31` now checks that a scroll is one picture and that a hidden tab that waits stays lit while the lights rest.
 
+
+- `make lint` passes. `make test`: 252 of 252. A run just before, on a busier machine, had `q11-quick-shell` late by its 10 s; it then passed 5 of 5 alone. It has nothing of the tab row in it.
+- `make shader-check`: all 188 pass.
+- At 169 columns with 20 tabs: one tab further is 1 picture, a swipe of 24 reports in 0.4 s is 4, and at rest it is 0. The mark over a hidden tab that waits has as many amber pixels at rest as awake (169).
+- `make bench`: 14 of 15 at a load of 26 to 49. The wheel through a pane's history misses, 0.21 times tmux where 0.18 is allowed, as on main.
+- Not seen: his trackpad over the row in a real window as a measurement, and two windows of different widths. Not run: `make battery`.
+
 ## Part two: the smaller form, built to be tried
 
 2026-12-25, later. The owner: "yes i'd say (2) is closer to the chrome/firefox behaviour. Let's keep the spike and i want to test in a dev server to see how this would feel / look like. and then i want to see what the overhead complexity of adding it would be." This part is what the branch does now. Part one, below, is the sketch he read. Where they differ (8 letters, the glide, the runner's patch, a click on a mark), this part counts.
