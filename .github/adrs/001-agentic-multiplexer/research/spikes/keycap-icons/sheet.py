@@ -4,7 +4,6 @@ import numpy as np
 from PIL import Image
 import window as W
 sc = W.sc
-KINDS = ('frosted', 'glyph')
 ICONS = [*'123456789', 'new', 'automations', 'projects', 'by project', 'by tab', 'settings', 'keys', 'pin']
 NUMBERS = [0, *range(1, 10), 10, 12]                                 # on a folder, closed and then open
 CELLS = {23: (16, 33), 15: (11, 22)}
@@ -12,11 +11,11 @@ PITCH = lambda S: CELLS[S][0] * 2 + 6
 
 class Sheet(sc.Shader):
     """The icons beside each other. glyph: with what is on a tile, and the numbers on the folders."""
-    def __init__(self, kind, S, lit, glyph):
+    def __init__(self, S, lit, glyph):
         w, h = CELLS[S]; keep = sc.ROOT; t = (W.ROOT / 'shader/phactory.glsl').read_text(); n = len(ICONS); k = len(NUMBERS)
         t = t[:t.index('void mainImage')] + f'''const int NUMBERS[{k}] = int[{k}]({', '.join(map(str, NUMBERS))});
 void mainImage(out vec4 o, in vec2 p) {{
-    CELL = vec2({w}.0, {h}.0); GLOW = 1.0; REACH = 1.0; LEVEL = 1.0; DRIFT = 0.0; SPAN = TURN * CELL.x; PAPER = vec3(0.0); ICONS = {kind};
+    CELL = vec2({w}.0, {h}.0); GLOW = 1.0; REACH = 1.0; LEVEL = 1.0; DRIFT = 0.0; SPAN = TURN * CELL.x; PAPER = vec3(0.0); ICONS = true;
     C1 = vec3(168., 112., 255.) / 255.; C2 = vec3(0., 176., 255.) / 255.; C3 = vec3(255., 94., 135.) / 255.;
     int i = int(p.x / {PITCH(S)}.0); vec2 at = vec2(float(i) * {PITCH(S)}.0 + 6.0, 6.0);
     o = vec4(i < {n} ? icon(vec3(0.0), p, at, i + 1, {lit}.0) : folder(vec3(0.0), p, at, i >= {n + k}, {'NUMBERS[(i - %d) %% %d]' % (n, k) if glyph else '0'}, {lit}.0), 1.0); }}'''
@@ -26,16 +25,16 @@ void mainImage(out vec4 o, in vec2 p) {{
         try: super().__init__()
         finally: sc.ROOT = keep
         self.parts = self.parts[:1]
-def draw(kind, S, lit, glyph=True):
-    return np.asarray(Sheet(kind, S, lit, glyph).run(Image.new('RGB', (PITCH(S) * (len(ICONS) + 2 * len(NUMBERS)) + 6, S + 12)), [0] * 256)).astype(float)
+def draw(S, lit, glyph=True):
+    return np.asarray(Sheet(S, lit, glyph).run(Image.new('RGB', (PITCH(S) * (len(ICONS) + 2 * len(NUMBERS)) + 6, S + 12)), [0] * 256)).astype(float)
 def middle(a):
     """Of what is covered, right and down: a row half covered moves its edge by half a pixel."""
     out = []; a = a / max(a.max(), 1)
     for v in (a.max(axis=0), a.max(axis=1)):
         i = np.nonzero(v > .08)[0]; out.append((i[0] + 1 - v[i[0]] + i[-1] + v[i[-1]]) / 2)
     return np.array(out)
-def off(kind, S):
-    a, b, out = draw(kind, S, 1), draw(kind, S, 1, False), {}; n, k, u = len(ICONS), len(NUMBERS), S / 23
+def off(S):
+    a, b, out = draw(S, 1), draw(S, 1, False), {}; n, k, u = len(ICONS), len(NUMBERS), S / 23
     for i in range(n + 2 * k):
         cut = np.s_[6:6 + S, i * PITCH(S) + 6:i * PITCH(S) + 6 + S]; d = np.abs(a[cut] - b[cut]).max(axis=2)
         if i < n: out[ICONS[i]] = middle(d) - S / 2; continue
@@ -44,11 +43,11 @@ def off(kind, S):
         else: out[f'{m} on a folder, {what}'] = middle(d) - np.array([(11.5, 13.2), (11.7, 14.9)][(i - n) // k]) * u
     return out
 if __name__ == '__main__':
-    OUT = W.HERE / 'built'; OUT.mkdir(exist_ok=True); rows = [draw(k, S, lit) for S in (23, 15) for k in (1, 2) for lit in (1, 0)]
+    OUT = W.HERE / 'built'; OUT.mkdir(exist_ok=True); rows = [draw(S, lit) for S in (23, 15) for lit in (1, 0)]
     wide = max(r.shape[1] for r in rows); im = Image.fromarray(np.vstack([np.pad(r, ((0, 0), (0, wide - r.shape[1]), (0, 0))) for r in rows]).astype('uint8'))
     im.resize((im.width * 2, im.height * 2), 0).save(OUT / 'sheet.png')
-    all_ = [off(k, S) for S in (23, 15) for k in (1, 2)]
-    md = ['How far the middle of each is from where it should be, in pixels, right and down, as the shader draws it (`sheet.py`): a sign from the middle of its tile, a folder from the middle of its 2 cells, and a number from the middle of the front of its folder. What covers part of a pixel counts as that part.', '', '| | ' + ' | '.join(f'{k} {S}' for S in (23, 15) for k in KINDS) + ' |', '|---|' + '---|' * 4]
+    all_ = [off(S) for S in (23, 15)]
+    md = ['How far the middle of each is from where it should be, in pixels, right and down, as the shader draws it (`sheet.py`): a sign from the middle of its tile, a folder from the middle of its 2 cells, and a number from the middle of the front of its folder. What covers part of a pixel counts as that part.', '', '| | ' + 'at 23 | at 15 |', '|---|---|---|']
     for n in all_[0]: md.append(f'| {n} | ' + ' | '.join('{:+.1f}, {:+.1f}'.format(*(np.round(o[n], 1) + 0.0)) for o in all_) + ' |')
-    for S, i in ((23, 0), (15, 2)): worst = max((float(abs(v)), n) for o in all_[i:i + 2] for n in o for v in o[n]); md += ['', f'The furthest at {S}: {worst[0]:.2f} pixels ({worst[1]}).']
+    for S, i in ((23, 0), (15, 1)): worst = max((float(abs(v)), n) for o in all_[i:i + 1] for n in o for v in o[n]); md += ['', f'The furthest at {S}: {worst[0]:.2f} pixels ({worst[1]}).']
     (OUT / 'centring.md').write_text('\n'.join(md) + '\n'); print('\n'.join(md))
