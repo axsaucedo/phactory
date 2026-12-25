@@ -24,7 +24,8 @@
 //                                  daemon nothing meanwhile (a request could make it draw again)
 //   samescreen N M                 the two clients' drawn screens are identical, cell for cell
 //   phrun NAME [@own|@N] args...   run `ph args` and wait; NAME.out NAME.err NAME.code
-//   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends
+//   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends.
+//                                  `ph wait` is waited for until the daemon has it
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
 // (the SGR of one cell), N.modes, N.tty (raw or cooked), N.device
@@ -990,6 +991,8 @@ impl Daemon {
         let args: Vec<String> = args.iter().map(|a| if a == "fake" { self.fake.clone() } else { a.clone() }).collect();
         let mut cmd = self.ph_command(target, &args);
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let waits = || lossy(&std::fs::read(&self.log).unwrap_or_default()).matches("\"op\":\"wait\"").count();
+        let before = waits();
         let mut child = cmd.spawn().map_err(|e| e.to_string())?;
         let (mut so, mut se) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
         let p = Proc::watch(child);
@@ -1013,6 +1016,11 @@ impl Daemon {
             let _ = done.send(());
         });
         if !wait {
+            // A `ph wait` waits only once the daemon has it, or the next step comes first.
+            let deadline = Instant::now() + PATIENCE;
+            while args[0] == "wait" && waits() == before && p.alive() && Instant::now() < deadline {
+                sleep_ms(2);
+            }
             self.bg.lock().unwrap().push(p);
             return Ok(());
         }
