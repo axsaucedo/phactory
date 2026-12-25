@@ -8,6 +8,9 @@ The tools, the waiting, the rule for answers, the notes and the marks are ours e
 """
 import json, os, subprocess, time
 
+# From its second start on the library asks info.pydantic.dev for new versions, once a day, unless told not to.
+os.environ |= {"PYDANTIC_AI_NO_VERSION_CHECK": "1", "PYDANTIC_AI_NO_BANNER": "1"}
+
 import meta
 from pydantic_ai import Agent, Tool, UsageLimits
 from pydantic_ai.capabilities import CompactionThreshold

@@ -91,7 +91,7 @@ def read_pane(pane, lines=40):
 def send(pane, text, owner_words=""):
     if any(p["pane"] == pane and p["state"] == "blocked" for p in panes()):
         # In code and not only in the prompt: a model quoted what he had said about one job to
-        # answer the question of another (transcripts/haiku-first-run.md, scene 3).
+        # answer the question of another (transcripts/haiku-1-prompt-rules-only.md, scene 3).
         flat = lambda s: " ".join(s.lower().split())
         if not owner_words.strip() or flat(owner_words) not in flat(last_said) or not (pane in flat(last_said).replace(",", " ").replace(":", " ").split() or answers == {pane}):
             raise RuntimeError(f"not sent: {pane} asks the owner, and his last line is not the answer to it. Tell him what it asks, let him answer with its name, and stop.")
@@ -246,8 +246,10 @@ def next_event():
         unfollow(pane)
         log("ph", pane=pane, state=got)
         if got in ("working", "idle"):  # he answered it himself
+            asked.discard(pane)
             if got == "working":
                 follow(pane)
+            rest()
         elif got == "closed":  # he closed it himself: no news to him
             say(f"  - {pane} was closed")
         elif got == "blocked":
@@ -261,6 +263,12 @@ def next_event():
             return tell(news(pane, got))
         if finished and all(s == "blocked" for s, _ in following.values()):
             return tell()
+
+
+def rest():
+    """The mark while nothing is asked of the model."""
+    asks = [p for p, (s, _) in following.items() if s == "blocked"]
+    mark(*(("blocked", f"{', '.join(asks)} waits for your answer") if asks else ("done", f"{len(following)} still running" if following else "")))
 
 
 def tell(*texts):
@@ -290,8 +298,7 @@ def main():
                 say(f"I could not go on: {e}")
                 mark("error", str(e))
                 continue
-            asks = [p for p, (s, _) in following.items() if s == "blocked"]
-            mark(*(("blocked", f"{', '.join(asks)} waits for your answer") if asks else ("done", f"{len(following)} still running" if following else "")))
+            rest()
     except KeyboardInterrupt:
         pass
     finally:

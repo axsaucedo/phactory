@@ -45,7 +45,8 @@ def ph(*args, ok=True):
 
 
 def do(**req):
-    return json.loads(subprocess.run([PH, "do", SOCK, json.dumps(req)], env=ENV, capture_output=True, text=True, timeout=20).stdout or "{}")
+    out = subprocess.run([PH, "do", SOCK, json.dumps(req)], env=ENV, capture_output=True, text=True, timeout=20).stdout
+    return json.loads(out) if out.strip() else {}
 
 
 class Hands(threading.Thread):
@@ -71,9 +72,9 @@ class Hands(threading.Thread):
                 text = ph("read", p["pane"], "--history", ok=False).replace("\n", " ")
                 if p["pane"] not in self.seen and 'prompt "' in text:
                     self.seen.add(p["pane"])
-                    said = text.split('prompt "', 1)[1]
-                    best = max(self.jobs, key=lambda j: said.count(j[0]), default=None)
-                    self.later(p["pane"], best[1] if best and best[0] in said else [(5, "looked at it, nothing to report"), (0.3, "finish")])
+                    said = text.split('prompt "', 1)[1].lower()
+                    best = min((j for j in self.jobs if j[0].lower() in said), key=lambda j: said.index(j[0].lower()), default=None)
+                    self.later(p["pane"], best[1] if best else [(5, "looked at it, nothing to report"), (0.3, "finish")])
                 if "approved" in text and (p["pane"], "y") not in self.seen:
                     self.seen.add((p["pane"], "y"))
                     self.later(p["pane"], [(4, "fixed the rounding: prices.go and one call in main.go, 14 tests pass"), (0.3, "finish")])
@@ -100,7 +101,7 @@ def sandbox():
     (SB / "now").write_text("2027-01-05 10:20")
     (SB / "meta").write_text("#!/bin/sh\nexec env " + " ".join(f"{k}='{v}'" for k, v in META.items()) + f" '{sys.executable}' -B '{HERE / a.loop}'\n")
     (SB / "meta").chmod(0o755)
-    d = subprocess.Popen([PH, "daemon", SOCK, f"{HOME}/.ph/layout.json", f"{HOME}/.ph/log.jsonl", "restore"], env=ENV, cwd=HOME, stdout=open(SB / "daemon.log", "w"), stderr=subprocess.STDOUT)
+    d = subprocess.Popen([PH, "daemon", SOCK, f"{HOME}/.ph/layout.json", f"{HOME}/.ph/log.jsonl", "restore"], env=ENV, cwd=HOME, stdout=open(SB / "daemon.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)  # Ctrl-C is for us
     for _ in range(100):
         if SOCK.exists() and do(op="ui-size", cols=150, rows=50).get("ok"):
             break
