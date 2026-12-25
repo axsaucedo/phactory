@@ -942,6 +942,9 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
+            // It has ended, and close_pane must know: it would hang up and then
+            // kill the group of a process that is gone, and call it stuck.
+            self.panes.get_mut(&id).expect("pane exists").exit = status;
             self.discard(id);
         } else {
             self.end_notes(id, Some(&format!("the reader ended with {status}")));
