@@ -1,0 +1,22 @@
+# Tab in the sidebar changes between projects and tabs. The owner, 2026-12-25: "I want to be able to toggle with tab on
+# the side menu between project and tabs." It does what Enter on the switch does, from wherever he is in the list, and
+# he stays there. In the search, in the overview and in a pane Tab is what it was.
+ref: own
+term T 140 40
+expect clients=1 tabs=1
+newtab A fake agent
+newtab K fake keys
+expect K.text~="keys ready"
+termkeys T C-a g k
+expect side_at=A T.row.35~="~  projects"
+termkeys T Tab
+expect side_at=A T.row.35~="~  tabs" T.screen~="│ 2 "
+termkeys T Tab
+expect side_at=A T.row.35~="~  projects" T.screen!~="│ 2 "
+termkeys T / Tab p r o j
+expect T.row.2~="│ /  proj " T.row.4~="~  projects" side_at=projects
+termkeys T Escape
+termkeys T Escape Tab
+expect side_at= K.text~="got \\t" T.row.35~="~  projects"
+phrun L look
+expect L.out~="group    projects" unhandled=0

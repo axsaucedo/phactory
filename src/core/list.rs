@@ -555,6 +555,10 @@ impl Core {
                 self.side_keys = None;
                 self.mark_seen();
             }
+            (Key::Tab, _) if k.mods.is_empty() => {
+                self.flip();
+                self.pressed = Some(fx::Press::Row(entry_id(SWITCH)));
+            }
             (Key::ArrowLeft, _) => self.side_out(),
             (Key::ArrowRight, _) => self.side_in(),
             _ => match k.text.as_str() {

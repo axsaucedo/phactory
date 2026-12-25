@@ -173,6 +173,7 @@ pub const KEYS: &[KeyRow] = &[
     k("sidebar", On::Read, "ph press C-a g", "j k move, l goes in and h out, C-j C-k go from zone to zone, Enter opens: New, Automations, Projects, a pane, Settings, Keys"),
     k("sidebar", On::Read, "ph look group=tabs", "Enter on the switch, ~ projects or ~ tabs, changes what the panes are under; Enter on a heading closes and opens it"),
     k("sidebar /", On::Read, "ph press C-a g", "search in it: Enter goes to the match, Escape ends it"),
+    k("sidebar Tab", On::Read, "ph look group=tabs", "between projects and tabs, as the switch"),
     k("sidebar p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
