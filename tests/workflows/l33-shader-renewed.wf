@@ -27,6 +27,9 @@ type G "q"
 type G "\x01d"
 expect@5 G.text~="[detached]"
 say G clear; $PH_BIN
+expect@15 G.text~="φactory"
+write ahead.sh "$PH_BIN do $(cat sock) '{\"op\":\"advance\",\"a\":10000}'"
+say S sh ahead.sh
 # (what the status line said of the last window stays for 10 s)
 expect@15 G.text~="φactory" G.text!~="shader of another ph" G.text!~="an older one"
 say S sh see.sh
