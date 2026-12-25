@@ -1,5 +1,6 @@
 # Knowledge base
 
+What we know about the tools and protocols around phactory, kept so that we can come back to it. Agents and people read a page before they build something another tool already has, and correct it when they learn more. What phactory itself does and why is in [adrs/](../adrs/README.md), and the raw studies behind these pages are in the design record, which is kept apart from this tree. A name that starts with `research/` is a file in it.
 
 ## How to use it
 
@@ -43,6 +44,7 @@ The same sections on each.
 
 ### Agents with a memory or a main session
 
+Read on 2026-12-25 for the global session, one lasting agent that leads the others (`002-global-session` in the design record). These pages answer the same eight questions: the main agent, memory, profile, knowledge it builds, standing context, orchestration, cost and failures, and what ph could take. Four more, on OpenClaw, Muse, Instinct and Grok, are in `projects/` too.
 
 - [Hermes agent](projects/hermes-agent.md): two small files with a hard limit, a searched archive, and skills it writes for itself.
 - [Claude Code](projects/claude-code.md): what a long-lived session has already, and what survives a compaction.
@@ -53,6 +55,7 @@ The same sections on each.
 
 ### Libraries to build an agent of our own
 
+Read on 2026-12-25 for the second round of the global session: what comes with each, who pays, which model endpoints, and what is left to us.
 
 - [Pydantic AI Harness and Pax](projects/pydantic-ai-harness.md): building blocks for an agent on any endpoint, and a terminal interface for it that reports its state as ph reads it.
 - [Claude Agent SDK](projects/claude-agent-sdk.md): Claude Code without its face, as a library.
@@ -78,3 +81,5 @@ What several tools learned about one subject, and what phactory does today.
 The studies have material on these. Write the page when a feature needs it.
 
 - **T3 Code:** temporary sessions that can be kept. See the same page.
+- **What Claude Code and Codex offer a wrapper.** See `research/harnesses.md`.
+- **Choosing an emulator.** See `research/engine-options.md`.
