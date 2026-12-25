@@ -196,6 +196,8 @@ pub struct Pane {
     pub(super) waiting: Instant,
     /// When it came into the state it reports.
     pub(super) since: Instant,
+    /// What the session in it is about and where it ends, in one line (`ph about`).
+    pub(super) about: String,
     /// When a worker of its agent last came or went, and the step forward after which it
     /// was told to have stalled (news.rs).
     pub(super) worker: Option<Instant>,
@@ -520,6 +522,7 @@ impl Core {
                 unseen: false,
                 waiting: Instant::now(),
                 since: Instant::now(),
+                about: String::new(),
                 worker: None,
                 stalled: None,
                 closer: String::new(),

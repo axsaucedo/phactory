@@ -166,8 +166,8 @@ fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
-            let (mut dir, mut name, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -179,6 +179,7 @@ fn main() {
                     }
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) if o == "--about" => about = v.clone(),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
@@ -187,7 +188,7 @@ fn main() {
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
@@ -207,6 +208,13 @@ fn main() {
             r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
             r["argv"] = json!(rest.collect::<Vec<_>>());
             opened(call(r), as_json)
+        }
+        "about" if a.len() > 1 => {
+            let (pane, text) = if a.len() > 2 && client::is_pane(&a[1]) { (client::pane(&a[1]), &a[2..]) } else { (me, &a[1..]) };
+            if pane.is_empty() {
+                fail_exit("not in a pane of ph, so say which one: ph about <pane> TEXT");
+            }
+            quiet(json!({"op": "about", "pane": pane, "text": text.join(" ")}))
         }
         "send" if a.len() > 2 => {
             let (mut words, mut keys) = (Vec::new(), Vec::new());
@@ -511,7 +519,7 @@ fn ls(as_json: bool) -> i32 {
             panes.iter().map(move |p| {
                 let mut row = json!({
                     "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"],
+                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "children": p["children"], "session": p["session"], "parent": p["parent"],
                     "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
                 });
                 // The list has only panes, and this is about one that is gone, so each says it.
@@ -538,6 +546,9 @@ fn ls(as_json: bool) -> i32 {
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });
+            if p["about"] != "" {
+                println!("            {}", text(&p["about"]));
+            }
             // On its own line, so a long question does not hide the columns.
             let msg: Vec<String> = [text(&p["kind"]), text(&p["msg"])].into_iter().filter(|x| !x.is_empty()).collect();
             if !msg.is_empty() {

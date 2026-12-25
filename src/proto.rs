@@ -122,6 +122,8 @@ pub struct Req {
     /// `wait`: the panes, and whether for all of them or the first.
     pub panes: Vec<String>,
     pub all: bool,
+    /// `newtab`, `split`: one line of what the pane is for.
+    pub about: String,
     /// `wait`: for whatever happens to any other pane (core/news.rs), after the event of
     /// this number, and when an agent that works has stalled.
     pub any: bool,

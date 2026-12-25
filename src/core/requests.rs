@@ -55,6 +55,11 @@ pub(super) const REACTS: Duration = Duration::from_secs(3);
 /// What `ph wait --state` takes: the states of `ph ls`, and the two ways to go.
 const STATES: [&str; 9] = ["working", "blocked", "done", "idle", "error", "unknown", "none", "quit", "closed"];
 
+/// A text of somebody's, as one line of a list.
+pub(super) fn one_line(s: &str) -> String {
+    s.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
@@ -211,6 +216,14 @@ impl Core {
                     self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                     self.end_notes(id, Some("by ph close"));
                     self.discard(id);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            // `ph about`: what the session in a pane is about, or no more with no text.
+            "about" => match need(target) {
+                Ok(id) => {
+                    self.panes.entry(id).and_modify(|p| p.about = one_line(&r.text));
                     Reply::ok()
                 }
                 Err(e) => e,
@@ -681,7 +694,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "children": children::json(p),
+                "shown": shown, "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,

@@ -444,6 +444,7 @@ impl Core {
             temporary: p.temp.is_some(),
             state: state.into(),
             waits: p.waits(),
+            about: p.about.clone(),
             says: says(p, state),
             age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
             program: fg.prog,
@@ -1333,6 +1334,9 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
         wash,
         ..Default::default()
     });
+    for l in wrap(&r.about, w - 5, 1) {
+        out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), plain(draw::DIM))], wash, ..Default::default() });
+    }
     let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
     for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
         out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), words)], wash, ..Default::default() });
