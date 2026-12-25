@@ -201,7 +201,7 @@ vec3 selected(vec3 c, vec2 s, float lit) {
 // says whether there is some and in which rows. Ghostty hands us the picture in Display P3 or as it was.
 const vec3 PICKED = vec3(50.0, 34.0, 77.0) / 255.0, PICKED_P3 = vec3(48.0, 35.0, 74.0) / 255.0;
 bool isPick(vec3 c) { return min(inkOf(abs(c - PICKED)), inkOf(abs(c - PICKED_P3))) < 1.6 / 255.0; }
-bool isDark(vec3 c) { return inkOf(c) < 0.24; }                       // neither that ground nor a letter on it
+bool isDark(vec3 c) { return inkOf(c) < 0.27; }                       // neither that ground nor a letter on it; a page's lines are 0.25
 // Whether that ground is on both sides of a pixel of a letter. The strokes of a large heading are 10 pixels wide.
 bool between(vec2 s, vec2 d) {
     for (int side = 0; side < 2; side++) {

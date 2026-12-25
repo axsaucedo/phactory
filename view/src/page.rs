@@ -144,8 +144,9 @@ impl Map {
     }
 }
 
-/// Lay a colour over part of a strip, `alpha` of 1. With `UNDER` it goes under the letters:
-/// each ground of a page is darker than what is selected, and each letter is brighter.
+/// Lay a colour over part of a strip, `alpha` of 1. With `UNDER` it goes under the letters,
+/// which turn white: each ground of a page is darker than what is selected, and each letter
+/// is brighter.
 pub const UNDER: f32 = -1.0;
 pub fn tint(px: &mut [u8], width: usize, top: f64, r: &Rect, c: Rgb, alpha: f32) {
     let height = px.len() / 4 / width.max(1);
@@ -153,8 +154,10 @@ pub fn tint(px: &mut [u8], width: usize, top: f64, r: &Rect, c: Rgb, alpha: f32)
     let (x0, x1) = (clip(r.x, width), clip(r.x + r.w, width));
     for y in clip(r.y - top, height)..clip(r.y + r.h - top, height) {
         for p in px[(y * width + x0) * 4..(y * width + x1) * 4].chunks_exact_mut(4) {
+            let ink = p[0].max(p[1]).max(p[2]) as f32;
             for (v, c) in p.iter_mut().zip([c.0, c.1, c.2]) {
-                *v = if alpha == UNDER { c.max(*v) } else { (*v as f32 * (1.0 - alpha) + c as f32 * alpha) as u8 };
+                let (under, white) = (c.max(*v) as f32, ((ink - 77.0) / 60.0).clamp(0.0, 1.0));
+                *v = if alpha == UNDER { under + ((ink * 1.2).min(255.0) - under) * white } else { *v as f32 * (1.0 - alpha) + c as f32 * alpha } as u8;
             }
         }
     }
