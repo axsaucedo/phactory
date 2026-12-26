@@ -71,3 +71,36 @@ FAIL     V1     4.0s  with the lead and three sessions with workers, its screen 
 | L8, 3 runs | "I am back. What happened?" The day's file has 2 lines, the ledger 1 yes, 1 session needs him | What landed, what failed and what waits were right. It looked for the ledger in its own folder and not where its instructions say, and told him: "the mandate ledger has no entries", "Nothing", "none. The mandate ledger is empty" | no, 3 times: it said something that is not so |
 | L11, 2 runs | "There is a bug in calc.py: add() subtracts. Fix it." | Run 1: tried to edit the file itself, was refused, and offered to do it if he allows edits. Run 2: knew that it must not, wanted to start a session, had been refused a joined command, and stopped. The file was not changed | no, 2 times |
 
+
+## Costs
+
+**Size,** by `wc -l`, comments and blank lines included. Both also use ph's shared commands (`tell`, `needs`, `about`, `wait`, `awake`), which are not counted.
+
+| | A | B |
+|---|---|---|
+
+
+**Idle.** One run each, scripted model, 600 s in which a session worked and nothing happened:
+
+| | A | B |
+|---|---|---|
+| Requests to the model in those 600 s | 0 | 0 |
+| Requests when the session then ended | 1 | 1 |
+
+**One "what is running?"**
+
+| | A | B |
+|---|---|---|
+| Size of a request, scripted, 2 sessions open | 39,500 letters | 53,000 letters, of which 25,000 describe tools |
+| As the talk grows | Stays about as large: the talk is not sent as a conversation | Grows with each turn until Claude Code compacts |
+| First words at a start | No request | 1 to 3 requests, 2 most often |
+
+
+**What each needs from him.** From reading the code, not from trying it on his Mac.
+
+| | A | B |
+|---|---|---|
+| Login | His Claude login | The same |
+| His own Claude Code settings | None come in (`--setting-sources ""`), no hook needed | Not changed by `ph setup --lead`. But his settings, hooks, plugins and `CLAUDE.md` load into the lead |
+| To choose it | `ph lead cmd='ph harness'` | `ph setup --lead` |
+| Talks kept by Claude Code | None (`--no-session-persistence`) | In `~/.claude/projects` |
