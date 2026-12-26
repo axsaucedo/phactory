@@ -34,7 +34,7 @@ expect A.state=working T.row.9~="phfake"
 termkeys T e c h o Space h i Enter
 expect p1.text~="hi" side_at=
 tab 2
-expect T.row.7~="│ 1 shop " T.row.12~="phfake" B.pos=35,2
+expect T.row.7~="│ 1 shop " T.row.12~="› phfake" B.pos=35,2
 tab 1
 # Splits, zoom and a divider keep to their part of the window.
 termkeys T C-a z
@@ -89,7 +89,7 @@ expect side=34 side_at=p1 focus=p1
 termkeys T j j
 expect side_at="heading 2 docs" p1.text!~="jj" T.row.11~="▌2 docs"
 termkeys T j
-expect side_at=B p1.text!~="jj" T.row.12~="phfake" T.row.12~="▌"
+expect side_at=B p1.text!~="jj" T.row.12~="▌ › phfake"
 termkeys T k k
 expect side_at=A
 termkeys T Escape
