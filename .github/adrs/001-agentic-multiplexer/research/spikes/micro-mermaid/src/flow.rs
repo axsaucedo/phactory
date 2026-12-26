@@ -113,7 +113,9 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
             }
             "classDef" | "class" | "style" | "linkStyle" => looks.push((n, look::parts(l, n)?)),
             "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(&l["direction".len()..], n)?),
-            w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
+            // For those who hear the page. Mermaid does not draw them either.
+            "accTitle:" | "accDescr:" => {}
+            w @ ("click" | "direction") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
         }
     }

@@ -70,7 +70,7 @@ pub struct Drawing {
     /// In the order to draw them.
     pub shapes: Vec<Shape>,
     /// What was read and is not in the shapes, each with its line: only ever something that `style`,
-    /// `classDef` or `linkStyle` ask for. The caller should say so, since it can carry a meaning.
+    /// `classDef` or `linkStyle` ask for, or settings above the diagram. The caller should say so, since it can carry a meaning.
     pub left_out: Vec<Error>,
 }
 
@@ -111,7 +111,10 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
         size
     };
     // Lines with their number, without blank ones and comments.
-    let mut lines = source.lines().enumerate().map(|(i, l)| (i + 1, l.trim())).filter(|l| !l.1.is_empty() && !l.1.starts_with("%%") || l.1.starts_with("%%{"));
+    let lines = source.lines().enumerate().map(|(i, l)| (i + 1, l.trim())).filter(|l| !l.1.is_empty() && !l.1.starts_with("%%") || l.1.starts_with("%%{"));
+    let mut lines: Vec<(usize, &str)> = lines.collect();
+    let set = settings(&mut lines);
+    let mut lines = lines.into_iter();
     let Some((n, first)) = lines.next() else { return wrong(1, "the diagram is empty") };
     let (kind, rest) = first.split_once(char::is_whitespace).unwrap_or((first, ""));
     let lines: Vec<(usize, &str)> = lines.collect();
@@ -141,7 +144,26 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             best = next;
         }
     }
+    best.left_out.splice(0..0, set);
     Ok(best)
+}
+
+/// Takes the settings away that stand above a diagram, between two lines of `---` or in `%%{ }%%`:
+/// they are for the colours and the layout of Mermaid's own pictures.
+fn settings(lines: &mut Vec<(usize, &str)>) -> Vec<Error> {
+    let mut out = Vec::new();
+    while let Some(&(line, first)) = lines.first() {
+        let end = match first {
+            "---" => lines[1..].iter().position(|l| l.1 == "---").map(|i| i + 1),
+            l if l.starts_with("%%{") => lines.iter().position(|l| l.1.ends_with("}%%")),
+            _ => break,
+        };
+        let Some(end) = end else { break };
+        let title = lines[..end].iter().find(|l| first == "---" && l.1.starts_with("title:"));
+        out.push(title.map_or(Error { line, text: "the settings above the diagram are left out".into() }, |t| Error { line: t.0, text: format!("the {} is left out", t.1) }));
+        lines.drain(..=end);
+    }
+    out
 }
 
 /// The words of a label in its lines, and how large they are together.
