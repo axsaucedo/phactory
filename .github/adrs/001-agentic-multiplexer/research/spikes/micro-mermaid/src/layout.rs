@@ -53,30 +53,80 @@ struct Run {
 }
 
 pub fn place(chart: &Chart, words: &Words) -> Drawing {
-    let all = level(chart, None, &[], words);
+    // Each group is ordered by itself. So it is all placed again, with the arrows into the groups in
+    // the order in which they came from above the last time, and then so with those from below. The
+    // one with the fewest crossings is taken.
+    let far = Far::default();
+    let place = || level(chart, None, chart.right, &[], words, &far);
+    let mut all = vec![place()];
+    let start = far.take();
+    for below in [false, true] {
+        far.replace(start.clone());
+        for _ in 0..if start.is_empty() { 0 } else { 3 } {
+            far.borrow_mut().retain(|k, _| k.2 == below);
+            all.push(place());
+        }
+    }
+    let all = all.into_iter().min_by_key(|p| crossings(&p.shapes)).unwrap();
     Drawing { size: all.size, shapes: all.shapes, left_out: chart.left_out.clone() }
 }
 
-fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {
+/// Where an arrow of a group is at its other end, across: of which group, which arrow, and if that is below.
+type Far = std::cell::RefCell<std::collections::HashMap<(usize, usize, bool), f64>>;
+
+/// How often arrows cross. Each bend counts as the straight line between its ends.
+fn crossings(shapes: &[Shape]) -> usize {
+    let lines: Vec<(Point, Point)> = shapes.iter().flat_map(|s| {
+        let Shape::Path { from, steps, role: Role::Edge, .. } = s else { return Vec::new() };
+        let mut at = *from;
+        steps.iter().map(|s| match s { Step::Line(p) | Step::Curve(_, _, p) => (std::mem::replace(&mut at, *p), *p) }).collect()
+    }).collect();
+    let side = |a: Point, b: Point, c: Point| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+    let cross = |a: &(Point, Point), b: &(Point, Point)| side(a.0, a.1, b.0) * side(a.0, a.1, b.1) < 0.0 && side(b.0, b.1, a.0) * side(b.0, b.1, a.1) < 0.0;
+    lines.iter().enumerate().map(|(i, a)| lines[i + 1..].iter().filter(|b| cross(a, b)).count()).sum()
+}
+
+fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far: &Far) -> Part {
     let node = &chart.nodes[n];
-    let label = words.label(&node.text);
     let mut shapes = Vec::new();
+    let stroke = if node.look.dashed { Stroke::Dashed } else { Stroke::Solid };
+    shapes.push(Shape::Look(node.look));
     if node.kind == Kind::Group {
         const PAD: f64 = 16.0;
-        let inner = level(chart, Some(n), gates, words);
+        // As in Mermaid, a group runs its own way only if no arrow goes into it or out of it.
+        let right = node.right.filter(|_| gates.is_empty()).unwrap_or(right);
+        let inner = level(chart, Some(n), right, gates, words, far);
+        // The title has a band of its own over all else, and stands there between the arrows that
+        // come in from above: as it is written if it can, else broken once, else the group gets wider.
+        let mut stops: Vec<f64> = inner.gates.iter().filter(|g| !right && g.1.1 < 1.0).map(|g| g.1.0).collect();
+        stops.sort_by(f64::total_cmp);
+        let wide = inner.size.0;
+        let title = |wrap: f64| Words { measure: words.measure, wrap }.label(&node.text);
+        let from = std::iter::once(0.0).chain(stops.iter().map(|s| s + 10.0));
+        let gaps: Vec<Point> = from.zip(stops.iter().map(|s| s - 10.0).chain([wide])).collect();
+        let free = |label: &Label| gaps.iter().find(|(a, b)| b - a >= label.w).map(|g| g.0);
+        let one = title(if stops.is_empty() { wide.max(words.wrap) } else { f64::MAX });
+        let two = title(gaps.iter().map(|(a, b)| b - a).fold(0.0, f64::max));
+        let (label, at) = match (free(&one), free(&two).filter(|_| two.h < one.h * 2.1)) {
+            _ if stops.is_empty() => (one, 0.0),
+            (Some(at), _) => (one, at),
+            (_, Some(at)) => (two, at),
+            _ => {
+                let at = stops[0] - 10.0 - one.w;
+                (one, at)
+            }
+        };
+        let (before, after) = ((-at).max(0.0), (at + label.w - wide).max(0.0));
         let top = if label.h > 0.0 { label.h + 18.0 } else { PAD };
-        let size = (inner.size.0.max(label.w) + 2.0 * PAD, inner.size.1 + top + PAD);
-        shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke: Stroke::Solid });
-        let by = ((size.0 - inner.size.0) / 2.0, top);
+        let size = (before + wide + after + 2.0 * PAD, inner.size.1 + top + PAD);
+        shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke });
+        let by = (PAD + before + if stops.is_empty() { after / 2.0 } else { 0.0 }, top);
         let gates: Vec<(usize, Point)> = inner.gates.into_iter().map(|(e, p)| (e, add(p, by))).collect();
-        // The title on the left, or where no arrow comes in through it.
-        let free = |x: &f64| chart.right || gates.iter().all(|g| g.1.1 > top + 1.0 || (g.1.0 - x).abs() > label.w / 2.0 + 4.0);
-        let left = PAD + label.w / 2.0;
-        let x = [left, size.0 - left, size.0 / 2.0].into_iter().find(free).unwrap_or(left);
-        label.put((x, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
+        label.put((PAD + before + at + label.w / 2.0, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
         shapes.extend(inner.shapes.into_iter().map(|s| moved(s, by)));
         return Part { size, shapes, gates };
     }
+    let label = words.label(&node.text);
     let (w, h) = ((label.w + 32.0).max(72.0), label.h + 22.0);
     let size = match node.kind {
         Kind::Diamond => {
@@ -86,10 +136,11 @@ fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {
         }
         Kind::Stadium => (w + h * 0.4, h),
         Kind::Cylinder => (w, h + 2.0 * LID),
+        Kind::Start | Kind::End => (16.0, 16.0),
         _ => (w, h),
     };
     let (x, y) = (size.0 / 2.0, size.1 / 2.0);
-    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role: Role::Node, stroke: Stroke::Solid };
+    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role: Role::Node, stroke };
     match node.kind {
         Kind::Diamond => shapes.push(Shape::Polygon { points: vec![(x, 0.0), (size.0, y), (x, size.1), (0.0, y)], role: Role::Node }),
         Kind::Cylinder => {
@@ -99,7 +150,12 @@ fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {
             shapes.push(Shape::Polygon { points, role: Role::Node });
             shapes.push(Shape::Path { from: (0.0, LID), steps: half(LID, 1.0).skip(1).map(Step::Line).collect(), role: Role::Node, stroke: Stroke::Solid });
         }
-        k => shapes.push(rect(radius(k, h))),
+        k => shapes.push(rect(radius(k, size.1))),
+    }
+    // The dot, which is all of a start and the middle of an end. It is filled as the head of an arrow is.
+    let small = match node.kind { Kind::Start => 0.0, Kind::End => 4.0, _ => x };
+    if small < x {
+        shapes.push(Shape::Rect { at: (small, small), size: (size.0 - 2.0 * small, size.1 - 2.0 * small), radius: x - small, role: Role::Edge, stroke: Stroke::Solid });
     }
     label.put((x, if node.kind == Kind::Cylinder { y + LID / 2.0 } else { y }), Role::Node, &mut shapes);
     Part { size, shapes, gates: Vec::new() }
@@ -110,7 +166,7 @@ const LID: f64 = 7.0;
 
 fn radius(kind: Kind, high: f64) -> f64 {
     match kind {
-        Kind::Stadium => high / 2.0,
+        Kind::Stadium | Kind::Start | Kind::End => high / 2.0,
         Kind::Round => (high / 2.0).min(18.0),
         _ => 6.0,
     }
@@ -122,7 +178,7 @@ fn inset(kind: Kind, right: bool, off: f64, (across, down): Point) -> f64 {
     match kind {
         Kind::Diamond => off / half * down / 2.0,
         Kind::Cylinder if !right => LID * (1.0 - (1.0 - (off / half).powi(2)).max(0.0).sqrt()),
-        Kind::Stadium | Kind::Round => {
+        Kind::Stadium | Kind::Round | Kind::Start | Kind::End => {
             let r = radius(kind, if right { across } else { down });
             r - (r * r - (off - half + r).max(0.0).powi(2)).max(0.0).sqrt()
         }
@@ -131,8 +187,8 @@ fn inset(kind: Kind, right: bool, off: f64, (across, down): Point) -> f64 {
 }
 
 /// All that is directly in a group, or in the chart, and the gates of the group.
-fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Part {
-    let turn = |p: Point| if chart.right { (p.1, p.0) } else { p };
+fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &Words, far: &Far) -> Part {
+    let turn = |p: Point| if right { (p.1, p.0) } else { p };
     let ids: Vec<usize> = (0..chart.nodes.len()).filter(|i| chart.nodes[*i].parent == of).collect();
     let find = |n| chart.child(of, n).and_then(|c| ids.iter().position(|i| *i == c));
 
@@ -166,7 +222,7 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
             }
         }
     }
-    let parts: Vec<Part> = ids.iter().zip(&inner).map(|(n, g)| part(chart, *n, g, words)).collect();
+    let parts: Vec<Part> = ids.iter().zip(&inner).map(|(n, g)| part(chart, *n, right, g, words, far)).collect();
     // Where an arrow passes the border of a part, across and down, if it goes on inside.
     let gate = |i: usize, e: usize| parts.get(i).and_then(|p| p.gates.iter().find(|g| g.0 == e)).map(|g| turn(g.1));
     let sizes = parts.iter().map(|p| turn(p.size)).chain(gates.iter().map(|_| (0.0, 0.0)));
@@ -217,7 +273,13 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
         run.items = chain;
     }
 
-    let rows = order(&items, deep);
+    let given = |below: bool| {
+        let known = |g: &Gate| of.filter(|_| g.1 == below).and_then(|of| far.borrow().get(&(of, g.0, below)).copied());
+        let mut row: Vec<(f64, usize)> = gates.iter().enumerate().filter_map(|(i, g)| Some((known(g)?, ids.len() + i))).collect();
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        row.into_iter().map(|r| r.1).collect::<Vec<_>>()
+    };
+    let rows = order(&items, deep, [given(false), given(true)]);
     let mut x = across(&items, &rows);
     straighten(&items, &rows, &runs, &mut x);
 
@@ -239,7 +301,7 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
     for same in ends.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
         let (i, side, ..) = same[0];
         let (middle, wide) = (x[i], items[i].across);
-        let most = if chart.nodes[ids[i]].kind == Kind::Diamond { 0.2 * wide } else { 0.5 * wide - 12.0 };
+        let most = if chart.nodes[ids[i]].kind == Kind::Diamond { 0.2 * wide } else { (0.5 * wide - 12.0).max(0.0) };
         let want: Vec<Point> = same.iter().map(|e| {
             let by = e.2 - middle;
             // Straight if that can be, and else not at the corner.
@@ -251,6 +313,14 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
         at.iter_mut().for_each(|a| *a += left);
         for (e, a) in same.iter().zip(at) {
             ports[e.3][side] = a;
+        }
+    }
+
+    for (r, run) in runs.iter().enumerate() {
+        for (side, at) in [(0, 0), (1, run.items.len() - 1)] {
+            if let Some(group) = ids.get(run.items[at]).filter(|_| !run.ends[side]) {
+                far.borrow_mut().insert((*group, run.edge, side == 0), ports[r][1 - side]);
+            }
         }
     }
 
@@ -275,10 +345,10 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
         top[l] = top[l - 1] + high[l - 1] + least + (side[l] * 0.1).min(20.0);
     }
 
-    let left = (0..items.len()).map(|i| x[i] - items[i].across / 2.0).fold(f64::MAX, f64::min);
-    let right = (0..items.len()).map(|i| x[i] + items[i].across / 2.0).fold(f64::MIN, f64::max);
-    let size = turn(((right - left).max(0.0), top.last().map_or(0.0, |t| t + high[deep - 1])));
-    let real = |x: f64, y: f64| turn((x - left, y));
+    let left_end = (0..items.len()).map(|i| x[i] - items[i].across / 2.0).fold(f64::MAX, f64::min);
+    let right_end = (0..items.len()).map(|i| x[i] + items[i].across / 2.0).fold(f64::MIN, f64::max);
+    let size = turn(((right_end - left_end).max(0.0), top.last().map_or(0.0, |t| t + high[deep - 1])));
+    let real = |x: f64, y: f64| turn((x - left_end, y));
 
     let mut out = Part { size, shapes: Vec::new(), gates: Vec::new() };
     let corner = |i: usize| (x[i] - items[i].across / 2.0, top[items[i].layer] + (high[items[i].layer] - items[i].down) / 2.0);
@@ -288,8 +358,10 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
         out.shapes.extend(p.shapes.iter().map(|s| moved(s.clone(), by)));
     }
     out.gates = gates.iter().enumerate().map(|(g, gate)| (gate.0, real(x[parts.len() + g], top[items[parts.len() + g].layer]))).collect();
-    for (r, run) in runs.iter().enumerate() {
+    for (r, run) in runs.iter().enumerate().filter(|r| chart.edges[r.1.edge].seen) {
         let edge = &chart.edges[run.edge];
+        let stroke = if edge.look.dashed { Stroke::Dashed } else { edge.stroke };
+        out.shapes.push(Shape::Look(edge.look));
         let last = run.items.len() - 1;
         // The border of the box at an end, where the arrow touches it.
         let border = |e: usize| {
@@ -298,20 +370,22 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
             if let Some(g) = gate(i, run.edge) {
                 return c.1 + g.1;
             }
-            let slope = if i < parts.len() { inset(chart.nodes[ids[i]].kind, chart.right, (ports[r][e] - x[i]).abs(), (item.across, item.down)) } else { 0.0 };
+            let slope = if i < parts.len() { inset(chart.nodes[ids[i]].kind, right, (ports[r][e] - x[i]).abs(), (item.across, item.down)) } else { 0.0 };
             c.1 + if e == 0 { item.down - slope } else { slope }
         };
-        let heads = [edge.head && run.back && run.ends[0], edge.head && !run.back && run.ends[1]];
+        let heads = [edge.heads[run.back as usize] && run.ends[0], edge.heads[!run.back as usize] && run.ends[1]];
         let (start, end) = (border(0), border(1));
         let mut line = Pen { from: (ports[r][0], start + if heads[0] { HEAD - 1.0 } else { 0.0 }), steps: Vec::new(), now: (0.0, 0.0) };
         line.now = line.from;
-        line.down(top[items[run.items[0]].layer] + high[items[run.items[0]].layer] + if heads[0] { HEAD } else { 0.0 });
+        // Room for a head at every box, so that two arrows side by side bend at the same height.
+        let room = |e: usize| if run.ends[e] { HEAD } else { 0.0 };
+        line.down(top[items[run.items[0]].layer] + high[items[run.items[0]].layer] + room(0));
         let done = |line: Pen, out: &mut Vec<Shape>| {
             let step = |s: Step| match s {
                 Step::Line(p) => Step::Line(real(p.0, p.1)),
                 Step::Curve(a, b, c) => Step::Curve(real(a.0, a.1), real(b.0, b.1), real(c.0, c.1)),
             };
-            out.push(Shape::Path { from: real(line.from.0, line.from.1), steps: line.steps.into_iter().map(step).collect(), role: Role::Edge, stroke: edge.stroke });
+            out.push(Shape::Path { from: real(line.from.0, line.from.1), steps: line.steps.into_iter().map(step).collect(), role: Role::Edge, stroke });
         };
         for &i in &run.items[1..last] {
             let l = items[i].layer;
@@ -329,7 +403,7 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
                 line.down(top[l] + high[l]);
             }
         }
-        line.bend(ports[r][1], top[items[run.items[last]].layer] - if heads[1] { HEAD } else { 0.0 });
+        line.bend(ports[r][1], top[items[run.items[last]].layer] - room(1));
         line.down(end - if heads[1] { HEAD - 1.0 } else { 0.0 });
         done(line, &mut out.shapes);
         for (e, y) in [(0, start), (1, end)] {
@@ -430,8 +504,8 @@ const STARTS: usize = 12;
 
 /// The items of each layer from left to right, so that few arrows cross: sort each layer by the mean
 /// place of its neighbours in the last one, down and up in turn, and swap two neighbours where that
-/// helps. Tried from the order in which it is written, from its reverse, and from some mixed ones.
-fn order(items: &[Item], deep: usize) -> Vec<Vec<usize>> {
+/// helps. The first and the last layer stay as they are if their order is given. Tried from the order in which it is written, from its reverse, and from some mixed ones.
+fn order(items: &[Item], deep: usize, given: [Vec<usize>; 2]) -> Vec<Vec<usize>> {
     let mut best: Option<(usize, Vec<Vec<usize>>)> = None;
     let mut dice = 1_u32;
     for start in 0..STARTS {
@@ -447,14 +521,18 @@ fn order(items: &[Item], deep: usize) -> Vec<Vec<usize>> {
                 row.swap(i, (dice >> 16) as usize % (i + 1));
             }
         }
+        for (row, given) in [0, deep.saturating_sub(1)].into_iter().zip(&given).filter(|g| !g.1.is_empty()) {
+            rows[row] = given.clone();
+        }
+        let free = !given[0].is_empty() as usize..deep - !given[1].is_empty() as usize;
         let mut place = vec![0.0; items.len()];
         let note = |row: &[usize], place: &mut [f64]| row.iter().enumerate().for_each(|(p, i)| place[*i] = p as f64);
         rows.iter().for_each(|r| note(r, &mut place));
         // Where an arrow is at a neighbour: in a group it is at the box in it.
         let at = |l: &Link, place: &[f64]| place[l.to] + l.there / items[l.to].across.max(1.0);
         for round in 0..16 {
-            for k in 0..deep {
-                let (l, side) = if round % 2 == 0 { (k, 0) } else { (deep - 1 - k, 1) };
+            for k in free.clone() {
+                let (l, side) = if round % 2 == 0 { (k, 0) } else { (free.start + free.end - 1 - k, 1) };
                 let mean = |i: usize| {
                     let to = &items[i].links[side];
                     if to.is_empty() { place[i] } else { to.iter().map(|l| at(l, &place)).sum::<f64>() / to.len() as f64 }
@@ -464,7 +542,7 @@ fn order(items: &[Item], deep: usize) -> Vec<Vec<usize>> {
                 rows[l] = row.into_iter().map(|r| r.1).collect();
                 note(&rows[l], &mut place);
             }
-            for row in &mut rows {
+            for row in &mut rows[free.clone()] {
                 for p in 1..row.len() {
                     // How often the arrows of the left one cross those of the right one.
                     let cross = |a: usize, b: usize| -> usize {
@@ -553,6 +631,22 @@ fn across(items: &[Item], rows: &[Vec<usize>]) -> Vec<f64> {
             }
         }
     }
+    // Nothing pulls at parts that no arrow joins to the others: they go as far to the left as there is room.
+    let mut seen = vec![false; items.len()];
+    let mut from_left: Vec<usize> = (0..items.len()).collect();
+    from_left.sort_by(|a, b| x[*a].total_cmp(&x[*b]));
+    for i in from_left {
+        let (mut whole, mut todo) = (Vec::new(), vec![i]);
+        while let Some(n) = todo.pop() {
+            if !std::mem::replace(&mut seen[n], true) {
+                whole.push(n);
+                todo.extend(items[n].links.iter().flatten().map(|l| l.to));
+            }
+        }
+        let room = rows.iter().flat_map(|r| r.windows(2)).filter(|w| whole.contains(&w[1]) && !whole.contains(&w[0])).map(|w| x[w[1]] - x[w[0]] - gap(w[0], w[1]));
+        let room = room.fold(f64::MAX, f64::min);
+        whole.iter().filter(|_| room < f64::MAX).for_each(|n| x[*n] -= room);
+    }
     x
 }
 
@@ -563,6 +657,7 @@ fn add(a: Point, b: Point) -> Point {
 pub fn moved(s: Shape, by: Point) -> Shape {
     let go = |p: Point| add(p, by);
     match s {
+        Shape::Look(_) => s,
         Shape::Rect { at, size, radius, role, stroke } => Shape::Rect { at: go(at), size, radius, role, stroke },
         Shape::Polygon { points, role } => Shape::Polygon { points: points.into_iter().map(go).collect(), role },
         Shape::Text { middle, text, face, role } => Shape::Text { middle: go(middle), text, face, role },

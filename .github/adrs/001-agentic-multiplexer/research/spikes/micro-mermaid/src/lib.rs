@@ -1,12 +1,17 @@
-//! A small part of Mermaid as plain shapes: the source of a flowchart or a sequence diagram in, and
-//! rectangles, lines and words with their places out. It has no font and no colours. The caller says
-//! how large a line of text is, and draws each shape by its role.
+//! A small part of Mermaid as plain shapes: the source of a flowchart, a sequence or a state
+//! diagram in, and rectangles, lines and words with their places out. It has no font. The caller says how
+//! large a line of text is, and draws each shape by its role, and with the colours that the author of the
+//! diagram asked for.
 //!
 //! What it does not read is an error with its line, never a picture with something missing.
 
 mod flow;
 mod layout;
+mod look;
 mod sequence;
+mod state;
+
+pub use look::{Look, Rgb};
 
 /// Right and down from the top left corner of the diagram.
 pub type Point = (f64, f64);
@@ -55,6 +60,8 @@ pub enum Shape {
     Path { from: Point, steps: Vec<Step>, role: Role, stroke: Stroke },
     /// One line of words, with this point in its middle.
     Text { middle: Point, text: String, face: Face, role: Role },
+    /// Nothing to draw: the shapes from here to the next one of these look like this.
+    Look(Look),
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -62,9 +69,8 @@ pub struct Drawing {
     pub size: Point,
     /// In the order to draw them.
     pub shapes: Vec<Shape>,
-    /// What was read and is not in the shapes, each with its line: only ever the colours and lines
-    /// that `style`, `class`, `classDef` and `linkStyle` ask for. The caller should say so, since
-    /// they can carry a meaning.
+    /// What was read and is not in the shapes, each with its line: only ever something that `style`,
+    /// `classDef` or `linkStyle` ask for. The caller should say so, since it can carry a meaning.
     pub left_out: Vec<Error>,
 }
 
@@ -114,11 +120,15 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             let chart = flow::read((n, rest.trim()), &lines)?;
             Box::new(move |wrap| layout::place(&chart, &Words { measure, wrap }))
         }
+        "stateDiagram-v2" | "stateDiagram" if rest.is_empty() => {
+            let chart = state::read(n, &lines)?;
+            Box::new(move |wrap| layout::place(&chart, &Words { measure, wrap }))
+        }
         "sequenceDiagram" if rest.is_empty() => {
             let talk = sequence::read(&lines)?;
             Box::new(move |wrap| sequence::place(&talk, &Words { measure, wrap }))
         }
-        _ => return wrong(n, format!("\"{first}\" is not a kind of diagram that is drawn: flowchart, graph and sequenceDiagram are")),
+        _ => return wrong(n, format!("\"{first}\" is not a kind of diagram that is drawn: flowchart, graph, sequenceDiagram and stateDiagram-v2 are")),
     };
     let mut best = place(200.0);
     for wrap in [165.0, 135.0, 110.0] {
@@ -126,7 +136,8 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             break;
         }
         let next = place(wrap);
-        if next.size.0 < best.size.0 - 1.0 {
+        // Words in more lines are worse to read, so only for a picture that is clearly narrower.
+        if next.size.0 < best.size.0 * 0.97 {
             best = next;
         }
     }
@@ -155,7 +166,12 @@ impl Words<'_> {
         let mut lines = Vec::new();
         for part in text.split('\n') {
             let face = if part.starts_with(BOLD) { Face::Bold } else if part.starts_with(ITALIC) { Face::Italic } else { Face::Plain };
-            let words: Vec<&str> = part.trim_start_matches([BOLD, ITALIC]).split_whitespace().collect();
+            // The sign of a list stays with its first word, and one between two words with the first of them.
+            let mut part = part.trim_start_matches([BOLD, ITALIC]).trim_start().replace("• ", "•\u{a0}");
+            for sign in ["·", "/", "+", "&"] {
+                part = part.replace(&format!(" {sign} "), &format!("\u{a0}{sign} "));
+            }
+            let words: Vec<&str> = part.split([' ', '\t']).filter(|w| !w.is_empty()).collect();
             let mut now = self.fill(&words, self.wrap, face);
             // As narrow as it gets without one more line, so that no word is left alone.
             let (count, mut w) = (now.len(), self.wrap);
