@@ -709,6 +709,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
             m.insert("daemon.rss_mb".into(), format!("{:.0}", rss_mb(d.pid())));
         }
         let mut bad = Vec::new();
+        let mut screens = String::new();
         for (key, op, value) in &want {
             // $KEY is another key's value: what tmux copied
             let value = value.strip_prefix('$').and_then(|k| m.get(k)).unwrap_or(value);
@@ -723,12 +724,22 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
             });
             if !ok {
                 let got = match got {
-                    _ if key.ends_with(".text") || key.ends_with(".hist") => "(screen below)",
-                    Some(got) => got,
                     None => "(no such key)",
+                    // With the message, so that it is what was judged, and in every log.
+                    Some(got) if [".text", ".hist", ".screen"].iter().any(|k| key.ends_with(k)) => {
+                        let shown = format!("\n    {key} =\n      | {}", last_lines(got, 60).replace('\n', "\n      | "));
+                        if !screens.contains(&shown) {
+                            screens += &shown;
+                        }
+                        "(screen below)"
+                    }
+                    Some(got) => got,
                 };
                 bad.push(format!("expected {key}{op}{}, got {}", quote(value.as_bytes()), quote_max(got, 200)));
             }
+        }
+        if let Some(last) = bad.last_mut() {
+            *last += &screens;
         }
         bad
     })

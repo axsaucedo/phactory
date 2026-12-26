@@ -365,7 +365,7 @@ fn one_workflow(cmd: &str, dir: &str, name: &str, json: &str) -> i32 {
     if res.ok {
         println!("PASS {name:<34} steps={:<3} ms={:.0}", res.steps, res.ms);
     } else {
-        println!("FAIL {name:<34} line {}: {} -- {}", res.line.unwrap_or(0), res.step, first_line(&res.msg));
+        println!("FAIL {name:<34} line {}: {} -- {}", res.line.unwrap_or(0), res.step, brief(&res.msg));
         if let Some(f) = res.failure.as_ref().filter(|_| !env_or("PH_VERBOSE", "").is_empty()) {
             println!("{f}");
         }
@@ -376,8 +376,10 @@ fn one_workflow(cmd: &str, dir: &str, name: &str, json: &str) -> i32 {
     i32::from(!res.ok)
 }
 
-fn first_line(s: &str) -> String {
-    if s.chars().count() > 240 { s.chars().take(240).collect::<String>() + "..." } else { s.into() }
+/// What was wrong, cut short, and whole the screens that are on the lines after it.
+fn brief(s: &str) -> String {
+    let (what, screens) = s.split_at(s.find('\n').unwrap_or(s.len()));
+    if what.chars().count() > 240 { what.chars().take(240).collect::<String>() + "..." + screens } else { s.into() }
 }
 
 fn run_one(cmd: &str, wf: &Arc<Workflow>) -> Outcome {

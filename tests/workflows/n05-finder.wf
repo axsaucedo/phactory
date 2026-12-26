@@ -31,7 +31,9 @@ termkeys T C-a f
 expect popup= tabs=2 active=1 focus=S
 termkeys T C-a f
 expect@10 p6.text~="Basket rounding"
-say Z clear; grep -c finder.,.--pane state.json; grep -c shop state.json
+# In brackets: sh gives each command that is typed a process group, and once in some thousand macOS refuses it. sh then says
+# "child setpgid ...: Operation not permitted" between the two numbers and goes on. In a subshell it asks for none.
+say Z clear; (grep -c finder.,.--pane state.json; grep -c shop state.json)
 expect Z.text~="0\n1\n"
 termkeys T z a n z i
 expect@5 p6.text~="Zanzibar rate" p6.text!~="the login page is slow"
