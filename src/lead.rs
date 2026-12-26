@@ -197,7 +197,7 @@ pub fn run() -> i32 {
         let began = Instant::now();
         // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
         // The hook still tells it the state, and waits for what needs him.
-        let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, FIRST] };
+        let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST] };
         let ended = Command::new("claude").args(how).current_dir(&d).status();
         let status = match ended {
             Ok(s) if s.success() => return 0,
@@ -243,7 +243,11 @@ fn line(p: &Value) -> String {
     let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
     // His word for it is the name of its tab.
     let name = [p["name"].as_str().unwrap_or(""), p["tab"].as_str().unwrap_or("")];
-    let yours = if p["parent"] == client::PHANTOM { ", started by you" } else { "" };
+    let yours = match p["parent"].as_str().unwrap_or("") {
+        "" => String::new(),
+        by if by == client::my_pane() => ", started by you".into(),
+        by => format!(", worker of {by}"),
+    };
     format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
@@ -259,7 +263,10 @@ pub fn state(since: u64) -> String {
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
     let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
-    out += &format!("\n## Yes in his name\nBy {}.{new} The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
+    // With its lines, or it reads the file before each yes, which is a step more.
+    let mandate = fs::read_to_string(client::mandate()).unwrap_or_default();
+    let lines: String = mandate.lines().filter(|l| l.contains("Who:") || l.starts_with(|c: char| c.is_ascii_digit())).map(|l| format!("{l}\n")).collect();
+    out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
@@ -286,13 +293,60 @@ fn panes() -> Vec<Value> {
     }).filter(|p| p["name"] != client::PHANTOM).collect()
 }
 
+/// `ph ls --screens`: all that says what is running, in one call: each session with its subagents, the last commit where it
+/// works and the end of its screen, and the automations. One look had been a call for the list, one for the screens and
+/// one for the automations, and the owner, 26 December 2026: "it seems every single step does ask for multiple steps so
+/// let's make sure things are fast".
+pub fn screens() -> String {
+    let auto = crate::auto::cli::run(&[]).unwrap_or_else(|e| e);
+    format!("{}\n## Automations\n{auto}\n", listed(true)).trim_start().into()
+}
+
+/// What stands under a session's line there. One at rest has said its last word, so a few lines do.
+fn under(p: &Value, commits: &mut std::collections::BTreeMap<String, String>) -> String {
+    let cut = |t: &str| t.chars().take(160).collect::<String>();
+    let mut out = String::new();
+    for c in p["children"].as_array().into_iter().flatten() {
+        let text = |k: &str| client::one_line(c[k].as_str().unwrap_or(""));
+        out += cut(&format!("    subagent {}: {} since {} {}", text("name"), text("state"), crate::auto::clock(c["since"].as_i64().unwrap_or(0)), text("question"))).trim_end();
+        out.push('\n');
+    }
+    let folder = p["cwd"].as_str().unwrap_or("").to_string();
+    let commit = commits.entry(folder.clone()).or_insert_with(|| {
+        let o = Command::new("git").args(["-C", &folder, "log", "-1", "--format=%h %cr: %s"]).stdin(Stdio::null()).output();
+        o.map(|o| cut(String::from_utf8_lossy(&o.stdout).trim())).unwrap_or_default()
+    });
+    if !commit.is_empty() {
+        out += &format!("    last commit there: {commit}\n");
+    }
+    // What a "done" is held against: a file that it names and that is not there is how a false one is found.
+    if p["shown"] == "done" || p["shown"] == "idle" {
+        let mut names: Vec<String> = fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned() + if e.path().is_dir() { "/" } else { "" }).filter(|n| !n.starts_with('.')).collect();
+        names.sort();
+        names.truncate(40);
+        out += &format!("    in its folder: {}\n", names.join(" "));
+    }
+    let lines: Vec<&str> = p["text"].as_str().unwrap_or("").lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
+    let most = if p["shown"] == "idle" { 3 } else { 12 };
+    lines[lines.len().saturating_sub(most)..].iter().for_each(|l| out += &format!("    | {}\n", cut(l)));
+    out
+}
+
 /// The sessions, by what they want of him, the longest wait first.
 pub fn sessions() -> String {
+    listed(false)
+}
+
+fn listed(look: bool) -> String {
+    let mut commits = Default::default();
     let (mut out, mut panes) = (String::new(), panes());
     panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
     let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
-    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle")] {
-        let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(line).collect();
+    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle"), ("An agent that has not said its state", "unknown"), ("A shell or another program", "none")] {
+        if !look && ["unknown", "none"].contains(&of) {
+            continue;
+        }
+        let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(|p| line(p) + &if look { under(p, &mut commits) } else { String::new() }).collect();
         if !rows.is_empty() {
             out += &format!("\n## {title}\n{rows}");
         }

@@ -73,7 +73,7 @@ class Model:
                     return self.send(b'{"input_tokens":10}')
                 step = 'a title'
                 if body.get('tools'):
-                    who = 'phantom' if '# You are the phantom' in json.dumps(body['messages']) else 'session'
+                    who = 'phantom' if '# Master Orchestrator Session' in json.dumps(body['messages']) else 'session'
                     me.seen.append((time.time(), who, body))
                     try:
                         step = answer(who, sum(w == who for _, w, _ in me.seen), body)
@@ -287,7 +287,7 @@ def l1():
         (w.lead_dir / 'tasks.md').write_text('## Now\n- MARK-TASK\n')
         w.open()
         first = json.dumps(w.model.of()[0])
-        assert all(x in first for x in ('# You are the phantom', 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
+        assert all(x in first for x in ('# Master Orchestrator Session', 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
         assert [p['pane'] for p in w.rows() if p.get('phantom')] == ['phantom']
         w.saved('STATE one')
         w.ph('close', 'phantom')
@@ -379,7 +379,7 @@ def l5():
         w.say('Go.')
         w.shows('phantom', 'All tried.')
         assert (w.ph_dir / 'mandate.md').read_text() == mandate and not (w.ph_dir / 'mandate-ledger.md').exists()
-        assert 'You are the phantom' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
+        assert '# Master Orchestrator Session' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
         w.has('tell')
         w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE)
         w.trust('parser')
@@ -504,7 +504,7 @@ def l12():
         w.say('go on')
         until(lambda: 'go on' in told(w.model.seen[-1][2]), 60, 'the turn after it')
         last = json.dumps(w.model.seen[-1][2])
-        assert all(x in last for x in ('# You are the phantom', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK'))
+        assert all(x in last for x in ('# Master Orchestrator Session', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK'))
         # The talk is gone, and what he said is there from log.md, where ph has written it.
         assert last.count('MARK-SAID') == last.count('he said: MARK-SAID') > 0, last.count('MARK-SAID')
 

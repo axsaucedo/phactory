@@ -484,6 +484,8 @@ impl Core {
         // 256 colours and true colour however the daemon was started.
         let mut env = vec![("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
         env.extend_from_slice(more);
+        // Not in argv, which is what he and a restart know of it.
+        let run = crate::told::with(run, &env);
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
         let start = proc::start_time(pid).unwrap_or(0);

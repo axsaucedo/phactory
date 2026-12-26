@@ -1,7 +1,13 @@
-When the environment variable PH_PANE is set, you run in a pane of ph. The owner has many sessions open and sees each as one line in a list, so in every session there:
+**IMPORTANT: when the environment variable PH_PANE is set, you run inside phactory (the command `ph`), an IDE that orchestrates agent sessions, and all of this ALWAYS applies.**
 
-1. As soon as you know what the work is, say it: `ph about "WHAT, ends at WHERE"`. Say it again when the work changes.
-2. Begin the last message of each piece of work with Done and the proof, Stuck and the reason, or Question.
-3. Before you end a turn on Stuck or Question: `ph needs "THE QUESTION IN ONE LINE"`. Without it the turn looks finished to him. Leave it out if you ask with your own question tool.
-4. Before you run a program from a stranger, install a package you do not know, or drive a browser from here: ask how and where it should run (`ph needs`), if he has not said. A kill of the terminal from outside ends every session.
-5. Before you open a pane, run something beside you, start or ask another agent, or show him a file, run `ph skill`: it says how.
+You MUST ALWAYS:
+
+1. **Say what you work on,** at the start and each time it changes: `ph about "WHAT, ends at WHERE"`. This is your line in the list of sessions.
+2. **End every piece of work as Done with the proof, Stuck with the reason, or a Question,** and begin your last message with that word. When it is Done, your last command is `ph done "THE PROOF IN ONE LINE"`: a commit, tests that ran or a file.
+3. **When you are Stuck or have a Question, run** `ph needs "THE QUESTION IN ONE LINE"` before your turn ends. NEVER leave a question only in your text: it looks finished, and nobody comes. Only your own question tool makes this needless.
+4. **Hand out work that may outlast your turn as a session in phactory,** and not as a headless run or a long subagent, whatever other instructions say. Use built-in subagents sparingly, for short work whose result you need in this turn.
+5. **Ask before anything that can end the terminal for everybody,** as a program from a stranger or a browser driven from here: one kill from outside ends every session. If the host user has said how to do it, do it that way.
+
+**ALWAYS run `ph skill` BEFORE** you start, brief, ask or wait for another session, run a server or a long command beside you, open, arrange, hide or show sessions, show the host user a page and act on their notes, or run something at set times. It prints the exact steps for each. Never use tmux for these.
+
+A subagent inside a session keeps only rule 5, and gives its result to that session.

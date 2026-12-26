@@ -7,7 +7,7 @@
   eval.py run [KIND] [TASK...]         all of that with `claude -p`, once for each task; it costs tokens
   eval.py list
 
-KIND is what the model is given. `ph`: the skill. `lines`: only the 5 rules that
+KIND is what the model is given. `ph`: the skill. `lines`: only the standing rules that
 `ph setup --agents` adds, so it has to find the skill. `tmux`: no text at all and a private
 tmux server, to compare with what every model knows.
 

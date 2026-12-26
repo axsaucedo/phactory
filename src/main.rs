@@ -33,6 +33,7 @@ mod setup;
 mod stream;
 mod tell;
 mod temp;
+mod told;
 mod view;
 mod vt;
 mod waiting;
@@ -216,6 +217,7 @@ fn main() {
                 Err(e) => fail(&e),
             }
         }
+        "ls" if flag("--screens") => say(Ok(lead::screens())),
         "ls" => ls(json),
         "waiting" => say(waiting::command(&a[1..], json, panes)),
         "new" => {
@@ -223,8 +225,8 @@ fn main() {
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
-            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false, false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut about, mut level, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), String::new(), false, "", me.clone(), false, false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -238,6 +240,7 @@ fn main() {
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
                         Some(v) if o == "--about" => about = v.clone(),
+                        Some(v) if o == "--level" => level = v.clone(),
                         Some(v) if o == "--env" => env.extend([variable(v)]),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
@@ -246,7 +249,7 @@ fn main() {
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus || hidden, "env": env}));
+            let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "level": level, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus || hidden, "env": env}));
             opened(r.and_then(|v| if hidden && v["ok"] == true { call(json!({"op": "hide", "panes": [v["text"]]})).map(|h| if h["ok"] == true { v } else { h }) } else { Ok(v) }), as_json)
         }
         "apply" if a.len() > 1 => say(apply::apply(&a[1..])),
@@ -428,6 +431,10 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
+        "told" => {
+            told::print(&arg(1));
+            0
+        }
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
         "phantom-wait" => lead::wait::hook(),
@@ -551,7 +558,8 @@ fn files(pane: &str, sub: &str) -> Result<String, String> {
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
-        "ls" | "copied" => (0, &["--json"]),
+        "ls" => (0, &["--json", "--screens"]),
+        "copied" => (0, &["--json"]),
         "kill-server" | "restart" | "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),

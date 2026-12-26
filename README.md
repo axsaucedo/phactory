@@ -86,7 +86,7 @@ ph wait p7 --timeout 600                        # until it is done, blocked or f
 ph read p7                                      # what is on its screen
 ```
 
-`ph setup --agents` adds 5 standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and run `ph skill` when a job needs it.
+`ph setup --agents` adds a few standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and run `ph skill` when a job needs it.
 
 **There are no permissions between panes.** An agent in ph can read every pane, type into it and close it. What it may do on your Mac beyond that is up to the agent's own settings, as in any terminal.
 

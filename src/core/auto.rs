@@ -300,7 +300,7 @@ impl Core {
         let line = if a.cmd.is_empty() {
             let file = format!("{}/prompt", auto::folder(dir, &run.run_id));
             std::fs::write(&file, temp::argument(asked)).map_err(|e| format!("cannot write {file}: {e}"))?;
-            temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file)
+            temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file) + &session.map_or_else(|| crate::told::typed(&a.agent), |_| String::new())
         } else {
             a.cmd.clone()
         } + "; exit\r";

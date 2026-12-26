@@ -77,8 +77,8 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
     if !cwd.is_empty() {
         cmd.current_dir(cwd);
     }
-    // Never let a pane believe it runs inside the owner's tmux.
-    for k in ["TMUX", "TMUX_PANE"] {
+    // Never let a pane believe it runs inside a tmux, nor that it is the session from which ph was restarted.
+    for k in ["TMUX", "TMUX_PANE", "PH_STARTED_BY", "PH_LEVEL", "PH_AUTO_NAME"] {
         cmd.env_remove(k);
     }
     cmd.env("TERM", "xterm-256color");

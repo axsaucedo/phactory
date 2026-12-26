@@ -177,6 +177,8 @@ pub struct Req {
     pub plugin: String,
     /// `newtab`, `split`: he stays where he is, as if a pane had asked.
     pub no_focus: bool,
+    /// Of a new session: `coordinator` or `worker`, or empty for what the one that starts it makes it (told.rs).
+    pub level: String,
     /// `newtab`, `split`, `popup`: variables for its program, beside those of the daemon.
     pub env: std::collections::BTreeMap<String, String>,
     /// `wait`: text that ends the wait once it is on the pane's screen.
