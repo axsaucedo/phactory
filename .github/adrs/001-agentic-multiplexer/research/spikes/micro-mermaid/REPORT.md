@@ -2,6 +2,8 @@
 
 The question: how good can a small engine of our own be on the owner's real diagrams, at what size, and what does it give up? The other trial is [merman](../merman/REPORT.md), and the proposal is [mermaid-in-ph-view.md](../../mermaid-in-ph-view.md). Nothing in `view/` or in ph changed.
 
+**Later the same day:** [85 blocks of strangers](FRESH.md) that the engine had not seen. It drew 25 the first time and 71 after 150 more lines, and merman 60. The numbers below are from before that.
+
 **The answer.**
 
 1. All 19 Mermaid blocks of his guides are drawn as they are written, with every box, arrow and word. merman draws 18 of them and refuses 1, for the word `actor`.
@@ -425,4 +427,4 @@ $CARGO_TARGET_DIR/release/micro-mermaid-draw draw out/kaos samples/kaos/*.mmd
 $CARGO_TARGET_DIR/release/micro-mermaid-draw time samples/*.mmd
 ```
 
-`samples/` holds the 19 blocks, those with `new-` from the guides as they are now. `samples/more/` has the harder ones and `samples/errors/` 27 blocks that must be refused.
+`samples/` holds the 19 blocks, those with `new-` from the guides as they are now. `samples/more/` has the harder ones and `samples/errors/` 21 blocks that must be refused, 6 less since the fresh test.

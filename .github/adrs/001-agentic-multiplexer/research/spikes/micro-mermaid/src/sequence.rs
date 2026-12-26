@@ -2,12 +2,38 @@
 use crate::{Drawing, Error, HEAD, Label, Point, Role, Shape, Step, Stroke, Words, head, plain, wrong};
 
 enum Row {
-    Message { from: usize, to: usize, text: String, stroke: Stroke, head: bool },
+    Message { from: usize, to: usize, text: String, stroke: Stroke, tip: Tip },
     /// Over one or more columns, or on one side of the first.
     Note { from: usize, to: usize, side: Side, text: String },
     Open { word: String, text: String },
     Else(String),
     End,
+}
+
+/// The end of a message: `->`, `->>` and `-)`, which waits for no answer.
+#[derive(Clone, Copy, PartialEq)]
+enum Tip {
+    None,
+    Filled,
+    Open,
+}
+
+impl Tip {
+    /// How much of the line it covers.
+    fn long(self) -> f64 {
+        if self == Tip::Filled { HEAD } else { 0.0 }
+    }
+
+    fn put(self, at: Point, dir: f64, out: &mut Vec<Shape>) {
+        match self {
+            Tip::None => {}
+            Tip::Filled => out.push(head(at, (dir, 0.0))),
+            Tip::Open => {
+                let side = |y: f64| (at.0 - dir * HEAD, at.1 + y);
+                out.push(Shape::Path { from: side(-4.0), steps: vec![Step::Line(at), Step::Line(side(4.0))], role: Role::Edge, stroke: Stroke::Solid });
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -86,10 +112,13 @@ impl Talk {
         let word = l.split_whitespace().next().unwrap_or("");
         let (who, text) = l.split_once(':').unwrap_or((l, ""));
         // The first arrow in the line, the longest that starts there.
-        let arrows = [("-->>", Stroke::Dashed, true), ("->>", Stroke::Solid, true), ("-->", Stroke::Dashed, false), ("->", Stroke::Solid, false)];
+        let arrows = [
+            ("-->>", Stroke::Dashed, Tip::Filled), ("->>", Stroke::Solid, Tip::Filled), ("-->", Stroke::Dashed, Tip::None), ("->", Stroke::Solid, Tip::None),
+            ("--)", Stroke::Dashed, Tip::Open), ("-)", Stroke::Solid, Tip::Open),
+        ];
         let found = arrows.iter().filter_map(|a| who.find(a.0).map(|i| (i, a))).min_by_key(|f| (f.0, 4 - f.1.0.len()));
-        let Some((i, &(arrow, stroke, head))) = found else {
-            return wrong(n, format!("\"{word}\" is not read here: participant, actor, Note, alt, else, opt, loop, end and messages with ->>, -->>, -> and --> are"));
+        let Some((i, &(arrow, stroke, tip))) = found else {
+            return wrong(n, format!("\"{word}\" is not read here: participant, actor, Note, alt, else, opt, loop, end and messages with ->>, -->>, ->, -->, -) and --) are"));
         };
         let (from, to) = (who[..i].trim(), who[i + arrow.len()..].trim());
         let odd = |s: &str| s.is_empty() || s.starts_with(['+', '-', '>', ')', 'x']) && s.len() > 1 && !s.starts_with('x') || s.ends_with(['<', '-', '(', ')']) || s.contains("()");
@@ -100,7 +129,7 @@ impl Talk {
             return wrong(n, format!("the message \"{l}\" has no \":\" before its words"));
         }
         let (from, to) = (self.person(from), self.person(to));
-        self.rows.push(Row::Message { from, to, text: plain(text, n)?, stroke, head });
+        self.rows.push(Row::Message { from, to, text: plain(text, n)?, stroke, tip });
         Ok(())
     }
 }
@@ -176,27 +205,23 @@ pub fn place(talk: &Talk, words: &Words) -> Drawing {
         // How far to the left and to the right this row goes.
         let mut wide = (f64::MAX, f64::MIN);
         match row {
-            Row::Message { from, to, stroke, head: tip, .. } if from == to => {
+            Row::Message { from, to, stroke, tip, .. } if from == to => {
                 let (a, b) = (x[*from], y + (l.h - 18.0).max(0.0) / 2.0);
-                let (out, end) = (a + LOOP * 1.3, (a + if *tip { HEAD } else { 0.0 }, b + 18.0));
+                let (out, end) = (a + LOOP * 1.3, (a + tip.long(), b + 18.0));
                 shapes.push(Shape::Path { from: (a, b), steps: vec![Step::Curve((out, b), (out, b + 18.0), end)], role: Role::Edge, stroke: *stroke });
-                if *tip {
-                    shapes.push(head((a, b + 18.0), (-1.0, 0.0)));
-                }
+                tip.put((a, b + 18.0), -1.0, &mut shapes);
                 l.put((a + LOOP + 8.0 + l.w / 2.0, b + 9.0), Role::Edge, &mut shapes);
                 wide = (a, a + LOOP + 8.0 + l.w);
                 y += l.h.max(18.0) + 16.0;
             }
-            Row::Message { from, to, stroke, head: tip, .. } => {
+            Row::Message { from, to, stroke, tip, .. } => {
                 let (a, b) = (x[*from], x[*to]);
                 y += l.h + 5.0;
                 let dir = (b - a).signum();
                 l.put(((a + b) / 2.0, y - 5.0 - l.h / 2.0), Role::Edge, &mut shapes);
-                let end = b - dir * if *tip { HEAD } else { 0.0 };
+                let end = b - dir * tip.long();
                 shapes.push(Shape::Path { from: (a, y), steps: vec![Step::Line((end, y))], role: Role::Edge, stroke: *stroke });
-                if *tip {
-                    shapes.push(head((b, y), (dir, 0.0)));
-                }
+                tip.put((b, y), dir, &mut shapes);
                 wide = (a.min(b), a.max(b));
                 y += 14.0;
             }

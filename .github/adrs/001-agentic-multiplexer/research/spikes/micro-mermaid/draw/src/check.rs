@@ -1,14 +1,36 @@
 // Faults a program can see in a drawing: words out of the picture, over words or over a border, and
-// arrows through boxes or words that they do not belong to. How often arrows cross, too.
+// arrows through boxes or words that they do not belong to, such as the title of a group, words that
+// stick out of their box, and a picture made too small to read. How often arrows cross, too.
 use micro_mermaid::{Drawing, Face, Point, Role, Shape, Step};
 
 type Area = (f64, f64, f64, f64);
 
+/// Under this share of its size a picture counts as too small.
+const SMALLEST: f64 = 0.65;
+
+/// If words are inside of one of the shapes that hold words. In a diamond their corners have to be.
+fn held(a: &Area, shapes: &[Shape]) -> bool {
+    shapes.iter().any(|s| match s {
+        Shape::Rect { at, size, .. } => a.0 >= at.0 && a.1 >= at.1 && a.2 <= at.0 + size.0 && a.3 <= at.1 + size.1,
+        Shape::Polygon { points: p, role: Role::Node } if p.len() == 4 => {
+            let (x, y, w, h) = (p[0].0, p[1].1, p[1].0 - p[0].0, p[2].1 - p[1].1);
+            [a.0, a.2].iter().all(|c| [a.1, a.3].iter().all(|d| (c - x).abs() / w + (d - y).abs() / h <= 1.0))
+        }
+        // A cylinder, between its two curves.
+        Shape::Polygon { points: p, role: Role::Node } => a.0 >= p[0].0 && a.2 <= p[24].0 && a.1 >= p[0].1 && a.3 <= p[p.len() - 1].1 + 7.0,
+        _ => false,
+    })
+}
+
 pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str, Face) -> Point) -> String {
     let (mut boxes, mut words, mut lines, mut heads) = (Vec::<Area>::new(), Vec::<(String, Area, Role)>::new(), Vec::<Vec<Point>>::new(), 0);
+    let mut round = Vec::new();
     for s in &d.shapes {
         match s {
-            Shape::Rect { at, size, role: Role::Node | Role::Note, .. } => boxes.push((at.0, at.1, at.0 + size.0, at.1 + size.1)),
+            Shape::Rect { at, size, radius, role: Role::Node | Role::Note, .. } => {
+                round.push((boxes.len(), *radius));
+                boxes.push((at.0, at.1, at.0 + size.0, at.1 + size.1));
+            }
             Shape::Polygon { points, role: Role::Node } if points.len() > 4 => {
                 // A cylinder, without its curves.
                 let (a, b) = (points[0], points[points.len() - 1]);
@@ -44,10 +66,16 @@ pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str, Face) -> Point) -> Str
         }
     }
     let mut out = format!("{:.0} x {:.0}, drawn at {:.0}%, boxes {}, lines {}, heads {heads}, words {}", d.size.0, d.size.1, k * 100.0, boxes.len(), lines.len(), words.len());
+    if k < SMALLEST {
+        out += &format!("\n  FAULT too small: drawn at {:.0}%", k * 100.0);
+    }
     let over = |a: &Area, b: &Area| a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3;
     for (i, (t, a, role)) in words.iter().enumerate() {
         if a.0 < 0.0 || a.1 < 0.0 || a.2 > d.size.0 || a.3 > d.size.1 {
             out += &format!("\n  FAULT cut off: {t}");
+        }
+        if *role != Role::Edge && !held(a, &d.shapes) {
+            out += &format!("\n  FAULT words out of their box: {t}");
         }
         for o in words[i + 1..].iter().filter(|o| over(a, &o.1)) {
             out += &format!("\n  FAULT words over words: {t} / {}", o.0);
@@ -63,8 +91,11 @@ pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str, Face) -> Point) -> Str
         if boxes[i + 1..].iter().any(|b| over(a, b)) {
             out += "\n  FAULT a box over a box";
         }
-        let inner = (a.0 + 2.0, a.1 + 2.0, a.2 - 2.0, a.3 - 2.0);
-        let through = lines.iter().filter(|l| l.iter().any(|p| p.0 > inner.0 && p.0 < inner.2 && p.1 > inner.1 && p.1 < inner.3)).count();
+        // In the corner that a round border leaves free an arrow is outside.
+        let r = round.iter().find(|r| r.0 == i).map_or(0.0, |r| r.1);
+        let off = |p: f64, from: f64, to: f64| (from + r - p).max(p - to + r).max(0.0);
+        let inside = |p: &Point| p.0 > a.0 + 2.0 && p.0 < a.2 - 2.0 && p.1 > a.1 + 2.0 && p.1 < a.3 - 2.0 && off(p.0, a.0, a.2).hypot(off(p.1, a.1, a.3)) <= (r - 0.5).max(0.0);
+        let through = lines.iter().filter(|l| l.iter().any(inside)).count();
         if through > 0 {
             out += &format!("\n  FAULT {through} arrows through the box at {:.0}, {:.0}", a.0, a.1);
         }

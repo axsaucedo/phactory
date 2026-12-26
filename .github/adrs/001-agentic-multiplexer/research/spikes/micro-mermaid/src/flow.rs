@@ -13,6 +13,8 @@ pub enum Kind {
     /// Where a state diagram starts, and where it ends.
     Start,
     End,
+    /// On a state, as written: `note right of a`.
+    Note,
     Group,
 }
 
@@ -37,6 +39,8 @@ pub struct Edge {
     /// False for `~~~`, which only places its boxes.
     pub seen: bool,
     pub look: Look,
+    /// How many layers more than one it goes over: `--->` is 1.
+    pub long: usize,
     pub line: usize,
 }
 
@@ -46,6 +50,8 @@ pub struct Chart {
     pub right: bool,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    /// From `a:::name`: the line, the box and the class.
+    classed: Vec<(usize, usize, String)>,
     pub left_out: Vec<Error>,
 }
 
@@ -113,7 +119,9 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
             }
             "classDef" | "class" | "style" | "linkStyle" => looks.push((n, look::parts(l, n)?)),
             "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(&l["direction".len()..], n)?),
-            w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
+            // For those who hear the page. Mermaid does not draw them either.
+            "accTitle:" | "accDescr:" => {}
+            w @ ("click" | "direction") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
         }
     }
@@ -157,6 +165,12 @@ impl Chart {
             let look = Look::read(css, *n, &mut self.left_out);
             classes.extend(names.iter().map(|name| (*name, look)));
         }
+        for (n, node, name) in std::mem::take(&mut self.classed) {
+            match classes.iter().rfind(|c| c.0 == name) {
+                Some(c) => self.nodes[node].look = c.1.over(self.nodes[node].look),
+                None => self.left_out.push(Error { line: n, text: format!("\":::{name}\" is left out, there is no such classDef") }),
+            }
+        }
         for word in ["class", "style", "linkStyle"] {
             for (n, (_, names, css)) in looks.iter().filter(|l| l.1.0 == word) {
                 let look = match classes.iter().rfind(|c| c.0 == *css) {
@@ -182,14 +196,33 @@ impl Chart {
 
     /// A line with one node or more, and arrows between them.
     fn chain(&mut self, l: &str, n: usize, group: Option<usize>) -> Result<(), Error> {
-        let (mut from, mut rest) = self.boxed(l, n, group)?;
+        let (mut from, mut rest) = self.several(l, n, group)?;
         while !rest.is_empty() {
-            let (text, stroke, heads, r) = arrow(rest, n)?;
-            let (to, r) = self.boxed(r, n, group)?;
-            self.edges.push(Edge { from, to, text, stroke, heads: heads.unwrap_or_default(), seen: heads.is_some(), look: Look::default(), line: n });
+            let (long, r) = longer(rest);
+            let (text, stroke, heads, r) = arrow(r, n)?;
+            let (to, r) = self.several(r, n, group)?;
+            for (from, to) in from.iter().flat_map(|f| to.iter().map(|t| (*f, *t))) {
+                self.edges.push(Edge { from, to, text: text.clone(), stroke, heads: heads.unwrap_or_default(), seen: heads.is_some(), look: Look::default(), long, line: n });
+            }
             (from, rest) = (to, r);
         }
         Ok(())
+    }
+
+    /// One node, or more with `&` between them, each with its class.
+    fn several<'a>(&mut self, mut l: &'a str, n: usize, group: Option<usize>) -> Result<(Vec<usize>, &'a str), Error> {
+        let mut all = Vec::new();
+        loop {
+            let (i, mut rest) = self.boxed(l, n, group)?;
+            all.push(i);
+            if let Some(r) = rest.strip_prefix(":::") {
+                let (name, r) = r.split_at(r.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(r.len()));
+                self.classed.push((n, i, name.into()));
+                rest = r.trim_start();
+            }
+            let Some(r) = rest.strip_prefix('&') else { return Ok((all, rest)) };
+            l = r;
+        }
     }
 
     /// A node with its label, if it has one here, and what follows it.
@@ -197,8 +230,8 @@ impl Chart {
         let l = l.trim_start();
         let mut end = 0;
         for (i, c) in l.char_indices() {
-            // A hyphen or a dot is part of a name only before a letter, so that `a-->b` has two names.
-            let joins = matches!(c, '-' | '.') && i > 0 && l[i + 1..].starts_with(|c: char| c.is_alphanumeric());
+            // These are part of a name only before a letter, so that `a-->b` has two names.
+            let joins = matches!(c, '-' | '.' | ':') && i > 0 && l[i + 1..].starts_with(|c: char| c.is_alphanumeric());
             if !(c.is_alphanumeric() || c == '_' || joins) {
                 break;
             }
@@ -222,6 +255,9 @@ impl Chart {
                 return wrong(n, format!("the label of \"{id}\" has no \"{close}\""));
             };
             if self.nodes[i].kind == Kind::Group {
+                if label(&r[..to], n)? == self.nodes[i].text {
+                    return Ok((i, r[to + close.len()..].trim_start()));
+                }
                 return wrong(n, format!("\"{id}\" is a subgraph and has a label there"));
             }
             (self.nodes[i].text, self.nodes[i].kind) = (label(&r[..to], n)?, kind);
@@ -229,6 +265,14 @@ impl Chart {
         }
         Ok((i, rest.trim_start()))
     }
+}
+
+/// How much longer than the shortest one an arrow such as `---->` or `====` is, and the shortest one.
+fn longer(l: &str) -> (usize, &str) {
+    let sign = l.trim_start_matches('<').chars().next().filter(|c| "-=".contains(*c)).unwrap_or(' ');
+    let same = l.len() - l.trim_start_matches(sign).len();
+    let more = same.saturating_sub(if l[same..].starts_with('>') { 2 } else { 3 });
+    (more, &l[more..])
 }
 
 type Arrow<'a> = (String, Stroke, Option<[bool; 2]>, &'a str);
@@ -246,7 +290,7 @@ fn arrow(l: &str, n: usize) -> Result<Arrow<'_>, Error> {
     for (with, without, start, stroke) in all {
         for (whole, head) in [(with, true), (without, false)].into_iter().filter(|w| w.1 || !both) {
             let Some(r) = l.strip_prefix(whole) else { continue };
-            // `---->` is a longer arrow, and `---o` one with a circle, whatever comes after it.
+            // `---o` is one with a circle, whatever comes after it.
             if r.starts_with(['-', '=', '.', '>']) || !head && r.starts_with(['o', 'x']) {
                 return wrong(n, no());
             }

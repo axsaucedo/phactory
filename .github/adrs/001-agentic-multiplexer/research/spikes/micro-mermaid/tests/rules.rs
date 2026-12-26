@@ -306,3 +306,83 @@ fn all_diagrams_of_kaos_are_drawn() {
         assert!(d.left_out.is_empty(), "{}: {:?}", f.display(), d.left_out);
     }
 }
+
+/// The fresh blocks are other people's, and what the test on them showed to be missing and small is
+/// read now. The 14 that are left are 13 of other kinds and one with shapes that are not drawn.
+#[test]
+fn the_fresh_blocks_that_are_drawn_have_no_faults() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/fresh");
+    let files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "mmd")).collect();
+    let mut drawn = 0;
+    for f in &files {
+        let source = std::fs::read_to_string(f).unwrap();
+        if let Ok(d) = draw(&source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)) {
+            no_faults(&d, &source);
+            drawn += 1;
+        }
+    }
+    assert_eq!((files.len(), drawn), (85, 71));
+}
+
+fn words(d: &Drawing) -> Vec<&str> {
+    d.shapes.iter().filter_map(|s| match s { Shape::Text { text, .. } => Some(text.as_str()), _ => None }).collect()
+}
+
+#[test]
+fn settings_above_a_diagram_are_left_out_and_this_is_said() {
+    for (source, says) in [
+        ("---\ntitle: Mine\n---\nflowchart TD\n a --> b", "line 2: the title: Mine is left out"),
+        ("%%{\n init: {}\n}%%\nflowchart TD\n a --> b", "line 1: the settings above the diagram are left out"),
+        ("%%{init: {}}%%\nsequenceDiagram\n a->>b: x", "line 1: the settings above the diagram are left out"),
+    ] {
+        let d = place(source);
+        assert_eq!(d.left_out.iter().map(|l| l.to_string()).collect::<Vec<_>>(), [says]);
+        assert!(boxes(&d).len() >= 2);
+    }
+    assert!(error("---\ntitle: x\n---\ngantt\n a: 1d").starts_with("line 4: \"gantt\""), "the kind is named and not the settings");
+}
+
+#[test]
+fn labels_with_plain_markdown_and_letters_by_number() {
+    let d = place("flowchart TD\n a[\"`Two\n   lines, one_word`\"] --> b[\"x<br/><small>small</small> #40;1&#41\"]\n c[\"<the name> &lt;b&gt; #40\"]");
+    assert_eq!(words(&d), ["Two", "lines, one_word", "x", "small (1)", "<the name> <b> #40"]);
+    for bad in ["`**bold** words`", "`_this_ one`", "`open"] {
+        assert!(error(&format!("flowchart TD\n a[\"{bad}\"]")).starts_with("line 2: Markdown"), "{bad}");
+    }
+    assert!(error("flowchart TD\n a[\"<a href='x'>b</a>\"]").starts_with("line 2: \"<a\""));
+}
+
+#[test]
+fn several_boxes_classes_and_longer_arrows() {
+    let d = place("flowchart TD\n a & b:::red --> c & d\n classDef red fill:red\n e:::none");
+    assert_eq!((boxes(&d).len(), arrows(&d).len()), (5, 4));
+    assert!(d.shapes.iter().any(|s| matches!(s, Shape::Look(l) if l.fill == Some((255, 0, 0)))));
+    assert_eq!(d.left_out[0].to_string(), "line 4: \":::none\" is left out, there is no such classDef");
+    // x is 3 layers above y, so y is no higher than what is 3 arrows down.
+    let b = boxes(&place("flowchart TD\n x ----> y\n x --> p --> q --> r"));
+    assert_eq!(b[1].0.1, b[4].0.1);
+    for line in ["----", "====", "====>"] {
+        assert_eq!(arrows(&place(&format!("flowchart TD\n a {line} b"))).len(), 1, "{line}");
+    }
+}
+
+#[test]
+fn a_message_that_waits_for_nothing_has_an_open_head() {
+    let d = place("sequenceDiagram\n a-)b: x\n b--)a: y\n a-)a: z");
+    assert!(d.shapes.iter().all(|s| !matches!(s, Shape::Polygon { .. })));
+    assert_eq!(arrows(&d).len(), 6, "3 lines and 3 heads");
+}
+
+#[test]
+fn a_note_hangs_on_its_state() {
+    let d = place("stateDiagram-v2\n a --> b\n note right of a\n one\n two\n end note\n note left of b: three");
+    assert_eq!(d.shapes.iter().filter(|s| matches!(s, Shape::Rect { role: Role::Note, .. })).count(), 2);
+    assert!(["one", "two", "three"].iter().all(|w| words(&d).contains(w)));
+    no_faults(&d, "notes");
+}
+
+#[test]
+fn boxes_that_nothing_joins_stand_in_rows() {
+    let d = place("flowchart TD\n a\n b\n c\n d\n e\n f");
+    assert!(boxes(&d)[4].0.1 > boxes(&d)[0].1.1 && boxes(&d)[3].0.1 == boxes(&d)[0].0.1);
+}

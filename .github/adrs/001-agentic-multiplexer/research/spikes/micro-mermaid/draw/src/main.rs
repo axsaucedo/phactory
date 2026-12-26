@@ -1,5 +1,6 @@
 // The trial: Mermaid blocks through micro-mermaid, drawn by ph-view's own code. Not part of ph.
-//   micro-mermaid-draw draw OUT FILE...   every .mmd file as OUT/<name>.png, with what is in it and its faults
+//   micro-mermaid-draw draw OUT FILE...   every .mmd file as OUT/<name>.png, with what is in it and its faults.
+//                                         Built with `check` it fails if a picture has a fault, and a refusal is none
 //   micro-mermaid-draw time FILE...       read and place, then draw each 10 times, the median
 // Without the feature `engine` it draws each block as ph-view does today, as code: that build is what
 // the size of the other is compared with.
@@ -62,13 +63,19 @@ fn empty() -> md::Md {
 
 #[cfg(feature = "engine")]
 fn draw(out: &Path, blocks: &[(String, String)]) {
+    #[allow(unused_mut)]
+    let mut faults = 0;
     for (name, source) in blocks {
         let page = match md::read(source, WIDE as f64 - 62.0, U) {
             Ok(d) => {
                 let mut md = empty();
                 let _k = md.diagram(&d);
                 #[cfg(feature = "check")]
-                println!("== {name}: {}", check::report(&d, _k, md::size));
+                {
+                    let says = check::report(&d, _k, md::size);
+                    faults += says.matches("FAULT").count();
+                    println!("== {name}: {says}");
+                }
                 md
             }
             Err(e) => {
@@ -77,6 +84,10 @@ fn draw(out: &Path, blocks: &[(String, String)]) {
             }
         };
         save(&page, &out.join(format!("{name}.png")));
+    }
+    if faults > 0 {
+        println!("{faults} faults");
+        std::process::exit(1);
     }
 }
 

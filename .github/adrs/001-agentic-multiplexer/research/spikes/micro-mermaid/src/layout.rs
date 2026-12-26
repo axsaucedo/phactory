@@ -48,6 +48,8 @@ struct Run {
     back: bool,
     /// If each end is at a box of this level, and not at a gate.
     ends: [bool; 2],
+    /// How many layers more than one it goes over at least.
+    long: usize,
     /// The items it goes through, from part to part. A gate of this level is an item too.
     items: Vec<usize>,
 }
@@ -140,7 +142,8 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far
         _ => (w, h),
     };
     let (x, y) = (size.0 / 2.0, size.1 / 2.0);
-    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role: Role::Node, stroke };
+    let role = if node.kind == Kind::Note { Role::Note } else { Role::Node };
+    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role, stroke };
     match node.kind {
         Kind::Diamond => shapes.push(Shape::Polygon { points: vec![(x, 0.0), (size.0, y), (x, size.1), (0.0, y)], role: Role::Node }),
         Kind::Cylinder => {
@@ -157,7 +160,7 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far
     if small < x {
         shapes.push(Shape::Rect { at: (small, small), size: (size.0 - 2.0 * small, size.1 - 2.0 * small), radius: x - small, role: Role::Edge, stroke: Stroke::Solid });
     }
-    label.put((x, if node.kind == Kind::Cylinder { y + LID / 2.0 } else { y }), Role::Node, &mut shapes);
+    label.put((x, if node.kind == Kind::Cylinder { y + LID / 2.0 } else { y }), role, &mut shapes);
     Part { size, shapes, gates: Vec::new() }
 }
 
@@ -195,10 +198,14 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
     let mut runs = Vec::new();
     for (e, edge) in chart.edges.iter().enumerate() {
         if let (Some(a), Some(b)) = (find(edge.from), find(edge.to)) && a != b {
-            runs.push(Run { edge: e, back: false, ends: [ids[a] == edge.from, ids[b] == edge.to], items: vec![a, b] });
+            runs.push(Run { edge: e, back: false, ends: [ids[a] == edge.from, ids[b] == edge.to], long: edge.long, items: vec![a, b] });
         }
     }
     let mut layers = layers(ids.len(), &mut runs);
+    if runs.is_empty() && gates.is_empty() && ids.len() > 4 {
+        // Boxes that no arrow joins stand in rows of 4, and not all in one.
+        layers.iter_mut().enumerate().for_each(|(i, l)| *l = i / 4);
+    }
     // The gates after the parts. One at the start goes to layer 0, and what is there moves on.
     let shift = gates.iter().any(|g| !g.1) as usize;
     layers.iter_mut().for_each(|l| *l += shift);
@@ -210,7 +217,7 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
         let (i, gate) = (find(n).unwrap_or(0), ids.len() + g);
         let real = ids[i] == n;
         let (items, ends) = if out { (vec![i, gate], [real, false]) } else { (vec![gate, i], [false, real]) };
-        runs.push(Run { edge: e, back: leaves != out, ends, items });
+        runs.push(Run { edge: e, back: leaves != out, ends, long: 0, items });
         layers.push(if out { end } else { 0 });
     }
 
@@ -481,7 +488,7 @@ fn layers(count: usize, runs: &mut [Run]) -> Vec<usize> {
     loop {
         let mut same = true;
         for r in runs.iter() {
-            let least = layer[r.items[0]] + 1;
+            let least = layer[r.items[0]] + 1 + r.long;
             if layer[r.items[1]] < least {
                 layer[r.items[1]] = least;
                 same = false;
@@ -493,7 +500,7 @@ fn layers(count: usize, runs: &mut [Run]) -> Vec<usize> {
     }
     // What nothing points to stands just above what it points to.
     for i in 0..count {
-        if !runs.iter().any(|r| r.items[1] == i) && let Some(l) = runs.iter().filter(|r| r.items[0] == i).map(|r| layer[r.items[1]]).min() {
+        if !runs.iter().any(|r| r.items[1] == i) && let Some(l) = runs.iter().filter(|r| r.items[0] == i).map(|r| layer[r.items[1]] - r.long).min() {
             layer[i] = l - 1;
         }
     }
