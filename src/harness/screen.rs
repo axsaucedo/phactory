@@ -134,7 +134,7 @@ impl Lead {
         let mut out: Vec<Row> = Vec::new();
         let mut last = "";
         for (who, text) in &self.said {
-            if who != "ph" || last != "ph" {
+            if [who, last].iter().any(|w| ["you", "lead", ""].contains(w)) {
                 out.push(row(vec![]));
             }
             last = who;
