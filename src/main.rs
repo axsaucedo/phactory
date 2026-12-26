@@ -349,6 +349,7 @@ fn main() {
             ("clean", rest) => say(find::tmp_clean(&without_json(rest), json)),
             _ => wrong(),
         },
+        "feed" => say(client::feed(&arg(1))),
         "kill-server" => quiet(json!({"op": "kill-server"})),
         "restart" => say(client::restart()),
         "--skill" | "skill" => {

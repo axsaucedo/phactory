@@ -154,6 +154,7 @@ Request fields (all optional except `op`):
 | `frames` | For the tests: a change that waits for its frame is drawn first, then what each client that draws the window should show by now, a list of rows of cells for each. A cell is its text, empty for a blank one and for the second half of a wide one. With them the links, and the numbers of the programs' pictures in each row. Not logged. | `text` = JSON |
 | `panes` | Every pane but a popup of ph's own (the finder), without the screens, so that the finder can ask at every letter: `pane`, `tab`, `focused` (in front in its tab, whatever floats over it), `state` (as `shown` in section 4), `program`, `folder`, `shell` (its own shell is in front, so something can be typed into it), `session`, and `resume`, the command that resumes that session, `temporary` (its key, or null), and `row`, what a list shows of it (`rows::Row`: tab, name, icon's agent, state, what it is about, what it says, how long). Not logged. | `text` = JSON list |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
+| `feed` | A program that stays connected (section 13): `name`, or none for one that only listens. | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
 | `move-focus` | Focus the pane next to `pane` (the asking pane: `ph move` sends its `PH_PANE`) in direction `dir` (`L`, `R`, `U`, `D`), wrapping like the keys, through the sidebar if it is open. An error if there is none. | `text` = the pane now focused, or `overview` for the sidebar |
@@ -447,3 +448,10 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `resumed_from` | The `run_id` of the run that was cut off, else empty. |
 
 
+
+## 13. Feeds
+
+
+| op | Does |
+|---|---|
+| `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |

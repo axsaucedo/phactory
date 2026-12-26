@@ -131,6 +131,40 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
     }
 }
 
+/// `ph feed NAME`: each line of the input goes to the daemon as a request, and what that sends back is
+/// a line of the output. The end of the input ends it, but not for one that never said anything.
+pub fn feed(name: &str) -> Result<String, String> {
+    check_version()?;
+    let gone = |e: std::io::Error| e.to_string();
+    let mut s = UnixStream::connect(sock()).map_err(gone)?;
+    proto::write_json(&mut s, &json!({"op": "feed", "name": name, "v": proto::PROTO})).map_err(gone)?;
+    let first = proto::read_frame(&mut s, Instant::now() + Duration::from_secs(5)).map_err(|_| "no answer from the daemon")?.1;
+    let first: Value = serde_json::from_slice(&first).unwrap_or_default();
+    if first["ok"] != true {
+        return Err(first["err"].as_str().unwrap_or("failed").into());
+    }
+    let mut to = s.try_clone().map_err(gone)?;
+    std::thread::spawn(move || {
+        let mut said = false;
+        for l in std::io::BufRead::split(std::io::stdin().lock(), b'\n').map_while(Result::ok).filter(|l| !l.trim_ascii().is_empty()) {
+            said = true;
+            if to.write_all(&frame(b'J', &l)).is_err() {
+                return;
+            }
+        }
+        if said {
+            let _ = to.shutdown(std::net::Shutdown::Write);
+        }
+    });
+    while let Ok((_, b)) = proto::read_frame(&mut s, Instant::now() + Duration::from_secs(10 * 365 * 86400)) {
+        let mut out = std::io::stdout();
+        if out.write_all(&[&b[..], b"\n"].concat()).and_then(|_| out.flush()).is_err() {
+            break;
+        }
+    }
+    Err("the connection to ph has ended".into())
+}
+
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
 /// becomes the ph that is installed now, which starts the new daemon. One from
 /// before there was `restart` can only be stopped.

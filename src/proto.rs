@@ -62,7 +62,8 @@ fn read_full(s: &mut UnixStream, mut b: &mut [u8], deadline: Instant) -> Result<
         }
         // A deadline days away means none (an attached client may be quiet for days).
         let t = if left > Duration::from_secs(86400) { None } else { Some(left.max(Duration::from_millis(1))) };
-        s.set_read_timeout(t).map_err(|_| ReadErr::Gone)?;
+        // macOS refuses it once the peer has closed, and then a read does not wait: there may be a last answer to read.
+        let _ = s.set_read_timeout(t);
         match s.read(b) {
             Ok(0) => return Err(ReadErr::Gone),
             Ok(n) => b = &mut b[n..],

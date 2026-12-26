@@ -7,12 +7,13 @@
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
 //
-// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
+// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs, feed.rs,
 // children.rs, pane.rs, keys.rs, lead.rs, list.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
+mod feed;
 mod keys;
 mod lead;
 mod list;
@@ -92,6 +93,9 @@ pub enum Msg {
     /// its connection (its size).
     ClientIn(u64, Vec<u8>),
     ClientReq(u64, Box<Req>),
+    /// What a feed sent, and where to say that it was dealt with: until then no more is read
+    /// from it, so one that floods waits like a pane's program.
+    Feed(u64, Result<Box<Req>, String>, SyncSender<()>),
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
@@ -158,6 +162,7 @@ pub struct Core {
     ui_rows: u16,
     clients: i64,
     subs: Vec<Sub>,
+    feeds: Vec<feed::Feed>,
     drops: u64,
     unhandled: u64,
     /// For the raw `input` request; each client has its own.
@@ -289,6 +294,7 @@ impl Core {
             ui_rows: 40,
             clients: 0,
             subs: Vec::new(),
+            feeds: Vec::new(),
             drops: 0,
             unhandled: 0,
             dec: Decoder::default(),
@@ -519,6 +525,10 @@ impl Core {
                 let _ = self.request(*r, None);
                 self.save();
             }
+            Msg::Feed(id, r, done) => {
+                self.feed(id, r);
+                let _ = done.send(());
+            }
             Msg::Req(r, _, reply) if r.op == "wait" => {
                 self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
                 self.wait(*r, reply)
@@ -574,6 +584,7 @@ impl Core {
                     s.id != id
                 });
                 self.client_gone(id);
+                self.feed_gone(id);
             }
             Msg::Shutdown => {
                 if self.shutting.is_none() {

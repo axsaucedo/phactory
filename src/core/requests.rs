@@ -442,6 +442,7 @@ impl Core {
                 self.subs.push(sub);
                 return None;
             }
+            "feed" => return self.begin_feed(&r, conn),
             "ui" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };
