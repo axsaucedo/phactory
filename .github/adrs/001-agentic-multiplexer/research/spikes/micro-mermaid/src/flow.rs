@@ -1,5 +1,5 @@
 // Reads a flowchart: boxes, arrows and groups.
-use crate::{Error, Stroke, plain, wrong};
+use crate::{Error, Look, Stroke, look, plain, wrong};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -10,6 +10,9 @@ pub enum Kind {
     /// `[( )]`, as a database is drawn.
     Cylinder,
     Diamond,
+    /// Where a state diagram starts, and where it ends.
+    Start,
+    End,
     Group,
 }
 
@@ -19,6 +22,9 @@ pub struct Node {
     pub kind: Kind,
     /// The group it is in.
     pub parent: Option<usize>,
+    /// The way a group asks for: to the right, or down.
+    pub right: Option<bool>,
+    pub look: Look,
 }
 
 pub struct Edge {
@@ -26,10 +32,15 @@ pub struct Edge {
     pub to: usize,
     pub text: String,
     pub stroke: Stroke,
-    pub head: bool,
-    line: usize,
+    /// At the box it is from, and at the one it is to.
+    pub heads: [bool; 2],
+    /// False for `~~~`, which only places its boxes.
+    pub seen: bool,
+    pub look: Look,
+    pub line: usize,
 }
 
+#[derive(Default)]
 pub struct Chart {
     /// It runs to the right, not down.
     pub right: bool,
@@ -46,17 +57,35 @@ impl Chart {
         }
         Some(node)
     }
+
+    /// What holds for every chart, looked at when all of it is read.
+    pub fn checked(self, n: usize) -> Result<Chart, Error> {
+        for e in &self.edges {
+            let inside = |a: usize, b: usize| self.nodes[a].kind == Kind::Group && self.child(Some(a), b).is_some();
+            if e.from == e.to || inside(e.from, e.to) || inside(e.to, e.from) {
+                return wrong(e.line, "an arrow from a box to itself, or to a box in it, is not drawn");
+            }
+        }
+        if self.nodes.is_empty() {
+            return wrong(n, "the diagram is empty");
+        }
+        Ok(self)
+    }
+}
+
+pub fn to_right(way: &str, n: usize) -> Result<bool, Error> {
+    match way.trim().trim_end_matches(';') {
+        "TD" | "TB" | "" => Ok(false),
+        "LR" => Ok(true),
+        w => wrong(n, format!("the direction \"{w}\" is not drawn: TD, TB and LR are")),
+    }
 }
 
 pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, Error> {
-    let right = match way.trim_end_matches(';') {
-        "TD" | "TB" | "" => false,
-        "LR" => true,
-        w => return wrong(n, format!("the direction \"{w}\" is not drawn: TD, TB and LR are")),
-    };
-    let mut c = Chart { right, nodes: Vec::new(), edges: Vec::new(), left_out: Vec::new() };
+    let mut c = Chart { right: to_right(way, n)?, ..Default::default() };
     // The groups that are open, each with its line.
     let mut open: Vec<(usize, usize)> = Vec::new();
+    let mut looks = Vec::new();
     for &(n, l) in lines {
         let l = l.trim_end_matches(';').trim_end();
         match l.split_whitespace().next().unwrap_or("") {
@@ -82,8 +111,8 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
                 (c.nodes[g].kind, c.nodes[g].text) = (Kind::Group, title);
                 open.push((g, n));
             }
-            // Colours and widths of lines. The boxes, arrows and words are right without them.
-            w @ ("classDef" | "class" | "style" | "linkStyle") => c.left_out.push(Error { line: n, text: format!("\"{w}\" is left out: it is drawn without the colours of its author") }),
+            "classDef" | "class" | "style" | "linkStyle" => looks.push((n, look::parts(l, n)?)),
+            "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(&l["direction".len()..], n)?),
             w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
         }
@@ -91,16 +120,8 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
     if let Some((_, n)) = open.last() {
         return wrong(*n, "this subgraph has no \"end\"");
     }
-    for e in &c.edges {
-        let inside = |a: usize, b: usize| c.nodes[a].kind == Kind::Group && c.child(Some(a), b).is_some();
-        if e.from == e.to || inside(e.from, e.to) || inside(e.to, e.from) {
-            return wrong(e.line, "an arrow from a box to itself, or to a box in it, is not drawn");
-        }
-    }
-    if c.nodes.is_empty() {
-        return wrong(n, "the flowchart is empty");
-    }
-    Ok(c)
+    c.paint(&looks)?;
+    c.checked(n)
 }
 
 /// The words of a label, in quotes or without. Mermaid refuses brackets outside of quotes, so we do too.
@@ -117,9 +138,9 @@ fn label(t: &str, n: usize) -> Result<String, Error> {
 
 impl Chart {
     /// The node of this name, made if it is new. It belongs to the innermost group that names it.
-    fn node(&mut self, id: &str, group: Option<usize>) -> usize {
+    pub fn node(&mut self, id: &str, group: Option<usize>) -> usize {
         let i = self.nodes.iter().position(|n| n.id == id).unwrap_or_else(|| {
-            self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group });
+            self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group, right: None, look: Look::default() });
             self.nodes.len() - 1
         });
         // Not a group into itself or its own part.
@@ -129,13 +150,43 @@ impl Chart {
         i
     }
 
+    /// The colours, when all boxes and arrows are known. A `style` is over a `class`.
+    fn paint(&mut self, looks: &[(usize, look::Parts)]) -> Result<(), Error> {
+        let mut classes = Vec::new();
+        for (n, (_, names, css)) in looks.iter().filter(|l| l.1.0 == "classDef") {
+            let look = Look::read(css, *n, &mut self.left_out);
+            classes.extend(names.iter().map(|name| (*name, look)));
+        }
+        for word in ["class", "style", "linkStyle"] {
+            for (n, (_, names, css)) in looks.iter().filter(|l| l.1.0 == word) {
+                let look = match classes.iter().rfind(|c| c.0 == *css) {
+                    _ if word != "class" => Look::read(css, *n, &mut self.left_out),
+                    Some(c) => c.1,
+                    None => return wrong(*n, format!("there is no classDef \"{css}\"")),
+                };
+                for name in names {
+                    let to = if word == "linkStyle" {
+                        name.parse().ok().and_then(|i: usize| self.edges.get_mut(i)).map(|e| &mut e.look)
+                    } else {
+                        self.nodes.iter_mut().find(|n| n.id == *name).map(|n| &mut n.look)
+                    };
+                    let Some(to) = to else { return wrong(*n, format!("\"{word}\" is for \"{name}\", which is not there")) };
+                    *to = look.over(*to);
+                }
+            }
+        }
+        self.nodes.iter_mut().for_each(|n| n.look = n.look.on_dark());
+        self.edges.iter_mut().for_each(|e| e.look = e.look.on_dark());
+        Ok(())
+    }
+
     /// A line with one node or more, and arrows between them.
     fn chain(&mut self, l: &str, n: usize, group: Option<usize>) -> Result<(), Error> {
         let (mut from, mut rest) = self.boxed(l, n, group)?;
         while !rest.is_empty() {
-            let (text, stroke, head, r) = arrow(rest, n)?;
+            let (text, stroke, heads, r) = arrow(rest, n)?;
             let (to, r) = self.boxed(r, n, group)?;
-            self.edges.push(Edge { from, to, text, stroke, head, line: n });
+            self.edges.push(Edge { from, to, text, stroke, heads: heads.unwrap_or_default(), seen: heads.is_some(), look: Look::default(), line: n });
             (from, rest) = (to, r);
         }
         Ok(())
@@ -180,31 +231,39 @@ impl Chart {
     }
 }
 
-type Arrow<'a> = (String, Stroke, bool, &'a str);
+type Arrow<'a> = (String, Stroke, Option<[bool; 2]>, &'a str);
 
-/// The label of an arrow, its line, if it has a head, and what follows it.
+/// The label of an arrow, its line, its heads or None if it is not to be seen, and what follows it.
 fn arrow(l: &str, n: usize) -> Result<Arrow<'_>, Error> {
-    let no = || format!("\"{}\" is not an arrow that is drawn: -->, ---, -.->, -.-, ==> and === are", l.split_whitespace().next().unwrap_or(l));
+    let no = || format!("\"{}\" is not an arrow that is drawn: -->, ---, -.->, -.-, ==>, ===, <--> and ~~~ are", l.split_whitespace().next().unwrap_or(l));
+    if let Some(r) = l.strip_prefix("~~~").filter(|r| !r.starts_with('~')) {
+        return Ok((String::new(), Stroke::Solid, None, r));
+    }
+    // `<` before an arrow with a head gives it one at its start too.
+    let (both, l) = l.strip_prefix('<').map_or((false, l), |r| (true, r));
     // Each way to write a line: its two whole forms, and how one with words in it starts and ends.
     let all = [("-->", "---", "--", Stroke::Solid), ("-.->", "-.-", "-.", Stroke::Dashed), ("==>", "===", "==", Stroke::Thick)];
     for (with, without, start, stroke) in all {
-        for (whole, head) in [(with, true), (without, false)] {
+        for (whole, head) in [(with, true), (without, false)].into_iter().filter(|w| w.1 || !both) {
             let Some(r) = l.strip_prefix(whole) else { continue };
             // `---->` is a longer arrow, and `---o` one with a circle, whatever comes after it.
             if r.starts_with(['-', '=', '.', '>']) || !head && r.starts_with(['o', 'x']) {
                 return wrong(n, no());
             }
             let r = r.trim_start();
-            let Some(r) = r.strip_prefix('|') else { return Ok((String::new(), stroke, head, r)) };
+            let Some(r) = r.strip_prefix('|') else { return Ok((String::new(), stroke, Some([both, head]), r)) };
             let Some((t, r)) = r.split_once('|') else { return wrong(n, "the label of the arrow has no second \"|\"") };
-            return Ok((label(t, n)?, stroke, head, r));
+            return Ok((label(t, n)?, stroke, Some([both, head]), r));
         }
         let Some(r) = l.strip_prefix(start).filter(|r| r.starts_with([' ', '"'])) else { continue };
         let ends = if stroke == Stroke::Dashed { [(".->", true), (".-", false)] } else { [(with, true), (without, false)] };
         let Some((at, end, head)) = ends.iter().filter_map(|e| r.find(e.0).map(|i| (i, e.0, e.1))).min_by_key(|e| e.0) else {
             return wrong(n, format!("the arrow \"{start}\" with words in it has no end, such as \"{}\"", ends[0].0));
         };
-        return Ok((label(&r[..at], n)?, stroke, head, &r[at + end.len()..]));
+        if both && !head {
+            return wrong(n, no());
+        }
+        return Ok((label(&r[..at], n)?, stroke, Some([both, head]), &r[at + end.len()..]));
     }
     wrong(n, no())
 }

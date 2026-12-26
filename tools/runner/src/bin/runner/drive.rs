@@ -360,8 +360,19 @@ fn jobs(cmd: &str, way: Way, n: usize, count: bool, out: &mut All) -> Result<(),
     Ok(())
 }
 
+/// How the sessions are brought back.
+#[derive(PartialEq)]
+enum Back {
+    /// With today's commands at their best.
+    Best,
+    /// As it was done on 26 December, without its sleeps.
+    AsItWas,
+    /// With one document for `ph apply`, and one wait.
+    Apply,
+}
+
 /// Job f: N stopped sessions come back, each in a tab of its own with a name, in their order.
-fn recovery(cmd: &str, way: Way, n: usize, count: bool, as_it_was: bool, out: &mut All) -> Result<(), String> {
+fn recovery(cmd: &str, way: Way, n: usize, count: bool, how: Back, out: &mut All) -> Result<(), String> {
     let s = Scene::new(cmd, way, count)?;
     let names: Vec<String> = (1..=n).map(|i| format!("w{i}")).collect();
     let dir = |n: &str| format!("{}/work/{n}", s.d.dir);
@@ -372,8 +383,17 @@ fn recovery(cmd: &str, way: Way, n: usize, count: bool, as_it_was: bool, out: &m
             return Err("no transcript".into());
         }
     }
-    if as_it_was {
-        // As it was done on 26 December, without its sleeps: a shell, the command typed into it, then the
+    if how == Back::Apply {
+        let tabs: Vec<_> = names.iter().map(|n| json!({"name": format!("tab-{n}"), "panes": [{"name": n, "folder": dir(n), "session": format!("id-{n}")}]})).collect();
+        let doc = format!("{}/doc.json", s.d.dir);
+        write_file(&doc, json!({"tabs": tabs}).to_string().as_bytes(), 0o600).map_err(|e| e.to_string())?;
+        return s.time(out, "recovery with ph apply", || {
+            s.ph(&[words(&format!("apply {doc}"))], false)?;
+            s.ready(&names, "idle")
+        }).and_then(|()| s.is(&names));
+    }
+    if how == Back::AsItWas {
+        // A shell, the command typed into it, then the
         // tabs. They had been opened in another order, so nearly all had to be moved.
         let mixed: Vec<String> = names.iter().rev().cloned().collect();
         return s.time(out, "recovery as it was done", || {
@@ -421,7 +441,7 @@ fn sorted(mut v: Vec<f64>) -> Vec<f64> {
 
 /// What the owner expects of a job with 15 panes, in ms, with the agents' start in it. Proposed on
 /// 26 December 2026, for him to decide.
-const EXPECTED: [(&str, f64); 8] = [("open", 1000.0), ("arrange", 500.0), ("send", 250.0), ("read", 250.0), ("tell", 1000.0), ("wait", 50.0), ("recovery", 1000.0), ("recovery as it was done", 2000.0)];
+const EXPECTED: [(&str, f64); 9] = [("open", 1000.0), ("arrange", 500.0), ("send", 250.0), ("read", 250.0), ("tell", 1000.0), ("wait", 50.0), ("recovery", 1000.0), ("recovery with ph apply", 1000.0), ("recovery as it was done", 2000.0)];
 
 /// How much a job may grow since the baseline, beside the start of ph in the same minutes. Its fastest
 /// round is judged, as in bench.rs, and SLACK ms are for the jobs that take next to nothing.
@@ -449,8 +469,9 @@ fn measure(cmd: &str, n: usize, ways: &[(Way, &'static str)]) -> Result<Run, Str
     for round in 0..=ROUNDS {
         for ((way, called), (_, of)) in ways.iter().zip(&mut out) {
             jobs(cmd, *way, n, round == 0, of)
-                .and_then(|()| recovery(cmd, *way, n, round == 0, false, of))
-                .and_then(|()| if *way == Way::Commands { recovery(cmd, *way, n, round == 0, true, of) } else { Ok(()) })
+                .and_then(|()| recovery(cmd, *way, n, round == 0, Back::Best, of))
+                .and_then(|()| if *way == Way::Commands { recovery(cmd, *way, n, round == 0, Back::AsItWas, of) } else { Ok(()) })
+                .and_then(|()| if *way == Way::Commands { recovery(cmd, *way, n, round == 0, Back::Apply, of) } else { Ok(()) })
                 .map_err(|e| format!("{called}, {n} panes: {e}"))?;
         }
     }

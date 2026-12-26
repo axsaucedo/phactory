@@ -1,6 +1,6 @@
 // The rules of the layout, which are decisions of this crate and hold for every diagram, so they are
 // checked on random ones too. Each letter is 8 wide and 17 high here: no font is needed.
-use micro_mermaid::{Drawing, Face, Point, Role, Shape, Step, draw};
+use micro_mermaid::{Drawing, Face, Look, Point, Role, Shape, Step, draw};
 
 fn place(source: &str) -> Drawing {
     draw(source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
@@ -45,8 +45,14 @@ fn no_faults(d: &Drawing, source: &str) {
         for (c, e) in &all[i + 1..] {
             assert!(a.0 >= e.0 || c.0 >= b.0 || a.1 >= e.1 || c.1 >= b.1, "a box over a box\n{source}");
         }
-        for p in arrows(d).iter().flatten() {
-            assert!(p.0 < a.0 + 0.1 || p.0 > b.0 - 0.1 || p.1 < a.1 + 0.1 || p.1 > b.1 - 0.1, "an arrow through a box\n{source}");
+    }
+    let lines = arrows(d);
+    for s in &d.shapes {
+        let Shape::Rect { at, size, radius: r, role: Role::Node, .. } = s else { continue };
+        for p in lines.iter().flatten() {
+            // How far it is from what is left of the box without its round corners.
+            let out = |p: f64, at: f64, size: f64| (at + r - p).max(p - at - size + r).max(0.0);
+            assert!(out(p.0, at.0, size.0).hypot(out(p.1, at.1, size.1)) > r - 0.1, "an arrow through a box\n{source}");
         }
     }
 }
@@ -133,12 +139,21 @@ fn a_sequence_has_a_row_for_each_message() {
 }
 
 #[test]
-fn colours_are_left_out_and_it_says_so() {
+fn colours_are_read_for_a_dark_page_and_what_is_not_read_is_said() {
     let plain = place("flowchart TD\n a --> b");
-    let d = place("flowchart TD\n a --> b\n classDef dim fill:#eee\n class a dim\n style b fill:#f00\n linkStyle 0 stroke:#ddd");
-    assert_eq!((&d.shapes, d.size), (&plain.shapes, plain.size));
-    assert_eq!(d.left_out.iter().map(|l| l.line).collect::<Vec<_>>(), [3, 4, 5, 6]);
+    let d = place("flowchart TD\n a --> b\n classDef dim fill:#eeeeee,stroke:#bbb,color:#999,stroke-dasharray:4 3\n class a dim\n style b fill:#2d6a4f,color:#fff,rx:5\n linkStyle 0 stroke:#2e7d32,stroke-width:2px");
+    // Colours move nothing.
+    let bare = |d: &Drawing| d.shapes.iter().filter(|s| !matches!(s, Shape::Look(_) | Shape::Rect { .. })).cloned().collect::<Vec<_>>();
+    assert_eq!((bare(&d), d.size), (bare(&plain), plain.size));
+    let looks: Vec<Look> = d.shapes.iter().filter_map(|s| match s { Shape::Look(l) => Some(*l), _ => None }).collect();
+    let sum = |c: Option<micro_mermaid::Rgb>| c.map(|c| c.0 as u32 + c.1 as u32 + c.2 as u32).unwrap();
+    assert!(sum(looks[0].fill) < 100 && sum(looks[0].line) < 300 && looks[0].dashed, "pale is dark here: {looks:?}");
+    assert!((300..450).contains(&sum(looks[0].words)), "and its words can still be read");
+    assert_eq!((looks[1].fill, looks[1].words), (Some((45, 106, 79)), Some((255, 255, 255))), "dark stays");
+    assert!(looks[2].line.unwrap().1 > 180 && looks[2].wide, "a dark green line is a light green one");
+    assert_eq!(d.left_out.iter().map(|l| l.to_string()).collect::<Vec<_>>(), ["line 5: \"rx:5\" is left out"]);
     assert!(plain.left_out.is_empty());
+    assert!(error("flowchart TD\n a --> b\n class a dim").starts_with("line 3: there is no classDef"));
 }
 
 #[test]
@@ -213,4 +228,81 @@ fn a_broken_source_is_an_error_and_not_a_crash() {
         let _ = draw(&source.iter().collect::<String>(), 1.0, &|_, _| (0.0, 0.0)).unwrap();
     }
     assert_eq!(boxes(&place("flowchart TD\n a-->order")).len(), 2);
+}
+
+#[test]
+fn an_arrow_has_two_heads_or_is_not_seen() {
+    let heads = |d: &Drawing| d.shapes.iter().filter_map(|s| match s { Shape::Polygon { points, role: Role::Edge } => Some(points[0]), _ => None }).collect::<Vec<_>>();
+    for arrow in ["<-->", "<-.->", "<==>", "<-->|both|", "<-- both -->"] {
+        let d = place(&format!("flowchart TD\n a {arrow} b"));
+        let (tips, all) = (heads(&d), boxes(&d));
+        assert_eq!(tips.len(), 2, "{arrow}");
+        assert!(tips.iter().all(|t| on_border(*t, &all)) && tips[0] != tips[1]);
+    }
+    let d = place("flowchart TD\n a ~~~ b");
+    let all = boxes(&d);
+    assert!(all[0].1.1 < all[1].0.1, "it places its boxes");
+    assert!(arrows(&d).is_empty() && heads(&d).is_empty());
+}
+
+#[test]
+fn a_group_runs_its_own_way_if_no_arrow_leaves_it() {
+    let own = boxes(&place("flowchart TD\n subgraph g\n direction LR\n a --> b\n end\n c --> g"));
+    assert!(own[0].1.0 < own[1].0.0 && own[0].0.1 == own[1].0.1);
+    let outside = boxes(&place("flowchart TD\n subgraph g\n direction LR\n a --> b\n end\n c --> a"));
+    assert!(outside[0].1.1 < outside[1].0.1, "as Mermaid does, it goes the way of the chart then");
+}
+
+#[test]
+fn a_state_diagram_starts_with_a_dot_and_ends_with_a_ring() {
+    let d = place("stateDiagram-v2\n [*] --> a\n a --> b: some words\n state \"Two words\" as b\n a: First\n b --> [*]\n a --> [*]");
+    let all = boxes(&d);
+    let dots: Vec<Point> = d.shapes.iter().filter_map(|s| match s { Shape::Rect { at, role: Role::Edge, .. } => Some(*at), _ => None }).collect();
+    let words: Vec<&str> = d.shapes.iter().filter_map(|s| match s { Shape::Text { text, .. } => Some(text.as_str()), _ => None }).collect();
+    assert_eq!((all.len(), dots.len()), (4, 2), "one start and one end");
+    assert!(["First", "Two words", "some words"].iter().all(|w| words.contains(w)) && words.len() == 3, "{words:?}");
+    assert!(all[0].1.1 < all[1].0.1 && all.iter().all(|b| b.0.1 <= all[3].0.1) && dots[0] == all[0].0);
+    no_faults(&d, "states");
+    assert!(error("stateDiagram-v2\n state a {\n b --> c\n }").starts_with("line 2: \"a {\""));
+}
+
+#[test]
+fn a_title_is_whole_and_no_arrow_goes_through_it() {
+    for count in 1..7 {
+        for title in ["Short", "A title of a group that is long (with more)"] {
+            let mut source = format!("flowchart TD\n subgraph g[\"{title}\"]\n");
+            source += &(0..count).map(|i| format!(" b{i}\n")).collect::<String>();
+            source += &(0..count).map(|i| format!(" a{i} --> b{i}\n")).collect::<String>().replacen(" a0", "end\n a0", 1);
+            let d = place(&source);
+            let lines: Vec<(Point, f64)> = d.shapes.iter().filter_map(|s| match s { Shape::Text { middle, text, role: Role::Group, .. } => Some((*middle, text.len() as f64 * 4.0)), _ => None }).collect();
+            assert!(lines.len() <= 2, "{} lines\n{source}", lines.len());
+            for p in arrows(&d).iter().flatten() {
+                assert!(lines.iter().all(|(m, half)| (p.0 - m.0).abs() > *half || (p.1 - m.1).abs() > 8.0), "an arrow through a title\n{source}");
+            }
+            no_faults(&d, &source);
+        }
+    }
+}
+
+#[test]
+fn arrows_between_two_groups_do_not_cross_if_they_need_not() {
+    let d = place("flowchart TD\n subgraph one\n a\n b\n c\n end\n subgraph two\n x\n y\n z\n end\n a --> z\n b --> y\n c --> x");
+    let b = boxes(&d);
+    let left = |i: usize| b[i].0.0;
+    // The boxes come in the order in which they are written: a, b, c, x, y, z.
+    assert_eq!(left(0) < left(1), left(5) < left(4));
+    assert_eq!(left(1) < left(2), left(4) < left(3));
+}
+
+#[test]
+fn all_diagrams_of_kaos_are_drawn() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/kaos");
+    let files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "mmd")).collect();
+    assert_eq!(files.len(), 36);
+    for f in files {
+        let source = std::fs::read_to_string(&f).unwrap();
+        let d = place(&source);
+        no_faults(&d, &source);
+        assert!(d.left_out.is_empty(), "{}: {:?}", f.display(), d.left_out);
+    }
 }

@@ -1,6 +1,21 @@
 # The 36 Mermaid diagrams of kaos, ours beside the library
 
-Every Mermaid block of `axsaucedo/kaos`, in the order of its files. For each: the picture by our own engine, then the picture by the library `merman`, then the source. Where an engine refused the block, it says so in place of a picture. The numbers and the judgement are in `REPORT.md` beside this file.
+**Our engine draws 36 of 36.** The library, merman, draws 27. I opened each of our pictures and compared it with its source. [The table](out/kaos/CHECK.md) says what I counted, what I mended and what is still not good.
+
+**What is simplified**
+
+- **Colours, blocks 3, 4, 6 to 10, 13, 15 and 16.** They were chosen for a white page, so they are turned for the dark one: pale grey is dim, a dark green line is a light green one. Dark boxes with white words stay as they are.
+- **`direction LR` in a group, blocks 10 and 13.** Those groups run down. Mermaid ignores the line when an arrow goes into the group or out of it, and the library does the same. In block 11 the 2 boxes stand one under the other, as the line asks.
+- Nothing else is left out, so no picture has a line under it that says so.
+
+**What I judge weaker than GitHub's own drawing.** I did not have GitHub's pictures beside me. This is from the library, which places boxes as Mermaid does, and from how ours read.
+
+- **Block 5** is the smallest, at 68%. On GitHub you can zoom.
+- **Block 16** is at 70%, and its words are broken into short lines.
+- **Block 13** is long, its groups stand in steps, and 2 arrows cross once.
+- Blocks 27 and 20 are at 75% and 77%. Our boxes break words sooner than GitHub's, to stay large on a narrow page.
+
+**Where the library has no picture**, it refuses bold and italic words in a label. That is 8 blocks. It refuses block 12 too, and why was not looked into.
 
 ## kaos-01-instructions
 
@@ -59,9 +74,7 @@ flowchart TB
 
 ![kaos-03-authorization, by our engine](out/kaos/kaos-03-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -98,9 +111,7 @@ flowchart TB
 
 ![kaos-04-authorization, by our engine](out/kaos/kaos-04-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -154,9 +165,7 @@ flowchart LR
 
 ![kaos-06-authorization, by our engine](out/kaos/kaos-06-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -188,9 +197,7 @@ flowchart LR
 
 ![kaos-07-authorization, by our engine](out/kaos/kaos-07-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -224,9 +231,7 @@ flowchart LR
 
 ![kaos-08-authorization, by our engine](out/kaos/kaos-08-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -260,9 +265,7 @@ flowchart LR
 
 ![kaos-09-authorization, by our engine](out/kaos/kaos-09-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -351,9 +354,7 @@ flowchart TB
 
 ![kaos-11-authorization, by our engine](out/kaos/kaos-11-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 
@@ -375,9 +376,7 @@ flowchart LR
 
 ![kaos-12-authorization, by our engine](out/kaos/kaos-12-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block. Why was not looked into.
 
 **The source**
 
@@ -451,9 +450,7 @@ flowchart TB
 
 ![kaos-14-authorization, by our engine](out/kaos/kaos-14-authorization.png)
 
-**The library, merman**
-
-Refused by merman.
+**The library, merman**, does not draw this block: bold or italic words.
 
 **The source**
 

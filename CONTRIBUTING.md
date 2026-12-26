@@ -27,7 +27,7 @@ make test               # those that have not passed with this very build, secon
 make test-all           # every one, before a change is merged
 make lint               # clippy with warnings as errors, the module graph, and the skill
 make battery            # abuse for 11 minutes, before a larger change is merged
-make bench              # speed against tmux, about a minute
+make bench              # speed against tmux and of driving ph from a program, a minute and a half; not at low priority
 make shader-check       # after a change of the shader; it installs Python packages in tmp/venv
 ```
 
