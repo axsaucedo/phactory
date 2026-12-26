@@ -2,6 +2,8 @@
 
 A small Mermaid renderer in pure Rust: no browser, no Node, no dependencies. It reads flowcharts, sequence diagrams and state diagrams, and returns rectangles, lines, curves and words with their places. You draw them.
 
+micro-mermaid is part of the Phantom Factory (phactory) family, whose mascot is a friendly ghost.
+
 This source:
 
 ```

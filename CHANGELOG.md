@@ -4,6 +4,7 @@
 
 The first version meant for people other than its author.
 
+- phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The one session that is always there is the phantom. The mascot is a friendly ghost, the theme of everything built in the factory.
 - A daemon that owns the panes, and a thin client that draws them in Ghostty, with tabs, splits, a sidebar by project or by tab, a finder, search and copy.
 - Agents are seen: who works, who is done, who waits for you, and how many subagents an agent has. Notifications on macOS.
 - Agents use it: `ph skill` prints every command, and `ph ls --json`, `ph new`, `ph wait`, `ph read` and `ph send` let one agent start and follow others.
