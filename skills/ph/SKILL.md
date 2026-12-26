@@ -51,21 +51,21 @@ ph close p7
 
 `ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
 
-Open several sessions together and wait once. Nothing needs a `sleep`: give `ph new` the command itself, and one `ph wait` for all of them ends when the last can be typed to.
+Open several sessions together, wait once for all of them, then write to all of them. Never `sleep` in between:
 
 ```sh
-while read -r name folder id; do ph new -n "$name" -c "$folder" claude --resume "$id"; done < sessions.txt
-ph wait $(cut -d' ' -f1 sessions.txt) --all --state idle,blocked --timeout 120
-ph tell shop infra docs "Go on where you were."      # all at the same time
-ph read shop infra docs
+while read -r name folder id; do ph new -n "$name" -c "$folder" claude --resume "$id"; done < sessions.txt   # prints each name
+ph wait shop infra docs --all --state idle,blocked --timeout 120   # prints: shop idle, a line for each
+ph tell shop infra docs "Go on where you were."                    # prints: shop taken, a line for each
+ph read shop infra docs                                            # each screen after a line: --- shop
 ```
 
-A shell can be typed to at once. Any other program that you type to needs that wait first, by its state or by a text on its screen.
+If `ph wait` exits with 1, stderr names the pane and why: `ph read` that one, and go on with the others. If `ph tell` does, only the panes it names did not get the message: tell those again once the reason is gone.
 
-When some of them are open already, or they belong in tabs of a certain name and order, write that as one document. `ph apply` opens what is missing, moves what is elsewhere and closes nothing, so you compare and count nothing yourself. `--dry` says what it would do:
+If some of them are open already, or each belongs in a certain tab, use one `ph apply` in place of `ph new`, `ph move-pane`, `ph rename-tab` and `ph move-tab`. Name only the tabs you mean:
 
 ```sh
-ph apply - <<'END'
+cat > window.json <<'END'
 {"tabs": [
   {"name": "shop", "panes": [
     {"name": "shop-main", "folder": "~/code/shop", "session": "<id>", "about": "round 3, ends at the ADRs"},
@@ -73,9 +73,12 @@ ph apply - <<'END'
   {"name": "infra", "panes": [{"name": "infra-main", "folder": "~/code/infra", "session": "<id>"}]}
 ]}
 END
+ph apply --dry window.json   # what it would do; [] is nothing. Look for a "moved" that you do not want
+ph apply window.json         # prints: [{"did":"opened","pane":"shop-main","tab":"shop"}, ...]
+ph wait shop-main infra-main --all --state idle,blocked --timeout 120
 ```
 
-Write only the tabs that you mean, and do not keep the file: it is an order given once, and later it would undo what the owner has moved since.
+If `ph apply` exits with 1, put right what stderr says and run the same line again: what was done is not done twice.
 
 `ph quick --shell "make test"` runs a command in a new tab (`--right`: beside you), in your folder and in the owner's own shell, which stays open for you or for them to go on in.
 
@@ -106,7 +109,7 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
-The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites and renders go through `ph heavy`: `ph heavy make test`. A bench, or any run whose time you want to know, does not: `ph heavy` lowers the priority, and that makes it look slow. Run it alone when the Mac is quiet. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. It can wait long for its turn, so run it in the background if your shell tool has a limit.
+The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. `ph heavy` can wait long for its turn, so run it in the background if your shell tool has a limit. Run a bench, or anything whose time counts, without it: `make bench`. Under `ph heavy` its times are wrong.
 
 The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
 
