@@ -1,7 +1,6 @@
-"""Candidates (a) and (b): one request, one run of claude -p, under the shared lock and counted.
+"""Candidates (a) and (b): Claude Code in the pane `lead`, one request at a time, under the shared lock and counted.
 python3 run.py a|b PASS [REQUEST ...]     makes the world on request 1. Results in tmp/r/CAND+PASS/N.json"""
-import json, os, pathlib, shutil, subprocess, sys, time
-import world
+import calendar, json, pathlib, re, sys, time, uuid
 from world import HERE, ROOT, World, PH
 
 LOCK = pathlib.Path('tmp/r3/model.lock')
@@ -37,7 +36,7 @@ def counted(spike, what, run):
 
 
 def dummy_lead(w, folder):
-    """The pane behind the φ, so that ph knows who speaks. The candidate itself runs outside of it, with its name."""
+    """A stand-in behind the φ, for a candidate that runs outside of ph under its name."""
     w.ph('lead', f'cmd={PH} new -n lead -c {folder} claude --session-id s-lead')
     w.ph('lead')
     time.sleep(1)
@@ -71,30 +70,91 @@ def setup(cand, w):
         k = lead / 'tasks.md'
         k.write_text(k.read_text().replace('## Now', (texts / 'projects.md').read_text() + '\n## Now', 1))
         (lead / 'learned.md').unlink()
-    dummy_lead(w, lead)
     return lead
 
 
-def ask(cand, w, lead, n, sid, model='sonnet', spike=None):
-    env = {**w.env, 'PATH': f'{w.dir}/cbin:' + w.env['PATH'], 'PH_PANE': 'lead', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1'}
-    cmd = ['claude', '-p', '--model', model, '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--settings', json.dumps({'claudeMdExcludes': OUT})]
-    cmd += ['--permission-mode', 'auto'] if cand.startswith('a') else []
-    cmd += ['--resume', sid] if sid else []
-    calls = w.dir / 'ph-calls.txt'
-    before = len(calls.read_text().splitlines()) if calls.exists() else 0
+def real(w, model, cand):
+    """How the pane `lead` starts the real Claude Code: his login, none of his settings, only the ph of this world."""
+    path = f'{w.dir}/cbin:' + w.env['PATH']
+    flags = f"--model {model} --setting-sources project --strict-mcp-config --settings '{json.dumps({'claudeMdExcludes': OUT})}'" + (' --permission-mode auto' if cand.startswith('a') else '')
+    f = w.dir / 'real.sh'
+    # Version B asks itself how things stand when it starts. That is left out: the first question is the owner's, for all alike.
+    f.write_text(f"""#!/bin/bash
+unset CLAUDE_CONFIG_DIR CODEX_HOME; export PATH='{path}' CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+[ "$1" = auth ] && exec claude "$@"
+for a in "$@"; do shift; [ "$a" = 'How do things stand?' ] || set -- "$@" "$a"; done
+exec claude {flags} "$@"
+""")
+    f.chmod(0o755)
 
-    def run():
-        t = time.time()
-        r = subprocess.run(cmd, input=ASK[n], capture_output=True, text=True, timeout=600, cwd=lead, env=env)
-        return r, time.time() - t
-    r, took = counted(spike or f'r3-q1-{cand[0]}', f'{w.name} request {n} {model}', run)
-    try:
-        v = json.loads(r.stdout)
-    except ValueError:
-        raise SystemExit(r.stdout[-2000:] + r.stderr[-2000:])
-    ran = calls.read_text().splitlines()[before:] if calls.exists() else []
-    save(w, n, {'answer': v.get('result'), 'seconds': round(took, 1), 'usage': v['usage'], 'usd': v['total_cost_usd'], 'turns': v['num_turns'], 'ph': ran, 'denied': v.get('permission_denials'), 'session': v['session_id']})
-    return v['session_id']
+
+def state(w):
+    return next((p['state'] for p in json.loads(w.ph('ls', '--json')) if p['pane'] == 'lead'), 'gone')
+
+
+def start(cand, w, lead):
+    """The candidate in its pane, in a new conversation. Returns the file of the conversation."""
+    if state(w) != 'gone':
+        w.ph('close', 'lead')
+    if cand.startswith('a'):
+        sid = str(uuid.uuid4())
+        w.ph('lead', f'cmd={PH} new -n lead -c {lead} claude --session-id {sid}')
+    else:
+        for x in ('.session', '.transcript', '.said'):
+            (lead / x).unlink(missing_ok=True)
+    w.ph('lead')
+    for _ in range(80):
+        time.sleep(.5)
+        if state(w) in ('idle', 'done'):
+            break
+    else:
+        raise SystemExit('the candidate did not start:\n' + w.ph('read', 'lead'))
+    w.ph('focus', 'checkout')
+    if not cand.startswith('a'):
+        sid = (lead / '.session').read_text().strip()
+    return pathlib.Path.home() / '.claude/projects' / re.sub(r'[^A-Za-z0-9]', '-', str(lead)) / f'{sid}.jsonl'
+
+
+def ask(cand, w, talk, n, model='sonnet', spike=None):
+    calls = w.dir / 'ph-calls.txt'
+    lines = lambda f: f.read_text().splitlines() if f.exists() else []
+    seen, before = len(lines(talk)), len(lines(calls))
+
+    def turn():
+        w.ph('send', 'lead', ASK[n])
+        time.sleep(.5)
+        w.ph('send', 'lead', '--key', 'Enter')
+        began, quiet = time.time(), 0
+        while time.time() - began < 420 and quiet < 6:
+            time.sleep(1)
+            new = [json.loads(l) for l in lines(talk)[seen:]]
+            over = [v for v in new if v.get('type') == 'assistant' and v['message'].get('stop_reason') == 'end_turn']
+            # Over, and not woken again by the end of its own wait in the background.
+            quiet = quiet + 1 if over and state(w) != 'working' else 0
+            if state(w) == 'blocked' and time.time() - began > 20:
+                break
+        return began, new
+    began, new = counted(spike or f'r3-q1-{cand[0]}', f'{w.name} request {n} {model}', turn)
+    use, texts, tools, ids, last = dict.fromkeys(('input', 'written', 'read', 'output'), 0), [], [], set(), began
+    for v in new:
+        m = v.get('message') or {}
+        if v.get('type') != 'assistant' or m.get('model') == '<synthetic>':
+            continue
+        at = calendar.timegm(time.strptime(v['timestamp'][:19], '%Y-%m-%dT%H:%M:%S'))
+        for b in m['content']:
+            if b['type'] == 'text':
+                texts.append(b['text']); last = at
+            elif b['type'] == 'tool_use':
+                tools.append(b['name'] + ' ' + str(b['input'].get('command') or b['input'].get('file_path') or b['input'])[:300])
+        if m['id'] not in ids:
+            ids.add(m['id'])
+            u = m['usage']
+            for k, f in (('input', 'input_tokens'), ('written', 'cache_creation_input_tokens'), ('read', 'cache_read_input_tokens'), ('output', 'output_tokens')):
+                use[k] += u.get(f) or 0
+    p = {'sonnet': (2, 4, .1, 10), 'opus': (4, 8, .2, 20)}[model]  # list prices of question 8, the cache written for an hour
+    usd = sum(a * b for a, b in zip(use.values(), p)) / 1e6
+    refused = [str(b.get('content'))[:300] for v in new if v.get('type') == 'user' and isinstance(v['message'].get('content'), list) for b in v['message']['content'] if b.get('is_error')]
+    save(w, n, {'answer': '\n\n'.join(texts), 'seconds': round(last - began, 1), 'usage': use, 'usd': usd, 'turns': len(ids), 'ph': lines(calls)[before:], 'tools': tools, 'denied': refused, 'talk': str(talk)})
 
 
 def save(w, n, d):
@@ -113,8 +173,12 @@ if __name__ == '__main__':
     w = World(cand + pas)
     w.up()
     try:
-        lead, sid = setup(cand, w), None
+        real(w, model, cand)
+        lead = setup(cand, w)
+        talk = start(cand, w, lead)
         for n in ns:
-            sid = ask(cand, w, lead, n, None if n == 6 else sid, model, spike)
+            if n == 6:
+                talk = start(cand, w, lead)
+            ask(cand, w, talk, n, model, spike)
     finally:
         w.down()

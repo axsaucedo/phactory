@@ -1,0 +1,6 @@
+12:37:08 r3-q1-b b0 request 1 sonnet, headless: answered, then held open by its own wait until I ended it
+12:39:35 r3-q1-b b0 request 2 sonnet, headless: ended by me at once, not used
+12:40:36 r3-q1-a a1 request 1 sonnet
+12:41:19 r3-q1-a a1 request 2 sonnet
+12:41:31 r3-q1-a a1 request 3 sonnet
+12:41:50 r3-q1-a a1 request 4 sonnet

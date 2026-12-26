@@ -4,7 +4,8 @@ The stand-ins are phfake under the name of an agent. A scene (scenes/*.txt) is w
 lines, up to the empty one, are what the agent reports to ph: state=...|msg=..., and id=...|title=... for a subagent."""
 import base64, json, os, pathlib, re, shutil, signal, subprocess, sys, time
 
-HERE, ROOT = pathlib.Path(__file__).resolve().parent, pathlib.Path.cwd()
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[6]
 PH, FAKE = ROOT / 'tmp/bin/ph', ROOT / 'target/tools/release/phfake'
 # pane, project, agent, who opened it, how old, about, what the owner asked of it
 SESSIONS = [
@@ -64,7 +65,8 @@ class World:
         for a in ('claude', 'codex'):
             shutil.copy(FAKE, d / 'fake' / a)
             # The scene comes a second after the stand-in has said that it is ready.
-            (d / 'bin' / a).write_text(f'#!/bin/bash\nn=$PH_PANE; f={d}/scenes/$n; echo $$ > {d}/scenes/$n.pid\n[ -f $f ] && (sleep 1; cat $f > /dev/tty; rm $f) &\nexec {d}/fake/{a} "$@"\n')
+            # In the pane `lead` it is the real one, if the runner has written how to start it.
+            (d / 'bin' / a).write_text(f'#!/bin/bash\n[ "$PH_PANE" = lead ] && [ -f {d}/real.sh ] && exec {d}/real.sh "$@"\nn=$PH_PANE; f={d}/scenes/$n; echo $$ > {d}/scenes/$n.pid\n[ -f $f ] && (sleep 1; cat $f > /dev/tty; rm $f) &\nexec {d}/fake/{a} "$@"\n')
             (d / 'bin' / a).chmod(0o755)
         # What a candidate calls ph: only ever this one.
         (d / 'cbin/ph').write_text('#!/bin/sh\n' + ''.join(f"export {k}='{v}'\n" for k, v in self.ph_env.items()) + f'echo "$(date +%H:%M:%S) $*" | tr "\\n" " " >> {d}/ph-calls.txt; echo >> {d}/ph-calls.txt\nexec {PH} "$@"\n')
