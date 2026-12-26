@@ -202,8 +202,8 @@ pub struct Pane {
     pub(super) since: Instant,
     /// What the session in it is about and where it ends, in one line (`ph about`).
     pub(super) about: String,
-    /// When a worker of its agent last came or went, and the step forward after which it
-    /// was told to have stalled (news.rs).
+    /// When a worker of its agent last came or went, or it was found to have committed, and
+    /// the step forward after which it was told to have stalled (news.rs).
     pub(super) worker: Option<Instant>,
     pub(super) stalled: Option<Instant>,
     /// The pane that is closing it.
