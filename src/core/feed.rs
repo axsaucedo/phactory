@@ -41,6 +41,8 @@ pub(super) struct Feed {
     sub: Sub,
     /// Empty for one that only listens.
     name: String,
+    /// The process group it is in, which tells one that ph started last from one of before.
+    group: i32,
     /// What its entry in the sidebar says at the right, if it has one.
     entry: Option<String>,
     /// What it says on the status line, while ph has nothing to say there.
@@ -66,12 +68,18 @@ impl Core {
     /// The first request of a connection. One of each name, so that two never fight over a line.
     pub(super) fn begin_feed(&mut self, r: &Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
         let Some((id, sock)) = conn else { return Some(Reply::err("feed needs a connection")) };
-        if !r.name.is_empty() && self.feeds.iter().any(|f| f.name == r.name) {
-            return Some(Reply::err(format!("a feed {} is connected already", r.name)));
+        // SAFETY: asks about a process, and says -1 of one that is gone.
+        let group = unsafe { libc::getpgid(proto::peer(&sock)) };
+        if let Some(f) = self.feeds.iter().find(|f| !r.name.is_empty() && f.name == r.name) {
+            // One that was started before a restart may have come late and taken the name.
+            if f.group == group || self.started.get(&r.name).is_none_or(|s| s.pid != group) {
+                return Some(Reply::err(format!("a feed {} is connected already", r.name)));
+            }
+            self.feed_gone(f.sub.id);
         }
         let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
         sub.push(&said(Reply::ok()));
-        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default() });
+        self.feeds.push(Feed { sub, name: r.name.clone(), group, entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default() });
         None
     }
 

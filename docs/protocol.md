@@ -468,6 +468,7 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 
 ## 13. Feeds
 
+A program that stays connected and shows something in ph: `{"op":"feed","name":"shop"}` replies ok, or an error if one of that name is connected; but the one that ph started last (below) takes its place. Then every `J` frame from it is one of the requests below, read one after another, so one that floods waits like a pane's program. A `J` frame comes back only for one that is wrong. What it shows is not saved and goes with the connection. One without a `name` only listens, and there may be any number of them. All of them hear what happens (below). One that has not read 8 MB is dropped. `ph feed [NAME]` does this with a line of its input and output for each frame, and ends when its input does, but for one without a name that has said nothing; `docs/plugins.md` is the page for authors.
 
 | op | Does |
 |---|---|

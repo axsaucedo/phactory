@@ -185,11 +185,8 @@ pub fn restart() -> Result<String, String> {
     if r["ok"] == true {
         return Ok("ph restarts, and its windows come back by themselves; with none open, type ph".into());
     }
-    let mut pid: libc::pid_t = 0;
-    let mut len = std::mem::size_of_val(&pid) as libc::socklen_t;
-    // SAFETY: LOCAL_PEERPID writes one pid_t, the process that listens there.
-    let got = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&raw mut pid).cast(), &mut len) };
-    if got != 0 || !proc::args(pid).contains(" daemon ") {
+    let pid = proto::peer(&s);
+    if pid == 0 || !proc::args(pid).contains(" daemon ") {
         return Err(format!("the daemon on {} does not know restart, and which process it is cannot be told", sock()));
     }
     // Said before: this may be one of its panes, which goes with it.
