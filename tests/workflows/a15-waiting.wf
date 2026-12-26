@@ -19,14 +19,18 @@ phrun J waiting --json
 expect J.out="[]"
 say A work
 say A finish
+# Until ph has read it: what an agent says after the clock went on is a minute younger.
+expect A.state=done
 advance 61000
 say B fail
+expect B.state=error
 advance 61000
 say C work
 say C needs 3 decisions wait for you
 expect@5 C.kind=needs
 advance 61000
 say D ask
+expect D.state=blocked
 phrun W waiting
 expect W.out~="blocked   now  permission: edit main.go\n" W.out~="working    1m  needs you: 3 decisions wait for you\n" W.out~="error      2m" W.out~="A      parser                done       3m"
 write order.sh "$PH_BIN waiting --json | jq -r '[.[].pane] | join(\" \")'"
@@ -39,6 +43,7 @@ focus A
 focus C
 focus S
 say D y
+expect D.state=working
 phrun W waiting
 expect W.out!~="parser" W.out!~="edit main.go" W.out~="needs you: 3 decisions wait for you" W.out~="error"
 phrun L ls --json

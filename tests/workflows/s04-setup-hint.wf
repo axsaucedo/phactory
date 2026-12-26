@@ -5,7 +5,7 @@
 ref: own
 size 120 40
 newtab S /bin/sh
-write own.sh "export HOME=$PWD/home PH_SOCK=$PH_RUN_DIR/hint-$$.sock PH_DIR=$PWD/home/.ph PH_DEFAULT_CMD=/bin/sh SHELL=/bin/zsh; unset PH_PANE ZDOTDIR XDG_CONFIG_HOME\nh=$PH_NOTIFY_HELPER; mkdir -p home/.ph; echo 'export A=1' > home/.zshrc\nstart() { $PH_BIN daemon $PH_SOCK home/.ph/layout.json $PWD/home/.ph/log restore > d.txt 2>&1 & while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nstop() { pkill -TERM -f \"ph daemon $PH_SOCK\"; wait; }\nexport PH_NOTIFY_HELPER=$PWD/helper; ln -s $h helper; start; clear"
+write own.sh "export HOME=$PWD/home PH_SOCK=$PH_RUN_DIR/hint-$$.sock PH_DIR=$PWD/home/.ph PH_DEFAULT_CMD=/bin/sh SHELL=/bin/zsh; unset PH_PANE ZDOTDIR XDG_CONFIG_HOME\nh=$PH_NOTIFY_HELPER; mkdir -p home/.ph; echo 'export A=1' > home/.zshrc\nstart() { $PH_BIN daemon $PH_SOCK home/.ph/layout.json $PWD/home/.ph/log restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nstop() { kill -TERM $d; wait; }\nexport PH_NOTIFY_HELPER=$PWD/helper; ln -s $h helper; start; clear"
 say S . ./own.sh
 sleep 1500
 say S $PH_BIN

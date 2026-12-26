@@ -59,6 +59,10 @@ termkeys T Escape
 expect p7.text!~="folder>"
 termkeys T Escape
 expect popup=
+# It is open for a tenth of a second, which a look can miss: that it was there, and that
+# Escape ended it and nothing else, is in ph's log.
+write p8.sh "i=0; until grep -o '\"exit\":.*\"pane\":\"p8\"' ../ph.log; do i=$((i+1)); [ $i -lt 100 ] || break; sleep 0.1; done"
 termkeys T C-a Space Escape
-expect popup=p8
+say S clear; sh ../p8.sh
+expect@15 S.text~="\"exit\":\"0\",\"pane\":\"p8\""
 expect popup=
