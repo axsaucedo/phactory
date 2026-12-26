@@ -292,7 +292,15 @@ def v1():
             w.shows(name, 'My workers are at it.')
         subprocess.run([accept.PH, 'needs', 'may I download X'], env={**w.env, 'PH_PANE': 'docs'}, check=True, timeout=30)
         w.person()
-        w.open()
+        w.ph('lead', 'cmd=ph harness')
+        w.ph('lead')
+        w.press('C-a', 'w')
+        until(lambda: 'overview' in w.seen(), 10, 'the overview')
+        list_ = [l.split('│')[2] if l.count('│') > 2 else '' for l in w.seen().splitlines()]
+        on = lambda text: next((i for i, l in enumerate(list_) if text in l), -1)
+        assert 0 < on(' lead') < on('docs · tab') < on('parser · tab'), 'the lead is not over all others in the list of ph:\n' + '\n'.join(list_[4:26])
+        w.press('Escape')
+        until(lambda: 'overview' not in w.seen(), 10, 'the end of the overview')
         until(lambda: 'waits for you' in w.seen(), 20, 'the one that needs him')
         time.sleep(1.5)
         # The right half of its pane.
