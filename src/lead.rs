@@ -24,7 +24,7 @@ const NOTES: [(&str, &str); 4] = [
     ("backlog.md", "<!-- Work that is not started, a heading for each project and a line for each piece of work. The top one is next. -->\n<!-- `- go   WHAT. Ends at WHERE`: you said yes to starting it. `- ask  WHAT`: it needs your word first. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
 ];
-/// What it is asked when it starts, so that its first words are how things stand.
+/// What it is asked when its talk begins, so that its first words are how things stand. Never again in that talk.
 const FIRST: &str = "How do things stand?";
 /// Claude Code puts more than 10,000 letters of a hook into a file that nobody reads.
 const MOST: usize = 9000;
@@ -62,6 +62,12 @@ fn settings() -> String {
         if wait::on() {
             events[e].as_array_mut().into_iter().for_each(|a| a.push(wait::hooked(&me)));
         }
+    }
+    // A talk that goes on begins with no turn, and only a turn would have ph wait behind it.
+    if wait::on() {
+        let mut waits = wait::hooked(&me);
+        waits["matcher"] = json!("resume");
+        events["SessionStart"] = json!([hook[0], waits]);
     }
     let v = json!({"permissions": rights(), "hooks": events});
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
@@ -189,7 +195,10 @@ pub fn run() -> i32 {
         // A conversation in which nothing was said is not on the disk, and its id can be used again.
         let old = fs::metadata(file(".transcript").trim()).is_ok();
         let began = Instant::now();
-        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST]).current_dir(&d).status();
+        // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
+        // The hook still tells it the state, and waits for what needs him.
+        let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST] };
+        let ended = Command::new("claude").args(how).current_dir(&d).status();
         let status = match ended {
             Ok(s) if s.success() => return 0,
             Ok(s) => s.to_string(),

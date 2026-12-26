@@ -2,7 +2,7 @@
 # counts on the status line as for one in a tab. A banner comes for what holds up work or broke off. One that has only
 # finished makes none and is to read. The owner, 26 December 2026: "Also to ensure that relevant notifications are brought up.
 # maybe some are just informational. but let's keep aware of too much noise."
-ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
+ref: own, after the walk-through of hidden sessions that the owner agreed to on 26 December 2026
 size 88 36
 term T 88 36
 phrun L look sidebar=on width=20

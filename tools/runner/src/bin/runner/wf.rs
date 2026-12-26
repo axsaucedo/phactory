@@ -281,7 +281,7 @@ pub fn invariants(s: &Snap) -> Vec<String> {
                 bad.push(format!("pane {name} at {},{} {}x{} does not sit inside its box {bx},{by} {bw}x{bh}", p.x, p.y, p.w, p.h));
             }
             // A page that has the whole window lies over the sidebar.
-            let side = if (*name == t.zoom || p.over == t.zoom) && large(t).is_some() { t.rail } else { s.side + t.rail };
+            let side = if (*name == t.zoom || p.over == t.zoom) && large(t).is_some() { 0 } else { s.side };
             'cells: for y in by..by + bh {
                 for x in bx..bx + bw {
                     if y < s.area.0 || x < side || y >= s.area.1 || x >= s.cols {
@@ -301,8 +301,8 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if !bad.is_empty() || t.panes.is_empty() || !t.zoom.is_empty() {
                 break;
             }
-            if let Some(x) = grid[y as usize].iter().skip((s.side + t.rail) as usize).position(|c| !c) {
-                bad.push(format!("tab {n}: cell {},{y} belongs to no pane's box", x as i64 + s.side + t.rail));
+            if let Some(x) = grid[y as usize].iter().skip(s.side as usize).position(|c| !c) {
+                bad.push(format!("tab {n}: cell {},{y} belongs to no pane's box", x as i64 + s.side));
             }
         }
         if t.active && s.popup.is_none() && !s.focus.is_empty() && !t.panes.iter().any(|p| p.name == s.focus) {

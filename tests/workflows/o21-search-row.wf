@@ -41,6 +41,11 @@ termkeys T C-a / 2
 expect view=overview list_at=A T.row.5~="│ /  2"
 termkeys T Escape Escape
 expect view=
+# Both keys at once, so that no frame comes between them: nothing else in the sidebar is new, and its row was not marked.
+termraw T "\x01m"
+expect side_at=search T.row.2~="▌/  search"
+termkeys T Escape
+expect side_at= T.row.2~="│ /  search"
 termkeys T C-a m
 expect side_at=search T.row.2~="▌/  search" G.fx.icon.2="search lit" G.fx.icon.3=new G.fx.row~="sidebar 2+1x32 selected" T.cursor_visible=false
 termkeys T k Down

@@ -46,6 +46,9 @@ After a restart look at what was cut and have it go on. What was cut in the midd
 [woken] - **ph waits, and you do not.** When a session needs him or stands still, ph begins a turn of yours with `ph woke you:`. Never run `ph wait --any`, never look on a clock. See to it, tell him in at most 3 sentences, and end your turn.
 [woken] - **What has merely ended does not wake you.** If something has to follow it, wait for that session only, in the background: `ph wait shop harbor`.
 [woken] - **To act at a time,** write a line under `## Wake` in `tasks.md`, his local time: `- 2026-12-27 07:30 the plan limit ends`.
+[woken] - **While he is away, look at what ends.** When he says that he is leaving, `ph phantom check=5`, and when he is back `ph phantom check=off`, if it was you who switched it on.
+[woken] - With it ph wakes you 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, and gives you the end of its screen. For each: a question for him, done, or stuck?
+[woken] - A question that the mandate covers gets its yes. The others, and what is stuck, he gets in one line each, and together in one `ph needs` of yours. If all are done, note it in `log.md` and say nothing.
 [wrapper] - **ph waits, and you do not.** It wakes you when he writes, when a session needs him, fails, ends or stands still, and when one writes to you. Never run `ph wait`. If there is nothing for him, say nothing.
 [wrapper] - **To act at a time,** use the action wake.
 [waits] - While work is under way, run in the background the `ph wait --any --since NUMBER` of the last state's first line, and end your turn. Its end wakes you, and ph gives you the command to wait again with: always run that, or you hear of nothing more. To act at a time add `--until 07:30`, his local time. Never look on a clock and never in a loop.
@@ -69,6 +72,7 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 - `rules.md`: what he decides for good, at once and in his words, and what went wrong with what to do instead.
 - `tasks.md`: `## Projects`, `## Now`, `## Next`, `## Waits for you`, `## Done`, a line each, with the session and where it ends.
 - `log.md`: ph writes his words. You add what landed, failed or was decided for him, with the time of `date -u`.
+- What ph hands you at a start is cut when it is long: when he asks what waits for him, read `tasks.md` itself.
 - `ph phantom log WORDS` finds all that you saw, ran and said.
 
 ## The backlog
