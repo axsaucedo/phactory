@@ -498,7 +498,9 @@ def l12():
         w.say('go on')
         until(lambda: 'go on' in told(w.model.seen[-1][2]), 60, 'the turn after it')
         last = json.dumps(w.model.seen[-1][2])
-        assert all(x in last for x in ('# You are the phantom', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK')) and 'MARK-SAID' not in last
+        assert all(x in last for x in ('# You are the phantom', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK'))
+        # The talk is gone, and what he said is there from log.md, where ph has written it.
+        assert last.count('MARK-SAID') == last.count('he said: MARK-SAID') > 0, last.count('MARK-SAID')
 
 
 def l13():
