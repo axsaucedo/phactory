@@ -40,7 +40,7 @@ def png(name, wide, to=None, ground=None):
 
 def shot(name, wide, ground=None, grow=1):
     """A picture for a sheet only, in tmp. With `grow` the same pixels, larger."""
-    out = TMP / f"{name.replace('/', '-')}-{wide}-{'l' if ground == PAPER else 'd'}.png"
+    out = TMP / f"{name.replace('/', '-')}-{wide}x{grow}-{'l' if ground == PAPER else 'd'}.png"
     run("rsvg-convert", "-w", wide, HERE / f"{name}.svg", "-o", out, *(["-b", ground] if ground else []))
     if grow > 1:
         run("magick", out, "-filter", "point", "-resize", f"{grow * 100}%", out)
@@ -250,7 +250,7 @@ def wordmarks():
 # The mermaid, about 120 wide and 110 high, sits and looks to the left. Her tail
 # comes up behind her, so that its fin stands free and says what she is.
 SKIN, HAIR, TAIL, SCALE = "#ffd9bd", "#ff9f2e", "#16c79a", "#0b9a78"
-FISH = "M27 60C24 92 44 111 70 110C95 109 107 92 106 70L95 68C95 82 86 90 74 90C62 90 56 78 55 60Z"
+FISH = "M27 60C24 92 44 111 70 110C95 109 107 92 106 60L96 60C96 82 86 90 74 90C62 90 56 78 55 60Z"
 FIN = "M101 74C84 68 74 54 76 36C88 39 97 46 101 56C105 46 114 38 127 36C129 54 118 68 101 74Z"
 LOCKS = "M40 4C62 0 70 18 65 34C62 46 72 54 66 68C54 70 46 58 46 44Z"
 CHEST = "M35 36H47C48 48 54 53 55 63H28C28 53 34 48 35 36Z"
@@ -260,7 +260,7 @@ FRINGE = "M22 21C22 0 57 0 58 25C48 23 39 18 35 11C33 16 29 20 22 21Z"
 def mermaid(place, small=False):
     s = f'<path fill="{HAIR}" d="{LOCKS}"/><path fill="{TAIL}" d="{FISH}{FIN}"/>'
     if not small:
-        s += f'<path d="M40 74q7 8 14 0M46 88q7 8 14 0M62 98q7 7 13 -2M101 70V52M92 62L85 47M110 62L117 47" fill="none" stroke="{SCALE}" stroke-width="3" stroke-linecap="round"/>'
+        s += f'<path d="M40 74q7 8 14 0M46 88q7 8 14 0M62 98q7 7 13 -2M92 62L85 47M110 62L117 47" fill="none" stroke="{SCALE}" stroke-width="3" stroke-linecap="round"/>'
     s += f'<path fill="{SKIN}" d="{CHEST}"/>'
     s += f'<path d="M34 45L18 36L12 20M49 45L59 56L50 64" fill="none" stroke="{SKIN}" stroke-width="{9 if small else 7}" stroke-linecap="round" stroke-linejoin="round"/>'
     s += f'<circle cx="35" cy="49" r="5.5" fill="{PINK}"/><circle cx="46" cy="49" r="5.5" fill="{PINK}"/>'
@@ -280,8 +280,26 @@ def visit(paint, small=False):
     arm = f'<path d="M340 322C410 344 470 344 520 318" fill="none" stroke="{paint}" stroke-width="{50 if small else 44}" stroke-linecap="round" transform="rotate(14 256 256)"/>'
     g = arm + f'<g transform="rotate(14 256 256)"><path fill="{paint}" d="{BODY}"/>{face}</g>'
     if small:
-        return f'<g transform="translate(-46 40) scale(.84)">{g}</g>' + mermaid("translate(286 158) scale(1.72)", True)
+        return f'<g transform="translate(-46 40) scale(.84)">{g}</g>' + mermaid("translate(292 158) scale(1.72)", True)
     return f'<g transform="translate(-44 18) scale(.94)">{g}</g>' + mermaid("translate(352 240) scale(1.12)")
+
+
+def alone(paint):
+    """The visit in one colour: all that is not `paint` is a hole, also a line of
+    air round her, so that she stands clear of the hand."""
+    dark = "".join(oval(*e) for e in ((274, 204, 32, 46), (352, 208, 32, 46)))
+    pupils = oval(283, 222, 18, 18) + oval(361, 226, 18, 18)
+    ghostly = f'<path d="M340 322C410 344 470 344 520 318" fill="none" stroke="#fff" stroke-width="44" stroke-linecap="round"/><path fill="#fff" d="{BODY}"/><path d="{dark}{oval(318, 288, 11, 14)}"/><path fill="#fff" d="{pupils}"/>'
+    arms = '<path d="M34 45L18 36L12 20" fill="none" stroke-width="{}" stroke="{}" stroke-linecap="round" stroke-linejoin="round"/>'
+    whole = f'{LOCKS}{FISH}{FIN}{CHEST}{FRINGE}{oval(39, 23, 16, 16)}'
+    her = f'<path d="{whole}" stroke="#000" stroke-width="13" stroke-linejoin="round"/>{arms.format(18, "#000")}<path fill="#fff" d="{whole}"/>{arms.format(8, "#fff")}'
+    her += f'<path fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" d="M22 21C29 20 33 16 35 11C39 18 48 23 58 25M55 32C52 40 48 41 46 44C46 58 54 68 60 69M27 62H54M40 76q7 8 14 0M46 90q7 8 14 0"/>'
+    her += f'<circle cx="32" cy="27" r="3"/><circle cx="43" cy="27" r="3"/>'
+    mask = f'<mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><g transform="translate(-44 18) scale(.94) rotate(14 256 256)">{ghostly}</g><g transform="translate(352 240) scale(1.12)">{her}</g></mask>'
+    return f'{mask}<path fill="{paint}" mask="url(#holes)" d="M0 0H512V512H0Z"/>'
+
+
+TIGHT = "0 34 512 512"
 
 
 def micro():
@@ -289,9 +307,171 @@ def micro():
     svg(d, rainbow() + visit(RAINBOW))
     svg(d + "-dark", rainbow() + tile(NIGHT) + visit(RAINBOW))
     svg(d + "-light", rainbow() + tile(PAPER) + visit(RAINBOW))
-    svg(d + "-small", rainbow() + visit(RAINBOW, True))
+    svg(d + "-mono", alone("currentColor"))
+    svg(d + "-small", rainbow() + visit(RAINBOW, True), box=TIGHT)
+    for n in SIZES:
+        png(d + ("-small" if n < 128 else ""), n, f"{d}-{n}")
     for ground, tail in ((PAPER, "light"), (NIGHT, "dark")):
         sheet(f"micro-mermaid-{tail}", [shot(d, 420, ground), shot(d + "-small", 64, ground, 5), shot(d + "-small", 32, ground, 8), shot(d + "-small", 64, ground), shot(d + "-small", 32, ground)], 5, ground)
+
+
+def icon(name, inside):
+    """The icon of an app as macOS wants it: a tile with a margin of a tenth."""
+    svg(name, rainbow() + f'<rect x="50" y="50" width="412" height="412" rx="92" fill="{NIGHT}"/>' + inside)
+    png(name, 1024)
+    with tempfile.TemporaryDirectory(suffix=".iconset", dir=TMP) as d:
+        for n in (16, 32, 128, 256, 512):
+            for k, tail in ((1, ""), (2, "@2x")):
+                run("rsvg-convert", "-w", n * k, HERE / f"{name}.svg", "-o", f"{d}/icon_{n}x{n}{tail}.png")
+        if shutil.which("iconutil"):
+            run("iconutil", "-c", "icns", "-o", HERE / f"{name}.icns", d)
+
+
+def icons():
+    icon("phantom/app-icon", at(108, 104, 304, ghost(RAINBOW, 1.12)))
+    icon("micro-mermaid/app-icon", f'<g transform="translate(76 62) scale(.72)">{visit(RAINBOW, True)}</g>')
+    for ground, tail in ((PAPER, "light"), (NIGHT, "dark")):
+        sheet(f"icons-{tail}", [shot(f"{d}/app-icon", n, ground) for n in (256, 64, 32) for d in ("phantom", "micro-mermaid")], 6, ground)
+
+
+def banners():
+    """1280 x 320 for the top of a README, dark on every page, with round corners."""
+    floor = f'<rect width="1280" height="320" rx="28" fill="{NIGHT}"/>'
+    ghosts = "".join(f'<g opacity="{o}">{at(x, 45, 230, ghost(RAINBOW, turn=TURN, on="") if o == 1 else f"""<path transform="rotate({TURN} 256 256)" fill="{RAINBOW}" d="{BODY}"/>""")}</g>' for x, o in ((82, 0.1), (128, 0.18), (176, 0.3), (228, 1)))
+    text = words("φactory", 516, 178, 0.8, 26, SNOW) + words("Phantom Factory", 520, 268, 0.3, 24, SOFT[NIGHT], 52)
+    svg("wordmark/phactory-banner", rainbow() + LETTER + floor + ghosts + text, 1280, 320)
+    size = 0.62
+    text = words("micro-mermaid", 470, 172, size, 26, SNOW, 40) + words("pure Rust", 474, 248, 0.3, 24, SOFT[NIGHT], 52)
+    svg("wordmark/micro-mermaid-banner", rainbow() + floor + f'<g transform="translate(92 -28) scale(.72)">{visit(RAINBOW)}</g>' + text, 1280, 320)
+    for name in ("phactory", "micro-mermaid"):
+        png(f"wordmark/{name}-banner", 2560)
+    for ground, ink, tail in ((NIGHT, SNOW, "dark"), (PAPER, INK, "light")):
+        s = rainbow() + f'<g transform="translate(8 -26) scale(.8)">{visit(RAINBOW)}</g>'
+        s += words("micro-mermaid", 452, 196, 0.86, 26, ink, 42) + words("pure Rust", 456, 306, 0.3, 24, SOFT[ground], 52)
+        w = round(452 + wide("micro-mermaid", 0.86, 42) + 52)
+        svg(f"wordmark/micro-mermaid-{tail}", s, w, 360)
+        sheet(f"wordmarks-{tail}", [shot(f"wordmark/{n}-{tail}", 900, ground) for n in ("phactory", "phantom", "micro-mermaid")], 1, ground)
+    for ground, ink, tail in ((NIGHT, SNOW, "dark"), (PAPER, INK, "light")):
+        files = []
+        for n in ("phantom/phantom-mono", "phantom/phantom-small-mono", "phantom/phantom-16-mono", "micro-mermaid/micro-mermaid-mono"):
+            coloured = TMP / "mono.svg"
+            coloured.write_text((HERE / f"{n}.svg").read_text().replace("currentColor", ink))
+            files.append(TMP / f"{pathlib.Path(n).name}-{tail}.png")
+            run("rsvg-convert", "-w", 300, coloured, "-b", ground, "-o", files[-1])
+        sheet(f"mono-{tail}", files, 4, ground)
+
+
+FRAMES, RATE = 50, 25  # 2 seconds
+
+
+def waved(body, t):
+    """The path with its lower part moved by a wave that runs from front to back.
+    The dome does not move, so the ghost keeps its shape."""
+    def move(m):
+        x, y = float(m[1]), float(m[2])
+        k = min(max((y - 230) / 190, 0), 1)
+        k = k * k * (3 - 2 * k)
+        turn = 2 * math.pi * (t + x / 420)
+        return f"{x + 6 * k * math.cos(turn):.1f} {y + 15 * k * math.sin(turn):.1f}"
+    return re.sub(r"(-?[\d.]+) (-?[\d.]+)", move, body)
+
+
+def glides():
+    """All of it is sines of whole turns, so the end meets the start."""
+    for size, box, k in ((256, "16 22 450 450", 1), (64, "24 38 432 432", 1.2)):
+        with tempfile.TemporaryDirectory(dir=TMP) as d:
+            shots = []
+            for i in range(FRAMES):
+                t = i / FRAMES
+                up, over = math.sin(2 * math.pi * t), math.cos(2 * math.pi * t)
+                s = rainbow(drift=90 * up) + f'<rect width="512" height="512" fill="{NIGHT}"/><g transform="translate({8 * over:.2f} {10 * up:.2f})">{ghost(RAINBOW, k, waved(BODY, t), round(TURN + 2 * over, 2))}</g>'
+                f = pathlib.Path(d) / f"{i:02}"
+                f.with_suffix(".svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">{s}</svg>')
+                shots.append(f.with_suffix(".png"))
+                run("rsvg-convert", "-w", size, f.with_suffix(".svg"), "-o", shots[-1])
+            (HERE / "motion").mkdir(exist_ok=True)
+            run("magick", "-delay", 100 // RATE, "-loop", 0, *shots, "-layers", "optimize", HERE / "motion" / f"glide-{size}.gif")
+            if size == 256:  # every sixth frame, then the last and the first side by side
+                sheet("glide", [shots[i] for i in (*range(0, FRAMES, 6), FRAMES - 1, 0)], 6, NIGHT, 4)
+
+
+# The ghost in characters: a cell is two pixels, one over the other.
+BIG = """
+..............########......
+...........#############....
+.........#################..
+........###################.
+.......####################.
+......######################
+......######################
+.....########..#############
+.....#######....####..######
+.....#######....###....#####
+.....#######....###....#####
+.....#######....###....#####
+.....########..####....####.
+....################..#####.
+....#######################.
+...########################.
+..########################..
+.#########################..
+##########################..
+#########..#############....
+.######......####..#####....
+..............##....####....
+....................####....
+.....................##....."""
+MIDDLE = """
+......######..
+....##########
+...###########
+...####.######
+...####.##.###
+..#####.##.###
+.#########.##.
+#############.
+######..#####.
+.###.....###.."""
+BLOCK = {  # 6 pixels high, with 2 above for the φ and the t and 2 below
+    "φ": "...##...|...##...|.######.|##.##.##|##.##.##|##.##.##|##.##.##|.######.|...##...|...##...",
+    "a": "......|......|.#####|##..##|##..##|##..##|##..##|.#####|......|......",
+    "c": "......|......|.####.|##..##|##....|##....|##..##|.####.|......|......",
+    "t": ".##.|.##.|####|.##.|.##.|.##.|.##.|..##|....|....",
+    "o": "......|......|.####.|##..##|##..##|##..##|##..##|.####.|......|......",
+    "r": ".....|.....|##.##|###..|##...|##...|##...|##...|.....|.....",
+    "y": "......|......|##..##|##..##|##..##|##..##|##..##|.#####|....##|.####.",
+}
+
+
+def halves(px):
+    return ["".join({"..": " ", "#.": "▀", ".#": "▄", "##": "█"}[a + b] for a, b in zip(*px[i:i + 2])) for i in range(0, len(px), 2)]
+
+
+def terminal():
+    (HERE / "terminal").mkdir(exist_ok=True)
+    big, middle = halves(BIG.strip().split("\n")), halves(MIDDLE.strip().split("\n"))
+    name = halves([" ".join(BLOCK[c].split("|")[y] for c in "φactory").replace(" ", ".") for y in range(10)])
+    side = [""] * 3 + name + ["", "Phantom Factory"] + [""] * 2
+    # Each line in two parts: what has the rainbow, and what is plain.
+    phi_wide = len(BLOCK["φ"].split("|")[0])
+    forms = {
+        "line": [("▄█••▌ φ", "actory")],
+        "banner": [(g + "   ", t) for g, t in zip(middle, ("", "φactory", "Phantom Factory", "", ""))],
+        "first-screen": [(g + "   ", t) for g, t in zip(big, side)],
+    }
+    for form, lines in forms.items():
+        text = [(a + b).rstrip() for a, b in lines]
+        (HERE / "terminal" / f"{form}.txt").write_text("\n".join(text) + "\n")
+        # Set as text in Menlo and not cell by cell: what does not line up shows.
+        w, h = max(map(len, text)) * 12.04 + 48, len(lines) * 23.28 + 40
+        s = rainbow("term", 20, 0, 20 + 12 * (28 if form == "first-screen" else 16 if form == "banner" else 8), h)
+        for i, (a, b) in enumerate(lines):
+            y = 20 + 18.6 + i * 23.28
+            cut = phi_wide if form == "first-screen" and b and b in name else 1 if b.startswith("φ") else 0
+            s += f'<text x="24" y="{y:.2f}" xml:space="preserve" font-family="Menlo" font-size="20" fill="{SNOW}"><tspan fill="url(#term)">{a}</tspan><tspan fill="{PURPLE}">{b[:cut]}</tspan>{b[cut:]}</text>'
+        svg(f"terminal/{form}", f'<rect width="{w:.0f}" height="{h:.0f}" rx="12" fill="{NIGHT}"/>' + s, round(w), round(h))
+        png(f"terminal/{form}", round(w) * 2)
+        (HERE / "terminal" / f"{form}.svg").unlink()  # it needs the font, so only the picture stays
 
 
 def main():
@@ -299,10 +479,8 @@ def main():
         run(sys.executable, HERE / "candidates" / "build.py")
         return
     TMP.mkdir(exist_ok=True)
-    phantom()
-    places()
-    wordmarks()
-    micro()
+    for draw in (phantom, places, wordmarks, micro, icons, banners, glides, terminal):
+        draw()
 
 
 if __name__ == "__main__":
