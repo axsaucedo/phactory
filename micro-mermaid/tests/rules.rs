@@ -1,70 +1,8 @@
 // The rules of the layout, which are decisions of this crate and hold for every diagram, so they are
-// checked on random ones too. Each letter is 8 wide and 17 high here: no font is needed.
-use micro_mermaid::{Drawing, Face, Look, Point, Role, Shape, Step, draw};
-
-/// The diagrams of the trial stay with its reports. They are not in the crate: many are other people's.
-fn samples() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/adrs/001-agentic-multiplexer/research/spikes/micro-mermaid/samples")
-}
-
-fn place(source: &str) -> Drawing {
-    draw(source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
-}
-
-fn error(source: &str) -> String {
-    draw(source, 700.0, &|_, _| (8.0, 17.0)).expect_err(source).to_string()
-}
-
-/// The boxes, each with its corners.
-fn boxes(d: &Drawing) -> Vec<(Point, Point)> {
-    d.shapes.iter().filter_map(|s| match s {
-        Shape::Rect { at, size, role: Role::Node, .. } => Some((*at, (at.0 + size.0, at.1 + size.1))),
-        _ => None,
-    }).collect()
-}
-
-/// Points along every arrow.
-fn arrows(d: &Drawing) -> Vec<Vec<Point>> {
-    d.shapes.iter().filter_map(|s| {
-        let Shape::Path { from, steps, role: Role::Edge, .. } = s else { return None };
-        let (mut at, mut out) = (*from, vec![*from]);
-        for step in steps {
-            let (a, b, e) = match *step {
-                Step::Line(p) => (at, p, p),
-                Step::Curve(a, b, e) => (a, b, e),
-            };
-            for t in (1..=20).map(|t| t as f64 / 20.0) {
-                let mix = |p: f64, q: f64, r: f64, s: f64| (1.0 - t).powi(3) * p + 3.0 * (1.0 - t).powi(2) * t * q + 3.0 * (1.0 - t) * t * t * r + t.powi(3) * s;
-                out.push((mix(at.0, a.0, b.0, e.0), mix(at.1, a.1, b.1, e.1)));
-            }
-            at = e;
-        }
-        Some(out)
-    }).collect()
-}
-
-fn no_faults(d: &Drawing, source: &str) {
-    let all = boxes(d);
-    for (i, (a, b)) in all.iter().enumerate() {
-        assert!(a.0 > -0.01 && a.1 > -0.01 && b.0 < d.size.0 + 0.01 && b.1 < d.size.1 + 0.01, "a box out of the picture\n{source}");
-        for (c, e) in &all[i + 1..] {
-            assert!(a.0 >= e.0 || c.0 >= b.0 || a.1 >= e.1 || c.1 >= b.1, "a box over a box\n{source}");
-        }
-    }
-    let lines = arrows(d);
-    for s in &d.shapes {
-        let Shape::Rect { at, size, radius: r, role: Role::Node, .. } = s else { continue };
-        for p in lines.iter().flatten() {
-            // How far it is from what is left of the box without its round corners.
-            let out = |p: f64, at: f64, size: f64| (at + r - p).max(p - at - size + r).max(0.0);
-            assert!(out(p.0, at.0, size.0).hypot(out(p.1, at.1, size.1)) > r - 0.1, "an arrow through a box\n{source}");
-        }
-    }
-}
-
-fn on_border(p: Point, boxes: &[(Point, Point)]) -> bool {
-    boxes.iter().any(|(a, b)| p.0 >= a.0 - 0.1 && p.0 <= b.0 + 0.1 && ((p.1 - a.1).abs() < 0.1 || (p.1 - b.1).abs() < 0.1))
-}
+// checked on random ones too.
+mod help;
+use help::*;
+use micro_mermaid::{Drawing, Face, Look, Point, Role, Shape, Step};
 
 #[test]
 fn a_chain_goes_down_or_right() {
@@ -217,19 +155,7 @@ fn an_error_names_its_line_and_the_word() {
 }
 
 #[test]
-fn a_broken_source_is_an_error_and_not_a_crash() {
-    let dir = samples();
-    for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
-        let source: Vec<char> = std::fs::read_to_string(f).unwrap().chars().collect();
-        for i in 0..source.len() {
-            let (a, b) = (&source[..i], &source[i + 1..]);
-            for odd in ["", "\n", "\"", "é→&a→<", "end", "["] {
-                let text: String = a.iter().copied().chain(odd.chars()).chain(b.iter().copied()).collect();
-                let _ = draw(&text, 1e6, &|t, _| (t.len() as f64, 17.0));
-            }
-        }
-        let _ = draw(&source.iter().collect::<String>(), 1.0, &|_, _| (0.0, 0.0)).unwrap();
-    }
+fn an_arrow_needs_no_blanks() {
     assert_eq!(boxes(&place("flowchart TD\n a-->order")).len(), 2);
 }
 
@@ -295,40 +221,6 @@ fn arrows_between_two_groups_do_not_cross_if_they_need_not() {
     // The boxes come in the order in which they are written: a, b, c, x, y, z.
     assert_eq!(left(0) < left(1), left(5) < left(4));
     assert_eq!(left(1) < left(2), left(4) < left(3));
-}
-
-#[test]
-fn all_diagrams_of_kaos_are_drawn() {
-    let dir = samples().join("kaos");
-    let files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "mmd")).collect();
-    assert_eq!(files.len(), 36);
-    for f in files {
-        let source = std::fs::read_to_string(&f).unwrap();
-        let d = place(&source);
-        no_faults(&d, &source);
-        assert!(d.left_out.is_empty(), "{}: {:?}", f.display(), d.left_out);
-    }
-}
-
-/// The fresh blocks are other people's, and what the test on them showed to be missing and small is
-/// read now. The 14 that are left are 13 of other kinds and one with shapes that are not drawn.
-#[test]
-fn the_fresh_blocks_that_are_drawn_have_no_faults() {
-    let dir = samples().join("fresh");
-    let files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "mmd")).collect();
-    let mut drawn = 0;
-    for f in &files {
-        let source = std::fs::read_to_string(f).unwrap();
-        if let Ok(d) = draw(&source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)) {
-            no_faults(&d, &source);
-            drawn += 1;
-        }
-    }
-    assert_eq!((files.len(), drawn), (85, 71));
-}
-
-fn words(d: &Drawing) -> Vec<&str> {
-    d.shapes.iter().filter_map(|s| match s { Shape::Text { text, .. } => Some(text.as_str()), _ => None }).collect()
 }
 
 #[test]

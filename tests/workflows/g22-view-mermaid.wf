@@ -1,0 +1,38 @@
+# A block of Mermaid in a page of `ph view` is a picture, and its words are words of the page.
+# The owner, 2026-12-26, of ASCII drawings in a guide: "needs to be mermaid always". What it
+# looks like is in view/golden/. Here: a search finds a label, `c` leaves a note on it with the
+# line of the block, a wide one is moved with the arrow keys, and a block that is not drawn says
+# why. `--print` has the labels as text too, and shows the source of one that is too wide.
+ref: own
+newtab S /bin/sh
+write doc.md "# Plan\n\n```mermaid\nflowchart TD\n    a[Write the plan] --> b{Is it clear?}\n    b -->|yes| c[Build it]\n```\n\n```mermaid\ngantt\n    Build: 3d\n```\n\nThe end."
+write wide.md "```mermaid\nflowchart LR\n    a[box one] --> b[box two] --> c[box three] --> d[box four] --> e[box five] --> f[box six] --> g[box seven] --> h[box eight] --> i[box nine] --> j[box ten] --> k[box eleven] --> l[box twelve] --> m[box thirteen] --> n[box fourteen]\n```\n\nThe end."
+term G 120 40 +shader
+expect clients=1 tabs=1
+phrun V view --full doc.md
+expect V.code=0 popup=p2 G.screen~="c note" G.programs~=","
+type p2 "/is it clear\r"
+expect G.screen~="1 of 1"
+type p2 "cwho says so?\r"
+expect G.screen~="noted at line 3"
+type p2 "/not drawn\r"
+expect G.screen~="1 of 1"
+type p2 "cwhy?\r"
+expect G.screen~="noted at line 9"
+type p2 "q"
+expect popup=
+say S clear; cat notes/doc-1.txt; echo looked-$((1+1))
+expect S.text~="doc.md:3: who says so?\n    > Is it clear?\ndoc.md:9: why?\n    > not drawn: line 10: \"gantt\" is not a kind that is drawn: flowchart, sequence and state diagrams are\nlooked-2"
+phrun W view --full wide.md
+expect popup=p3 G.screen~="c note"
+type p3 "/fourteen\r"
+expect G.screen~="1 of 1"
+termkeys G Left Left Right
+type p3 "/arrow keys move it\r"
+expect G.screen~="1 of 1" popup=p3
+type p3 "q"
+expect popup=
+say S clear; $PH_BIN view --print doc.md; echo done-$((2+1))
+expect S.text~="Write the plan" S.text~="Is it clear?" S.text~="yes" S.text~="Build it" S.text~="gantt" S.text~="done-3"
+say S clear; $PH_BIN view --print wide.md; echo done-$((2+2))
+expect S.text~="it is too wide for this page" S.text~="flowchart LR" S.text~="done-4"
