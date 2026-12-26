@@ -1,28 +1,40 @@
 # A list that is longer than the room between the fixed entries scrolls there, and the
 # entries stay. What is selected is kept in view, and the wheel moves only the list.
+# Rewritten on 26 December 2026: what is long is the list of what waits. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 24
 expect clients=1 tabs=1
-phrun L look group=tabs
-newtab B fake sh
-newtab C fake sh
-newtab D fake sh
-newtab E fake sh
-newtab F fake sh
+phrun L look sidebar=on
+newtab B fake agent
+newtab C fake agent
+newtab D fake agent
+newtab E fake agent
+newtab F fake agent
 tab 1
+say B ask
+expect B.state=blocked
+say C ask
+expect C.state=blocked
+say D ask
+expect D.state=blocked
+say E ask
+expect E.state=blocked
+say F ask
+expect F.state=blocked
 termkeys T C-a m
-expect side_at=p1 T.row.3~="+  New" T.row.7~="│ 1 " T.row.19~="~  tabs" T.row.20~="=  Settings" T.row.21~="?  Keys" T.screen!~="│ 6 "
-termkeys T j j j j j j j j j j
-expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.18~="│ ────" T.row.17~="▌" T.row.16~="│ 6 " T.row.20~="=  Settings" T.screen!~="│ 1 "
+expect side_at=B T.row.3~="+  New" T.row.7~="│ HOLDS UP WORK                5 │" T.row.18~="5 sessions" T.row.17~="│ ────" T.row.20~="=  Settings" T.row.21~="?  Keys" T.row.16~="more below"
+termkeys T j j j j
+expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.17~="│ ────" T.row.16~="▌" T.row.7~="more above" T.row.20~="=  Settings" T.screen!~="HOLDS UP"
 termkeys T j
-expect side_at=switch T.row.19~="▌~  tabs" T.row.16~="│ 6 "
+expect side_at=sessions T.row.18~="▌5 sessions" T.row.16~="permission"
 termkeys T C-k
-expect side_at=p1 T.row.7~="│ 1 "
+expect side_at=B T.row.7~="HOLDS UP WORK"
 termraw T "\x1b[<65;6;10M\x1b[<65;6;10M\x1b[<65;6;10M"
 # Its first row says what is above since the owner did not see that it goes on (o22).
-expect T.row.7~="│ ↑  3 more above" T.row.3~="+  New" T.row.20~="=  Settings" side_at=p1
+expect T.row.7~="│ ↑  1 more above" T.row.3~="+  New" T.row.20~="=  Settings" side_at=B
 # A click goes to what is seen there.
-termraw T "\x1b[<0;8;9M\x1b[<0;8;9m"
-expect focus=B side_at=
+termraw T "\x1b[<0;8;10M\x1b[<0;8;10m"
+expect focus=C side_at=
 termraw T "\x1b[<64;6;10M\x1b[<64;6;10M\x1b[<64;6;10M"
-expect T.row.7~="│ 1 "
+expect T.row.7~="HOLDS UP WORK"

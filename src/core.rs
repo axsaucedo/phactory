@@ -14,6 +14,7 @@
 mod auto;
 mod children;
 mod feed;
+mod inbox;
 mod keys;
 mod lead;
 mod list;
@@ -240,13 +241,15 @@ pub struct Core {
     logo: i32,
     row: TabRow,
     waits: Vec<Wait>,
+    /// What waits for him.
+    inbox: inbox::Inbox,
     tells: Vec<tell::Tell>,
     /// What happened to the agents, for `ph wait --any`.
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
-    jumped: Option<(PaneId, Instant)>,
+    jumped: Option<(PaneId, (i64, u64))>,
     /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
@@ -364,6 +367,7 @@ impl Core {
             logo: 0,
             row: TabRow::default(),
             waits: Vec::new(),
+            inbox: Default::default(),
             tells: Vec::new(),
             news: news::News::new(),
             log: None,
@@ -407,6 +411,7 @@ impl Core {
             staging: false,
         };
         c.log = log;
+        c.inbox = inbox::Inbox::load(c.dir());
         c.staging = c.dir().is_some_and(|d| d.ends_with("/.ph-dev"));
         c.notify = Notify::new(c.dir(), &c.cfg.sock_path);
         c
@@ -1002,6 +1007,7 @@ impl Core {
             if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                 self.event(id, "closed", String::new());
             }
+            self.item_pane_gone(id);
             self.end_run(id, None, "its pane was closed");
         } else {
             self.keep_log(id);
@@ -1381,6 +1387,7 @@ impl Core {
                 self.tell_notify(id, false); // it asks something else
                 self.turned(id, "blocked");
             }
+            self.waits_now(id, (state, kind));
             return;
         }
         // Its program failed, and no agent was ever seen in it.
@@ -1390,7 +1397,7 @@ impl Core {
         }
         p.asked = None;
         let was = std::mem::replace(&mut p.state, state.into());
-        p.kind = kind.into();
+        let was_kind = std::mem::replace(&mut p.kind, kind.into());
         p.learn_due = Some(Instant::now());
         match state {
             _ if kind == NEEDS => p.unseen = false, // it waits since it said so
@@ -1405,6 +1412,7 @@ impl Core {
             _ => p.unseen = false,
         }
         let ev = serde_json::json!({"pane": p.name, "state": state, "kind": kind}).to_string();
+        self.waits_now(id, (&was, &was_kind));
         let ef = frame(b'E', ev.as_bytes());
         let mut dropped = Vec::new();
         for s in self.subs.iter().filter(|s| s.pane.is_none()) {
@@ -1425,6 +1433,7 @@ impl Core {
             && let Some(p) = self.panes.get_mut(&id)
         {
             p.unseen = false;
+            self.opened_item(id);
             if self.came_to.replace(id) != Some(id) {
                 self.notify.seen(id);
                 self.notify.seen(self.under(id)); // that a page waits there
@@ -1493,14 +1502,14 @@ impl Core {
     /// panes still wait, since looking at a finished one takes it off.
     fn next_needy(&mut self) {
         let f = self.front();
-        let waits = |p: &&Pane| p.waits();
+        let since = |p: &Pane| Some((p.id, self.waits_since(p)?));
         let after = self.jumped.filter(|j| Some(j.0) == f).map(|j| j.1);
-        let next = self.panes.values().filter(waits).filter(|p| Some(p.id) != f).min_by_key(|p| (after.is_some_and(|a| p.waiting <= a), p.waiting)).map(|p| (p.id, p.waiting));
+        let next = self.panes.values().filter_map(since).filter(|p| Some(p.0) != f).min_by_key(|p| (after.is_some_and(|a| p.1 <= a), p.1));
         if let Some((id, _)) = next {
             self.jumped = next;
             self.focus_pane(id);
         } else {
-            let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
+            let here = f.and_then(|id| since(self.panes.get(&id)?)).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
             self.say(&rows::keyed("C-a N", self.leader), say.into());
         }

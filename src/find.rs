@@ -13,6 +13,7 @@ use crate::plug;
 use crate::proc;
 use crate::rows::{self, Filter, KEYS, On, Row};
 use crate::temp;
+use crate::waiting::{self, Item};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{IsTerminal, Write};
@@ -370,7 +371,7 @@ pub fn find(a: &[String]) -> i32 {
 // ---- the palette's lines ----
 
 /// What the palette lists, by the first character typed: `>` commands, `?` keys,
-/// `/` files, `@` agents, and else panes and then past sessions.
+/// `/` files, `!` what waited for him and is gone from the list, `@` agents, and else panes and then past sessions.
 fn palette(q: &Query) -> Vec<Hit> {
     let paint = Paint::new(q.theme.as_deref());
     let hit = |id: String, line: String| Hit { id, score: 0.0, changed: 0, line, json: Value::Null };
@@ -383,6 +384,17 @@ fn palette(q: &Query) -> Vec<Hit> {
             let plugins = if c == '?' { plug::keys(&client::dir()) } else { Vec::new() }.into_iter().map(|(key, does)| ("key", key, does));
             let rows = own.chain(plugins).filter(|(_, key, does)| words.iter().all(|w| said(&format!("{key} {does}")).to_lowercase().contains(w.as_str())));
             rows.map(|(kind, key, does)| hit(format!("{kind}:{key}"), format!(" {} {}", paint.theme(0, &format!("{:<13}", said(&key))), said(&does)))).collect()
+        }
+        Some('!') => {
+            let panes = client::panes();
+            let row = |i: Item| {
+                let session = i.session.as_ref().map_or("", |s| &s.id);
+                // Where it is open now, or else its session, to resume.
+                let open = panes.iter().find(|p| if session.is_empty() { p["pane"] == i.pane.as_str() } else { p["session"] == session });
+                let id = open.and_then(|p| p["pane"].as_str()).map(|p| format!("pane:{p}")).unwrap_or(if session.is_empty() { "note:".into() } else { session.into() });
+                hit(id, format!(" {}{}  {}  {}", paint.logo(&i.agent, "none"), paint.theme(1, &one_line(&i.who, 30)), one_line(&i.words(), 80), paint.dim(&waiting::ended(&i))))
+            };
+            waiting::history(&typed[1..]).into_iter().map(row).collect()
         }
         Some('/') => {
             let folder = client::panes().iter().find(|p| p["pane"] == q.pane.as_str()).and_then(|p| p["folder"].as_str().map(String::from)).unwrap_or_default();
@@ -965,7 +977,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             "--disabled",
             "--prompt=find> ",
             &format!("--query={typed}"),
-            "--header=first type @ agents (project=… harness=…) · / files · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
+            "--header=first type @ agents (project=… harness=…) · / files · ! what waited · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
             "--expect=ctrl-s,tab,ctrl-o",
             &format!("--preview={ph} show {{1}} --for-finder {theme} -- {{q}}"),
             "--bind", &if typed.is_empty() { format!("start:reload:{ph} index > /dev/null; {list}") } else { format!("start:hide-preview+reload:{list}") },

@@ -6,6 +6,8 @@
 # The owner, 2026-12-25: "from a navigation perspective the side menu should either
 # display tab grouping or should display project grouping." It comes back after a restart,
 # and when the one that opened it closes the mark goes.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -20,15 +22,13 @@ newtab other /bin/sh
 phrun J ls --json
 expect J.out~="\"pane\":\"kid\",\"parent\":\"A\"" J.out~="\"pane\":\"side\",\"parent\":\"A\"" J.out~="\"pane\":\"p5\",\"parent\":\"A\"" J.out~="\"pane\":\"grandkid\",\"parent\":\"kid\"" J.out~="\"pane\":\"other\",\"parent\":\"\"" J.out~="\"pane\":\"A\",\"parent\":\"\""
 tab 1
-phrun L look sidebar=on
+termkeys T C-a w
 # By project, in the order of the layout: all are in one, but for the three in /usr, which is no project. An
 # agent that opened something is named by its name, a shell by its tab's.
-expect T.row.8~="│    phfake · tab 1" T.row.9~="│    bash · tab 2" T.row.10~="│    bash · tab 2 ← work" T.row.11~="│    bash · tab 5" T.row.13~="│ misc " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    bash · tab 3 ← work" T.row.16~="│    bash · tab 4 ← usr"
+expect T.row.8~="   phfake · tab 1" T.row.9~="│    bash · tab 2" T.row.10~="│    bash · tab 2 ← work" T.row.11~="│    bash · tab 5" T.row.13~="│ misc " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    bash · tab 3 ← work" T.row.16~="│    bash · tab 4 ← usr"
 # By tab each is in its own, and none is moved in.
 phrun L look group=tabs
-expect T.row.7~="│ 1 shop " T.row.8~="│    phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    bash" T.row.13~="│    bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    bash ← work" T.row.18~="│ 4 " T.row.19~="│    bash ← usr"
-# The overview is the same list.
-termkeys T C-a w
+expect T.row.7~="│ 1 shop " T.row.8~="   phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    bash" T.row.13~="│    bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    bash ← work" T.row.18~="│ 4 " T.row.19~="│    bash ← usr"
 expect T.screen~="│ 2 work " T.screen~="│  ✻ shop ← work · usr" T.screen~="│ 3 usr " T.screen~="│    bash ← usr"
 termkeys T Escape
 restart
@@ -40,6 +40,7 @@ termkeys U C-a w / g r a n d k i d
 expect list_at=grandkid U.screen~="← usr"
 termkeys U Escape
 termkeys U Escape
+termkeys U C-a w
 phrun C close kid
 expect tabs=4 U.screen!~="← usr" U.screen~="bash ← work"
 phrun J ls --json

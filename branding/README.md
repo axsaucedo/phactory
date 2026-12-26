@@ -1,177 +1,134 @@
-# The phantom, mascot of the Phantom Factory
+# The brand of the Phantom Factory
 
-Everything here is a draft for you to choose from. Nothing in ph uses it yet.
+![φactory](wordmark/phactory-banner.png)
 
-**Read first: two readings of mine that you can correct.** You asked for the rainbow theme: I took that to mean the colours of ph's headings and neon selection, so that is the main look of every ghost. You asked for "the video, perhaps as gif": I took that to mean a moving ghost, and made two. If you meant a video that exists already, tell me which one (question 5 below).
+The mascot is ghost A, which you chose: it glides to the right. It is the phantom, the one session that is always there. Its letter is the φ. Your words are in [NOTES-owner.md](NOTES-owner.md). The first round, with B, C, D and the other mermaids, is in [candidates/](candidates/README.md).
 
-## In motion
+Nothing in ph draws the ghost yet. Your open choices are [at the end](#your-choices).
 
-A glides to the right, B to the left. Each loop is 2 seconds: a soft bob, a wave that runs back through the hem, and colours that drift a little and return. The step from the last frame to the first is as small as any other step.
+## The logo
 
-| | 256 pixels | 64 pixels |
+![From 16 to 192 pixels, on dark](sheets/sizes-dark.png)
+
+![From 16 to 192 pixels, on light](sheets/sizes-light.png)
+
+The first three are enlarged from 16, 32 and 64 pixels. The last is the full drawing.
+
+- **The eyes are new.** They were holes and vanished on a dark page. Now they are dark ink with a light in each, so they read the same on any ground.
+- **At 16 pixels it is a drawing of its own.** It keeps one long corner behind, one foot in front, and a front eye that sits a pixel lower.
+- **In one colour** the eyes are holes with the light left standing: `phantom-mono.svg`, which takes the colour of the text around it.
+
+![One colour on light](sheets/mono-light.png)
+
+It glides, in a loop of 2 seconds: ![The ghost gliding](motion/glide-256.gif) ![The same, small](motion/glide-64.gif)
+
+### Next to Pac-Man's ghosts
+
+This is from memory: I looked at no picture of them. Nobody has done a trademark search.
+
+| | Pac-Man's | Ours |
 | --- | --- | --- |
-| **A** | ![A gliding to the right](motion/glide-a-256.gif) | ![A, small](motion/glide-a-64.gif) |
-| **B** | ![B gliding to the left](motion/glide-b-256.gif) | ![B, small](motion/glide-b-64.gif) |
+| Stance | Upright, the same left and right | Leans, front and back differ |
+| Hem | A row of even teeth | One long corner behind, one foot in front |
+| Eyes | White, with a blue pupil that looks around | Dark, taller than wide, with a point of light |
 
-The same as MP4, about an eighth of the size: [A 256](motion/glide-a-256.mp4), [A 64](motion/glide-a-64.mp4), [B 256](motion/glide-b-256.mp4), [B 64](motion/glide-b-64.mp4). They have ph's dark ground, not a transparent one. Single frames: [A](sheets/glide-a.png), [B](sheets/glide-b.png).
+In a row of state colours at true size, the corner behind is what tells them apart:
 
-## The four candidates
+![The states on dark: rainbow, idle, working, waiting, done, failed](sheets/small-dark.png)
 
-From left to right A, B, C, D. The rows are rainbow, one flat colour, and outline. The eyes are holes, so the page shows through them.
+## The φ in the words
 
-![All four on light](sheets/mascots-light.png)
+![Three ways, on dark](sheets/phi-in-words-dark.png)
 
-![All four on dark](sheets/mascots-dark.png)
+![Three ways, on light](sheets/phi-in-words-light.png)
 
-### A, the glider (to the right). My first choice.
+1. **The ghost beside a φ in its rainbow. I recommend this one, and it is used everywhere here.** Both words read at once, and the φ is the same letter as in ph's tab row.
+2. **The ghost stands where the φ is,** with the stem behind it. It looks like a ghost on a stick, and the word reads "actory".
+3. **The φ has the eyes of the ghost,** where a φ has its two holes. It is charming and a real φ, but it is a second creature beside the ghost you chose.
 
-![A](png/phantom-a-dark.png)
+The files are in [wordmark/](wordmark) (1) and [phi/](phi) (2 and 3).
 
-- **Works:** it is the ghost you described, a dome, two tall eyes and three soft waves. The lean and the pulled-out back corner say "moving" without any extra line.
-- **Does not:** it is the least surprising of the four. The face is calm, so its charm comes from the movement.
+## The φ on the ghost
 
-### B, the swoop (to the left). My second choice.
+![Four places, on dark](sheets/phi-on-ghost-dark.png)
 
-![B](png/phantom-b-dark.png)
+![Four places, on light](sheets/phi-on-ghost-light.png)
 
-- **Works:** the clearest direction and the most own shape: head first, all of it running out into one tail. The tail still shows at 16 pixels.
-- **Does not:** it is wide, so it leaves empty space in a square icon. With the hem covered it could be a tadpole.
-
-### C, the waver (to the left)
-
-![C](png/phantom-c-dark.png)
-
-- **Works:** the friendliest, with two small arms and a smile. Good for a welcome page or a sticker.
-- **Does not:** it says hello more than it glides, and arms and smile are gone below 32 pixels. The outline is tight under the arms.
-
-### D, the puff (to the right)
-
-![D](png/phantom-d-dark.png)
-
-- **Works:** round, with the biggest eyes, so it is cute at once. The two drops behind it are a simple sign of speed.
-- **Does not:** the squat shape is the nearest of the four to an arcade ghost, and the drops turn to dust when small.
-
-## Which rainbow
-
-ph's three colours are purple `#a870ff`, blue `#00b0ff` and hot pink `#ff5e87` (`src/look.rs`). All three pictures use them.
-
-![Three rainbows on light](sheets/rainbows-light.png)
-
-![Three rainbows on dark](sheets/rainbows-dark.png)
-
-- **Left, soft: blue, purple, pink.** My choice, and used on this page. It is a change of order from the headings.
-- **Middle, the exact order of the headings: purple, blue, pink.** In a line of text it is fine. On a surface the way from blue to pink goes through grey.
-- **Right, soft with a warm yellow at the hem.** Nearest to your first picture. But ph keeps amber for "waiting for you", so I left it out of the main look.
-
-## Small sizes
-
-A and B at 16, 32 and 64 pixels, true size, in rainbow and in one colour:
-
-![True size on dark](sheets/small-true-dark.png)
-
-![True size on light](sheets/small-true-light.png)
-
-The same pixels enlarged:
-
-![Enlarged on dark](sheets/small-enlarged-dark.png)
-
-![Enlarged on light](sheets/small-enlarged-light.png)
-
-- 16 and 32 are drawings of their own: two waves for three, square eyes that sit on whole pixels, and a lean made by the tail and not by tilting.
-- **At 16 pixels the dome, both eyes, the tail and so the direction still read.** The waves are down to one notch. On dark the rainbow survives as "blue to pink". On light it goes pale.
-- **I propose one flat colour at 16 and the rainbow from 32 up.** One colour is also what ph needs in the tab row, where the colour tells the state.
-- `phantom-a-16-mono.svg` and the like have no colour of their own (`currentColor`), for a place that gives one.
-
-The states of ph, on the 16 pixel drawing shown at 32: idle, working, waiting, done, failed.
-
-![States](sheets/states-dark.png)
-
-## micro-mermaid
-
-![micro-mermaid on light](sheets/micro-mermaid-light.png)
-
-![micro-mermaid on dark](sheets/micro-mermaid-dark.png)
-
-- **A, the visitor.** The ghost bends over a minute mermaid on its hand, and she waves.
-  - Works: the joke is only the size, and that is the point of the project. It is also the calmest as a logo.
-  - Does not: it is sweet more than funny.
-- **B, the tow. My favourite.** She drags the whole ghost along on a rope, and it is delighted.
-  - Works: the funniest, and it says what micro-mermaid does: something tiny pulls all of the weight.
-  - Does not: the rope is thin and she is close to the edge, so it needs 64 pixels or more.
-- **C, the costume.** The ghost has come as a mermaid, with shells. The real one is not amused.
-  - Works: the loudest joke, and its shape is unlike all the others.
-  - Does not: it is hardly our ghost any more, and a big mermaid takes away from the tiny one.
-
-At 64 pixels she is a few coloured dots in all three:
-
-![micro-mermaid at 64 on light](sheets/micro-mermaid-small-light.png) ![micro-mermaid at 64 on dark](sheets/micro-mermaid-small-dark.png)
-
-Below that, use the plain ghost.
-
-## Wordmark
-
-![Wordmarks on light](sheets/wordmarks-light.png)
-
-![Wordmarks on dark](sheets/wordmarks-dark.png)
-
-The letters are drawn as lines with round ends, so no font is needed. "ph" has the leading colour, since that is what you type. A looks towards the name. B looks away from it, so B would go better behind the name.
+**I left the logo without it.** Faint on the body it looks like a mouth, and it is gone when small. As eyes it makes the ghost look dazed. As a stem it is a lollipop. Only the fourth is still a friendly ghost and no puzzle: it holds the φ up, as the other ghost holds its mermaid. I keep that one as an extra for places with no words beside it, such as a sticker: [on-ghost-4-hand.svg](phi/on-ghost-4-hand.svg).
 
 ## In a terminal
 
-Half blocks, two pixels to a cell. These work in any terminal that has block characters: 7 rows for a banner, 3 rows for a small one. Picture of how they look:
+![One line](terminal/line.png)
 
-![The ghosts in characters](png/terminal.png)
+![Five lines](terminal/banner.png)
 
-The text is in `terminal-a.txt`, `terminal-b.txt`, `terminal-a-mini.txt` and `terminal-b-mini.txt`. The small A:
+![Eleven lines](terminal/first-screen.png)
 
-```
-  ▄█████▄
-  ██▄█▄██
-▄██▀███▀
-```
+- [line.txt](terminal/line.txt), for a status line. The tilde is the corner behind.
+- [banner.txt](terminal/banner.txt), 5 lines.
+- [first-screen.txt](terminal/first-screen.txt), 11 lines and under 80 columns.
 
-**Can one character stand for it in the tab row today? Not well.** Half blocks give 2 pixels in a cell, and a ghost needs about 9 by 6.
+The pictures are the text files set in Menlo, line by line, and the columns line up. I set the lines close, because Menlo's blocks are lower than its lines. I have not tried them in Ghostty.
 
-- `ᗣ` (U+15E3) is one cell wide and has a dome and a hem, but no eyes and no direction. On this Mac it comes from the font Euphemia UCAS. Another machine may show a box.
-- The ghost emoji is two cells wide, has its own colours, so it cannot show a state, and is Apple's drawing and not ours.
-- The ghost of the Nerd Fonts needs such a font, and is not our drawing either.
+Colours: the ghost turns from blue over purple to pink, from the top left to the bottom right, one colour for each cell. The φ is purple. The other letters have the colour of the text. Without colours all three still read.
 
-**What I propose:** keep `φ` as the character, and let the shader draw our ghost over it, as it draws the φ and the tools' logos now. Then everyone with Ghostty sees the real ghost in the colour of its state, and every other terminal still has the φ. I have not built or tried this.
+## micro-mermaid
 
-## Our own, and how it differs
+![micro-mermaid](wordmark/micro-mermaid-banner.png)
 
-All of it was drawn for this page from numbers, with nothing traced and nothing fetched. A dome with two eyes and a wavy hem is common property, so these are the differences. They are from memory: I did not lay the pictures side by side, and nobody has done a trademark search.
+![On dark: full, then 64 and 32 pixels enlarged and at true size](sheets/micro-mermaid-dark.png)
 
-- **Ghostty:** its ghost stands upright, and its face is a terminal prompt. Ours lean, have two plain oval eyes, and an uneven hem that trails to one side.
-- **Pac-Man:** those are upright and even, with pupils that look around and a hem of equal teeth. Ours have no pupils, uneven round waves and a tail. My first 16 pixel drawing did look like one, so I drew it again with the tail. In one flat colour with square eyes D and the small sizes still come nearest, and in a row of state colours that is worth a second look.
-- **Snapchat:** that one is upright, even, with arms and no face in the logo. C is the only one of ours with arms, and it has a face, a lean and a tail.
-- **Emoji:** those pull a face, with the tongue out and arms up. Ours do not.
+![The same on light](sheets/micro-mermaid-light.png)
 
-## Recommendation
+She is new: her fin stands up behind her, so she reads as a mermaid at 64 pixels. Below 128 pixels she is drawn larger and with less detail. At 32 the fin and the hair still show, and her face is gone. The ghost keeps white eyes here, because it has to look at her. There is no φ.
 
-**A as the mascot, in the soft rainbow, one flat purple at 16 pixels, with the tow (B) for micro-mermaid.** A is nearest to what you described, it fits a square, it looks towards the name, and it holds at every size. Take B if you want the shape that is most its own.
+## Colours
 
-## What I would do next
+| | Hex | From |
+| --- | --- | --- |
+| Purple | `#a870ff` | the first colour of the theme `purple`, `src/look.rs` |
+| Blue | `#00b0ff` | the second |
+| Pink | `#ff5e87` | the third |
+| Night, the dark ground | `#0e0a16` | made for the logo |
+| Ink, the eyes and dark letters | `#22182f` | made for the logo |
+| Snow, the light letters | `#f4efff` | made for the logo |
+| Idle, working | `#8a8a8a`, `#4fa3ff` | the states in ph, `src/draw.rs` |
+| Waiting, done, failed | `#ffd648`, `#6cff9e`, `#ff8080` | the same, at the light end of their range |
 
-1. The ghost in the tab row, drawn by the shader over the φ, gliding only while the phantom works and still at rest.
-2. An app icon: A on the dark tile, a little larger, checked in the Dock. `phantom-a-dark.svg` is the start of it.
-3. The engine's own ghost. My idea is A in outline with the points of its curves showing, as if it is being drawn. Not made yet.
-4. If you like the movement: a blink now and then, and a glide across the whole window as the start screen.
+The rainbow runs blue, purple, pink. ph's headings run purple, blue, pink, which goes through grey on a surface.
+
+## What to use where
+
+| Place | File |
+| --- | --- |
+| Top of a README | `wordmark/phactory-banner.png`, `wordmark/micro-mermaid-banner.png` |
+| A page, with words | `wordmark/phactory-dark.svg` or `-light.svg`; the same for `phantom` and `micro-mermaid` |
+| A page, the ghost alone | `phantom/phantom.svg`, no ground; `-dark.svg` and `-light.svg` have a tile |
+| A set size, 16 to 1024 pixels | `phantom/phantom-256.png` and so on; the same in `micro-mermaid/` |
+| The icon of an app | `phantom/app-icon.icns`, `.png`, `.svg`; the same in `micro-mermaid/` |
+| A state, small | `phantom/phantom-16-waiting.svg` and so on |
+| A terminal | `terminal/*.txt` |
+
+## Proposed, not built: the tab row and the notification
+
+- **Keep the φ in the tab row.** It is one cell, and nearly every font has it.
+- The terminal ghost, `~(••)`, takes 5 cells for no more meaning, and the tabs need the room.
+- Both only where ph shows pictures: the 16 pixel ghost stands over the φ in the colour of its state, as the logos of the tools do, and every other terminal keeps the φ.
+- **The notification gets the ghost:** `phantom/app-icon.svg` in place of `helper/icon.svg`, the φ of today. A face is easier to know in a corner of the screen.
+- **I recommend:** φ in the tab row now, the ghost in the notification next, and the ghost over the φ only after you have seen it in the staging copy.
 
 ## Your choices
 
-1. **Which ghost:** A, B, C or D. I recommend A.
-2. **Which way it goes:** any of them can be mirrored. I recommend to the right, towards the name.
-3. **Which rainbow:** soft, the exact order of the headings, or with yellow. I recommend soft.
-4. **Which micro-mermaid:** the visitor, the tow or the costume. I recommend the tow.
-5. **"The video":** did you mean an existing one, and which? The design record has many recordings of ph's look, for example `title-rainbow.mp4` in `research/spikes/looks-shader-2/media/`. I used none of them.
+1. **The φ in the words:** 1, 2 or 3. I recommend 1.
+2. **The ghost that holds a φ:** keep it as an extra, or drop it. I recommend keeping it.
+3. **The tab row and the notification:** as proposed above, or not.
 
-## What I am not happy with
+## Not happy with yet
 
-- The small mermaid in the tow does not visibly hold the rope: it goes behind her hair.
-- On a dark ground the eyes are dark holes. It is friendly enough, but light eyes would be softer. That is a small change if you want it.
-- In the 16 pixel versions the eyes are square.
+- micro-mermaid at 16 pixels is coloured dots. Use the plain ghost there.
+- The one line ghost is a face with a tail more than our shape. One row of cells has no room for the lean.
+- On white, the blue and pink ends of the φ are paler than the dark letters beside it.
 
-## Files
+## Build
 
-Each ghost is `phantom-a.svg` (rainbow), `phantom-a-flat.svg` and `phantom-a-outline.svg`, and each of these with `-dark`. For A and B there are also `-16`, `-32` and `-64`, each also `-flat` and `-mono`, and the states. `build.py` holds all the drawings and writes every SVG, PNG, sheet, GIF and MP4 again: `python3 branding/build.py`, about 15 seconds.
+`python3 branding/build.py` writes every picture on this page, and `python3 branding/build.py candidates` those of the first round. All of it is drawn from numbers in those two files, with nothing traced and nothing fetched.

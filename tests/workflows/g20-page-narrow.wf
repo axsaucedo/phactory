@@ -3,6 +3,8 @@
 # nothing comes in front of him. C-a z puts it back on its pane all the same. The owner, 2026-12-26,
 # agreed to a proposal with "Under about 60 columns a page is not readable, so there it would open
 # over the tab".
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 newtab S /bin/sh
 write doc.md "# Plan\n\nFirst we build it."
@@ -48,7 +50,7 @@ phrun R look group=tabs sidebar=on width=30
 termkeys G C-h
 expect focus=S
 termkeys G C-h
-expect side_at=S
+expect side_at=B
 termkeys G C-l C-l
 expect focus=p5 tab.1.zoom=B p5.box=0,1,123,38
 termkeys G C-a m

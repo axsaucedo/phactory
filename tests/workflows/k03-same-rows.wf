@@ -2,6 +2,8 @@
 # its tool in the colour of its state (here a character) and what he called it, else its tab, and what is typed picks in the same way, with @
 # for agents only. In both / begins that, on the first row (o13); then the arrows, C-j and
 # C-k move.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 160 40
 expect clients=1 tabs=1
@@ -29,32 +31,32 @@ termpaste T "@harness=codex"
 expect list_at=B T.screen~="⬢ fans" T.screen!~="✻ red lamp"
 termkeys T Escape
 termkeys T Escape
-termkeys T C-a m
-expect side=34 side_at=p1 T.row.2~="│ /  search" T.row.7~="│ 1 shop " T.screen~="  ✻ red lamp" T.cursor_visible=false
+termkeys T C-a w
+expect list_at=p1 T.row.5~="│ /  search" T.row.7~="│ 1 shop " T.screen~="  ✻ red lamp" T.cursor_visible=false
 termkeys T j j
-expect side_at=A T.row.2~="/  search"
+expect list_at=A T.row.5~="/  search"
 termkeys T / f a k
-expect T.row.2~="│ /  fak" T.row.3~="│ 1 shop " T.screen!~="✻ red lamp" side_at=p1 T.cursor=8,2 p1.text!~="fak"
+expect T.row.5~="│ /  fak" T.row.7~="│ 1 shop " T.screen!~="✻ red lamp" list_at=p1 p1.text!~="fak"
 termkeys T C-u @
-expect T.row.2~="│ /  @" T.row.3~="│ 2 lamps " side_at=A
+expect T.row.5~="│ /  @" T.row.7~="│ 2 lamps " list_at=A
 termkeys T C-j
-expect side_at=B
+expect list_at=B
 termkeys T C-k
-expect side_at=A
+expect list_at=A
 termpaste T "zzz"
-expect T.row.2~="/  @zzz" T.row.3~="nothing matches" side_at=
+expect T.row.5~="/  @zzz" T.row.7~="nothing matches" list_at=
 termkeys T C-u f a n s Enter
-expect side_at= active=3 focus=B side=34 T.row.2!~="›" T.row.7~="│ 1 shop "
+expect view= active=3 focus=B
 # A click picks from what is shown, and the line is gone with the keys.
-termkeys T C-a m / r e d
-expect T.row.4~="✻ red lamp" side_at=A
-termraw T "\x1b[<0;10;5M\x1b[<0;10;5m"
-expect side_at= focus=A
+termkeys T C-a w / r e d
+expect T.row.8~="✻ red lamp" list_at=A
+termraw T "\x1b[<0;20;9M\x1b[<0;20;9m"
+expect view= focus=A
 
 
-expect T.screen!~="› red" T.row.7~="│ 1 shop "
 # A name given while it is in view is there a moment later, from every agent.
 newtab C /bin/sh
+termkeys T C-a w
 say C copilot
 expect@20 C.session~="fake-"
 expect T.screen~="∞ k03-same-rows"

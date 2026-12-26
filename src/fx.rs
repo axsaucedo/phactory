@@ -141,12 +141,10 @@ pub struct RowAt {
 /// say the same, so a row is whole without them.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Icon {
-    /// 0 none, 1 an entry, 2 a heading that is closed, 3 one that is open: a folder.
+    /// 0 none, 1 an entry. The shader has 2 and 3 for a folder and a tab, which no row is any more.
     pub kind: u32,
-    /// Which entry (`list::ICONS`), or the number on the folder.
+    /// Which entry (`list::ICONS`).
     pub which: u32,
-    /// The column of a pin, on a folder that has no number.
-    pub pin: Option<u32>,
     /// It is selected or in front.
     pub lit: bool,
 }
@@ -154,11 +152,7 @@ pub struct Icon {
 impl Icon {
     /// 12 bits for the shader; 0 is none.
     pub fn number(&self) -> u32 {
-        let n = match self.kind {
-            1 => (self.which - 10) & 15,
-            _ => self.pin.map_or(self.which.min(100), |x| 128 + x.min(127)),
-        };
-        if self.kind == 0 { 0 } else { n << 4 | self.kind << 1 | self.lit as u32 }
+        if self.kind == 0 { 0 } else { ((self.which - 10) & 15) << 4 | self.kind << 1 | self.lit as u32 }
     }
 }
 

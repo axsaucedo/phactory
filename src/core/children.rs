@@ -125,6 +125,9 @@ impl Core {
             p.waiting = Instant::now();
         }
         p.needs = reason.into();
+        if reason.is_empty() {
+            self.settled(id, None);
+        }
         self.settle(id);
         // Also while it works on, or behind another question.
         if news && !reason.is_empty() {
@@ -146,8 +149,9 @@ impl Core {
     /// The lead has said yes in his name and the agent has it, so its session does not need him
     /// any more, unless by now for something else. The line of the yes in the ledger names the need.
     pub(super) fn answered(&mut self, id: PaneId, need: Option<String>) {
-        if need.is_some_and(|n| !n.is_empty() && self.panes.get(&id).is_some_and(|p| p.needs == n)) {
-            self.needs(id, "");
+        if need.as_ref().is_some_and(|n| !n.is_empty() && self.panes.get(&id).is_some_and(|p| p.needs == *n)) {
+            let next = self.settled(id, need.as_deref());
+            self.needs(id, &next);
         }
     }
 
@@ -165,6 +169,9 @@ impl Core {
     pub(super) fn typed_in(&mut self, id: PaneId, enter: bool, he: bool) {
         if enter {
             self.notify.asked(id);
+        }
+        if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
+            self.answers(id);
         }
         let Some(p) = self.panes.get_mut(&id) else { return };
         match p.kind.as_str() {

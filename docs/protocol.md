@@ -199,6 +199,7 @@ The window:
 | `area` | `[first, end]`: the first row of the panes' boxes, and the row after their last (section 8). |
 | `pictures` | A client shows pictures (section 6). |
 | `side` | The columns the sidebar takes at the left of the panes, 0 without it. |
+| `side_at`, `list_at` | While the sidebar, or the popup of the overview or a view, has the keys: what is selected in it: a pane, an entry (`new`, `automations`, `projects`, `sessions`, `settings`, `keys`; in the sidebar else the pane of a row that waits, or who it is of if that pane is gone), a heading (`heading shop`, `heading 2 docs`), an automation, the id of a run or a setting. Else null. |
 | `view` | Which list that popup has: `overview`, `automations`, `automations - NAME` (its runs) or `settings`. Null while none is open. |
 | `focus` | The name of the pane that gets the keys: the popup, or else the active pane of the active tab. |
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
@@ -251,6 +252,7 @@ Each of `panes`:
 | `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
 | `needs` | What its session needs the owner for (section 6), else empty. It stays while another question is `msg`. `ph ls --json` has it too. |
 | `yes`, `no` | What a yes and a no to that would change, if the session said so. Not kept over a restart. `ph ls --json` has both. |
+| `why_done` | What it said with `ph done`, else empty. Not kept over a restart, but the row of what is to read has the same words and is. `ph ls --json` has it. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
@@ -271,6 +273,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 |---|---|
 | `s` / `i` | split right / below, default program, in the folder the focused pane's program is in now |
 | `c` | new tab, default program, in that folder |
+| `x` | close the focused pane; in the sidebar it closes none and is `x` there; in the overview it only closes that. A temporary one is discarded, which the status line says |
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
 | `f` | the palette (`ph finder`) in a popup of 90 by 86 percent, or away with it. It is told the pane in front, and what he picks opens as seen from that. In place of another popup if one is open, but over a quick prompt's agent, which it is then about. |
@@ -278,6 +281,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |
 | `K` | move the temporary session to a folder he picks (`ph move-to`, in the popup), as `keep` with `cwd`. If the pane is not temporary the status line says so |
 | `w` | the overview in a popup, or away with it (section 7) |
+| `/` | a search begins in the overview, which opens |
 | `m` | the keys go to the sidebar, which comes if it is not there; if it has them, away with it. A popup that is open closes. |
 | `a` | the automations in a popup, or away with it (section 12) |
 | `g` | the phantom, or from it back (below) |
@@ -286,6 +290,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | the prefix again | that key for the focused program |
 | `=` | `layout` with `next` for the tab in front (section 9). The status line names it for 2 s |
 | `}` / `{` | `swap-pane`: the focused pane changes places with the next pane of its tab, or the one before (section 9) |
+| `e` | the overview opens if it is not there; if a heading of its list is open, but for that of the pane in front (or of what is selected), all those close and that one opens; else all open. In the overview `e` alone does it |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
@@ -362,6 +367,16 @@ A pane is known by its session, else by its name. A tab is the one with that nam
 
 
 
+
+
+
+
+Over the list are the search, New, Automations and Projects, and under it a line with how many sessions there are, how many work and how many are idle, then Settings and Keys, each side with a thin line; they stay while the list scrolls. Under 28 columns the sessions have one line. Enter or a click opens one: the search in the overview, `C-a Space`, `C-a a`, the project picker (`C-a p`: `ph project`, where Enter is a new tab), the overview (`C-a w`), `C-a S`, `C-a ?`. While ph waits for the key after `C-a`, the sign of each entry that has such a key is that key, `␣` for Space, and the numbers of the first 9 tabs are bright. What an entry opened leads back to it when it is closed, by Escape, by its program ending, or in a view by `q`: the sidebar has the keys again with that entry selected. Not if it led somewhere (another pane is in front, a quick prompt started, a project went to the pane in front), nor after a click beside it or a key after `C-a`. Automations has at its right how many are `overdue` with nothing running and not paused (`1 late`, amber) and how many run (`1 now`, blue), and in a list of under 28 columns the sum. With fewer than 15 rows inside, the entries scroll with the list.
+
+
+**What has left the list** is in the same file. `ph waiting --history [TEXT]` reads it without asking the daemon and prints it, the last first: when it left, how (`answered`, `settled`, `settled by a yes`, `opened`, `went on`, `read`, `dismissed`, `closed`), after how long, who and the words; with TEXT only rows that have all of its words. `--json` prints the lines of the file. The palette has the same after `!`, where Enter goes to the pane that has the session now, or resumes it.
+
+**Moving a pane.** `m` on a pane's row in the overview takes that pane up. In the sidebar `m` opens the overview for it, with the pane of the row selected or else the one in front, so for that it is `C-a m`, `m`. The list is by tab until this is over, whatever `group` says; the pane's row says `moving`. `j` `k` and the arrows go from tab to tab (`list_at`), without its own and with `new tab` at the end if it is not alone; so do a number, the row under the pointer (meanwhile the window reports the mouse with no button down, mode 1003) and a click. Enter is `move-pane` there, right of the pane in front, and that pane is in front then; Escape lets go of it, and its row is selected again.
 
 **Scrolled back.** A pane whose view is not live shows `N/M back · esc returns` on the right of its top border (`COPY · q leaves` in copy mode) and hides the program's cursor. The view is held on the rows it shows: new output, a trimmed scrollback and a resize do not move it. It is not a mode. Scrolling down to the bottom is live again. Outside copy mode Escape goes back to live and does not reach the program; any other key, `q` too, or a paste goes to the program and brings the view back to live. A switch to or from the alternate screen ends it. `C-a PageUp` enters copy mode a page up, as tmux's default; plain `PageUp` goes to the program. Focus in and out events from the outer terminal set `looking` and are passed to the focused pane if it asked for them. With `pane` set, the client gets that pane's redraw and raw output, as a `subscribe` with `pane`, and its typing goes to that pane; only `C-a d` and `C-a C-a` are bound; when that pane closes, the daemon closes the connection and the client ends.
 

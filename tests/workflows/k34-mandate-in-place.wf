@@ -13,8 +13,10 @@ expect@8 S.text~="wrote ~/a/mandate.md: what the phantom" S.text~="to read it: p
 say S clear; printf 'mine, and no end' > h/b/mandate.md; cp h/b/mandate.md was; p b setup minimal | grep -c mandate; cmp was h/b/mandate.md && echo same; ls h/b; echo ok2
 expect@8 S.text~="0\nsame\n" S.text~="mandate.md" S.text~="ok2" S.text!~="ledger"
 # A flag for one thing writes none. Undone, one that he never touched goes with the rest, and his stays.
-say S clear; p c setup --prompt > /dev/null; ls h/c | grep -c mandate; p a setup --undo | grep -c 'had not changed'; ls h/a | grep -c mandate; p b setup --undo > /dev/null; cmp was h/b/mandate.md && echo still; echo ok3
-expect@8 S.text~="0\n1\n0\nstill\nok3"
+write undo.sh ". ./env.sh; p c setup --prompt > /dev/null; ls h/c | grep -c mandate; p a setup --undo | grep -c 'had not changed'; ls h/a | grep -c mandate; p b setup --undo > /dev/null; cmp was h/b/mandate.md && echo still; echo ok3"
+say S clear; sh undo.sh
+expect@20 S.text~="ok3"
+expect S.text~="0\n1\n0\nstill\nok3"
 # The phantom's first start, and a second one after he has written in it.
 phrun P phantom
 expect@15 phantom.text~="ready"

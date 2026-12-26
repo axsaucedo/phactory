@@ -3,26 +3,28 @@
 # session and open another one" (the owner, 2026-12-25). While it runs the pane's row is there, and when it quits the
 # pane is the shell again, in the project that was opened in. cd alone moves neither (o15). After a restart the agent is
 # back in its folder and in its project. Started in no project it is in misc.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 expect clients=1 tabs=1
 newtab M /bin/sh
 say M mkdir -p shop/.git docs/.git/worktrees/w tree; echo "gitdir: $PWD/docs/.git/worktrees/w" > tree/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
 expect@5 tab.2.panes=S tabs=2
-phrun L look sidebar=on
 tab 2
+termkeys T C-a w
 expect T.row.10~="│ shop " T.row.11~="bash · tab 2"
-termkeys T C-a m
-expect side_at=S
+expect list_at=S
 say S cd ../tree; pwd
 expect S.cwd~="/tree" T.row.10~="│ shop " T.row.11~="bash · tab 2 · tree"
 # It starts in a worktree of docs. The selection goes with the row.
 say S claude --session-id live-1
-expect@5 S.session=live-1 T.row.10~="│ docs " T.row.11~="✻ shop · tab 2 · tree" T.screen!~="│ shop " side_at=S
+expect@5 S.session=live-1 T.row.10~="│ docs " T.row.11~="✻ shop · tab 2 · tree" T.screen!~="│ shop " list_at=S
 phrun J ls --json
 expect J.out~="/docs\",\"session\":\"live-1\""
 crash
 term U 140 40
+termkeys U C-a w
 expect@10 S.text~="resumed live-1" U.row.10~="│ docs " U.row.11~="✻ shop · tab 2 · tree"
 phrun J ls --json
 expect J.out~="/docs\",\"session\":\"live-1\""

@@ -70,6 +70,13 @@ A pane that you only step through with `C-h/j/k/l` is left out: one you are in f
 ## Who is waiting
 
 
+In the overview the panes are by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Tab changes to the tabs, where each has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
+
+
+
+
+
+Over the list are the search, New (the quick prompt), Automations and Projects (a project in a new tab), and under it how many sessions you have and how many work and are idle (Enter there opens the overview), Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, and all that can be pressed shines until you press it. Beside Automations is how many are late and how many run now. `/` or a number searches all panes in the overview.
 
 
 ## Popups

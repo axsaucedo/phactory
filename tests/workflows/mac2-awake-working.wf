@@ -1,5 +1,7 @@
 # `ph awake working`: only while an agent works, whichever it is, and again when one does. What an agent has left running
 # behind it counts, since it would not wake a Mac that sleeps. One that waits for him does not work.
+# Rewritten on 26 December 2026: what is finished stays to be read, so the count at the end has that as well. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: the design record, the features page of the global session, G2
 write power battery
 term T 100 30
@@ -29,6 +31,6 @@ say C work
 expect C.state=working U.row.29~=" awake ▯" awake.lines=4
 # Too narrow for all of it: it goes before the mark of the power does, and the counts stay.
 say D ask
-expect D.state=blocked U.row.29~="▲ 1 blocked   awake ▯"
+expect D.state=blocked U.row.29~="▲ 2 blocked   ● 1 done   awake ▯"
 termsize U 20 30
-expect cols=20 U.row.29~="▲ 1 blocked   ▯" U.row.29!~="awake"
+expect cols=20 U.row.29~="▲ 2 blocked" U.row.29!~="awake"

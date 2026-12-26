@@ -103,6 +103,7 @@ impl Core {
                 self.health.needs = Some((what, says, index::now()));
             }
         }
+        self.match_mac();
         self.dirty = true;
     }
 
