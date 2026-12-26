@@ -1162,7 +1162,7 @@ impl Core {
         if named.is_none() && how != "next" {
             return Err(format!("no layout {how:?}; there are next, {}", names.join(", ")));
         }
-        let area = self.area_of(ti);
+        let area = self.area();
         let t = &mut self.tabs[ti];
         if matches!(t.root, Node::Leaf(_)) {
             return Err("it is the only pane of its tab".into());
@@ -1589,22 +1589,12 @@ impl Core {
 
     /// Where the panes go in the window.
     fn area(&self) -> Rect {
-        self.area_of(self.cur)
-    }
-
-    /// The same for a tab: the phantom's is narrower, also behind others, so that nothing is resized when he comes to it.
-    fn area_of(&self, ti: usize) -> Rect {
-        layout::area(self.ui_cols, self.ui_rows, self.side_width() + self.rail(ti))
-    }
-
-    /// The columns that the strip down the left edge takes from a tab.
-    fn rail(&self, ti: usize) -> i32 {
-        if self.fx.look.filled().1 && self.lead_tab() == Some(ti) { crate::draw::RAIL } else { 0 }
+        layout::area(self.ui_cols, self.ui_rows, self.side_width())
     }
 
     /// The same with the sidebar: where a popup floats.
     fn area_all(&self) -> Rect {
-        layout::area(self.ui_cols, self.ui_rows, self.rail(self.cur))
+        layout::area(self.ui_cols, self.ui_rows, 0)
     }
 
     /// Every pane's terminal in a tab. A zoomed pane has a box of its own;
@@ -1612,7 +1602,7 @@ impl Core {
     /// pane under it, which so has only to be shown again when that closes.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         let t = &self.tabs[ti];
-        let mut r = layout::tab_rects(&t.root, self.area_of(ti), self.pad());
+        let mut r = layout::tab_rects(&t.root, self.area(), self.pad());
         if let Some(z) = t.zoom {
             r.insert(z, layout::inner(self.zoom_box(z), self.pad()));
         }
@@ -1623,7 +1613,7 @@ impl Core {
 
     /// The boxes of every pane in a tab, as if it was not zoomed.
     fn tab_boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        layout::tab_boxes(&self.tabs[ti].root, self.area_of(ti))
+        layout::tab_boxes(&self.tabs[ti].root, self.area())
     }
 
     /// The boxes drawn in a tab: a zoomed pane's lies over the others, and a page has the

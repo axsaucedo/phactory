@@ -529,8 +529,7 @@ impl Core {
 
     fn side_box(&self) -> Option<Rect> {
         let a = self.area();
-        let w = self.side_width();
-        (w > 0).then_some(Rect { x: a.x - w, w, ..a })
+        (a.x > 0).then_some(Rect { x: 0, w: a.x, ..a })
     }
 
     /// The box of the list in a popup, while that is open.

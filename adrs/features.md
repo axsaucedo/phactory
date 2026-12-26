@@ -322,6 +322,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 Decided or wanted, and not there.
 
+- A look of the phantom's tab that tells you at a glance that you are with it. It is open and owed: every look that was built was refused and removed, so the tab looks like any other (`k39`), and only the φ says it.
 - A key that moves a tab along the row. The command is there, `ph move-tab`.
 - Upgrading ph without stopping your programs. It was built once on a branch and is not decided.
 - Usage across all providers.
