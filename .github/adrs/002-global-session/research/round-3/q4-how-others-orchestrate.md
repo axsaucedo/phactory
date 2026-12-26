@@ -191,6 +191,7 @@ This says what each tool teaches. It is not a design.
 
 | From | Take | Leave |
 |---|---|---|
+| **Claude's subagents** | The same worker is continued by id with its memory, also after a kill (seen) and up to 30 days later (read). At a restart the program, not the model, says who did not finish | Workers that die with their parent, for anything longer than the parent's turn |
 | **Agent teams** | A check may refuse that a worker stops or that a task is called done, and send it back with the reason. The worker's last answer stands in the notice itself, so nobody must go and look | The shared task list that members forget to update. A lead that cannot be resumed with its team. Permission by the lead's mode only |
 | **Codex** | "Wait" ends at any worker's news or when the person types, with a long limit and no polling. An approval names who asks, and one key opens that thread | A result that lies in the mailbox and wakes nobody |
 | **Hermes** | A worker must say how it ends, complete or blocked with a reason, and is reminded if it does not. Watch progress and not the clock. After a crash say "unknown, look first" and not "failed". The evidence of a test beside the worker's words | A list of known test commands. A brake that counts only failures. Going on in the background with nobody there |
