@@ -1,7 +1,7 @@
 # `ph awake` keeps the Mac awake and its screen unlocked, as a script did before it: caffeinate for as
 # long as ph runs, and once a minute the word that somebody is there, without which the screen locked all the same.
 # The runner has a fake in caffeinate's place (PH_CAFFEINATE), which writes how it was called to `awake`.
-ref: .github/adrs/002-global-session/features.md, G2
+ref: the design record, the features page of the global session, G2
 write power mains
 term T 100 30
 write up.sh "kill -0 $(cat awake.pid) 2>/dev/null && echo held || echo gone"
