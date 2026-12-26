@@ -1,6 +1,8 @@
 # Lines S4 and S7 of the acceptance page of the global session, where they meet `ph needs`: a wait for all others ends
 # when a session says that it needs the owner, with the reason, also while it works on, and again when it stops for it.
-# Until he has answered, nothing that another session sends is typed there. The lead signs as the lead.
+# Until he has answered it still needs him, whatever another session tells it. The lead signs as the lead.
+# Until 26 December 2026 nothing was typed there meanwhile, and two steps said so. The primary session's decision of that
+# day overturns them: lines L4 and L5 need the lead to answer a session that asked. At a prompt it stays refused (j18).
 ref: .github/adrs/002-global-session/acceptance.md, S4 and S7
 size 160 40
 newtab S /bin/sh
@@ -17,15 +19,20 @@ say A needs 4 downloads
 expect@5 A.state=working W.code=0 W.out~="A needs: 4 downloads\nsince " J.out~="\"message\":\"4 downloads\"" J.out~="\"why\":\"needs\"" J.out!~="blocked"
 # While it works, and once it has stopped.
 phrun T tell A "go on"
-expect T.code=1 T.out= T.err~="ph: A did not get it: it needs the owner (4 downloads); nothing was typed" A.text!~="outside of ph"
+expect T.code=0 T.out="A queued" A.kind=needs A.msg="4 downloads"
 write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 phbg X wait --any
 sleep 300
 say S sh cue.sh finish
+# It takes what was queued, and stops after that.
+expect@5 A.text~="not typed by the owner: go on" A.state=working A.kind=needs
+say S sh cue.sh finish
 expect@5 A.state=blocked X.code=0 X.out~="A blocked: needs: 4 downloads\nsince "
 phrun T tell A "go on"
-expect T.code=1 T.err~="it needs the owner (4 downloads); nothing was typed" A.text!~="outside of ph"
-# He answers, and then it can be told again, by the lead in its own name.
+expect T.code=0 A.state=working A.kind=needs A.msg="4 downloads"
+say S sh cue.sh finish
+expect@5 A.state=blocked A.kind=needs
+# He answers. The lead tells in its own name.
 say A yes
 expect A.kind= A.state=idle
 phrun K lead cmd=true

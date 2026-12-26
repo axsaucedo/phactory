@@ -188,9 +188,10 @@ pub struct Pane {
     /// What its agent said last of itself: state, message, kind.
     pub(super) own: (String, String, String),
     pub(super) children: Vec<Child>,
-    /// What waits for him, by kind, apart from its agent's state: `needs`, which its session
-    /// said (`ph needs`), or a `permission` that only a hook tells of. Empty for neither.
-    pub(super) needs: (String, String),
+    /// What waits for him apart from its agent's state: what its session said that it needs
+    /// him for (`ph needs`), and a prompt that only a hook tells of. Empty for none.
+    pub(super) needs: String,
+    pub(super) prompt: String,
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,
     pub unseen: bool,
@@ -201,8 +202,8 @@ pub struct Pane {
     pub(super) since: Instant,
     /// What the session in it is about and where it ends, in one line (`ph about`).
     pub(super) about: String,
-    /// When a worker of its agent last came or went, and the step forward after which it
-    /// was told to have stalled (news.rs).
+    /// When a worker of its agent last came or went, or it was found to have committed, and
+    /// the step forward after which it was told to have stalled (news.rs).
     pub(super) worker: Option<Instant>,
     pub(super) stalled: Option<Instant>,
     /// The pane that is closing it.
@@ -388,6 +389,12 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
+    /// Its agent shows a question, which anything typed there could answer. One whose session
+    /// only said that it needs him is at its usual input, or works.
+    pub(super) fn at_prompt(&self) -> bool {
+        self.state == "blocked" && self.kind != NEEDS
+    }
+
     /// It waits for the owner: what the status line counts and C-a N visits.
     pub(super) fn waits(&self) -> bool {
         matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen) || self.kind == NEEDS
@@ -522,7 +529,7 @@ impl Core {
                 state: "none".into(),
                 kind: String::new(),
                 own: ("none".into(), String::new(), String::new()),
-                children: Vec::new(), needs: Default::default(),
+                children: Vec::new(), needs: String::new(), prompt: String::new(),
                 count: 0,
                 unseen: false,
                 waiting: Instant::now(),

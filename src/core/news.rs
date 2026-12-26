@@ -9,6 +9,7 @@ use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// More than happens between two waits.
@@ -90,14 +91,22 @@ impl Core {
         self.news.last
     }
 
-    /// Agents that have worked for as long as a wait allows, with no turn ended and no
-    /// worker started or finished, each told once. What they print is no measure: Claude
+    /// Agents that have worked for as long as a wait allows, with no turn ended, no commit
+    /// and no worker started or finished, each told once. What they print is no measure: Claude
     /// Code shows a clock that runs, also when nothing else does.
     pub(super) fn find_stalled(&mut self) {
         let Some(limit) = self.shortest() else { return };
         let late: Vec<PaneId> = self.panes.values().filter(|p| stands(p).is_some_and(|t| Instant::now() >= t + limit)).map(|p| p.id).collect();
         for id in late {
+            // Looked at only now: its limit starts again from a commit made since.
+            let commit = self.panes.get(&id).and_then(|p| committed(&self.fg_info(p).cwd));
             let Some(p) = self.panes.get_mut(&id) else { continue };
+            if let Some(ago) = commit.filter(|ago| *ago < progress(p).elapsed()) {
+                p.worker = Some(progress(p) + (progress(p).elapsed() - ago));
+                if ago < limit {
+                    continue;
+                }
+            }
             let for_ = progress(p).elapsed().as_secs();
             p.stalled = Some(progress(p));
             let how = if for_ < 120 { format!("{for_} seconds") } else { format!("{} minutes", for_ / 60) };
@@ -114,6 +123,18 @@ impl Core {
     fn shortest(&self) -> Option<Duration> {
         self.waits.iter().filter_map(|w: &Wait| w.any.as_ref()).map(|a| a.stall).min()
     }
+}
+
+/// How long ago the last commit was made in the repository or worktree that a folder is in:
+/// git writes a line in this log for each. It does for a checkout too, which is a step as well.
+fn committed(folder: &str) -> Option<Duration> {
+    let git = Path::new(folder).ancestors().map(|d| d.join(".git")).find(|g| g.exists())?;
+    // A worktree's .git is a file: "gitdir: <its own folder in the repository>".
+    let git = match std::fs::read_to_string(&git) {
+        Ok(t) => git.parent()?.join(t.trim().strip_prefix("gitdir: ")?),
+        Err(_) => git,
+    };
+    std::fs::metadata(git.join("logs/HEAD")).ok()?.modified().ok()?.elapsed().ok()
 }
 
 /// When its agent last took a step that ph can see.
