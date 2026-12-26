@@ -47,7 +47,7 @@ pub const SETTINGS: [Setting; 15] = [
     set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "on"], 1),
     set("lights", "how often a second what always moves is drawn; 20-slow is a slower light too", &["60", "30", "20-slow"], 2),
     set("side", "the list at the left: what waits for you, or every tab in its place (Tab in it)", &["waiting", "tabs"], 0),
-    set("phantom", "what is filled while the phantom is in front: its title, the left edge, that and the last row", &["off", "title", "rail", "corner", "title+corner"], 4),
+    set("phantom-look", "what is filled while the phantom is in front: its title, the left edge, that and the last row", &["off", "title", "rail", "corner", "title+corner"], 4),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader

@@ -401,7 +401,7 @@ def phantom(d, c, sh, out_=None):
     def draw(pal, ms=None): p = list(pal); p[16 + 229] = p[16 + 229] & 0xff | (0 if ms is None else (((p[17] - ms) // 4 & 0xffff) or 1) << 8); return np.asarray(sh.run(c.image(), p)).astype(int)
     for form in ("off", "title", "rail", "corner", "title+corner"):
         for theme in ("purple", "three", "ice"):
-            d.look(f"phantom={form} theme={theme}"); c.run(0.9)
+            d.look(f"phantom-look={form} theme={theme}"); c.run(0.9)
             if out_:
                 if theme == "purple" or form == "title+corner": sh.run(c.image(), c.pal).save(out_ / f"phantom-look-{form}{'' if theme == 'purple' else '-' + theme}.png")
                 continue
@@ -415,9 +415,9 @@ def phantom(d, c, sh, out_=None):
                 g = c.screen.buffer[y][x]
                 if g.data.strip() and g.data != "\ue0b0": low = min(low, contrast(*(tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for v in (g.fg, g.bg))))
     if not out_:
-        out[f"the phantom: what is on a fill can be read (contrast {low:.1f})"] = low > 6
+        out[f"the phantom: what is on a fill can be read (contrast {low:.1f}, 4.5 is the least of WCAG AA)"] = low > 4.5
         n = [int((draw(c.pal, ms)[-CH + 2, :].max(axis=1) > 25).sum()) for ms in (4, 60, 120, 200, 520)]; out[f"the phantom: it runs along the foot {n}"] = n == sorted(n) and n[0] < n[-1] == COLS * CW
-    d.look("theme=purple phantom=title+corner sidebar=off"); d.do("kill", pane="phantom"); d.do("focus", pane="a"); c.run(0.8)
+    d.look("theme=purple phantom-look=title+corner sidebar=off"); d.do("kill", pane="phantom"); d.do("focus", pane="a"); c.run(0.8)
     return out
 
 def presses(d, c, sh):

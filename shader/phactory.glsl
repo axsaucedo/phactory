@@ -148,7 +148,7 @@ vec3 plain(vec3 c) { return mix(PAPER, c, smoothstep(FAINT, FAINT * 1.6, inkOf(c
 vec3 behind(vec3 c) { return mix(c, PAPER, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
 
 // ---- what is filled for the phantom -------------------------------------------------------------------
-// While he is with the phantom its tab is filled, and by the setting `phantom` also its title, a strip down the left edge
+// While he is with the phantom its tab is filled, and by the setting `phantom-look` also its title, a strip down the left edge
 // and the last row. Those are cells with a colour behind them, as a status line has, so nothing of ours is drawn there: this
 // only finds them, takes them to the edge of the window, and lets them run in.
 const float FILL = 500.0;       // ms, as in src/fx.rs

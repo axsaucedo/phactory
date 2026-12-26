@@ -444,3 +444,4 @@ Appended as they happen, newest last.
 - 2026-12-26. The first trial. The keys and states in the `log.jsonl` of the staging copy told in a minute what he had pressed and what had come of it. Read that before guessing.
 - 2026-12-26. The first trial. Where a name can come from the program, it will one day: every test ran its stand-in as `claude`, so no test had seen a session called `phfake`.
 - 2026-12-26. The shader. A ground in the turning colours has bands, and the pink one looks like an error. One tone of the theme, with the grey taken out of a pale one, is calm in all three themes.
+- 2026-12-26. The phantom's look. What is filled as whole cells needs the shader only to keep off, is the same in every terminal, and a workflow can read it. The fill drawn by the shader needed its own light, motion and checks, and was refused as an overlay.
