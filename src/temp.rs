@@ -39,11 +39,16 @@ pub struct Note {
     /// The session whose pane it was started from.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub parent: String,
+    /// The level of the pane it ran in, and the pane it worked under (told.rs), for when it is opened again.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub level: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub under: String,
 }
 
 impl Note {
     pub fn keep(&mut self, name: &str, folder: &str) {
-        *self = Note { name: name.into(), folder: folder.into(), parent: std::mem::take(&mut self.parent), ..Default::default() };
+        *self = Note { name: name.into(), folder: folder.into(), temporary: String::new(), discarded: false, ..std::mem::take(self) };
     }
 }
 

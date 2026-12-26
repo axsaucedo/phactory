@@ -626,7 +626,7 @@ impl Core {
                 called: String::new(),
                 unopened: false,
                 under: String::new(),
-                env: more.iter().filter(|(k, _)| !k.starts_with("PH_")).map(|(k, v)| (k.to_string(), v.clone())).collect(),
+                env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
             },
         );
@@ -747,6 +747,7 @@ impl Core {
             self.save();
             if new {
                 self.index();
+                self.note_level(id, false);
                 self.run_session(id);
             }
             if left {

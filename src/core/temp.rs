@@ -7,6 +7,7 @@ use crate::layout::PaneId;
 use crate::proc;
 use crate::proto::Req;
 use crate::temp;
+use crate::told;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -42,7 +43,9 @@ impl Core {
         let own = !r.temporary.is_empty() && self.dir().is_some_and(|d| temp::folder(&d, &r.temporary) == r.cwd);
         let ti = self.tab_of(id);
         let named = |n: &str| self.panes.values().find(|p| p.name == n && !n.is_empty()).map(|p| p.id);
-        let by = named(&r.parent).or(named(&r.from)).unwrap_or(0);
+        // One that is resumed is still of the pane it worked under.
+        let under = self.panes.get(&id).and_then(|p| p.env.get(told::STARTED_BY)).filter(|_| !r.session.is_empty());
+        let by = under.and_then(|n| named(n)).or(named(&r.parent)).or(named(&r.from)).unwrap_or(0);
         let Some(p) = self.panes.get_mut(&id) else { return };
         (p.parent, p.by, p.about) = (parent, by, super::requests::one_line(&r.about));
         p.notes = Some(&r.notes).filter(|n| !n.is_empty()).map(Into::into);
@@ -87,6 +90,44 @@ impl Core {
                 n.parent = f;
             }
         });
+    }
+
+    /// `ph level`: the level of a pane and whom it works under, which its agent is told at its next start. They are
+    /// variables of the pane, so they are saved and come back with it. Returns what to say.
+    pub(super) fn set_level(&mut self, id: PaneId, level: &str, under: &str) -> String {
+        let by = self.panes.values().find(|p| p.name == under).map_or(0, |p| p.id);
+        let Some(p) = self.panes.get_mut(&id) else { return String::new() };
+        p.by = by;
+        p.env.retain(|k, _| k != told::LEVEL && k != told::STARTED_BY);
+        if level != "none" {
+            p.env.extend([(told::LEVEL.into(), level.into()), (told::STARTED_BY.into(), under.into())]);
+        }
+        let agent = p.agent.as_ref().map(|a| a.agent.clone()).unwrap_or_default();
+        let name = p.name.clone();
+        self.note_level(id, true);
+        if level == "none" {
+            return format!("{name}: no level, from the next start of its agent");
+        }
+        let when = if !agent.is_empty() && told::typed(&agent).is_empty() { format!("but {agent} takes no such text here: tell it with ph tell") } else { "from the next start of its agent; a restart of ph resumes every agent with its level".to_string() + if agent == "claude" { ", but Claude Code heeds it in a conversation that goes on only after a /compact" } else { "" } };
+        format!("{name}: {level} under {under}, {when}")
+    }
+
+    /// Note the level of the pane's session, for when it is opened again after its pane is gone.
+    pub(super) fn note_level(&self, id: PaneId, none_too: bool) {
+        let Some((dir, p)) = self.dir().zip(self.panes.get(&id)) else { return };
+        let of = |k| p.env.get(k).cloned().unwrap_or_default();
+        if let Some(a) = p.agent.as_ref().filter(|_| none_too || !of(told::LEVEL).is_empty()) {
+            self.note(&dir, |notes| {
+                let n = notes.entry(a.id.clone()).or_default();
+                (n.level, n.under) = (of(told::LEVEL), of(told::STARTED_BY));
+            });
+        }
+    }
+
+    /// The variables for the pane in which this session is resumed.
+    pub(super) fn place_of(&self, session: &str) -> Vec<(&'static str, String)> {
+        let n = self.dir().and_then(|d| temp::notes(&d).remove(session)).filter(|n| !n.level.is_empty()).unwrap_or_default();
+        told::place(Some(n.under).filter(|u| !u.is_empty()), "", &n.level)
     }
 
     fn note(&self, dir: &str, change: impl FnOnce(&mut temp::Notes)) {

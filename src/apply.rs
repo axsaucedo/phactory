@@ -115,7 +115,7 @@ fn hide(doc: &mut Doc, open: &[Value], tabs: &mut Vec<Tab>) -> Result<Vec<(Value
             let mut requests = Vec::new();
             if it.is_none() {
                 let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { find::back(&[&p.session])?.pop().unwrap_or_default() };
-                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "parent": client::my_pane()}));
+                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "session": p.session, "parent": client::my_pane()}));
                 if !typed.is_empty() {
                     requests.push(json!({"op": "send", "pane": name, "data": client::b64(&format!("{typed}\r"))}));
                 }
@@ -187,7 +187,7 @@ fn plan(doc: &mut Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String
                 let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { back.next().unwrap_or_default() };
                 let beside = at.map(|at| if i > 0 { &want[i - 1].0 } else { &tabs[at].panes[tabs[at].panes.len() - 1] });
                 let cwd = if p.folder.is_empty() { &folder } else { &p.folder };
-                requests.push(json!({"op": if beside.is_some() { "split" } else { "newtab" }, "pane": beside.map_or("", |b| b), "data": client::b64(side), "name": name, "cwd": cwd, "about": p.about, "parent": client::my_pane()}));
+                requests.push(json!({"op": if beside.is_some() { "split" } else { "newtab" }, "pane": beside.map_or("", |b| b), "data": client::b64(side), "name": name, "cwd": cwd, "about": p.about, "session": p.session, "parent": client::my_pane()}));
                 // Into his own shell, as ph open does it, so it has his functions and stays when the command ends.
                 if !typed.is_empty() {
                     requests.push(json!({"op": "send", "pane": name, "data": client::b64(&format!("{typed}\r"))}));
