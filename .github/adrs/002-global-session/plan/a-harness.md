@@ -18,17 +18,21 @@ owner types, or a session changes state
 
 The model has no tools. Every act goes through one function of ours, so the limits are code and not instructions, and a scripted stand-in tests the whole of it.
 
-## Decisions
+## Decisions, as built
 
-1. **It wakes only for a reason:** the owner's message; a worker of its own that blocks, ends, fails or goes quiet for 15 minutes; any pane that has waited for a while; the login or the load breaking. Idle costs nothing.
-2. **Each wake is a fresh Claude session** (`--resume` only within that wake). Context comes from ph and the knowledge base, so a restart, a compaction or a dead login loses nothing.
-3. **Actions:** look at a pane, send to a pane, start a worker with a brief, close a worker of its own, watch, note, task, tell the owner, answer a prompt.
-4. **Refusals in code:** no send into a pane that asks; no send into the pane the owner looks at; no close of a pane it did not start; no answer to a prompt unless `~/.ph/mandate.md` names the lead, and then one ledger line first. The mandate of 2026-12-26 does not name it, so today it answers nothing.
-5. **Workers know the master:** every brief it gives begins by saying that the lead in pane `lead` is the master, and how to report and to ask.
-6. **Knowledge base:** Markdown files only, in the place track S gives it.
-7. **Screen:** in phactory's purple: what waits for the owner first, then the fleet as tabs, panes and their subagents, the tasks, what was said, and a line to type in. A click or a key goes to a pane.
-8. **It keeps the Mac awake** while any session works.
-9. **A dead login is said, not hidden:** shown on screen and sent as "needs you". What was to be thought about is kept until it works.
+Changed on 2026-12-26 to what was built. Where the first design said something else, that stands in brackets.
+
+1. **It wakes only for a reason:** the owner's message, or a session that asks, needs him, fails, ends, goes away or stalls, or the Mac in trouble. ph tells it (`ph wait --any`). Idle costs nothing. (A stall was 15 minutes and is 30, as in the acceptance page. No clock time wakes it, such as the end of a plan limit.)
+2. **Each thought is a new `claude -p`,** kept nowhere. It is told everything again, so a restart, a compaction or a dead login loses nothing. (There is no `--resume` within a wake.)
+3. **Actions** are the list in `src/harness/hands.rs`. The model has no tools.
+4. **Refusals in code.** What may be typed where is decided by `ph tell` as for everybody, and a yes only by `ph tell --yes`, which wants a line of `~/.ph/mandate.md` and the lead in its Who line. It closes only what it started, and writes only rules.md, tasks.md and learned.md.
+5. **Workers know the master:** the first lines of a brief, which ph harness adds, say who leads, his rules, what is his alone and how to say that they need him.
+6. **Knowledge:** the five files in `~/.ph/lead`, shared with lead B.
+7. **Screen:** who waits for him first, the longest wait on top, then the sessions by project with state, since when and the number of workers, the names on opening a row, the list, and the talk beside it. A click or a key goes to a pane.
+8. **It keeps the Mac awake** when he says that he leaves, through `ph awake working`. (Was: always while a session works.)
+9. **A dead login is said and waited out,** and the question is kept.
+
+It is the lead beside B and not in its place: `ph lead cmd=` chooses. The page of sessions, the first notes, the check of the login and the restart rule are B's code.
 
 ## Not in it
 
@@ -36,4 +40,4 @@ No vector memory, no plugin API, no second model provider, no tools for the mode
 
 ## Verified by
 
-Workflows on a daemon of their own with a scripted stand-in for `claude`, one for each decision; then a real run on the plan, counted; then `acceptance.md`.
+Workflows h10 to h20 with a scripted stand-in, `LEAD=harness tools/lead-eval/accept.py` (L1 to L14, V1, V2) with the real Claude Code and a scripted model, and counted runs with the real model.
