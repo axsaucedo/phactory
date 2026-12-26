@@ -771,6 +771,10 @@ impl Core {
             match ev {
                 Some(r) => {
                     self.note_reporter(id);
+                    // The row of a feed has the name that the feed gives it.
+                    if let Some(p) = self.panes.get_mut(&id).filter(|p| p.feed.is_empty() && r.id.is_empty() && !r.app.is_empty()) {
+                        (p.called, p.fg) = (feed::short(&r.app, 60), None);
+                    }
                     if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
                 }
                 None => {
@@ -1261,6 +1265,9 @@ impl Core {
         p.own = (state.into(), msg.into(), kind.into());
         if state == "none" || p.pid == 0 {
             p.children.clear();
+            if p.feed.is_empty() {
+                (p.called, p.fg) = (String::new(), None);
+            }
             // Nobody is left to hear his answer, unless the agent is on its way back.
             if !p.resuming {
                 p.needs.clear();

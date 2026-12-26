@@ -46,6 +46,7 @@ const HOLD_MAX: Duration = Duration::from_secs(1);
 /// A status report (OSC 7501). With an id it is not the agent's own (children.rs).
 pub(super) struct Report {
     pub(super) id: String,
+    pub(super) app: String,
     pub(super) title: String,
     pub(super) state: &'static str,
     pub(super) kind: &'static str,
@@ -83,7 +84,7 @@ impl vt::Effects for Fx {
     fn program_status(&mut self, r: vt::ProgramStatus) {
         if let Some((state, kind)) = status_names(&r) {
             let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-            self.seen.borrow_mut().status.push(Some(Report { id: text(r.id), title: text(r.title), state, kind, msg: text(r.message) }));
+            self.seen.borrow_mut().status.push(Some(Report { id: text(r.id), app: text(r.app), title: text(r.title), state, kind, msg: text(r.message) }));
         }
     }
     fn prompt_start(&mut self) {
@@ -281,8 +282,9 @@ pub struct Pane {
     pub(super) plugin: String,
     /// He has typed in it, and no plugin has used that yet (`Core::may_move`).
     pub(super) keyed: bool,
-    /// A row of a feed (feed.rs): whose, and what it is called. Until he goes to it, it is
-    /// `unopened`: in no tab, and its program has not begun.
+    /// A row of a feed (feed.rs): whose, and what it is called, as a program can also say of
+    /// itself in its report. Until he goes to it, it is `unopened`: in no tab, and its
+    /// program has not begun.
     pub(super) feed: String,
     pub(super) called: String,
     pub(super) unopened: bool,
