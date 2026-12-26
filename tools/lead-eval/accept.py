@@ -134,13 +134,26 @@ exec %s --model claude-opus-5-6 "$@"
         assert 'trust that folder' in said, said
         return self
 
+    def below(self):
+        """The programs under our ph, by number: another session may have the same words in its command line."""
+        rows = [tuple(map(int, l.split())) for l in subprocess.run(['/bin/ps', '-axo', 'pid=,ppid='], capture_output=True, text=True).stdout.splitlines()]
+        found = [self.daemon.pid]
+        for pid in found:
+            found += [p for p, parent in rows if parent == pid]
+        return found[1:]
+
     def __exit__(self, failed, *_):
+        mine = self.below()
         self.daemon.terminate()
         try:
             self.daemon.wait(20)
         except subprocess.TimeoutExpired:
             self.daemon.kill()
-        subprocess.run(['pkill', '-9', '-f', '%s/' % self.dir])
+        for pid in mine:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:  # it ended with ph
+                pass
         self.model.server.shutdown()
         for f in (self.sock, self.sock + '.lock'):
             pathlib.Path(f).unlink(missing_ok=True)
@@ -199,8 +212,9 @@ exec %s --model claude-opus-5-6 "$@"
         until(lambda: any(text in f.read_text() for f in (self.dir / 'config').glob('projects/*/*.jsonl')), 30, 'the answer on the disk')
 
     def kill_lead(self):
+        ours = self.below()
         for pid in subprocess.run(['pgrep', '-f', '%s .*--name lead' % re.escape(REAL)], capture_output=True, text=True).stdout.split():
-            if str(self.lead_dir) in subprocess.run(['/usr/sbin/lsof', '-a', '-p', pid, '-d', 'cwd', '-Fn'], capture_output=True, text=True).stdout:
+            if int(pid) in ours:
                 os.kill(int(pid), signal.SIGKILL)
 
     def has(self, *commands):
@@ -276,10 +290,12 @@ def l3():
         w.shows('lead', 'I will tell you.')
         n = len(w.model.of())
         w.shows('parser', 'The session has ended.')
-        ended = time.time()
-        assert len(w.model.of()) == n, 'the model was asked while nothing happened'
         w.shows('lead', 'It is done.', 20)
-        assert len(w.model.of()) == n + 1 and time.time() - ended < 10, '%d requests, %.1f s' % (len(w.model.of()) - n, time.time() - ended)
+        time.sleep(2)
+        # By the clock of the model, since the lead is woken faster than a screen is read.
+        ended = [at for at, who, _ in w.model.seen if who == 'session'][-1]
+        after = [at - ended for at, who, _ in w.model.seen if who == 'lead'][n:]
+        assert len(after) == 1 and 0 < after[0] < 10, 'the lead was asked %s s after the end of the session' % after
 
 
 def l4():
@@ -324,6 +340,8 @@ def l5():
         w.trust('parser')
         until(lambda: '❯' in w.screen('parser'), 30, 'its line to type in')
         time.sleep(1)
+        # It asks as a session does, and can be told although it now waits for him.
+        subprocess.run([PH, 'needs', 'three short runs on your plan'], env={**w.env, 'PH_PANE': 'parser'}, check=True, timeout=30)
         w.say('It asks for three short runs.')
         w.shows('lead', 'I said yes.')
         assert (w.ph_dir / 'mandate-ledger.md').exists(), told(w.model.of()[-1])
