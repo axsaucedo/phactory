@@ -575,10 +575,12 @@ pub fn children(pid: i32) -> (Vec<i32>, usize) {
     (all, zombies)
 }
 
-/// phfake processes alive anywhere whose command line has this run's fake
-/// path (catches orphans re-parented to launchd).
+/// The programs of this run's own copy of phfake that still run, orphans too: each has
+/// written down its pid in the folder `pids` beside it. A pid that another program has
+/// by now does not have that path in its command.
 pub fn fakes_running(fake: &str) -> Vec<i32> {
-    output("pgrep", &["-f", fake]).split_whitespace().map(|p| atoi(p) as i32).collect()
+    let pids = std::fs::read_dir(std::path::Path::new(fake).with_file_name("pids")).into_iter().flatten().flatten();
+    pids.map(|f| atoi(&f.file_name().to_string_lossy()) as i32).filter(|p| ps("command=", *p).contains(fake)).collect()
 }
 
 /// A folder of hard links to phfake named like the real programs (claude, copilot,
