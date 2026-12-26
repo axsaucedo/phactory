@@ -20,7 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('accept', os.environ.get('ACCEPT') or HERE / 'accept.py')
 accept = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(accept)
-accept.PLACE = pathlib.Path('/private/tmp/ph-lead-eval-harness')  # both runners may run at once
+accept.PLACE = pathlib.Path('/private/tmp/ph-lead-eval-harness-%d' % os.getpid())  # both runners may run at once
 until, bash, told, NotYet, FREE, PLACE = accept.until, accept.bash, accept.told, accept.NotYet, accept.FREE, accept.PLACE
 
 
