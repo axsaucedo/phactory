@@ -179,9 +179,8 @@ impl Core {
     /// Whether a plugin's program may take him somewhere or open a popup: once for each time that he
     /// typed in its pane, and only while that is in front. This is against mistakes, such as a
     /// popup that opens itself again.
-    pub(super) fn may_move(&mut self, r: &Req) -> bool {
-        let front = self.focus();
-        self.panes.values_mut().find(|p| p.name == r.from && Some(p.id) == front).is_some_and(|p| std::mem::take(&mut p.keyed))
+    pub(super) fn may_move(&self, r: &Req) -> bool {
+        self.focus().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.name == r.from && p.keyed)
     }
 
     /// A quick prompt that starts: its agent takes the place of the box it was

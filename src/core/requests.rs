@@ -194,8 +194,9 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead"];
-        if !r.plugin.is_empty() && moves.contains(&r.op.as_str()) && !self.may_move(&r) {
+        let moves = !r.plugin.is_empty() && ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead"].contains(&r.op.as_str());
+        // `ph view` asks for the focus once its pane is there, so it is refused before.
+        if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus or open a popup only from its own pane, once each time the person has typed there", r.plugin)));
         }
         // Who asks is not the owner: his typing stays where it was.
@@ -627,6 +628,10 @@ impl Core {
             }
             other => Reply::err(format!("unknown op {other}")),
         };
+        // Only what was done uses it: a popup refused because one is open does not.
+        if moves && rep.ok {
+            self.panes.values_mut().filter(|p| p.name == r.from).for_each(|p| p.keyed = false);
+        }
         Some(rep)
     }
 

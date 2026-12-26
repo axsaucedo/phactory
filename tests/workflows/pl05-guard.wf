@@ -26,10 +26,12 @@ expect@5 S.text~="gave up" S.text~="once each time" popup=
 # From a pane that is not in front, whatever it asks, and what it opens leaves him where he is.
 phrun N new -n Q --no-focus --env PH_PLUGIN=p /bin/sh
 write ask.sh "while read -r c; do $PH_BIN $c < /dev/null > /dev/null 2>&1; echo \"$c $?\"; done < asks"
-write asks "new -n R /bin/cat\nnew --right S -n U /bin/cat\npopup /bin/cat\nquick --shell true\nfocus p1\nfocus --tab 1\nfocus --waiting\npress C-a_1\nzoom S\nlead\nmove left S\nview again.sh\n"
+write asks "new -n R /bin/cat\nnew --right S -n U /bin/cat\npopup /bin/cat\nquick --shell true\nfocus p1\nfocus --tab 1\nfocus --waiting\npress C-a_1\nzoom S\nlead\nmove left S\nview again.sh\nview --tab again.sh\nview --split again.sh\nsend R x\n"
 say Q sh ask.sh
 expect@5 Q.text~="R /bin/cat 0" Q.text~="U /bin/cat 0" Q.text~="popup /bin/cat 1" Q.text~="focus p1 1" Q.text~="--tab 1 1" Q.text~="--waiting 1" Q.text~="press C-a_1 1" Q.text~="zoom S 1" Q.text~="lead 1" Q.text~="move left S 1" Q.text~="view again.sh 1"
-expect focus=S popup= tab.2.panes=S,U
+# `ph view` beside or in a tab is refused before its pane is there. To type into a pane is not refused.
+expect@5 Q.text~="view --tab again.sh 1" Q.text~="view --split again.sh 1" Q.text~="send R x 0"
+expect focus=S popup= tab.2.panes=S,U tab.3.panes=Q tabs=5
 # His own typing and other programs are free as before.
 phrun N focus p1
 expect N.code=0 focus=p1
@@ -37,3 +39,8 @@ phrun N popup /bin/cat
 expect N.code=0
 termkeys T Escape
 expect popup=
+# What was refused for another reason has not used it: here a popup, since its own is open.
+focus S
+write p.sh "$PH_BIN popup /bin/cat 2>&1; $PH_BIN focus S; echo went $?; $PH_BIN focus S; echo again $?; read x"
+termkeys T C-a t
+expect T.screen~="one at a time" T.screen~="went 0" T.screen~="again 1"
