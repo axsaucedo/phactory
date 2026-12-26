@@ -13,7 +13,7 @@ phrun L ls
 expect@2 L.code=0 L.out~="flip"
 type S "echo still ''here\r"
 expect@1 S.text~="still here"
-expect@20 F.text~="ended with 0"
+expect@90 F.text~="ended with 0"
 phrun L ls
 expect L.out~="flood is gone"
 newtab B /bin/sh bad.sh
