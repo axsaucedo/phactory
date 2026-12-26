@@ -59,26 +59,45 @@ pub fn place(chart: &Chart, words: &Words) -> Drawing {
 
 fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words) -> Part {
     let node = &chart.nodes[n];
-    let label = words.label(&node.text);
     let mut shapes = Vec::new();
     if node.kind == Kind::Group {
         const PAD: f64 = 16.0;
         // As in Mermaid, a group runs its own way only if no arrow goes into it or out of it.
         let right = node.right.filter(|_| gates.is_empty()).unwrap_or(right);
         let inner = level(chart, Some(n), right, gates, words);
+        // The title has a band of its own over all else, and stands there between the arrows that
+        // come in from above: in one line if it can, else broken once, else the group gets wider.
+        let mut stops: Vec<f64> = inner.gates.iter().filter(|g| !right && g.1.1 < 1.0).map(|g| g.1.0).collect();
+        stops.sort_by(f64::total_cmp);
+        let wide = inner.size.0;
+        let title = |wrap: f64| Words { measure: words.measure, wrap }.label(&node.text);
+        let free = |label: &Label| {
+            let from = std::iter::once(0.0).chain(stops.iter().map(|s| s + 10.0));
+            let to = stops.iter().map(|s| s - 10.0).chain([wide]);
+            from.zip(to).find(|(a, b)| b - a >= label.w).map(|f| f.0)
+        };
+        let one = title(wide.max(words.wrap));
+        let two = title((one.w * 0.6).max(words.wrap * 0.6));
+        let (label, at) = match (free(&one), free(&two)) {
+            (Some(at), _) => (one, at),
+            (_, Some(at)) => (two, at),
+            _ if stops.is_empty() => (one, 0.0),
+            _ => {
+                let at = stops[0] - 10.0 - one.w;
+                (one, at)
+            }
+        };
+        let (before, after) = ((-at).max(0.0), (at + label.w - wide).max(0.0));
         let top = if label.h > 0.0 { label.h + 18.0 } else { PAD };
-        let size = (inner.size.0.max(label.w) + 2.0 * PAD, inner.size.1 + top + PAD);
+        let size = (before + wide + after + 2.0 * PAD, inner.size.1 + top + PAD);
         shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke: Stroke::Solid });
-        let by = ((size.0 - inner.size.0) / 2.0, top);
+        let by = (PAD + before + if stops.is_empty() { after / 2.0 } else { 0.0 }, top);
         let gates: Vec<(usize, Point)> = inner.gates.into_iter().map(|(e, p)| (e, add(p, by))).collect();
-        // The title on the left, or where no arrow comes in through it.
-        let free = |x: &f64| right || gates.iter().all(|g| g.1.1 > top + 1.0 || (g.1.0 - x).abs() > label.w / 2.0 + 4.0);
-        let left = PAD + label.w / 2.0;
-        let x = [left, size.0 - left, size.0 / 2.0].into_iter().find(free).unwrap_or(left);
-        label.put((x, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
+        label.put((PAD + before + at + label.w / 2.0, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
         shapes.extend(inner.shapes.into_iter().map(|s| moved(s, by)));
         return Part { size, shapes, gates };
     }
+    let label = words.label(&node.text);
     let (w, h) = ((label.w + 32.0).max(72.0), label.h + 22.0);
     let size = match node.kind {
         Kind::Diamond => {
@@ -247,7 +266,7 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
     for same in ends.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
         let (i, side, ..) = same[0];
         let (middle, wide) = (x[i], items[i].across);
-        let most = if chart.nodes[ids[i]].kind == Kind::Diamond { 0.2 * wide } else { 0.5 * wide - 12.0 };
+        let most = if chart.nodes[ids[i]].kind == Kind::Diamond { 0.2 * wide } else { (0.5 * wide - 12.0).max(0.0) };
         let want: Vec<Point> = same.iter().map(|e| {
             let by = e.2 - middle;
             // Straight if that can be, and else not at the corner.
@@ -313,7 +332,9 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
         let (start, end) = (border(0), border(1));
         let mut line = Pen { from: (ports[r][0], start + if heads[0] { HEAD - 1.0 } else { 0.0 }), steps: Vec::new(), now: (0.0, 0.0) };
         line.now = line.from;
-        line.down(top[items[run.items[0]].layer] + high[items[run.items[0]].layer] + if heads[0] { HEAD } else { 0.0 });
+        // Room for a head at every box, so that two arrows side by side bend at the same height.
+        let room = |e: usize| if run.ends[e] { HEAD } else { 0.0 };
+        line.down(top[items[run.items[0]].layer] + high[items[run.items[0]].layer] + room(0));
         let done = |line: Pen, out: &mut Vec<Shape>| {
             let step = |s: Step| match s {
                 Step::Line(p) => Step::Line(real(p.0, p.1)),
@@ -337,7 +358,7 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
                 line.down(top[l] + high[l]);
             }
         }
-        line.bend(ports[r][1], top[items[run.items[last]].layer] - if heads[1] { HEAD } else { 0.0 });
+        line.bend(ports[r][1], top[items[run.items[last]].layer] - room(1));
         line.down(end - if heads[1] { HEAD - 1.0 } else { 0.0 });
         done(line, &mut out.shapes);
         for (e, y) in [(0, start), (1, end)] {
