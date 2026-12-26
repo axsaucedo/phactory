@@ -850,6 +850,23 @@ fn ghostty(argv: &[String]) {
     std::process::exit(libc::WEXITSTATUS(status));
 }
 
+/// What ph starts to keep the Mac awake: only writes down how it was called, a line in `awake`
+/// in ph's folder. With `-w PID` it stays until that process ends, its own pid in `awake.pid`.
+fn caffeinate(args: &[String]) {
+    let dir = std::env::var("PH_DIR").unwrap_or_default();
+    let pid = args.iter().position(|a| a == "-w").and_then(|i| args.get(i + 1)?.parse::<i32>().ok());
+    if pid.is_some() {
+        let _ = std::fs::write(format!("{dir}/awake.pid"), std::process::id().to_string());
+    }
+    let f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/awake"));
+    let _ = f.and_then(|mut f| f.write_all(format!("caffeinate {}\n", args.join(" ")).as_bytes()));
+    let Some(pid) = pid else { return };
+    // SAFETY: kill(2) with signal 0 only asks whether the process is there.
+    while unsafe { libc::kill(pid, 0) } == 0 {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn main() {
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
@@ -862,6 +879,9 @@ fn main() {
         return ghostty(&argv[2..]);
     }
     let name = my_name();
+    if name == "caffeinate" {
+        return caffeinate(&argv[1..]);
+    }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if let Some(i) = argv.iter().position(|a| a == "--model").filter(|_| agent) {
         argv.drain(i..i + 2);

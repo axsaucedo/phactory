@@ -266,6 +266,7 @@ fn main() {
         }
         "keys" => find::finder(&a[1..], "?"),
         "lead" => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
+        "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
@@ -583,7 +584,7 @@ fn ls(as_json: bool) -> i32 {
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
-    println!("session: {}, {} ({attached})", count(count_tabs, "tab"), count(panes, "pane"));
+    println!("session: {}, {} ({attached}){}", count(count_tabs, "tab"), count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
     if let Some(t) = rows::stuck(&stuck) {
         println!("{t}");
     }
