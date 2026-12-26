@@ -630,6 +630,22 @@ fn across(items: &[Item], rows: &[Vec<usize>]) -> Vec<f64> {
             }
         }
     }
+    // Nothing pulls at parts that no arrow joins to the others: they go as far to the left as there is room.
+    let mut seen = vec![false; items.len()];
+    let mut from_left: Vec<usize> = (0..items.len()).collect();
+    from_left.sort_by(|a, b| x[*a].total_cmp(&x[*b]));
+    for i in from_left {
+        let (mut whole, mut todo) = (Vec::new(), vec![i]);
+        while let Some(n) = todo.pop() {
+            if !std::mem::replace(&mut seen[n], true) {
+                whole.push(n);
+                todo.extend(items[n].links.iter().flatten().map(|l| l.to));
+            }
+        }
+        let room = rows.iter().flat_map(|r| r.windows(2)).filter(|w| whole.contains(&w[1]) && !whole.contains(&w[0])).map(|w| x[w[1]] - x[w[0]] - gap(w[0], w[1]));
+        let room = room.fold(f64::MAX, f64::min);
+        whole.iter().filter(|_| room < f64::MAX).for_each(|n| x[*n] -= room);
+    }
     x
 }
 
