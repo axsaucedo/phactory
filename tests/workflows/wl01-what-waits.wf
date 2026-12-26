@@ -22,9 +22,9 @@ newtab exec fake:claude agent --session-id s-exec
 newtab other fake:claude agent --session-id s-other
 phrun R rename-tab 2 phactory
 phrun R rename-tab 3 "2D engine"
-phrun R rename-tab 4 deps-check
+phrun R rename-tab 4 kiln-shop
 phrun R rename-tab 5 harness
-phrun R rename-tab 6 shop
+phrun R rename-tab 6 seed-garden
 phrun R rename-tab 7 other
 tab 1
 say guide work
@@ -48,8 +48,8 @@ expect exec.state=done
 advance 1320000
 say other work
 expect other.state=working
-expect T.row.1~="╭─ waiting ─" T.row.7~="│ HOLDS UP WORK                2 │" T.row.8~="2D engine               5h12 │" T.row.9~="│   May round 2 start as         │" T.row.10~="│   proposed?  " T.row.11~="deps-check              3h24 │" T.row.12~="│   Import what was read, or" T.row.13~="│   finish the scan first?"
-expect T.row.15~="│ BROKE OFF                    1 │" T.row.16~="harness                 3h08 │" T.row.17~="│   killed at " T.row.17~=", work was" T.row.18~="│   running" T.row.20~="│ TO READ                      2 │" T.row.21~="phactory                6h05 │" T.row.22~="│   the guide is ready" T.row.23~="shop                     22m │" T.row.24~="│   done. 14 tests pass"
+expect T.row.1~="╭─ waiting ─" T.row.7~="│ HOLDS UP WORK                2 │" T.row.8~="2D engine               5h12 │" T.row.9~="│   May round 2 start as         │" T.row.10~="│   proposed?  " T.row.11~="kiln-shop               3h24 │" T.row.12~="│   Import what was read, or" T.row.13~="│   finish the scan first?"
+expect T.row.15~="│ BROKE OFF                    1 │" T.row.16~="harness                 3h08 │" T.row.17~="│   killed at " T.row.17~=", work was" T.row.18~="│   running" T.row.20~="│ TO READ                      2 │" T.row.21~="phactory                6h05 │" T.row.22~="│   the guide is ready" T.row.23~="seed-garden              22m │" T.row.24~="│   done. 14 tests pass"
 expect T.row.34~="│ 6 sessions  " T.row.35~="│ 1 work, 0 idle"
 # The colours are those of the states: amber for what holds up work, red for what broke off, green for what is done, and in a
 # heading the light of that range. The age of a question turns from grey to amber in an hour, and the others have the colour of their state.
@@ -66,8 +66,8 @@ expect@5 S.text~="exec harness jobs engine guide"
 # 3. At 20 columns, too (the owner, 26 December 2026: "look at my currnt sidebar"): short headings and ages, the
 # words in at most 3 lines, and one line for the sessions. The whole of the words is there once the row is selected.
 phrun L look width=20
-expect T.row.7~="│ HOLDS UP       2 │" T.row.8~="2D engine   5h │" T.row.9~="│  May round 2     │" T.row.10~="│  start as        │" T.row.11~="│  proposed?       │" T.row.12~="deps-check  3h │" T.row.13~="│  Import what was │" T.row.15~="│  the scan first? │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
-expect T.row.17~="│ BROKE OFF      1 │" T.row.23~="│ TO READ        2 │" T.row.24~="phactory    6h │" T.row.27~="seed-shop… 22m │"
+expect T.row.7~="│ HOLDS UP       2 │" T.row.8~="2D engine   5h │" T.row.9~="│  May round 2     │" T.row.10~="│  start as        │" T.row.11~="│  proposed?       │" T.row.12~="kiln-shop   3h │" T.row.13~="│  Import what was │" T.row.15~="│  the scan first? │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
+expect T.row.17~="│ BROKE OFF      1 │" T.row.23~="│ TO READ        2 │" T.row.24~="phactory    6h │" T.row.27~="seed-gard… 22m │"
 write cue.sh "PH_PANE=exec $PH_BIN send other \"$*\" --enter"
 say S clear; sh cue.sh needs May I download the four large models tonight, or do you want to pick them one by one tomorrow?
 expect@5 T.screen~="│  May I download  │" T.screen~="│  the four large  │" T.screen~="│  models tonight… │" T.screen!~="tomorrow?  │"
@@ -79,7 +79,7 @@ phrun R rename-tab 3 agentic-multiplexer-one
 phrun R rename-tab 4 agentic-multiplexer-two
 expect T.row.8~="…lexer-one  5h │" T.row.12~="…lexer-two  3h │"
 phrun R rename-tab 3 "2D engine"
-phrun R rename-tab 4 deps-check
+phrun R rename-tab 4 kiln-shop
 say S clear; sh cue.sh needs --done
 expect@5 T.row.7~="│ HOLDS UP       2 │"
 # 4. Everything is there after a restart and after a kill from outside, with its age. Work that ph itself cut off is a row more.
