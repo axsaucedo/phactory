@@ -1,6 +1,7 @@
 // ph: the phactory multiplexer. One daemon owns every pane; `ph` attaches to
 // it, and the other commands are thin clients of its socket.
 mod agents;
+mod apply;
 mod auto;
 mod client;
 mod clock;
@@ -235,6 +236,7 @@ fn main() {
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
             opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
         }
+        "apply" if a.len() > 1 => say(apply::apply(&a[1..])),
         "popup" => {
             let mut rest = a[1..].iter().peekable();
             let mut r = json!({"op": "popup", "cwd": ""});
@@ -468,6 +470,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "ls" | "waiting" | "copied" => (0, &["--json"]),
         "kill-server" | "restart" | "version" => (0, &[]),
         "read" => (1, &["--history", "--json"]),
+        "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off"]),
         "swap-pane" => (1, &["--back"]),
         "close-tab" => (1, &[]),

@@ -282,6 +282,13 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 Why: one small command set that an agent and the owner share is easier to teach and to test than a tool server, which is not planned.
 
+## A document is an order given once
+
+`ph apply` (`src/apply.rs`) takes one JSON document of tabs and panes, opens what is missing, moves what is in another tab, and forgets it. It is an order, so what is open in another place is moved, also when the owner had put it there; `--dry` says so before. It closes nothing.
+
+
+**Simpler and rejected:** a loop of `ph new` in the shell. It is enough for an empty window and not when some of the panes are open.
+
 ## Waiting is an event, and says when it is hopeless
 
 `ph wait` takes several panes and ends with the first, or with `--all` when every one is there. It is answered when a pane's state or screen changes, never by polling, and means the states that `ph ls` shows (`Core::shown`); only `done` also matches after the owner has seen it, so an agent waiting for another does not miss the end because he was watching. Without `--state` or `--text` it waits for `done`, `blocked` or `error`, which is every way for an agent to need somebody.

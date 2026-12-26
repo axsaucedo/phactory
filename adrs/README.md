@@ -65,8 +65,9 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
+  main --> apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
   agents --> proc
+  apply --> client & find
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
   clock
@@ -104,6 +105,7 @@ flowchart TD
 <!-- /modgraph -->
 
 - `main`: the `ph` commands and their output.
+- `apply`: `ph apply`: a document of tabs and panes, planned on a copy and then sent.
 - `client`: the pipe between the owner's terminal and the daemon, starting the daemon, and how every command sends a request.
 - `server`: the socket, its connections and their limits, and the stop signals.
 - `core`: every pane, tab and client, on one thread, and everything that changes them.

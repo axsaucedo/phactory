@@ -47,6 +47,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Resize a pane. | `C-a` and an arrow or `h/j/k/l`, which then repeats without `C-a`; drag the border; `ph resize` | `d12` (left only), `m02`, `j05`. Test terminal only. |
 | Move a pane, with its program, to a tab of its own or into another tab. | `C-a !`, `ph move-pane <pane> [<tab>]` | `f2a`, `f2c`, `j05` |
 | A pane changes places with the next pane of its tab, or the one before, going round at the ends, as in tmux. It keeps its program and the focus. | `C-a }`, `C-a {`, `ph swap-pane <pane> [--back]` | `f2d` |
+| Have a whole window opened and arranged in one call, such as 15 sessions after a crash: what is missing is opened, what is elsewhere is moved, nothing is closed, and doing it twice does nothing. | `ph apply FILE`, with `--dry` to see it first; mostly for agents | `j27`, `j28`. Fakes only. |
 | Name a tab yourself. Type over the old name, or press Tab to edit it. | `C-a ,`, `ph rename-tab <tab> <name>` | `t01`. Owner: works. |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |

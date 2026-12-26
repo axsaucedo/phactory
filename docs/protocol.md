@@ -325,6 +325,20 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 **The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
 
 
+**A document of tabs and panes** (`ph apply`, `src/apply.rs`) does not come to the daemon as such. The command reads `state` once, plans on a copy of the tabs, and sends `newtab`, `split`, `send`, `move-pane`, `rename-tab` and `move-tab`, one after the other. `from` is the asking pane, or `no pane`, so nobody's focus moves. If a request fails it stops there and says what was done. The document is one object of JSON, and a key that is not named here is an error:
+
+| Key | Meaning |
+|---|---|
+| `tabs` | The tabs in their order: each has `name` and `panes`, neither empty. |
+| `name` | Of a pane: what it is called, and no number. Each only once in the document. |
+| `folder` | Where it opens: a whole path, `~/...`, or as seen from where the command runs. Without it that folder, or that of its session. |
+| `about` | As `ph about`, for a pane that is opened. One that is open keeps what it says of itself. |
+| `session` | The id of a session to resume, as `ph open` does it, typed into the shell. It has to be in the index. |
+| `command` | Or a line to type into the shell. |
+| `place` | `right` (the default) of the pane before it in its tab, or `below` it. For a pane that is moved: of the one in front there. |
+
+A pane is known by its session, else by its name. A tab is the one with that name that has a pane of it, else one with that name, else one that has nothing but its panes, which then gets the name; else it is a new one. The tabs of the document share out the places that they have in its order; the others keep theirs. The keys are those of `ph ls --json`. `layout.json` has the same `tabs`, `name` and `about`, but its panes stand beside the tabs under numbers, with pids, start times, the sizes of the splits and his settings, which nobody should write by hand: so it is not read here.
+
 
 **Closing a pane** (`kill`, `C-a x`): send SIGHUP to the program's process group, close the pty. If it is still alive after 1 s, SIGKILL the group; always reap it. If it has not ended 10 s after that, it is stuck in macOS, which may then open no new terminal until a restart: the status line and `ph ls` say so with its pid until it has ended, it is in `stuck` (section 4), and the log has one line for it, `{"pane":NAME,"stuck":PID}`, and one with `exit` as well when it ends. Nobody asks for that again and again: SIGCHLD tells. A daemon that starts later does not know of it.
 
