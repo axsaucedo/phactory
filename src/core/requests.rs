@@ -417,7 +417,9 @@ impl Core {
                 }
                 // What is not set up outside ph (setup.rs) must not stay unseen.
                 let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
-                if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
+                let unread = if pane.is_none() { std::mem::take(&mut self.unread).join("; ") } else { String::new() };
+                let unread = Some(("ph".to_string(), unread)).filter(|u| !u.1.is_empty());
+                if let Some((key, text)) = unread.or(r.hint.clone()).or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
                 }
                 if r.other_shader && pane.is_none() {

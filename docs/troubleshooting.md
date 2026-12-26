@@ -2,7 +2,7 @@
 
 Each problem has a check, which changes nothing, and a fix. 2 commands tell the most: `ph setup --check` says how each piece outside ph stands and what puts it right, and `~/.ph/daemon.log` has what the daemon complained about.
 
-**On this page:** [no daemon](#ph-no-daemon), [another build](#the-running-ph-daemon-is-from-another-build), [no light, only plain lines](#ph-has-no-light-only-plain-lines), [Ghostty before 1.4](#ghostty-is-older-than-14), [ctrl+tab](#ctrltab-does-nothing), [notifications](#notifications-do-not-arrive), [the prefix](#c-a-is-taken-or-does-not-reach-a-program), [C-h, C-j, C-k, C-l](#c-h-c-j-c-k-or-c-l-does-not-reach-a-program), [the palette](#the-palette-needs-fzf), [shift+enter](#shiftenter-sends-the-prompt), [an agent is unknown](#an-agent-is-unknown), [make install](#make-install-stops), [strange colours](#the-window-has-strange-colours-after-ph-was-killed), [begin again](#begin-again).
+**On this page:** [no daemon](#ph-no-daemon), [the daemon has died](#ph-the-daemon-has-died), [another build](#the-running-ph-daemon-is-from-another-build), [no light, only plain lines](#ph-has-no-light-only-plain-lines), [Ghostty before 1.4](#ghostty-is-older-than-14), [ctrl+tab](#ctrltab-does-nothing), [notifications](#notifications-do-not-arrive), [the prefix](#c-a-is-taken-or-does-not-reach-a-program), [C-h, C-j, C-k, C-l](#c-h-c-j-c-k-or-c-l-does-not-reach-a-program), [the palette](#the-palette-needs-fzf), [shift+enter](#shiftenter-sends-the-prompt), [an agent is unknown](#an-agent-is-unknown), [make install](#make-install-stops), [strange colours](#the-window-has-strange-colours-after-ph-was-killed), [begin again](#begin-again).
 
 ## "ph: no daemon"
 
@@ -11,6 +11,18 @@ Commands such as `ph ls` do not start the daemon. Only `ph` and `ph attach` do.
 **Check:** the path in the message. It should be `~/.ph/ph.sock` with your home folder written out. If it is another, `PH_SOCK` or `PH_DIR` is set in this shell: `env | grep '^PH_'`.
 
 **Fix:** type `ph` in a terminal window. If it says "the daemon did not answer", the end of `~/.ph/daemon.log` says why.
+
+## "ph: the daemon has died"
+
+The daemon was killed or crashed, and the programs in its panes ended with it. `[detached]` is another case: everything keeps running, or ph was stopped on purpose.
+
+**Fix:** type `ph`. Tabs, splits and folders come back and agents are resumed. If you did not kill it yourself, the end of `~/.ph/daemon.log` may say why.
+
+## "could not be read and is kept as"
+
+`~/.ph/layout.json` or `~/.ph/settings.json` was damaged, or edited with a slip. ph went on without it and put the old file beside it, under the name in the message.
+
+**Fix:** `ph kill-server`, which ends every pane and forgets the tabs, then put the mended file in its place and type `ph`. Or leave it, and set what you want again with `ph look`, `ph notify` and `ph keys`.
 
 ## "the running ph daemon is from another build"
 
@@ -146,4 +158,4 @@ Look into `~/.ph/kept` and `~/.ph/tmp` before you delete the last one, since wor
 
 ## Nothing here fits
 
-Say what you did, what you saw and what you expected, with the lines that `ph setup --check` prints, your version of macOS and of Ghostty, and the end of `~/.ph/daemon.log`. Read that and leave out what is private. `~/.ph/log.jsonl` says what was asked of ph and what changed, without what you typed, but it has the names of folders.
+Say what you did, what you saw and what you expected, with what `ph --version` prints, the lines that `ph setup --check` prints, your version of macOS and of Ghostty, and the end of `~/.ph/daemon.log`. Read that and leave out what is private. `~/.ph/log.jsonl` says what was asked of ph and what changed, without what you typed, but it has the names of folders.

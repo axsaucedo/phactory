@@ -24,6 +24,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
 | Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |
 | Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |
+| Never lose live panes to a second daemon, or a saved layout or your settings to a build that can't read them or to a slip while editing. | automatic; the first window and `~/.ph/daemon.log` say where such a file is kept | `f7`, `f8`, `d33`, `r05`, `r09` |
 | Put a new build in the place of the one that runs and stay in your window: tabs, splits and folders come back, agents are resumed. Other programs and the scrollback go. | `make upgrade`, or `ph restart` alone | `d30`, `d31`, `d32`. Real: Ghostty, from 2 builds, that of 24 December and a later one. |
 | Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. Owner: met it on 24 December, and the message was right. |
 | Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |
@@ -213,6 +214,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Set up everything with one word, or by answering. | `ph setup`, or `ph setup minimal`, `standard` or `full` | `s02`, `s03`, `s05`, `l11`, with a throwaway home. Owner: installed with `full`. |
+| See what each piece would change before you have set anything up, and have a copy of every file of yours before its first change. One that is there from before is kept, and that is said. | `ph setup`, `ph setup --check`; `FILE.before-ph` | `s11`, `s12`, with a throwaway home |
 | Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
 | See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
@@ -234,6 +236,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run a command in your shell beside the work, and leave the shell open for whoever goes on in it. | `ph quick --shell "make test"` | `q11` |
 | Start a throwaway agent for a side task, and keep or discard it. | `ph quick`, `ph keep`, `ph close` | `q04`, `q05`, `q06` |
 | Find and reopen past sessions. | `ph find --json`, `ph show`, `ph open` | `n01`, `n03`, `n04` |
+| Name a pane so that every command can reach it and every list can show it: at most 100 characters on one line, and not a number alone. | `ph new -n NAME` | `d34` |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |

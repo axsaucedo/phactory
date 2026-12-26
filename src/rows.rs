@@ -304,6 +304,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify three hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
+    c(PERSON, "version", "", "", "which version of ph this is, as ph 0.1.0; so does ph --version"),
     c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
 

@@ -194,11 +194,12 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### For the person at the screen
 
-`ph attach`, `ph finder`, `ph keys`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph restart`, `ph setup`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
+`ph attach`, `ph finder`, `ph keys`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph restart`, `ph setup`, `ph version`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
 
 ## When something goes wrong
 
 - `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
 - `no daemon on ...`: you are not inside ph. Do not start one.
+- `the name of the pane is empty`: the command before, which should have printed the name, has failed. Nothing was done.
 - `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
 - An agent you started is `blocked`: read what it asks (`ph read`). `message` in `ph ls --json` often says more than the screen, as the name of a file. If the answer is within your task, send what the screen offers (`ph send p7 y --enter`, or `--key Down --key Enter` in a menu). If not, tell the owner the pane and the question.
