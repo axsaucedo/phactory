@@ -232,6 +232,11 @@ impl Daemon {
             // and what would keep the Mac awake is a fake that only writes that down.
             .env("PH_NOW_FILE", format!("{}/now", self.dir))
             .env("PH_CAFFEINATE", format!("{}/caffeinate", fake_bin(&self.fake)))
+            // `write load 45`: how busy the machine is, and where `ph heavy` has its slots.
+            // `write login gone`: the Mac no longer knows who ph is.
+            .env("PH_LOGIN_FILE", format!("{}/login", self.dir))
+            .env("PH_LOAD_FILE", format!("{}/load", self.dir))
+            .env("HEAVY_DIR", format!("{}/heavy", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
             // Where a workflow puts a socket of its own.
