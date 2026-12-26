@@ -2,6 +2,14 @@
 
 
 
+| Text | Who gets it | File | Size |
+|---|---|---|---|
+| Level: master, the Phantom | The one global session | `src/levels/master.md` | 2,232 letters, about 830 tokens |
+| Level: coordinator | The main session of a project | `src/levels/coordinator.md` | 2,632 letters, about 970 tokens |
+| Level: worker | A session that does one piece of work for the one that started it | `src/levels/worker.md` | 2,396 letters, about 890 tokens |
+| Standing rules | Every agent in a pane of ph | `src/rules.md` | 1,686 letters, about 620 tokens |
+| The skill | Any agent, when it runs `ph skill` | `src/skill.md` | 12,822 letters, about 4,750 tokens |
+| The Phantom's page | The Phantom | `src/lead.md` | 9,910 letters, about 3,670 tokens |
 
 
 ## The picture
@@ -47,8 +55,7 @@ flowchart TD
 
 **"here it doesn't talk about the skill, or about the context it gets, is that intended?"** No, that was missing. Each text now has a part "What you have been given".
 
-
-
+**What each text costs** is in the summary at the top.
 
 # The texts, in full
 
