@@ -479,9 +479,7 @@ impl Core {
             }
         } else if k.is('b', none) {
             self.close_popup();
-            let mut ids = Vec::new();
-            self.tabs.get(self.cur).into_iter().for_each(|t| t.root.leaves(&mut ids));
-            if let Err(e) = self.hide(&ids) {
+            if let Err(e) = self.hide_key() {
                 self.say(&rows::keyed("C-a b", self.leader), e);
             }
         } else if k.text == "K" {
@@ -511,8 +509,11 @@ impl Core {
             // C-a z: the focused pane floats over the tab, and again back.
             let _ = self.zoom(f.unwrap_or_default(), ""); // alone in its tab it has nothing to get
         } else if k.text == "!" && f.is_some() {
-            if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
-                self.unhandled += 1;
+            // Alone in its tab it only put that last, without a word, and he: "c-a ! doesnt work" (26 December 2026).
+            let alone = self.tabs.get(self.cur).is_some_and(|t| !t.hidden && matches!(t.root, layout::Node::Leaf(_)));
+            let done = if alone { Err("it has a tab of its own already".into()) } else { self.move_pane(f.unwrap_or_default(), 0, Dir::H) };
+            if let Err(e) = done {
+                self.say(&rows::keyed("C-a !", self.leader), e);
             }
         } else if (k.text == "{" || k.text == "}") && f.is_some() {
             // With one pane in the tab there is nothing to change places with: the key

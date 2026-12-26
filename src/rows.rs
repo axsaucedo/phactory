@@ -142,7 +142,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a K", On::Pane, "ph keep PANE --to DIR", "move its temporary session to a folder"),
     k("C-a z", On::Pane, "ph zoom PANE", "zoom, and back"),
     k("C-a x", On::Pane, "ph close PANE", "close it"),
-    k("C-a b", On::Pane, "ph hide PANE", "hide the tab: it runs on without one, asks you as before, and stands under hidden in the overview"),
+    k("C-a b", On::Pane, "ph hide PANE", "hide the tab: it runs on, asks you as before, and stands under hidden in the overview; in a hidden one, give it its tab again"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
     k("C-a m", On::Pane, "ph look sidebar=on", "sidebar, what waits for you: open it and go to it, from inside close it"),
     k("C-a e", On::Any, "ph press C-a e", "the overview with every heading closed but that of the pane in front, and again with all open; in it e alone"),

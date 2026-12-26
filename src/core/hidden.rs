@@ -28,12 +28,29 @@ impl Core {
 
     /// Where he was before the pane in front, among the tabs in the row and the phantom's, but not in one of `not`.
     pub(super) fn was_in(&self, not: &[PaneId]) -> Option<PaneId> {
-        let there = |p: &PaneId| !not.contains(p) && self.tab_of(*p).is_some() && !self.is_hidden(*p);
-        let first = self.tabs.iter().map(|t| t.active);
-        self.trail.back.iter().rev().copied().chain(first).find(there)
+        self.been(not).next()
     }
 
-    /// `ph hide` and `C-a b`. A tab goes as it is if all its panes are named, and else a pane goes without the
+    fn been(&self, not: &[PaneId]) -> impl Iterator<Item = PaneId> {
+        let there = |p: &PaneId| !not.contains(p) && self.tab_of(*p).is_some() && !self.is_hidden(*p);
+        self.trail.back.iter().rev().copied().chain(self.tabs.iter().map(|t| t.active)).filter(there)
+    }
+
+    /// `C-a b`: the tab in front out of the row, and one that is hidden and that he visits into it, for good.
+    pub(super) fn hide_key(&mut self) -> Result<(), String> {
+        let Some(t) = self.tabs.get(self.cur) else { return Ok(()) };
+        if t.hidden {
+            let (id, name) = (t.active, self.called(t.active));
+            self.unhide(id)?;
+            self.say(&name, format!("has a tab again · {} hides it", rows::keyed("C-a b", self.leader)));
+            return Ok(());
+        }
+        let mut ids = Vec::new();
+        t.root.leaves(&mut ids);
+        self.hide(&ids)
+    }
+
+    /// `ph hide`. A tab goes as it is if all its panes are named, and else a pane goes without the
     /// others, which he did not ask to lose. Nothing is done unless all of it can be.
     pub(super) fn hide(&mut self, ids: &[PaneId]) -> Result<(), String> {
         let ids: Vec<PaneId> = ids.iter().map(|id| self.under(*id)).collect();
@@ -65,7 +82,10 @@ impl Core {
             self.tabs.push(Tab { root: Node::Leaf(*id), active: *id, name, zoom: None, arranged: None, hidden: true });
         }
         self.relayout();
-        if let Some(to) = self.front().filter(|f| ids.contains(f)).and_then(|_| self.was_in(&ids)) {
+        // The phantom has a key, so he is there only if no tab is left.
+        let lead = self.lead_tab();
+        let to = self.been(&ids).find(|p| self.tab_of(*p) != lead).or(self.lead());
+        if let Some(to) = to.filter(|_| self.front().is_some_and(|f| ids.contains(&f))) {
             self.focus_pane(to);
         } else if self.front() != old {
             self.mark_seen();
@@ -74,7 +94,7 @@ impl Core {
         Ok(())
     }
 
-    /// `ph show`, and `C-a !` in one that he visits: a tab like any other, the last one, with what he opened beside it.
+    /// `ph show`, and `C-a b` in one that he visits: a tab like any other, the last one, with what he opened beside it.
     pub(super) fn unhide(&mut self, id: PaneId) -> Result<(), String> {
         let ti = self.tab_of(id).ok_or_else(|| format!("{} is in no tab", self.name_of(Some(id))))?;
         self.tabs[ti].hidden = false;
