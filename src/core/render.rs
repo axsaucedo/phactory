@@ -503,7 +503,8 @@ impl Core {
             let marks: Vec<draw::Agent> = fgs.map(|(p, fg)| (Self::shown(p, fg), agent_of(fg))).filter(|m| m.0 != "none").collect();
             counts[4].1 += marks.iter().filter(|m| m.0 == "working").count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
-            tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some(), hidden: t.hidden });
+            let name = if t.hidden && ti == self.cur { self.called(t.active) } else { t.name.clone() };
+            tabs.push(draw::TabView { more, name, marks, active: ti == self.cur, zoom: t.zoom.is_some(), hidden: t.hidden });
         }
         counts[4].1 += self.panes.values().filter(|p| p.unopened && Self::shown(p, &unknown) == "working").count();
         // The rows of the sidebar and of `ph waiting`, one by one: what waits is counted nowhere else.

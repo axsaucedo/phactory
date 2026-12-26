@@ -471,7 +471,7 @@ impl Core {
         } else if k.is('x', none) && let Some(id) = f {
             // Easy to press where he only means to go: what has ended is said.
             let ends = self.panes.get(&id).filter(|p| self.is_hidden(id) && self.front() == Some(id) && p.temp.is_none());
-            let ends = ends.map(|p| (self.row(p).name, if p.state == "working" { ", its work was cut" } else { "" }, p.agent.is_some()));
+            let ends = ends.map(|p| (self.called(id), if p.state == "working" { ", its work was cut" } else { "" }, p.agent.is_some()));
             self.discard(id);
             if let Some((name, cut, agent)) = ends {
                 let find = if agent { format!(" · {} finds it again", rows::keyed("C-a f", self.leader)) } else { String::new() };

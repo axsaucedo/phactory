@@ -19,6 +19,13 @@ impl Core {
         if ti < self.numbered() { ti + 1 } else { 0 }
     }
 
+    /// What he calls the session in a hidden tab, in the row while he visits it and on the status line: as its row in the
+    /// lists has it, since workers have the folder of their session as the name of their tab.
+    pub(super) fn called(&self, id: PaneId) -> String {
+        let r = self.panes.get(&id).map(|p| self.row(p)).unwrap_or_default();
+        if r.agent.is_empty() { r.tab_name } else { r.name }
+    }
+
     /// Where he was before the pane in front, among the tabs in the row and the phantom's, but not in one of `not`.
     pub(super) fn was_in(&self, not: &[PaneId]) -> Option<PaneId> {
         let there = |p: &PaneId| !not.contains(p) && self.tab_of(*p).is_some() && !self.is_hidden(*p);
@@ -80,8 +87,10 @@ impl Core {
         let front = self.front();
         let now = front.map(|f| (f, self.is_hidden(f)));
         let Some((was, again)) = std::mem::replace(&mut self.visit, now) else { return };
-        let Some(p) = self.panes.get(&was).filter(|_| self.is_hidden(was) && self.tab_of(was) != Some(self.cur)) else { return };
-        let (name, back) = (self.row(p).name, if self.trail.ahead.last() == Some(&was) { "C-a O" } else { "C-a o" });
+        if !self.is_hidden(was) || self.tab_of(was) == Some(self.cur) {
+            return;
+        }
+        let (name, back) = (self.called(was), if self.trail.ahead.last() == Some(&was) { "C-a O" } else { "C-a o" });
         let text = format!("is hidden{} · {} goes back to it", if again { " again" } else { "" }, rows::keyed(back, self.leader));
         self.notice = Some((name, text, Instant::now() + SAID));
     }

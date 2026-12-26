@@ -31,23 +31,23 @@ termkeys T Escape Escape
 # 2. Enter on a row visits it.
 termkeys T C-a w / w a t e r
 termkeys T Enter
-expect focus=water T.row.0~="3 apples" T.row.0~="· engine" T.row.0!~="4 "
+expect focus=water T.row.0~="3 apples" T.row.0~="· water" T.row.0!~="4 "
 # The number keys and C-Tab pass it over. He leaves by any way, and it is not there any more.
 termkeys T C-a 3
-expect focus=A T.row.0!~="engine" T.row.43~="engine is hidden again · C-a o goes back to it"
+expect focus=A T.row.0!~="water" T.row.43~="water is hidden again · C-a o goes back to it"
 termkeys T C-a o
-expect focus=water T.row.0~="· engine"
+expect focus=water T.row.0~="· water"
 termkeys T C-a o
-expect focus=A T.row.0!~="engine" T.row.43~="is hidden again · C-a O goes back to it"
+expect focus=S T.row.0!~="water" T.row.43~="water is hidden again · C-a O goes back to it"
 termkeys T C-a O
 expect focus=water
 termkeys T C-a n
-expect focus=p1 T.row.0!~="engine"
+expect focus=p1 T.row.0!~="water"
 # 3. By command, by C-a N (hd03) and in the palette. C-a b leaves it too.
 phrun F focus water
-expect F.code=0 focus=water T.row.0~="· engine"
+expect F.code=0 focus=water T.row.0~="· water"
 termkeys T C-a b
-expect focus=p1 T.row.0!~="engine" T.row.43~="engine is hidden again"
+expect focus=p1 T.row.0!~="water" T.row.43~="water is hidden again"
 termkeys T C-a f
 expect@10 T.screen~="find>"
 termkeys T m i x e r
@@ -57,26 +57,26 @@ expect popup=
 # The overview over it is no leaving.
 focus water
 termkeys T C-a w
-expect T.row.0~="· engine"
+expect T.row.0~="· water"
 termkeys T Escape
-expect focus=water T.row.0~="· engine"
+expect focus=water T.row.0~="· water"
 # 4. What he opens beside it is hidden with it, and comes with it.
 termkeys T C-a s
 expect water.size=68x40
 tab 2
-expect T.row.0!~="engine"
+expect T.row.0!~="water"
 phrun F focus water
-expect water.size=68x40 T.row.0~="· engine"
+expect water.size=68x40 T.row.0~="· water"
 termkeys T C-l
 termkeys T C-a x
-expect focus=water water.size=138x40 T.row.0~="· engine"
+expect focus=water water.size=138x40 T.row.0~="· water"
 # 5. To keep it: C-a ! while he is there, m in the overview, ph show or ph move-pane. It has a number then, and stays.
 termkeys T C-a !
 expect focus=water T.row.0~="4 engine" T.row.0!~="·"
 tab 1
 expect T.row.0~="4 engine"
 phrun M move-pane mixer
-expect M.code=0 M.out=5 focus=p1 T.row.0~="5 engine"
+expect M.code=0 M.out=5 focus=mixer T.row.0~="5 engine"
 phrun M move-pane strings 5
 expect M.code=0 tab.5.panes=mixer,strings
 expect unhandled=0
