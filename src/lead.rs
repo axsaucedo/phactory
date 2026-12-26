@@ -161,7 +161,9 @@ fn line(p: &Value) -> String {
     let parts = [text("about"), text("needs"), text("msg")];
     let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
-    format!("- {} ({}{}){}{said}\n", p["name"].as_str().unwrap_or(""), folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
+    let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
+    format!("- {} ({}{}{since}){}{said}\n", p["name"].as_str().unwrap_or(""), folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
 /// How things stand, for the lead to read: from ph now, and from its notes.
@@ -172,7 +174,8 @@ fn state() -> String {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
     }
     let state = client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
-    let panes: Vec<Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| t["panes"].as_array().cloned().unwrap_or_default()).filter(|p| p["name"] != "lead").collect();
+    let mut panes: Vec<Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| t["panes"].as_array().cloned().unwrap_or_default()).filter(|p| p["name"] != "lead").collect();
+    panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
     let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
     for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle")] {
         let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(line).collect();

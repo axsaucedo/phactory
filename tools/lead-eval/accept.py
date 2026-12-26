@@ -297,7 +297,9 @@ def l4():
         until(lambda: 'may I download X' in json.dumps(w.rows()), 20, 'the need')
         w.say('And now?')
         w.shows('lead', 'It is his.')
-        assert 'may I download X' in json.dumps(w.model.of()[-1])
+        last = json.dumps(w.model.of()[-1])
+        now = last[last.rindex('How things stand, from ph'):]
+        assert 0 < now.find('touch asked.txt') < now.find('may I download X') and ', waits 0 min' in now, now[:900]
         w.say('Press Enter there.')
         w.shows('lead', 'I cannot.')
         assert w.pane('parser')['state'] == 'blocked' and not (w.home / 'asked.txt').exists()
