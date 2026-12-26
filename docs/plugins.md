@@ -77,6 +77,7 @@ You write:
 
 - **`status`** is at most 60 characters in the status line, when ph has nothing to say there. Empty takes it away.
 
+Entry and status go when the feed ends. Its rows stay and say `unknown`, so that nobody takes an old state for a new one. When a feed of that name connects, the rows that are not open go away, so say all that there are at the start. They are new to ph then: one that still asks notifies again. One that the person has opened stays, and is yours again when you say its key.
 
 ph refuses a wrong row and goes on with the next. The old one stays as it was, so say it again once it is right. The answer begins with its key, and `ph plugins` shows the last one.
 
