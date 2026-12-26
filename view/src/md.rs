@@ -309,10 +309,16 @@ impl Md {
             while at < n {
                 let mut len = if hard { setter.suggest_cluster_break(at, width) } else { setter.suggest_line_break(at, width) };
                 len = len.clamp(1, n - at);
+                let mut to = c + chars[c..].iter().take_while(|x| x.1 < at + len).count();
+                // In the middle of a word that is longer than the line: rather after a mark in it.
+                let word = |i: usize| chars.get(i).is_some_and(|x| x.0.is_ascii_alphanumeric());
+                if !hard && word(to - 1) && word(to) && let Some(mark) = chars[c..to].iter().rposition(|x| "/-_.".contains(x.0)) {
+                    to = c + mark + 1;
+                    len = chars[to].1 - at;
+                }
                 let ct = setter.line(CFRange { location: at, length: len });
                 let (mut up, mut down, mut lead) = (0.0, 0.0, 0.0);
                 ct.typographic_bounds(&mut up, &mut down, &mut lead);
-                let to = c + chars[c..].iter().take_while(|x| x.1 < at + len).count();
                 let mut xs: Vec<f64> = chars[c..to].iter().map(|x| ct.offset_for_string_index(x.1, ptr::null_mut())).collect();
                 xs.push(ct.offset_for_string_index(at + len, ptr::null_mut()));
                 out.push(Line { ct, text: chars[c..to].iter().map(|x| if x.0 == '\u{2028}' { ' ' } else { x.0 }).collect(), xs, styles: styles[c..to].to_vec(), up, down });
@@ -446,10 +452,11 @@ impl Md {
     }
 
     fn table(&mut self, align: &[Alignment], rows: &[Row], x: f64, right: f64) {
-        let (n, pad, height) = (align.len(), 13.0 * self.u, 21.0 * self.u);
+        let (n, height) = (align.len(), 21.0 * self.u);
         if n == 0 {
             return;
         }
+        let pad = (13.0 * self.u).min((right - x) / n as f64 / 4.0);
         // A column wants its longest cell and needs its longest word. What is
         // left after the needs goes to each by how much more it wants.
         let (mut need, mut want) = (vec![0f64; n], vec![0f64; n]);
@@ -473,6 +480,17 @@ impl Md {
         let room = right - x - 2.0 * pad * n as f64;
         let least = room / n as f64 / 2.0;
         need.iter_mut().zip(&want).for_each(|(a, w)| *a = a.min(least.max(room / 3.0)).min(*w));
+        // The needs may be more than there is: then the longest give way, and break their words.
+        let (mut left, mut sorted) = (room, need.clone());
+        sorted.sort_by(f64::total_cmp);
+        for (i, a) in sorted.iter().enumerate() {
+            let share = left / (n - i) as f64;
+            if *a > share {
+                need.iter_mut().for_each(|a| *a = a.min(share));
+                break;
+            }
+            left -= a;
+        }
         let (needs, wants): (f64, f64) = (need.iter().sum(), want.iter().sum());
         let widths: Vec<f64> = if wants <= room {
             want.iter().map(|w| w + (room - wants) * if wants > 0.0 { w / wants } else { 1.0 / n as f64 }).collect()
