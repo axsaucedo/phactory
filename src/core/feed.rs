@@ -5,6 +5,7 @@
 use super::pane::{Fg, Pane, env_of};
 use super::views::id_of;
 use super::{Core, Tab};
+use crate::clock::{self, Instant};
 use crate::layout::{Node, PaneId};
 use crate::index;
 use crate::plug::{self, Plugin};
@@ -17,6 +18,7 @@ use std::io::{Read, Seek, Write};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{ChildStdin, Command, Stdio};
+use std::time::Duration;
 
 /// Of all feeds together. Each is a small shell that waits, and one of the 511 terminals of macOS.
 const ROWS: usize = 100;
@@ -25,6 +27,8 @@ const WAITS: &str = "read -r _ && printf '\\033[H\\033[2J' && exec \"$@\"";
 
 /// What is kept of what a feed that ph started says about its errors.
 const LOG: usize = 1 << 20;
+/// After this time one that has ended is started once more.
+const AGAIN: Duration = Duration::from_secs(60);
 /// Ends the job of such a feed once its own input does: that is with ph, however hard that ends.
 const WATCH: &str = "read -r _; kill -HUP -- -$1; sleep 1; kill -KILL -- -$1";
 
@@ -35,6 +39,9 @@ pub(super) struct Started {
     ended: String,
     /// The input of what ends it: held open, and nothing is written.
     watch: Option<ChildStdin>,
+    /// Whether this is the one more start that each has, and when it is due for one that had none.
+    second: bool,
+    again: Option<Instant>,
 }
 
 pub(super) struct Feed {
@@ -53,6 +60,8 @@ pub(super) struct Feed {
     /// in front its name and folder.
     told: BTreeMap<PaneId, [String; 7]>,
     front: (String, String),
+    /// Who waits for him, as it was told last.
+    waiting: Value,
 }
 
 /// What a program says, as a row can show it.
@@ -82,7 +91,7 @@ impl Core {
         // It says anew what there is, so nothing of an earlier run stays that he has not opened.
         let old: Vec<PaneId> = self.panes.values().filter(|p| p.unopened && p.feed == r.name).map(|p| p.id).collect();
         old.into_iter().for_each(|id| self.close_pane(id));
-        self.feeds.push(Feed { sub, name: r.name.clone(), group, entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default() });
+        self.feeds.push(Feed { sub, name: r.name.clone(), group, entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
         None
     }
 
@@ -201,6 +210,10 @@ impl Core {
         let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
         let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
         let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
+        let waiting = self.waiting_json();
+        // By the daemon's clock, or a test that sends it ahead would make each row another one.
+        let mut same = waiting.clone();
+        same.as_array_mut().into_iter().flatten().for_each(|r| r["waiting_since"] = json!(r["waiting_since"].as_i64().unwrap_or(0) + clock::ahead()));
         let mut feeds = std::mem::take(&mut self.feeds);
         let mut gone = Vec::new();
         for f in &mut feeds {
@@ -212,6 +225,11 @@ impl Core {
             if (&f.front.0, &f.front.1) != (&front.1, &front.2) {
                 all.push(self.heard("focus", front.0));
                 f.front = (front.1.clone(), front.2.clone());
+            }
+            // The whole list: its order counts, and what the Mac itself needs is of no pane.
+            if f.waiting != same {
+                all.push(json!({"event": "waiting", "rows": waiting}));
+                f.waiting = same.clone();
             }
             if !all.iter().all(|e| f.sub.push(&frame(b'E', e.to_string().as_bytes()))) {
                 gone.push(f.sub.id);
@@ -242,28 +260,49 @@ impl Core {
 
     // ---- those that ph starts ----
 
-    /// Once, when ph starts. One that ends is not started again, so none can loop.
+    /// When ph starts. One that ends is started once more and then no more, so none can loop.
     pub fn start_feeds(&mut self) {
         for p in plug::all(&self.dir().unwrap_or_default()).iter().filter(|p| !p.get("feed").is_empty()) {
-            let _ = self.start_feed(p);
+            let _ = self.start_feed(p, false);
         }
     }
 
-    fn start_feed(&mut self, p: &Plugin) -> Result<(), String> {
-        let (started, err) = match self.spawn_feed(p) {
-            Ok((pid, watch)) => (Started { pid, ended: String::new(), watch: Some(watch) }, Ok(())),
-            Err(e) => (Started { pid: 0, ended: format!("did not start: {}", short(&e, 100)), watch: None }, Err(e)),
+    fn start_feed(&mut self, p: &Plugin, second: bool) -> Result<(), String> {
+        let (started, err) = match self.spawn_feed(p, second) {
+            Ok((pid, watch)) => (Started { pid, ended: String::new(), watch: Some(watch), second, again: None }, Ok(())),
+            Err(e) => (Started { pid: 0, ended: format!("did not start: {}", short(&e, 100)), watch: None, second, again: None }, Err(e)),
         };
         self.started.insert(p.name.clone(), started);
         err
     }
 
-    fn spawn_feed(&self, p: &Plugin) -> Result<(i32, ChildStdin), String> {
+    pub(super) fn feeds_due(&self) -> Option<Instant> {
+        self.started.values().filter_map(|s| s.again).min()
+    }
+
+    /// Those whose minute is over, but for one that somebody runs by hand now, or that is no plugin any more.
+    pub(super) fn feeds_again(&mut self, now: Instant) {
+        let mut due = Vec::new();
+        for (name, s) in self.started.iter_mut().filter(|s| s.1.again.is_some_and(|t| now >= t)) {
+            s.again = None;
+            due.push(name.clone());
+        }
+        for name in due.iter().filter(|n| !self.feeds.iter().any(|f| f.name == **n)).cloned().collect::<Vec<_>>() {
+            if let Ok(p) = plug::read(&self.dir().unwrap_or_default(), &name).and_then(|p| p.argv("feed").map(|_| p)) {
+                let _ = self.start_feed(&p, true);
+            }
+        }
+        self.dirty |= !due.is_empty();
+    }
+
+    fn spawn_feed(&self, p: &Plugin, second: bool) -> Result<(i32, ChildStdin), String> {
         let (argv, dir) = (p.argv("feed")?, self.dir().ok_or("ph has no folder")?);
         let failed = |e: std::io::Error| e.to_string();
         let data = format!("{dir}/plugins-data/{}", p.name);
         std::fs::create_dir_all(&data).map_err(failed)?;
-        let mut log = std::fs::File::create(format!("{data}/feed.log")).map_err(failed)?;
+        // The second start keeps what the first one said, which is why it ended.
+        let mut log = std::fs::OpenOptions::new().create(true).write(true).truncate(!second).open(format!("{data}/feed.log")).map_err(failed)?;
+        log.seek(std::io::SeekFrom::End(0)).map_err(failed)?;
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..]).current_dir(&p.dir).envs(p.env()).env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         pty::take_signals(&mut cmd);
@@ -298,13 +337,14 @@ impl Core {
         if let Some(id) = self.feeds.iter().find(|f| f.name == name).map(|f| f.sub.id) {
             self.feed_gone(id); // or the new one would find its name taken
         }
-        self.start_feed(&p).map(|_| format!("the feed of {name} is started"))
+        self.start_feed(&p, false).map(|_| format!("the feed of {name} is started"))
     }
 
     /// A program ended: was it one of these?
     pub(super) fn feed_ended(&mut self, pid: i32, status: &str) -> bool {
         let Some(s) = self.started.values_mut().find(|s| s.pid == pid && s.ended.is_empty()) else { return false };
         (s.ended, s.watch) = (format!("ended with {status}"), None);
+        s.again = (!s.second).then(|| Instant::now() + AGAIN);
         self.dirty = true;
         true
     }
@@ -321,7 +361,8 @@ impl Core {
                 None => "not connected",
             };
             let rows: Vec<Value> = self.panes.values().filter(|p| p.feed == *name).map(|p| json!({"pane": p.name, "name": p.called, "state": Self::shown(p, &Fg::default()), "message": p.msg, "open": !p.unopened})).collect();
-            (name.clone(), json!({"feed": state, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "refused": f.map_or("", |f| &f.refused), "rows": rows}))
+            let again = f.is_none() && self.started.get(name).is_some_and(|s| s.again.is_some());
+            (name.clone(), json!({"feed": state, "again": again, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "refused": f.map_or("", |f| &f.refused), "rows": rows}))
         };
         json!({"path": std::env::var("PATH").unwrap_or_default(), "feeds": names.into_iter().map(of).collect::<serde_json::Map<_, _>>()})
     }

@@ -16,7 +16,9 @@ What stays on the screen belongs to the connection, so it cannot outlive its pro
 ## Decisions, each with my recommendation
 
 1. **The format.** *ph's own `plugin.conf` (recommended, answered yes).* The format that Claude Code and Codex share brings ph nothing: neither runs or checks ph's part.
+3. **Who starts a feed.** *ph, by a line `feed = COMMAND`, when ph starts (recommended).* If it ends, the sidebar line says `ended`, and a minute later ph starts it once more, by the owner's word of 2026-12-26. After a second end it stays ended until `ph plugins restart NAME`. That way a broken plugin cannot loop. The other way, that a person starts each feed by hand, means that they are never running.
 4. **What an author or agent can check.** *`ph plugins` (recommended)* lists each plugin with its key, whether its feed runs, what it shows at this moment, and what is wrong with its file. The fresh agents could not see the sidebar by any command.
+   - **Its own test,** by a line `test = COMMAND` and `ph plugins test NAME` (his yes of 2026-12-26). A program and not a list of steps, against a ph of its own that nobody sees.
 5. **A row that he has opened** *is saved like any pane and comes back after a restart (recommended).* A row that is not open comes back when its feed says it again.
 6. **ph's own views** (overview, automations, settings) *stay built in (recommended).* A copy of one as a plugin worked, but nothing got better by it.
 

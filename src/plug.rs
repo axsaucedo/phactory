@@ -4,10 +4,19 @@
 // view (core/popup.rs) and a file (view.rs).
 use crate::{client, layout, rows};
 use serde_json::{Value, json};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// What a plugin.conf can say. Another line may be a later ph's: it is ignored, and `ph plugins` says so.
-const LINES: [&str; 8] = ["about", "run", "view", "key", "place", "size", "opens", "feed"];
+const LINES: [&str; 9] = ["about", "run", "view", "key", "place", "size", "opens", "feed", "test"];
+
+/// How long the test of a plugin may take.
+const TEST: Duration = Duration::from_secs(120);
+/// Beside a test: runs its ph, and ends that and deletes the folder once its own input ends, which is with the `ph` that
+/// tests, however hard that ends.
+const BESIDE: &str = "d=$1; shift; \"$@\" < /dev/null > \"$d/daemon.log\" 2>&1 & read -r _; kill $!; wait $!; rm -rf -- \"$d\"";
 
 pub struct Plugin {
     pub name: String,
@@ -128,7 +137,7 @@ impl Plugin {
         for key in ["key", "opens"].into_iter().filter(|k| !self.get(k).is_empty() && self.get("view").is_empty()) {
             out.push(format!("{key} needs a line view = COMMAND, the program to open"));
         }
-        out.extend(["run", "view", "feed"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| k != "run").map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
+        out.extend(["run", "view", "feed", "test"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| !["run", "test"].contains(&k)).map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
         out.extend(self.key(all).err().into_iter().chain(self.place().err()));
         out.extend(layout::shares(self.get("size"), (0, 0), 1).err().map(|e| format!("size: {e}")));
         for k in self.opens() {
@@ -144,13 +153,43 @@ impl Plugin {
 
     /// `ph NAME ARGS`: its program takes the place of this one. Only comes back with why not.
     pub fn run(&self, args: &[String]) -> String {
-        use std::os::unix::process::CommandExt;
         let argv = match self.argv("run") {
             Ok(argv) => argv,
             Err(e) => return format!("{}: {e}", self.name),
         };
-        let e = std::process::Command::new(&argv[0]).args(&argv[1..]).args(args).envs(self.env()).env("PH_DIR", client::dir()).env("PH_SOCK", client::sock()).exec();
+        let e = Command::new(&argv[0]).args(&argv[1..]).args(args).envs(self.env()).env("PH_DIR", client::dir()).env("PH_SOCK", client::sock()).exec();
         format!("{}: cannot run {}: {e}", self.name, argv[0])
+    }
+
+    /// Its test, once the ph on this socket answers. It stands for the person, so it is not told that it is a plugin, and
+    /// may press keys and open popups.
+    fn tested(&self, sock: &str, clean: impl Fn(&mut Command)) -> Result<(), String> {
+        let (argv, start) = (self.argv("test")?, Instant::now());
+        while client::raw(sock, r#"{"op":"version"}"#).is_empty() {
+            if start.elapsed() > Duration::from_secs(10) {
+                return Err(format!("the ph for the test of {} does not answer", self.name));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // A popup needs a tab to stand over.
+        let mut tab = Command::new(&self.env()[1].1);
+        clean(&mut tab);
+        tab.args(["new", "-n", "person", "-c"]).arg(&self.dir).arg("/bin/sh").stdout(Stdio::null()).status().map_err(|e| e.to_string())?;
+        let mut cmd = Command::new(&argv[0]);
+        clean(&mut cmd);
+        let mut c = cmd.args(&argv[1..]).current_dir(&self.dir).env("PH_BIN", &self.env()[1].1).stdin(Stdio::null()).spawn().map_err(|e| format!("cannot run {}: {e}", argv[0]))?;
+        let start = Instant::now();
+        loop {
+            match c.try_wait().map_err(|e| e.to_string())? {
+                Some(s) if s.success() => return Ok(()),
+                Some(s) => return Err(format!("the test of {} failed: it {}", self.name, s.code().map_or(format!("ended by {s}"), |n| format!("ended with {n}")))),
+                None if start.elapsed() > TEST => {
+                    let _ = c.kill().and_then(|_| c.wait());
+                    return Err(format!("the test of {} failed: it was not over after {} seconds", self.name, TEST.as_secs()));
+                }
+                None => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
     }
 
     /// Its line in `ph help`.
@@ -188,7 +227,7 @@ pub fn list(as_json: bool) -> String {
         let (f, text) = (&now["feeds"][name], |v: &Value| v.as_str().unwrap_or_default().to_string());
         let feed = if f["feed"].is_null() && !p.get("feed").is_empty() { "not started".into() } else { text(&f["feed"]) };
         if as_json {
-            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "entry": f["entry"], "status": f["status"], "refused": f["refused"], "rows": f["rows"], "problems": problems}).to_string(), leader);
+            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "again": f["again"] == true, "entry": f["entry"], "status": f["status"], "refused": f["refused"], "rows": f["rows"], "problems": problems}).to_string(), leader);
         }
         let has: Vec<String> = [command, key, opens.join(" ")].into_iter().filter(|h| !h.is_empty()).collect();
         let rows: Vec<String> = f["rows"].as_array().into_iter().flatten().map(|r| format!("{} {}", text(&r["pane"]), text(&r["state"]))).collect();
@@ -196,7 +235,7 @@ pub fn list(as_json: bool) -> String {
         let shows: Vec<String> = shows.into_iter().filter(|s| !s.1.is_empty()).map(|s| format!("{}: {}", s.0, s.1)).collect();
         let (log, refused) = (format!("; its errors are in {dir}/plugins-data/{name}/feed.log"), text(&f["refused"]));
         let refused = if refused.is_empty() { refused } else { format!("refused last: {refused}{log}") };
-        let again = if p.get("feed").is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { &log } else { "" }) };
+        let again = if p.get("feed").is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { log.clone() } else { String::new() }) + if f["again"] == true { "; ph starts it once more, a minute after it ended" } else { "" } };
         let lines = [format!("{name}: {}", p.get("about")), has.join(", "), shows.join("; "), refused, again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
         rows::keyed(&lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n    "), leader)
     };
@@ -207,6 +246,46 @@ pub fn list(as_json: bool) -> String {
         (_, true) => format!("no plugins in {dir}/plugins"),
         _ => each.join("\n"),
     }
+}
+
+/// `ph plugins test NAME`: its own test, against a ph with a folder of its own and only this plugin in it.
+pub fn test(name: &str) -> Result<String, String> {
+    let mine = read(&client::dir(), name)?;
+    mine.argv("test")?;
+    let wrong = mine.problems(&[], None);
+    if !wrong.is_empty() {
+        return Err(format!("{name} is not tested yet: {}", wrong.join("; ")));
+    }
+    let failed = |e: std::io::Error| format!("cannot test {name}: {e}");
+    let dir = std::env::temp_dir().join(format!("ph-test-{}", std::process::id())).display().to_string();
+    let sock = format!("{dir}/s");
+    if sock.len() > 103 {
+        return Err(format!("the path of a socket is too long for macOS: {sock}; set TMPDIR to a shorter folder"));
+    }
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).map_err(failed)?;
+    let me = std::env::current_exe().map_err(failed)?;
+    // None of the variables of the ph he works in, and nothing of this one reaches his screen or his Mac.
+    let clean = |c: &mut Command| {
+        std::env::vars_os().filter(|v| v.0.to_string_lossy().starts_with("PH_")).for_each(|v| _ = c.env_remove(v.0));
+        c.env("PH_DIR", &dir).env("PH_SOCK", &sock);
+    };
+    let mut beside = Command::new("/bin/sh");
+    beside.args(["-c", BESIDE, "beside", &dir]).arg(&me).args(["daemon", &sock, &format!("{dir}/layout.json"), &format!("{dir}/log.jsonl")]);
+    clean(&mut beside);
+    beside.env("PH_STORES", &dir).env("PH_NOTIFY_DRY", format!("{dir}/banners")).env("PH_CAFFEINATE", "/usr/bin/true").env("PH_LOAD_FILE", format!("{dir}/load")).env("PH_LOGIN_FILE", format!("{dir}/login"));
+    let copied = std::fs::create_dir(format!("{dir}/plugins")).and_then(|_| Command::new("/bin/cp").arg("-R").arg(&mine.dir).arg(format!("{dir}/plugins/{name}")).status());
+    // Of a group of its own, or a Ctrl-C would end it before it has cleaned up.
+    let mut beside = beside.process_group(0).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(failed)?;
+    let ended = copied.map_err(failed).and_then(|c| if c.success() { read(&dir, name) } else { Err(format!("cannot copy {}", mine.dir.display())) }).and_then(|p| p.tested(&sock, clean));
+    let log = std::fs::read_to_string(format!("{dir}/plugins-data/{name}/feed.log")).unwrap_or_default();
+    drop(beside.stdin.take());
+    let _ = beside.wait();
+    ended.map(|_| format!("{name}: its test passed")).inspect_err(|_| {
+        if !log.is_empty() {
+            eprintln!("what its feed wrote to its errors:\n{}", log.trim_end());
+        }
+    })
 }
 
 /// What `ph help` says of them, or nothing without any.

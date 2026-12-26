@@ -259,7 +259,7 @@ impl Core {
         let mut all = self.waiting();
         all.sort_by_key(|i| std::cmp::Reverse((i.since, i.n)));
         // Its clock is ahead of the machine's in a test.
-        let ahead = clock::epoch() - crate::index::now();
+        let ahead = clock::ahead();
         all.iter().map(|i| {
             let p = self.pane_named(&i.pane);
             let state = if !i.run.is_empty() { "blocked" } else { p.map_or("gone", |p| self.shown_now(p)) };
