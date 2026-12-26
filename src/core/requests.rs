@@ -203,7 +203,7 @@ impl Core {
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
         }
-        if let Some(p) = target.and_then(|id| self.panes.get(&id)).filter(|p| p.unopened && matches!(r.op.as_str(), "split" | "zoom" | "resize-pane" | "swap-pane" | "move-pane")) {
+        if let Some(p) = target.and_then(|id| self.panes.get(&id)).filter(|p| p.unopened && matches!(r.op.as_str(), "split" | "zoom" | "resize-pane" | "swap-pane" | "move-pane" | "ui")) {
             return Some(Reply::err(p.not_open()));
         }
         // Who asks is not the owner: his typing stays where it was.
