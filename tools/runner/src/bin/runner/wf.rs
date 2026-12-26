@@ -80,6 +80,10 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
             continue;
         }
         let w = fields(l).map_err(|e| format!("{name}:{}: {e}", i + 1))?;
+        // Such a line can lose its quotes in a pane and end programs that are not the test's.
+        if let Some(bad) = ["pkill", "killall"].into_iter().find(|k| l.contains(k)) {
+            return Err(format!("{name}:{}: {bad} is not run: it ends whatever fits its pattern, on the whole Mac. Stop a process by the pid that the test wrote down when it started it", i + 1));
+        }
         // A word that says nothing to check would pass for ever.
         if l.starts_with("expect") {
             let bad = w.iter().skip(1).map(|w| lossy(w)).find(|w| condition(w).is_none());

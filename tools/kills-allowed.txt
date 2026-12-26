@@ -1,0 +1,6 @@
+# What `make lint` lets keep a command that finds processes by name (kill-check in the Makefile): a regular
+# expression for FILE:LINE:TEXT, then why. Only for text that is not run, or that says not to do it.
+^tools/kills-allowed\.txt:                              # this list
+^tools/runner/src/bin/runner/wf\.rs:[0-9]+: +if let Some\(bad\) = \["pkill", "killall"\] # the runner's own refusal
+^docs/walkthrough\.html:                                # shows the code of an old commit
+^tools/lead-eval/accept\.py:[0-9]+: +for pid in subprocess\.run\(\['pgrep', '-f', '%s \.\*--name lead' # OPEN: does find what it ends by a pattern, though only below its own daemon. Another branch is changing this file: goes when that one is in
