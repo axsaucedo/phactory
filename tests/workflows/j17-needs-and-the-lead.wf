@@ -21,7 +21,7 @@ expect@5 A.state=working W.code=0 W.out~="A needs: 4 downloads\nsince " J.out~="
 phrun T tell A "go on"
 expect T.code=0 T.out="A queued" A.kind=needs A.msg="4 downloads"
 write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
-phbg X wait --any
+phbg X wait --any --since W.since
 sleep 300
 say S sh cue.sh finish
 # It takes what was queued, and stops after that.

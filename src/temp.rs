@@ -346,6 +346,8 @@ fn remove_empty(d: &Path) -> std::io::Result<()> {
 pub struct Start<'a> {
     /// Empty for a shell, with the prompt as the command to run in it, if any.
     pub agent: &'a str,
+    /// What its pane is called, or empty for the next number. Not in a popup.
+    pub name: &'a str,
     pub prompt: &'a str,
     /// Run it in this folder instead of a temporary one of its own.
     pub project: Option<&'a str>,
@@ -418,7 +420,7 @@ fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, Str
         "--below" => ("split", "v"),
         _ => ("split", "h"),
     };
-    let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "temporary": temporary, "parent": parent, "no_focus": s.no_focus}))?;
+    let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "name": s.name, "temporary": temporary, "parent": parent, "no_focus": s.no_focus}))?;
     if !line.is_empty() {
         client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(line)}))?;
     }

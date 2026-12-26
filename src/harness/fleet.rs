@@ -186,14 +186,15 @@ pub fn news(events: &mut Vec<Event>, f: &Fleet) -> Vec<String> {
     out
 }
 
-/// All that happens from now on, a wait at a time: nothing is lost between two.
+/// All that happens from now on, a wait at a time: nothing is lost between two. What stood before
+/// is in the lead's first words, which cost no thought (h10), so it is no reason for one here.
 pub fn follow(me: &str, heard: &dyn Fn(Vec<Value>) -> bool) {
     let mut since = json!(0);
     loop {
         let ask = json!({"op": "wait", "any": true, "since": since, "stall_ms": stall().as_millis() as u64});
         let v: Value = client::ask(me, ask).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         match v["events"].as_array() {
-            Some(e) if !heard(e.clone()) => return,
+            Some(e) if !heard(e.iter().filter(|e| e["standing"] != true).cloned().collect()) => return,
             Some(_) => since = v["since"].clone(),
             None => std::thread::sleep(Duration::from_secs(1)),
         }
