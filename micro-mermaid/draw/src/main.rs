@@ -7,12 +7,12 @@
 #![allow(dead_code)]
 
 // ph-view's source as it is, not a copy, as in the trial of merman.
-#[path = "../../../../../../../../view/src/code.rs"]
+#[path = "../../../view/src/code.rs"]
 mod code;
-#[path = "../../../../../../../../view/src/page.rs"]
+#[path = "../../../view/src/page.rs"]
 mod page;
 mod md {
-    include!("../../../../../../../../view/src/md.rs");
+    include!("../../../view/src/md.rs");
     include!("png.rs");
     #[cfg(feature = "engine")]
     include!("mermaid.rs");

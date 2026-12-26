@@ -2,6 +2,11 @@
 // checked on random ones too. Each letter is 8 wide and 17 high here: no font is needed.
 use micro_mermaid::{Drawing, Face, Look, Point, Role, Shape, Step, draw};
 
+/// The diagrams of the trial stay with its reports. They are not in the crate: many are other people's.
+fn samples() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/adrs/001-agentic-multiplexer/research/spikes/micro-mermaid/samples")
+}
+
 fn place(source: &str) -> Drawing {
     draw(source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
 }
@@ -215,7 +220,7 @@ fn an_error_names_its_line_and_the_word() {
 
 #[test]
 fn a_broken_source_is_an_error_and_not_a_crash() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
+    let dir = samples();
     for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
         let source: Vec<char> = std::fs::read_to_string(f).unwrap().chars().collect();
         for i in 0..source.len() {
@@ -296,7 +301,7 @@ fn arrows_between_two_groups_do_not_cross_if_they_need_not() {
 
 #[test]
 fn all_diagrams_of_kaos_are_drawn() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/kaos");
+    let dir = samples().join("kaos");
     let files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "mmd")).collect();
     assert_eq!(files.len(), 36);
     for f in files {
@@ -311,7 +316,7 @@ fn all_diagrams_of_kaos_are_drawn() {
 /// read now. The 14 that are left are 13 of other kinds and one with shapes that are not drawn.
 #[test]
 fn the_fresh_blocks_that_are_drawn_have_no_faults() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/fresh");
+    let dir = samples().join("fresh");
     let files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "mmd")).collect();
     let mut drawn = 0;
     for f in &files {
