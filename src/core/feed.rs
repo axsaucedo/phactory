@@ -47,7 +47,7 @@ pub(super) struct Feed {
     line: String,
     /// What it was told last: of every pane its name, state, kind and message, and of the one
     /// in front its name and folder.
-    told: BTreeMap<PaneId, [String; 4]>,
+    told: BTreeMap<PaneId, [String; 6]>,
     front: (String, String),
 }
 
@@ -177,7 +177,8 @@ impl Core {
             return;
         }
         let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
-        let now: BTreeMap<PaneId, [String; 4]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone()])).collect();
+        let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
+        let now: BTreeMap<PaneId, [String; 6]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p)])).collect();
         let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
         let mut feeds = std::mem::take(&mut self.feeds);
         let mut gone = Vec::new();
