@@ -23,8 +23,5 @@ expect mind.calls=
 focus S
 phrun H harness
 expect H.code=0 focus=lead tabs=5
-# As text it has no colours and no control characters.
-phrun P harness --print
-expect P.code=0 P.out~="waits for you\n  ▲ docs" P.out~="◐ parser" P.out!~="\x1b"
 # Its folder is there, for him to read.
 expect lead/tasks.md~="## Waits for you" lead/rules.md~="# Rules"

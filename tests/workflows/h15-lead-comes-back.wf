@@ -16,7 +16,16 @@ expect@15 lead.text~="› where is the parser" lead.text~="φ The parser is at r
 write mind "{\"say\":\"Still round 3.\",\"actions\":[]}\n"
 say lead and now?
 expect@10 lead.text~="φ Still round 3." mind.log~="lead: The parser is at round 3." mind.calls.last~="--model haiku"
+# The program is killed, and what ph started starts it again.
+newtab K /bin/sh -c "sleep 3; for p in $(pgrep -P $PPID); do pkill -9 -P $p -f 'harness --resume'; done; sleep 2; echo killed; sleep 60"
+expect@10 K.text~="killed"
+write mind "{\"say\":\"I am back.\",\"actions\":[]}\n"
+expect@10 lead.text~="1 on the list."
+say lead are you there
+expect@10 lead.text~="φ I am back." lead.text~="φ Still round 3." mind.log~="lead: Still round 3."
+phrun R close K
+# All of it is killed, and ph harness opens it again in the place of the dead one.
 signal lead 9
 gone lead
 phrun H harness
-expect@10 focus=lead tabs=2 lead.text~="φ Still round 3." lead.text~="1 on the list."
+expect@10 focus=lead tabs=2 lead.text~="φ I am back." lead.text~="1 on the list."

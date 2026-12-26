@@ -69,7 +69,10 @@ impl Lead {
         let chosen = self.chosen();
         let of = |line: Line, pane: &str| Row { line, pane: pane.into(), on: chosen.as_deref() == Some(pane) };
         let waits: Vec<_> = self.fleet.sessions().filter(|p| matches!(p.shown.as_str(), "blocked" | "error")).collect();
-        if !waits.is_empty() || self.need.is_some() {
+        // What it noted for him, but for the sessions that say it themselves.
+        let mut noted = known::tasks(&self.tasks, "Waits for you");
+        noted.retain(|t| !waits.iter().any(|p| t.starts_with(&p.title)));
+        if !waits.is_empty() || !noted.is_empty() || self.need.is_some() {
             out.push(head("waits for you", amber));
             for t in self.need.iter().flat_map(|n| wrap(n, width.saturating_sub(4))) {
                 out.push(row(vec![(amber, false, "  ".into()), (BRIGHT, false, t)]));
@@ -81,6 +84,7 @@ impl Lead {
                     out.push(of(vec![(c, false, format!("    {t}"))], &p.name));
                 }
             }
+            out.extend(noted.iter().take(6).map(|t| row(vec![(BRIGHT, false, format!("  {}", cut(t, width.saturating_sub(3))))])));
             out.push(row(vec![]));
         }
         let now = known::tasks(&self.tasks, "Now");
@@ -117,15 +121,13 @@ impl Lead {
         if self.fleet.sessions().next().is_none() {
             out.push(row(vec![(FAINT, false, "no sessions yet".into())]));
         }
-        for (name, c) in [("Waits for you", amber), ("Next", self.colours[0])] {
-            let all = known::tasks(&self.tasks, name);
-            if !all.is_empty() {
-                out.push(row(vec![]));
-                out.push(head(&name.to_lowercase(), c));
-                out.extend(all.iter().take(6).map(|t| row(vec![(PLAIN, false, format!("  {t}"))])));
-                if all.len() > 6 {
-                    out.push(row(vec![(FAINT, false, format!("  and {} more", all.len() - 6))]));
-                }
+        let next = known::tasks(&self.tasks, "Next");
+        if !next.is_empty() {
+            out.push(row(vec![]));
+            out.push(head("next", self.colours[0]));
+            out.extend(next.iter().take(6).map(|t| row(vec![(PLAIN, false, format!("  {}", cut(t, width.saturating_sub(3))))])));
+            if next.len() > 6 {
+                out.push(row(vec![(FAINT, false, format!("  and {} more", next.len() - 6))]));
             }
         }
         out
@@ -147,7 +149,7 @@ impl Lead {
             };
             // What it did takes one row each: the talk is what he reads.
             let rows = if who == "ph" { vec![cut(text, width.saturating_sub(3))] } else { wrap(text, width.saturating_sub(3)) };
-            for (i, t) in rows.into_iter().enumerate() {
+            for (i, t) in rows.into_iter().map(|t| t.replace("**", "")).enumerate() {
                 out.push(row(vec![(c, true, if i == 0 { mark } else { "  " }.into()), (ink, false, t)]));
             }
         }
@@ -176,12 +178,6 @@ impl Lead {
         row(line)
     }
 
-    /// All of it as plain text, for a pipe.
-    pub fn print(&self, width: usize) -> String {
-        let all = std::iter::once(self.head()).chain([row(vec![])]).chain(self.fleet_rows(width));
-        all.map(|r| paint(&r, width, false).trim_end().to_string() + "\n").collect()
-    }
-
     /// The picture. Notes which pane is where, for the clicks.
     pub fn draw(&mut self, (width, height): (usize, usize)) -> String {
         let colour = std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
@@ -200,7 +196,7 @@ impl Lead {
         fleet.drain(..(on + 1).saturating_sub(part));
         fleet.resize(part, Row::default());
         let said = self.said_rows(left);
-        let part = if wide { room } else { room - part };
+        let part = if wide { room } else { room.saturating_sub(part + 1) };
         self.back = self.back.min(said.len().saturating_sub(part));
         let end = said.len() - self.back;
         let mut talk: Vec<Row> = said[end.saturating_sub(part)..end].to_vec();
@@ -220,6 +216,7 @@ impl Lead {
                 lines.push(format!(" {}", paint(b, right, colour)));
                 self.targets.push((i + 2, 0, b.pane.clone()));
             }
+            lines.push(rule(width));
             lines.extend(talk.iter().map(|a| format!(" {}", paint(a, left, colour))));
         }
         lines.push(rule(width));

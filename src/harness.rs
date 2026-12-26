@@ -16,7 +16,7 @@ use crate::quick::{Box as Field, Did, Raw, out, size};
 use crate::vt::{Key, Mods};
 use serde_json::json;
 use std::collections::BTreeSet;
-use std::io::{IsTerminal, Read};
+use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -93,11 +93,6 @@ pub fn run(a: &[String]) -> Result<String, String> {
     let model = after("--model").unwrap_or_else(|| "sonnet".into());
     let inside = a.iter().any(|x| x == "--session-id" || x == "--resume");
     let (tx, rx) = channel();
-    if a.iter().any(|x| x == "--print") || (inside && !std::io::stdout().is_terminal()) {
-        let mut l = Lead::new(LEAD.into(), model, tx);
-        l.fleet = fleet::now(LEAD)?;
-        return Ok(l.print(100).trim_end().into());
-    }
     if !inside {
         let me = client::my_pane();
         // One that was killed leaves its pane behind, with what it said last.
@@ -117,6 +112,14 @@ pub fn run(a: &[String]) -> Result<String, String> {
         return Err("the lead runs in a pane of ph: ph harness opens it".into());
     }
     known::setup()?;
+    // What ph started only starts it again when it is killed or crashes, and so it comes back by itself.
+    while a.iter().any(|x| x == "--session-id") {
+        let (began, exe) = (Instant::now(), std::env::current_exe().map_err(|e| e.to_string())?);
+        let end = Command::new(exe).args(["harness", "--resume", LEAD, "--model", &model]).status().map_err(|e| e.to_string())?;
+        if end.success() || began.elapsed() < Duration::from_secs(2) {
+            return if end.success() { Ok(String::new()) } else { Err(format!("the lead ended at once: {end}. ph harness starts it again")) };
+        }
+    }
     let mut l = Lead::new(me, model, tx);
     let tty = Raw::enter();
     out(MOUSE);
