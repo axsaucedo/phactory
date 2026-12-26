@@ -252,7 +252,7 @@ pub struct Core {
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
-    /// The pane `C-a N` went to last, and since when it was waiting then.
+    /// The pane `C-a n` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
     /// When to interrupt him with a notification.
     notify: Notify,
@@ -1508,7 +1508,7 @@ impl Core {
         self.focus_moved(old);
     }
 
-    /// `C-a N`: go to the next pane that waits for the owner, as the status
+    /// `C-a n`: go to the next session that waits for the owner, as the status
     /// line counts them, in the order of the sidebar, and round again. The place in
     /// the round is what the pane jumped to last waits for and since when, not which
     /// panes still wait, since looking at a finished one takes it off.
@@ -1523,7 +1523,7 @@ impl Core {
         } else {
             let here = f.and_then(|id| since(self.panes.get(&id)?)).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.say(&rows::keyed("C-a N", self.leader), say.into());
+            self.say(&rows::keyed("C-a n", self.leader), say.into());
         }
     }
 

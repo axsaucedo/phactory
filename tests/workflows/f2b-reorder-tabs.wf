@@ -13,5 +13,5 @@ keys C-a 1
 expect focus=C active=1
 movetab 1 3
 expect tab.3.panes=C active=3 focus=C tab.1.panes=A
-keys C-a n
+keys C-Tab
 expect active=1 focus=A

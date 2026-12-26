@@ -63,16 +63,16 @@ expect W.out~="\"who\":\"ends\"" W.out~="\"who\":\"asks\"" W.out~="\"who\":\"nee
 termkeys T C-a m
 expect T.screen~="│▌ hidden, of boss" 
 termkeys T Escape
-# 7. C-a N goes round them in the order of the sidebar, each as a visit: what holds up work, then what broke off, then what is to read.
-termkeys T C-a N
+# 7. C-a n goes round them in the order of the sidebar, each as a visit: what holds up work, then what broke off, then what is to read.
+termkeys T C-a n
 expect focus=asks T.row.0~="· asks"
-termkeys T C-a N
+termkeys T C-a n
 expect focus=needs T.row.0~="· needs" T.row.0!~="· asks"
-termkeys T C-a N
+termkeys T C-a n
 expect focus=fails T.row.0~="· fails"
-termkeys T C-a N
+termkeys T C-a n
 expect focus=dies
-termkeys T C-a N
+termkeys T C-a n
 expect focus=ends T.row.0~="· ends" T.screen!~="│  60 frames "
 # He has read that one, so it is off the list, and the others stay until he deals with them.
 tab 1

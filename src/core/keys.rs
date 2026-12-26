@@ -546,14 +546,13 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.text == "N" {
+        } else if k.is('n', none) || k.text == "N" {
+            // `N` was this key until 26 December 2026, and is it for one version more. It is in no list.
             self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");
         } else if k.is('g', none) {
             let _ = self.go_lead();
-        } else if k.is('n', none) {
-            self.switch_tab(0, 1);
         } else if k.is(self.leader, Mods::CTRL) {
             self.type_key(None, k); // pressed twice it is the program's
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {

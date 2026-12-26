@@ -1,6 +1,6 @@
 # An agent opens a page while he is elsewhere: nothing comes in front of him. The page stands over
 # that agent's own pane, whose row says that it waits, as a session that needs him does: the count,
-# one notification, and C-a N goes there. It says so until he closes the page, and only then is
+# one notification, and C-a n goes there. It says so until he closes the page, and only then is
 # the file with his notes there. The owner, 2026-12-26, to a page over the agent's own pane and
 # never in front of him: "yes".
 # Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
@@ -39,21 +39,21 @@ say S clear; sh view.sh A
 expect S.text~="a page is open over A (p4); one at a time"
 say S clear; sh view.sh B
 expect focus=S active=1 tab.2.panes=A,p4,B,p5 p5.over=B B.state=blocked B.msg="read doc.md"
-# C-a N goes to the one that has waited longest: the page has the keys.
-termkeys G C-a N
+# C-a n goes to the one that has waited longest: the page has the keys.
+termkeys G C-a n
 expect focus=p4 active=2 G.screen~="c note" A.state=blocked W.code=
 advance 6000
 expect@5 banners.last="clear	A"
-termkeys G C-a N
+termkeys G C-a n
 expect focus=p5
-termkeys G C-a N
+termkeys G C-a n
 expect focus=p4
 termkeys G c g o o d Enter
 expect G.screen~="noted at line"
 # He can go away from it and come back.
 termkeys G M-1
 expect focus=S A.state=blocked W.code= p4.over=A
-termkeys G C-a N
+termkeys G C-a n
 expect focus=p4
 termkeys G q
 expect W.code=0 focus=A tab.2.panes=A,B,p5 A.shown=idle A.kind= A.msg= B.state=blocked
@@ -75,7 +75,7 @@ write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 focus S
 say S sh cue.sh ask
 expect A.state=blocked A.kind=permission
-termkeys G C-a N
+termkeys G C-a n
 expect focus=p6
 termkeys G q
 expect focus=A A.state=blocked A.kind=permission
@@ -92,7 +92,7 @@ say S clear; sh view.sh A
 expect p8.over=A
 say S PH_PANE=A $PH_BIN move-pane p8
 expect side_at=A tab.3.panes=p8 focus=S p8.over=
-termkeys G Escape C-a N
+termkeys G Escape C-a n
 expect G.screen~="c note"
 kill p8
 kill p7
