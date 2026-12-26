@@ -1,27 +1,52 @@
-// What ph adds to the system prompt of an agent that it starts: the standing rules (rules.md), who its master is
-// and where its brief is. The owner, 26 December 2026, of the rules in his instruction files: "this MUST be on the
-// agent md and honestly also in the system prompt append". Not here: the lines that ph setup writes into those files.
+// What ph adds to the system prompt of an agent that it starts: the text of its level (levels/), who its master is and
+// where its brief is. The owner, 26 December 2026: "this MUST be on the agent md and honestly also in the system prompt
+// append", and of one text for all: "each of these should be diff levels". Not here: writing the standing rules, which
+// hold on every level, into his instruction files (setup.rs).
 use crate::{agents, client};
 use std::path::Path;
 
 pub const RULES: &str = include_str!("rules.md");
-/// The variable of a pane that says which session opened it, for this and for an agent that takes no such text.
+/// The variable of a pane that says which session opened it, also for an agent that takes no such text.
 pub const MASTER: &str = "PH_MASTER";
 
-/// The rules and what ph knows of this one session. `var` reads its environment.
+/// The level of a session below the phantom, `main` or `slave`.
+pub const LEVEL: &str = "PH_LEVEL";
+/// The phantom's own, which lead.rs and the wrapper give it.
+pub const PHANTOM: &str = include_str!("levels/phantom.md");
+const MAIN: &str = include_str!("levels/main.md");
+const SLAVE: &str = include_str!("levels/slave.md");
+
+/// What the pane of a new session says of its place: none for one that he starts himself, which has only the rules in
+/// his own file. What the phantom starts with a name leads a project, unless it says otherwise; a quick prompt has none
+/// and is one piece of work. Not a line in the brief: ph would have to understand it, and the text comes before it.
+pub fn place(master: Option<String>, name: &str, level: &str) -> Vec<(&'static str, String)> {
+    let level = match (level, &master) {
+        ("", None) => return Vec::new(),
+        ("", Some(m)) if m == client::PHANTOM && !name.is_empty() => "main",
+        ("", Some(_)) => "slave",
+        (l, _) => l,
+    };
+    [(LEVEL, level.into())].into_iter().chain(master.map(|m| (MASTER, m))).collect()
+}
+
+/// The text of its level and what ph knows of this one session, or nothing without a level. `var` reads its environment.
 fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
-    let master = var(MASTER);
-    let auto = var("PH_AUTO_NAME");
+    let (auto, master) = (var("PH_AUTO_NAME"), var(MASTER));
+    let level = match var(LEVEL).as_str() {
+        "main" => MAIN,
+        "" if auto.is_empty() => return String::new(),
+        _ => SLAVE,
+    };
     let who = if !auto.is_empty() {
-        format!("**The owner's automation `{auto}` started this session** at its set time, and nobody watches it. Its prompt says how it wants to be told how it ended.")
+        format!("The owner's automation `{auto}` started this session at its set time, and nobody watches it. Its prompt says how it wants to be told how it ended: do that in place of `ph done` and `ph needs`.")
     } else if master.is_empty() {
-        "**Your master is the owner,** as far as ph knows: no other session started this one.".into()
+        "The owner started this session himself.".into()
     } else {
         let name = if master == client::PHANTOM { "the phantom".into() } else { format!("the session in pane `{master}`") };
-        format!("**Your master is {name}.** It started this session, waits for it and answers it. When your work is done, your last command MUST be `ph done \"THE PROOF IN ONE LINE\"`: that is how it hears of it. To say or ask it something before that: `ph tell {master} \"TEXT\"`.")
+        format!("Your master is {name}. To tell or ask it something while you work: `ph tell {master} \"TEXT\"`.")
     };
-    let brief = brief.map(|b| format!("\n\n**Your brief is `{b}`.** Read all of it before you do anything else.")).unwrap_or_default();
-    format!("# You run inside ph\n\n{RULES}\n# This session\n\n{who}{brief}\n")
+    let brief = brief.map(|b| format!(" Your brief is `{b}`: read all of it before you do anything else.")).unwrap_or_default();
+    format!("{level}\n**This session:** {who}{brief}\n")
 }
 
 /// Codex takes it as a setting, which would take the place of one of his own: then ph adds nothing.
@@ -30,7 +55,7 @@ fn codex_has_his() -> bool {
     std::fs::read_to_string(format!("{dir}/config.toml")).is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
 
-/// A command that ph is about to start, with the text if it is an agent that takes one. Not one of the agent's own
+/// A command that ph is about to start, with the text if it is an agent that takes one and has a level. Not one of the agent's own
 /// commands (`claude update`), nor a call that brings a text of its own.
 pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
     let kind = run.first().and_then(|p| agents::kind(p.rsplit('/').next().unwrap_or(p)));
@@ -41,9 +66,11 @@ pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
     let brief = run.iter().skip(1).flat_map(|a| a.split_whitespace()).map(|w| w.trim_matches(|c: char| "\"'`(),;:.".contains(c))).find(|w| {
         w.ends_with(".md") && w.contains('/') && Path::new(&w.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1)).is_file()
     });
+    let text = text(&var, brief);
     let more = match kind {
-        Some("claude") => ["--append-system-prompt".into(), text(&var, brief)],
-        Some("codex") if !codex_has_his() => ["-c".into(), setting(&text(&var, brief))],
+        _ if text.is_empty() => return run,
+        Some("claude") => ["--append-system-prompt".into(), text],
+        Some("codex") if !codex_has_his() => ["-c".into(), setting(&text)],
         _ => return run,
     };
     run.splice(1..1, more);

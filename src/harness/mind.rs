@@ -57,7 +57,7 @@ pub fn login() -> bool {
 
 fn ask(model: &str, prompt: &str) -> Result<Answer, String> {
     use std::os::unix::process::CommandExt;
-    let system = format!("{}\n{}", lead::page("wrapper"), hands::ACTIONS);
+    let system = format!("{}\n{}\n{}", crate::told::PHANTOM, lead::page("wrapper"), hands::ACTIONS);
     let mut c = program();
     c.args(["-p", "--model", model, "--output-format", "stream-json", "--verbose", "--json-schema", &hands::schema().to_string(), "--system-prompt", &system]);
     c.args(["--tools", TOOLS, "--settings", &json!({"permissions": lead::rights()}).to_string(), "--permission-mode", "dontAsk"]);

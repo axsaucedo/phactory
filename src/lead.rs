@@ -189,7 +189,7 @@ pub fn run() -> i32 {
         // A conversation in which nothing was said is not on the disk, and its id can be used again.
         let old = fs::metadata(file(".transcript").trim()).is_ok();
         let began = Instant::now();
-        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", client::PHANTOM, FIRST]).current_dir(&d).status();
+        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST]).current_dir(&d).status();
         let status = match ended {
             Ok(s) if s.success() => return 0,
             Ok(s) => s.to_string(),
@@ -234,7 +234,11 @@ fn line(p: &Value) -> String {
     let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
     // His word for it is the name of its tab.
     let name = [p["name"].as_str().unwrap_or(""), p["tab"].as_str().unwrap_or("")];
-    let yours = if p["parent"] == client::PHANTOM { ", started by you" } else { "" };
+    let yours = match p["parent"].as_str().unwrap_or("") {
+        "" => String::new(),
+        by if by == client::my_pane() => ", started by you".into(),
+        by => format!(", slave of {by}"),
+    };
     format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
@@ -277,13 +281,53 @@ fn panes() -> Vec<Value> {
     }).filter(|p| p["name"] != client::PHANTOM).collect()
 }
 
+/// `ph ls --screens`: all that says what is running, in one call: each session with its subagents, the last commit where it
+/// works and the end of its screen, and the automations. One look had been a call for the list, one for the screens and
+/// one for the automations, and the owner, 26 December 2026: "it seems every single step does ask for multiple steps so
+/// let's make sure things are fast".
+pub fn screens() -> String {
+    let auto = crate::auto::cli::run(&[]).unwrap_or_else(|e| e);
+    format!("{}\n## Automations\n{auto}\n", listed(true)).trim_start().into()
+}
+
+/// What stands under a session's line there. One at rest has said its last word, so a few lines do.
+fn under(p: &Value, commits: &mut std::collections::BTreeMap<String, String>) -> String {
+    let cut = |t: &str| t.chars().take(160).collect::<String>();
+    let mut out = String::new();
+    for c in p["children"].as_array().into_iter().flatten() {
+        let text = |k: &str| client::one_line(c[k].as_str().unwrap_or(""));
+        out += &cut(&format!("    subagent {}: {} since {} {}", text("name"), text("state"), crate::auto::clock(c["since"].as_i64().unwrap_or(0)), text("question"))).trim_end().to_string();
+        out.push('\n');
+    }
+    let folder = p["cwd"].as_str().unwrap_or("").to_string();
+    let commit = commits.entry(folder.clone()).or_insert_with(|| {
+        let o = Command::new("git").args(["-C", &folder, "log", "-1", "--format=%h %cr: %s"]).stdin(Stdio::null()).output();
+        o.map(|o| cut(String::from_utf8_lossy(&o.stdout).trim())).unwrap_or_default()
+    });
+    if !commit.is_empty() {
+        out += &format!("    last commit there: {commit}\n");
+    }
+    let lines: Vec<&str> = p["text"].as_str().unwrap_or("").lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
+    let most = if p["shown"] == "idle" { 3 } else { 12 };
+    lines[lines.len().saturating_sub(most)..].iter().for_each(|l| out += &format!("    | {}\n", cut(l)));
+    out
+}
+
 /// The sessions, by what they want of him, the longest wait first.
 pub fn sessions() -> String {
+    listed(false)
+}
+
+fn listed(look: bool) -> String {
+    let mut commits = Default::default();
     let (mut out, mut panes) = (String::new(), panes());
     panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
     let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
-    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle")] {
-        let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(line).collect();
+    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle"), ("An agent that has not said its state", "unknown"), ("A shell or another program", "none")] {
+        if !look && ["unknown", "none"].contains(&of) {
+            continue;
+        }
+        let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(|p| line(p) + &if look { under(p, &mut commits) } else { String::new() }).collect();
         if !rows.is_empty() {
             out += &format!("\n## {title}\n{rows}");
         }
