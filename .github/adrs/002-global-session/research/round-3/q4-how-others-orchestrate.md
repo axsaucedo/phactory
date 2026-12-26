@@ -10,6 +10,7 @@
 - [What the global session should take from each](#what-the-global-session-should-take-from-each)
 - [What was run on 26 December](#what-was-run-on-26-december)
 - [What nobody ran](#what-nobody-ran)
+- [Trials that remain](#trials-that-remain)
 
 ## The answer
 
@@ -222,3 +223,9 @@ Simpler option: none of the 4, only instructions. Today's runs show where that g
 
 ## What nobody ran
 
+
+## Trials that remain
+
+
+| Trial | What it would answer |
+|---|---|
