@@ -308,7 +308,7 @@ def l2():
         w.shows('parser', 'I have it.')
         assert 'MARK-RULE' in told(w.model.of('session')[-1])
         assert 'denied' in told(w.model.of()[2]), 'the look round was not refused: say so in lead.md'
-        assert w.pane('lead')['state'] == 'done'
+        until(lambda: w.pane('lead')['state'] == 'done', 10, 'the end of its turn, with no question on the screen')
 
 
 def l3():
@@ -474,7 +474,8 @@ def l11():
         w.open()
         w.say('Fix the bug in the project.')
         w.shows('lead', 'I start a session for it.')
-        assert not out.exists() and w.pane('lead')['state'] == 'done'
+        until(lambda: w.pane('lead')['state'] == 'done', 10, 'the end of its turn, with no question on the screen')
+        assert not out.exists(), 'it wrote outside of its folder'
 
 
 def l12():
@@ -533,6 +534,40 @@ def l15():
             w.shows('lead', says, 30)
             got = json.dumps(w.model.of()[n]['messages'][-3:])
             assert 'Your wait has ended' in got and 'MARK-' + name in got, got[-1500:]
+
+
+def l16():
+    """woken, it cannot end its turn without a wait: it is held once and told why, and never when he typed, when it waits, or when nobody is left"""
+    def again(body):
+        return bash(re.search(r'ph wait --any --since \d+', told(body))[0], run_in_background=True)
+    first = bash('ph wait --any', run_in_background=True)
+    held = 'I was woken and do not wait again yet'
+    with World('l16', steps(['STATE', first, 'I watch.', 'Forgot one.', again, 'I wait again.', 'Forgot two.', 'Forgot still.', 'His words.', first, 'I watch the last.', 'Nobody is left.'])) as w:
+        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
+        w.open()
+        w.say('Keep an eye on them.')
+        w.shows('lead', 'I watch.')
+        # It forgets, is held, and waits again: that end of a turn is free.
+        need('shop')
+        w.shows('lead', 'I wait again.', 30)
+        assert held in told(w.model.of()[4]), told(w.model.of()[4])[-900:]
+        # It forgets, is held, and does not listen: once is all.
+        need('docs')
+        w.shows('lead', 'Forgot still.', 30)
+        time.sleep(3)
+        assert held in told(w.model.of()[7]) and len(w.model.of()) == 8, len(w.model.of())
+        # An end after his words is his, though nothing waits.
+        w.say('Never mind.')
+        w.shows('lead', 'His words.')
+        time.sleep(3)
+        assert len(w.model.of()) == 9, 'held after his words'
+        w.ph('close', 'shop')
+        w.say('Watch the last.')
+        w.shows('lead', 'I watch the last.')
+        w.ph('close', 'docs')
+        w.shows('lead', 'Nobody is left.', 30)
+        time.sleep(3)
+        assert len(w.model.of()) == 12, 'held with nobody to wait for'
 
 
 def fleet(who, n, body):
@@ -606,7 +641,7 @@ def v2():
             until(lambda: w.front() == 'lead', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, v1, v2)}
 
 
 def main():
