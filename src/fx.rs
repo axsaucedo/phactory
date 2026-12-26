@@ -650,8 +650,13 @@ impl Fx {
         // Panes that went: a ghost, drawn under the others while they close over it.
         let zoomed = s.panes.iter().any(|p| p.zoomed);
         let gone: Vec<PaneId> = self.panes.iter().filter(|(id, p)| !p.ghost && !s.panes.iter().any(|q| q.id == **id)).map(|(id, _)| *id).collect();
+        // A page of `ph view` that comes over a pane or goes has the box of the one that was seen
+        // there: it is there at once, and nothing closes over the other.
+        let taken = |b: Rect| s.panes.iter().any(|q| q.bx == b && !self.last.panes.iter().any(|l| l.id == q.id));
+        let gave = |b: Rect| self.last.panes.iter().any(|l| l.bx == b && !s.panes.iter().any(|q| q.id == l.id));
+        let covered: Vec<PaneId> = gone.iter().copied().filter(|id| self.panes.get(id).is_some_and(|p| taken(p.new))).collect();
         for id in gone {
-            if zoomed {
+            if zoomed || covered.contains(&id) {
                 self.panes.remove(&id);
             } else if let Some(p) = self.panes.get_mut(&id) {
                 (p.old, p.ghost, p.geo, p.top) = (p.new, true, geo, false);
@@ -689,7 +694,7 @@ impl Fx {
             // are only uncovered.
             // One that floated comes back to its place at once: its light is
             // what goes there.
-            let still = jump || q.zoomed || q.id == self.popup.0.id || self.last.panes.iter().any(|l| l.zoomed);
+            let still = jump || q.zoomed || gave(q.bx) || q.id == self.popup.0.id || self.last.panes.iter().any(|l| l.zoomed);
             let (old, geo) = if still { (q.bx, Ev::default()) } else { (if q.id == SIDE { Rect { w: 0, ..q.bx } } else { self.edge(q.bx) }, geo) };
             moved |= !still;
             self.panes.insert(q.id, PaneFx { new: q.bx, old, geo, state: sn, was: sn, st: Ev::default(), title: q.title, top: false, neon: q.neon, ghost: false });
