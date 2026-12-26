@@ -32,3 +32,13 @@ You decided to start with one file, `backlog.md`, that the phantom writes. Of a 
 3. **Must an item say how it is known to be finished** before it may be `go`?
 4. **Does an item that a session found start as `ask`,** always, or may his mandate make it `go`?
 5. **What happens to an item that nobody has touched for a month?** It stays, he is asked, or it goes to a list of its own.
+
+## His answers, 2026-12-26 17:45 UTC, word for word
+
+> 1. one file first for now, let's see how it goes. 2. reorder what? backlog? i'd say yes for sure. why not? 3. yes why not. but not as must. sometimes it could just be higher leve lpieces. 4. this i dont understand. 5. ueah this is wheer we need backlog triaging, which only hantom could help.
+
+1. One file, for now.
+2. The phantom may reorder the backlog.
+3. An item may say how it is known to be finished. It is not required: some items are higher-level pieces.
+4. Not understood as it was asked. It is asked again in plain words.
+5. An item nobody has touched for long is a matter for triage, and triaging the backlog is the phantom's job.
