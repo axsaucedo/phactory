@@ -32,7 +32,8 @@ phrun P plugins
 expect P.out~="bad: \n    feed: ended with 3\n    ph plugins restart bad starts it; its errors are in /" P.out~="/plugins-data/bad/feed.log" P.out~="feed: running; entry: 3 open" P.out~="feed: did not start: no program no-such-program"
 phrun J plugins --json
 expect J.out~="\"feed\":\"ended with 3\"" J.out~="\"entry\":\"3 open\"" J.out~="\"pane\":\"job\""
-newtab L /bin/sh -c "cat plugins-data/*/feed.log; wc -l < plugins/good/pids; exec cat"
+# Only the end of the folder: with all of it, where the line wraps hangs on where this repository lies.
+newtab L /bin/sh -c "sed 's,/.*/plugins/,/plugins/,' plugins-data/*/feed.log; wc -l < plugins/good/pids; exec cat"
 expect L.text~="no luck" L.text~="/plugins/good as good." L.text~="       2"
 crash
 sleep 2500
