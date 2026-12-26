@@ -34,4 +34,4 @@ termkeys T Enter Left
 expect T.screen~="wakes       ‹ on ›"
 termkeys T Escape Escape
 say S clear; sh t.sh
-expect@10 S.text~="hooks [2000000,2000000]\n1\n0\n0\nend"
+expect@10 S.text~="hooks [2000000,2000000,2000000]\n1\n0\n0\nend"
