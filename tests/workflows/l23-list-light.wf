@@ -17,7 +17,8 @@ expect G.fx.row~="popup " G.fx.row~=" selected" T.screen~="▌"
 expect G.screen!~="▌"
 say B ask
 expect G.fx.row~="popup " G.fx.row~="+1x"
-termkeys G Up Up
+# B is on top now (o34), over the first tab and this one, each with its heading.
+termkeys G Up Up Up Up
 expect G.fx.row~="popup " G.fx.row~="+2x" G.fx.row~=" selected"
 termkeys G Escape
 expect G.fx.row~="sidebar " G.fx.row!~="selected"

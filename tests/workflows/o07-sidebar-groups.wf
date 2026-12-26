@@ -24,9 +24,12 @@ say S cd ../../docs
 expect T.row.10~="│ shop " T.row.11~="bash · tab 2 · docs" T.row.12~="tab 3 ← desk" T.row.14~="│ docs " T.row.15~="tab 4 ← desk"
 say S cd ../shop/src
 expect T.row.11~="bash · tab 2 · src"
-# What waits is first in its group and moves no group.
+# What waits is first in its group, and its group comes before the others (o34). Until 26 December 2026 it moved no group.
+# The features page says of a session that needs him that "it is on top", so that it is not missed.
 say D ask
-expect D.state=blocked T.row.10~="│ shop " T.row.14~="│ docs " T.sgr.4.15~="38;2;251;183;41"
+expect D.state=blocked T.row.7~="│ docs " T.sgr.4.8~="38;2;251;183;41" T.row.14~="│ shop "
+say D y
+expect D.state=working T.row.10~="│ shop " T.row.14~="│ docs "
 # With the keys: the switch is the first entry at the bottom.
 termkeys T C-a m C-j
 expect side_at=switch T.row.35~="▌~  projects" focus=p1

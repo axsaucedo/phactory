@@ -24,15 +24,17 @@ expect side=34 side_at=p1 p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x36 B
 termkeys T Escape C-a W
 expect side=34 side_at= focus=p1 unhandled=1
 expect T.row.1~="╭─ overview ─" T.row.7~="│ 1 shop " T.row.11~="│ 2 docs "
-# It says what happens as it happens, also in another tab, and nothing is typed.
+# It says what happens as it happens, also in another tab, and nothing is typed. What waits is on top as long as it does (o34).
 say B ask
-expect T.row.12~="  › phfake" T.sgr.4.12~="38;2;251;183;41" T.row.12~=" now ││" T.row.13~="permission: edit main.go"
+expect T.row.7~="│ 2 docs " T.row.8~="  › phfake" T.sgr.4.8~="38;2;251;183;41" T.row.8~=" now ││" T.row.9~="permission: edit main.go" T.row.11~="│ 1 shop "
+say B y
+expect B.state=working T.row.11~="│ 2 docs "
 say A work
 expect A.state=working T.row.9~="phfake"
 termkeys T e c h o Space h i Enter
 expect p1.text~="hi" side_at=
 tab 2
-expect T.row.7~="│ 1 shop " T.row.12~="› phfake" B.pos=35,2
+expect T.row.7~="│ 1 shop " T.row.12~="phfake" B.pos=35,2
 tab 1
 # Splits, zoom and a divider keep to their part of the window.
 termkeys T C-a z
@@ -87,7 +89,7 @@ expect side=34 side_at=p1 focus=p1
 termkeys T j j
 expect side_at="heading 2 docs" p1.text!~="jj" T.row.11~="▌2 docs"
 termkeys T j
-expect side_at=B p1.text!~="jj" T.row.12~="▌ › phfake"
+expect side_at=B p1.text!~="jj" T.row.12~="phfake" T.row.12~="▌"
 termkeys T k k
 expect side_at=A
 termkeys T Escape
