@@ -8,7 +8,38 @@ Written on 26 December 2026 by a worker on Claude Opus 5.6, on the branch `feat/
 2. Claude Code asks once whether you trust `~/.ph/phantom`. That is yours to answer.
 3. It says how things stand. The same key takes you back. From then on it comes back with ph, in the same conversation, and each time it does it says how things stand, which costs a turn.
 
-`ph phantom claude`, `wrapper` or `off` chooses which it is, also in `C-a S`. The wrapper in ph has no tools: the one that scored in the comparison had 37 lines more, which are not merged.
+`ph phantom claude`, `wrapper` or `off` chooses which it is, also in `C-a S`. It counts from the next time it opens: `ph close phantom`, then `C-a g`.
+
+## What begins a turn
+
+Added on 26 December 2026, evening, on the branch `feat/standing-rules-and-the-wake-up-hook`.
+
+| What happens | What the phantom does |
+|---|---|
+| A session asks, needs you, fails, quits in its work or stands still for 30 minutes, the Mac is in trouble | ph begins a turn. Several within 4 seconds are one |
+| You answer it within 4 seconds | Nothing |
+| A session merely ends | Nothing. It hears of it with the next turn that ph begins, or with your next words |
+| A line under `## Wake` in `tasks.md` has its time | ph begins a turn and takes the line out |
+| "Tell me when shop is done" | It waits for that one session itself |
+
+In the talk such a turn begins with a row `Stop hook feedback`, which is Claude Code's.
+
+**Tried for real,** one morning with Sonnet: 10 events of which 2 needed you, a first question and 2 messages. 2 turns of its own, 12 requests. The research had 8 with a hook and 25 as it was built then; here it looks at screens and files before it says something, which is where the 4 more come from. The same morning with `ph phantom wakes=off` took 8 requests, but the model began no wait, and heard of the question only when you wrote. One run each. All of it: `research/round-3/spikes/wake-hook/answers.md`.
+
+**One price:** the next line of the backlog is not started by itself when a session merely ends, unless the phantom waits for that session. Its page tells it to. Whether it does so was not tried.
+
+**Off:** `ph phantom wakes=off`, also in `C-a S`.
+
+## What you notice when you choose the wrapper
+
+- The sessions stand beside the talk, with their workers, and you go to one with the arrows and Enter.
+- Its first words come at once and ask no model. It asks no question of trust.
+- While it thinks you see `thinking`, and not each command. What it ran is in `ph phantom log`.
+- Each answer is a fresh start from the files and the last 40 lines said, so it remembers the older talk only through them. There is no `/compact` and nothing that grows.
+- The end of a session wakes it too, and it says nothing if there is nothing for you.
+- Escape breaks a thought off. Claude Code's own commands, pictures and `@file` are not there.
+
+It has the same page of text, notes, backlog, mandate and log. On "What is running, across the board, right now?" it scored 15.5 of 16 twice, and the phantom that is Claude Code 15.5 by the same strict reading. I built it and scored it. Both answers: `research/round-3/spikes/wrapper-as-built/answers.md`.
 
 ## Where its state lives
 
@@ -18,6 +49,7 @@ All of it is in `~/.ph/phantom/`, unless the table says otherwise.
 |---|---|---|---|
 | Your rules and its lessons | `rules.md` | it, and you | always |
 | The main session of each project, now, next, waits for you | `tasks.md` | it, and you | always |
+| Work that is not started, all projects in one file, the top line next | `backlog.md` | it; you by telling it, or by notes in `ph view` | always |
 | Your words, each with the time, and what happened | `log.md` | ph writes your words, it adds the rest | always |
 | The brief of each session it starts | `briefs/NAME.md` | it | always |
 | **All that it saw and did, a line of JSON each** | `log.jsonl`, read with `ph phantom log` | ph, at the start and end of each turn | always, it is never cut |
@@ -27,7 +59,8 @@ All of it is in `~/.ph/phantom/`, unless the table says otherwise.
 | Where Claude Code records that talk | `.transcript` holds the path, under `~/.claude/projects/` | ph | |
 | How far the log has read it | `.logged` | ph | delete it and the talk is logged twice |
 | The state it was told last, so that nothing is said twice | `.said` | ph | |
-| It was woken and does not wait again yet | `.woken` | ph | one turn |
+| It was woken and does not wait again yet, only with `wakes=off` | `.woken` | ph | one turn |
+| Who waits for it now, the last event seen to, and what has ended since it was told | `.wake` | ph | |
 | Which form it has: claude, wrapper or off | `~/.ph/settings.json`, key `phantom` | ph | always |
 | Why it did not open | `~/.ph/phantom.log` | ph | the last try |
 | What you let it approve | `~/.ph/mandate.md` | ph once, if there is none; then only you | always |

@@ -117,6 +117,9 @@ pub struct Settings {
     /// What starts the lead; empty without one.
     #[serde(default)]
     phantom: String,
+    /// `off` if ph does not wake it, else empty. `ph phantom-wait` reads it here too.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    wakes: String,
     /// Its name until 26 December 2026: read once, and never written again.
     #[serde(default, skip_serializing)]
     lead: String,
@@ -177,12 +180,13 @@ impl Core {
             old if old.contains("harness") => "wrapper".into(),
             old => old.replace("-n lead", "-n phantom"),
         };
+        self.lead.wakes = s.wakes;
         self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

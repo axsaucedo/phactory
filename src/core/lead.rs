@@ -19,8 +19,12 @@ pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
 pub(super) struct Lead {
     /// One of USE, empty as long as he has chosen none, or a line of his own for /bin/sh. Off: a pane of that name is like any other.
     pub(super) cmd: String,
+    /// `off`: ph does not wake it, and it waits itself (lead/wait.rs). Else empty.
+    pub(super) wakes: String,
     /// The process that runs that line now.
     starting: Option<i32>,
+    /// He has been with it since that line began: then the end of the line does not take him there again.
+    been: bool,
     /// The pane he was in before he came to it.
     from: Option<PaneId>,
 }
@@ -64,6 +68,8 @@ impl Core {
     pub(super) fn note_place(&mut self) {
         if self.lead_tab() != Some(self.cur) {
             self.lead.from = self.front();
+        } else {
+            self.lead.been = true;
         }
         self.note_trail();
         self.note_visit();
@@ -113,18 +119,20 @@ impl Core {
         cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
         self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);
+        self.lead.been = false;
         self.say(LEAD, "starting the phantom".into());
         Ok("starting the phantom".into())
     }
 
-    /// A program ended: was it what starts the lead? Then he is with the lead, or hears why not.
+    /// A program ended: was it what starts the lead? Then he is with the lead, or hears why not. Its pane may have been in
+    /// front long before, and he has gone on.
     pub(super) fn lead_started(&mut self, pid: i32, status: &str) -> bool {
         if self.lead.starting != Some(pid) {
             return false;
         }
         self.lead.starting = None;
         if let Some(id) = self.lead() {
-            if self.lead_tab() != Some(self.cur) {
+            if self.lead_tab() != Some(self.cur) && !self.lead.been {
                 self.focus_pane(id);
             }
         } else {
@@ -143,8 +151,18 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
+        if let Some(w) = words.strip_prefix("wakes=") {
+            let on = match w {
+                "on" => true,
+                "off" => false,
+                _ => return Err(format!("{words:?} is not a setting of the phantom; it is wakes=on or wakes=off")),
+            };
+            self.lead.wakes = if on { String::new() } else { w.into() };
+            self.relayout();
+            return Ok(format!("{words}: {}, from the next time the phantom opens", if on { "ph wakes it for what needs you or stands still" } else { "it waits itself, and each thing that happens is a turn" }));
+        }
         let one = USE.into_iter().find(|w| *w == words);
         let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });
         let cmd = one.or(own).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is {}, or cmd=COMMAND", USE.join(" or ")))?;

@@ -2,17 +2,16 @@
 // other file. It is the lead's only memory: every wake begins from these files and from
 // ph, so nothing is lost with a restart. The state of a session is never written here,
 // since ph has it.
-use crate::{auto, client};
+use crate::client;
+use crate::lead::alarm::put;
+pub use crate::lead::alarm::{rings, wake_at};
 pub use crate::lead::{dir, file as read};
 use crate::temp::clock;
 use std::fs;
 use std::io::Write;
 
-/// How the lead works. Built in, and not CLAUDE.md in the folder: that one is for Claude Code
-/// itself as the lead, which has the same folder and other hands.
-pub const LEAD: &str = include_str!("lead.md");
 /// What the lead may write. Nothing else on the disk.
-const OWN: [&str; 3] = ["rules.md", "tasks.md", "learned.md"];
+const OWN: [&str; 5] = ["rules.md", "tasks.md", "learned.md", "backlog.md", "log.md"];
 
 /// The lines under a heading of tasks.md, without their dash.
 pub fn tasks(tasks: &str, under: &str) -> Vec<String> {
@@ -33,9 +32,13 @@ pub fn change(file: &str, under: &str, old: &str, text: &str) -> Result<String, 
         at = lines.iter().position(|l| l.starts_with("- ") && l.contains(old)).ok_or_else(|| format!("no line in {file} has {old:?}"))?;
         lines.remove(at);
     }
-    if file == "tasks.md" && (old.is_empty() || !under.is_empty()) {
+    // A project that has no work in the backlog yet has no heading there.
+    if file == "backlog.md" && !under.is_empty() && !lines.contains(&format!("## {under}")) {
+        lines.extend([String::new(), format!("## {under}"), String::new()]);
+    }
+    if (file == "tasks.md" && (old.is_empty() || !under.is_empty())) || (file == "backlog.md" && !under.is_empty()) {
         let head = format!("## {}", if under.is_empty() { "Next" } else { under });
-        let i = lines.iter().position(|l| *l == head).ok_or_else(|| format!("tasks.md has no heading {head:?}"))?;
+        let i = lines.iter().position(|l| *l == head).ok_or_else(|| format!("{file} has no heading {head:?}"))?;
         at = lines[i + 1..].iter().position(|l| l.starts_with("## ")).map_or(lines.len(), |n| i + 1 + n);
         let from = i + 1 + lines.get(i + 1).is_some_and(|l| l.is_empty()) as usize;
         while at > from && lines[at - 1].trim().is_empty() {
@@ -53,44 +56,6 @@ pub fn change(file: &str, under: &str, old: &str, text: &str) -> Result<String, 
     }
     put(file, &(lines.join("\n") + "\n"))?;
     Ok(format!("{file} is changed"))
-}
-
-fn put(file: &str, text: &str) -> Result<(), String> {
-    let path = format!("{}/{file}", dir());
-    fs::write(format!("{path}.tmp"), text).and_then(|_| fs::rename(format!("{path}.tmp"), &path)).map_err(|e| format!("cannot write {path}: {e}"))
-}
-
-/// Under this in tasks.md stands when the lead wakes itself, his local time, and what for:
-/// `- 2026-12-27 07:30 the plan limit ends`. The file is the alarm, so it outlives a restart.
-const WAKE: &str = "\n## Wake\n";
-const AT: &std::ffi::CStr = c"%Y-%m-%d %H:%M";
-
-/// The next of them, and its line.
-fn wake() -> Option<(i64, String)> {
-    let all = format!("\n{}\n", read("tasks.md"));
-    let of = |l: &str| Some((auto::until(l.strip_prefix("- ")?.get(..16)?).ok()?, l.to_string()));
-    all.split_once(WAKE)?.1.lines().take_while(|l| !l.starts_with("## ")).filter_map(of).min()
-}
-
-/// Add one, and nothing else in his file changes.
-pub fn wake_at(t: i64, why: &str) -> Result<(), String> {
-    let mut all = format!("\n{}", read("tasks.md"));
-    all += if all.ends_with('\n') { "" } else { "\n" };
-    if !all.contains(WAKE) {
-        all += WAKE;
-    }
-    put("tasks.md", &all.replacen(WAKE, &format!("{WAKE}- {} {why}\n", auto::stamp(t, AT)), 1)[1..])
-}
-
-/// The one whose time has come, also while it did not run: its line goes, and only then it rings.
-pub fn rings() -> Option<String> {
-    let (t, line) = wake().filter(|w| w.0 <= auto::now())?;
-    let all = format!("\n{}", read("tasks.md"));
-    let from = all.find(WAKE)?;
-    let at = from + all[from..].find(&format!("\n{line}"))?;
-    put("tasks.md", &format!("{}{}", &all[..at], &all[at + 1 + line.len()..])[1..]).ok()?;
-    let late = auto::now() - t > 120;
-    Some(format!("{}: {}", if late { format!("it was to wake at {}", auto::stamp(t, AT)) } else { format!("it is {}", auto::clock(t)) }, line[18..].trim()))
 }
 
 fn append(path: &str, line: &str) -> Result<(), String> {

@@ -10,6 +10,7 @@ mod mind;
 mod screen;
 
 use crate::client;
+use crate::lead;
 use crate::input::{Decoder, Ev, KeyEv};
 use crate::look::Rgb;
 use crate::quick::{Box as Field, Did, Raw, out, size};
@@ -100,7 +101,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
         }
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
-            crate::lead::notes()?;
+            lead::notes()?;
             client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "phantom-wrapper", "--session-id", LEAD, "--model", &model]}))?;
             // From no pane that has put it in front, and to ask again would close a list that he has opened since.
             if !me.is_empty() {
@@ -113,7 +114,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
     if me.is_empty() {
         return Err("the phantom runs in a pane of ph: ph phantom opens it".into());
     }
-    crate::lead::notes()?;
+    lead::notes()?;
     // What ph started only starts it again when it is killed or crashes, and so it comes back by itself.
     while a.iter().any(|x| x == "--session-id") {
         let (began, exe) = (Instant::now(), std::env::current_exe().map_err(|e| e.to_string())?);
@@ -192,6 +193,15 @@ impl Lead {
     }
 
     fn say(&mut self, who: &str, text: &str) {
+        // The one log of both forms. What ph did for it is there by its actions (mind.rs).
+        match who {
+            "you" => {
+                lead::he_said(text);
+                lead::log::say("he", text);
+            }
+            LEAD => lead::log::say("said", text),
+            _ => {}
+        }
         known::day(who, text);
         self.said.push((who.into(), text.into()));
         self.back = 0;
@@ -214,6 +224,7 @@ impl Lead {
                     self.greeted = !self.fleet.sessions().any(|p| p.shown == "unknown") || since.elapsed() > Duration::from_secs(60);
                 }
                 for n in news.into_iter().chain(rings) {
+                    lead::log::say("woke", &n);
                     self.say("ph", &n);
                     self.pending.push(n);
                 }
@@ -382,6 +393,7 @@ impl Lead {
             return;
         }
         if text.starts_with("From ") && text.lines().next().is_some_and(|l| l.contains("not typed by the owner:")) {
+            lead::log::say("message", text);
             self.say("ph", text);
             self.pending.push(format!("A message of a session, which is not the owner's word:\n{text}"));
             return;

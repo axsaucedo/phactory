@@ -234,10 +234,9 @@ pub fn taken(key: &str) -> Option<&'static str> {
     KEYS.iter().find(|k| of(k)).map(|k| k.does)
 }
 
-/// A command of ph's. One list again: `ph help` and the skill for agents
-/// (`ph skill`) are made from it, and main.rs runs no command that is not in it.
+/// A command of ph's. One list again: `ph help` is made from it, and main.rs runs no command that is not in it.
 pub struct Command {
-    /// The heading it has in the skill.
+    /// The heading it has in ph help.
     pub group: &'static str,
     /// Its arguments. Two rows can be one command.
     pub usage: &'static str,
@@ -332,6 +331,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
     c(PERSON, "phantom", "the pane in front then", "", "go to the phantom, the one session that is always behind the φ at the left of the tab row, or start it; from it, back to where you were. The same as C-a g, M-0 and a click on φ"),
     c(PERSON, "phantom claude|wrapper|off", "what it is now", "", "which one it is, kept for next time: claude, which is Claude Code in ~/.ph/phantom with ph's instructions (what a new ph has); wrapper, a program of ph's round claude -p that shows the sessions beside the talk; or off: there is none, and what sessions say reaches you as before. Also in C-a S. A command of your own is cmd=COMMAND: it opens a pane called phantom (cmd='ph new -n phantom claude') and ends"),
+    c(PERSON, "phantom wakes=on|off", "what it is now", "", "what begins a turn of the phantom that is Claude Code. on, what a new ph has: ph waits behind it, and wakes it only for what needs you or stands still; what has merely ended it hears with that or with your next words. off: it runs ph wait --any itself, and each thing that happens is a turn in its talk. It counts from the next time that the phantom opens (ph close phantom, then C-a g). Also in C-a S"),
     c(PERSON, "phantom log [WORD...] [--since 7d]", "one a line, the latest last", r#"one a line: {"t":"2026-12-26T16:08:16.501Z","kind":"told","pane":"shop","text":"..."}"#, "what the phantom saw and did: he (what you typed), woke, message (from a session), ran, read, wrote, told, yes (with the line of your mandate), refused, failed, said. WORDs pick the lines that have them all, a kind among them: ph phantom log yes"),
     c(PERSON, "p", "the same", "", "short for ph phantom, with all its words"),
     c(PERSON, "ph", "the same", "", "the same as ph p"),
@@ -349,7 +349,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup minimal|standard|full", "", "", "the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is"),
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; before you have set anything up also what each would change. Changes nothing"),
-    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify four hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
+    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents 5 standing rules to what Claude Code, Codex and Copilot read at every start, for a session in ph, --notify four hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
     c(PERSON, "setup --phantom", "", "", "never needed: put the phantom's files in place without opening it, and choose it. ph does that by itself each time it opens it. --undo phantom takes them out, turns it off and leaves its notes"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "feed [NAME]", "a line of JSON for each thing that happens, and for each wrong line", "", "for a program that stays connected (docs/plugins.md): each line of its input, one object of JSON, shows something in ph until it ends. NAME is the plugin it is of; without one it only listens"),
@@ -361,7 +361,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 12] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wrapper"];
+pub const HIDDEN: [&str; 13] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {
@@ -390,13 +390,21 @@ pub fn usage(name: &str) -> String {
     format!("usage: {}", all.join(", or "))
 }
 
-/// `ph help`: what each command does, beside it, or under it if it is long. Of
+/// `ph help`: what each command does, beside it, or under it if it is long, by what one wants to do. Of
 /// only one command also what it prints.
 pub fn help(only: &str) -> String {
     const LEFT: usize = 30;
     const WIDTH: usize = 88;
-    let mut out = String::new();
-    for c in COMMANDS.iter().filter(|c| only.is_empty() || c.name() == only) {
+    let (mut out, mut group) = (String::new(), "");
+    let mut all: Vec<&Command> = COMMANDS.iter().filter(|c| only.is_empty() || c.name() == only).collect();
+    if only.is_empty() {
+        all.sort_by_key(|c| GROUPS.iter().position(|g| *g == c.group));
+    }
+    for c in all {
+        if only.is_empty() && group != c.group {
+            out += &format!("{}{}\n\n", if group.is_empty() { "" } else { "\n" }, c.group);
+            group = c.group;
+        }
         // Not broken inside brackets.
         let mut depth = 0;
         let whole = |c: char| {
@@ -432,27 +440,8 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// `ph skill`: skill.md with the commands in it, by what one wants to do.
-pub fn skill() -> String {
-    let mut all = String::new();
-    for g in GROUPS {
-        all += &format!("### {g}\n\n");
-        if g == PERSON {
-            let mut names: Vec<String> = COMMANDS.iter().filter(|c| c.group == g).map(|c| format!("`ph {}`", c.name())).collect();
-            names.dedup();
-            all += &format!("{}. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.\n\n", names.join(", "));
-            continue;
-        }
-        for c in COMMANDS.iter().filter(|c| c.group == g) {
-            let prints = if c.prints.is_empty() { String::new() } else { format!(" Prints {}.", c.prints) };
-            let json = match c.json {
-                "" => String::new(),
-                j if j.starts_with(['[', '{']) => format!(" `--json`: `{j}`"),
-                j => format!(" `--json`: {j}."),
-            };
-            all += &format!("- `ph {}`: {}.{prints}{json}\n", c.usage, c.does);
-        }
-        all += "\n";
-    }
-    include_str!("skill.md").replace("{{commands}}\n", &all)
+/// `ph skill`: how to do each job, as steps. The commands are not listed in it: `ph help` does that, and one in full costs
+/// an agent only what it needs. With the list it was 36,717 letters, which Claude Code cut off.
+pub fn skill() -> &'static str {
+    include_str!("skill.md")
 }

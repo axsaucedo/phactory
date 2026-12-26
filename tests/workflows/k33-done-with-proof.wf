@@ -20,7 +20,10 @@ say B finish
 phrun J ls --json
 expect J.out~="\"why_done\":\"41 tests pass, committed abc123\""
 phrun P phantom-state
-expect P.out~="41 tests pass, committed abc123\n" P.out~="it did not say how it ended" P.out~=" UTC. To wait from here: ph wait --any --since "
+expect P.out~="41 tests pass, committed abc123\n" P.out~="it did not say how it ended" P.out!~="ph wait --any"
+phrun P phantom wakes=off
+phrun P phantom-state
+expect P.out~=" UTC. To wait from here: ph wait --any --since "
 # With that number the first wait has nothing to tell yet.
 write w.sh "n=$($PH_BIN phantom-state | sed -n '1s/.*--since //p'); $PH_BIN wait --any --since $n --timeout 1; echo waited $?"
 say S clear; sh w.sh

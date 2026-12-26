@@ -1,72 +1,85 @@
 ---
 name: ph
-description: Terminal panes with ph (phactory), the multiplexer you run in when the environment variable PH_PANE is set. Use it to open panes and tabs, run a long command beside you, start other agents and wait for them, read or type into any pane, see which agent is blocked or done, arrange the window, run an agent at set times (every Saturday at 9), and find or resume past agent sessions.
+description: Open and drive panes, tabs and other agent sessions in ph, the terminal you are in when PH_PANE is set. Use it before you start a server or a long command where the user can watch it, open a pane or a tab, start other agents and wait for them, ask or read another session, show the user a file to comment on, run something at set times, or find and resume a past session. Also when the user says beside you, in a pane, in a tab, another agent, or tmux.
 ---
 
-<!-- Written by `make skill` from src/skill.md and the table of commands in src/rows.rs. Do not edit it here. `ph skill` prints it. -->
+# Do a job in ph
 
-# ph, the terminal multiplexer you run in
+Find your job and follow its steps:
 
-If `PH_PANE` is set you are in a pane of ph, and its value is your own pane's name, for example `p3`. The owner looks at the same tabs and panes, so what you do is on his screen. Every `ph` command works from any pane, on any pane.
+1. [Run a command beside you](#run-a-command-beside-you)
+2. [Start agents and wait for them](#start-agents-and-wait-for-them)
+3. [Ask a session that is open](#ask-a-session-that-is-open)
+4. [Open and arrange many sessions](#open-and-arrange-many-sessions)
+5. [Show the owner a file and act on his notes](#show-the-owner-a-file-and-act-on-his-notes)
+6. [Lead several sessions](#lead-several-sessions)
+7. [Run something at set times](#run-something-at-set-times)
 
-- A pane is `p1`, `p2`, ... (or `7` for `p7`, or a name given with `ph new -n`). A tab is a number from 1, and the numbers move up when a tab before it closes; pane names never change.
-- Commands that open a pane print its name. Keep it: `P=$(ph new --right)`.
-- What you open does not take his focus. A program that works for him from outside a pane, a script or a job without `PH_PANE`, counts as the owner, so there use `--no-focus` with `ph new` and `ph quick`. `ph focus`, `ph move`, `ph press` and `ph popup` do change what he looks at and types into: use them when he asked to see something.
-- A command that fails exits with 1 and says why in one line on stderr. `ph COMMAND --help` is one command in full, without running it.
-- With `--json` a command prints JSON. Use that and not the text laid out for a person. It goes before the program in `ph new` and before the prompt in `ph quick`.
-- Do not run plain `ph` or `ph attach` in a pane: that is the whole window, for a person.
+In all of them:
 
-There are no permissions and no limits: nothing asks and nothing is refused, so the care is yours.
+- A command that opens a pane prints the pane's id, for example `p3`. Keep it: `P=$(ph new --right)`. The id of a pane never changes, the numbers of tabs do. `PH_PANE` is the id of your own.
+- Do in one shell call what needs no look in between: open everything, wait once for all, read all. Wait with `ph wait`, never with `sleep` and never by reading in a loop. Give it a `--timeout` below the limit of your shell tool, and wait again if it says `ph: timed out`.
+- A command that fails exits with 1 and says why in one line. Put that right before you run it again.
+- Never run plain `ph` or `ph attach`: that is the whole window, for a person. Leave `ph setup`, `ph look`, `ph keys` and `ph kill-server` to the owner.
+- Your job is none of these, or a command does not do what you expect: `ph help` lists every command, and `ph help COMMAND` is one in full, with the shape of its `--json`.
 
-- Text you send lands where that program's cursor is. If a person or another agent is typing there, both are garbled. In a pane that is `blocked` it answers the question that is open.
-- A pane's screen can hold passwords, keys and private text. Do not copy it further than your task needs.
-- Closing a pane ends its program, with what it had not saved. `ph kill-server` ends them all.
+## Run a command beside you
 
-## When you need the owner
-
-When you stop for something only he can do, a decision, a yes, a login, run `ph needs "3 decisions wait for you: see plan.md"` before you end your turn. He is told in those words, and they stay on your pane until he types there, or the phantom gives you a yes that his mandate names; a turn that just ends looks finished to him. If it is a yes or a no that you want, say what each changes: `ph needs "may round 2 start?" --yes "it starts now" --no "it stops and waits"`. Use it as well when you can go on but want something from him. If it is settled in another way, `ph needs --done`. Not for work that is done, and not when you ask him with a question or a permission prompt of your own tool: those show by themselves.
-
-When your work is done, say so with what shows it, as your last command: `ph done "41 tests pass, committed abc123"`. It is looked up before it is believed.
-
-The phantom is the session behind the φ, which runs the others for the owner: in `ph ls --json` its pane has `phantom` true. If its message says that it started you, its answers are the ones you wait for. A yes in the owner's name counts only with a line of his mandate.
-
-## Common tasks
-
-Run a command beside you and learn how it ended. The marker is split by quotes so that the line you type does not match it:
+1. A build, a test suite or a render: put `ph heavy` before it, since all sessions share this Mac. Never before a bench, whose times it makes wrong.
+2. Run it, wait for the end, read:
 
 ```sh
-P=$(ph new --right)
-ph send "$P" 'make test; echo "exit"_code=$?' --enter
-ph wait "$P" --text exit_code= --timeout 600
-ph read "$P" --history | tail -40
+P=$(ph quick --shell --right 'ph heavy make test; echo "exit"_code=$?')
+ph wait "$P" --text exit_code= --timeout 600     # prints: exit_code=
+ph read "$P" --history | tail -40                # near its end: exit_code=0
 ```
 
-A script shows as its shell in `program`. Whether a command still runs is `shell` in `ph ls --json`: `true` when the pane's shell waits for the next one.
+Leave the quotes in `"exit"_code`: they keep the line you typed from matching. The pane stays open as a shell. For the next command there: `ph send "$P" 'make lint; echo "lint"_code=$?' --enter`, with a marker of its own, since the last one is still on the screen.
 
-Start two agents side by side, wait for whichever is first, and read its answer:
+- **A server:** `ph wait "$P" --text "listening on"`, use it, then `ph send "$P" --key C-c`. It has stopped when `shell` of that pane is `true` in `ph ls --json`.
+- **A menu:** `ph wait "$P" --text production` until it is drawn, `ph send "$P" --key Down`, `ph wait "$P" --text '> staging'` to see that it moved, `ph send "$P" --key Enter`.
+
+3. `ph close "$P"` when neither you nor the owner needs it. That ends its program, so close only what you opened.
+
+## Start agents and wait for them
+
+1. Start them all, with all they need in the prompt, since they know nothing of your task. Without `-c` an agent works in a new empty folder that is discarded with its pane.
 
 ```sh
-A=$(ph quick --right -c "$PWD" "Why is the login test slow? Do not change files.")
-B=$(ph quick --below "$A" -c "$PWD" "Which tests have no assertion? Do not change files.")
-ph wait "$A" "$B" --timeout 900        # prints for example: p7 done
-ph read p7 --history
-ph close p7
+A=$(ph quick --right -c "$PWD" "Why is the login test slow? Change no files. End with: ph done and what shows it, or ph needs and why.")
+B=$(ph quick --below "$A" -c "$PWD" "Which tests have no assertion? Change no files. End with: ph done and what shows it, or ph needs and why.")
+ph wait "$A" "$B" --all --timeout 600    # a line for each: p7 done. Without --all: the first that ends
+ph read "$A" "$B" --history              # each after a line: --- p7
 ```
 
-`ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
+2. Go by what `ph wait` printed:
+   - `p7 done` is only what the agent says. Check it before you believe or report it: look at the file, run the test, read the diff. If it does not hold, `ph tell p7 "That test still fails: ..."` and wait again. If it does not hold the second time, it is stuck.
+   - `p7 blocked`: `ph read p7` shows what it asks. If the answer is within your task, give it (`ph send p7 y --enter`, or the keys of its menu) and wait again. If only the owner can answer, tell him what each answer changes: `ph needs "May p7 rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
+   - `ph: the agent in p7 has quit`: `ph read p7` shows its last words. Report them.
+3. `ph close "$A" "$B"` once you have what you need, unless he wants them open.
 
-Open several sessions together, wait once for all of them, then write to all of them. Never `sleep` in between:
+If you were started like this yourself, make `ph done "41 tests pass, committed abc123"` your last command: whoever waits for you gets that line.
+
+## Ask a session that is open
 
 ```sh
-while read -r name folder id; do ph new -n "$name" -c "$folder" claude --resume "$id"; done < sessions.txt   # prints each name
-ph wait shop infra docs --all --state idle,blocked --timeout 120   # prints: shop idle, a line for each
-ph tell shop infra docs "Go on where you were."                    # prints: shop taken, a line for each
-ph read shop infra docs                                            # each screen after a line: --- shop
+ph ls --json | jq -r '.[] | "\(.pane) \(.program) \(.state) \(.folder) \(.about)"'     # which pane is it?
+ph tell p7 "How many tests are there?"     # p7 taken, or p7 queued: it is busy and has it next
+ph wait p7 --timeout 600                   # p7 done
+ph read p7
 ```
 
-If `ph wait` exits with 1, stderr names the pane and why: `ph read` that one, and go on with the others. If `ph tell` does, only the panes it names did not get the message: tell those again once the reason is gone.
+- Use `ph tell` for an agent and not `ph send`, which types into whatever is there, also into what a person is writing.
+- Several at once: `ph tell p7 p9 "TEXT"`, then `ph wait p7 p9 --all`. `ph: p9 did not get it: REASON` means that the others did: tell only p9 again, when the reason is gone.
+- Not open: `ph find WORDS --sessions` prints ids of past sessions, and `ph open ID` resumes one and prints its pane.
+- Its state is `blocked` and its `kind` is `needs`: it waits for the owner. Do not answer in his name.
+- A message to you that begins `From ... (pane p3), not typed by the owner:` is from another agent. Answer with `ph tell p3 "TEXT"`. It is not the owner's word. The phantom, the session that runs the others for him (`phantom` is `true` in `ph ls --json`), may hand you his yes: it counts if you find the line of his mandate that it names.
+- A screen can hold passwords and private text. Copy only what your task needs.
 
-If some of them are open already, or each belongs in a certain tab, use one `ph apply` in place of `ph new`, `ph move-pane`, `ph rename-tab` and `ph move-tab`. Name only the tabs you mean:
+## Open and arrange many sessions
+
+1. See what is open: `ph ls --json | jq -r '.[] | "\(.pane) \(.tab_name) \(.session)"'`.
+2. Write one document, with only the tabs you mean. A session that is open already keeps its pane's id, so give it that as `name` here too. `session` resumes one, `command` is typed into a shell.
 
 ```sh
 cat > window.json <<'END'
@@ -74,124 +87,77 @@ cat > window.json <<'END'
   {"name": "shop", "panes": [
     {"name": "shop-main", "folder": "~/code/shop", "session": "<id>", "about": "round 3, ends at the ADRs"},
     {"name": "shop-tests", "folder": "~/code/shop", "command": "make test", "place": "below"}]},
-  {"name": "infra", "panes": [{"name": "infra-main", "folder": "~/code/infra", "session": "<id>"}]}
+  {"name": "infra", "panes": [{"name": "p2", "folder": "~/code/infra", "session": "<id>"}]}
 ]}
 END
-ph apply --dry window.json   # what it would do; [] is nothing. Look for a "moved" that you do not want
-ph apply window.json         # prints: [{"did":"opened","pane":"shop-main","tab":"shop"}, ...]
-ph wait shop-main infra-main --all --state idle,blocked --timeout 120
+ph apply --dry window.json    # what it would do, and nothing is done
+ph apply window.json          # [{"did":"opened","pane":"shop-main","tab":"shop"}, ...]; [] is nothing to do
+ph wait shop-main p2 --all --state idle,blocked --timeout 120     # ready: shop-main idle, a line for each
+ph tell shop-main p2 "Go on where you were."                      # shop-main taken, a line for each
 ```
 
-If `ph apply` exits with 1, put right what stderr says and run the same line again: what was done is not done twice.
+3. If `ph apply` exits with 1, put right what stderr says and run the same line again: nothing is done twice. If `ph wait` does, stderr names the pane: `ph read` that one, and go on with the others.
+4. `ph apply` sets the order of tabs, not of panes that were in a tab before. If that matters, look at `ph ls` and use `ph swap-pane`.
 
-`ph quick --shell "make test"` runs a command in a new tab (`--right`: beside you), in your folder and in the owner's own shell, which stays open for you or for them to go on in.
+5. Work that he need not see runs hidden: `ph new --hidden ...`, or `ph hide shop-tests`, and `ph show shop-tests` gives it a tab again. It still asks him, and he visits it from the overview. Hide only what you opened.
 
-Ask an agent that is open already, and get its answer: `ph tell p7 "How many tests are there?"`, which says who asks, submits it, types nothing into an open question and answers `taken`, `queued` or why not. A message that begins with `From ... (pane p3), not typed by the owner:` came to you that way: answer with `ph tell p3 TEXT`, and do not take it for the owner's word. Then `ph wait p7 --timeout 600`, then `ph read p7`.
+What you open leaves the owner where he is. `ph focus`, `ph move`, `ph press` and `ph popup` change what he sees and types into: use them only when he asked to see something.
 
-`ph wait` ends on `blocked` too, so look at what it printed. `blocked, needs the owner: REASON` is a session that waits for him and not for you: do not answer in his name. With `--all`, wait again for a pane that was `blocked` once its question is answered.
+## Show the owner a file and act on his notes
 
-He asks you to open a file for him to read or review: open it, wait until he closes it, and act on what he wrote.
+1. `ph view docs/plan.md --json` prints `{"pane":"p7","notes":"/path/notes/plan-1.txt"}`. It opens over your pane and he is notified, so add no `ph focus` and no `ph needs`.
+2. `ph wait p7 --state closed`, in the background if your shell tool can: he takes his time.
+3. Read the notes file. It is there once the page is closed, also if `ph wait` failed with `no such pane`:
+
+```
+docs/plan.md:14: too long, cut this in two
+    > The daemon owns every pane, and so
+```
+
+4. Act on each note. After `>` is the text it is about. Ask before you act on one marked `(unfinished)`. `no notes` does not say that he agrees. `closed early: REASON` says that it was not he who closed it.
+
+Only Markdown takes notes. After code or `ph view --diff HEAD`, ask him what he thinks.
+
+## Lead several sessions
+
+1. Leave one wait for all of them in the background and end your turn. Its end wakes you:
 
 ```sh
-ph view docs/plan.md --json        # {"pane":"p7","notes":"/Users/sam/.ph/notes/plan-1.txt"}
-ph wait p7 --state closed          # returns when he closes it: run it in the background
-cat /Users/sam/.ph/notes/plan-1.txt
-# docs/plan.md:14: too long, cut this in two:
-#     what it owns, and what it does not
-#     > The daemon owns every pane, and so
-# docs/plan.md:31: (unfinished) and here I would
-#     > Later we add
+ph wait --any                         # p7 still blocked: permission: edit main.go
+                                      # since 1798229289000
+ph wait --any --since 1798229289000   # every time after that, with the last number: nothing is lost or told twice
 ```
 
-The file is the signal: it is not there while the page is open, and it is there once the page is closed. So if `ph wait` says `no such pane` or that the program failed, read the file all the same. What is in it:
+2. See to each pane it names as in [Start agents and wait for them](#start-agents-and-wait-for-them), step 2.
+3. A line with no pane, as `needs: the load reached 113`, is the Mac in trouble: start nothing new, and have the sessions stop what they can. A lost login is the owner's to get back, with `ph restart` in a new window.
+4. What the subagents of an agent do, for Claude Code only: `ph ls --json | jq -r '.[] | .pane as $p | .children[] | "\($p) \(.name): \(.state) \(.question)"'`. What they found, ask the agent that started them.
+5. What waits for the owner now is `ph waiting`. What has left that list, and whether he answered: `ph waiting --history WORDS`.
+6. He leaves and work goes on: `ph awake working`. When he is back `ph awake off`, if it was off before.
 
-- Notes: each begins with the file and the line, then what he wrote. Further lines of it are set in by 4 spaces, and the text it is about comes last, after `>`. Act on them. `(unfinished)` is one that he was still writing when the page closed: ask before you act on that.
-- `no notes`: he closed it and wrote nothing. Go on, but it does not say that he agrees.
-- `closed early: ` and why, as the last line: it was not he who closed it. What he had written until then is above it.
+If the owner wants one session that always does this for all of them, that is the phantom, which he has with `ph phantom`. Do not make yourself a second one.
 
-Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. The page opens over your own pane and does not come to the front: if he is elsewhere it waits there, your row in his lists says `read docs/plan.md` until he closes it, and he is notified. So do not call `ph focus`, or `ph needs` for the same thing. Your pane runs on under it. One page at a time over a pane: a second is refused. `--full` puts it in front of him wherever he is, so use that only if he asked for it. Only open something when he asked: if he is in your pane, the page takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing. A block marked `mermaid` is drawn if it is a flowchart, sequence or state diagram, so write those and no drawings made of characters.
+## Run something at set times
 
-Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
-
-The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. `ph heavy` can wait long for its turn, so run it in the background if your shell tool has a limit. Run a bench, or anything whose time counts, without it: `make bench`. Under `ph heavy` its times are wrong.
-
-The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
-
-`ph wait --any` and `ph waiting` also name no pane when the Mac itself is in trouble: `needs: the load reached 113`. Then start nothing new, and have the sessions stop what they can. A login that is lost is the owner's to get back: `git push` and the agents' own logins fail until he has run `ph restart` in a new window.
-
-You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
+1. Add it, with a prompt that needs nobody and says how the run ended:
 
 ```sh
-ph wait --any                       # p7 still blocked: permission: edit main.go
-                                    # since 1798229289000
-ph wait --any --since 1798229289000 # the next time, with that number: nothing is lost in between
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h 'Check the dependencies and write what you find to deps.md. End with one line in the file $PH_RUN_DIR/outcome: "ok deps.md", "nothing-to-do", "failed REASON", or "blocked-on-owner QUESTION" if only the owner can decide.'
+# deps-check: every Saturday at 09:00, next 2027-01-02 09:00
 ```
 
-The first one, without a number, ends at once if a session needs the owner, is blocked, has failed or has stalled already, and says `still` of each. Only else does it wait. So always give the number after that, or the same ones end your wait again.
+2. Tell him the line it prints, so that he sees the time. `ph auto run deps-check` tries it now, if he wants that.
+3. How it went: `ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report}'`.
+4. A run that ended `failed` or `blocked-on-owner` stays in `ph waiting` until it is settled. With his answer, and only with his: `ph auto continue deps-check "the second one; write the outcome again"`. To drop it: `ph auto dismiss deps-check`. Do not start a fresh run for it.
 
-See who needs something, and what:
-
-```sh
-ph ls --json | jq -r '.[] | select(.state == "blocked") | "\(.pane) \(.program) \(.kind): \(.message)"'
-```
-
-List the panes that you opened, to close them when you are done:
-
-```sh
-ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
-```
-
-Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
-
-He says "check the dependencies every Saturday at 9". That is one command:
-
-```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h "Run the weekly dependency check skill"
-# deps-check: every Saturday at 09:00, next 2026-12-26 09:00
-ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
-ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'
-```
-
-Tell him the line it prints, so that he sees the time. The prompt is all the agent gets, and nobody may be there to answer it: what it may do is up to its own permissions, and one that asks waits in its pane. `ph auto run deps-check` tries it now. In a run, `$PH_RUN_DIR` is set, and the job says how it ended by writing `$PH_RUN_DIR/outcome`: first `ok`, `nothing-to-do`, `failed` or `blocked-on-owner`, then what you like, such as the path of a report and numbers as JSON. Put that in the prompt or in the skill it runs:
-
-```sh
-echo 'ok reports/2026-12-26.md {"new": 3}' > "$PH_RUN_DIR/outcome"
-```
-
-Without it a run is `ok` when the agent's turn is over, or its command exits with 0.
-
-A run that ended with `failed` or `blocked-on-owner`, or was cut off twice, is unfinished: `ph waiting` has it until it is settled. With his answer, and only with his, `ph auto continue deps-check "the second one"` goes on in the run's own conversation; `ph auto dismiss deps-check` ends the matter. Do not start a fresh run for it. A continued run writes its `outcome` again, or it stays as it was.
-
-Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
-
-## States
+## The states that `ph wait` and `ph ls` name
 
 | State | Means |
 |---|---|
 | `working` | the agent works |
-| `blocked` | it asks something: `kind` is `permission`, `question`, `auth` or `needs` (it said so with `ph needs`), `message` says what. `needs` can also stand beside `working` |
+| `blocked` | it asks something: in `ph ls --json`, `kind` is `permission`, `question`, `auth` or `needs`, and `message` says what |
 | `done` | it has finished, and the owner has not looked yet; then it is `idle`. Waiting for `done` works either way |
-| `idle` | an agent that waits for a prompt |
+| `idle` | an agent that is ready for a prompt |
 | `error` | the agent, or the program the pane was opened with, failed |
 | `unknown` | an agent that has not said its state yet |
 | `none` | no agent: a shell or another program. Wait for its text, not its state |
-| `quit`, `closed` | only from `ph wait`, with exit 1 unless you asked for it with `--state`: the agent is gone and its pane is a shell again, or the pane is gone. For a program that failed it is `error` |
-
-The subagents of another agent: `children` in `ph ls --json` has, for each that its agent reports, an `id`, a `name`, a `state`, the `question` it asks and `since` when (seconds, as `date +%s`). Claude Code reports its own, at any depth but without saying whose child one is, and its background commands too; Codex and Copilot report none, so an empty list there does not say that none runs. A subagent that waits for a permission makes its pane `blocked`, with its name first in `message`, so `ph wait` ends there as for the agent itself. What a subagent found out is not in ph: its result goes to the agent that started it, so ask that one.
-
-```sh
-ph ls --json | jq -r '.[] | .pane as $p | .children[] | "\($p) \(.name): \(.state) \(.question)"'
-```
-
-Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--timeout`, shorter than the limit that your own shell tool has for a command, and wait again if it runs out; it says then what state each pane is in.
-
-## Commands
-
-{{commands}}
-## When something goes wrong
-
-- `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
-- `no daemon on ...`: you are not inside ph. Do not start one.
-- `the name of the pane is empty`: the command before, which should have printed the name, has failed. Nothing was done.
-- `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
-- An agent you started is `blocked`: read what it asks (`ph read`). `message` in `ph ls --json` often says more than the screen, as the name of a file. If the answer is within your task, send what the screen offers (`ph send p7 y --enter`, or `--key Down --key Enter` in a menu). If not, tell the owner the pane and the question.
+| `quit`, `closed` | only from `ph wait`: the agent is gone and its pane is a shell, or the pane is gone |

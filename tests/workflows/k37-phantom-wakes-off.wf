@@ -1,0 +1,37 @@
+# The rest of what begins a turn of the phantom (k35): a line under Wake in its tasks.md is a time to be woken at, and with
+# `ph phantom wakes=off` it waits itself, as before 26 December 2026, and its instructions say so. Kept over a restart, and in C-a S.
+ref: the owner, 26 December 2026, of the hook: "ok let's test it". What he tests he can also switch off
+size 130 50
+newtab S /bin/sh
+write hook.sh "jq -nc --arg e \"$1\" --arg p \"$2\" '{hook_event_name:$e,prompt:$p}' | $PH_BIN phantom-state --hook > $3"
+write t.sh "f=phantom/.claude/settings.json; $PH_BIN setup --phantom > /dev/null; echo \"hooks $(jq -c '[.hooks[][].hooks[] | select(.asyncRewake) | .timeout]' $f)\"; grep -c 'ph waits, and you do not' phantom/CLAUDE.md; grep -c 'since NUMBER' phantom/CLAUDE.md; grep -cF -e '[woken]' -e '[waits]' phantom/CLAUDE.md; echo end"
+say S $PH_BIN setup --phantom > made; echo made
+expect@10 S.text~="\nmade"
+# A time. Its line is taken out, and nothing else of the file.
+write now "2026-12-27 07:29"
+write phantom/tasks.md "# Tasks\n\n## Now\n\n- shop\n\n## Wake\n\n- 2026-12-27 07:30 the plan limit ends\n"
+phbg W phantom-wait
+sleep 1000
+expect W.code=
+write now "2026-12-27 07:30"
+expect@15 W.code=2 W.err~="- it is 07:30: the plan limit ends"
+expect phantom/tasks.md~="# Tasks\n\n## Now\n\n- shop\n\n## Wake\n" phantom/tasks.md!~="07:30"
+# Off, also after a restart.
+phrun G phantom wakes=of
+expect G.code=1 G.err~="it is wakes=on or wakes=off"
+phrun G phantom wakes=off
+expect G.code=0 G.out~="wakes=off: it waits itself"
+restart
+phrun W phantom-wait
+expect W.code=0 W.err=
+say S clear; sh t.sh; sh hook.sh SessionStart '' one; grep -c 'To wait from here: ph wait --any --since' one
+expect@10 S.text~="hooks []\n0\n1\n0\nend\n1\n"
+term T 140 40
+termkeys T C-a S
+termkeys T / w a k e s
+expect T.screen~="wakes       ‹ off ›" T.screen~="ph phantom wakes=on"
+termkeys T Enter Left
+expect T.screen~="wakes       ‹ on ›"
+termkeys T Escape Escape
+say S clear; sh t.sh
+expect@10 S.text~="hooks [2000000,2000000]\n1\n0\n0\nend"

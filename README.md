@@ -76,7 +76,7 @@ All else is in [the guide](docs/guide.md), and what to do when something does no
 
 ## What agents get
 
-An agent in a pane has the same commands as you. `ph skill` prints a text that teaches it all of them.
+An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, and `ph help` lists them all.
 
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks
@@ -86,7 +86,7 @@ ph wait p7 --timeout 600                        # until it is done, blocked or f
 ph read p7                                      # what is on its screen
 ```
 
-`ph setup --agents` adds a few lines to what Claude Code, Codex and Copilot CLI read when they start, so that they know they are in ph and run `ph skill` when they need it.
+`ph setup --agents` adds 5 standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and run `ph skill` when a job needs it.
 
 **There are no permissions between panes.** An agent in ph can read every pane, type into it and close it. What it may do on your Mac beyond that is up to the agent's own settings, as in any terminal.
 
@@ -100,7 +100,7 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 | `--ghostty`: the look, with light and motion | 1 line in your Ghostty config. It also gives ctrl+tab and ctrl+shift+tab to ph, in every window of that Ghostty |
 | `--zshrc`: a prompt in ph's colours (powerlevel10k only), `cdp` to go to a project, no tmux inside a pane | lines in your `.zshrc` |
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
-| `--agents`: tell your agents about ph | a marked paragraph in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
+| `--agents`: tell your agents about ph | 5 marked rules in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
 | `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and 4 hooks in `~/.claude/settings.json`. macOS asks you whether to allow it |
 | `--hook`: only if a Claude Code hook of yours shows notifications too | 1 line in your hook's script, or a setting of ph |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |

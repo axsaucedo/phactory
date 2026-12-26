@@ -83,7 +83,7 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & plug & proc & rows & temp & waiting
   fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & rows & temp & vt
+  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & vt
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
@@ -126,7 +126,7 @@ flowchart TD
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.
-- `lead`: the phantom that is Claude Code itself: its folder, what it is told at each start, and keeping it in one conversation. The way in to it is in `core`.
+- `lead`: the phantom that is Claude Code itself: its folder, what it is told at each start, what wakes it, and keeping it in one conversation. The way in to it is in `core`.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
@@ -159,9 +159,9 @@ make test           # every workflow in tests/workflows, plus the 2 unit tests, 
 make test-quick ONLY=q  # only the workflows whose names start with q
 make view           # ph-view, which draws the pages of ph view
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
-make lint           # clippy with warnings as errors, the module graph above against src/, and the skill against the commands
+make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom
-make skill          # write skills/ph/SKILL.md again after a change to the commands
+make skill          # write skills/ph/SKILL.md again after a change of src/skill.md
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
 make bench          # speed against tmux and of driving ph from a program: what the owner expects, and no regression (a minute and a half)
@@ -194,7 +194,7 @@ make clean          # remove build output and test leftovers
 | `docs/look.md` | How the look is made and how to change it. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
-| `skills/ph/` | The skill that teaches agents the `ph` commands, written by `make skill`. |
+| `skills/ph/` | The skill that says how to do a job in ph, written by `make skill`. |
 | `tools/lead-eval/` | What the phantom must pass (`acceptance.md` of the phantom), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
 | `docs/walkthrough.html` | A guided tour of the code. It is no longer kept in step with it. |

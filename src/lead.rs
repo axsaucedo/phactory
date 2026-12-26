@@ -4,7 +4,9 @@
 // start and after each compaction (`state`), so that he never has to brief it, and starts it
 // again in its old conversation when it was killed (`run`). Not here: a loop of our own, and
 // anything that a session of a project does.
+pub mod alarm;
 pub mod log;
+pub mod wait;
 
 use crate::client;
 use serde_json::{Value, json};
@@ -15,10 +17,11 @@ use std::time::{Duration, Instant};
 
 const ABOUT: &str = include_str!("lead.md");
 const MANDATE: &str = include_str!("mandate.md");
-/// His notes, and what is in them at first: three files, as he decided on 26 December 2026.
-const NOTES: [(&str, &str); 3] = [
+/// His notes, and what is in them at first: three files, as he decided on 26 December 2026, and that day the backlog.
+const NOTES: [(&str, &str); 4] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
     ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
+    ("backlog.md", "<!-- Work that is not started, a heading for each project and a line for each piece of work. The top one is next. -->\n<!-- `- go   WHAT. Ends at WHERE`: you said yes to starting it. `- ask  WHAT`: it needs your word first. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
 ];
 /// What it is asked when it starts, so that its first words are how things stand.
@@ -47,23 +50,33 @@ fn knows(command: &str) -> bool {
     crate::rows::COMMANDS.iter().any(|c| c.name() == command)
 }
 
-/// The programs of ph that it may call, and where it may write. All else is refused without
-/// asking: a question of its own would stand on a screen that he opens to hear how things are.
-/// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
+/// Its rights and hooks, for Claude Code.
 fn settings() -> String {
     let me = me();
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' phantom-state --hook"), "timeout": 30}]}]);
+    let mut events = json!({"SessionStart": hook});
     // With this one ph knows a lead that only waits from one that thinks, also where he has no `ph setup --notify`.
     let turn = json!([hook[0], {"hooks": [{"type": "command", "command": format!("'{me}' hook"), "timeout": 10}]}]);
+    for e in ["UserPromptSubmit", "Stop"] {
+        events[e] = turn.clone();
+        if wait::on() {
+            events[e].as_array_mut().into_iter().for_each(|a| a.push(wait::hooked(&me)));
+        }
+    }
+    let v = json!({"permissions": rights(), "hooks": events});
+    serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+}
+
+/// The programs of ph that it may call, and where it may write, in both its forms. All else is refused without
+/// asking: a question of its own would stand on a screen that he opens to hear how things are.
+/// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
+pub fn rights() -> Value {
+    let me = me();
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
-    let v = json!({
-        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()},
-        "hooks": {"SessionStart": hook, "UserPromptSubmit": turn, "Stop": turn},
-    });
-    serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+    json!({"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()})
 }
 
 fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
@@ -111,16 +124,22 @@ pub fn no_mandate() -> String {
     format!("deleted {path}, which you had not changed, and its empty ledger\n")
 }
 
+/// What it is told to be, for both its forms. A line that begins with [woken] is for Claude Code that ph wakes, one with
+/// [waits] for one that runs the wait itself (`ph phantom wakes=off`), one with [wrapper] for the program of ours.
+pub fn page(form: &str) -> String {
+    let ours = format!("[{form}] ");
+    // An instruction that names what is not there would make it fail at the worst time.
+    let lines = ABOUT.lines().filter(|l| (l.starts_with(&ours) || !["[woken] ", "[waits] ", "[wrapper] "].iter().any(|o| l.starts_with(o))) && (knows("heavy") || !l.contains("HEAVY")));
+    here(&lines.map(|l| l.strip_prefix(&ours).unwrap_or(l).replace("HEAVY", "ph heavy") + "\n").collect::<String>())
+}
+
 /// All that it needs, put in place each time ph opens it, so that he has no step to take: what is ph's is
 /// written anew, as after an upgrade, and his notes never are.
 fn place() -> Result<String, String> {
     let d = dir();
     let mut said = notes()? + &mandate()?;
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
-    // An instruction that names what is not there would make it fail at the worst time.
-    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
-    let about = here(&about);
-    said += &(put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?);
+    said += &(put("CLAUDE.md", &page(if wait::on() { "woken" } else { "waits" }), true)? + &put(".claude/settings.json", &settings(), true)?);
     Ok(said)
 }
 
@@ -220,10 +239,8 @@ fn line(p: &Value) -> String {
 }
 
 /// How things stand, for the lead to read: from ph now, and from its notes.
-pub fn state() -> String {
+pub fn state(since: u64) -> String {
     let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    // Asked for before the sessions, so that nothing falls between the two.
-    let since = snapshot()["since"].as_u64().unwrap_or(0);
     let mut out = String::new();
     if let Some(l) = login(Command::new("claude")) {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
@@ -237,15 +254,14 @@ pub fn state() -> String {
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
-    let log = file("log.md");
-    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
-    out += &format!("\n## The last of your log.md\n{}\n", last[last.len().saturating_sub(12)..].join("\n"));
+    out += &format!("\n## The last of your log.md\n{}\n", lately());
     if out.len() > MOST {
         let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);
         out.truncate(end);
         out += "\n(cut here. The files in your folder and ph ls --json have the rest. Shorten the files.)\n";
     }
-    format!("# How things stand, from ph at {now} UTC. To wait from here: ph wait --any --since {since}\n{out}")
+    let wait = if wait::on() { String::new() } else { format!(" To wait from here: ph wait --any --since {since}") };
+    format!("# How things stand, from ph at {now} UTC.{wait}\n{out}")
 }
 
 fn snapshot() -> Value {
@@ -295,6 +311,9 @@ fn woken(prompt: &str) -> Option<(String, String)> {
 /// It was woken and is about to end its turn. With no wait behind it it would hear of nothing more, which a model
 /// forgets: so it is held, once. Not when he has typed since, and not when no session works or waits for him and no time is to come: nothing would.
 fn held(given: &Value) -> Option<Value> {
+    if wait::on() {
+        return None;
+    }
     let path = format!("{}/.woken", dir());
     let again = fs::read_to_string(&path).ok()?;
     let _ = fs::remove_file(&path);
@@ -310,8 +329,20 @@ fn note(given: &Value) {
     if given["hook_event_name"] != "UserPromptSubmit" || log::who(said) != "he" {
         return;
     }
-    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(said));
+    he_said(said);
+}
+
+/// Both forms do it, so that the other one knows it after a change.
+pub fn he_said(what: &str) {
+    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
+}
+
+/// The last of log.md, a line each.
+pub fn lately() -> String {
+    let log = file("log.md");
+    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
+    last[last.len().saturating_sub(12)..].join("\n")
 }
 
 /// `ph phantom-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
@@ -330,10 +361,16 @@ pub fn tell(hook: bool) {
     if given["hook_event_name"] == "Stop" {
         return held(&given).into_iter().for_each(|v| println!("{v}"));
     }
-    let text = state();
+    // Asked for before the sessions, so that nothing falls between the two.
+    let since = snapshot()["since"].as_u64().unwrap_or(0);
+    let text = state(since);
     if hook {
+        if given["hook_event_name"] == "SessionStart" {
+            wait::begins(since);
+        }
+        print!("{}", wait::ended());
         let _ = fs::remove_file(format!("{}/.woken", dir()));
-        if let Some((what, again)) = given["prompt"].as_str().and_then(woken) {
+        if let Some((what, again)) = given["prompt"].as_str().and_then(woken).filter(|_| !wait::on()) {
             let _ = fs::write(format!("{}/.woken", dir()), &again);
             println!("Your wait has ended:\n{what}\nYou hear of nothing more until you wait again. Before you end this turn, run this in the background (run_in_background): {again}\n");
         }
