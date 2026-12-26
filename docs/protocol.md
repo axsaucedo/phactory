@@ -132,6 +132,7 @@ Request fields (all optional except `op`):
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 | `panes`, `all` | string array, bool | `wait`: the panes, and whether to wait for all of them or for the first |
 | `about` | string | `newtab`, `split`: what the session in the pane is about, as for `about` below |
+| `any`, `since`, `stall_ms` | bool, int, int | `wait`: for whatever happens to any other pane, after the event of that number (0: what stands already, else from now on), and after how long an agent that works has stalled |
 | `size`, `at` | string | `popup`: its size, and where the room it leaves goes, in percent of the window: `80x60` |
 | `temporary` | string | `newtab`, `split`: the pane is temporary, with this key |
 | `parent` | string | `newtab`, `split`, `quick`: the pane it was started from, if that is not `from` (the box of the quick prompt says the pane under it) |

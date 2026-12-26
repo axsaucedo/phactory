@@ -1,6 +1,7 @@
 // What happened to the agents, numbered, and `ph wait --any`, which ends on the next of
-// it: how one session follows all others without asking again and again. Not here: the
-// wait itself and the one for panes that are named (requests.rs).
+// it: how one session follows all others without asking again and again. The first such
+// wait knows no number, so it begins with what stands already. Not here: the wait itself
+// and the one for panes that are named (requests.rs).
 use super::children::NEEDS;
 use super::pane::Pane;
 use super::requests::Wait;
@@ -92,6 +93,28 @@ impl Core {
         (!events.is_empty()).then(|| Reply::text(serde_json::json!({"since": self.news.last, "events": events}).to_string()))
     }
 
+    /// What a wait that knows no number would sleep through: who needs him, asks, has failed
+    /// or stalled before it began, the longest first. Not when nothing does.
+    pub(super) fn standing(&self, a: &Any) -> Option<Reply> {
+        let mut panes: Vec<&Pane> = self.panes.values().filter(|p| p.name != a.from).collect();
+        panes.sort_by_key(|p| p.waiting);
+        let of = |pane: &str, why: &str, kind: &str, message: &str| serde_json::json!({"pane": pane, "why": why, "kind": kind, "message": message, "standing": true});
+        let mut events: Vec<_> = self.mac_needs().map(|(what, _)| of("", NEEDS, "", what)).into_iter().collect();
+        for p in panes {
+            if !p.needs.is_empty() {
+                events.push(of(&p.name, NEEDS, "", &p.needs));
+            }
+            match p.state.as_str() {
+                "blocked" if p.kind != NEEDS => events.push(of(&p.name, "blocked", &p.kind, &p.msg)),
+                "error" => events.push(of(&p.name, "failed", &p.kind, &p.msg)),
+                // One that nobody was told of yet is news, and found by the wait itself.
+                "working" if p.stalled == Some(progress(p)) && progress(p).elapsed() >= a.stall => events.push(of(&p.name, "stalled", "", &stuck_for(p))),
+                _ => {}
+            }
+        }
+        (!events.is_empty()).then(|| Reply::text(serde_json::json!({"since": self.news.last, "events": events}).to_string()))
+    }
+
     /// The number to go on from, for a wait that ran out of time.
     pub(super) fn latest(&self) -> u64 {
         self.news.last
@@ -113,10 +136,9 @@ impl Core {
                     continue;
                 }
             }
-            let for_ = progress(p).elapsed().as_secs();
             p.stalled = Some(progress(p));
-            let how = if for_ < 120 { format!("{for_} seconds") } else { format!("{} minutes", for_ / 60) };
-            self.event(id, "stalled", format!("works for {how} with no turn ended and no worker started or finished"));
+            let how = stuck_for(p);
+            self.event(id, "stalled", how);
         }
     }
 
@@ -146,6 +168,12 @@ fn committed(folder: &str) -> Option<Duration> {
 /// When its agent last took a step that ph can see.
 fn progress(p: &Pane) -> Instant {
     p.worker.map_or(p.since, |w| w.max(p.since))
+}
+
+fn stuck_for(p: &Pane) -> String {
+    let secs = progress(p).elapsed().as_secs();
+    let how = if secs < 120 { format!("{secs} seconds") } else { format!("{} minutes", secs / 60) };
+    format!("works for {how} with no turn ended and no worker started or finished")
 }
 
 /// The same for one that works and was not told to have stalled since.

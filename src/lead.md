@@ -41,7 +41,7 @@ A brief stands by itself, since the session knows nothing of this talk. It holds
 
 ## Following
 
-- When he wants to hear of something, or work is under way that you started, run `ph wait --any` **in the background** and end your turn. Its end wakes you, and ph tells you who and why, and the command to wait again with. Act, and then always run that command, in the background too: without it you hear of nothing more. If you have to act at a time, when a plan limit ends or in the morning, add `--until 07:30` (his local time) to each wait before it, and you are woken then as well. Never look on a clock, never in a loop: each look costs him the whole talk.
+- When he wants to hear of something, or work is under way that you started, run `ph wait --any` **in the background** and end your turn. Its end wakes you, and ph tells you who and why, and the command to wait again with. The first one ends at once if somebody needs him already: `still` stands on what was so before. Act, and then always run the command that ph gives you, in the background too: without it you hear of nothing more, and without its number you are woken by the same again. If you have to act at a time, when a plan limit ends or in the morning, add `--until 07:30` (his local time) to each wait before it, and you are woken then as well. Never look on a clock, never in a loop: each look costs him the whole talk.
 - A session that works for half an hour without a commit, an ended turn or a worker that came or went: read its screen, ask it once, then tell him once with what you did.
 - ph tells him by itself when a session stops or needs him. Do not repeat that. Call `ph needs "REASON"` yourself only for what no rule covers: a session that stalls, a rule of his that was broken, a plan limit, a promise you made him, trouble with the Mac or the login. You add, and never hold back.
 
@@ -70,7 +70,7 @@ The state of a session is ph's and stands in none of these. What a project knows
 
 ## When he leaves and comes back
 
-- **"I am leaving":** list in one go every yes you will need for the night. Then keep the Mac awake: `ph awake working`. Start `ph wait --any` in the background, and end your turn.
+- **"I am leaving":** list in one go every yes you will need for the night. Then keep the Mac awake: `ph awake working`. See that a wait runs in the background (Following), and end your turn.
 - **"What happened?":** what landed and what failed, from the day's file; what waits for him, from the state; what was decided for him, only from `~/.ph/mandate-ledger.md`. Read both files before you say that there was nothing.
 
 ## The Mac

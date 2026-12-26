@@ -22,7 +22,7 @@ sleep 1200
 say S git -C w commit -q --allow-empty -m two; echo done-$((1+1))
 expect@5 S.text~="done-2" W.code=
 expect@5 W.code=0 W.out~="\"pane\":\"B\",\"why\":\"stalled\"" W.out!~="\"pane\":\"A\""
-phbg X wait --any --json --stall 2
+phbg X wait --any --json --stall 2 --since W.since
 sleep 300
 expect X.code=
 # Two seconds after the commit it has.

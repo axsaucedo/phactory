@@ -17,7 +17,8 @@ phrun H harness
 expect H.code=0 H.out=lead focus=lead tabs=5
 expect@10 lead.text~="φ lead" lead.text~="1 waits for you: docs (permission: edit main.go)." lead.text~="1 landed: shop." lead.text~="1 is working: parser."
 expect lead.state=idle lead.text~="say what you want, or ask what runs"
-sleep 2500
+# Longer than the 3 s after which news counts: what stood before it is no news.
+sleep 4500
 expect mind.calls=
 # Again: it goes there, and opens no second one.
 focus S

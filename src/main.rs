@@ -570,7 +570,7 @@ fn wait(a: &[String]) -> i32 {
     code
 }
 
-/// `ph wait --any`: a line for each thing that happened, and the number to go on from.
+/// `ph wait --any`: a line for each thing that happened, or `still` stands, and the number to go on from.
 /// With a time or a stall of its own, how to say those again: a wait that ended before its time has lost it else. The
 /// time has its day, since 07:30 is tomorrow's once it is over.
 fn wait_any(req: Value, as_json: bool) -> i32 {
@@ -583,7 +583,8 @@ fn wait_any(req: Value, as_json: bool) -> i32 {
         let line = |e: &Value| {
             let said: Vec<&str> = ["kind", "message"].iter().filter_map(|k| e[k].as_str()).filter(|t| !t.is_empty()).collect();
             let [pane, why] = ["pane", "why"].map(|k| e[k].as_str().unwrap_or(""));
-            format!("{pane} {why}{}{}\n", if said.is_empty() { "" } else { ": " }, said.join(": ")).trim_start().to_string()
+            let still = if e["standing"] == true { "still " } else { "" };
+            format!("{pane} {still}{why}{}{}\n", if said.is_empty() { "" } else { ": " }, said.join(": ")).trim_start().to_string()
         };
         let mut again = String::new();
         if stall != 1_800_000 {

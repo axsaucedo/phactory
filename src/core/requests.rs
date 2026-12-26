@@ -81,7 +81,12 @@ impl Core {
             if r.from.is_empty() {
                 r.from = "no pane".into();
             }
-            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
+            let any = self.any(&r);
+            if let Some(stands) = Some(&any).filter(|_| r.since == 0).and_then(|a| self.standing(a)) {
+                let _ = reply.send(Some(stands));
+                return;
+            }
+            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };

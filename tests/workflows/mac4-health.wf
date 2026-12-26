@@ -40,7 +40,9 @@ expect banners.lines=1 banners.last~="post	+mac	+mac	" banners.last~="	sound	the
 # (A look is not in the core's own thread, so the next number waits for it.)
 # It goes on: that is no news, nor is one quieter minute. Two are its end.
 write load 180
-phbg A wait --any --timeout 2
+phrun W wait --any
+expect W.code=0 W.out~="still needs: the load reached 113"
+phbg A wait --any --timeout 2 --since W.since
 advance 61000
 sleep 150
 write load 90

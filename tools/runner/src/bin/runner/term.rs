@@ -25,6 +25,7 @@
 //   samescreen N M                 the two clients' drawn screens are identical, cell for cell
 //   phrun NAME [@own|@N] args...   run `ph args` and wait; NAME.out NAME.err NAME.code
 //   phbg NAME [@own|@N] args...    the same in the background; NAME.code is "" until it ends.
+//                                  In both, `--since W.since` is the number that W, a `ph wait --any`, ended with.
 //                                  `ph wait` is waited for until the daemon has it
 //
 // Keys for term N: N.row.Y, N.screen, N.cursor, N.cursor_visible, N.sgr.X.Y
@@ -1020,9 +1021,18 @@ impl Daemon {
         Ok(())
     }
 
+    fn since(&self, wait: &str) -> Result<String, String> {
+        let m = self.cmd_out.lock().unwrap();
+        let said = ["out", "err"].map(|k| m.get(&format!("{wait}.{k}")).cloned().unwrap_or_default()).concat();
+        let after = said.rsplit_once("since").map_or("", |s| s.1).trim_start_matches(['"', ':', ' ']);
+        let n: String = after.chars().take_while(char::is_ascii_digit).collect();
+        if n.is_empty() { Err(format!("{wait} gave no number to go on from: {said:?}")) } else { Ok(n) }
+    }
+
     fn run_ph(&self, name: &str, args: &[String], wait: bool) -> Result<(), String> {
         let (target, args) = target(args);
         let args: Vec<String> = args.iter().map(|a| if a == "fake" { self.fake.clone() } else { a.clone() }).collect();
+        let args = args.iter().map(|a| a.strip_suffix(".since").map_or(Ok(a.clone()), |w| self.since(w))).collect::<Result<Vec<_>, _>>()?;
         let mut cmd = self.ph_command(target, &args);
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let waits = || lossy(&std::fs::read(&self.log).unwrap_or_default()).matches("\"op\":\"wait\"").count();

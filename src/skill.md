@@ -89,10 +89,12 @@ The owner leaves and work goes on: `ph awake working` keeps the Mac awake and it
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
 
 ```sh
-ph wait --any                       # p7 blocked: permission: edit main.go
+ph wait --any                       # p7 still blocked: permission: edit main.go
                                     # since 1798229289000
 ph wait --any --since 1798229289000 # the next time, with that number: nothing is lost in between
 ```
+
+The first one, without a number, ends at once if a session needs the owner, is blocked, has failed or has stalled already, and says `still` of each. Only else does it wait. So always give the number after that, or the same ones end your wait again.
 
 See who needs something, and what:
 
