@@ -45,13 +45,15 @@ fn knows(command: &str) -> bool {
 fn settings() -> String {
     let (me, ph) = (me(), client::dir());
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
+    // With this one ph knows a lead that only waits from one that thinks, also where he has no `ph setup --notify`.
+    let turn = json!([hook[0], {"hooks": [{"type": "command", "command": format!("'{me}' hook"), "timeout": 10}]}]);
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
     let v = json!({
         "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{ph}/mandate.md)"), format!("Edit(/{ph}/mandate-ledger.md)")]).collect::<Vec<_>>()},
-        "hooks": {"SessionStart": hook, "UserPromptSubmit": hook},
+        "hooks": {"SessionStart": hook, "UserPromptSubmit": turn, "Stop": turn},
     });
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
 }
@@ -75,7 +77,7 @@ pub fn setup() -> Result<String, String> {
     let d = dir();
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
     // An instruction that names what is not there would make it fail at the worst time.
-    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
+    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy").replace("~/.ph", &client::dir()) + "\n").collect();
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     said += &notes()?;
     client::ensure_daemon()?;
@@ -170,6 +172,10 @@ pub fn state() -> String {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
     }
     out += &sessions();
+    // Named and shown here: it looked for them in its own folder, and said that there was no yes.
+    let ledger = fs::read_to_string(format!("{}/mandate-ledger.md", client::dir())).unwrap_or_default();
+    let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
+    out += &format!("\n## Yes in his name\nBy {0}/mandate.md. The last ones in {0}/mandate-ledger.md:\n{1}\n", client::dir(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
@@ -184,15 +190,19 @@ pub fn state() -> String {
     format!("# How things stand, from ph at {now} UTC\n{out}")
 }
 
-/// The sessions, by what they want of him, the longest wait first.
-pub fn sessions() -> String {
-    let mut out = String::new();
+/// All panes but the lead's.
+fn panes() -> Vec<Value> {
     let state = client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
-    let mut panes: Vec<Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| {
+    state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| {
         let mut panes = t["panes"].as_array().cloned().unwrap_or_default();
         panes.iter_mut().for_each(|p| p["tab"] = t["name"].clone());
         panes
-    }).filter(|p| p["name"] != "lead").collect();
+    }).filter(|p| p["name"] != "lead").collect()
+}
+
+/// The sessions, by what they want of him, the longest wait first.
+pub fn sessions() -> String {
+    let (mut out, mut panes) = (String::new(), panes());
     panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
     let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
     for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle")] {
@@ -207,14 +217,46 @@ pub fn sessions() -> String {
     out
 }
 
+/// What ended its wait and how to wait again, if that is what it is woken by: Claude Code gives
+/// the notice of a command that ended behind it to this hook as if it were his words.
+fn woken(prompt: &str) -> Option<(String, String)> {
+    let path = prompt.trim_start().strip_prefix("<task-notification>")?.split_once("<output-file>")?.1.split_once("</output-file>")?.0;
+    let said = fs::read_to_string(path).ok()?;
+    // Claude Code adds a line of its own with the exit code.
+    let (what, since) = said.rsplit_once("\nsince ")?;
+    let since = since.lines().next()?.parse::<u64>().ok()?;
+    Some((what.into(), format!("ph wait --any --since {since}")))
+}
+
+/// It was woken and is about to end its turn. With no wait behind it it would hear of nothing more, which a model
+/// forgets: so it is held, once. Not when he has typed since, and not when no session works or waits for him: nothing would come.
+fn held(given: &Value) -> Option<Value> {
+    let path = format!("{}/.woken", dir());
+    let again = fs::read_to_string(&path).ok()?;
+    let _ = fs::remove_file(&path);
+    let waits = given["background_tasks"].as_array().into_iter().flatten().any(|t| t["command"].as_str().is_some_and(|c| c.contains("wait --any")));
+    let any = panes().iter().any(|p| p["shown"] == "working" || p["shown"] == "blocked");
+    (any && !waits && given["stop_hook_active"] != true).then(|| json!({"decision": "block", "reason": format!("I was woken and do not wait again yet, so I would hear of nothing more. I run this in the background (run_in_background) and then end my turn: {again}")}))
+}
+
 /// `ph lead-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
 /// his words. With his words it speaks only when something is different from the last time.
 pub fn tell(hook: bool) {
+    let mut given = String::new();
+    if hook {
+        let _ = std::io::stdin().read_to_string(&mut given);
+    }
+    let given: Value = serde_json::from_str(&given).unwrap_or_default();
+    if given["hook_event_name"] == "Stop" {
+        return held(&given).into_iter().for_each(|v| println!("{v}"));
+    }
     let text = state();
     if hook {
-        let mut given = String::new();
-        let _ = std::io::stdin().read_to_string(&mut given);
-        let given: Value = serde_json::from_str(&given).unwrap_or_default();
+        let _ = fs::remove_file(format!("{}/.woken", dir()));
+        if let Some((what, again)) = given["prompt"].as_str().and_then(woken) {
+            let _ = fs::write(format!("{}/.woken", dir()), &again);
+            println!("Your wait has ended:\n{what}\nYou hear of nothing more until you wait again. Before you end this turn, run this in the background (run_in_background): {again}\n");
+        }
         let _ = fs::write(format!("{}/.transcript", dir()), given["transcript_path"].as_str().unwrap_or(""));
         let (same, said) = (text.split_once('\n').map_or("", |t| t.1), format!("{}/.said", dir()));
         let known = fs::read_to_string(&said).is_ok_and(|t| t == same);
