@@ -19,7 +19,9 @@ You decided to start with one file, `backlog.md`, that the phantom writes. Of a 
 | 12 | He can see which items are old and never moved | should | **Missing:** a line has no date |
 | 13 | He can find an item, open or finished, by a word, from ph | should | **Missing** in ph. A text search finds it |
 | 14 | A session can read the next item without reading the whole list | should | **Missing:** the file is read whole |
+| 15 | He can go from an item to the session that works on it | later | **Missing** |
 
+**What is missing** is 11 to 14. 6 and 7 rest on the phantom's care. If the file goes stale within 2 weeks, those two are the reason to build.
 
 **What it must not do:** show a second list of what waits for him. That is the sidebar, and a backlog line comes there only as a question.
 
@@ -28,4 +30,5 @@ You decided to start with one file, `backlog.md`, that the phantom writes. Of a 
 1. **One backlog, or one per project?** One file shows everything at once. One per project lives with the code.
 2. **Who may reorder?** Only he, or also the phantom when something blocks something else?
 3. **Must an item say how it is known to be finished** before it may be `go`?
+4. **Does an item that a session found start as `ask`,** always, or may his mandate make it `go`?
 5. **What happens to an item that nobody has touched for a month?** It stays, he is asked, or it goes to a list of its own.
