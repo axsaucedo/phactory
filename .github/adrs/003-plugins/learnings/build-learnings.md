@@ -14,3 +14,15 @@ Pull request 1, branch `feat/plugins`.
 - 2026-12-26. A view that is a script (`view = /bin/sh x.sh`) counts as a shell by its program's name, so without its plugin a restart ran the script again and not a plain shell. Every pane opened with `sh SCRIPT` still does that; for the view of a plugin it is mended.
 - 2026-12-26. A workflow that checks a fix in the `ph` commands is only a proof with the old ph as the runner's own too. With only the daemon old, pl06 passed.
 - 2026-12-26. Two workflows of main fail now and then in a full run under load. `w14-flood-attached` failed once on the branch and once on plain main, and passes alone. `h14-lead-mandate` failed once on the branch: it waits for "Nothing is running", but the lead can draw before the agent has said that it is idle, and then says "1 has not said how it is". It needs a wait for `A.state=idle` before `ph harness`. Not mended here, since it is main's.
+
+Pull request 2, branch `feat/plugins-feed`.
+
+- 2026-12-26. A row as a pane whose program has not begun gave the lists, `C-a N`, `wait` and notifications with little code of their own. The price is one waiting shell for each row.
+- 2026-12-26. A row that he answered stays `blocked` until its source or the program in the pane says otherwise. ph cannot know that the question is over. The real source of `detached` has to be quick here.
+- 2026-12-26. A program can ignore the hangup, so a terminal for each feed would not end it. A small shell whose input only the daemon holds does, also after kill -9 of ph.
+- 2026-12-26. A map kept from the events was wrong in two ways that no workflow had seen: the numbers of tabs after one closed, and a new name an agent gives itself. Only the comparison with `ph ls --json` showed it. Still untold: a shell whose program changes.
+- 2026-12-26. Neither a key's view nor a feed gets the variables of his shell, so `WTT_ROOT` is lost. `/usr/bin/env NAME=VALUE program` in `plugin.conf` is the way.
+- 2026-12-26. macOS refuses to set a read timeout on a socket whose other end has closed, and the last words in it were lost with the error. That error is ignored now.
+- 2026-12-26. Main put the group in which one waits first in the sidebar, and two workflows of this branch that counted presses of `j` broke. A step that finds a row by its name would not.
+- 2026-12-26. A commit here said "all pl passed" while pl13 failed, because the script committed without looking at the result. The next commit says so. A commit step must stop on a failed test by itself.
+- 2026-12-26. ph with ten plugins, two feeds and three listeners is as fast as plain main: typing (1,500 keys, twice) and printing 400,000 lines (12 times), both phs side by side and in turn.
