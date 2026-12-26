@@ -86,7 +86,9 @@ struct Lead {
 /// is how ph starts it again after a restart, this is the lead itself.
 pub fn run(a: &[String]) -> Result<String, String> {
     let after = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)).cloned();
-    let model = after("--model").unwrap_or_else(|| "sonnet".into());
+    // Handed on only if it was given: ph keeps the command, and would start an old model again after a change of the setting.
+    let given: Vec<String> = after("--model").into_iter().flat_map(|m| ["--model".into(), m]).collect();
+    let model = after("--model").unwrap_or_else(lead::model);
     let inside = a.iter().any(|x| x == "--session-id" || x == "--resume");
     let (tx, rx) = channel();
     if !inside {
@@ -102,7 +104,8 @@ pub fn run(a: &[String]) -> Result<String, String> {
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
             lead::notes()?;
-            client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "phantom-wrapper", "--session-id", LEAD, "--model", &model]}))?;
+            let argv = [&[exe, "phantom-wrapper".into(), "--session-id".into(), LEAD.into()], &given[..]].concat();
+            client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": argv}))?;
             // From no pane that has put it in front, and to ask again would close a list that he has opened since.
             if !me.is_empty() {
                 client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
@@ -118,7 +121,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
     // What ph started only starts it again when it is killed or crashes, and so it comes back by itself.
     while a.iter().any(|x| x == "--session-id") {
         let (began, exe) = (Instant::now(), std::env::current_exe().map_err(|e| e.to_string())?);
-        let end = Command::new(exe).args(["phantom-wrapper", "--resume", LEAD, "--model", &model]).status().map_err(|e| e.to_string())?;
+        let end = Command::new(exe).args(["phantom-wrapper", "--resume", LEAD]).args(&given).status().map_err(|e| e.to_string())?;
         if end.success() || began.elapsed() < Duration::from_secs(2) {
             return if end.success() { Ok(String::new()) } else { Err(format!("the phantom ended at once: {end}. ph phantom starts it again")) };
         }

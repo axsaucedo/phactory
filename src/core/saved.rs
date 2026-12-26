@@ -127,6 +127,9 @@ pub struct Settings {
     /// Every how many minutes it looks at what ended without a word on how, 0 for never. Read there too.
     #[serde(default, skip_serializing_if = "is_never")]
     check: i64,
+    /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    model: String,
     /// Its name until 26 December 2026: read once, and never written again.
     #[serde(default, skip_serializing)]
     lead: String,
@@ -189,12 +192,13 @@ impl Core {
         };
         self.lead.wakes = s.wakes;
         self.lead.check = s.check;
+        self.lead.model = s.model;
         self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

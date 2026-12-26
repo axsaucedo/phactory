@@ -26,6 +26,8 @@ const NOTES: [(&str, &str); 4] = [
 ];
 /// What it is asked when its talk begins, so that its first words are how things stand. Never again in that talk.
 const FIRST: &str = "How do things stand?";
+/// Always this one, whatever the default is. The owner, 26 December 2026: "Let's make sure that phantom always starts at least with opus 5.6."
+pub const MODEL: &str = "claude-opus-5-6";
 /// Claude Code puts more than 10,000 letters of a hook into a file that nobody reads.
 const MOST: usize = 9000;
 
@@ -40,6 +42,11 @@ pub fn here(text: &str) -> String {
 
 pub fn file(name: &str) -> String {
     fs::read_to_string(format!("{}/{name}", dir())).unwrap_or_default()
+}
+
+/// MODEL, or what `ph phantom model=ID` set, for both its forms.
+pub fn model() -> String {
+    wait::settings()["model"].as_str().unwrap_or(MODEL).into()
 }
 
 fn me() -> String {
@@ -198,7 +205,7 @@ pub fn run() -> i32 {
         // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
         // The hook still tells it the state, and waits for what needs him.
         let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST] };
-        let ended = Command::new("claude").args(how).current_dir(&d).status();
+        let ended = Command::new("claude").args(["--model", &model()]).args(how).current_dir(&d).status();
         let status = match ended {
             Ok(s) if s.success() => return 0,
             Ok(s) => s.to_string(),
