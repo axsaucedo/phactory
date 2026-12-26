@@ -280,6 +280,10 @@ fn main() {
             }
             quiet(json!({"op": "about", "pane": pane, "text": text.join(" ")}))
         }
+        "level" if a.len() == 3 || a.len() == 5 && a[3] == "--under" => {
+            let panes: Vec<String> = arg(1).split(',').map(client::pane).collect();
+            say(client::ask(&me, json!({"op": "level", "panes": panes, "level": a[2], "under": a.get(4).map(|p| client::pane(p)).unwrap_or_default()})))
+        }
         "send" if a.len() > 2 => {
             let (mut words, mut keys) = (Vec::new(), Vec::new());
             let mut rest = a[2..].iter();
@@ -748,7 +752,7 @@ fn panes(s: &Value) -> Vec<Value> {
             let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
                 "tab": if i < count && t["phantom"] != true && t["hidden"] != true { i + 1 } else { 0 }, "hidden": t["hidden"] == true, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "phantom": phantom,
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.
@@ -795,7 +799,7 @@ fn ls(as_json: bool) -> i32 {
         println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["phantom"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]) + if t["hidden"] == true { "  hidden" } else { "" });
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
-            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });
+            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" } + &if p["level"] == "" { String::new() } else { format!("  {}", text(&p["level"])) });
             if p["about"] != "" {
                 println!("            {}", text(&p["about"]));
             }

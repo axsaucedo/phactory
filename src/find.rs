@@ -610,7 +610,7 @@ fn resumed(index: &Index, live: &Live, id: &str) -> Result<(String, String), Str
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let folder = [&s.folder, &s.project, &home].into_iter().find(|d| Path::new(d).is_dir()).cloned().unwrap_or_default();
-    Ok((folder, resume(s)))
+    Ok((folder, crate::told::again(resume(s), &s.agent, !s.note.level.is_empty())))
 }
 
 /// The same for several sessions that are in no pane, for `ph apply`. The index is read once.
@@ -632,7 +632,7 @@ pub fn back(ids: &[&str]) -> Result<Vec<(String, String)>, String> {
 /// the name of the pane it is in.
 fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result<String, String> {
     let ask = |req: Value| client::ask(from, req);
-    let mut temporary = String::new();
+    let (mut temporary, mut resumes) = (String::new(), "");
     let (folder, command) = if id.starts_with('/') {
         if !Path::new(id).is_dir() {
             return Err(format!("the folder is gone: {id}"));
@@ -649,6 +649,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
             }
             return Ok(p.into());
         }
+        resumes = id;
         back
     };
     let (pane, typed) = if place == "--here" {
@@ -663,7 +664,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
     } else {
         let split = if place == "--below" { "v" } else { "h" };
         let op = if place == "--tab" { "newtab" } else { "split" };
-        (ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
+        (ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
     };
     // Typed into his own shell, as after a restart, so his functions and
     // profiles are there.
@@ -814,9 +815,10 @@ pub fn tmp_restore(a: &[String]) -> Result<String, String> {
     let h = temp::all_held(&dir).into_iter().find(is).ok_or("nothing like that is held; ph tmp list shows what is")?;
     temp::unhold(&dir, &h)?;
     let me = client::my_pane();
-    let pane = client::ask(&me, json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key}))?;
+    let pane = client::ask(&me, json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key, "session": h.sessions.last().map_or("", |s| &s.id)}))?;
     if let Some(s) = h.sessions.last() {
-        client::ask(&me, json!({"op": "send", "pane": pane, "data": client::b64(&format!("{}\r", s.back()))}))?;
+        let has = temp::notes(&dir).get(&s.id).is_some_and(|n| !n.level.is_empty());
+        client::ask(&me, json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has) + "\r"))}))?;
     }
     Ok(pane)
 }

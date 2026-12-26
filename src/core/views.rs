@@ -474,8 +474,9 @@ impl Core {
         let auto = if env.first().is_some_and(|e| e.1 == r.run_id) { r.name.clone() } else { String::new() };
         match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, if auto.is_empty() { &[] } else { &env }) {
             Ok(id) => {
+                let line = crate::told::again(s.back(), &s.agent, !auto.is_empty());
                 self.panes.entry(id).and_modify(|p| p.auto = auto);
-                self.panes[&id].input.send((s.back() + "\r").into_bytes());
+                self.panes[&id].input.send((line + "\r").into_bytes());
             }
             Err(e) => self.say("ph open", e),
         }

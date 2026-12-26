@@ -21,6 +21,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 | Daemon's stderr | `~/.ph/daemon.log` | What went wrong in the daemon itself. |
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
+| Notes on sessions | `~/.ph/sessions.json` (0600) | What no transcript says, by session id: `temporary` (its key), `discarded`, `name` and `folder` (when it was kept), `parent` (the session it was started from), `level` and `under` (those of the pane it ran in, as for the op `level`). Written by the daemon and by `ph keep` and `ph tmp restore`, under `sessions.lock`. One that cannot be read is left alone. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
 | Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
 | Automations | `~/.ph/auto/` (0700) | Section 12. Only the daemon writes there, and the runs their own folders. |
@@ -70,6 +71,7 @@ The daemon contains no fake programs and never special-cases the test ones: pane
 
 - A row of a feed that he has opened (section 13) runs the command that opens it again, and its state is `unknown` until a feed of that name says it.
 - Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
+- If an agent session was running in the pane, its resume command is typed into that shell, followed by Enter. If the session has no transcript, there is nothing to resume, and the same command is typed with `--session-id` in place of `--resume`, or for Codex and Copilot without the id at all: the agent begins again in that folder. In a pane with a level, or of a run of `ph auto`, the command asks for the text of it too: `--append-system-prompt "$(ph told)"`, for Codex `-c "$(ph told codex)"`. A line of `resume.conf` that has such an option itself stays as it is.
 
 
 
@@ -141,6 +143,9 @@ Request fields (all optional except `op`):
 | `temporary` | string | `newtab`, `split`: the pane is temporary, with this key |
 | `notes` | string | `popup`, `page`, `newtab`, `split`: a path. The file is there once the pane is closed (below) |
 | `parent` | string | `newtab`, `split`, `quick`: the pane it was started from, if that is not `from` (the box of the quick prompt says the pane under it) |
+| `level` | string | `newtab`, `split`: `coordinator` or `worker`, what the agent in the new pane is told in its system prompt. Empty: `coordinator` if the phantom asks and gives a `name`, `worker` if another agent asks, none otherwise. Any other word is an error. `level` (the op): that of the `panes`, or `none` |
+| `under` | string | `level`: the pane that the `panes` work under. Empty: `phantom` for `coordinator`, an error for `worker` |
+| `session` | string | `newtab`, `split`: the agent session that is resumed there. The pane then has the level that was noted of it, or none, in place of `level` |
 | `env` | object | `newtab`, `split`, `popup`, `page`: variables for the program, by name. Saved with a pane in a tab, in plain text, and given again after a restart. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`, which `ph` sends for a plugin's view |
 | `plugin` | string | the asking program's `PH_PLUGIN` (the `ph` commands send it), empty for all others. `popup`, `page`, `quick`, `focus`, `tab`, `move-focus`, `next-needy`, `press`, `zoom`, `phantom`, `move-pane`, `move-tab`, `layout` and `hide` with it are refused unless the owner has typed in the pane `from` since the last of them that was done, and it has the focus. So are `newtab` and `split` with `notes`, since `ph view` asks for the focus after them. `newtab` and `split` with it leave the focus where it is |
 
@@ -156,6 +161,7 @@ Request fields (all optional except `op`):
 | `page` | Open a page of `ph view` running `argv` in `cwd` over `pane` (empty: the one in front), which must be in a tab (section 8). It has the focus if that pane has it. If he does not have that pane before him with the focus, nothing in front of him changes, and the pane needs him (as with `needs`, below) with `read ` and the title as `msg`, until the page is closed or taken out. An error if a page stands over that pane already, or if the pane is the popup. | `id`, `text` = pane name |
 | `quick` | A quick prompt's agent, or a quick shell, in the popup: opens the default program in `cwd` as `popup` does, in place of the box that asked, and types `data` into it (empty: nothing, only the shell). `text` = the agent it starts, empty for a shell: Escape is that agent's, and closes a shell. `temporary` and `parent` as for `newtab`. An error if another popup is open. | `id`, `text` = pane name |
 | `about` | What the session in `pane` is about and where it ends, for the lists: `text`, made one line. Empty takes it away. Saved with the layout. | ok |
+| `level` | Set the level of the `panes` to `level` and the session they work under to `under` (`parent` in section 4), or with `none` take both away. All of them or, on an error, none. They are `PH_LEVEL` and `PH_STARTED_BY` in the panes' environment from the next start on, saved with the layout and noted of the session. Nothing that runs is stopped. An error for the phantom. | `text` = a line for each pane: its level, and from when |
 | `keep` | The temporary `pane` is kept as `name` (empty: the words of its key). Its own folder moves to `~/.ph/kept/<name>`, or with `cwd` into that folder, or to that place if there is none. An error if it is not temporary. | `text` = the new folder |
 | `focus` | Focus `pane` and make its tab active. With `from` empty (the owner, or his click on a notification) he gets to see it too: the overview closes, the keys leave the sidebar, and a popup of ph's own closes. A popup he runs something in stays, and the status line says that the pane is under it. | ok, `text` = the terminal device of the Ghostty window that shows the pane, where he was last; empty if none does |
 | `tab` | `a` > 0: make tab `a` (1-based) active. Else `b` = +1 or -1: next or previous, wrapping. An error if there is no such tab. | `text` = the pane now in front |
@@ -248,6 +254,8 @@ Each of `panes`:
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
+| `parent` | The pane whose command opened this one, or under which `level` has set it, while that is open, else empty. `phantom` stays also while the phantom is closed. |
+| `level` | `coordinator` or `worker`, what its agent is told in its system prompt at each start in this pane, else empty. `ph ls --json` has it too. |
 | `auto` | The automation whose run it is or was, else empty. |
 | `shell` | Whether its own shell is in front, so that what is typed is a command. |
 | `state`, `kind` | From OSC 7501 (section 6): `none`, `idle`, `working`, `blocked`, `done`, `error`; kind `permission`, `question`, `auth`, `needs` (section 6) or empty. |

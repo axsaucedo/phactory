@@ -394,6 +394,8 @@ impl Core {
                     p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", sp.cwd).as_bytes());
                 }
                 if let Some(t) = typed {
+                    let has = env.iter().any(|(k, _)| [crate::told::LEVEL, "PH_AUTO_NAME"].contains(k));
+                    let t = crate::told::again(t, sp.agent.as_ref().map_or("", |a| &a.agent), has);
                     p.agent = sp.agent.clone();
                     p.resuming = true;
                     // Until it is back, or its row would go to the shell's project and return.

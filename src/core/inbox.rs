@@ -302,12 +302,13 @@ impl Core {
         }
         let Some(s) = &i.session else { return self.say(&i.who, "its pane is gone, and no session is known to resume: x takes it off".into()) };
         let there = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|a| a.id == s.id)).map(|p| p.id);
-        let id = match there.map_or_else(|| self.open(None, Dir::H, "", Vec::new(), &i.folder, &[]), Ok) {
+        let place = self.place_of(&s.id);
+        let id = match there.map_or_else(|| self.open(None, Dir::H, "", Vec::new(), &i.folder, &place), Ok) {
             Ok(id) => id,
             Err(e) => return self.say(&i.who, e),
         };
         if there.is_none() {
-            self.panes[&id].input.send((s.back() + "\r").into_bytes());
+            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty()) + "\r").into_bytes());
         }
         let name = self.name_of(Some(id));
         self.change_items(|o| o.pane.is_empty() && o.session.as_ref().is_some_and(|o| o.id == s.id), |o| o.pane = name.clone());
