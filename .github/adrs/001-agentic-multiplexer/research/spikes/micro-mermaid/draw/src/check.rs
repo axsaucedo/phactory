@@ -1,0 +1,73 @@
+// Faults a program can see in a drawing: words out of the picture, over words or over a border, and
+// arrows through boxes or words that they do not belong to. How often arrows cross, too.
+use micro_mermaid::{Drawing, Point, Role, Shape, Step};
+
+type Area = (f64, f64, f64, f64);
+
+pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str) -> Point) -> String {
+    let (mut boxes, mut words, mut lines, mut heads) = (Vec::<Area>::new(), Vec::<(String, Area, Role)>::new(), Vec::<Vec<Point>>::new(), 0);
+    for s in &d.shapes {
+        match s {
+            Shape::Rect { at, size, role: Role::Node | Role::Note, .. } => boxes.push((at.0, at.1, at.0 + size.0, at.1 + size.1)),
+            Shape::Polygon { points, role: Role::Node } => boxes.push((points[3].0, points[0].1, points[1].0, points[2].1)),
+            Shape::Polygon { .. } => heads += 1,
+            Shape::Text { middle, text, role } => {
+                let (w, h) = measure(text);
+                words.push((text.clone(), (middle.0 - w / 2.0, middle.1 - h * 0.35, middle.0 + w / 2.0, middle.1 + h * 0.35), *role));
+            }
+            Shape::Path { from, steps, role: Role::Edge, .. } => {
+                let (mut line, mut at) = (vec![*from], *from);
+                for step in steps {
+                    let (a, b, e) = match *step {
+                        Step::Line(p) => (at, p, p),
+                        Step::Curve(a, b, e) => (a, b, e),
+                    };
+                    for t in (1..=24).map(|t| t as f64 / 24.0) {
+                        let s = 1.0 - t;
+                        let on = |p: fn(Point) -> f64| s * s * s * p(at) + 3.0 * s * s * t * p(a) + 3.0 * s * t * t * p(b) + t * t * t * p(e);
+                        line.push((on(|p| p.0), on(|p| p.1)));
+                    }
+                    at = e;
+                }
+                lines.push(line);
+            }
+            _ => {}
+        }
+    }
+    let mut out = format!("{:.0} x {:.0}, drawn at {:.0}%, boxes {}, lines {}, heads {heads}, words {}", d.size.0, d.size.1, k * 100.0, boxes.len(), lines.len(), words.len());
+    let over = |a: &Area, b: &Area| a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3;
+    for (i, (t, a, role)) in words.iter().enumerate() {
+        if a.0 < 0.0 || a.1 < 0.0 || a.2 > d.size.0 || a.3 > d.size.1 {
+            out += &format!("\n  FAULT cut off: {t}");
+        }
+        for o in words[i + 1..].iter().filter(|o| over(a, &o.1)) {
+            out += &format!("\n  FAULT words over words: {t} / {}", o.0);
+        }
+        if *role != Role::Node && *role != Role::Note && boxes.iter().any(|b| over(a, b)) {
+            out += &format!("\n  FAULT words over a box: {t}");
+        }
+        if lines.iter().flatten().any(|p| p.0 > a.0 && p.0 < a.2 && p.1 > a.1 && p.1 < a.3) {
+            out += &format!("\n  FAULT an arrow through the words: {t}");
+        }
+    }
+    for (i, a) in boxes.iter().enumerate() {
+        if boxes[i + 1..].iter().any(|b| over(a, b)) {
+            out += "\n  FAULT a box over a box";
+        }
+        let inner = (a.0 + 2.0, a.1 + 2.0, a.2 - 2.0, a.3 - 2.0);
+        let through = lines.iter().filter(|l| l.iter().any(|p| p.0 > inner.0 && p.0 < inner.2 && p.1 > inner.1 && p.1 < inner.3)).count();
+        if through > 0 {
+            out += &format!("\n  FAULT {through} arrows through the box at {:.0}, {:.0}", a.0, a.1);
+        }
+    }
+    let side = |a: Point, b: Point, c: Point| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+    let mut crossings = 0;
+    for (i, a) in lines.iter().enumerate() {
+        for b in &lines[i + 1..] {
+            for p in a.windows(2) {
+                crossings += b.windows(2).filter(|q| side(p[0], p[1], q[0]) * side(p[0], p[1], q[1]) < 0.0 && side(q[0], q[1], p[0]) * side(q[0], q[1], p[1]) < 0.0).count();
+            }
+        }
+    }
+    out + &format!("\n  crossings of arrows: {crossings}")
+}

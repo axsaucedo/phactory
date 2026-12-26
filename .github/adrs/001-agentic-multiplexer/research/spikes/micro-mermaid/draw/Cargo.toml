@@ -1,0 +1,32 @@
+[package]
+name = "micro-mermaid-draw"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+description = "Draws the shapes of micro-mermaid with ph-view's own code, for the pictures of the trial. Not part of ph."
+
+[features]
+default = ["engine"]
+# Without it the program draws each block as code, as ph-view does today: what the size is compared with.
+engine = ["dep:micro-mermaid"]
+# Counts and looks for faults; out of the build whose size is measured.
+check = ["engine"]
+
+[dependencies]
+micro-mermaid = { path = "..", optional = true }
+pulldown-cmark = { version = "0.13", default-features = false }
+libc = "0.2"
+base64 = "0.22"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFBase", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGAffineTransform", "CGBitmapContext", "CGColor", "CGColorSpace", "CGContext", "CGGeometry", "CGGradient", "CGImage", "CGPath"] }
+objc2-core-text = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CTFont", "CTFontDescriptor", "CTFontTraits", "CTLine", "CTStringAttributes", "CTTypesetter"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CGImageSource", "CGImageDestination"] }
+
+[profile.release]
+strip = true
+panic = "abort"
+
+[workspace]
