@@ -12,6 +12,8 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 |---|---|---|
 | Socket | `~/.ph/ph.sock` | Short and fixed, so every client and agent finds it without asking. macOS caps socket paths at 104 bytes; with a home of `/Users/<name>` this stays far under it. |
 | Lock | `~/.ph/ph.sock.lock` | Held by the daemon that owns the socket. |
+| Layout | `~/.ph/layout.json` | The `{state}` file below: tabs, splits, names, the window size, a copy of the settings, each pane's argv, the folder its program was last seen in and the agent session last seen in it, saved after every change and read back on restore. Not saved once a stop has begun, nor for 10 s after a default pane's program ended by a signal, unless `restart` asks: what ends many of them may be ending the daemon too. |
+| Kept layouts | `~/.ph/layout.json.1` to `.5` | The `{state}` file from before a save with fewer panes, the newest first, at most one a minute. Never read by the daemon. |
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Notification decisions | `~/.ph/notify.jsonl` | One JSON line for each time ph decided whether to interrupt the owner (section 11). Written next to the `{state}` file. |
 | Notification app | `~/.ph/φactory.app` | The app that shows notifications, put there by `ph setup --notify`. |

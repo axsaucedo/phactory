@@ -83,6 +83,19 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 
 
+## Panes lost to a signal stay in the saved layout for 10 seconds
+
+A shell that ends closes its pane, also when a signal ended it. If it was a signal, nothing is saved for the next `LOST_FOR` (10 s, `Core::unsaved`), counted from the first such shell. So if the daemon dies or is told to stop within that time, all of them come back (`r12`). If it lives on, the layout is saved as it then is. `ph restart` does not wait: he asks for it, and has seen what is gone.
+
+
+What it costs: a shell that he ends with a signal himself comes back if ph dies within 10 s, and what else changes in those 10 s (a pane he opens, a name) is lost then. The other rule was to take many panes that end within a second for a kill from outside. It needs a number for "many", which is wrong for someone with 3 panes, and it knows only after the first few are written out, so it would need a copy to go back to. This rule needs no count and has nothing to undo.
+
+## The layouts from before panes were lost are kept
+
+When a save has fewer panes than the file it replaces, that file is kept as `layout.json.1`, and the ones before it move on to `.5` (`Core::keep_layout`), at most one a minute (`r13`). ph never restores one by itself, and `ph kill-server` leaves them. `docs/guide.md` says how to go back to one by hand.
+
+Why: whatever loses panes next will not be what lost them last time. Not at every change of the count: of 20 panes that go one after the other the last five copies would have 9 to 5 panes left, and opening them again would push the good one out. Restoring a larger one by itself was not built: ph cannot tell panes he lost from panes he closed (`research/reopen-what-was-open.md` in the design record).
+
 ## His settings are not part of the layout
 
 
