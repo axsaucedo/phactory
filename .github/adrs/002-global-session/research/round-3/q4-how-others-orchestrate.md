@@ -72,6 +72,23 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 7. **The lead ran on after its terminal was closed.** Hermes keeps the session in a background process. An earlier lead, whose terminal was gone, took its turn up again and started 3 workers in the same folder as the new one. Nothing on the new screen was looked at for this; I saw it in the log.
 8. **An endless loop, which no brake stopped.** A mistake in my script made the lead send the same order again after each notice. It did so 27 times in 53 seconds, the last ones after the terminal had closed. Its request grew from 60,000 to 143,000 bytes. Hermes has a brake for exactly this, 3 wake-ups in a row, but only for *failed* results, and these were "completed" (seen, and read in its source). A real model would hardly repeat itself 27 times. But a brake that trusts the word "completed" does not hold a worker that is stuck.
 
+### Second round, outside ph: Claude's background sessions, OpenClaw and Codex
+
+
+**`claude --bg`, real Sonnet, 4 sessions, one per worker.** The list is `claude agents --json --all`, asked every 2 seconds.
+
+1. **A question asked in words shows as "blocked".** The `slug` worker ended its turn with "decide which separator you want". The list said `blocked`, with nothing in `waitingFor`. This is the first of the tools where a stuck worker did not count as completed.
+2. **A worker that waits for a yes shows as "blocked" too, with `waitingFor: permission prompt`.** So the 2 can be told apart.
+4. **All 4 outlived the script that started them.** They stand idle, each with its own process.
+
+
+**OpenClaw 2026.12.21, a scripted model, in a container.** So this shows the program and not how a model behaves.
+
+1. **The case ran in 4 seconds.** 3 workers, the parent ended its turn with "yield", and was woken once with all 3 results. `slug` came as `status: ok` with the words "STUCK". So here too the program calls a stuck worker fine.
+2. **The sentence is really there, with each result:** "This completion ends one child run, not necessarily the original user request. Compare the result with the requested outcome before deciding the task is done." And: "A child that stopped with a question or a missing value is waiting".
+3. **A person wrote to a worker, and its parent heard it at once,** before the worker had answered: "Session ... changed (other actor). Reconcile before acting", with the number since when to look. When the worker was done, the parent got the result as a second notice, "completed; ready for parent review". That is 2 turns of the parent for 1 message of the person.
+4. **The container killed with 3 workers at work.** Its page says that workers do not go on after a crash. They did: after the start it took up all 3 by itself, and told each "Tool call interrupted before a result was recorded; its outcome is unknown [...] verify the current state first instead of repeating it". 2 got through. The third, `total`, failed while being taken up, with an error in the log only. The parent was then told "every subagent in this batch has now settled", while a list in the same message still showed `total` as "running; execution=unknown". A lead that reads only the sentence loses that worker.
+
 ## What the documentation says
 
 Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), OpenClaw (2026.12.21) and Hermes (1.1.1). Claims are the makers' own unless it says "seen".
