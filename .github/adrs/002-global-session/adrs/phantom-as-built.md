@@ -2,6 +2,14 @@
 
 Written on 26 December 2026 by a worker on Claude Opus 5.6, on the branch `feat/the-global-session-looks`. The phantom is the session behind the φ. It was called the global session, and before that the lead.
 
+## A first start
+
+1. You press `C-a g`, `M-0` or the φ, or type `ph phantom`, `ph p` or `ph ph`. Nothing has to be set up. Before the first visit it is not open and costs nothing.
+2. Claude Code asks once whether you trust `~/.ph/phantom`. That is yours to answer.
+3. It says how things stand. The same key takes you back. From then on it comes back with ph, in the same conversation, and each time it does it says how things stand, which costs a turn.
+
+`ph phantom claude`, `wrapper` or `off` chooses which it is, also in `C-a S`. The wrapper in ph has no tools: the one that scored in the comparison had 37 lines more, which are not merged.
+
 ## Where its state lives
 
 All of it is in `~/.ph/phantom/`, unless the table says otherwise.
@@ -22,7 +30,7 @@ All of it is in `~/.ph/phantom/`, unless the table says otherwise.
 | It was woken and does not wait again yet | `.woken` | ph | one turn |
 | Which form it has: claude, wrapper or off | `~/.ph/settings.json`, key `phantom` | ph | always |
 | Why it did not open | `~/.ph/phantom.log` | ph | the last try |
-| What you let it approve | `~/.ph/mandate.md` | only you | always |
+| What you let it approve | `~/.ph/mandate.md` | ph once, if there is none; then only you | always |
 | Each yes | `~/.ph/mandate-ledger.md` | `ph tell --yes` | always |
 | The state of all sessions | the daemon, `ph ls --json`. Each change and each `ph done` is a line in `~/.ph/log.jsonl` | ph | |
 | Only the wrapper | `learned.md` and `days/` | the wrapper | always |
