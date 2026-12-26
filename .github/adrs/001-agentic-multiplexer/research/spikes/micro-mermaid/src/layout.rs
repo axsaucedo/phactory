@@ -108,10 +108,11 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far
         let one = title(if stops.is_empty() { wide.max(words.wrap) } else { f64::MAX });
         let two = title(gaps.iter().map(|(a, b)| b - a).fold(0.0, f64::max));
         let (label, at) = match (free(&one), free(&two).filter(|_| two.h < one.h * 2.1)) {
+            _ if stops.is_empty() => (one, 0.0),
             (Some(at), _) => (one, at),
             (_, Some(at)) => (two, at),
             _ => {
-                let at = stops.first().map_or(0.0, |s| s - 10.0 - one.w);
+                let at = stops[0] - 10.0 - one.w;
                 (one, at)
             }
         };
