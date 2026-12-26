@@ -58,3 +58,13 @@
 13:03:42 r3-q1-c c2 sonnet
 13:04:22 r3-q1-c c2 sonnet
 13:04:29 r3-q1-c c2 sonnet
+13:04:39 r3-q1-c c2 sonnet
+13:04:59 r3-q1-c c2 sonnet
+13:05:38 r3-q1-a aplus2 request 1 sonnet
+13:06:51 r3-q1-a aplus3 request 1 sonnet
+13:07:47 r3-q1-opus bopus1 request 1 opus
+13:08:34 r3-q1-opus copus1 opus
+13:09:13 r3-q1-opus copus1 opus
+13:09:29 r3-q1-opus aopus1 request 1 opus
+13:10:15 r3-q1-b bbuilt1 request 1 sonnet
+13:10:40 r3-q1-b bbuilt2 request 1 sonnet
