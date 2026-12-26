@@ -8,11 +8,16 @@
 
 
 
-```
+```mermaid
+flowchart LR
 ```
 
 
-```
+```mermaid
+sequenceDiagram
+    participant ph
+    participant you as You
+    you->>ph: C-a N
 ```
 
 
