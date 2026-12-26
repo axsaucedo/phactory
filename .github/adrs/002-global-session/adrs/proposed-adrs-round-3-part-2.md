@@ -1,5 +1,6 @@
 # Proposed ADRs for the global session, part 2: in practice
 
+Written on 26 December 2026 by Claude Opus 5.6, from your notes of 14:47 UTC. About 15 minutes. Only the first section is decided. All times are UTC. Sizes in lines are guesses unless a line says otherwise, and dollars are list prices, which you do not pay on your plan. The code block under each picture is only its Mermaid source: skip it.
 
 **On this page:** [decided](#decided-from-your-notes) · [a shape](#a-the-shape) · [b ph](#b-the-small-program-is-ph) · [c done, stuck, asks](#c-done-stuck-or-asks) · [d holding](#d-how-sessions-are-held) · [e life](#e-the-life-of-a-main-session) · [f waking](#f-what-wakes-it) · [g there](#g-how-it-is-there) · [h automations](#h-automations-at-the-system-level) · [**the sidebar, drawn**](#the-visual-proposal-what-waits-for-you) · [what I need from you](#what-i-would-build-first)
 
@@ -13,6 +14,7 @@
 - **Your screen:** a tab only for what you use.
 - **Left for later:** the list as it was, with notifications on your phone taken out: "useless".
 - **Being told again:** a notification yes, and beside it "an actual visual thing". It is drawn below.
+- **The sidebar:** yes in principle, once you have seen it. The lists by project and by tab can go.
 
 # Eight things, in practice
 
@@ -84,6 +86,7 @@ flowchart TD
 **What you see:** *asks* is a row on top with the question and its age. *Stuck* is the same, with what it tried. *Done* is a quiet row to read, and the global session looks for the proof before it repeats the claim.
 
 
+3. **If Haiku misses it** (it was wrong in 4 of 20 tries, measured), a row further down, under TO READ, says "ended, did not say how". ph needs no model for that, so nothing vanishes.
 
 **When:** `ph needs "..."` for "asks" exists, and the skill tells agents to use it. "Done", "stuck" and the "did not say" row come first, about 50 lines. Haiku's reading comes second.
 
