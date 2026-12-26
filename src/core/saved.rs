@@ -305,7 +305,7 @@ impl Core {
             let active = if ids.contains(&t.active) { t.active } else { ids[0] };
             // A layout from before tabs had names: the one he saw last.
             let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
-            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom, arranged: t.arranged });
+            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom, arranged: t.arranged, hidden: t.hidden });
         }
         let dir = self.dir();
         if let Some((t, d)) = s.popup_temp.zip(dir.as_ref())

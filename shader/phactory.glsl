@@ -631,7 +631,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
     // Which tab is here, and the colour under every tab with news.
     for (int i = 0; i < 16; i++) {
         if (i >= nTabs) break;
-        int nw = W(TABS + i * 4), ow = W(TABS + i * 4 + 1), s = W(TABS + i * 4 + 2), marks = W(TABS + i * 4 + 3), st = (s >> 4) & 0xf, was = s & 0xf;
+        int nw = W(TABS + i * 4), ow = W(TABS + i * 4 + 1), s = W(TABS + i * 4 + 2), marks = W(TABS + i * 4 + 3), st = (s >> 4) & 7, was = s & 0xf;
         vec2 n = vec2(hi12(nw), lo12(nw)), r = ga < MOVE ? mix(vec2(hi12(ow), lo12(ow)), n, gu) : n;
         if (n.y < 1.0 || n.x + n.y > GRID.x + 0.5) return raw;                    // not a tab of this window
         vec4 t = vec4(ORG.x + r.x * CELL.x, top, ORG.x + (r.x + r.y) * CELL.x, bot);
@@ -661,7 +661,7 @@ vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
         float wide = (W(16) & 0x80) != 0 ? 2.0 : 1.0;                 // a blank between them; a logo has both cells
         if (LOGOS) from = floor(from / wide); else if (wide > 1.0) from = mod(from, 2.0) == 0.0 ? from * 0.5 : -1.0;
         int m = from >= 0.0 && from < 8.0 ? (marks >> (3 * int(from))) & 7 : 0;
-        bool more = n.y < 5.0, num = i < 9 && !more;                  // no tab is so narrow: it is the mark that counts those out of the row
+        bool more = n.y < 5.0, num = i < 9 && !more && (s & 0x80) == 0;                  // no tab is so narrow: it is the mark that counts those out of the row; a hidden one that he visits has a dot
         digit = 0;
         if (ICONS && num) {     // its number and the blank after it
             digit = i + 1; digitAt = vec2(t.x + CELL.x + 1.0, top + floor(CELL.y * MARKY) - floor(capSize() * 0.5));

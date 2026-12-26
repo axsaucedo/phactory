@@ -468,8 +468,22 @@ impl Core {
             if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here, &[]).is_err() {
                 self.unhandled += 1;
             }
-        } else if k.is('x', none) && f.is_some() {
-            self.discard(f.unwrap_or_default());
+        } else if k.is('x', none) && let Some(id) = f {
+            // Easy to press where he only means to go: what has ended is said.
+            let ends = self.panes.get(&id).filter(|p| self.is_hidden(id) && self.front() == Some(id) && p.temp.is_none());
+            let ends = ends.map(|p| (self.row(p).name, if p.state == "working" { ", its work was cut" } else { "" }, p.agent.is_some()));
+            self.discard(id);
+            if let Some((name, cut, agent)) = ends {
+                let find = if agent { format!(" · {} finds it again", rows::keyed("C-a f", self.leader)) } else { String::new() };
+                self.say(&name, format!("has ended{cut}{find}"));
+            }
+        } else if k.is('b', none) {
+            self.close_popup();
+            let mut ids = Vec::new();
+            self.tabs.get(self.cur).into_iter().for_each(|t| t.root.leaves(&mut ids));
+            if let Err(e) = self.hide(&ids) {
+                self.say(&rows::keyed("C-a b", self.leader), e);
+            }
         } else if k.text == "K" {
             self.move_folder();
         } else if k.is('d', none) {

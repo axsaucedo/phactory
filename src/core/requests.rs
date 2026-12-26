@@ -217,7 +217,7 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "page" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "phantom", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
+        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "phantom", "move-pane", "move-tab", "layout", "hide"].contains(&r.op.as_str());
         // `ph view` asks for the focus once its pane is there, so it is refused before.
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
@@ -562,7 +562,7 @@ impl Core {
                             if aside {
                                 self.view_again(was, id);
                             }
-                            Reply::text(self.tab_of(id).map_or(String::new(), |t| (t + 1).to_string()))
+                            Reply::text(self.tab_of(id).map_or(String::new(), |t| self.number_of(t).to_string()))
                         }
                         Err(e) => Reply::err(e),
                     }
@@ -583,6 +583,12 @@ impl Core {
                 },
                 Err(e) => e,
             },
+            // `ph hide` and `ph show`: `panes`, all of them or none.
+            "hide" | "show" => {
+                let ids: Result<Vec<PaneId>, String> = r.panes.iter().map(|n| self.pane_by_name(n).ok_or_else(|| format!("no such pane {n}"))).collect();
+                let done = ids.and_then(|ids| if r.op == "hide" { self.hide(&ids) } else { ids.into_iter().try_for_each(|id| self.unhide(id)) });
+                done.map_or_else(Reply::err, |_| Reply::ok())
+            }
             "move-tab" => match self.move_tab(r.tab, r.to) {
                 Ok(()) => Reply::ok(),
                 Err(e) => Reply::err(e),
@@ -853,7 +859,7 @@ impl Core {
                 }
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti)}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti), "hidden": t.hidden}));
         }
         let area = self.area();
         let mut s = json!({

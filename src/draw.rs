@@ -537,6 +537,8 @@ pub struct TabView {
     pub active: bool,
     /// A pane fills the tab (`C-a z`): a Z after the name, as tmux.
     pub zoom: bool,
+    /// He visits it: a dot for its number.
+    pub hidden: bool,
 }
 
 #[derive(PartialEq)]
@@ -822,7 +824,11 @@ fn window(widths: &[i32], room: i32, first: usize, show: Option<usize>) -> (usiz
 fn tab_width(i: usize, t: &TabView, apart: bool, most: usize, logos: bool) -> i32 {
     let marks = t.marks.len() as i32;
     let marks = if apart { 2 * marks + (logos && marks > 0) as i32 } else { marks + (marks > 0) as i32 } + 2 * (t.more > 0) as i32;
-    columns(&format!(" {} {}  ", i + 1, tab_name(t, most, false))) + 2 * t.zoom as i32 + marks
+    columns(&format!(" {} {}  ", tab_sign(i, t, false), tab_name(t, most, false))) + 2 * t.zoom as i32 + marks
+}
+
+fn tab_sign(i: usize, t: &TabView, ascii: bool) -> String {
+    if t.hidden { if ascii { "." } else { "·" }.into() } else { (i + 1).to_string() }
 }
 
 fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
@@ -895,7 +901,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)
         let n0 = x;
         // The number is there to be found, the name to be read.
         let of = |quiet: Rgb| if news && !t.active { b.state(roll) } else if t.active { base } else { fg(quiet) };
-        x = put(g, x, 0, &format!("{} ", i + 1), if waits && i < 9 { Style { bold: true, ..fg(BRIGHT) } } else { of(NUMBER) }, w);
+        x = put(g, x, 0, &format!("{} ", tab_sign(i, t, b.ascii)), if waits && i < 9 && !t.hidden { Style { bold: true, ..fg(BRIGHT) } } else { of(NUMBER) }, w);
         x = put(g, x, 0, &tab_name(t, most, b.ascii), of(NAME), w);
         if t.active {
             b.colour(g, n0, x, 0);

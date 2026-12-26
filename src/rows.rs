@@ -12,6 +12,8 @@ pub struct Row {
     pub tab: usize,
     /// It is the lead's, which has the number 0.
     pub lead: bool,
+    /// It is hidden, and has none.
+    pub hidden: bool,
     pub tab_name: String,
     pub id: PaneId,
     pub pane: String,
@@ -44,7 +46,7 @@ pub struct Row {
 impl Row {
     /// The number of its tab, as he sees it.
     pub fn number(&self) -> usize {
-        if self.lead { 0 } else { self.tab.wrapping_add(1) }
+        if self.lead || self.hidden { 0 } else { self.tab.wrapping_add(1) }
     }
 
     /// Whether it is of the kind asked for and has every word.
@@ -140,6 +142,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a K", On::Pane, "ph keep PANE --to DIR", "move its temporary session to a folder"),
     k("C-a z", On::Pane, "ph zoom PANE", "zoom, and back"),
     k("C-a x", On::Pane, "ph close PANE", "close it"),
+    k("C-a b", On::Pane, "ph hide PANE", "hide the tab: it runs on without one, asks you as before, and stands under hidden in the overview"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
     k("C-a m", On::Pane, "ph look sidebar=on", "sidebar, what waits for you: open it and go to it, from inside close it"),
     k("C-a e", On::Any, "ph press C-a e", "the overview with every heading closed but that of the pane in front, and again with all open; in it e alone"),
@@ -293,6 +296,8 @@ pub const COMMANDS: &[Command] = &[
     c(ARRANGE, "close-tab <tab>", "", "", "close every pane in a tab. A tab, here and below, is its number, its name if no other has that, or last"),
     c(ARRANGE, "focus <pane> | --tab <tab>|next|previous | --waiting", PANE, PANE_JSON, "bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks"),
     c(ARRANGE, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim)"),
+    c(ARRANGE, "hide <pane>...", "", "", "take sessions out of the tab row while they run on. Each still asks him as before, but its end makes no notification; he finds it under hidden in the overview, and going there is a visit: it is hidden again once he leaves. The panes of a tab that are not named stay"),
+    c(ARRANGE, "show <pane>...", "", "", "give hidden sessions a tab again, the last one"),
     c(ARRANGE, "zoom <pane> [--off]", "", "", "a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed"),
     c(ARRANGE, "resize <pane> left|right|up|down [CELLS]", "", "", "move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40"),
     c(ARRANGE, "move-pane <pane> [<tab>] [--below]", "the number of its tab", r#"{"tab":3}"#, "move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there"),

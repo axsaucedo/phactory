@@ -69,6 +69,8 @@ const WORKERS: usize = 8;
 const MISC_NOTE: &str = "temporary, loose";
 /// The panes in the lead's tab. They have no heading, since the row says it, and stand over all others.
 const LEAD: &str = crate::client::PHANTOM;
+/// The heading of the hidden sessions, over all others while one of them waits, and else the last.
+const HIDDEN: &str = "hidden";
 
 /// An entry has a number like a pane's, from the end: no pane gets that far.
 fn entry_id(i: usize) -> PaneId {
@@ -159,6 +161,8 @@ struct Open {
     row: Row,
     project: String,
     by: String,
+    /// Under `hidden`: how many hidden sessions there are over it, each opened by the one before.
+    depth: usize,
 }
 
 /// A heading of the overview and the panes under it: a project, or a tab.
@@ -196,8 +200,8 @@ pub(super) struct Side {
     rows: Vec<PaneId>,
 }
 
-/// How many agents there are, how many of them work, and how many are idle.
-type Tally = (usize, usize, usize);
+/// How many agents there are, how many of them work, and how many are idle; and the panes that are hidden.
+type Tally = (usize, usize, usize, usize);
 
 pub(super) fn age(since: Instant) -> String {
     span(since.elapsed().as_secs())
@@ -227,7 +231,7 @@ impl Core {
         self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
         ids.extend(self.panes.values().filter(|p| p.unopened).map(|p| p.id));
         let panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
-        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new() }).collect();
+        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new(), depth: 0 }).collect();
         for (i, p) in panes.iter().enumerate().filter(|(_, p)| p.by > 0) {
             // An agent by its name, a shell by its tab's.
             let called = |r: &Row| if r.agent.is_empty() && !r.tab_name.is_empty() { r.tab_name.clone() } else { r.name.clone() };
@@ -276,6 +280,7 @@ impl Core {
     fn group_of(&self, id: PaneId, project: &str) -> String {
         match self.tab_of(id) {
             t @ Some(_) if t == self.lead_tab() => LEAD.into(),
+            Some(t) if self.tabs[t].hidden => HIDDEN.into(),
             Some(t) if self.by_tab() => format!("tab {}", self.tabs[t].root.first()),
             _ if project.is_empty() => MISC.into(),
             _ => project.into(),
@@ -304,26 +309,26 @@ impl Core {
         let mut out: Vec<Group> = self.pins.iter().filter(|_| !by_tab).map(|p| new(p, None)).collect();
         // The number of its tab is among what a pane is found by, and the name of its project,
         // whose path would have every word in it that his folders do.
-        let found = |o: &Open| o.row.is_in(&format!("{} {}", o.row.number(), if by_tab { String::new() } else { folder_name(&o.project) }), &filter);
+        let found = |o: &Open| o.row.is_in(&format!("{} {}", if o.row.hidden { HIDDEN.into() } else { o.row.number().to_string() }, if by_tab { String::new() } else { folder_name(&o.project) }), &filter);
         for o in all.iter().filter(|o| typed.is_empty() || found(o)) {
             let key = self.group_of(o.row.id, &o.project);
             let i = out.iter().position(|g| g.key == key).unwrap_or_else(|| {
-                out.push(new(&key, Some(&o.row).filter(|r| by_tab && r.tab != usize::MAX)));
+                out.push(new(&key, Some(&o.row).filter(|r| by_tab && r.tab != usize::MAX && !r.hidden)));
                 out.len() - 1
             });
             out[i].panes.push(o.clone());
         }
-        if let Some(i) = out.iter().position(|g| g.key == MISC) {
-            let misc = out.remove(i);
-            out.push(misc);
-        }
+        out.sort_by_key(|g| [MISC, HIDDEN].iter().position(|k| g.key == *k).map_or(0, |i| i + 1));
         let named = |g: &Group| !filter.agents && filter.words.iter().all(|w| g.key.to_lowercase().contains(w.as_str()));
         out.retain(|g| !g.panes.is_empty() || named(g));
         for g in &mut out {
-            g.panes.sort_by_key(|o| (!o.row.waits, self.waits_since(&self.panes[&o.row.id])));
+            g.panes.sort_by_key(|o| (!o.row.waits, self.urgency(&self.panes[&o.row.id])));
+            if g.key == HIDDEN {
+                self.as_tree(&mut g.panes);
+            }
         }
         // While he moves a pane the tabs stand by number, which is how he picks one.
-        let first = |g: &Group| g.panes.first().filter(|o| o.row.waits && !g.pinned && self.held().is_none()).and_then(|o| self.waits_since(&self.panes[&o.row.id]));
+        let first = |g: &Group| g.panes.iter().filter(|_| !g.pinned && self.held().is_none()).filter_map(|o| self.urgency(&self.panes[&o.row.id])).min();
         out.sort_by_key(|g| (g.key != LEAD, !g.pinned, first(g).is_none(), first(g)));
         // A number is first of all the tab that has it, and there the pane in front, before
         // others with it somewhere.
@@ -337,6 +342,27 @@ impl Core {
             g.of = g.key.rsplit_once('/').map(|d| folder_name(d.0)).unwrap_or_default();
         }
         out
+    }
+
+    /// The hidden ones by project, and in it each session before those that it opened. They keep these places when one
+    /// waits: he looks for one of many where it stood before.
+    fn as_tree(&self, panes: &mut Vec<Open>) {
+        let of: Vec<(PaneId, String)> = panes.iter().map(|o| (o.row.id, o.project.clone())).collect();
+        let mut all: Vec<_> = std::mem::take(panes).into_iter().map(|mut o| {
+            let mut path = vec![o.row.id];
+            while let Some(up) = self.panes.get(&path[0]).map(|p| p.by).filter(|by| !path.contains(by) && of.iter().any(|p| p.0 == *by)) {
+                path.insert(0, up);
+            }
+            // Workers in another repository stay with their session.
+            o.project = of.iter().find(|p| p.0 == path[0]).map(|p| p.1.clone()).unwrap_or_default();
+            o.depth = path.len() - 1;
+            if o.depth > 0 {
+                o.by.clear(); // it stands under that one
+            }
+            ((o.project.is_empty(), folder_name(&o.project), o.project.clone(), path), o)
+        }).collect();
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        panes.extend(all.into_iter().map(|o| o.1));
     }
 
     /// The groups as the list shows them that has the keys.
@@ -418,8 +444,8 @@ impl Core {
     fn pin_key(&mut self) {
         let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
         let Some(g) = self.keyed_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
-        if g.key == MISC || g.key == LEAD {
-            self.say("cannot pin it", if g.key == LEAD { "the phantom is at the top" } else { "it was started in no project" }.into());
+        if let Some(why) = [(MISC, "it was started in no project"), (LEAD, "the phantom is at the top"), (HIDDEN, "it is hidden")].iter().find(|k| k.0 == g.key) {
+            self.say("cannot pin it", why.1.into());
         } else {
             self.pin(&g.key, !g.pinned);
         }
@@ -455,6 +481,7 @@ impl Core {
         Row {
             tab: tab.unwrap_or(usize::MAX),
             lead: tab.is_some() && tab == self.lead_tab(),
+            hidden: self.is_hidden(p.id),
             tab_name,
             id: p.id,
             pane: p.name.clone(),
@@ -499,13 +526,13 @@ impl Core {
         self.list.as_ref().map(|_| LIST.rect(self.area_all()))
     }
 
-    /// C-a w: the list in a popup, or away with it. Who has waited longest is
+    /// C-a w: the list in a popup, or away with it. Who is first in the sidebar is
     /// selected, so Enter alone goes there.
     pub(super) fn toggle_list(&mut self) {
         let open = self.list.as_ref().is_some_and(|l| l.what == What::Panes);
         self.close_popup();
         if !open && self.front().is_some() {
-            let oldest = self.panes.values().filter(|p| Some(p.id) != self.front()).filter_map(|p| Some((self.waits_since(p)?, p.id))).min().map(|w| w.1);
+            let oldest = self.panes.values().filter(|p| Some(p.id) != self.front()).filter_map(|p| Some((self.urgency(p)?, p.id))).min().map(|w| w.1);
             self.list = oldest.or(self.front()).map(|at| List { at, ..Default::default() });
         }
     }
@@ -769,7 +796,7 @@ impl Core {
     fn places(&self, pane: PaneId) -> Vec<PaneId> {
         let own = self.heading_of(pane);
         let alone = self.tab_of(pane).is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)));
-        (1..=self.numbered()).filter_map(|n| self.tab_place(n)).filter(|p| Some(*p) != own).chain((!alone).then_some(NEW_TAB)).collect()
+        (1..=self.numbered()).filter_map(|n| self.tab_place(n)).filter(|p| Some(*p) != own).chain((!alone || self.is_hidden(pane)).then_some(NEW_TAB)).collect()
     }
 
     /// The keys while he picks: j and k from tab to tab, a number, Enter and Escape. The keys
@@ -963,7 +990,7 @@ impl Core {
                     hit
                 }
                 _ => {
-                    let mut zones = self.side_zones(&self.waiting(), Tally::default(), 0, r, &self.brush());
+                    let mut zones = self.side_zones(&self.waiting(), self.tally(), 0, r, &self.brush());
                     let h = zones.body(r.h).1;
                     // The wheel may have gone further since it was drawn.
                     let (top, page) = (self.side.top.min(zones.body.len().saturating_sub(h)), h.saturating_sub(2));
@@ -1019,7 +1046,7 @@ impl Core {
         let unknown = Default::default();
         let all: Vec<&str> = self.panes.values().map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).filter(|s| *s != "none").collect();
         let of = |s: &str| all.iter().filter(|a| **a == s).count();
-        (all.len(), of("working"), of("idle"))
+        (all.len(), of("working"), of("idle"), self.panes.keys().filter(|id| self.is_hidden(**id)).count())
     }
 
     /// Whether the shader draws icons in the sidebar. It is told of them where there are few
@@ -1028,7 +1055,7 @@ impl Core {
         b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
     }
 
-    fn side_zones(&self, items: &[Item], (all, work, idle): Tally, at: PaneId, r: Rect, b: &Brush) -> Zones {
+    fn side_zones(&self, items: &[Item], (all, work, idle, hidden): Tally, at: PaneId, r: Rect, b: &Brush) -> Zones {
         let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
         let ink_of = |on: bool| if on { draw::fg(draw::BRIGHT) } else { plain };
         let line = |i: usize| {
@@ -1039,9 +1066,10 @@ impl Core {
             if i == SESSIONS {
                 let ink = if on { ink_of(true) } else { draw::fg(draw::DIM) };
                 let key = Some((rows::keyed(ENTRIES[i].2, b.leader), draw::fg(if on || press.is_some() { draw::BRIGHT } else { draw::GREY }))).filter(|_| r.w >= NARROW);
-                let count = Line { pane, text: vec![(format!(" {all} session{}", if all == 1 { "" } else { "s" }), ink)], wash, ..Default::default() };
+                let count = Line { pane, text: vec![(format!(" {all} session{}{}", if all == 1 { "" } else { "s" }, if hidden > 0 { format!(", {hidden} hidden") } else { String::new() }), ink)], wash, ..Default::default() };
                 let how = Line { pane, text: vec![(format!(" {work} work, {idle} idle"), ink)], right: key.into_iter().collect(), wash, ..Default::default() };
-                return if r.w >= NARROW { vec![count, how] } else { vec![how] };
+                let few = Line { pane, text: vec![(format!(" {hidden} hidden"), ink)], wash, ..Default::default() };
+                return if r.w >= NARROW { vec![count, how] } else if hidden > 0 { vec![few, how] } else { vec![how] };
             }
             let sign = press.map_or(ENTRIES[i].0.into(), String::from);
             let which = press.map_or(ICONS[i], letter_icon);
@@ -1303,7 +1331,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
         text.push((if g.pinned { " *".into() } else { String::new() }, plain(lead)));
         let mut right = Vec::new();
         if g.closed {
-            right.extend(g.panes.first().filter(|o| o.row.waits).map(|o| (format!("{} ", draw::mark(&o.row.state, b.ascii)), b.state(&o.row.state))));
+            right.extend(g.panes.iter().find(|o| o.row.waits).map(|o| (format!("{} ", draw::mark(&o.row.state, b.ascii)), b.state(&o.row.state))));
             right.push((g.panes.len().to_string(), plain(draw::NAME)));
         }
         if !g.panes.is_empty() {
@@ -1325,20 +1353,27 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
         if g.key != LEAD {
             out.push(Line { pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, ..Default::default() });
         }
-        for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
+        let mut project = None;
+        for Open { row: r, by, project: of, depth } in g.panes.iter().filter(|_| !g.closed) {
+            let named = if of.is_empty() { MISC.into() } else { folder_name(of) };
+            if g.key == HIDDEN && project.replace(of) != Some(of) {
+                out.push(Line { text: vec![(format!("  {named}"), plain(draw::DIM))], ..Default::default() });
+            }
             let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
             if r.tab == usize::MAX {
                 more += &format!("{dot}not open");
-            } else if !by_tab && !r.lead {
+            } else if !by_tab && !r.lead && !r.hidden {
                 more += &format!("{dot}tab {}", r.number());
             }
             if !by.is_empty() {
                 more += &format!(" {} {by}", if b.ascii { "<-" } else { "←" });
             }
-            if r.folder != *(if by_tab { &r.tab_name } else { &g.name }) {
+            if r.folder != *(if r.hidden { &named } else if by_tab { &r.tab_name } else { &g.name }) {
                 more += &format!("{dot}{}", r.folder);
             }
-            out.extend(pane_lines(r, more, at, w, b));
+            let from = out.len();
+            out.extend(pane_lines(r, more, at, w - *depth as i32 * 2, b));
+            out[from..].iter_mut().for_each(|l| l.text.insert(0, ("  ".repeat(*depth), Style::default())));
         }
     }
     out
