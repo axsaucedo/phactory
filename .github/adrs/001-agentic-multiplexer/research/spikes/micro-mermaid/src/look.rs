@@ -49,7 +49,7 @@ impl Look {
         let words = self.words.or(self.fill.filter(|f| kept && bright(*f) > 120.0).map(|_| (0, 0, 0)));
         Look {
             fill: self.fill.map(|f| if kept { f } else { turned(f, 0.05, 0.25) }),
-            line: self.line.map(|l| turned(l, 0.3, 0.8)),
+            line: self.line.map(|l| turned(l, 0.36, 0.8)),
             words: words.map(|w| if kept { w } else { turned(w, 0.48, 1.0) }),
             ..self
         }

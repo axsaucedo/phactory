@@ -165,8 +165,11 @@ impl Words<'_> {
         let mut lines = Vec::new();
         for part in text.split('\n') {
             let face = if part.starts_with(BOLD) { Face::Bold } else if part.starts_with(ITALIC) { Face::Italic } else { Face::Plain };
-            // The sign of a list stays with its first word.
-            let part = part.trim_start_matches([BOLD, ITALIC]).replace("• ", "•\u{a0}");
+            // The sign of a list stays with its first word, and one between two words with the first of them.
+            let mut part = part.trim_start_matches([BOLD, ITALIC]).trim_start().replace("• ", "•\u{a0}");
+            for sign in ["·", "/", "+", "&"] {
+                part = part.replace(&format!(" {sign} "), &format!("\u{a0}{sign} "));
+            }
             let words: Vec<&str> = part.split([' ', '\t']).filter(|w| !w.is_empty()).collect();
             let mut now = self.fill(&words, self.wrap, face);
             // As narrow as it gets without one more line, so that no word is left alone.

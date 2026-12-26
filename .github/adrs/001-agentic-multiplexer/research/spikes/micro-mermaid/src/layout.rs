@@ -53,17 +53,26 @@ struct Run {
 }
 
 pub fn place(chart: &Chart, words: &Words) -> Drawing {
-    // Each group is ordered by itself. So it is all placed again, with the arrows into a group in the
-    // order in which they came to it the last time, and the one with the fewest crossings is taken.
+    // Each group is ordered by itself. So it is all placed again, with the arrows into the groups in
+    // the order in which they came from above the last time, and then so with those from below. The
+    // one with the fewest crossings is taken.
     let far = Far::default();
-    let first = level(chart, None, chart.right, &[], words, &far);
-    let again = (0..if far.borrow().is_empty() { 0 } else { 3 }).map(|_| level(chart, None, chart.right, &[], words, &far));
-    let all = std::iter::once(first).chain(again).min_by_key(|p| crossings(&p.shapes)).unwrap();
+    let place = || level(chart, None, chart.right, &[], words, &far);
+    let mut all = vec![place()];
+    let start = far.take();
+    for below in [false, true] {
+        far.replace(start.clone());
+        for _ in 0..if start.is_empty() { 0 } else { 3 } {
+            far.borrow_mut().retain(|k, _| k.2 == below);
+            all.push(place());
+        }
+    }
+    let all = all.into_iter().min_by_key(|p| crossings(&p.shapes)).unwrap();
     Drawing { size: all.size, shapes: all.shapes, left_out: chart.left_out.clone() }
 }
 
-/// Where an arrow into a group starts, across: of which group, and which arrow.
-type Far = std::cell::RefCell<std::collections::HashMap<(usize, usize), f64>>;
+/// Where an arrow of a group is at its other end, across: of which group, which arrow, and if that is below.
+type Far = std::cell::RefCell<std::collections::HashMap<(usize, usize, bool), f64>>;
 
 /// How often arrows cross. Each bend counts as the straight line between its ends.
 fn crossings(shapes: &[Shape]) -> usize {
@@ -266,10 +275,13 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
         run.items = chain;
     }
 
-    let known = |g: &Gate| of.and_then(|of| far.borrow().get(&(of, g.0)).copied());
-    let mut first: Vec<(f64, usize)> = gates.iter().enumerate().filter(|g| !g.1.1).filter_map(|(i, g)| Some((known(g)?, ids.len() + i))).collect();
-    first.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let rows = order(&items, deep, &first);
+    let given = |below: bool| {
+        let known = |g: &Gate| of.filter(|_| g.1 == below).and_then(|of| far.borrow().get(&(of, g.0, below)).copied());
+        let mut row: Vec<(f64, usize)> = gates.iter().enumerate().filter_map(|(i, g)| Some((known(g)?, ids.len() + i))).collect();
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        row.into_iter().map(|r| r.1).collect::<Vec<_>>()
+    };
+    let rows = order(&items, deep, [given(false), given(true)]);
     let mut x = across(&items, &rows);
     straighten(&items, &rows, &runs, &mut x);
 
@@ -306,9 +318,11 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
         }
     }
 
-    for (r, run) in runs.iter().enumerate().filter(|r| !r.1.ends[1]) {
-        if let Some(group) = ids.get(run.items[run.items.len() - 1]) {
-            far.borrow_mut().insert((*group, run.edge), ports[r][0]);
+    for (r, run) in runs.iter().enumerate() {
+        for (side, at) in [(0, 0), (1, run.items.len() - 1)] {
+            if let Some(group) = ids.get(run.items[at]).filter(|_| !run.ends[side]) {
+                far.borrow_mut().insert((*group, run.edge, side == 0), ports[r][1 - side]);
+            }
         }
     }
 
@@ -492,8 +506,8 @@ const STARTS: usize = 12;
 
 /// The items of each layer from left to right, so that few arrows cross: sort each layer by the mean
 /// place of its neighbours in the last one, down and up in turn, and swap two neighbours where that
-/// helps. The first layer stays as it is if its order is given. Tried from the order in which it is written, from its reverse, and from some mixed ones.
-fn order(items: &[Item], deep: usize, first: &[(f64, usize)]) -> Vec<Vec<usize>> {
+/// helps. The first and the last layer stay as they are if their order is given. Tried from the order in which it is written, from its reverse, and from some mixed ones.
+fn order(items: &[Item], deep: usize, given: [Vec<usize>; 2]) -> Vec<Vec<usize>> {
     let mut best: Option<(usize, Vec<Vec<usize>>)> = None;
     let mut dice = 1_u32;
     for start in 0..STARTS {
@@ -509,18 +523,18 @@ fn order(items: &[Item], deep: usize, first: &[(f64, usize)]) -> Vec<Vec<usize>>
                 row.swap(i, (dice >> 16) as usize % (i + 1));
             }
         }
-        let fixed = !first.is_empty() as usize;
-        if fixed == 1 {
-            rows[0] = first.iter().map(|f| f.1).collect();
+        for (row, given) in [0, deep.saturating_sub(1)].into_iter().zip(&given).filter(|g| !g.1.is_empty()) {
+            rows[row] = given.clone();
         }
+        let free = !given[0].is_empty() as usize..deep - !given[1].is_empty() as usize;
         let mut place = vec![0.0; items.len()];
         let note = |row: &[usize], place: &mut [f64]| row.iter().enumerate().for_each(|(p, i)| place[*i] = p as f64);
         rows.iter().for_each(|r| note(r, &mut place));
         // Where an arrow is at a neighbour: in a group it is at the box in it.
         let at = |l: &Link, place: &[f64]| place[l.to] + l.there / items[l.to].across.max(1.0);
         for round in 0..16 {
-            for k in fixed..deep {
-                let (l, side) = if round % 2 == 0 { (k, 0) } else { (deep - 1 - (k - fixed), 1) };
+            for k in free.clone() {
+                let (l, side) = if round % 2 == 0 { (k, 0) } else { (free.start + free.end - 1 - k, 1) };
                 let mean = |i: usize| {
                     let to = &items[i].links[side];
                     if to.is_empty() { place[i] } else { to.iter().map(|l| at(l, &place)).sum::<f64>() / to.len() as f64 }
@@ -530,7 +544,7 @@ fn order(items: &[Item], deep: usize, first: &[(f64, usize)]) -> Vec<Vec<usize>>
                 rows[l] = row.into_iter().map(|r| r.1).collect();
                 note(&rows[l], &mut place);
             }
-            for row in &mut rows[fixed..] {
+            for row in &mut rows[free.clone()] {
                 for p in 1..row.len() {
                     // How often the arrows of the left one cross those of the right one.
                     let cross = |a: usize, b: usize| -> usize {
