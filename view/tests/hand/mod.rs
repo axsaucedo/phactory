@@ -7,6 +7,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// The answers to what it asks at the start and when the window changes.
 const ANSWERS: &str = "\x1b[6;33;16t\x1b_Gi=1;OK\x1b\\\x1b[?62;22c";
@@ -103,8 +104,25 @@ impl Hand {
         self.look();
     }
 
+    /// Look until this holds: on a busy machine the frame for the last key comes when it comes.
+    pub fn until(&mut self, holds: impl Fn(&Hand) -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !holds(self) {
+            assert!(Instant::now() < end, "not after 20 s either: {:?}", self.rows);
+            self.look();
+        }
+    }
+
     pub fn look(&mut self) {
         self.take(500, 100);
+        // A frame that stopped half way is no frame yet.
+        let at = |out: &[u8], s: &[u8]| out.windows(s.len()).rposition(|w| w == s);
+        for _ in 0..20 {
+            if at(&self.out, b"\x1b[?2026h") <= at(&self.out, b"\x1b[?2026l") {
+                break;
+            }
+            self.take(500, 100);
+        }
         let out = String::from_utf8(std::mem::take(&mut self.out)).unwrap();
         if let Some(c) = out.rsplit_once("\x1b]52;c;") {
             use base64::Engine;

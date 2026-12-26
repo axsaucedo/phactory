@@ -21,10 +21,11 @@ say W ask
 expect@2 G.fx.pane.2.state=blocked G.fx.pane.2.news=rest G.fx.tab.1.news=rest
 advance 900
 expect G.quiet>=600
-# A program that prints 100 lines a second.
-newtab P /bin/sh -c "i=0; while [ $i -lt 400 ]; do i=$((i+1)); echo line $i; sleep 0.01; done; echo all of it; sleep 100"
+# A program that prints up to 100 lines a second, for 6 seconds by the clock and not by its
+# sleeps, which macOS makes ten times as long for a program of low priority.
+newtab P /bin/sh -c "i=0; while [ $SECONDS -lt 6 ]; do i=$((i+1)); echo line $i; sleep 0.01; done; echo all of it; sleep 100"
 expect@20 P.text~="all of it"
-expect@2 G.screen~="all of it" G.frames<=60
+expect@2 G.screen~="all of it" G.frames<=45
 termraw G "\x1b[I"
 expect looking=true G.fx.focus=1
 tab 1
