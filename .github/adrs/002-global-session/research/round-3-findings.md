@@ -1,10 +1,28 @@
 # Round 3 of the global session's research: where it stands
 
+Written 2026-12-26 11:38 UTC. Seven of the ten questions have a report. Question 1 is running, and 5 and 9 are written from the rest. This page is the one place to read; each line names its report in `round-3/`.
 
+## State of the ten questions, 2026-12-26 12:30 UTC
 
 | # | Question | State | Report |
 |---|---|---|---|
+| 1 | Which shape leads: your master session, Claude set up, the wrapper, a custom harness | **Running**, outside ph | |
+| 2 | Pane, headless or background, for main sessions and workers | Reported, run with a real model, each case once | `q2-q3-holding-sessions.md` |
+| 3 | Idle sessions | Reported, run with a real model | `q2-q3-holding-sessions.md` |
+| 4 | How other tools run one leading agent and its workers | Reported. All 5 tools run, Hermes and OpenClaw in containers | `q4-how-others-orchestrate.md` |
+| 5 | Is an orchestration framework needed | Written last, from 1 to 4 | |
+| 7 | What reaches you | Reported, on a made-up night. You answered: notifications go to the global session | `q7-what-reaches-him.md` |
+| 8 | What it knows and costs | Reported, 38 runs in all | `q8-cost-and-memory.md` |
+| 9 | How it is there | Written last | |
 | 10 | It runs your ph screen, and how it keeps track | Reported, tried in a sandbox | `q10-screen-and-state.md` |
+
+## New since the first version of this page
+
+**How sessions are held (2 and 3).** A main session belongs in a pane: it was the only way in which you see it, are asked with the question on screen, can answer from another session, and have it back after a restart of ph. A worker belongs in a pane too. The exception is work that must go on through a restart of ph: that goes into Claude's own background. Headless is only for one question with one answer: 2 of 2 headless workers were cut by a restart of ph, and `nohup` did not protect them. An idle session is left alone and later stopped and resumed: resumed it knew 8 of 8, a fresh one with a handover 7 of 8. The rule for the global session is 6 lines of text and one line per project in a file. No tool of ours is needed for it.
+
+**How others do it (4), now run.** Background Claude sessions show a question asked in words as `blocked`, which the tools run in the morning did not. Codex's lead waited for its 3 workers and named the stuck one. Hermes with a real lead stopped after the stuck worker. OpenClaw called a stuck worker `ok` and lost 1 of 3 after a kill. Agent teams run without a person inside a background session.
+
+**Cost (8), now measured further.** Haiku reading the screens made 3 turns of Opus 27% cheaper. A day: about 10.7 dollars with Opus alone, 6.5 with the helper. After a second compaction it still knew 15 of 15.
 
 ## What was found
 
