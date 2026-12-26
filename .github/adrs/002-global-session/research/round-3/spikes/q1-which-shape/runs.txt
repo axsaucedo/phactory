@@ -46,3 +46,9 @@
 12:58:29 r3-q1-d hermes1 sonnet
 12:58:43 r3-q1-d hermes1 sonnet
 12:59:01 r3-q1-a aplus1 request 1 sonnet
+13:00:06 r3-q1-b b2 request 1 sonnet
+13:00:51 r3-q1-b b2 request 2 sonnet
+13:01:01 r3-q1-b b2 request 3 sonnet
+13:01:25 r3-q1-b b2 request 4 sonnet
+13:01:38 r3-q1-b b2 request 5 sonnet
+13:01:50 r3-q1-b b2 request 6 sonnet

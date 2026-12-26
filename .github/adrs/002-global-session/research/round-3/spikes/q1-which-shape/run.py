@@ -57,6 +57,8 @@ def setup(cand, w):
         (lead / 'notes.md').write_text('# Notes\n\n' + (texts / 'projects.md').read_text())
     else:
         w.ph('setup', '--lead')
+        if cand == 'bbuilt':  # as it is in ph today, with nothing of round 3
+            return lead
         f = lead / 'CLAUDE.md'
         t = f.read_text()
         # 3 notes files, and an overview is no longer the state retold. The rest of version B stays as it was built.
