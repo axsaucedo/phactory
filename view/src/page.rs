@@ -80,6 +80,19 @@ impl Map {
         Some((i, c))
     }
 
+    /// What is between two places, without a line at either end of which it has no letter: a drag
+    /// that began past the end of a heading is about the text under it.
+    pub fn between(&self, a: Spot, b: Spot) -> (Spot, Spot) {
+        let (mut a, mut b) = if a <= b { (a, b) } else { (b, a) };
+        while a.0 < b.0 && a.1 >= self.runs[a.0].text.len() {
+            a = (a.0 + 1, 0);
+        }
+        while a.0 < b.0 && b.1 == 0 {
+            b = (b.0 - 1, self.runs[b.0 - 1].text.len());
+        }
+        (a, b)
+    }
+
     pub fn link(&self, x: f64, y: f64) -> Option<&str> {
         self.links.iter().find(|l| l.0.has(x, y)).map(|l| l.1.as_str())
     }

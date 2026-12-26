@@ -201,6 +201,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g03`. Real: Ghostty, with our own reader only. |
+| Move the page you read out of the popup, beside the pane or into a tab of its own, or give it the whole window. It stays where you were, with your notes. | `C-a s`, `C-a i`, `C-a c`, `C-a !`; `C-a z` and again back | `g14`. Fakes only. |
 | Print a page into the output, as `cat` would. It scrolls away and comes back, and what you copy from it is its text. | `ph view --print FILE`, or into it from a pipe | `g07`. Real: Ghostty. |
 
 ## The look

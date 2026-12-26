@@ -629,7 +629,7 @@ impl Core {
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
-                    (false, None) if self.running() == Some(id) => format!("{}C-{} s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }, self.leader),
+                    (false, None) if self.leaves() == Some(id) => format!("{}C-{} s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }, self.leader),
                     (false, None) => String::new(),
                 };
                 let lit = lit(id);

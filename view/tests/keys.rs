@@ -244,6 +244,59 @@ fn a_drag_and_clicks() {
     assert!(!h.copied.is_empty() && !h.copied.contains(' '), "{:?}", h.copied);
 }
 
+/// A heading is selected from its first letter, whatever its level, with a number and without,
+/// from the letter or the margin, and from its end backwards. The owner, 2026-12-26: "why can't
+/// i select the whole title '2. how...' i can only select from 'w..'".
+#[test]
+fn a_heading_from_its_first_letter() {
+    for level in 1..=6 {
+        for words in ["2. How it fits together", "How `it` fits *together*"] {
+            let mut h = Hand::open(&format!("heading{level}{}", words.len()), &format!("{} {words}\n\nThe text under it.\n", "#".repeat(level)), (100, 30));
+            h.look();
+            for (from, to) in [(62, 1500), (10, 1500), (1500, 62)] {
+                h.copied.clear();
+                h.does(&format!("\x1b[<0;{from};95M\x1b[<32;400;95M\x1b[<32;{to};95M\x1b[<0;{to};95m"));
+                assert_eq!(h.copied, words.replace(['`', '*'], ""), "level {level}, from {from}");
+            }
+        }
+    }
+}
+
+/// A drag that begins past the end of a block, or ends before the start of one, has nothing of
+/// it: the note is about the words that are selected, on their line, and is one row. The owner,
+/// 2026-12-26: "now my writing comment is duplicated across two lines". The quote began with an
+/// empty line, which was drawn as one.
+#[test]
+fn a_note_on_what_begins_after_a_heading() {
+    let mut h = open("after");
+    // The heading ends at 141 and the text is from 177 on.
+    h.does("\x1b[<0;1200;100M\x1b[<32;800;180M\x1b[<32;1200;190M\x1b[<0;1200;190mc");
+    assert!(h.rows[28].starts_with(" note on \"First we build it.\":"), "{:?}", h.rows);
+    h.does("why\r");
+    assert_eq!(h.notes(), "page.md:3: why\n    > First we build it.\n");
+    // Upwards, to the left of the text's first letter: only the heading.
+    h.does("\x1b[<0;10;190M\x1b[<32;60;150M\x1b[<32;10;100M\x1b[<0;10;100m");
+    assert_eq!(h.copied, "Plan");
+}
+
+/// No key ends the page while a note is open, and none leaves it but Escape and ctrl+c: what is
+/// typed next is still the note, a q too. On the reader before 2026-12-25 alt+backspace left the
+/// note, and the q of the next word closed the page.
+#[test]
+fn no_key_in_a_note_ends_the_page() {
+    let mut h = noting("stays", "some words");
+    for k in ["\x7f", "\x08", "\x1b\x7f", "\x1b\x08", "\x1b[127;3u", "\x1b[127;5u", "\x1b[127;9u", "\x17", "\x15", "\x0b", "\x04", "\x1a", "\x1c", "\x1bq", "\x1b[113;3u", "\x1b[113;5u", "\x1b[113;9u", "\x1b[3~", "\x1b[3;3~", "\x1bd", "\x1b[1;3D", "\x1b[1;3A", "\x1b\x1b[D", "\x1b[Z", "\x1bOP", "\x1b[5~"] {
+        h.does(&format!("{k}q"));
+        assert!(h.child.try_wait().unwrap().is_none(), "{k:?} and q ended it");
+        assert!(h.field().concat().contains('q'), "{k:?} left the note: {:?}", h.rows);
+    }
+    for leave in ["\x03", "\x1b[99;5u", "\x1b", "\x1b[27u"] {
+        h.does(leave);
+        assert!(h.foot().contains("not noted: c on the same place has your text again"), "{leave:?}: {}", h.foot());
+        h.does("c");
+    }
+}
+
 /// To another page and back, by its link: a note is about the page it was written on.
 #[test]
 fn a_link_and_back() {
