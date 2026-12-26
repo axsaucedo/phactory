@@ -388,8 +388,10 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
 
 fn measure_once(cmd: &str) -> Result<Results, String> {
     let dir = make_temp("bench-");
-    // ph's own history size, where the workflows use a small one.
-    let d = Daemon::new(&format!("env PH_SCROLLBACK_BYTES=50331648 {cmd}"), new_sock(), &dir, &fake_path(), Duration::from_secs(5));
+    // ph as the owner runs it: its own history size, where the workflows use a small
+    // one, and the clock of the Mac, not the file that they may write a time to. At each
+    // key ph would look for that file, which took a sixth of an echo.
+    let d = Daemon::new(&format!("env -u PH_NOW_FILE PH_SCROLLBACK_BYTES=50331648 {cmd}"), new_sock(), &dir, &fake_path(), Duration::from_secs(5));
     let measured = d.start(false).and_then(|()| measure(&d, &dir));
     d.close();
     kill_server();
