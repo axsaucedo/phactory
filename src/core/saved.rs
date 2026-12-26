@@ -114,8 +114,33 @@ impl Core {
     /// the layout is restored and applied after: restoring saves, and that save
     /// would write the layout's older copy over the file (it did, and `glow=low`
     /// came back as `high`). Without the file, what the layout said stays.
-    pub fn read_settings(&self) -> Option<Settings> {
-        serde_json::from_slice(&std::fs::read(self.settings_path()?).ok()?).ok()
+    pub fn read_settings(&mut self) -> Option<Settings> {
+        let path = self.settings_path()?;
+        self.read_or_set_aside(&path, "settings", "what it set is as in the layout, or back at its default")
+    }
+
+    /// A file of ours, or None if there is none or it cannot be read. The next save would
+    /// write over that one, and it may be all there is of what he had: it is kept under
+    /// another name, and the log and the first window say so.
+    fn read_or_set_aside<T: serde::de::DeserializeOwned>(&mut self, path: &str, what: &str, then: &str) -> Option<T> {
+        let read = std::fs::read(path);
+        if read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            return None;
+        }
+        let e = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
+            Ok(v) => return Some(v),
+            Err(e) => e,
+        };
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let aside = format!("{path}.unreadable-{secs}");
+        let base = |p: &str| p.rsplit('/').next().unwrap_or_default().to_string();
+        let (kept, short) = match std::fs::rename(path, &aside) {
+            Ok(()) => (format!("the old file is kept as {aside}"), format!("is kept as {}", base(&aside))),
+            Err(r) => (format!("cannot keep the old file as {aside}: {r}"), "cannot be kept".into()),
+        };
+        eprintln!("ph: cannot read the saved {what} ({e}); {then}; {kept}");
+        self.unread.push(format!("{} could not be read and {short}: {then}", base(path)));
+        None
     }
 
     pub fn apply_settings(&mut self, kept: Option<Settings>) {
@@ -208,28 +233,8 @@ impl Core {
     }
 
     pub fn restore(&mut self) {
-        let path = &self.cfg.state_path;
-        let read = std::fs::read(path);
-        if let Err(e) = &read
-            && e.kind() == std::io::ErrorKind::NotFound
-        {
-            eprintln!("ph: nothing to restore: {e}");
-            return;
-        }
-        let s: Saved = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
-            Ok(s) => s,
-            Err(e) => {
-                // The next save would write over it, and it may be all there
-                // is of the owner's layout: keep it for him to look at.
-                let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-                let aside = format!("{path}.unreadable-{secs}");
-                match std::fs::rename(path, &aside) {
-                    Ok(()) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, the old file is kept as {aside}"),
-                    Err(r) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, and cannot keep the old file as {aside}: {r}"),
-                }
-                return;
-            }
-        };
+        let path = self.cfg.state_path.clone();
+        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", "ph starts empty") else { return };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
         self.fx.look = Look::restored(&s.look);

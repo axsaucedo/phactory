@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install uninstall upgrade dev-reinstall helper tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -42,7 +42,7 @@ start serve: run
 tests: test
 
 help: ## Show the targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
 setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the Rust crates
 	@if [ "$$(cat $(GHOSTTY_DIR)/VERSION 2>/dev/null)" = "$(GHOSTTY_VT_VERSION)" ]; then \
@@ -70,10 +70,13 @@ $(GHOSTTY_DIR)/VERSION:
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
-# The app for notifications goes with it, so that `ph setup` needs no repository.
-install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and ph-view to ~/.local/share/ph
+# Before anything is built, which takes minutes.
+installable:
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
+
+# The app for notifications goes with it, so that `ph setup` needs no repository.
+install: installable build helper view ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and ph-view to ~/.local/share/ph
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
 	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
@@ -118,6 +121,21 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 
 view: ## Build ph-view, which draws the pages of ph view (target/view)
 	cargo build --release --locked $(VIEWER)
+
+# The folders in it are those that ph looks in, so that bin and share can be copied to ~/.local.
+# A Rust binary holds the paths of the sources it was built from: the home folder is taken out of them.
+# An archive holds the name of who made it: that is root here.
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+DIST := ph-$(VERSION)-aarch64-apple-darwin
+dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and ph-view, with a checksum
+	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper view
+	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
+	cp $(PH) tmp/dist/$(DIST)/bin/
+	cp $(VIEW) tmp/dist/$(DIST)/share/ph/
+	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
+	cp LICENSE NOTICE tmp/dist/$(DIST)/
+	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
+	cd tmp/dist && shasum -a 256 $(DIST).tar.gz > $(DIST).tar.gz.sha256
 
 tools: ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
@@ -186,9 +204,6 @@ skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
 	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
-
-walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
-	python3 docs/walkthrough-src/build.py
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

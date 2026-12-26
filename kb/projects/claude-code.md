@@ -28,7 +28,7 @@ No separate one. The memories of type `user` and `feedback` are it, per project,
 
 ## 4. Knowledge it builds
 
-Topic files as above. It leaves out what can be derived from the code or stands in `CLAUDE.md`. It does not write skills by itself; [instincts](instinct.md) is a well-known add-on that does. `/doctor prompt-audit` looks for instructions that are out of date or contradict each other, and proposes edits. Nothing checks whether a memory is still true. `[docs]`
+Topic files as above. It leaves out what can be derived from the code or stands in `CLAUDE.md`. It does not write skills by itself; "instincts", of ECC, is a well-known add-on that does. `/doctor prompt-audit` looks for instructions that are out of date or contradict each other, and proposes edits. Nothing checks whether a memory is still true. `[docs]`
 
 ## 5. Standing context, and what survives a compaction
 

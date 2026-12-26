@@ -1,7 +1,7 @@
 # Who leads can tell a session that asked for the owner with `ph needs` "this is his, he knows", or give it a yes that
 # the mandate names. That session is at its usual input, or works on. It is no answer of his: the need stays until he
 # types there or the session takes it back. At a prompt nothing is typed, also when the session has asked for him before.
-ref: .github/adrs/002-global-session/acceptance.md, L4 and L5
+ref: the design record, the acceptance page of the global session, L4 and L5
 size 200 40
 phrun K lead cmd=true
 newtab lead /bin/sh

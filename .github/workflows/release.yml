@@ -1,0 +1,40 @@
+# On a tag such as v0.1.0: build, check, and attach the archive to a draft release, which a person
+# reads and publishes. Nothing here publishes by itself.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-26 # Apple silicon
+    timeout-minutes: 45
+    env:
+      # Goes before the "stable" of rust-toolchain.toml, so that a new clippy fails nobody's pull request.
+      RUSTUP_TOOLCHAIN: 1.95.0
+      # What `make dist` would say itself. Said for all steps, so that what is tested is what is shipped.
+      RUSTFLAGS: --remap-path-prefix=/Users/runner=~
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag is the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Rust, and what the workflows of tests/ call
+        run: |
+          rustup toolchain install $RUSTUP_TOOLCHAIN --component clippy
+          brew install --quiet tmux fzf
+      - run: make dist
+      - run: make lint
+      # What `make test` runs; see ci.yml.
+      - run: cargo test --locked
+      - run: make test-quick ONLY='*' JOBS=3
+      - name: The pages of ph-view against their pictures (may differ on this macOS)
+        continue-on-error: true
+        run: cargo test --locked --manifest-path view/Cargo.toml --target-dir target/view
+      - name: A draft release with the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" tmp/dist/ph-*.tar.gz tmp/dist/ph-*.tar.gz.sha256
+          --draft --verify-tag --title "phactory ${GITHUB_REF_NAME#v}"
+          --notes "Before publishing: NOTICE must name everything the binaries contain, and CHANGELOG.md has the notes."

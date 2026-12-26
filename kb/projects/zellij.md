@@ -8,7 +8,7 @@ A mature Rust multiplexer for people who want tmux with visible key hints and le
 
 ## Source
 
-https://github.com/zellij-org/zellij. The full study is [codebases/zellij.md](../../.github/adrs/001-agentic-multiplexer/research/codebases/zellij.md).
+https://github.com/zellij-org/zellij. The full study is `research/codebases/zellij.md` in the design record.
 
 ## Architecture in brief
 
