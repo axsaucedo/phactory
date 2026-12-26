@@ -258,6 +258,8 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
 | See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
+| Have every session say what it works on, how it ended and when it needs you, and ask before what could end them all: standing rules in what Claude Code, Codex and Copilot read at every start. | `ph setup --agents` | `s09`. Real: 3 of 3 Sonnets with rules 1 to 4 ended as told and used `ph needs`, before rule 4 had its words of today. Codex and Copilot: not yet. |
+| Give each agent that ph starts the text of its level in its system prompt: master (the phantom), coordinator or worker. | `ph new --level coordinator\|worker`; by itself from who starts it | `j31`. Claude Code and Codex; Copilot has no such option. |
 | See all that runs in one call: sessions, subagents, last commits, ends of screens, automations. | `ph ls --screens` | `k39` |
 | Be told what is missing: a window with the shader of an older ph, a prompt that nothing loads, notifications without their app. | a popup or the bottom row when you attach | `l16`, `l26`, `s04` |
 | Try a new build beside the ph you work in, with its own shader, prompt and tabs, in a Ghostty of its own. | `make dev-reinstall`, then `ph --dev`; `ph --dev ls` stays where you are | `v01`, `v03`. Real: Ghostty. Owner: "it looks better". |

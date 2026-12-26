@@ -843,7 +843,7 @@ fn moves(dir: &Path, deep: usize) -> Option<String> {
 
 const BEGIN: &str = "<!-- Added by `ph setup --agents`. `ph setup --undo agents` takes it out again. -->";
 const END: &str = "<!-- /ph -->";
-/// The standing rules that every session has from its start: where it is, whose worker it is and how it behaves, and no
+/// The standing rules that every session has from its start: that it is in ph and how it behaves, and no
 /// copy of the skill, which says how a job is done: that comes from the ph that runs, so it is never out of date.
 /// Their last lines are what loads it, since Codex lists only the name of a skill. In all sessions, so keep them short.
 const RULES: &str = crate::told::RULES;

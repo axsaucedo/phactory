@@ -122,7 +122,7 @@ flowchart TD
 - `copy`: copy mode's cursor, selection, search and vi keys.
 - `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
-- `told`: what an agent that ph starts gets at the end of its system prompt: the text of its level, its master and its brief.
+- `told`: what an agent that ph starts gets at the end of its system prompt: the text of its level, who started it and its brief.
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `tell`: `ph tell` for several panes, all at the same time. The typing is in `core`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
