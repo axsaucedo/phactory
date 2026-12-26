@@ -17,7 +17,7 @@ write mind "{\"say\":\"Still round 3.\",\"actions\":[]}\n"
 say lead and now?
 expect@10 lead.text~="φ Still round 3." mind.log~="lead: The parser is at round 3." mind.calls.last~="--model haiku"
 # The program is killed, and what ph started starts it again.
-newtab K /bin/sh -c "sleep 3; for p in $(pgrep -P $PPID); do pkill -9 -P $p -f 'harness --resume'; done; sleep 2; echo killed; sleep 60"
+newtab K /bin/sh -c "sleep 3; for p in $(pgrep -P $PPID); do for c in $(pgrep -P $p); do case $(ps -o command= -p $c) in *'harness --resume'*) kill -9 $c;; esac; done; done; sleep 2; echo killed; sleep 60"
 expect@10 K.text~="killed"
 write mind "{\"say\":\"I am back.\",\"actions\":[]}\n"
 expect@10 lead.text~="1 on the list."

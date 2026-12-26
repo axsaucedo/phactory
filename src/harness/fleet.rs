@@ -1,9 +1,8 @@
-// The sessions as ph has them, and what is news about them. The lead keeps no list of its
-// own: this is asked of the daemon each time.
+// The sessions as ph has them, and which of the things that happen to them are worth a
+// thought. The lead keeps no list of its own: this is asked of the daemon each time.
 use crate::client;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Default)]
@@ -16,12 +15,14 @@ pub struct Pane {
     pub program: String,
     pub folder: String,
     pub project: String,
-    /// As its agent said it, and as it is drawn (a done he has seen is idle).
+    /// As its agent said it, and as it is drawn: a done he has seen is idle, and one that needs him waits, though it may work on.
     pub state: String,
     pub shown: String,
     pub kind: String,
     pub msg: String,
     pub parent: String,
+    /// What it needs the owner for (`ph needs`), also while it works.
+    pub needs: String,
     pub about: String,
     pub age: String,
     /// The subagents: name, state, question.
@@ -55,6 +56,9 @@ impl Pane {
         self.msg.ends_with("still running")
     }
     pub fn why(&self) -> String {
+        if !self.needs.is_empty() {
+            return self.needs.clone();
+        }
         [self.kind.as_str(), &self.msg].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ")
     }
 }
@@ -68,6 +72,11 @@ impl Fleet {
     }
     pub fn count(&self, shown: &str) -> usize {
         self.sessions().filter(|p| p.shown == shown).count()
+    }
+
+    /// How many work, also of those that need him meanwhile.
+    pub fn at_work(&self) -> usize {
+        self.panes.iter().filter(|p| p.state == "working").count()
     }
 
     /// For the model: a line for each pane.
@@ -118,7 +127,7 @@ pub fn now(me: &str) -> Result<Fleet, String> {
             // A tab without a name of its own is called as its folder, and two may be in one. A name that was given to the pane says more.
             let given = !p["name"].as_str().unwrap_or("").trim_start_matches('p').chars().all(|c| c.is_ascii_digit());
             let title = if given && title == last(&text(&p["cwd"])) { text(&p["name"]) } else { title };
-            f.panes.push(Pane { name: text(&p["name"]), tab: i + 1, title, agent, program: text(&p["prog"]), folder: text(&p["cwd"]), project: last(&project), state: text(&p["state"]), shown: text(&p["shown"]), kind: text(&p["kind"]), msg: text(&p["msg"]), parent: text(&p["parent"]), about: text(&p["about"]), age: text(&row["age"]), kids });
+            f.panes.push(Pane { name: text(&p["name"]), tab: i + 1, title, agent, program: text(&p["prog"]), folder: text(&p["cwd"]), project: last(&project), state: text(&p["state"]), shown: if p["needs"].as_str().is_none_or(|n| n.is_empty()) { text(&p["shown"]) } else { "blocked".into() }, kind: text(&p["kind"]), msg: text(&p["msg"]), parent: text(&p["parent"]), needs: text(&p["needs"]), about: text(&p["about"]), age: text(&row["age"]), kids });
         }
     }
     Ok(f)
@@ -127,95 +136,70 @@ pub fn now(me: &str) -> Result<Fleet, String> {
 /// A state counts once it has lasted this long: an agent often goes on by itself.
 const SETTLE: Duration = Duration::from_secs(3);
 
-struct Seen {
-    pane: Pane,
-    /// When it last got anywhere: a turn, a worker or a commit.
-    moved: Instant,
-    since: Instant,
-    news: Option<Instant>,
-    stalled: bool,
+/// Something that ph says has happened to a session (`ph wait --any`), until it is known whether it is worth a thought.
+pub struct Event {
+    pub pane: String,
+    /// What he calls it. It may be closed by now.
+    pub title: String,
+    pub why: String,
+    pub message: String,
+    /// When to look at it.
+    pub at: Instant,
 }
 
-/// What has changed from one look to the next.
-#[derive(Default)]
-pub struct Watch {
-    seen: Option<BTreeMap<String, Seen>>,
+impl Event {
+    pub fn of(v: &Value, title: &dyn Fn(&str) -> String) -> Event {
+        let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        let message = [text("kind"), text("message")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ");
+        Event { title: title(&text("pane")), pane: text("pane"), why: text("why"), message, at: Instant::now() + SETTLE }
+    }
 }
 
-impl Watch {
-    /// The news, a line each. None at the first look: the greeting has said it.
-    pub fn look(&mut self, f: &Fleet, me: &str) -> Vec<String> {
-        let first = self.seen.is_none();
-        let seen = self.seen.get_or_insert_default();
-        let (now, mut out) = (Instant::now(), Vec::new());
-        let named = |p: &Pane| match (p.title == p.name, p.parent == me) {
-            (true, false) => p.title.clone(),
-            (true, true) => format!("{} (which you started)", p.title),
-            (false, own) => format!("{} ({}{})", p.title, p.name, if own { ", which you started" } else { "" }),
-        };
-        seen.retain(|name, s| {
-            let there = f.get(name).is_some_and(|p| p.session());
-            if !there && s.pane.session() {
-                out.push(format!("{} is gone: its {}", named(&s.pane), if f.get(name).is_some() { "agent has quit" } else { "pane was closed" }));
-            }
-            there
-        });
-        for p in f.sessions() {
-            let s = seen.entry(p.name.clone()).or_insert_with(|| Seen { pane: p.clone(), moved: now, since: now, news: None, stalled: false });
-            if s.pane.state != p.state || (p.state == "blocked" && s.pane.msg != p.msg) || s.pane.behind() != p.behind() {
-                // An agent that has only come up is idle too, and has finished nothing.
-                let over = matches!(p.state.as_str(), "done" | "idle") && !p.behind() && (matches!(s.pane.state.as_str(), "working" | "blocked") || s.pane.behind());
-                s.news = (!first && (over || matches!(p.state.as_str(), "blocked" | "error"))).then_some(now);
-                if p.state == "working" {
-                    s.since = now;
-                }
-                (s.moved, s.stalled) = (now, false);
-            }
-            if s.pane.kids.iter().map(|k| &k[0]).ne(p.kids.iter().map(|k| &k[0])) {
-                (s.moved, s.stalled) = (now, false);
-            }
-            s.pane = p.clone();
-            if s.news.is_some_and(|t| now - t >= SETTLE) {
-                s.news = None;
-                // He sees that one himself.
-                if f.front != p.name {
-                    out.push(match p.state.as_str() {
-                        "blocked" => format!("{} asks the owner: {}", named(p), p.why()),
-                        "error" => format!("{} failed. {}", named(p), p.msg),
-                        _ => format!("{} finished after {}", named(p), ago(now - s.since)),
-                    });
-                }
-            }
-            if p.state == "working" && !s.stalled && now - s.moved >= stall() {
-                match committed(&p.folder).filter(|t| *t < stall()) {
-                    Some(t) => s.moved = now - t,
-                    None => {
-                        s.stalled = true;
-                        out.push(format!("{} stalls: it has worked for {} with no commit, no turn ended and no worker that came or went", named(p), ago(now - s.moved)));
-                    }
-                }
-            }
+/// The events that have settled and still hold, a line each. The others wait, or are of no use any more.
+pub fn news(events: &mut Vec<Event>, f: &Fleet) -> Vec<String> {
+    let (now, mut out) = (Instant::now(), Vec::new());
+    events.retain_mut(|e| {
+        if now < e.at {
+            return true;
         }
-        out
+        let p = f.get(&e.pane);
+        let is = |state: &str| p.is_some_and(|p| p.state == state);
+        let line = match e.why.as_str() {
+            "done" if p.is_some_and(|p| p.behind()) => return true,
+            "done" if is("done") || is("idle") => "finished".to_string(),
+            "blocked" if is("blocked") && p.is_some_and(|p| p.needs.is_empty()) => format!("asks the owner: {}", e.message),
+            "needs" if p.is_some_and(|p| !p.needs.is_empty()) => format!("needs the owner: {}", e.message),
+            "failed" if is("error") => format!("failed. {}", e.message),
+            "quit" => "has quit its agent".into(),
+            "closed" => "was closed".into(),
+            "stalled" if is("working") => format!("stalls: it {}", e.message),
+            _ => return false,
+        };
+        // The one in front of him he sees himself.
+        if f.front != e.pane {
+            let id = if e.title == e.pane { String::new() } else { format!(" ({})", e.pane) };
+            out.push(format!("{}{id} {line}", e.title));
+        }
+        false
+    });
+    out
+}
+
+/// All that happens from now on, a wait at a time: nothing is lost between two.
+pub fn follow(me: &str, heard: &dyn Fn(Vec<Value>) -> bool) {
+    let mut since = json!(0);
+    loop {
+        let ask = json!({"op": "wait", "any": true, "since": since, "stall_ms": stall().as_millis() as u64});
+        let v: Value = client::ask(me, ask).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        match v["events"].as_array() {
+            Some(e) if !heard(e.clone()) => return,
+            Some(_) => since = v["since"].clone(),
+            None => std::thread::sleep(Duration::from_secs(1)),
+        }
     }
 }
 
 /// How long a session may work without getting anywhere. PH_LEAD_STALL is for the tests, in seconds.
 fn stall() -> Duration {
     Duration::from_secs(std::env::var("PH_LEAD_STALL").ok().and_then(|s| s.parse().ok()).unwrap_or(30 * 60))
-}
-
-/// How long ago the last commit was in the repository of a folder.
-fn committed(folder: &str) -> Option<Duration> {
-    let o = Command::new("git").args(["-C", folder, "log", "-1", "--format=%ct"]).output().ok()?;
-    let at = Duration::from_secs(String::from_utf8_lossy(&o.stdout).trim().parse().ok()?);
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.checked_sub(at)
-}
-
-pub fn ago(d: Duration) -> String {
-    match d.as_secs() {
-        s @ 0..60 => format!("{s} s"),
-        s @ 60..5400 => format!("{} min", s / 60),
-        s => format!("{} h {} min", s / 3600, s % 3600 / 60),
-    }
 }

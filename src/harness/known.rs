@@ -107,23 +107,8 @@ pub fn mandate() -> String {
     fs::read_to_string(format!("{}/mandate.md", client::dir())).unwrap_or_default()
 }
 
-/// Line N of the owner's mandate, if he names the lead as one who may use it.
-pub fn mandate_line(n: &str) -> Result<String, String> {
-    let all = mandate();
-    let who = all.lines().find(|l| l.trim_start_matches('*').starts_with("Who:")).unwrap_or_default().to_lowercase();
-    if !who.contains("the lead") {
-        return Err("refused: the Who line of ~/.ph/mandate.md does not name the lead, so it may say yes to nothing. Only the owner answers".into());
-    }
-    let n = n.trim();
-    all.lines().find_map(|l| l.strip_prefix(n)?.strip_prefix(". ")).filter(|_| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).map(String::from).ok_or_else(|| format!("refused: the mandate has no line {n:?}"))
-}
-
 pub fn ledger_end() -> String {
     let all = fs::read_to_string(format!("{}/mandate-ledger.md", client::dir())).unwrap_or_default();
     let lines: Vec<&str> = all.lines().collect();
     if lines.is_empty() { "None.\n".into() } else { lines[lines.len().saturating_sub(10)..].join("\n") + "\n" }
-}
-
-pub fn ledger(line: &str) -> Result<(), String> {
-    append(&format!("{}/mandate-ledger.md", client::dir()), &format!("- {} {line}", local(c"%Y-%m-%d %H:%M")))
 }

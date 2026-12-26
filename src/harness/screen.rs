@@ -87,7 +87,6 @@ impl Lead {
             out.extend(noted.iter().take(6).map(|t| row(vec![(BRIGHT, false, format!("  {}", cut(t, width.saturating_sub(3))))])));
             out.push(row(vec![]));
         }
-        let now = known::tasks(&self.tasks, "Now");
         let mut projects: Vec<&str> = Vec::new();
         for p in self.fleet.sessions() {
             if !projects.contains(&p.project.as_str()) {
@@ -105,11 +104,8 @@ impl Lead {
                 let left = cut(&p.title, width.saturating_sub(right.chars().count() + 6));
                 let gap = width.saturating_sub(columns(&left) as usize + right.chars().count() + 5);
                 out.push(of(vec![(c, true, format!("  {} ", draw::mark(&p.shown, false))), (BRIGHT, false, left), (PLAIN, false, " ".repeat(gap)), (if p.shown == "idle" { FAINT } else { c }, false, right)], &p.name));
-                // What ph has of it, or the line in tasks.md of a session that this lead started.
-                let mine = format!("({}): ", p.name);
-                let about = if p.about.is_empty() { now.iter().find_map(|l| l.split_once(&mine)).map_or("", |l| l.1) } else { &p.about };
-                if !about.is_empty() {
-                    out.push(of(vec![(PLAIN, false, format!("    {about}"))], &p.name));
+                if !p.about.is_empty() {
+                    out.push(of(vec![(PLAIN, false, format!("    {}", cut(&p.about, width.saturating_sub(5))))], &p.name));
                 }
                 if self.open.contains(&p.name) {
                     for [name, state, question] in &p.kids {
@@ -171,7 +167,7 @@ impl Lead {
         if !self.login {
             line.push((draw::state_color("error"), true, "no login   ".into()));
         }
-        if self.mode == Mode::On || (self.mode == Mode::Working && f.count("working") > 0) {
+        if self.mode == Mode::On || (self.mode == Mode::Working && f.at_work() > 0) {
             line.push((FAINT, false, "awake   ".into()));
         }
         line.push((FAINT, false, format!("load {:.0}", self.load)));

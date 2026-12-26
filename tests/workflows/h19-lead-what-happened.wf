@@ -24,4 +24,4 @@ say C report state=error,app=claude-code,msg=out of disk
 expect@15 lead.text~="φ Shop failed."
 say lead what happened?
 expect@10 lead.text~="φ That is all." mind.calls.lines=4
-expect mind.log~="docs (B) finished after" mind.log~="parser (A) asks the owner: permission: edit main.go" mind.log~="shop (C) failed. out of disk" mind.log~="asked: a run. Yes by line 3" mind.log~="| blocked"
+expect mind.log~="docs (B) finished" mind.log~="parser (A) asks the owner: permission: edit main.go" mind.log~="shop (C) failed. out of disk" mind.log~="asked: a run. Yes by line 3" mind.log~="| blocked"

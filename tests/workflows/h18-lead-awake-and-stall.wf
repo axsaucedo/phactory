@@ -10,7 +10,7 @@ expect@10 lead.text~="Nothing is running" awake=
 say A work
 expect@5 awake.lines=1 awake~="caffeinate -i -w " lead.text~="awake"
 write mind "{\"say\":\"It hangs on a download.\",\"actions\":[{\"do\":\"look\",\"pane\":\"A\"},{\"do\":\"needs\",\"text\":\"parser hangs on a download\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
-expect@15 lead.text~="parser (A) stalls: it has worked for" lead.text~="φ It hangs on a download." mind.log~="working..." lead.state=blocked lead.msg="parser hangs on a download"
+expect@15 lead.text~="parser (A) stalls: it works for" lead.text~="φ It hangs on a download." mind.log~="working..." lead.state=blocked lead.msg="parser hangs on a download"
 sleep 6000
 expect mind.calls.lines=2
 # He writes, and it needs him no more.

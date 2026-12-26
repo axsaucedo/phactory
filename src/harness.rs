@@ -15,7 +15,7 @@ use crate::look::Rgb;
 use crate::quick::{Box as Field, Did, Raw, out, size};
 use crate::vt::{Key, Mods};
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -33,6 +33,7 @@ const LOST: &str = "ph has lost your login, so no agent can go on for long. Run 
 enum Msg {
     Typed(Vec<u8>),
     Fleet(Result<fleet::Fleet, String>),
+    News(Vec<serde_json::Value>),
     Login(bool),
     Say(String),
     Did(String),
@@ -55,7 +56,9 @@ struct Lead {
     tx: Sender<Msg>,
     colours: [Rgb; 3],
     fleet: fleet::Fleet,
-    watch: fleet::Watch,
+    /// What he calls each pane, also once it is closed.
+    titles: BTreeMap<String, String>,
+    events: Vec<fleet::Event>,
     greeted: bool,
     tasks: String,
     /// Who and what, as in the file of the day.
@@ -71,7 +74,7 @@ struct Lead {
     /// What it needs him for, until he has written.
     need: Option<String>,
     /// What ph was told last of this pane's state.
-    reported: String,
+    reported: &'static str,
     mode: Mode,
     awake: Option<(Mode, Option<Child>)>,
     declared: Instant,
@@ -138,7 +141,7 @@ fn ended(me: &str) -> bool {
 impl Lead {
     fn new(me: String, model: String, tx: Sender<Msg>) -> Lead {
         let now = Instant::now();
-        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), watch: Default::default(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: String::new(), mode: Mode::Working, awake: None, declared: now, load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
+        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", mode: Mode::Working, awake: None, declared: now, load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
     }
 
     /// Until its terminal goes away. Reading keys, asking ph and thinking each have a thread of
@@ -146,6 +149,8 @@ impl Lead {
     fn live(&mut self, rx: &Receiver<Msg>) {
         let (tx, me) = (self.tx.clone(), self.me.clone());
         std::thread::spawn(move || while tx.send(Msg::Fleet(fleet::now(&me))).is_ok() { std::thread::sleep(LOOK) });
+        let (tx, me) = (self.tx.clone(), self.me.clone());
+        std::thread::spawn(move || fleet::follow(&me, &|e| tx.send(Msg::News(e)).is_ok()));
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let mut b = [0u8; 4096];
@@ -193,7 +198,8 @@ impl Lead {
     fn heard(&mut self, m: Msg) {
         match m {
             Msg::Fleet(Ok(f)) => {
-                let news = self.watch.look(&f, &self.me);
+                self.titles.extend(f.panes.iter().map(|p| (p.name.clone(), p.title.clone())));
+                let news = fleet::news(&mut self.events, &f);
                 self.fleet = f;
                 self.tasks = known::read("tasks.md");
                 if !self.greeted {
@@ -208,9 +214,13 @@ impl Lead {
                 self.load = load();
                 // Without it a session says "working" and gets nowhere.
                 let every = if self.login { LOGIN } else { LOGIN / 10 };
-                if self.asked_login.elapsed() > every && (!self.login || self.fleet.count("working") > 0) {
+                if self.asked_login.elapsed() > every && (!self.login || self.fleet.at_work() > 0) {
                     self.ask_login();
                 }
+            }
+            Msg::News(all) => {
+                let title = |p: &str| self.titles.get(p).cloned().unwrap_or_else(|| p.into());
+                self.events.extend(all.iter().map(|v| fleet::Event::of(v, &title)));
             }
             Msg::Fleet(Err(_)) => {} // the daemon stops, and this pane with it
             Msg::Login(ok) => self.logged_in(ok),
@@ -218,7 +228,7 @@ impl Lead {
             Msg::Did(t) => self.say("ph", &t),
             Msg::Needs(t) => {
                 self.say("lead", &t);
-                self.need = Some(t);
+                self.needs(Some(t));
             }
             Msg::Awake(t) => {
                 self.mode = match t.as_str() {
@@ -260,12 +270,12 @@ impl Lead {
         }
         self.login = ok;
         if ok {
-            self.need = None;
+            self.needs(None);
             self.retry = Instant::now();
             self.say("ph", "the login is back");
         } else {
             self.say("ph", LOST);
-            self.need = Some(LOST.into());
+            self.needs(Some(LOST.into()));
         }
     }
 
@@ -280,16 +290,19 @@ impl Lead {
         std::thread::spawn(move || mind::wake(&me, &model, &why, &tx));
     }
 
-    /// Its own state, as every agent says it: so the φ has its colour, and he has a banner when
-    /// it needs him. Never `done`: an answer he is reading is no news.
+    /// It needs him, or no more: said to ph, as `ph needs` does, so the φ has the colour and he a banner.
+    fn needs(&mut self, what: Option<String>) {
+        if what.is_some() || self.need.is_some() {
+            let _ = client::ask(&self.me, json!({"op": "needs", "pane": self.me, "text": client::one_line(what.as_deref().unwrap_or(""))}));
+        }
+        self.need = what;
+    }
+
+    /// Its own state, as every agent says it. Never `done`: an answer he is reading is no news.
     fn report(&mut self) {
-        let now = match (&self.need, self.thinking) {
-            (Some(n), _) => format!("state=blocked:app=ph:kind=question:msg={}", client::b64(&n.chars().take(400).collect::<String>())),
-            (None, Some(_)) => "state=working:app=ph".into(),
-            _ => "state=idle:app=ph".into(),
-        };
+        let now = if self.thinking.is_some() { "working" } else { "idle" };
         if now != self.reported {
-            out(format!("\x1b]7501;{now}\x1b\\").as_bytes());
+            out(format!("\x1b]7501;state={now}:app=ph\x1b\\").as_bytes());
             self.reported = now;
         }
     }
@@ -298,7 +311,7 @@ impl Lead {
     /// which takes a word every minute that somebody is there.
     fn keep_awake(&mut self) {
         let want = match self.mode {
-            Mode::Working if self.fleet.count("working") == 0 => Mode::Off,
+            Mode::Working if self.fleet.at_work() == 0 => Mode::Off,
             m => m,
         };
         let me = std::process::id().to_string();
@@ -404,7 +417,7 @@ impl Lead {
         self.retry = Instant::now();
         self.pending.push(format!("The owner: {text}"));
         if !self.login {
-            self.need = Some(LOST.into());
+            self.needs(Some(LOST.into()));
             self.ask_login();
         }
     }

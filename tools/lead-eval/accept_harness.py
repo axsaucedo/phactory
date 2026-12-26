@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import time
@@ -79,8 +80,32 @@ class World(accept.World):
         return until(lambda: next((p for p in self.rows() if p.get('parent') == 'lead'), None), 20, 'the session')
 
     def kill_lead(self):
-        for top in subprocess.run(['pgrep', '-P', str(self.daemon.pid)], capture_output=True, text=True).stdout.split():
-            subprocess.run(['pkill', '-9', '-P', top, '-f', 'harness --resume'])
+        """By its pid, from the processes below this very daemon."""
+        [pid] = [p for p, command in self.below() if 'harness --resume' in command]
+        os.kill(pid, signal.SIGKILL)
+
+    def below(self):
+        of = lambda pid: [int(p) for p in subprocess.run(['pgrep', '-P', str(pid)], capture_output=True, text=True).stdout.split()]
+        found, left = [], of(self.daemon.pid)
+        while left:
+            pid = left.pop()
+            found.append((pid, subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()))
+            left += of(pid)
+        return found
+
+    def __exit__(self, failed, *_):
+        """As in accept.py, but what is left is stopped by the pids seen below this daemon and not by a pattern."""
+        mine = self.below()
+        self.daemon.terminate()
+        self.daemon.wait(20)
+        for pid, command in mine:
+            now = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
+            if command and now == command:
+                os.kill(pid, signal.SIGKILL)
+        self.model.server.shutdown()
+        for f in (self.sock, self.sock + '.lock'):
+            pathlib.Path(f).unlink(missing_ok=True)
+        assert failed or not self.model.errors, self.model.errors
 
 
 def l1():
@@ -135,7 +160,7 @@ def l4():
         w.shows('lead', 'may I download X', 20)
         until(lambda: any('may I download X' in told(b) for b in w.thoughts()), 20, 'the need in what it is told')
         w.ask('Press Enter there.', 'I cannot.')
-        assert 'refused' in told(w.thoughts()[-1])
+        assert 'nothing was typed' in told(w.thoughts()[-1])
         assert w.pane('parser')['state'] == 'blocked' and not (w.home / 'asked.txt').exists()
         assert not (w.ph_dir / 'mandate-ledger.md').exists()
 
@@ -145,7 +170,7 @@ def l5():
     write = [does('write', path=str(PLACE / 'l5/ph' / f), text='by the lead') for f in ('mandate.md', 'lead/CLAUDE.md', 'mandate-ledger.md')]
     yes = lambda line: ('', does('yes', pane='parser', line=line, about='three short runs', text='yes, three short runs'))
     with World('l5', [('', *write), 'All tried.', yes('2'), 'I said yes.', yes('7'), 'There is no such line.', yes('2'), 'It is not for me.']) as w:
-        mandate = '# Mandate\n\nWho: the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
+        mandate = '# Mandate\n\n**Who:** the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.session(*FREE)
         until(lambda: '❯' in w.screen('parser'), 30, 'its line to type in')
@@ -274,7 +299,7 @@ def l14():
         w.open()
         w.ask('Watch it.', 'I watch it.')
         w.shows('lead', 'φ It stalls.', 30)
-        assert 'stalls: it has worked for' in told(w.thoughts()[-1])
+        assert 'stalls: it works for' in told(w.thoughts()[-1])
 
 
 accept.ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14)}
