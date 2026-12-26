@@ -25,8 +25,14 @@ pub fn tell(a: &[String]) -> i32 {
     };
     // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
     let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
-    for pane in panes {
-        let (answer, why) = match client::ask(&me, json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")})) {
+    // To all of them at once, since each takes the pause before its Enter and its agent's time to begin.
+    let ask = |pane: &String| client::ask(&me, json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")}));
+    let answers: Vec<_> = std::thread::scope(|s| {
+        let asked: Vec<_> = panes.iter().map(|p| s.spawn(|| ask(p))).collect();
+        asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("ph failed".into()))).collect()
+    });
+    for (pane, answer) in panes.into_iter().zip(answers) {
+        let (answer, why) = match answer {
             Ok(answer) => (answer, String::new()),
             Err(why) => (String::new(), why),
         };
