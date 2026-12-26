@@ -144,6 +144,8 @@ pub fn feed(name: &str) -> Result<String, String> {
         return Err(first["err"].as_str().unwrap_or("failed").into());
     }
     let mut to = s.try_clone().map_err(gone)?;
+    let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ends = over.clone();
     std::thread::spawn(move || {
         let mut said = false;
         for l in std::io::BufRead::split(std::io::stdin().lock(), b'\n').map_while(Result::ok).filter(|l| !l.trim_ascii().is_empty()) {
@@ -153,6 +155,7 @@ pub fn feed(name: &str) -> Result<String, String> {
             }
         }
         if said {
+            ends.store(true, std::sync::atomic::Ordering::SeqCst);
             let _ = to.shutdown(std::net::Shutdown::Write);
         }
     });
@@ -162,7 +165,7 @@ pub fn feed(name: &str) -> Result<String, String> {
             break;
         }
     }
-    Err("the connection to ph has ended".into())
+    if over.load(std::sync::atomic::Ordering::SeqCst) { Ok(String::new()) } else { Err("the connection to ph has ended".into()) }
 }
 
 /// `ph restart`: the daemon stops with its layout saved, and each attached client

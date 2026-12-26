@@ -4,6 +4,7 @@ ref: own
 size 160 60
 newtab S /bin/sh
 newtab A fake agent
+expect A.state=idle
 newtab F /bin/sh -c "exec $PH_BIN feed < /dev/null > heard.jsonl"
 newtab R /bin/sh -c "stty -echo; exec $PH_BIN feed shop > /dev/null"
 sleep 300
@@ -21,7 +22,7 @@ phrun Q auto run quick
 sleep 2500
 write show.sh "jq -r '[.event, .pane, .state, .kind, .message, .parent, .tab, .program, .name, .outcome] | map(tostring) | join(\",\")' heard.jsonl; jq -r .folder heard.jsonl | grep -c '^/$'; exec cat"
 newtab D /bin/sh show.sh
-expect D.text~="opened,S,none,,,,1,bash,null,null\nopened,A,none,,,,2,phfake,null,null\nopened,F,none,,,,3,ph," D.text~="\nfocus,R,none,"
+expect D.text~="opened,S,none,,,,1,bash,null,null\nopened,A,idle,,,,2,phfake,null,null\nopened,F,none,,,,3,ph," D.text~="\nfocus,R,none,"
 expect D.text~="\nstate,A,blocked,permission,edit main.go,,2,phfake,null,null\n" D.text~="\nopened,cart,blocked,question,which shop?,S,0,fix the cart,null,null\n"
 expect D.text~="\nfocus,cart,blocked,question,which shop?,S,5,fix the cart," D.text~="\nclosed,A,null,null,null,null,null,null,null,null\nfocus,S," D.text!~="nobody hears"
 expect D.text~="\nopened,quick,none," D.text~="\nrun,quick,null,null,null,null,null,null,quick,ok\nclosed,quick," D.text~="\n3"

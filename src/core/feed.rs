@@ -56,6 +56,10 @@ pub(super) fn short(s: &str, most: usize) -> String {
     s.chars().filter(|c| !c.is_control()).take(most).collect()
 }
 
+fn said(r: Reply) -> Vec<u8> {
+    frame(b'J', &serde_json::to_vec(&Reply { v: proto::PROTO, ..r }).unwrap_or_default())
+}
+
 impl Core {
     /// The first request of a connection. One of each name, so that two never fight over a line.
     pub(super) fn begin_feed(&mut self, r: &Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
@@ -64,7 +68,7 @@ impl Core {
             return Some(Reply::err(format!("a feed {} is connected already", r.name)));
         }
         let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
-        sub.push(&frame(b'J', &serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default()));
+        sub.push(&said(Reply::ok()));
         self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new(), told: BTreeMap::new(), front: Default::default() });
         None
     }
@@ -86,7 +90,7 @@ impl Core {
             other => Err(format!("a feed has no op {other:?}")),
         });
         if let Err(e) = done {
-            let e = frame(b'J', &serde_json::to_vec(&Reply::err(e)).unwrap_or_default());
+            let e = said(Reply::err(e));
             // One that has read nothing for 8 MB is not there.
             if !self.feeds.iter().any(|f| f.sub.id == id && f.sub.push(&e)) {
                 self.feed_gone(id);
