@@ -1,0 +1,15 @@
+# A stop that is cut short keeps the layout: after signal 15 the daemon ends its panes, and is
+# killed before it is done. All panes come back. Once the stop has begun nothing is saved
+# (Core::save), and this pins it: the layout of 26 December 2026, which had 5 of 25 panes left,
+# was first thought to have been written then. How it was lost is in r12.
+#
+# The programs ignore the hangup, so the stop takes half a second for certain, and the kill
+# comes as soon as the log says that the stop has begun. No "stopped" says that it was cut short.
+# The daemon is one of the script's own, stopped by the pid that $! gave.
+ref: own
+size 150 40
+newtab S /bin/sh
+write cut.sh "export PH_SOCK=$PH_RUN_DIR/cut-$$.sock PH_DIR=$PWD/cut PH_DEFAULT_CMD=/bin/sh; unset PH_PANE; mkdir -p cut\nstart() { $PH_BIN daemon $PH_SOCK cut/layout.json cut/log restore 2>> cut/err & d=$!; for i in $(seq 100); do $PH_BIN ls >/dev/null 2>&1 && break; sleep 0.05; done; }\nstart; for n in A B C D; do $PH_BIN new -n $n claude hupless >/dev/null; $PH_BIN wait $n --text ready --timeout 9; done\nkill -15 $d; for i in $(seq 500); do grep -q stopping cut/err && break; sleep 0.01; done; kill -9 $d; wait $d 2>/dev/null\necho whole:$(grep -c 'ph: stopped' cut/err); start\necho back:$($PH_BIN ls --json | grep -o '\"name\": *\"[A-D]\"' | sort -u | grep -c .)\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo over\n"
+say S clear; sh cut.sh
+expect@30 S.text~="over"
+expect S.text~="whole:0\nback:4"
