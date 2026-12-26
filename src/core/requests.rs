@@ -871,7 +871,7 @@ impl Core {
         // and in the popup while they have the keys, and which list that popup has.
         let at = |on: bool| self.list_at().filter(|_| on).and_then(|id| self.list_name(id));
         s["view"] = json!(self.list.as_ref().map(|l| l.what.title(true)));
-        (s["side"], s["side_at"], s["list_at"]) = (json!(area.x), json!(at(self.side_keys.is_some() && self.list.is_none())), json!(at(self.list.is_some())));
+        (s["side"], s["side_at"], s["list_at"]) = (json!(self.side_width()), json!(at(self.side_keys.is_some() && self.list.is_none())), json!(at(self.list.is_some())));
         if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));

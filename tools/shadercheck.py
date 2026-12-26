@@ -393,29 +393,31 @@ def icons(d, c, sh):
     c.type(b"\x1b[27u"); d.look("sidebar=off colours=always"); c.run(0.6)
     return out
 
-def ground(d, c, sh):
-    """With the phantom all between the two bars stands in the theme's colour, in every theme, and letters can be read on it; it
-    comes up from the foot in half a second and goes the same way; the bars and what is over its surface stay as they are."""
-    out = {}
+def phantom(d, c, sh, out_=None):
+    """What is filled while the phantom is in front is cells, and the shader leaves them as they are, in every form and theme; the
+    letters on it can be read, and it runs in from the tab. With out_, a picture of each form instead."""
+    out, low = {}, 99.0
     d.look("colours=off motion=on sidebar=on width=34 pad=0"); d.agent("newtab", "phantom"); d.say("phantom", "work"); c.run(1.2)
-    def draw(pal, ms=None, front=None):
-        p = list(pal); n = p[16 + 229]
-        if front is not None: n = n & ~16 | front << 4
-        p[16 + 229] = n & 0xff | (0 if ms is None else (((p[17] - ms) // 4 & 0xffff) or 1) << 8); return np.asarray(sh.run(im, p)).astype(int)
-    low, seen = 99.0, []
-    for theme in ("purple", "three", "ice"):
-        d.look(f"theme={theme}"); c.run(0.9); im = c.image(); raw = np.asarray(im).astype(int); a, none = draw(c.pal), draw(c.pal, front=0)
-        spot = [a[y * CH + 16, 80 * CW + 8] for y in (6, 16, 28)]; seen.append(spot[1]); low = min(low, *(contrast((187, 187, 187), s) for s in spot))
-        dark = none[2 * CH:-CH - 6].max(axis=2) < 12; far = np.abs(a - none).max(axis=2); part = float((far[2 * CH:-CH - 6][dark] > 20).mean())
-        out[f"the phantom, {theme}: all of the ground is filled ({part:.3f})"] = part > 0.999 and min(int(s.max()) for s in spot) > 34
-        out[f"the phantom, {theme}: the two bars are as without, but for the φ"] = far[:CH, 9 * CW:].max() == 0 and far[-CH:].max() == 0
-        ink = raw[2 * CH:5 * CH, 36 * CW:60 * CW].max(axis=2) > 170; out[f"the phantom, {theme}: bright letters are as they were"] = ink.sum() > 100 and np.abs(a - raw)[2 * CH:5 * CH, 36 * CW:60 * CW].max(axis=2)[ink].max() < 12
-    out[f"the phantom: text on it can be read (contrast {low:.1f})"] = low > 6
-    out["the phantom: each theme has its own colour"] = min(int(np.abs(x - y).max()) for x, y in ((seen[0], seen[1]), (seen[1], seen[2]), (seen[0], seen[2]))) > 10
-    def height(o): f = (np.abs(o - none)[:, 80 * CW + 8].max(axis=1) > 25); return int(f.sum())
-    up = [height(draw(c.pal, ms)) for ms in (20, 100, 200, 350, 520)]; down = [height(draw(c.pal, ms, 0)) for ms in (20, 100, 200, 350, 520)]
-    out[f"the phantom: it rises from the foot {up}"] = up == sorted(up) and up[0] < 200 and up[-1] > (ROWS - 4) * CH; out[f"the phantom: and runs out {down}"] = down == sorted(down, reverse=True) and down[-1] == 0 and down[0] > 600
-    d.look("theme=purple sidebar=off"); d.do("kill", pane="phantom"); d.do("focus", pane="a"); c.run(0.8)
+    def draw(pal, ms=None): p = list(pal); p[16 + 229] = p[16 + 229] & 0xff | (0 if ms is None else (((p[17] - ms) // 4 & 0xffff) or 1) << 8); return np.asarray(sh.run(c.image(), p)).astype(int)
+    for form in ("off", "title", "rail", "corner", "title+corner"):
+        for theme in ("purple", "three", "ice"):
+            d.look(f"phantom={form} theme={theme}"); c.run(0.9)
+            if out_:
+                if theme == "purple" or form == "title+corner": sh.run(c.image(), c.pal).save(out_ / f"phantom-look-{form}{'' if theme == 'purple' else '-' + theme}.png")
+                continue
+            left, title, foot = form not in ("off", "title"), "title" in form, "corner" in form
+            want = np.zeros((ROWS, COLS), bool); want[0, :10] = form != "off"; want[1:, :2] = left; want[1, 34 + 2 * left:] = title; want[-1] |= foot
+            raw, a = np.asarray(c.image()).astype(int), draw(c.pal)
+            is_ = np.array([[c.screen.buffer[y][x].bg != "default" for x in range(COLS)] for y in range(ROWS)]); is_[0, 9] = want[0, 9]      # the arrow at the end of the tab
+            out[f"the phantom, {form}, {theme}: filled is what should be, and nothing else"] = bool((is_ == want).all())
+            out[f"the phantom, {form}, {theme}: the shader leaves it as it is"] = np.abs(a - raw).max(axis=2)[np.kron(want, np.ones((CH, CW), bool))].max(initial=0) == 0
+            for y, x in zip(*np.nonzero(want)):
+                g = c.screen.buffer[y][x]
+                if g.data.strip() and g.data != "\ue0b0": low = min(low, contrast(*(tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for v in (g.fg, g.bg))))
+    if not out_:
+        out[f"the phantom: what is on a fill can be read (contrast {low:.1f})"] = low > 6
+        n = [int((draw(c.pal, ms)[-CH + 2, :].max(axis=1) > 25).sum()) for ms in (4, 60, 120, 200, 520)]; out[f"the phantom: it runs along the foot {n}"] = n == sorted(n) and n[0] < n[-1] == COLS * CW
+    d.look("theme=purple phantom=title+corner sidebar=off"); d.do("kill", pane="phantom"); d.do("focus", pane="a"); c.run(0.8)
     return out
 
 def presses(d, c, sh):
@@ -478,7 +480,7 @@ def check(d, c, sh):
     for what, ok in cursors(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, ok in (icons(d, c, sh) | presses(d, c, sh) | ground(d, c, sh)).items():
+    for what, ok in (icons(d, c, sh) | presses(d, c, sh) | phantom(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")
@@ -584,6 +586,7 @@ def main():
             d.look(look); c.run(wait); im = sh.run(c.image(), c.pal); im = im.crop(crop) if crop else im; im.save(out / f"{name}.png"); return im
         if len(sys.argv) > 3: shot("look", " ".join(sys.argv[3:])); return
         full = (0, 0, COLS * CW, ROWS * CH)
+        phantom(d, c, sh, out)
         def sheet(name, key, choices, crop, back):
             ims = [shot(f"{name}-{k}", f"{key}={k}", crop) for k in choices]; h = ims[0].height + 12
             o = Image.new("RGB", (ims[0].width, h * len(ims)), "#333333")

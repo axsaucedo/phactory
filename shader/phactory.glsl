@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 17
+#define VERSION 18
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -64,8 +64,9 @@ float trail(float a, float d) { float u = 1.0 - clamp((a / d - 0.16) / 0.84, 0.0
 vec4 px(vec4 r) { return vec4(ORG + r.xy * CELL, ORG + (r.xy + r.zw) * CELL); }
 // The panes under the tab bar have their title and top line lower, in the blank row that padding puts under
 // the title, so the tabs get room without a row of their own. It fades out within a row for a pane that moves.
+bool TITLED = false;            // the title of the phantom's pane is a filled row, and stays where its cells are
 float dropOf(vec4 e) {
-    return PAD > 0 && e.w - e.y > CELL.y * 7.5 ? floor(CELL.y * 0.40 * clamp(1.0 - (e.y - ORG.y - CELL.y) / CELL.y, 0.0, 1.0)) : 0.0;
+    return PAD > 0 && !TITLED && e.w - e.y > CELL.y * 7.5 ? floor(CELL.y * 0.40 * clamp(1.0 - (e.y - ORG.y - CELL.y) / CELL.y, 0.0, 1.0)) : 0.0;
 }
 // The line of a box in its border cells. Without padding it stands nearer their outer side, so that the
 // rest is margin for the text; with it there is room for the lines of neighbours to stand apart as well.
@@ -146,34 +147,29 @@ float letter(vec3 c) { float k = inkOf(c - PAPER); return clamp(k / max(1.0 - in
 vec3 plain(vec3 c) { return mix(PAPER, c, smoothstep(FAINT, FAINT * 1.6, inkOf(c - PAPER))); }
 vec3 behind(vec3 c) { return mix(c, PAPER, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
 
-// ---- the phantom's ground -----------------------------------------------------------------------------
-// While he is with the phantom all of the window between the tab bar and the status line stands in the colour of the theme, and with
-// no tab else: a glance says where he is. It comes up from the foot as water does, and runs out the same way. It is light added to what
-// is dark, so letters and what a program paints keep their colours, and a picture behind the text shows through.
+// ---- what is filled for the phantom -------------------------------------------------------------------
+// While he is with the phantom its tab is filled, and by the setting `phantom` also its title, a strip down the left edge
+// and the last row. Those are cells with a colour behind them, as a status line has, so nothing of ours is drawn there: this
+// only finds them, takes them to the edge of the window, and lets them run in.
 const float FILL = 500.0;       // ms, as in src/fx.rs
-bool FILLS = false, FLOWS = false;                            // there is some of it, and it is on its way
-float SURFACE, RISEN;                                         // where its surface is without the waves; how far up it is, 0 to 1
-void fillAt(float top, float foot) {
-    int n = W(LEAD);
-    float u = age(n >> 8) / FILL;
-    bool up = (n & 16) != 0;
-    FLOWS = u < 1.0; FILLS = up || FLOWS;
-    u = min(u, 1.0); u *= 2.0 - u; RISEN = up ? u : 1.0 - u;
-    SURFACE = mix(foot + CELL.y, top - CELL.y, RISEN);
+const float RAIL = 2.0;         // draw::RAIL
+int FILLS = 0;
+void fills() {
+    FILLS = (W(LEAD) & 16) != 0 ? (W(15) >> 11) & 7 : 0;
+    TITLED = FILLS == 1 || FILLS == 4;
 }
-vec3 filled(vec3 c, vec2 p, float top, float foot) {
-    if (!FILLS) return c;
-    float d = 1.0, k = inkOf(c - PAPER);
-    if (FLOWS) {
-        float x = p.x / CELL.x, t = NOW / 1000.0;
-        d = p.y - SURFACE - CELL.y * (0.42 * sin(x / 6.5 + t * 9.0) + 0.26 * sin(x / 3.1 - t * 13.0));
-        if (d < -40.0) return c;
-    }
-    // One colour, the first of the theme: with the turning ones it had bands, and the pink one looked like an error. A pale one is made less so, or it is grey.
-    vec3 hue = C1 - 0.40 * min(C1.r, min(C1.g, C1.b));
-    c += hue * mix(0.22, 0.35, (p.y - top) / (foot - top)) * smoothstep(-1.0, 1.0, d) * (1.0 - smoothstep(0.10, 0.70, k));
-    // The surface: a line in the theme's colours, light under it, and a little over it.
-    return FLOWS ? stroke(c, mix(field(p), vec3(1.0), 0.25), aa(abs(d), 1.5) * (1.0 - 0.7 * k), exp(-abs(d) / (d > 0.0 ? 26.0 : 7.0)) * 0.42) : c;
+bool solid(vec2 p, out vec3 c) {
+    c = PAPER;
+    if (FILLS == 0) return false;
+    vec2 at = clamp(p, ORG + 0.5, ORG + GRID * CELL - 0.5), q = (at - ORG) / CELL;
+    float u = ease(age(W(LEAD) >> 8), FILL), way;                     // the tab is there at once, and the rest runs out of it
+    bool corner = FILLS >= 3;
+    if (q.y < 1.0) { if (q.x >= float(W(16) & 0x3f)) return false; way = -1.0; }
+    else if (FILLS >= 2 && q.x < RAIL) way = q.y / GRID.y * (corner ? 0.4 : 1.0);
+    else if (corner && q.y >= GRID.y - 1.0) way = 0.4 + 0.6 * q.x / GRID.x;
+    else return false;
+    if (way < u) c = src(at);
+    return true;
 }
 
 // ---- the selection ------------------------------------------------------------------------------------
@@ -578,7 +574,7 @@ vec3 tile(vec3 col, vec2 p, vec2 at, float lit, float on) {
 // How much of a letter of the terminal's is at v from the middle of its cell.
 float letterAt(vec2 v, vec2 mid) {
     float k = clamp(inkOf(src(floor(mid + v) + 0.5) - PAPER) / max(SHADE, 0.1), 0.0, 1.0);
-    return abs(v.x) < CELL.x * 0.5 ? FILLS ? smoothstep(0.30, 1.0, k) : k : 0.0;
+    return abs(v.x) < CELL.x * 0.5 ? k : 0.0;
 }
 // An icon with its upper left corner at `at`: a hole in a soft tile. A pin is alone.
 vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
@@ -1008,7 +1004,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     SHELF = PAD > 0 ? floor(CELL.y * 0.12) : 0.0;
     float bodyTop = ORG.y + CELL.y + SHELF, foot = ORG.y + CELL.y * (GRID.y - 1.0);
     bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < foot && wide;
-    fillAt(bodyTop, foot);
+    fills();
+    if (solid(p, col)) { fragColor = vec4(col, rawA.a); return; }
+    col = rawA.rgb;
     NAME = vec4(0.0); NAMEAGE = 1e6;
     if (actI < nPanes && FOCUSED && lo12(W(14)) > hi12(W(14))) {
         float y = ORG.y + lo12(W(PANES + actI * 6)) * CELL.y;
@@ -1030,7 +1028,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     }
     if (body && ICONS) {
         int wh = W(PANES + 1);
-        float right = ORG.x + float(wh >> 14) * CELL.x;               // of the sidebar, the first box if there is one
+        float right = ORG.x + float((W(PANES) >> 12) + (wh >> 14)) * CELL.x;               // of the sidebar, the first box if there is one
         if (p.x < right && (wh & 3) == 2 && nPanes <= 11) {
             int row = int((p.y - ORG.y) / CELL.y), w = row >= 96 ? 0 : (W(ICONROWS + row / 2) >> ((row & 1) * 12)) & 0xfff;
             if (w != 0) {
@@ -1110,13 +1108,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         v = abs(p - (pop.xy + pop.zw) * 0.5); plainText = plainText || (v.x < h.x && v.y < h.y);
     }
     if (body && plainText && (p.y < pickRows.x || p.y >= pickRows.y) && !neonAt(p)) {
-        bool flies = ring && ra < MOVE && bare, ground = bare || p.x < sideEnd;   // the text of a popup stands on its own
-        if (swA >= MOVE && !flies) { if (FILLS && ground) fragColor = vec4(filled(rawA.rgb, p, bodyTop, foot), rawA.a); return; }
+        bool flies = ring && ra < MOVE && bare;
+        if (swA >= MOVE && !flies) return;
         vec2 q = p.x < sideEnd ? p : p - slid;
         if (!flies || abs(sdRound(q, ringL, CELL.x * 0.8)) >= 60.0) {
             if (swA < MOVE && p.x >= sideEnd) col = mix(PAPER, src(q), faded);
             if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
-            fragColor = vec4(ground ? filled(col, p, bodyTop, foot) : col, rawA.a);
+            fragColor = vec4(col, rawA.a);
             return;
         }
     }
@@ -1220,13 +1218,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             }
             if (smear > 0.0 && inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
-        col = filled(col, p, bodyTop, foot);
+        // A filled title is cells as well, over its line. It runs in from the left.
+        if (hit >= 0 && (W(PANES + hit * 6 + 1) & 8) != 0 && q.y < now.y + CELL.y && (q.x - now.x) / (now.z - now.x) < ease(age(W(LEAD) >> 8), FILL)) col = mix(PAPER, src(q - now.xy + fin.xy), fade);
         if (lift > 0.0) {
             NAME = vec4(0.0);
             if (popOpen && FOCUSED) { NAME = vec4(ORG.x + hi12(W(14)) * CELL.x, pop.y, ORG.x + lo12(W(14)) * CELL.x, pop.y + CELL.y); NAMEAGE = 1e6; }
             col = popup(col, p, pop, popOpen, lift, popSince & 127, float(popBox & 0xf) * 2.0);
         }
-    } else if (p.y >= bodyTop && p.y < foot) col = filled(col, p, bodyTop, foot);      // beside the cells, to the edge of the window
+    }
 #endif
     fragColor = vec4(col, rawA.a);
 }

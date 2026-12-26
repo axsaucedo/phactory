@@ -31,7 +31,8 @@ pub const GROUP: usize = 10;
 pub const ICONS: usize = 11;
 pub const LIGHTS: usize = 12;
 pub const SIDE: usize = 13;
-pub const SETTINGS: [Setting; 14] = [
+pub const PHANTOM: usize = 14;
+pub const SETTINGS: [Setting; 15] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
     set("colours", "lights rest when you are idle: auto in a minute (battery 5 s), active in 5 s", &["off", "always", "active", "auto"], 3),
@@ -46,6 +47,7 @@ pub const SETTINGS: [Setting; 14] = [
     set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "on"], 1),
     set("lights", "how often a second what always moves is drawn; 20-slow is a slower light too", &["60", "30", "20-slow"], 2),
     set("side", "the list at the left: what waits for you, or every tab in its place (Tab in it)", &["waiting", "tabs"], 0),
+    set("phantom", "what is filled while the phantom is in front: its title, the left edge, that and the last row", &["off", "title", "rail", "corner", "title+corner"], 4),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader
@@ -111,6 +113,18 @@ impl Look {
         THEMES[self.0[THEME]]
     }
 
+    /// What is filled while the phantom is in front: its title, a strip down the left edge, and the last row.
+    pub fn filled(&self) -> (bool, bool, bool) {
+        let at = self.0[PHANTOM];
+        (at == 1 || at == 4, at >= 2, at >= 3)
+    }
+
+    /// The colour of such a fill, at 0 to 1 of the way through the theme: from its blue through pink to purple.
+    pub fn fill(&self, u: f32) -> Rgb {
+        let blue = if self.choice(THEME) == "three" { 0.0 } else { 1.0 };
+        cycle(self.theme(), (blue + 2.0 * u) / 3.0)
+    }
+
     /// `glow=high pad=2`: all of it, or nothing and what is wrong.
     pub fn change(&mut self, words: &str) -> Result<(), String> {
         let mut new = *self;
@@ -171,13 +185,6 @@ pub fn mix(a: Rgb, b: Rgb, u: f32) -> Rgb {
 /// The one curve of everything that moves, here and in the shader.
 pub fn ease(u: f64) -> f64 {
     1.0 - (1.0 - u.clamp(0.0, 1.0)).powi(4)
-}
-
-/// The ground of the phantom's tab, in cells: the middle of what the shader fills it with (`filled`).
-pub fn ground(c: Rgb) -> Rgb {
-    let pale = c.0.min(c.1).min(c.2) as f32 * 0.4;
-    let v = |x: u8| ((x as f32 - pale) * 0.29) as u8;
-    (v(c.0), v(c.1), v(c.2))
 }
 
 /// At full brightness: the shader reads the shape of a letter from how bright
