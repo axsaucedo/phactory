@@ -735,6 +735,13 @@ impl Brush {
         fg(if hues { bright(state_color(st)) } else { state_color(st) })
     }
 
+    /// Letters in the colours of a state, from the one end of its range to the other, as the line
+    /// round a pane that waits has them.
+    pub fn light(&self, text: &str, st: &str) -> Vec<(String, Style)> {
+        let n = text.chars().count().max(2) as f32 - 1.0;
+        text.chars().enumerate().map(|(i, c)| (c.to_string(), Style { bold: true, ..fg(state_hue(st, i as f32 / n)) })).collect()
+    }
+
     /// The turning colours at `k` turns. In cells they stand still.
     fn at(&self, k: f32) -> Rgb {
         cycle(self.look.theme(), k)

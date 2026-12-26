@@ -197,6 +197,7 @@ impl Core {
             }
         }
         self.autos = Autos { list, runs, read: true };
+        self.match_runs();
     }
 
     fn runs_of(&self, name: &str) -> impl Iterator<Item = &Run> {
@@ -254,7 +255,7 @@ impl Core {
     /// What is selected, by name, for the snapshot.
     pub(super) fn list_name(&self, id: PaneId) -> Option<String> {
         match self.list.as_ref().map_or(&What::Panes, |l| &l.what) {
-            What::Panes => super::list::entry_name(id).or_else(|| self.panes.get(&id).map(|p| p.name.clone())).or_else(|| self.heading_name(id)),
+            What::Panes => super::list::entry_name(id).or_else(|| self.item_at(id).map(|i| if i.pane.is_empty() { i.who } else { i.pane })).or_else(|| self.panes.get(&id).map(|p| p.name.clone())).or_else(|| self.heading_name(id)),
             What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
             What::Runs(n) => self.run_at(n, id).map(run_key),
             What::Settings => self.setting_at(id).map(|s| s.name.into()),
@@ -434,6 +435,19 @@ impl Core {
         self.log(json!({"op": "auto", "do": what, "name": name, "from": format!("client {}", self.from.unwrap_or(0))}));
         if let Err(e) = self.request_auto(&json!({"do": what, "name": name}).to_string()) {
             self.say(&format!("ph auto {what} {name}"), e);
+        }
+    }
+
+    /// Enter on a run in the sidebar: its session, or without one what the run printed.
+    pub(super) fn go_on_with(&mut self, name: &str, run: &str) {
+        let session = self.dir().and_then(|d| auto::session(&d, run)).is_some();
+        let of = self.runs_of(name).find(|r| r.run_id == run).cloned().filter(|_| session);
+        match of {
+            Some(r) => self.go_on(&r),
+            None => {
+                self.toggle_view(What::Autos, name);
+                self.view_enter(id_of(name));
+            }
         }
     }
 

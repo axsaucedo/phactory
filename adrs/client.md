@@ -296,19 +296,34 @@ It does not come back after a restart. The layout keeps the pid of its program, 
 
 Why: as a pane it gets scrollback, copy mode, selection, colours and key encoding for nothing.
 
+## The sidebar is the list of what waits for him
+
+
+- **A row is a thing of its own, and not a view of the panes' states.** A state is what a pane shows now, so the next one covers the last: a turn that ended, a second need, a permission in between, the end of the program. That is how the question was lost. `Core::waits_now` hears every change of a pane's state and adds a row or takes one away, by what he has done about it. The state still says how the pane is, on its tab, its title and in the overview.
+- **It is in a file, `waiting.jsonl`, and not in memory,** because what waits has to be there after a restart, a crash and a kill, and on that day sessions were killed from outside several times. A line is added at the moment a row comes, changes or leaves, so at any moment of a kill the file is right. Not in the layout: that is written as a whole, and `ph kill-server` forgets it. Not a database: the rows that wait are a few, all in memory, and the file is read once, at the start.
+
+**It has three zones** (`Zones` in `list.rs`): the search, New, Automations and Projects at the top, the list, and the sessions, Settings and Keys at the bottom. The owner asked for the entries after the Copilot app: "at the bottom we could have direct access to the settings, and at the top we can have things like automations". An entry earns its row if it has a count that changes by itself or if he asked for it there; New is there because everything starts with it. No entry says its key at rest. They did for half a day, as caps at the right, and he: "the whole point of having the preview of ctrl+a to show all the shortcuts is to not have them displayed like that". The line of the sessions, how many work and are idle, does say `C-a w`, where there is room: it was drawn so, and is the only way there to all panes. An entry names a row of `rows::KEYS` and has what it does from there, and the key it becomes after `C-a`, so Projects, which had no key, has `C-a p`: "I don't like that ctrl+a p is a new tab or something, that's weird, we should make it the one for ... projects". The previous tab, which had that letter from tmux, is `C-S-Tab`. They are lines of the same list with numbers from the end of the panes' (`entry_id`), so the selection, the lit row and the mouse are the same code, and opening one presses its key.
+
+- What an entry opened leads back to that entry when he closes it (`Core::back`, `Core::come_back`), and to the pane in front if it was opened from there. The owner: "i click eg projects, and then esc it goes to the first pane instead of where i was selecting on projects, it should be the latter". It is asked after every input and message, because most of what floats ends by itself. If it led somewhere, he stays there.
+- **What is about all panes opens the overview from there:** the search (`/`, a digit, Enter on its row) and `m`, which moves a pane. A search among what waits is of no use, and he wanted one from anywhere.
+- Only the list scrolls. The entries and two thin lines cost it 8 rows; in a window so low that it would have hardly any, all of it scrolls.
+- `C-j` and `C-k` go from zone to zone.
+- The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
+- The sign before each is a character (`+ @ # = ?`, and `/` for the search), over which the shader draws its icon. Projects had the `/` before.
+
+
+
+## The overview has every pane
 
 
 A number finds the tab that has it, first of all, and then what else has it somewhere, since no key goes to a tab past the ninth; a digit begins that search by itself. A project is found by its name and not by its path, which has words that all of his folders share.
 
+- **`e` closes all headings but his own, and opens them all again** (`Core::fold_all`), from anywhere as `C-a e`, which opens the overview for it. He asked for "a fast expand / shrink (or toggle)", and of the ways to do it chose one toggle over a key for each. His own is that of what is selected, or of the pane in front.
+- **A list that goes on says so:** its last row in view is `↓ 4 more below`, how many panes and headings are out of view, and its first the same for above (`list::mark_more`), in both groupings, and in the sidebar. `misc` is the last heading, and he: "misc is good, but i dont see it". It was under the edge of a list that looked whole. They are no stops, or `j` would need two presses for each row; it goes on through them, and a click goes on to what was out of view.
 
+**Drawn by ph, and not fzf over `ph ls`.** He prefers fzf unless it cannot do it. It cannot do this: when its list is loaded again its cursor stays on the line number and not on the pane, so Enter could go to the wrong one just when somebody new begins to wait; every line can be selected and is hidden by the filter by itself, so the names of the tabs would have to be on each row. The palette, whose list does not change under him, stays fzf.
 
-- What an entry opened leads back to that entry when he closes it (`Core::back`, `Core::come_back`), and to the pane in front if it was opened from there. The owner: "i click eg projects, and then esc it goes to the first pane instead of where i was selecting on projects, it should be the latter". It is asked after every input and message, because most of what floats ends by itself. If it led somewhere, he stays there.
-- Only the list scrolls. The entries and two thin lines cost it 8 rows; in a window so low that it would have hardly any, all of it scrolls.
-- The count beside Automations is what `ph auto` calls overdue, failed runs too, so that the two never disagree.
-
-
-
-
+## The overview has the panes by project or by tab
 
 
 - **A project** is the repository of the folder that a pane was started in, for a worktree the one it was made from (`index::repository`), or a folder without one that he has pinned (`Core::project_at`). It is worked out once, when the pane starts, and kept with the layout: `cd` changes the folder that the row says and nothing else. The owner: "I don't like that when you just change the folder of a specific shell it just moves across projects, that's weird". The projects are in the order of the layout, and one that waits does not move, but in its group a pane that waits rises to the top. If two that are listed have one name, the folder each is in stands beside it.
@@ -317,8 +332,10 @@ A number finds the tab that has it, first of all, and then what else has it some
 - **Who opened a pane** is a dim mark on its row, `← factory`: an agent's name or, for a shell, its tab's. `parent` in `ph ls --json` says it too. No pane is moved in under another.
 - **How many subagents an agent has** is a dim `+3` at the right of its row, before the time. It is there because the right is what a narrow sidebar never cuts: the name gives way. Not `3 agents`, since Claude Code reports its background commands in the same way, and a number is enough to see what goes on. They are no rows of their own: he asked for few things there. One that waits has the row's colour and its name before the question, as for the agent itself (`agents.md`). The palette's rows say it too.
 - **A heading is open or closed.** Enter or a click changes it, in both groupings. Closed, it says how many panes it has and has the mark of the one that has waited longest, so that nothing that needs him is hidden, and it stands for the pane in front if that is under it. Which are closed is kept while ph runs and not over a restart. Searching finds panes under closed ones too, and then Enter is for a pane and never for a heading.
+- **Tab flips it from anywhere in the list:** "I want to be able to toggle with tab on the side menu between project and tabs". What is selected and what is in front stay. The sidebar had a line for it too, which went with the lists.
 - **Nothing of this is worked out for a picture.** The folder's repository is looked for when a pane starts. The rows themselves are made for each frame to be compared, as before.
 
+Rejected, by the owner: a heading with three states, the third showing sessions of the project that are not open. They are in the finder. Also a third state of the switch for pinned ones only. Not built: domains, a level over projects, which do not exist in ph.
 
 ## The automations are a second list in the overview's popup
 

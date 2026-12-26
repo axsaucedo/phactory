@@ -15,7 +15,7 @@ use crate::pictures;
 use crate::proto::frame;
 use crate::rows;
 use crate::stream::Sub;
-use crate::vt::{Mode, columns};
+use crate::vt::Mode;
 use std::collections::BTreeMap;
 use crate::clock::Instant;
 use std::time::Duration;
@@ -500,24 +500,16 @@ impl Core {
             t.root.leaves(&mut ids);
             let fgs = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| (p, p.fg.as_ref().unwrap_or(&unknown)));
             let marks: Vec<draw::Agent> = fgs.map(|(p, fg)| (Self::shown(p, fg), agent_of(fg))).filter(|m| m.0 != "none").collect();
-            for m in &marks {
-                if let Some(c) = counts.iter_mut().find(|c| c.0 == m.0) {
-                    c.1 += 1;
-                }
-            }
-            // One that needs him while it works counts as both, and is not blocked.
-            counts[1].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
+            counts[4].1 += marks.iter().filter(|m| m.0 == "working").count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
-        for p in self.panes.values().filter(|p| p.unopened) {
-            if let Some(c) = counts.iter_mut().find(|c| c.0 == Self::shown(p, &unknown)) {
-                c.1 += 1;
-            }
+        counts[4].1 += self.panes.values().filter(|p| p.unopened && Self::shown(p, &unknown) == "working").count();
+        // The rows of the sidebar and of `ph waiting`, one by one: what waits is counted nowhere else.
+        for i in self.waiting() {
+            let what = self.counted_as(&i);
+            counts.iter_mut().filter(|c| c.0 == what).for_each(|c| c.1 += 1);
         }
-        // A run that stopped short needs him, whatever has become of its pane. One that shows
-        // its failure is counted by that.
-        counts[1].1 += self.auto_needs().iter().filter(|n| n["state"] != "error").count();
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         // The φ is the lead's tab. It calls him as well while the lead needs him and works on,
         // and when the Mac does, which is the lead's to see to.
@@ -581,9 +573,6 @@ impl Core {
             ids.push((SIDE, bx, "none", false, false));
             if focused {
                 scene.active = SIDE;
-                let r = layout::inner(bx, self.pad());
-                let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| columns(&l.filter));
-                cursor = Cursor { x: (r.x + 4 + typed.unwrap_or(0)).min(r.x + r.w - 1), y: r.y, visible: typed.is_some(), shape: 6 };
             }
         }
         self.aged = Instant::now();

@@ -1,0 +1,91 @@
+# The sidebar is the list of what waits for him, and nothing else is in it: what holds up work, what broke off, what is
+# to read, in each the longest wait first with its age, who it is and its words. The four states of the drawing
+# (the second ADR page of round 3), at 34 columns and at 20. The owner, 26 December 2026, of the variant by urgency: "ok"; before
+# that day the sidebar had every pane under its project or tab.
+ref: the owner, 2026-12-26: "i want to have an actual visual thing that i can see clearly what is waiting. because this is what i missed several times today"
+term T 140 40
+expect clients=1 tabs=1
+phrun L look sidebar=on
+# 1. Nothing waits.
+expect T.row.2~="│ /  search" T.row.3~="│ +  New " T.row.4~="│ @  Automations" T.row.5~="│ #  Projects" T.row.6~="│ ────" T.row.7~="│                                │" T.row.8~="│ Nothing waits for you.         │" T.row.33~="│ ────" T.row.34~="│ 0 sessions  " T.row.35~="│ 0 work, 0 idle           C-a w │" T.row.36~="│ =  Settings" T.row.37~="│ ?  Keys"
+phrun W waiting
+expect W.out="no pane is waiting for you"
+# 2. Five rows of all kinds, with their ages.
+newtab guide fake:claude agent --session-id s-guide
+newtab engine fake:claude agent --session-id s-engine
+newtab jobs fake:claude agent --session-id s-jobs
+newtab harness fake:claude agent --session-id s-harness
+newtab exec fake:claude agent --session-id s-exec
+newtab other fake:claude agent --session-id s-other
+phrun R rename-tab 2 phactory
+phrun R rename-tab 3 "2D engine"
+phrun R rename-tab 4 deps-check
+phrun R rename-tab 5 harness
+phrun R rename-tab 6 shop
+phrun R rename-tab 7 other
+tab 1
+say guide work
+say guide report state=done,msg=the guide is ready
+expect guide.state=done
+advance 3180000
+say engine needs May round 2 start as proposed?
+expect@5 engine.kind=needs
+advance 6480000
+say jobs needs Import what was read, or finish the scan first?
+expect@5 jobs.kind=needs
+advance 960000
+say harness work
+expect harness.state=working
+signal harness 9
+gone harness
+advance 9960000
+say exec work
+say exec report state=done,msg=done. 14 tests pass
+expect exec.state=done
+advance 1320000
+say other work
+expect other.state=working
+expect T.row.1~="╭─ overview ─" T.row.7~="│ HOLDS UP WORK                2 │" T.row.8~="2D engine               5h12 │" T.row.9~="│   May round 2 start as         │" T.row.10~="│   proposed?  " T.row.11~="deps-check              3h24 │" T.row.12~="│   Import what was read, or" T.row.13~="│   finish the scan first?"
+expect T.row.15~="│ BROKE OFF                    1 │" T.row.16~="harness                 3h08 │" T.row.17~="│   killed at " T.row.17~=", work was" T.row.18~="│   running" T.row.20~="│ TO READ                      2 │" T.row.21~="phactory                6h05 │" T.row.22~="│   the guide is ready" T.row.23~="shop                     22m │" T.row.24~="│   done. 14 tests pass"
+expect T.row.34~="│ 6 sessions  " T.row.35~="│ 1 work, 0 idle"
+# The colours are those of the states: red for what holds up work and what broke off, green for what is done, and in a
+# heading the light of that range. An age there turns from grey to amber in an hour and to red in four; that of what is to read is green.
+expect T.sgr.2.7~="38;2;255;95;95" T.sgr.14.7~="38;2;255;128;128" T.sgr.2.15~="38;2;255;96;96" T.sgr.29.8~="38;2;255;92;92" T.sgr.29.23~="38;2;41;201;121"
+# The count and `ph waiting` are the same rows, the newest first.
+expect T.row.39~="▲ 2 blocked" T.row.39~="✕ 1 error" T.row.39~="● 2 done"
+phrun W waiting --json
+expect W.out~="\"group\":\"holds\"" W.out~="\"who\":\"2D engine\"" W.out~="\"group\":\"broke\"" W.out~="\"message\":\"the guide is ready\""
+write order.sh "$PH_BIN waiting --json | jq -r '[.[].pane] | join(\" \")'"
+newtab S /bin/sh
+tab 1
+say S sh order.sh
+expect@5 S.text~="exec harness jobs engine guide"
+# 3. At 20 columns, too (the owner, 26 December 2026: "look at my currnt sidebar"): short headings and ages, the
+# words in at most 3 lines, and one line for the sessions. The whole of the words is there once the row is selected.
+phrun L look width=20
+expect T.row.7~="│ HOLDS UP       2 │" T.row.8~="2D engine   5h │" T.row.9~="│  May round 2     │" T.row.10~="│  start as        │" T.row.11~="│  proposed?       │" T.row.12~="deps-check  3h │" T.row.13~="│  Import what was │" T.row.15~="│  the scan first? │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
+expect T.row.17~="│ BROKE OFF      1 │" T.row.23~="│ TO READ        2 │" T.row.24~="phactory    6h │" T.row.27~="seed-shop… 22m │"
+write cue.sh "PH_PANE=exec $PH_BIN send other \"$*\" --enter"
+say S clear; sh cue.sh needs May I download the four large models tonight, or do you want to pick them one by one tomorrow?
+expect@5 T.screen~="│  May I download  │" T.screen~="│  the four large  │" T.screen~="│  models tonight… │" T.screen!~="tomorrow?  │"
+termkeys T C-a m j j
+expect side_at=other T.screen~="│▌ models tonight, │" T.screen~="tomorrow?       │"
+termkeys T Escape
+# Two whose names begin alike are told apart by their ends.
+phrun R rename-tab 3 agentic-multiplexer-one
+phrun R rename-tab 4 agentic-multiplexer-two
+expect T.row.8~="…lexer-one  5h │" T.row.12~="…lexer-two  3h │"
+phrun R rename-tab 3 "2D engine"
+phrun R rename-tab 4 deps-check
+say S clear; sh cue.sh needs --done
+expect@5 T.row.7~="│ HOLDS UP       2 │"
+# 4. Everything is there after a restart and after a kill from outside, with its age. Work that ph itself cut off is a row more.
+# (The clock of the test is that of the machine again, so it goes on by as much.)
+restart
+advance 21900000
+term U 140 40
+expect U.row.7~="│ HOLDS UP       2 │" U.row.8~="  5h │" U.screen~="BROKE OFF      2" U.screen~="TO READ        2"
+crash
+advance 21900000
+term V 140 40
+expect V.row.7~="│ HOLDS UP       2 │" V.row.8~="  5h │" V.screen~="BROKE OFF      2" V.screen~="TO READ        2" unhandled=0
