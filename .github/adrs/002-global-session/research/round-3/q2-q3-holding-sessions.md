@@ -52,11 +52,16 @@ The job: 2 small changes with a commit each, a clock left running in the backgro
 | **Worker, headless** | Only as a process | As above | Yes | **Ended with it, 2 of 2** | **Ended, 2 of 2, nothing committed** |
 | **Worker, background** | Yes | In plain words, and the list said `blocked` | Yes, in a pane | Goes on | **Goes on, finished 1 minute later** |
 
+For the headless and the background worker, the last two columns are one event: I stopped ph, and their starter lived in it.
+
 | | Stop it | Memory | Tokens before the first word | The job at list prices | How the starter learned |
 |---|---|---|---|---|---|
 | **Main, pane** | `ph close` | 68 MB at the start, 85 to 95 later | 29,600 | 0.09 dollars | `ph wait` |
+| **Main, headless** | A signal (not tried) | 50 to 55 MB, and none between turns | 19,200 | 0.10, not finished | The command ends |
 | **Main, background** | `claude stop` | 85 MB, and 20 for its helper program. 34 more while open in a pane | 31,300 | 0.12 | By asking the list again and again |
 | **Worker, pane** | `ph close` | 93 MB | 37,200 | 0.14, with the misunderstanding | `ph wait` in the background woke it, 3 of 3 |
+| **Worker, headless** | A signal (not tried) | Not measured | 19,300 | 0.08, not finished | The command ended and woke it |
+| **Worker, background** | `claude stop` | Not measured | 30,100 | 0.12 | It wrote itself a loop that asked every 3 seconds |
 
 Headless starts with 10,000 tokens less. In dollars that is 4 cents once on Sonnet, and nothing to decide on.
 
@@ -139,6 +144,7 @@ By use, the smallest first. None is needed to begin.
 
 - The first headless run was held up by the question of trust, and the background run by a refusal. I opened the other folders once before the runs went on.
 - My first try at the second headless prompt was never sent, because of a mistake in my script. It restarted my ph for nothing, and is not counted.
+- The lock for real models was free twice while a worker still worked: about 90 seconds with the worker in the pane, because my script took the waiting of its starter for the end, and about 60 with the one in the background, which outlived the restart. Runs of question 8 fell into the first gap, and the other worker of today could start in the second.
 - The main session noticed that the suite only prints its result. That is so: it is a stand-in that takes a minute.
 
 Scripts, the words that were sent and the counts: [spikes/q2-q3-holding-sessions](spikes/q2-q3-holding-sessions).
