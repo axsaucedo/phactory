@@ -25,6 +25,7 @@ If the other lead is open: `ph close lead`, `ph lead cmd='ph harness'`, `ph lead
 Red and seen red:
 
 - `l32-window-not-in-front`: red in every run under the heavy wrapper, there with main's binary too. It passed alone at normal priority on an earlier build; not tried so on this one.
+- `w14-flood-attached`: red once in the second full run, then 5 of 5 when run with only `l32` beside it. It gives 3 s for a flood of output.
 - `anything_in_any_order` (view/tests/keys.rs): red once, passed in the next run. Its keys are always the same and view/ is as in main, so it depends on timing.
 - `h12`: red once on the build before last, then 5 of 5 alone and in each full run since. A check in it was too weak and is strict now; the next one waits 10 s and not 5. The cause is likely a race, not proven.
 
@@ -64,6 +65,7 @@ What he has with B and not with A: Claude Code's whole screen and commands, suba
 
 ## The size of A
 
+1,233 lines of Rust, and 60 lines of instructions. It was 1,368 at its largest. 113 went when it moved to ph's shared commands (tell, needs, about, wait, awake). In the last step 67 lines were deleted and 45 came in, so 22 fewer. Deleted: its own first notes and folder, the table of sessions for the model, the check of the login, local time for the days, its own reading of the load. New: the join to B's code, the Mac's health, the longest wait first, how to change leads. So sharing B's code saves little: most of A is what B leaves to Claude Code. It is 33 over the aim of 1,200.
 
 | Module | Lines | What they buy that B cannot do |
 |---|---|---|
@@ -73,6 +75,16 @@ What he has with B and not with A: Claude Code's whole screen and commands, suba
 | `harness/fleet.rs` | 206 | ph wakes it. B's model has to start a wait in the background and start it again each time; if it forgets, it hears nothing |
 | `harness/mind.rs` | 129 | Each thought is told the state of now, and no talk grows. No compaction, and none of his settings, hooks or plugins come in |
 | `harness/known.rs` | 94 | One line of a note changed at a time, and the day written by the program. This buys the least |
+
+## Where its instructions differ from B's
+
+`src/harness/lead.md` against `src/lead.md`, in short:
+
+- Left out: every `ph` command to type, the hook, subagents, compaction. Actions and the loop do that.
+- Starting: the parts of a brief that ph harness adds itself are said to be added, and not listed.
+- Following: it sleeps and ph wakes it, so it never promises to look again. It says nothing when there is nothing to know. When a session that it started ends, it looks at the screen and moves the line to Done.
+- The file of the day is written by ph harness, not by the model.
+- A lost login is said by the program, not by the model.
 
 ## Where B needs the same from ph
 
