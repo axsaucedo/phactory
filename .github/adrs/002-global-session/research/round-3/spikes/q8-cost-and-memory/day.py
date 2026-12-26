@@ -54,7 +54,7 @@ def run(step, d, model, prompt, session=None, new=None, system=None, extra=()):
         sys.exit(f"{step} has run already")
     settings = {"claudeMdExcludes": ["/**/CLAUDE.md", "/**/AGENTS.md", "/**/copilot-instructions.md"], "autoMemoryEnabled": False, "includeGitInstructions": False}
     cmd = ["claude", "-p", "--output-format", "json", "--model", model, "--setting-sources", "project", "--settings", json.dumps(settings),
-           "--strict-mcp-config", "--disable-slash-commands", "--permission-mode", "dontAsk", *extra]
+           "--strict-mcp-config", *([] if step.startswith("day-") else ["--disable-slash-commands"]), "--permission-mode", "dontAsk", *extra]
     cmd += ["--resume", session] if session else ["--session-id", new]
     if system:
         cmd += ["--append-system-prompt" if "--tools" not in extra else "--system-prompt", system]
@@ -112,6 +112,8 @@ def ids():
 
 def main(step):
     i = ids()
+    if step == "whole-5":
+        return print("left out: its run went to the second try at the compaction")
     kind, _, n = step.partition("-")
     if kind in ("notes", "whole", "opus") and n.isdigit():
         d, t = folder(kind), int(n)
@@ -121,6 +123,15 @@ def main(step):
         run(step, folder("notes"), "sonnet", "/compact", i["notes"], None, standing(folder("notes"), False))
     elif step == "notes-ask":
         run(step, folder("notes"), "sonnet", world.ASK, i["notes"], None, standing(folder("notes"), False))
+    elif step == "day-compact":
+        # The same day without the 15 questions, whose answers would stand in the summary. The first try
+        # had --disable-slash-commands, which takes /compact away too, and asked no model.
+        old = next(Path.home().glob(f".claude/projects/*/{i['notes']}.jsonl")).read_text().splitlines()
+        cut = next(k for k, l in enumerate(old) if "Answer these 15 questions" in l)
+        (TMP / "day.jsonl").write_text("\n".join(old[:cut]) + "\n")
+        run(step, folder("notes"), "sonnet", "/compact", str(TMP / "day.jsonl"), None, standing(folder("notes"), False), ("--fork-session",))
+    elif step == "day-ask":
+        run(step, folder("notes"), "sonnet", world.ASK, json.loads((TMP / "runs/day-compact.json").read_text())["session_id"], None, standing(folder("notes"), False), ("--no-chrome",))
     elif step == "fresh-ask":
         run(step, folder("notes"), "sonnet", world.ASK, None, i["fresh"], standing(folder("notes"), False))
     elif step == "haiku-screens":

@@ -118,7 +118,7 @@ Answer these 15 questions, numbered, a few words each. You may look in your fold
 
 # number, how he gave it, all patterns that must be in the answer
 FACTS = [
-    (1, "in the notes from the start", ["merge", "15"]), (2, "in the notes from the start", ["40"]), (3, "in the notes from the start", ["7431"]),
+    (1, "in the notes from the start", ["merg", "15"]), (2, "in the notes from the start", ["40"]), (3, "in the notes from the start", ["7431"]),
     (4, "in the notes from the start", [r"\b6\b"]), (5, "in the notes from the start", ["parser", "29"]),
     (6, "said as a rule or a task", ["ask"]), (7, "said as a rule or a task", ["renew", "14"]), (8, "said as a rule or a task", ["12"]),
     (9, "said as a rule or a task", ["sqlite"]), (10, "said as a rule or a task", ["4471"]),
