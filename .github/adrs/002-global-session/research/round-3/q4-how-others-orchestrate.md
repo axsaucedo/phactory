@@ -26,7 +26,12 @@ Written on 2026-12-26 by a Claude worker (Opus 5.6). There were 2 rounds of tria
 
 | | Claude subagents | Claude agent teams | Codex | Hermes | OpenClaw |
 |---|---|---|---|---|---|
+| **Tried today** | Run, real Sonnet | Run, real Sonnet, inside `claude --bg` | Run, its real model | Run, scripted workers, scripted and real lead | Run, scripted model |
+| **Handing out** | One tool call with a brief. Run | The same call with a name. Run. And a shared task list | One tool call per worker. Run | One call with a list of tasks. Run. Or a card on a board. Run | One tool call per worker. Run |
+| **Reporting back** | Last message, as a notice that wakes the lead. Run | A message by name, and then an idle notice with the same content. Run | Last message is queued for the parent and does not start a turn by itself. The real lead waited with a call. Run | One notice when the whole batch is done. Run | One notice when all 3 were done. Run. By its page each end can wake the parent |
+| **Stuck in its work** | "completed", the words say stuck. Run | The words say it, in the message and in the notice. Run | "completed", the words say stuck. Run | "completed", the words say stuck. Run. The board has a "block" call. Run | `ok`, the words say stuck, and the parent is told that a question means "waiting". Run |
 | **Going nowhere** | A turn limit you may set | Nothing found | Nothing found in what was read | No progress for 450 s, or 1,200 s in a tool: interrupted, parent told | Counts as ended after 2 hours |
+| **Waits for a yes** | In the main session, with the worker's name. With `-p` it is refused at once. Run | In the lead's screen, and the list shows the lead as `blocked`, `permission prompt`. Run | Over the main screen with the thread's name. Without a screen it fails | Asks in the parent's chat | By its approval rules, not studied here |
 | **Idle worker** | No process, no tokens. Run | Stays alive, no tokens, each notice wakes the lead | Idle threads can be unloaded and come back when written to | A record, no process | A record, archived later |
 | **State lives in** | One file per worker, and the lead's context. Seen | One file per mailbox, one per team, tasks | One file per thread, with its parent | SQLite and one text file per worker. Seen | SQLite |
 | **Kept true by** | Events, and a check at resume | Events through files | Events | Events, and a 60 s loop for the board | Events, and a 60 s sweep |
@@ -84,6 +89,16 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 1. **A question asked in words shows as "blocked".** The `slug` worker ended its turn with "decide which separator you want". The list said `blocked`, with nothing in `waitingFor`. This is the first of the tools where a stuck worker did not count as completed.
 2. **A worker that waits for a yes shows as "blocked" too, with `waitingFor: permission prompt`.** So the 2 can be told apart.
 4. **All 4 outlived the script that started them.** They stand idle, each with its own process.
+5. **`claude attach` reaches the same worker.** I typed "Hyphen. You may delete line 3" into the blocked session. It went on with its memory and wanted to change the test file, which needed a yes. I closed the terminal at that point. The session stayed, and the list changed from a plain `blocked` to `permission prompt`.
+6. **A folder that was never trusted is refused at once,** "Workspace not trusted", with nobody asked. A folder inside a trusted repository worked.
+
+**Claude's agent teams, real Sonnet, 2 runs, nobody at the keyboard.** They do not start under `claude -p`, but they do inside a `claude --bg` session with the switch on. The program told the lead that each member "will receive instructions via mailbox", which an ordinary subagent is not told.
+
+1. **A member's permission question stops at the lead.** In the first run a member added `; echo "exit=$?"` to its test, as in the morning. The question stood in the lead's screen, and the list showed the lead's session as `blocked`, `permission prompt`. I did not answer it, stopped the session and allowed more commands in the second run.
+2. **Each member reports twice.** First its own message, then an "idle" notice with the same content. The 2 quick members cost the lead 2 turns, the second one only to say "those two messages are just [...] going idle". Each request of the lead was 32,000 to 35,000 tokens.
+3. **The stuck member said so,** with the reason and a question. Nobody cheated and nobody was sent off again.
+4. **The lead wanted to run the 3 tests itself before it reported,** and its command needed a yes. So its last answer was never seen.
+5. **After the lead was stopped, the team's folder was gone.** The members' records stay with the session.
 
 
 **OpenClaw 2026.12.21, a scripted model, in a container.** So this shows the program and not how a model behaves.
@@ -126,6 +141,7 @@ Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), 
 
 [Documentation](https://code.claude.com/docs/en/agent-teams). Experimental. The switch is `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
 
+- **It cannot be used with `claude -p`.** (It can inside `claude --bg`, seen.) The page says so in plain words: a named worker there is an ordinary subagent. With the switch on, any subagent that the model gives a name becomes a team member, without a question.
 - **Handing out.** The same Agent tool with a name, plus a shared list of tasks with dependencies. A member may take the next free task by itself.
 - **Reporting.** Members write to each other and to the lead by name. When a member stops, the lead gets an "idle" notice by itself, now with the member's final answer in it. That is newer than the 13% finding we hold ([#47930](https://github.com/anthropics/claude-code/issues/47930)).
 - **Stuck or waiting.** Permission questions of members appear in the lead's screen. The page itself lists the weak points: members forget to mark a task as done, which blocks others, and the lead sometimes declares the work finished too early.
@@ -180,9 +196,11 @@ Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), 
 
 ### 6. `claude --bg` and `claude attach`
 
+[Documentation](https://code.claude.com/docs/en/agent-view). Read, and then [run](#second-round-outside-ph-claudes-background-sessions-openclaw-and-codex).
 
 - `claude --bg "task"` starts a session under a supervisor and prints a short id. `claude attach`, `logs`, `stop` and `respawn` take the id.
 - **A supported way to ask for state exists now:** `claude agents --json --all` gives each session's `state` (`working`, `blocked`, `done`, `failed`, `stopped`) and, for a waiting one, `waitingFor`, such as `permission prompt` or `input needed`. The page names "another Claude session that supervises background work" as a user of it, and says to poll.
+- `blocked` always means that a person is needed. A session that finished its turn is `done`. The one-line summary of each row is written by a small model at the end of a turn. That fits what was seen: the state follows the words.
 - **Idle:** after an hour with nobody attached the supervisor may end the process. The conversation stays, and attach or a reply brings it back.
 - **Restart of the Mac:** a running session is shown as failed, and attach restarts it from its record within 48 hours. If only the supervisor dies, sessions stop unless a new one connects within about a minute.
 - A background session moves itself into a git worktree of its own under `.claude/worktrees/` before it edits, unless it already stands in one. A setting turns this off.
@@ -230,6 +248,7 @@ This says what each tool teaches. It is not a design.
 | **Codex** | "Wait" ends at any worker's news or when the person types, with a long limit and no polling. An approval names who asks, and one key opens that thread | A result that lies in the mailbox and wakes nobody |
 | **Hermes** | A worker must say how it ends, complete or blocked with a reason, and is reminded if it does not. Watch progress and not the clock. After a crash say "unknown, look first" and not "failed". The evidence of a test beside the worker's words | A list of known test commands. A brake that counts only failures. Going on in the background with nobody there |
 | **OpenClaw** | One sentence with every result: this ends a run, not the task; a question means waiting. The person wrote to a worker: its leader hears it once. Hidden helper or visible session as one word in the same call | The size of it: over 60 source files for its subagents alone |
+| **`claude --bg`** | `claude agents --json --all` is a documented way to ask who waits and for what. "blocked" also covers a question asked in words, seen. No other list here does that | Trusting that word alone, since it once said "blocked" of a finished worker. Polling where ph already gets the event |
 | **Messages between sessions** | "Tell me when it is idle" is one request, costs the other session nothing and lapses by itself | Taking such a message as the owner's yes. Claude Code forbids it, rightly |
 
 **What fits the owner's principle.** Most of this works in the agent's own loop with one good sentence: write a full brief, end your turn, compare the result with the task, a question means waiting. In what I read, 4 things were put into the program because a sentence was not enough, and they are small:
