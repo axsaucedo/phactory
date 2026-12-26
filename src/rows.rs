@@ -241,8 +241,9 @@ const ARRANGE: &str = "Arrange and close";
 const FIND: &str = "Find past sessions and projects";
 const TEMP: &str = "Temporary work";
 const AUTO: &str = "Automations";
+const MAC: &str = "The Mac";
 const PERSON: &str = "For the person at the screen";
-const GROUPS: [&str; 8] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, PERSON];
+const GROUPS: [&str; 9] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, MAC, PERSON];
 
 const fn c(group: &'static str, usage: &'static str, prints: &'static str, json: &'static str, does: &'static str) -> Command {
     Command { group, usage, does, prints, json }
@@ -302,12 +303,13 @@ pub const COMMANDS: &[Command] = &[
     c(FIND, "find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]", "one a line, its id first, the best match first", r#"[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]"#, "agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open)"),
     c(FIND, "show <id>", "the text", r#"as find for this one, with "prompts" and "reply"; a project has "all", its sessions"#, "what a session was about, or what happened in a project"),
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
+    c(MAC, "awake [on | off | working]", "on, off or working, and with working whether it is awake now", "", "keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep"),
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
     c(PERSON, "lead", "the pane in front then", "", "go to the lead, the one session that is always behind the φ at the left of the tab row, or start it; from it, back to where you were. The same as C-a g, M-0 and a click on φ"),
     c(PERSON, "lead cmd=COMMAND", "what it is now", "", "the command that starts the lead, kept for next time; without one there is none. It runs outside of any pane, has to open the pane called lead (cmd='ph new -n lead claude') and then end. An empty one takes it away"),
-    c(PERSON, "harness [--model MODEL]", "lead", "", "the lead: the one session that runs the others for you. You say what you want, it starts and steers sessions, and it is woken when one asks, fails, finishes or stalls. It thinks with claude -p on your plan (MODEL: sonnet, or what you say) and knows what is in ~/.ph/lead. Goes to it, or opens it in a tab"),
+    c(PERSON, "harness [--model MODEL]", "lead", "", "the lead: the one session that runs the others for you. You say what you want, it starts and steers sessions, and it is woken when one asks, fails, finishes or stalls. It thinks with claude -p on your plan (MODEL: sonnet, or what you say) and knows what is in ~/.ph/lead. Goes to it, or opens it, and is what φ opens from then on if no other command is set (ph lead cmd=)"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),

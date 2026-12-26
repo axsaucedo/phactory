@@ -1,4 +1,4 @@
-# The Mac stays awake while a session works, and all the time once he has left. A session that works and
+# Once he has left, the Mac stays awake while a session works. A session that works and
 # gets nowhere is news, once.
 ref: acceptance.md L7, L14; features.md B3: "working for 30 minutes with no commit in its repository, no end of a turn, and no worker that came or went"
 size 150 40
@@ -8,15 +8,14 @@ expect A.state=idle
 newtab lead /usr/bin/env PH_LEAD_STALL=5 ph harness --session-id lead
 expect@10 lead.text~="Nothing is running" awake=
 say A work
-expect@5 awake.lines=1 awake~="caffeinate -i -w " lead.text~="awake"
+expect@5 lead.text~="◐ parser" awake=
 write mind "{\"say\":\"It hangs on a download.\",\"actions\":[{\"do\":\"look\",\"pane\":\"A\"},{\"do\":\"needs\",\"text\":\"parser hangs on a download\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
 expect@15 lead.text~="parser (A) stalls: it works for" lead.text~="φ It hangs on a download." mind.log~="working..." lead.state=blocked lead.msg="parser hangs on a download"
 sleep 6000
 expect mind.calls.lines=2
 # He writes, and it needs him no more.
-write mind "{\"say\":\"I need one yes: may the parser download?\",\"actions\":[{\"do\":\"awake\",\"text\":\"on\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
+write mind "{\"say\":\"I need one yes: may the parser download?\",\"actions\":[{\"do\":\"awake\",\"text\":\"working\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
 say lead I am leaving
-expect@10 lead.state=idle awake.last~="caffeinate -dimsu -w " lead.text~="φ I need one yes"
+expect@10 lead.state=idle awake~="caffeinate -dimsu -w " lead.text~="φ I need one yes" lead.text~="awake   load"
 say A finish
-sleep 1500
-expect lead.text~="awake"
+expect@5 lead.text!~="awake   load"

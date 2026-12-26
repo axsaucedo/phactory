@@ -1113,13 +1113,15 @@ pub struct Seg {
 
 /// The slot after those for keys: the prefix. Then the power and the three states.
 const PREFIX: usize = fx::MAX_SEGS - 5;
+const AWAKE: &str = " awake";
 
 /// The last row in segments, mostly empty. On the right the prefix while it is
 /// pressed, how many agents need the owner, by state, and at the end whether the
-/// machine is on `mains` power, if it says that and there is room. The left is
+/// machine is on `mains` power, if it says that and there is room, with `awake` before it while
+/// ph keeps it so. The left is
 /// only for what he is asked or told for a moment, on caps. What has no
 /// cap is an alarm, cut if it is too long. Returns where the segments are and the cursor's column in the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let lead = b.look.theme()[0];
@@ -1134,17 +1136,20 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
     let full = needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
     let end = w - columns(power);
     let power = if full <= end { power } else { "" };
+    let awake = if awake && full + AWAKE.len() as i32 <= end { AWAKE } else { "" };
     let mut segs = Vec::new();
     if !power.is_empty() {
         put(g, end, y, power, fg(mix(GREY, lead, 0.35)), w);
         segs.push(Seg { slot: PREFIX + 1, from: end, width: w - end, kind: 7 });
     }
+    let at = w - columns(power) - awake.len() as i32;
+    put(g, at, y, awake, fg(mix(GREY, lead, 0.35)), w);
     let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, slot: usize, kind: u32, bg: Rgb| {
         let to = put(g, x, y, text, if b.shader { st } else { Style { bg_color: rgb(bg), ..st } }, w);
         segs.push(Seg { slot, from: x, width: to - x, kind });
         to
     };
-    let mut x = (w - columns(power) - full).max(0);
+    let mut x = (at - full).max(0);
     let right = x;
     if prefix {
         x = seg(g, x, &format!(" C-{} ", b.leader), Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;

@@ -1,7 +1,7 @@
 // What the lead's pane shows: at the left what was said and the line to type in, at the right
 // who waits for the owner, the sessions under their projects, and the list. In a narrow pane
 // one above the other. Only drawing: the state is Lead's (harness.rs).
-use super::{Lead, Mode, fleet, known};
+use super::{Lead, fleet, known};
 use crate::look::{Rgb, mix};
 use crate::quick::Box as Field;
 use crate::vt::{clusters, columns};
@@ -167,7 +167,7 @@ impl Lead {
         if !self.login {
             line.push((draw::state_color("error"), true, "no login   ".into()));
         }
-        if self.mode == Mode::On || (self.mode == Mode::Working && f.at_work() > 0) {
+        if f.awake {
             line.push((FAINT, false, "awake   ".into()));
         }
         line.push((FAINT, false, format!("load {:.0}", self.load)));

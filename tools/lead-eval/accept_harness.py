@@ -46,7 +46,10 @@ class World(accept.World):
             return 'StructuredOutput', {'say': words, 'actions': actions}
         self.asked = []
         super().__init__(name, answer)
-        self.env.update(env)
+        fake = self.dir / 'bin/caffeinate'
+        fake.write_text('#!/bin/sh\necho caffeinate "$@" >> %s\n' % (self.dir / 'awake'))
+        fake.chmod(0o755)
+        self.env.update(env, PH_CAFFEINATE=str(fake))
         self.lead_dir.mkdir()
 
     def thoughts(self):
@@ -203,7 +206,7 @@ def l6():
 
 def l7():
     """it keeps the Mac awake, screen and all, when he says that he leaves"""
-    with World('l7', [('', does('awake', text='on')), 'It stays awake.']) as w:
+    with World('l7', [('', does('awake', text='working')), 'It stays awake.']) as w:
         w.open()
         w.ask('I am leaving.', 'It stays awake.')
         assert 'caffeinate -dimsu' in until(lambda: (w.dir / 'awake').exists() and (w.dir / 'awake').read_text(), 20, 'the Mac kept awake')
@@ -279,15 +282,12 @@ def l13():
     """a session that it started can see in ph who leads"""
     ask = bash("ph ls --json | python3 -c 'import json,sys; print([p[\"pane\"] for p in json.load(sys.stdin) if p[\"lead\"]])'")
     with World('l13', [('', does('start', name='parser', path=str(PLACE / 'l13/home'), about='a parser', text='Say who leads.')), 'Started.'], [ask, 'The pane lead leads.']) as w:
+        # As FREE: it is the lead that starts it, with no options of ours.
+        (w.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'defaultMode': 'acceptEdits', 'allow': ['Bash']}}))
         w.open()
         w.ask('Start it.', 'Started.')
-        if 'lead' not in w.pane('lead'):
-            raise NotYet('ph ls --json has no field lead')
         name = w.mine()['pane']
         w.trust(name)
-        until(lambda: w.pane(name)['state'] in ('blocked', 'done'), 60, 'its command')
-        if w.pane(name)['state'] == 'blocked':  # he lets it run ph ls
-            w.ph('send', name, '--key', 'Enter')
         w.shows(name, 'The pane lead leads.')
         assert "['lead']" in told(w.heard()[1])
 

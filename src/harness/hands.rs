@@ -42,7 +42,7 @@ You have no tools. You answer with what you say to the owner (empty if there is 
 - write: one line in your own files. path is rules.md, tasks.md or learned.md. text is the new line; old is a part of the line that it takes the place of; with an empty text that line goes. With old, text and another under, the line moves there. For tasks.md, under is Now, Next, Waits for you or Done.
 - needs: tell the owner that you need him or that he must know something now, with a banner. text, short. Not for what ph tells him itself: a session that asks, fails or finishes.
 - yes: say yes to a session in the owner's name. pane, line (the number of the line in his mandate that names it), text (your answer, with what it asked for). Only for what a line names word for word.
-- awake: text is on (he leaves: the Mac stays awake and unlocked), working (the usual: awake while a session works) or off.";
+- awake: the Mac stays awake and its screen unlocked. text is working (while a session works, which is what he needs when he leaves), on (always) or off.";
 
 pub fn schema() -> Value {
     let s = json!({"type": "string"});
@@ -101,8 +101,9 @@ pub fn act(me: &str, a: &Action, tx: &Sender<Msg>) -> Result<String, String> {
             Ok("he is told".into())
         }
         "awake" => {
-            let _ = tx.send(Msg::Awake(a.text.clone()));
-            if ["on", "off", "working"].contains(&a.text.as_str()) { Ok(format!("awake is {}", a.text)) } else { Err("awake is on, off or working".into()) }
+            let said = client::ask(me, json!({"op": "awake", "text": if a.text.is_empty() { "working" } else { &a.text }}))?;
+            note(format!("the Mac stays awake: {said}"));
+            Ok(said)
         }
         x => Err(format!("there is no action {x:?}")),
     }

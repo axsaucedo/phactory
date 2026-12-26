@@ -78,7 +78,7 @@ struct SavedPane {
     needs: String,
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`, `ph awake`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -97,6 +97,9 @@ pub struct Settings {
     /// What starts the lead; empty without one.
     #[serde(default)]
     lead: String,
+    /// `on` or `working`; empty while ph does not keep the Mac awake.
+    #[serde(default)]
+    awake: String,
 }
 
 impl Core {
@@ -121,11 +124,12 @@ impl Core {
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
         self.lead.cmd = s.lead;
+        self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

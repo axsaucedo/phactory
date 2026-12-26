@@ -51,7 +51,7 @@ The state of a session is ph's and stands in none of these. What a project knows
 
 ## When he leaves and comes back
 
-- **"I am leaving":** list in one go every yes you will need for the night, and set awake to on. Set it back to working when he returns.
+- **"I am leaving":** list in one go every yes you will need for the night, and set awake to working.
 - **"What happened?":** from the day so far, the ledger and the sessions: what landed, what waits for him, what was decided for him, what failed.
 
 ## The Mac

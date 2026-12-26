@@ -33,6 +33,8 @@ pub struct Pane {
 pub struct Fleet {
     /// Every pane but the lead's own.
     pub panes: Vec<Pane>,
+    /// ph keeps the Mac awake now.
+    pub awake: bool,
     /// The one the owner looks at now, if he looks.
     pub front: String,
 }
@@ -116,7 +118,7 @@ pub fn now(me: &str) -> Result<Fleet, String> {
     let rows: BTreeMap<String, Value> = client::panes().into_iter().map(|p| (p["pane"].as_str().unwrap_or("").into(), p)).collect();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let last = |p: &str| p.rsplit('/').next().unwrap_or("").to_string();
-    let mut f = Fleet { front: if s["looking"] == true { text(&s["focus"]) } else { String::new() }, ..Default::default() };
+    let mut f = Fleet { awake: s["awake"] == true, front: if s["looking"] == true { text(&s["focus"]) } else { String::new() }, ..Default::default() };
     for (i, t) in s["tabs"].as_array().into_iter().flatten().enumerate() {
         for p in t["panes"].as_array().into_iter().flatten().filter(|p| p["name"] != me) {
             let row = &rows.get(p["name"].as_str().unwrap_or("")).unwrap_or(&Value::Null)["row"];

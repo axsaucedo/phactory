@@ -26,4 +26,4 @@ say B work
 write mind "{\"say\":\"docs wants a download, which is yours.\",\"actions\":[{\"do\":\"tell\",\"pane\":\"B\",\"text\":\"go on with the rest meanwhile\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
 newtab N /bin/sh -c "PH_PANE=B ph needs 'may I download X'"
 expect@15 lead.text~="docs (B) needs the owner: may I download X" lead.text~="φ docs wants a download, which is yours." lead.text~="▲ docs"
-expect@10 B.text~="go on with the rest meanwhile" B.needs="may I download X"
+expect@10 B.text~="go on with the rest meanwhile" B.kind=needs B.msg="may I download X"

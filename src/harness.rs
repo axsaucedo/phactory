@@ -17,7 +17,7 @@ use crate::vt::{Key, Mods};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -38,16 +38,8 @@ enum Msg {
     Say(String),
     Did(String),
     Needs(String),
-    Awake(String),
     Failed { why: String, error: String, login: bool },
     End,
-}
-
-#[derive(PartialEq, Clone, Copy)]
-enum Mode {
-    On,
-    Working,
-    Off,
 }
 
 struct Lead {
@@ -75,9 +67,6 @@ struct Lead {
     need: Option<String>,
     /// What ph was told last of this pane's state.
     reported: &'static str,
-    mode: Mode,
-    awake: Option<(Mode, Option<Child>)>,
-    declared: Instant,
     load: f64,
     input: Field,
     /// The chosen session, and those whose workers are shown.
@@ -108,6 +97,10 @@ pub fn run(a: &[String]) -> Result<String, String> {
             client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "harness", "--session-id", LEAD, "--model", &model]}))?;
             client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
         }
+        // Behind the φ, if nothing is there yet: only then ph takes this pane for the lead.
+        if !tabs(&me).iter().any(|t| t["lead"] == true) {
+            client::ask(&me, json!({"op": "lead", "text": if a.is_empty() { "cmd=ph harness".into() } else { format!("cmd=ph harness --model {model}") }}))?;
+        }
         return Ok(LEAD.into());
     }
     let me = client::my_pane();
@@ -132,16 +125,20 @@ pub fn run(a: &[String]) -> Result<String, String> {
     Ok(String::new())
 }
 
-fn ended(me: &str) -> bool {
+fn tabs(me: &str) -> Vec<serde_json::Value> {
     let s: serde_json::Value = client::ask(me, json!({"op": "state"})).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let mut panes = s["tabs"].as_array().into_iter().flatten().flat_map(|t| t["panes"].as_array().into_iter().flatten());
-    panes.any(|p| p["name"] == LEAD && p["exit"].as_str().is_some_and(|e| !e.is_empty()))
+    s["tabs"].as_array().cloned().unwrap_or_default()
+}
+
+fn ended(me: &str) -> bool {
+    let is = |p: &serde_json::Value| p["name"] == LEAD && p["exit"].as_str().is_some_and(|e| !e.is_empty());
+    tabs(me).iter().any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(is)))
 }
 
 impl Lead {
     fn new(me: String, model: String, tx: Sender<Msg>) -> Lead {
         let now = Instant::now();
-        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", mode: Mode::Working, awake: None, declared: now, load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
+        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
     }
 
     /// Until its terminal goes away. Reading keys, asking ph and thinking each have a thread of
@@ -178,7 +175,6 @@ impl Lead {
                 self.event(e, had.0);
             }
             self.think();
-            self.keep_awake();
             self.report();
             had = size();
             let picture = self.draw(had);
@@ -229,13 +225,6 @@ impl Lead {
             Msg::Needs(t) => {
                 self.say("lead", &t);
                 self.needs(Some(t));
-            }
-            Msg::Awake(t) => {
-                self.mode = match t.as_str() {
-                    "on" => Mode::On,
-                    "off" => Mode::Off,
-                    _ => Mode::Working,
-                }
             }
             Msg::Failed { why, error, login } => {
                 self.thinking = None;
@@ -304,31 +293,6 @@ impl Lead {
         if now != self.reported {
             out(format!("\x1b]7501;state={now}:app=ph\x1b\\").as_bytes());
             self.reported = now;
-        }
-    }
-
-    /// The Mac does not sleep while a session works. When he has left it stays unlocked too,
-    /// which takes a word every minute that somebody is there.
-    fn keep_awake(&mut self) {
-        let want = match self.mode {
-            Mode::Working if self.fleet.at_work() == 0 => Mode::Off,
-            m => m,
-        };
-        let me = std::process::id().to_string();
-        if self.awake.as_ref().map_or(Mode::Off, |a| a.0) != want {
-            if let Some((_, Some(mut c))) = self.awake.take() {
-                let _ = c.kill();
-                let _ = c.wait();
-            }
-            if want != Mode::Off {
-                self.awake = Some((want, caffeinate(&[if want == Mode::On { "-dimsu" } else { "-i" }, "-w", &me])));
-            }
-        }
-        if want == Mode::On && self.declared.elapsed() > Duration::from_secs(60) {
-            self.declared = Instant::now();
-            if let Some(mut c) = caffeinate(&["-u", "-t", "10"]) {
-                std::thread::spawn(move || c.wait());
-            }
         }
     }
 
@@ -429,15 +393,4 @@ fn load() -> f64 {
     // SAFETY: getloadavg writes one number into the array.
     unsafe { libc::getloadavg(l.as_mut_ptr(), 1) };
     l[0]
-}
-
-/// With PH_AWAKE_DRY only a line in that file, as for the runs of the daemon.
-fn caffeinate(args: &[&str]) -> Option<Child> {
-    if let Some(f) = std::env::var_os("PH_AWAKE_DRY") {
-        use std::io::Write;
-        let f = std::fs::OpenOptions::new().create(true).append(true).open(f);
-        let _ = f.and_then(|mut f| writeln!(f, "caffeinate {}", args.join(" ")));
-        return None;
-    }
-    Command::new("/usr/bin/caffeinate").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
 }
