@@ -65,7 +65,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & input & notify & quick & rows & screen & server & setup & tell & view
+  main --> auto & client & find & input & lead & notify & quick & rows & screen & server & setup & tell & view
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
@@ -78,6 +78,7 @@ flowchart TD
   index --> agents & client & temp
   input --> clock & vt
   layout
+  lead --> client & rows
   look
   marks --> look
   notes
@@ -90,7 +91,7 @@ flowchart TD
   rows --> layout
   screen --> vt
   server --> core & proto & pty
-  setup --> client & fx & marks & notify & proc
+  setup --> client & fx & lead & marks & notify & proc
   stream --> layout
   tell --> client & rows
   temp --> agents & client
@@ -112,6 +113,7 @@ flowchart TD
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.
+- `lead`: the lead that is Claude Code itself: its folder, what it is told at each start, and keeping it in one conversation. The way in to it is in `core`.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
@@ -175,6 +177,7 @@ make clean          # remove build output and test leftovers
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands, written by `make skill`. |
+| `tools/lead-eval/` | What the lead must pass (`acceptance.md` of the global session), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
 | `docs/walkthrough.html` | A guided tour of the code. It is no longer kept in step with it. |
 | `kb/` | What we know about other tools and the protocols around ph. |

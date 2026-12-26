@@ -12,6 +12,7 @@ mod fx;
 mod index;
 mod input;
 mod layout;
+mod lead;
 mod look;
 mod marks;
 mod notes;
@@ -324,6 +325,12 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
+        "lead-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
+        "lead-run" => lead::run(),
+        "lead-state" => {
+            lead::tell(flag("--hook"));
+            0
+        }
         "look" => match find::pins(&without_json(&a[1..])) {
             Err(e) => fail(&e),
             Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
