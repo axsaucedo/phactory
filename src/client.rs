@@ -23,6 +23,11 @@ pub fn staging() -> bool {
     dir().ends_with("/.ph-dev")
 }
 
+/// What a person types to open this ph, as the plain name is the real one.
+fn opens() -> &'static str {
+    if staging() { "ph --dev" } else { "ph" }
+}
+
 /// The daemon's socket (`PH_SOCK`, else `~/.ph/ph.sock`).
 pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))
@@ -99,7 +104,7 @@ pub fn raw(sock: &str, req: &str) -> String {
 }
 
 fn no_daemon() -> String {
-    format!("no daemon on {}; type ph to start one", sock())
+    format!("no daemon on {}; type {} to start one", sock(), opens())
 }
 
 /// Ask the daemon which protocol it speaks before asking it anything else,
@@ -183,7 +188,7 @@ pub fn restart() -> Result<String, String> {
     let Ok(s) = UnixStream::connect(sock()) else { return Ok("no ph runs; ph starts the one that is installed".into()) };
     let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
     if r["ok"] == true {
-        return Ok("ph restarts, and its windows come back by themselves; with none open, type ph".into());
+        return Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()));
     }
     let pid = proto::peer(&s);
     if pid == 0 || !proc::args(pid).contains(" daemon ") {
@@ -196,7 +201,7 @@ pub fn restart() -> Result<String, String> {
     if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
         return Err(format!("cannot stop the daemon, pid {pid}"));
     }
-    Ok("stopped; type ph".into())
+    Ok(format!("stopped; type {}", opens()))
 }
 
 /// The daemon restarts: become the ph that is on disk now, called as this one

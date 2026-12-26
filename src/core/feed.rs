@@ -232,9 +232,12 @@ impl Core {
         })
     }
 
-    /// What they say on the status line, each after its name.
+    /// What they say on the status line, each after its name, and in the order of the names: in that of
+    /// connecting, chance would say at each start whose words find room.
     pub(super) fn feed_lines(&self) -> Vec<(String, String)> {
-        self.feeds.iter().filter(|f| !f.line.is_empty()).map(|f| (f.name.clone(), f.line.clone())).collect()
+        let mut all: Vec<_> = self.feeds.iter().filter(|f| !f.line.is_empty()).map(|f| (f.name.clone(), f.line.clone())).collect();
+        all.sort();
+        all
     }
 
     // ---- those that ph starts ----

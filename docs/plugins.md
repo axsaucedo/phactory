@@ -16,6 +16,7 @@ size = 60x50
 END
 cat > ~/.ph/plugins/todo/tasks <<'END'
 #!/bin/sh
+grep -rn --exclude-dir=.git TODO . | head -20
 [ "$1" = --view ] && read -r _
 exit 0
 END

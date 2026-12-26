@@ -11,6 +11,6 @@ expect@20 S.text~="done"
 # without ph-dev beside it, it says how to get one
 expect S.text~="A\nph: no ph-dev beside ph" S.text~="make dev-reinstall builds it"
 # it looks for the staging copy in its own folder, and finds it once it runs
-expect S.text~="B\nph: no daemon on H/.ph-dev/ph.sock" S.text~="C\nsession: 0 tabs, 0 panes"
+expect S.text~="B\nph: no daemon on H/.ph-dev/ph.sock; type ph --dev to start one" S.text~="C\nsession: 0 tabs, 0 panes"
 # a pane of the staging copy reaches it with a plain ph, and the real ph does not see it
-expect S.text~="D\nsession: 0 tabs, 0 panes" S.text~="E\nph: no daemon on H/.ph/ph.sock"
+expect S.text~="D\nsession: 0 tabs, 0 panes" S.text~="E\nph: no daemon on H/.ph/ph.sock; type ph to start one"

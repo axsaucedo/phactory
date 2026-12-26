@@ -473,6 +473,7 @@ A program that stays connected and shows something in ph: `{"op":"feed","name":"
 | op | Does |
 |---|---|
 | `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |
+| `status` | `text`, at most 60 characters, at the left of the status line after the feed's name, whenever ph has nothing to say there. Empty takes it away. Several stand in the order of their names, and what does not fit in the window is left out whole. |
 
 **A row is a pane** in no tab, in which a small shell waits. So whatever holds for an agent's pane holds for it: `next-needy`, `wait`, notifications, the counts of the status line, the sidebar (`not open`). `send`, `key` and `tell` to it are refused, since a question can only be answered where it is seen, and so is what is about places (`split`, `zoom`, `resize-pane`, `swap-pane`, `move-pane`), and a window of its own (`ui`). To `focus` it, however he does that, opens it: it gets a tab of its own with its name, and its command begins. It stays the feed's row then, but `closed` does not close it, and once its program reports a state itself (section 6) that counts and not the feed's. When the feed is gone, its rows are `unknown`, with `shop is gone` as the message, and have no children. When a feed of that name connects, those that are not open go away, since it says again what there is, and it has an open one back by its key.
 
