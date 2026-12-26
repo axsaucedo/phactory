@@ -45,6 +45,8 @@ pub(super) struct Feed {
     entry: Option<String>,
     /// What it says on the status line, while ph has nothing to say there.
     line: String,
+    /// The last of its lines that was wrong, and why.
+    refused: String,
     /// What it was told last: of every pane its name, state, kind and message, and of the one
     /// in front its name and folder.
     told: BTreeMap<PaneId, [String; 6]>,
@@ -69,7 +71,7 @@ impl Core {
         }
         let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
         sub.push(&said(Reply::ok()));
-        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new(), told: BTreeMap::new(), front: Default::default() });
+        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default() });
         None
     }
 
@@ -86,10 +88,11 @@ impl Core {
                 self.feeds[i].line = short(&r.text, 60);
                 Ok(())
             }
-            "row" => self.feed_row(self.feeds[i].name.clone(), &r),
+            "row" => self.feed_row(self.feeds[i].name.clone(), &r).map_err(|e| format!("{}: {e}", short(&r.pane, 60))),
             other => Err(format!("a feed has no op {other:?}")),
         });
         if let Err(e) = done {
+            self.feeds[i].refused = short(&e, 300);
             let e = said(Reply::err(e));
             // One that has read nothing for 8 MB is not there.
             if !self.feeds.iter().any(|f| f.sub.id == id && f.sub.push(&e)) {
@@ -130,6 +133,7 @@ impl Core {
             None if r.state == "closed" => return Ok(()),
             None if r.argv.is_empty() => return Err("a row needs argv, the command that opens it".into()),
             None if self.panes.values().filter(|p| p.unopened).count() >= ROWS => return Err(format!("there are {ROWS} rows already")),
+            None if !r.cwd.is_empty() && !std::path::Path::new(&r.cwd).is_dir() => return Err(format!("no such folder: {}", r.cwd)),
             None => {
                 let (id, name) = self.fresh(&r.pane);
                 let run = ["/bin/sh", "-c", WAITS, "row"].map(String::from).into_iter().chain(r.argv.clone()).collect();
@@ -296,7 +300,7 @@ impl Core {
                 None => "",
             };
             let rows: Vec<Value> = self.panes.values().filter(|p| p.feed == *name).map(|p| json!({"pane": p.name, "name": p.called, "state": Self::shown(p, &Fg::default()), "message": p.msg, "open": !p.unopened})).collect();
-            (name.clone(), json!({"feed": state, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "rows": rows}))
+            (name.clone(), json!({"feed": state, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "refused": f.map_or("", |f| &f.refused), "rows": rows}))
         };
         json!({"path": std::env::var("PATH").unwrap_or_default(), "feeds": names.into_iter().map(of).collect::<serde_json::Map<_, _>>()})
     }

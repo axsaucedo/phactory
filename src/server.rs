@@ -244,7 +244,8 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
                 while let Ok((kind, payload)) = proto::read_frame(&mut s, forever) {
                     if is_feed {
                         let (done, wait) = sync_channel(1);
-                        let r = serde_json::from_slice(&payload).map_err(|e| format!("bad request: {e}"));
+                        let key = || serde_json::from_slice::<serde_json::Value>(&payload).ok().and_then(|v| Some(format!("{}: ", v["pane"].as_str()?))).unwrap_or_default();
+                        let r = serde_json::from_slice(&payload).map_err(|e| format!("{}bad request: {e}", key()));
                         if tx.send(Msg::Feed(id, r, done)).is_err() || wait.recv().is_err() {
                             break;
                         }

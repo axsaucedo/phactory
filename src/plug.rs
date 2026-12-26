@@ -188,14 +188,16 @@ pub fn list(as_json: bool) -> String {
         let (f, text) = (&now["feeds"][name], |v: &Value| v.as_str().unwrap_or_default().to_string());
         let feed = if f["feed"].is_null() && !p.get("feed").is_empty() { "not started".into() } else { text(&f["feed"]) };
         if as_json {
-            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "entry": f["entry"], "status": f["status"], "rows": f["rows"], "problems": problems}).to_string(), leader);
+            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "entry": f["entry"], "status": f["status"], "refused": f["refused"], "rows": f["rows"], "problems": problems}).to_string(), leader);
         }
         let has: Vec<String> = [command, key, opens.join(" ")].into_iter().filter(|h| !h.is_empty()).collect();
         let rows: Vec<String> = f["rows"].as_array().into_iter().flatten().map(|r| format!("{} {}", text(&r["pane"]), text(&r["state"]))).collect();
         let shows = [("feed", feed.clone()), ("entry", text(&f["entry"])), ("status", text(&f["status"])), ("rows", rows.join(", "))];
         let shows: Vec<String> = shows.into_iter().filter(|s| !s.1.is_empty()).map(|s| format!("{}: {}", s.0, s.1)).collect();
-        let again = if feed.is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { format!("; its errors are in {dir}/plugins-data/{name}/feed.log") } else { String::new() }) };
-        let lines = [format!("{name}: {}", p.get("about")), has.join(", "), shows.join("; "), again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
+        let (log, refused) = (format!("; its errors are in {dir}/plugins-data/{name}/feed.log"), text(&f["refused"]));
+        let refused = if refused.is_empty() { refused } else { format!("refused last: {refused}{log}") };
+        let again = if feed.is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { &log } else { "" }) };
+        let lines = [format!("{name}: {}", p.get("about")), has.join(", "), shows.join("; "), refused, again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
         rows::keyed(&lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n    "), leader)
     };
     let each: Vec<String> = names(&dir).iter().map(of).collect();
