@@ -15,7 +15,7 @@ write plugins/side/plugin.conf "about = below\nkey = y\nplace = below\nview = /b
 write plugins/right/plugin.conf "about = right\nkey = Y\nplace = right\nview = /bin/cat"
 write plugins/none/plugin.conf "about = no view\nkey = v"
 write plugins/gone/plugin.conf "about = not installed\nkey = G\nview = no-such-program"
-write plugins/where/plugin.conf "about = nowhere\nkey = o\nview = /bin/cat\nplace = moon"
+write plugins/where/plugin.conf "about = nowhere\nkey = u\nview = /bin/cat\nplace = moon"
 write plugins/big/plugin.conf "about = too big\nkey = b\nview = /bin/cat\nsize = 200x10"
 say S cd /usr/lib
 expect S.cwd=/usr/lib
@@ -60,7 +60,7 @@ termkeys T C-a v
 expect T.row.39~="no line view = COMMAND in /" popup=
 termkeys T C-a G
 expect T.row.39~=" gone no program no-such-program on the PATH (/" T.row.39~="…" popup=
-termkeys T C-a o
+termkeys T C-a u
 expect T.row.39~="place = moon is not popup, right, below or tab" popup=
 termkeys T C-a b
 expect T.row.39~="\"200x10\" is not two shares of the window" popup=
@@ -95,7 +95,7 @@ termkeys T Escape
 expect popup=
 phrun P press "C-a G"
 expect P.code=1 P.err~="ph: gone: no program no-such-program on the PATH (/" popup=
-phrun P press "C-a o"
+phrun P press "C-a u"
 expect P.code=1 P.err~="ph: where: place = moon is not popup, right, below or tab"
 phrun P press "C-a B"
 expect P.code=1 P.err~="no key of ph's: \"C-a B\""
