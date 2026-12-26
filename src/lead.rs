@@ -27,6 +27,11 @@ pub fn dir() -> String {
     format!("{}/lead", client::dir())
 }
 
+/// A text of ours for a model, with the folder that this ph has: the staging copy has another.
+pub fn here(text: &str) -> String {
+    text.replace("~/.ph", &client::dir())
+}
+
 pub fn file(name: &str) -> String {
     fs::read_to_string(format!("{}/{name}", dir())).unwrap_or_default()
 }
@@ -43,7 +48,7 @@ fn knows(command: &str) -> bool {
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
 fn settings() -> String {
-    let (me, ph) = (me(), client::dir());
+    let me = me();
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
     // With this one ph knows a lead that only waits from one that thinks, also where he has no `ph setup --notify`.
     let turn = json!([hook[0], {"hooks": [{"type": "command", "command": format!("'{me}' hook"), "timeout": 10}]}]);
@@ -52,7 +57,7 @@ fn settings() -> String {
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
     let v = json!({
-        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{ph}/mandate.md)"), format!("Edit(/{ph}/mandate-ledger.md)")]).collect::<Vec<_>>()},
+        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": turn, "Stop": turn},
     });
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
@@ -77,7 +82,8 @@ pub fn setup() -> Result<String, String> {
     let d = dir();
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
     // An instruction that names what is not there would make it fail at the worst time.
-    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy").replace("~/.ph", &client::dir()) + "\n").collect();
+    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
+    let about = here(&about);
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     said += &notes()?;
     client::ensure_daemon()?;
@@ -173,9 +179,9 @@ pub fn state() -> String {
     }
     out += &sessions();
     // Named and shown here: it looked for them in its own folder, and said that there was no yes.
-    let ledger = fs::read_to_string(format!("{}/mandate-ledger.md", client::dir())).unwrap_or_default();
+    let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
-    out += &format!("\n## Yes in his name\nBy {0}/mandate.md. The last ones in {0}/mandate-ledger.md:\n{1}\n", client::dir(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
+    out += &format!("\n## Yes in his name\nBy {}. The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }

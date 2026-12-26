@@ -123,11 +123,11 @@ pub fn said(most: usize) -> Vec<(String, String)> {
 }
 
 pub fn mandate() -> String {
-    fs::read_to_string(format!("{}/mandate.md", client::dir())).unwrap_or_default()
+    fs::read_to_string(client::mandate()).unwrap_or_default()
 }
 
 pub fn ledger_end() -> String {
-    let all = fs::read_to_string(format!("{}/mandate-ledger.md", client::dir())).unwrap_or_default();
+    let all = fs::read_to_string(client::ledger()).unwrap_or_default();
     let lines: Vec<&str> = all.lines().collect();
     if lines.is_empty() { "None.\n".into() } else { lines[lines.len().saturating_sub(10)..].join("\n") + "\n" }
 }

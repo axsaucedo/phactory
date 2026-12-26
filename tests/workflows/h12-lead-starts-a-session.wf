@@ -1,5 +1,6 @@
 # "Start a session on the parser": a tab of that name, a line of what it is about and where it
-# ends, and a brief that begins with who leads and has his rules. He stays where he is.
+# ends, and a brief that begins with who leads, has his rules and names the mandate of this very ph, which may live
+# elsewhere than in ~/.ph. He stays where he is.
 ref: acceptance.md L2, L6, L13
 size 150 40
 newtab S /bin/sh
@@ -27,6 +28,9 @@ say S clear; sh brief.sh | grep -c 'You were started by the lead, the session in
 expect@10 S.text~="briefs:1"
 say S clear; sh brief.sh | grep -o 'Look at the parser' | head -1; sh brief.sh | grep -o '# His rules.*small commits' | cut -c1-11
 expect@10 S.text~="Look at the parser\n# His rules"
+write where.sh "sh brief.sh | grep -cF \"a line of $PH_DIR/mandate.md and you read\" | sed s/^/mandate:/; sh brief.sh | grep -cF '~/.ph' | sed s/^/elsewhere:/"
+say S clear; sh where.sh
+expect@10 S.text~="mandate:1\nelsewhere:0"
 # A name that is taken, and a folder that is not there.
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"start\",\"name\":\"parser\",\"path\":\"/\",\"about\":\"x\",\"text\":\"y\"},{\"do\":\"start\",\"name\":\"other\",\"path\":\"/no/such\",\"about\":\"x\",\"text\":\"y\"}]}\n{\"say\":\"Which folder?\",\"actions\":[]}\n"
 say lead start two more

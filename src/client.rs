@@ -308,6 +308,16 @@ pub fn is_pane(w: &str) -> bool {
     w.is_empty() || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
+/// What the lead may say yes to in the owner's name. Only he writes it.
+pub fn mandate() -> String {
+    format!("{}/mandate.md", dir())
+}
+
+/// Every such yes, a line each.
+pub fn ledger() -> String {
+    format!("{}/mandate-ledger.md", dir())
+}
+
 /// The owner's rules for resuming agents, next to the layout.
 pub fn resume_conf() -> String {
     format!("{}/resume.conf", dir())

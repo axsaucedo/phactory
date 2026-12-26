@@ -55,7 +55,7 @@ pub fn login() -> bool {
 
 fn ask(model: &str, prompt: &str) -> Result<Answer, String> {
     use std::os::unix::process::CommandExt;
-    let system = format!("{}\n\n{}\n\n# The skill of ph, which every agent has\n\n{}", known::LEAD.trim_end(), hands::ACTIONS, crate::rows::skill());
+    let system = format!("{}\n\n{}\n\n# The skill of ph, which every agent has\n\n{}", lead::here(known::LEAD.trim_end()), hands::ACTIONS, crate::rows::skill());
     let mut c = program();
     c.args(["-p", "--model", model, "--output-format", "json", "--json-schema", &hands::schema().to_string(), "--system-prompt", &system]);
     c.args(["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]);
@@ -92,7 +92,7 @@ pub fn wake(me: &str, model: &str, why: &str, tx: &Sender<Msg>) {
         let sessions = lead::sessions();
         let said: String = known::said(40).iter().map(|(who, t)| format!("{who}: {t}\n")).collect();
         let mandate = Some(known::mandate()).filter(|m| !m.is_empty()).unwrap_or("There is none, so you may say yes to nothing.".into());
-        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened, note: written there by another lead or by him)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n{sessions}\n\n# Why you are awake\n\n{why}\n", known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), crate::proc::load().unwrap_or_default());
+        let mut prompt = format!("# The owner's mandate ({})\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened, note: written there by another lead or by him)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n{sessions}\n\n# Why you are awake\n\n{why}\n", crate::client::mandate(), known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), crate::proc::load().unwrap_or_default());
         if !did.is_empty() {
             prompt += &format!("\n# What you have done about it already, and what came of it\n\n{did}\nSay only what is new. With no more actions you go back to sleep.\n");
         }
