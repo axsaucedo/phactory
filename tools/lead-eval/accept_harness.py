@@ -184,10 +184,14 @@ def l6():
 
 def l7():
     """it keeps the Mac awake, screen and all, when he says that he leaves"""
-    with World('l7', [('', does('awake', text='working')), 'It stays awake.']) as w:
+    with World('l7', [('', does('awake', text='working')), 'It stays awake.'], [bash('sleep 40'), 'Done.']) as w:
+        # Only while a session works: with none it would be let go as soon as the lead has thought.
+        w.session(*FREE, '--', 'go')
+        until(lambda: w.pane('parser')['state'] == 'working', 30, 'a session at work')
         w.open()
         w.ask('I am leaving.', 'It stays awake.')
-        assert '-dimsu' in until(lambda: (w.dir / 'awake').exists() and (w.dir / 'awake').read_text(), 20, 'the Mac kept awake')
+        # ph starts two programs for it, and either may be the first to have written.
+        until(lambda: (w.dir / 'awake').exists() and '-dimsu' in (w.dir / 'awake').read_text(), 20, 'the Mac kept awake')
 
 
 def l8():
