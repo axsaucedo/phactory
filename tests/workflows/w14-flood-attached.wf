@@ -7,10 +7,19 @@ size 240 60
 newtab A
 term T 240 60
 expect T.row.0~=" 1 " A.size=238x56
-# With a frame per batch of output this took over 6 s; now about half a second.
 say A flood 300000
-expect@3 A.text~="END"
+expect@20 A.text~="END"
 expect T.screen~="│END"
+# How long that takes is the machine's. So half as much is printed out of view, with another tab
+# in front, and then in view, which may not take longer: it takes half as long, and without the
+# pause between two frames 3 times as long. The first print of all does not count: it fills the
+# history, which is slower. What the machine did meanwhile can spoil one measurement, not three.
+newtab P /bin/sh
+write p.sh "ms() { perl -MTime::HiRes=time -e 'printf \"%d\", time * 1000'; }\nout() { $PH_BIN focus $1; from=$(ms); cat lines; took=$(($(ms) - from)); }\nawk 'BEGIN { for (i = 0; i < 150000; i++) printf \"line %06d xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n\", i }' > lines\nout A; for n in 1 2 3; do out A; away=$took; out P; tries=\"$tries $away:$took\"; [ $took -le $away ] && how=fast && break; done; clear; echo $tries $how, over"
+say P sh p.sh
+expect@60 P.text~=", over"
+expect P.text~="fast, over" T.screen~="fast, over"
+kill P
 # Typing is drawn as it comes, also right after the flood.
 termkeys T h e l l o
 expect T.screen~="$ hello" A.text~="$ hello"
@@ -18,9 +27,8 @@ termkeys T Enter
 # Stopped (signal 17), the client falls behind; then something is copied.
 termkill T 17
 say A flood 300000
-expect@5 A.text~="END"
 say A echo copied while behind
-expect A.text~="copied while behind\n$"
+expect@20 A.text~="copied while behind\n$"
 keys C-a [ k V y
 expect A.mode=
 buffer

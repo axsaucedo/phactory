@@ -1,0 +1,16 @@
+# A session that has only just started has not said yet how it is. The first words say so, and are put right once it has:
+# nobody opens the lead to read what was wrong a second later. After that they stay as they were said.
+ref: the primary session, 26 December 2026: "owner opens the lead while a session starts and reads a greeting that stays wrong"
+size 150 40
+newtab A fake:claude agent
+newtab B fake:claude agent
+phrun R rename-tab 1 parser
+expect A.state=idle B.state=idle
+say A report state=clear
+expect A.shown=unknown
+phrun H harness
+expect@10 lead.text~="φ 1 has not said how it is: parser."
+say A work
+expect@5 lead.text~="φ 1 is working: parser." lead.text!~="has not said"
+say A finish
+expect@5 lead.text~="φ 1 is working: parser." lead.text!~="◐ parser"

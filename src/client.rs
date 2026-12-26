@@ -33,10 +33,10 @@ pub fn sock() -> String {
 /// started from an agent's pane must not carry that agent's variables. These
 /// say who the owner is, where his programs are and which terminal he uses;
 /// his login shell sets the rest again in each pane. PH_SHADER is about the
-/// terminal of one client, never about a pane.
+/// terminal of one client, never about a pane, and PH_PLUGIN is about one program.
 fn daemon_keeps(name: &str) -> bool {
     const KEEP: [&str; 10] = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
-    KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && !matches!(name, "PH_PANE" | "PH_SHADER"))
+    KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && !matches!(name, "PH_PANE" | "PH_SHADER" | "PH_PLUGIN"))
 }
 
 /// Start the daemon in the background if nothing answers on the socket. It
@@ -122,6 +122,7 @@ pub fn check_version() -> Result<(), String> {
 /// owner's focus. Empty, the owner asks.
 pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     req["from"] = json!(from);
+    req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
     if req["op"] != "kill-server" {
         check_version()?;

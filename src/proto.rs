@@ -139,8 +139,12 @@ pub struct Req {
     pub title: String,
     /// The pane a command came from (its PH_PANE), empty for the owner.
     pub from: String,
+    /// The plugin it came from (its PH_PLUGIN), empty for anything else.
+    pub plugin: String,
     /// `newtab`, `split`: he stays where he is, as if a pane had asked.
     pub no_focus: bool,
+    /// `newtab`, `split`, `popup`: variables for its program, beside those of the daemon.
+    pub env: std::collections::BTreeMap<String, String>,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
     /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane

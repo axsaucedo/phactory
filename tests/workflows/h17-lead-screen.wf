@@ -9,8 +9,8 @@ phrun R rename-tab 2 docs
 say A report state=working,app=claude-code
 say A report state=working,app=claude-code,id=a1,title=writer one
 say A report state=working,app=claude-code,id=a2,title=writer two
-# What has not said yet how it is, is in the first words too.
-expect@10 A.state=working B.state=idle
+# Its first look at them is told once: before that both have said how they are.
+expect A.state=working A.children~="writer two" B.state=idle
 phrun H harness
 expect@10 lead.text~="◐ parser" lead.text~="working now +2" lead.text!~="writer one" lead.text!~="waits for you"
 type lead "\x1b[B\x1b[C"

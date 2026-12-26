@@ -9,6 +9,7 @@ use crate::client;
 use crate::draw;
 use crate::index::{self, Index, Session};
 use crate::look::{self, Look, Rgb};
+use crate::plug;
 use crate::proc;
 use crate::rows::{self, Filter, KEYS, On, Row};
 use crate::temp;
@@ -378,9 +379,10 @@ fn palette(q: &Query) -> Vec<Hit> {
         Some(c @ ('>' | '?')) => {
             let (words, leader) = (Filter::new(&typed[1..]).words, client::leader());
             let said = |t: &str| rows::keyed(t, leader);
-            let rows = KEYS.iter().filter(|k| c == '?' || k.on == On::Pane);
-            let is = |k: &&rows::KeyRow| words.iter().all(|w| said(&format!("{} {}", k.key, k.does)).to_lowercase().contains(w.as_str()));
-            rows.filter(is).map(|k| hit(format!("{}:{}", if k.on == On::Read { "note" } else { "key" }, k.key), format!(" {} {}", paint.theme(0, &format!("{:<13}", said(k.key))), said(k.does)))).collect()
+            let own = KEYS.iter().filter(|k| c == '?' || k.on == On::Pane).map(|k| (if k.on == On::Read { "note" } else { "key" }, k.key.to_string(), k.does.to_string()));
+            let plugins = if c == '?' { plug::keys(&client::dir()) } else { Vec::new() }.into_iter().map(|(key, does)| ("key", key, does));
+            let rows = own.chain(plugins).filter(|(_, key, does)| words.iter().all(|w| said(&format!("{key} {does}")).to_lowercase().contains(w.as_str())));
+            rows.map(|(kind, key, does)| hit(format!("{kind}:{key}"), format!(" {} {}", paint.theme(0, &format!("{:<13}", said(&key))), said(&does)))).collect()
         }
         Some('/') => {
             let folder = client::panes().iter().find(|p| p["pane"] == q.pane.as_str()).and_then(|p| p["folder"].as_str().map(String::from)).unwrap_or_default();

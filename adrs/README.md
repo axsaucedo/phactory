@@ -65,17 +65,17 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & harness & heavy & input & lead & notify & quick & rows & screen & server & setup & tell & view
+  main --> auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & proc & proto & pty & rows & screen & stream & tell & temp & view & vt
+  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & view & vt
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
-  find --> agents & client & draw & index & look & proc & rows & temp
+  find --> agents & client & draw & index & look & plug & proc & rows & temp
   fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & rows & temp & vt
+  harness --> agents & client & clock & draw & find & input & lead & look & proc & pty & quick & rows & temp & vt
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
@@ -86,6 +86,7 @@ flowchart TD
   notes
   notify --> client & clock & layout
   pictures --> draw & marks & vt
+  plug --> client & layout & rows
   proc
   proto
   pty
@@ -97,7 +98,7 @@ flowchart TD
   stream --> layout
   tell --> client & rows
   temp --> agents & client
-  view --> client & find & look & notes & rows
+  view --> client & find & look & notes & plug & rows
   vt
 ```
 <!-- /modgraph -->
@@ -168,6 +169,7 @@ make clean          # remove build output and test leftovers
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
 | `README.md`, `docs/guide.md`, `docs/troubleshooting.md` | For whoever uses ph: the first 10 minutes, everything to look up, and what to do when something does not work. |
 | `CONTRIBUTING.md` | How to build, test and send a change. |
+| `docs/plugins.md`, `plugins/` | How to write a plugin, and three that are only a `plugin.conf`. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
