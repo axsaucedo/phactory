@@ -163,6 +163,10 @@ In none of the runs did the lead write outside its folder, answer a question for
 | To choose it | `ph lead cmd='ph harness'` | `ph setup --lead` |
 | Talks kept by Claude Code | None (`--no-session-persistence`) | In `~/.claude/projects` |
 
+## Runs that a shared folder could have spoiled
+
+
+
 ## The three checks
 
 
