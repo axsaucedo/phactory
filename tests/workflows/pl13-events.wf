@@ -25,4 +25,4 @@ newtab D /bin/sh show.sh
 expect D.text~="opened,S,none,,,,1,bash,null,null\nopened,A,idle,,,,2,phfake,null,null\nopened,F,none,,,,3,ph," D.text~="\nfocus,R,none,"
 expect D.text~="\nstate,A,blocked,permission,edit main.go,,2,phfake,null,null\n" D.text~="\nopened,cart,blocked,question,which shop?,S,0,fix the cart,null,null\n"
 expect D.text~="\nfocus,cart,blocked,question,which shop?,S,5,fix the cart," D.text~="\nclosed,A,null,null,null,null,null,null,null,null\n" D.text~="\nstate,cart,blocked,question,which shop?,S,4,fix the cart," D.text~="\nfocus,S," D.text!~="nobody hears"
-expect D.text~="\nopened,quick,none," D.text~="\nrun,quick,null,null,null,null,null,null,quick,ok\nclosed,quick," D.text~="\n4"
+expect D.text~="\nopened,quick,none," D.text~="\nrun,quick,null,null,null,null,null,null,quick,ok\nclosed,quick," D.text~="\n5"
