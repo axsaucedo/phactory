@@ -1185,7 +1185,7 @@ impl Core {
             return Err(format!("no tab {tab}"));
         }
         if tab > 0 && self.lead() == Some(id) {
-            return Err("the lead keeps a tab of its own".into());
+            return Err("the phantom keeps a tab of its own".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {
@@ -1346,6 +1346,9 @@ impl Core {
     /// end of what ran behind it.
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        if state == "working" && matches!(p.own.0.as_str(), "done" | "idle") {
+            p.proof.clear();
+        }
         p.own = (state.into(), msg.into(), kind.into());
         // Its turn has ended, and it takes what was in its box.
         let yes = if matches!(state, "done" | "idle" | "none") { p.yes.take() } else { None };

@@ -11,6 +11,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 - "Owner:" is what the owner, the person ph was first built for, said after trying it in daily work, up to 25 December 2026. Where there is none, nothing was said.
 - `make shader-check` runs the Ghostty shader off screen and measures the picture. How it looks is still judged by eye.
 
+**On this page:** [start, leave and come back](#start-leave-and-come-back), [tabs and panes](#tabs-and-panes), [move around](#move-around), [popups and zoom](#popups-and-zoom), [type and paste](#type-and-paste), [scroll, select and copy](#scroll-select-and-copy), [see what your agents do](#see-what-your-agents-do), [notifications](#notifications), [the palette and past sessions](#the-palette-and-past-sessions), [quick prompts and temporary work](#quick-prompts-and-temporary-work), [automations](#automations), [the phantom](#the-phantom), [read files and see pictures](#read-files-and-see-pictures), [the look](#the-look), [set up ph](#set-up-ph), [commands, for you and for agents](#commands-for-you-and-for-agents), [plugins](#plugins), [speed](#speed), [not built](#not-built).
 
 ## Start, leave and come back
 
@@ -65,6 +66,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Move a pane to another tab, or one of its own, by pointing at it. | `m` on its row in the overview, then `j` `k`, a number or the mouse, and Enter; for the pane you are in `C-a m`, `m` | `o24`. Fakes only. |
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
+| Find what you told it, and all that it saw, ran, told, approved and said, also after a new start. | `ph phantom log [WORD...] [--since 7d] [--json]`; your words also in `~/.ph/phantom/log.md` | `k32`. The form of Claude Code's record may change with a version. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 | Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
@@ -118,6 +120,8 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
 | See that a session needs you, and for what ("3 decisions wait for you"), until you have answered: looking at it does not end it. Also from one that goes on working. | automatic: the session runs `ph needs REASON`, which the skill tells it to | `a12`, `a13`. Fakes only. |
+| See how a session's work ended, with what shows it: "41 tests pass, committed abc123". A trial, to be looked at again. | automatic: the session runs `ph done PROOF`, which the skill tells it to | `k33`. Fakes only. |
+| Know what your yes and your no would change. | automatic: `ph needs REASON --yes TEXT --no TEXT`; for now in `ph ls --json` and in what the phantom is told, not yet on the row | `k33`. Fakes only. |
 | Be told of a prompt that Claude Code's own report leaves out, as that of its sandbox about a host. | automatic after `ph setup --notify` (`ph setup --again` if you had it) | `a14`. Fakes only. |
 | See how many subagents work behind a Claude Code session, and be told when one of them waits for a permission, and which. | `+3` on its row; the rest is automatic after `ph setup --notify` (`ph setup --again` if you had it) | `b01`, `b02`, `b03`. Fakes only, with the records of a real one. |
 | See which subagents work behind a session and how each is, under its row. | Space on the row, or a click on its `+3`, in the overview; again to close | `b04`. Fakes only. |
@@ -132,6 +136,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
 | Find a tab past the ninth by its number. | a number in the overview or the sidebar, then Enter: `C-a w 1 2` | `o19`. Fakes only. |
 | See what each session is for and where it ends, in a line under it, and set that line. | `ph about [PANE] TEXT`, `ph new --about TEXT`; the overview, `ph ls`, `about` in `ph ls --json` | `o32`. Fakes only. |
+| Find the phantom, and then what needs you, at the top of the overview: the one that waits longest first, with its project or tab, below what you pinned. | `C-a w` | `o33`, `o34`, `o07`. Fakes only. |
 | See who opened what: a small mark, `← factory`, names the pane whose command opened this one. | the overview; `parent` in `ph ls --json` | `j04`. Fakes only. |
 | Close a project or a tab to its heading. It says how many panes it has and shows the mark of one that waits. | Enter or a click on the heading | `o09`. Fakes only. |
 | Find a shell under the project it was opened in, wherever it has gone since, an agent under the one it was started in, and what belongs to none under `misc`. | the overview by project; `project` in `ph ls --json` | `o15`, `o20`, `o07`, `q04`. Fakes only. |
@@ -146,6 +151,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 |---|---|---|
 | Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |
 | Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
+| Have a phantom hear at once that a session it waits for needs you, and for what. | automatic: `ph wait PANE` ends and says so | `j12` |
 | Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
 | Find again what waited and is gone from the list: when, how it ended and after how long, by a word of it. | `ph waiting --history [TEXT]`; `C-a f` and `!`, where Enter goes to the session | `wl04`. Fakes only. |
 | See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
@@ -262,6 +268,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
+| Check that what a session calls done is there: the names in its folder, what is not committed, the last commits. | `ph files <pane> [FOLDER]` | `k33` |
 | Not find a session under "waits for you" that has had its yes in your name. | automatic; the line of the yes in the ledger says what it was for | `j23`. Fakes only. |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
 | Read a pane, with its history if you want it, or what was copied last. | `ph read <pane>... [--history]`, `ph copied` | `d09`, `j06`, `j29`. History: `f3a`, through the socket and not the command. |
@@ -296,6 +303,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Leave, and find the Mac awake and its screen unlocked, always or only while an agent works. The bottom right says `awake` while it is. | `ph awake on`, `working`, `off`; `ph awake` says which | `mac1`, `mac2`, with a fake in place of `caffeinate`. Not tried for a night. |
+| Be told when the Mac is overloaded, before it signs you out, and when it has: `ph lost your login: run ph restart in a new window`. The phantom hears it too. | automatic: the status line, the φ, `ph waiting`, a notification, `ph wait --any` | `mac4`, with a load and a login that are words in a file. **Never tried with a login that is really gone.** |
 
 ## Speed
 

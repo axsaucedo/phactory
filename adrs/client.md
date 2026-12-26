@@ -247,8 +247,11 @@ What it takes from programs, known and accepted: ctrl+p and ctrl+n for the histo
 
 Why: the owner keeps his muscle memory while he migrates; a new key scheme is for later (ADR-001).
 
+## The φ is the way in to the phantom
 
 
+- **The phantom is the pane called `phantom`,** unless it is off, so it needs no mark of its own in the layout file and comes back with a restart like any pane.
+- **The φ shows how the phantom is,** in the colours of the tabs: the theme's while there is none, white once it is open, amber, red or green while it waits for him behind it, amber also while it works on and needs him (`ph needs`), and with the light of the tab in front when it is. The shader draws the φ itself and never looks at its cells, so it is told, in entry 229 (`docs/protocol.md` section 10, version 16): open, a light edge; in front, lighter; waiting, a ground in the state's colour, which does not breathe.
 
 ## Focus follows the owner, and programs hear about it
 

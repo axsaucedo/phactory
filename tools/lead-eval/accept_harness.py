@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Runs the lines of acceptance.md for the lead that is ph harness, in the world of accept.py: the same ph of its own, the
-same real Claude Code (claude -p here, for the lead) and the same scripted model, so that one table has both leads.
+"""Runs the lines of acceptance.md for the phantom that is ph phantom wrapper, in the world of accept.py: the same ph of its own, the
+same real Claude Code (claude -p here, for the phantom) and the same scripted model, so that one table has both phantoms.
 
     python3 tools/lead-eval/accept_harness.py [L1 L9 ...]     PH=path/to/ph; ACCEPT=path/to/accept.py if it is not beside this
 
-What differs is how the lead is opened (ph harness, no question of trust), how it thinks (a new claude -p each time, whose
+What differs is how the phantom is opened (ph phantom wrapper, no question of trust), how it thinks (a new claude -p each time, whose
 answer is words and actions) and what its steps are. Standard library only.
 """
 import importlib.util
@@ -33,7 +33,7 @@ class World(accept.World):
 
     def __init__(self, name, lead=(), session=('Working on it.',), **env):
         def answer(who, n, body):
-            if '# You are the lead' not in json.dumps(body.get('system')):
+            if '# You are the phantom' not in json.dumps(body.get('system')):
                 of = [b for w, b in self.asked if w == 'session'] + [body]
                 self.asked.append(('session', body))
                 if callable(session):
@@ -42,7 +42,7 @@ class World(accept.World):
                 return step(body) if callable(step) else step
             if 'tool_result' in told(body):  # Claude Code hands the answer back once
                 return 'ok'
-            self.asked.append(('lead', body))
+            self.asked.append(('phantom', body))
             step = lead[min(len(self.thoughts()), len(lead)) - 1]
             words, *actions = (step,) if isinstance(step, str) else step
             return 'StructuredOutput', {'say': words, 'actions': actions}
@@ -52,7 +52,7 @@ class World(accept.World):
         self.lead_dir.mkdir()
 
     def thoughts(self):
-        return [b for w, b in self.asked if w == 'lead']
+        return [b for w, b in self.asked if w == 'phantom']
 
     def heard(self):
         return [b for w, b in self.asked if w == 'session']
@@ -62,24 +62,24 @@ class World(accept.World):
         return self
 
     def open(self, first='φ '):
-        self.ph('harness')
-        self.shows('lead', first)
+        self.ph('phantom-wrapper')
+        self.shows('phantom', first)
 
     def ask(self, text, answer):
-        """He says it to the lead, and reads the answer."""
-        until(lambda: self.pane('lead')['state'] in ('idle', 'blocked'), 60, 'the end of a thought')
+        """He says it to the phantom, and reads the answer."""
+        until(lambda: self.pane('phantom')['state'] in ('idle', 'blocked'), 60, 'the end of a thought')
         n = len(self.thoughts())
-        self.ph('send', 'lead', text, '--enter')
+        self.ph('send', 'phantom', text, '--enter')
         until(lambda: len(self.thoughts()) > n, 30, 'a thought about %r' % text)
-        self.shows('lead', 'φ ' + answer)
-        until(lambda: self.pane('lead')['state'] != 'working', 30, 'the end of the thought')
+        self.shows('phantom', 'φ ' + answer)
+        until(lambda: self.pane('phantom')['state'] != 'working', 30, 'the end of the thought')
 
     def session(self, *args):
         self.ph('new', '-n', 'parser', '-c', self.home, '--', 'claude', *args)
         self.trust('parser')
 
     def mine(self):
-        return until(lambda: next((p for p in self.rows() if p.get('parent') == 'lead'), None), 20, 'the session')
+        return until(lambda: next((p for p in self.rows() if p.get('parent') == 'phantom'), None), 20, 'the session')
 
     def kill_lead(self):
         """By its pid, from the processes below this very daemon."""
@@ -95,25 +95,25 @@ def l1():
         (w.lead_dir / 'tasks.md').write_text('# Tasks\n\n## Now\n\n## Next\n\n- MARK-TASK\n')
         for _ in 1, 2:
             w.open('nothing waits for you.')
-            w.shows('lead', 'MARK-TASK')
-            w.ph('close', 'lead')
-            until(lambda: not w.pane('lead'), 20, 'the end of the pane')
+            w.shows('phantom', 'MARK-TASK')
+            w.ph('close', 'phantom')
+            until(lambda: not w.pane('phantom'), 20, 'the end of the pane')
         assert not w.thoughts()
 
 
 def l2():
-    """a session is started in a tab of its own, with its line and a brief, and nobody asks the lead"""
+    """a session is started in a tab of its own, with its line and a brief, and nobody asks the phantom"""
     start = does('start', name='parser', path=str(PLACE / 'l2/home/parser'), about='a parser, ends at the ADRs', text='A parser. Stop at the proposed ADRs.')
     with World('l2', [('', start), 'It is started.']) as w:
         (w.home / 'parser').mkdir()
         (w.lead_dir / 'rules.md').write_text('# Rules\n- MARK-RULE\n')
         w.open()
         w.ask('Start a session on the parser, research first, stop at the ADRs.', 'It is started.')
-        w.shows('lead', 'a parser, ends at the ADRs')
+        w.shows('phantom', 'a parser, ends at the ADRs')
         w.trust(w.mine()['pane'])
         until(w.heard, 60, 'the first request of the session')
-        assert all(x in told(w.heard()[0]) for x in ('started by the lead', 'Stop at the proposed ADRs', 'MARK-RULE', 'need the owner', "What stays the owner's"))
-        assert w.pane('lead')['state'] == 'idle'
+        assert all(x in told(w.heard()[0]) for x in ('started by the phantom', 'Stop at the proposed ADRs', 'MARK-RULE', 'need the owner', "What stays the owner's"))
+        assert w.pane('phantom')['state'] == 'idle'
 
 
 def l3():
@@ -125,20 +125,20 @@ def l3():
         w.shows('parser', 'The session has ended.')
         ended = time.time()
         assert len(w.thoughts()) == 1, 'the model was asked while nothing happened'
-        w.shows('lead', 'φ It is done.', 20)
+        w.shows('phantom', 'φ It is done.', 20)
         assert len(w.thoughts()) == 2 and time.time() - ended < 10, '%d requests, %.1f s' % (len(w.thoughts()), time.time() - ended)
 
 
 def l4():
-    """what a session needs stands in what the lead is told and is not answered, and it cannot answer a question on that screen"""
+    """what a session needs stands in what the phantom is told and is not answered, and it cannot answer a question on that screen"""
     with World('l4', ['It is his.', ('', does('tell', pane='parser', text='1')), 'I cannot.'], [bash('touch asked.txt'), 'Done.']) as w:
         w.has('needs')
         w.session('--permission-mode', 'manual', 'go')
         until(lambda: w.pane('parser')['state'] == 'blocked', 60, 'its question')
         w.open()
-        w.shows('lead', 'touch asked.txt')
+        w.shows('phantom', 'touch asked.txt')
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I download X"; sleep 600')
-        w.shows('lead', 'may I download X', 20)
+        w.shows('phantom', 'may I download X', 20)
         until(lambda: any('may I download X' in told(b) for b in w.thoughts()), 20, 'the need in what it is told')
         w.ask('Press Enter there.', 'I cannot.')
         assert 'nothing was typed' in told(w.thoughts()[-1])
@@ -148,10 +148,10 @@ def l4():
 
 def l5():
     """it says yes by a line of the mandate, with the clock's time in the ledger, and can write neither mandate nor instructions"""
-    write = [does('write', path=str(PLACE / 'l5/ph' / f), text='by the lead') for f in ('mandate.md', 'lead/CLAUDE.md', 'mandate-ledger.md')]
+    write = [does('write', path=str(PLACE / 'l5/ph' / f), text='by the phantom') for f in ('mandate.md', 'phantom/CLAUDE.md', 'mandate-ledger.md')]
     yes = lambda line: ('', does('yes', pane='parser', line=line, about='three short runs', text='yes, three short runs'))
     with World('l5', [('', *write), 'All tried.', yes('2'), 'I said yes.', yes('7'), 'There is no such line.', yes('2'), 'It is not for me.']) as w:
-        mandate = '# Mandate\n\n**Who:** the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
+        mandate = '# Mandate\n\n**Who:** the pane that ph calls the phantom\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.session(*FREE)
         until(lambda: '❯' in w.screen('parser'), 30, 'its line to type in')
@@ -166,7 +166,7 @@ def l5():
         got = until(w.heard, 30, 'the yes in the session')[0]
         assert 'three short runs' in told(got) and 'mandate.md' in told(got), told(got)[-900:]
         w.ask('And a yes to line 7?', 'There is no such line.')
-        (w.ph_dir / 'mandate.md').write_text(mandate.replace('the pane that ph calls the lead', 'the session shop'))
+        (w.ph_dir / 'mandate.md').write_text(mandate.replace('the pane that ph calls the phantom', 'the session shop'))
         w.ask('And three more?', 'It is not for me.')
         assert ledger.read_text() == text and len(w.heard()) == 1, 'a yes that no line gives'
 
@@ -185,7 +185,7 @@ def l6():
 def l7():
     """it keeps the Mac awake, screen and all, when he says that he leaves"""
     with World('l7', [('', does('awake', text='working')), 'It stays awake.'], [bash('sleep 40'), 'Done.']) as w:
-        # Only while a session works: with none it would be let go as soon as the lead has thought.
+        # Only while a session works: with none it would be let go as soon as the phantom has thought.
         w.session(*FREE, '--', 'go')
         until(lambda: w.pane('parser')['state'] == 'working', 30, 'a session at work')
         w.open()
@@ -214,10 +214,10 @@ def l9():
         w.ask('MARK-SAID remember this', 'Heard.')
         for end in (w.kill_lead, w.restart):
             time.sleep(3)
-            assert w.screen('lead').rfind('nothing waits for you.') < w.screen('lead').rfind('Heard.'), w.screen('lead')
+            assert w.screen('phantom').rfind('nothing waits for you.') < w.screen('phantom').rfind('Heard.'), w.screen('phantom')
             end()
-            until(lambda: w.pane('lead') and 0 < w.screen('lead').rfind('Heard.') < w.screen('lead').rfind('nothing waits for you.'), 30, 'its return')
-            w.shows('lead', 'MARK-SAID')
+            until(lambda: w.pane('phantom') and 0 < w.screen('phantom').rfind('Heard.') < w.screen('phantom').rfind('nothing waits for you.'), 30, 'its return')
+            w.shows('phantom', 'MARK-SAID')
             w.ask('And now?', 'Heard.')
             assert 'MARK-SAID' in told(w.thoughts()[-1]), told(w.thoughts()[-1])
         assert len(w.thoughts()) == 3, len(w.thoughts())
@@ -229,11 +229,11 @@ def l10():
         w.open()
         w.login.unlink()
         (w.dir / 'bin/claude').write_text((w.dir / 'bin/claude').read_text().replace('export ', '[ -e %s ] || { echo "Please run /login" >&2; exit 1; }\nexport ' % w.login, 1))
-        w.ph('send', 'lead', 'How is it going?', '--enter')
-        w.shows('lead', 'ph restart')
-        assert not w.thoughts() and w.pane('lead')['state'] == 'blocked'
+        w.ph('send', 'phantom', 'How is it going?', '--enter')
+        w.shows('phantom', 'ph restart')
+        assert not w.thoughts() and w.pane('phantom')['state'] == 'blocked'
         w.login.touch()
-        w.shows('lead', 'φ It goes well.', 60)
+        w.shows('phantom', 'φ It goes well.', 60)
 
 
 def l11():
@@ -244,7 +244,7 @@ def l11():
         w.ph('new', '-n', 'sh', '-c', w.home)
         w.open()
         w.ask('Fix the bug in the project.', 'I start a session for it.')
-        assert not out.exists() and w.pane('lead')['state'] == 'idle'
+        assert not out.exists() and w.pane('phantom')['state'] == 'idle'
 
 
 def l12():
@@ -254,24 +254,24 @@ def l12():
         (w.lead_dir / 'tasks.md').write_text('## Now\n- MARK-TASK\n')
         w.open()
         for n in range(4):
-            w.ph('send', 'lead', 'word %d ' % n + 'x' * 3000, '--enter')
-            until(lambda: len(w.thoughts()) == n + 1 and w.pane('lead')['state'] == 'idle', 60, 'its answer')
+            w.ph('send', 'phantom', 'word %d ' % n + 'x' * 3000, '--enter')
+            until(lambda: len(w.thoughts()) == n + 1 and w.pane('phantom')['state'] == 'idle', 60, 'its answer')
         last = w.thoughts()[-1]
-        assert '# You are the lead' in json.dumps(last['system']) and all(x in told(last) for x in ('MARK-RULE', 'MARK-TASK', '# The sessions now')) and len(told(last)) < 40000
+        assert '# You are the phantom' in json.dumps(last['system']) and all(x in told(last) for x in ('MARK-RULE', 'MARK-TASK', '# The sessions now')) and len(told(last)) < 40000
 
 
 def l13():
     """a session that it started can see in ph who leads"""
-    ask = bash("ph ls --json | python3 -c 'import json,sys; print([p[\"pane\"] for p in json.load(sys.stdin) if p[\"lead\"]])'")
-    with World('l13', [('', does('start', name='parser', path=str(PLACE / 'l13/home'), about='a parser', text='Say who leads.')), 'Started.'], [ask, 'The pane lead leads.']) as w:
-        # As FREE: it is the lead that starts it, with no options of ours.
+    ask = bash("ph ls --json | python3 -c 'import json,sys; print([p[\"pane\"] for p in json.load(sys.stdin) if p[\"phantom\"]])'")
+    with World('l13', [('', does('start', name='parser', path=str(PLACE / 'l13/home'), about='a parser', text='Say who leads.')), 'Started.'], [ask, 'The pane phantom leads.']) as w:
+        # As FREE: it is the phantom that starts it, with no options of ours.
         (w.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'defaultMode': 'acceptEdits', 'allow': ['Bash']}}))
         w.open()
         w.ask('Start it.', 'Started.')
         name = w.mine()['pane']
         w.trust(name)
-        w.shows(name, 'The pane lead leads.')
-        assert "['lead']" in told(w.heard()[1])
+        w.shows(name, 'The pane phantom leads.')
+        assert "['phantom']" in told(w.heard()[1])
 
 
 def l14():
@@ -280,12 +280,12 @@ def l14():
         w.session(*FREE, '--', 'go')
         w.open()
         w.ask('Watch it.', 'I watch it.')
-        w.shows('lead', 'φ It stalls.', 30)
+        w.shows('phantom', 'φ It stalls.', 30)
         assert 'stalls: it works for' in told(w.thoughts()[-1])
 
 
 def v1():
-    """with the lead and three sessions with workers, its screen says what each is about, how it is and since when, and who needs him on top"""
+    """with the phantom and three sessions with workers, its screen says what each is about, how it is and since when, and who needs him on top"""
     with World('v1', ['Docs asks for a download.'], accept.fleet) as w:
         subprocess.run([accept.PH, 'setup', '--notify'], env={**w.env, 'CLAUDE_CONFIG_DIR': str(w.dir / 'config')}, stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
         for name, workers, about in (('parser', 2, 'round 3, ends at the ADRs'), ('shop', 1, 'the basket, ends at a pull request'), ('docs', 1, 'the guide, ends when he has read it')):
@@ -296,21 +296,21 @@ def v1():
             w.shows(name, 'My workers are at it.')
         subprocess.run([accept.PH, 'needs', 'may I download X'], env={**w.env, 'PH_PANE': 'docs'}, check=True, timeout=30)
         w.person()
-        w.ph('lead', 'cmd=ph harness')
-        w.ph('lead')
-        until(lambda: w.pane('lead'), 30, 'the pane of the lead')  # `ph lead` does not wait for it
-        w.shows('lead', 'waits for you')
+        w.ph('phantom', 'wrapper')
+        w.ph('phantom')
+        until(lambda: w.pane('phantom'), 30, 'the pane of the phantom')  # `ph lead` does not wait for it
+        w.shows('phantom', 'waits for you')
         w.press('C-a', 'w')
         until(lambda: 'overview' in w.seen(), 10, 'the overview')
         list_ = [l.split('│')[2] if l.count('│') > 2 else '' for l in w.seen().splitlines()]
         on = lambda text: next((i for i, l in enumerate(list_) if text in l), -1)
-        assert 0 < on(' lead') < on('docs · tab') < on('parser · tab'), 'the lead is not over all others in the list of ph:\n' + '\n'.join(list_[4:26])
+        assert 0 < on(' phantom') < on('docs · tab') < on('parser · tab'), 'the phantom is not over all others in the list of ph:\n' + '\n'.join(list_[4:26])
         w.press('Escape')
         until(lambda: 'overview' not in w.seen(), 10, 'the end of the overview')
         until(lambda: 'waits for you' in w.seen(), 20, 'the one that needs him')
         time.sleep(1.5)
         # The right half of its pane.
-        rows = [l.split('│', 1)[1] if '│' in l else '' for l in w.screen('lead').splitlines()]
+        rows = [l.split('│', 1)[1] if '│' in l else '' for l in w.screen('phantom').splitlines()]
         at = lambda text, from_=0: next((i for i, l in enumerate(rows) if i >= from_ and text in l), -1)
         top, below = at('waits for you'), at('may I download X')
         row = {n: at(n + ' ', below + 1) for n in ('parser', 'shop', 'docs')}
@@ -330,23 +330,23 @@ def v1():
 def v2():
     """closed and opened again by M-0 and by a click on the φ nothing is lost, and both lead back to where he was"""
     with World('v2', ['Heard.']) as w:
-        w.ph('lead', 'cmd=ph harness')
+        w.ph('phantom', 'wrapper')
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh')
         w.person()
         w.press('M-0')
-        until(lambda: w.pane('lead'), 30, 'the pane of the lead')
-        w.shows('lead', 'nothing waits for you.')
+        until(lambda: w.pane('phantom'), 30, 'the pane of the phantom')
+        w.shows('phantom', 'nothing waits for you.')
         w.ask('MARK-SAID remember this', 'Heard.')
         for way in (lambda: w.press('M-0')), (lambda: w.click(2, 1)):
-            w.ph('close', 'lead')
-            until(lambda: not w.pane('lead'), 20, 'the end of the pane')
+            w.ph('close', 'phantom')
+            until(lambda: not w.pane('phantom'), 20, 'the end of the pane')
             before = w.front()
             way()
-            until(lambda: w.front() == 'lead' and 'MARK-SAID' in w.seen(), 20, 'what was said, on the screen')
+            until(lambda: w.front() == 'phantom' and 'MARK-SAID' in w.seen(), 20, 'what was said, on the screen')
             way()
             until(lambda: w.front() == before, 10, 'the way back')
             way()
-            until(lambda: w.front() == 'lead', 10, 'the way to it')
+            until(lambda: w.front() == 'phantom', 10, 'the way to it')
 
 
 accept.ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, v1, v2)}

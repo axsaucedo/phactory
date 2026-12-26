@@ -1,4 +1,4 @@
-// `ph harness`: the lead, the one session that runs the others for the owner. It is a program in
+// `ph phantom wrapper`: the phantom as a program of ours, the one session that runs the others for the owner. It is a program in
 // a pane of ph. This file is its loop: what he types and what happens to the sessions
 // become reasons to think, one wake at a time. The thinking is mind.rs (`claude -p`), what it can do
 // and may not is hands.rs, what is news is fleet.rs, what it knows is known.rs, and
@@ -22,8 +22,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// The pane it lives in, by which every other session knows it.
-const LEAD: &str = "lead";
-const MOUSE: &[u8] = b"\x1b[?1000h\x1b[?1006h\x1b]2;lead\x07";
+const LEAD: &str = client::PHANTOM;
+const MOUSE: &[u8] = b"\x1b[?1000h\x1b[?1006h\x1b]2;phantom\x07";
 const NO_MOUSE: &[u8] = b"\x1b[?1006l\x1b[?1000l";
 /// How far apart two looks at the sessions are, and two at the login.
 const LOOK: Duration = Duration::from_secs(1);
@@ -81,7 +81,7 @@ struct Lead {
     targets: Vec<(usize, usize, String)>,
 }
 
-/// `ph harness`: go to the lead, and open it first if there is none. With --session-id, which
+/// `ph phantom-wrapper`, which ph runs with that setting: go to the lead, and open it first if there is none. With --session-id, which
 /// is how ph starts it again after a restart, this is the lead itself.
 pub fn run(a: &[String]) -> Result<String, String> {
     let after = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1)).cloned();
@@ -94,36 +94,32 @@ pub fn run(a: &[String]) -> Result<String, String> {
         if ended(&me) {
             client::ask(&me, json!({"op": "kill", "pane": LEAD}))?;
         }
-        let argv = |p: &serde_json::Value| p["argv"].as_array().is_some_and(|a| a.iter().any(|w| w == "harness"));
+        let argv = |p: &serde_json::Value| p["argv"].as_array().is_some_and(|a| a.iter().any(|w| w == "phantom-wrapper"));
         if tabs(&me).iter().any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == LEAD && !argv(p)))) {
-            return Err("another lead is open. For this one in its place: ph close lead; ph lead cmd='ph harness'; ph lead. Both keep the same notes".into());
+            return Err("another phantom is open. For this one in its place: ph close phantom; ph phantom wrapper; ph phantom. Both keep the same notes".into());
         }
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
             crate::lead::notes()?;
-            client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "harness", "--session-id", LEAD, "--model", &model]}))?;
+            client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "phantom-wrapper", "--session-id", LEAD, "--model", &model]}))?;
             // From no pane that has put it in front, and to ask again would close a list that he has opened since.
             if !me.is_empty() {
                 client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
             }
         }
-        // Behind the φ, if nothing is there yet: only then ph takes this pane for the lead.
-        if !tabs(&me).iter().any(|t| t["lead"] == true) {
-            client::ask(&me, json!({"op": "lead", "text": if a.is_empty() { "cmd=ph harness".into() } else { format!("cmd=ph harness --model {model}") }}))?;
-        }
         return Ok(LEAD.into());
     }
     let me = client::my_pane();
     if me.is_empty() {
-        return Err("the lead runs in a pane of ph: ph harness opens it".into());
+        return Err("the phantom runs in a pane of ph: ph phantom opens it".into());
     }
     crate::lead::notes()?;
     // What ph started only starts it again when it is killed or crashes, and so it comes back by itself.
     while a.iter().any(|x| x == "--session-id") {
         let (began, exe) = (Instant::now(), std::env::current_exe().map_err(|e| e.to_string())?);
-        let end = Command::new(exe).args(["harness", "--resume", LEAD, "--model", &model]).status().map_err(|e| e.to_string())?;
+        let end = Command::new(exe).args(["phantom-wrapper", "--resume", LEAD, "--model", &model]).status().map_err(|e| e.to_string())?;
         if end.success() || began.elapsed() < Duration::from_secs(2) {
-            return if end.success() { Ok(String::new()) } else { Err(format!("the lead ended at once: {end}. ph harness starts it again")) };
+            return if end.success() { Ok(String::new()) } else { Err(format!("the phantom ended at once: {end}. ph phantom starts it again")) };
         }
     }
     let mut l = Lead::new(me, model, tx);
@@ -211,7 +207,7 @@ impl Lead {
                 self.tasks = known::read("tasks.md");
                 if !self.greeted {
                     // Not in the file of the day: it is only how things stood.
-                    let words = ("lead".into(), self.fleet.greeting(known::tasks(&self.tasks, "Next").len()));
+                    let words = (LEAD.into(), self.fleet.greeting(known::tasks(&self.tasks, "Next").len()));
                     let (i, since) = *self.first.get_or_insert((self.said.len(), Instant::now()));
                     if i == self.said.len() { self.said.push(words) } else { self.said[i] = words }
                     // One that has only just started has not said yet how it is, and some never do.
@@ -234,10 +230,10 @@ impl Lead {
             }
             Msg::Fleet(Err(_)) => {} // the daemon stops, and this pane with it
             Msg::Login(ok) => self.logged_in(ok),
-            Msg::Say(t) => self.say("lead", &t),
+            Msg::Say(t) => self.say(LEAD, &t),
             Msg::Did(t) => self.say("ph", &t),
             Msg::Needs(t) => {
-                self.say("lead", &t);
+                self.say(LEAD, &t);
                 self.needs(Some(t));
             }
             Msg::Failed { why, error, login } => {
@@ -248,7 +244,7 @@ impl Lead {
                 self.retry = Instant::now() + Duration::from_secs(30 << self.failures.min(4));
                 if login {
                     self.logged_in(true);
-                    self.say("ph", &format!("the lead could not think: {error}. It tries again, or when you write"));
+                    self.say("ph", &format!("the phantom could not think: {error}. It tries again, or when you write"));
                 } else {
                     self.logged_in(false);
                 }

@@ -138,6 +138,10 @@ fn main() {
     end_with_the_reader();
     let mut a: Vec<String> = std::env::args().skip(1).collect();
     dev(&mut a);
+    let at = a.first().is_some_and(|w| w.trim_start_matches('-') == "help") as usize;
+    if let Some(w) = a.get_mut(at) {
+        *w = rows::long(w).into();
+    }
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
     if arg(0) == "look" {
@@ -150,6 +154,12 @@ fn main() {
     if !name.is_empty() && !plug::owned(&name) && arg(0) != "-h" {
         if let Ok(p) = plug::read(&client::dir(), &arg(0)) {
             fail_exit(&p.run(&a[1..]));
+        }
+        // What he had, under names that are gone since 26 December 2026.
+        match arg(0).as_str() {
+            "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
+            "harness" => fail_exit("ph harness is the phantom's other form now: ph phantom wrapper chooses it, ph phantom opens it"),
+            _ => {}
         }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
@@ -310,7 +320,24 @@ fn main() {
         "needs" if a.len() > 1 => match (me.is_empty(), a[1..].join(" ")) {
             (true, _) => fail("ph needs is for a session in a pane of ph, and this is none"),
             (_, reason) if reason.trim().is_empty() => wrong(),
-            (_, reason) => quiet(json!({"op": "needs", "pane": me, "text": if reason == "--done" { String::new() } else { client::one_line(reason.trim()) }})),
+            (_, reason) if reason == "--done" => quiet(json!({"op": "needs", "pane": me})),
+            _ => {
+                let (mut why, mut yes, mut no) = (Vec::new(), String::new(), String::new());
+                let mut words = a[1..].iter();
+                while let Some(w) = words.next() {
+                    match w.as_str() {
+                        "--yes" => yes = words.next().cloned().unwrap_or_default(),
+                        "--no" => no = words.next().cloned().unwrap_or_default(),
+                        _ => why.push(w.as_str()),
+                    }
+                }
+                let why = client::one_line(why.join(" ").trim());
+                if why.is_empty() { wrong() } else { quiet(json!({"op": "needs", "pane": me, "text": why, "yes": client::one_line(&yes), "no": client::one_line(&no)})) }
+            }
+        },
+        "done" if !a[1..].join(" ").trim().is_empty() => match me.is_empty() {
+            true => fail("ph done is for a session in a pane of ph, and this is none"),
+            _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
         },
         "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
@@ -327,7 +354,9 @@ fn main() {
             0
         }
         "keys" => find::finder(&a[1..], "?"),
-        "lead" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
+        "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
+        "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
+        "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
         "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
@@ -337,7 +366,7 @@ fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
-        "harness" => match harness::run(&a[1..]) {
+        "phantom-wrapper" => match harness::run(&a[1..]) {
             Ok(t) if t.is_empty() => 0,
             r => say(r),
         },
@@ -394,9 +423,9 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
-        "lead-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
-        "lead-run" => lead::run(),
-        "lead-state" => {
+        "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
+        "phantom-run" => lead::run(),
+        "phantom-state" => {
             lead::tell(flag("--hook"));
             0
         }
@@ -466,7 +495,7 @@ fn tab(word: &str) -> Option<usize> {
         return word.parse().ok();
     }
     let state: Value = client::ask(&client::my_pane(), json!({"op": "state"})).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).unwrap_or_else(|e| fail_exit(&e));
-    let tabs: Vec<&Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).collect();
+    let tabs: Vec<&Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true).collect();
     match (1..=tabs.len()).filter(|n| tabs[n - 1]["name"] == word).collect::<Vec<_>>().as_slice() {
         [n] => Some(*n),
         [] if word == "last" => Some(tabs.len()),
@@ -491,6 +520,25 @@ fn folder(dir: &str) -> String {
         Ok(d) if d.is_dir() => d.to_string_lossy().into_owned(),
         _ => fail_exit(&format!("no such folder: {dir}")),
     }
+}
+
+/// `ph files`: what is in the folder that a pane works in, and what git says of it. Only names, and only there: with it the
+/// phantom, which may run nothing but ph, sees whether what a session calls done is in its project.
+fn files(pane: &str, sub: &str) -> Result<String, String> {
+    let cwd = client::panes().into_iter().find(|p| p["pane"] == pane).and_then(|p| p["folder"].as_str().map(String::from)).ok_or_else(|| format!("no such pane {pane}"))?;
+    let top = std::fs::canonicalize(&cwd).map_err(|e| format!("cannot read {cwd}: {e}"))?;
+    let dir = std::fs::canonicalize(top.join(sub)).map_err(|_| format!("{sub} is not in {cwd}"))?;
+    if !dir.starts_with(&top) {
+        return Err(format!("{sub} is not in {cwd}"));
+    }
+    let all = std::fs::read_dir(&dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
+    let mut names: Vec<String> = all.flatten().map(|e| e.file_name().to_string_lossy().into_owned() + if e.path().is_dir() { "/" } else { "" }).collect();
+    names.sort();
+    let git = |words: &[&str]| {
+        let out = std::process::Command::new("git").arg("-C").arg(&dir).args(["-c", "core.fsmonitor=false"]).args(words).output();
+        out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).lines().take(20).map(|l| format!("  {l}\n")).collect::<String>()).unwrap_or_default()
+    };
+    Ok(format!("{}\n{}\nnot committed:\n{}last commits:\n{}", dir.display(), names.join("\n"), git(&["status", "--short", "--branch"]), git(&["log", "-5", "--format=%h %cr: %s"])).trim_end().into())
 }
 
 /// How many words a command takes at most, and which options, if it does something or
@@ -682,9 +730,10 @@ fn panes(s: &Value) -> Vec<Value> {
     let mut rows = Vec::new();
     for (i, t) in s["tabs"].as_array().into_iter().flatten().chain(&loose(s)).enumerate() {
         for p in t["panes"].as_array().into_iter().flatten() {
+            let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
-                "tab": if i < count && t["lead"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true && p["name"] == "lead",
+                "tab": if i < count && t["phantom"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.
@@ -714,7 +763,7 @@ fn ls(as_json: bool) -> i32 {
     let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&loose).collect();
     let tabs: Vec<(&Value, &Vec<Value>)> = all.iter().filter_map(|t| Some((*t, t["panes"].as_array()?))).collect();
     let count_tabs = tabs.len() - loose.len();
-    let number = |i: usize| if i < count_tabs && tabs[i].0["lead"] != true { i + 1 } else { 0 };
+    let number = |i: usize| if i < count_tabs && tabs[i].0["phantom"] != true { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
@@ -727,7 +776,7 @@ fn ls(as_json: bool) -> i32 {
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {
-        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["lead"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
+        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["phantom"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });

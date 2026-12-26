@@ -6,28 +6,28 @@ size 150 40
 newtab S /bin/sh
 say S mkdir proj; echo made-$((1+1))
 expect S.text~="made-2"
-phrun H harness
-expect@10 lead.text~="Nothing is running, and nothing waits for you."
+phrun H phantom-wrapper
+expect@10 phantom.text~="Nothing is running, and nothing waits for you."
 write mind "{\"say\":\"Noted.\",\"actions\":[{\"do\":\"write\",\"path\":\"rules.md\",\"text\":\"small commits\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
-say lead from now on, small commits
-expect@10 lead/rules.md~="- small commits" lead.text~="φ Noted." lead.state=idle
+say phantom from now on, small commits
+expect@10 phantom/rules.md~="- small commits" phantom.text~="φ Noted." phantom.state=idle
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"write\",\"path\":\"tasks.md\",\"under\":\"Next\",\"text\":\"the parser's tests\"}]}\n{\"say\":\"On the list.\",\"actions\":[]}\n"
-say lead put the parser's tests on the list
-expect@10 lead/tasks.md~="## Next\n\n- the parser's tests\n\n## Waits for you" lead.text~="φ On the list." lead.text~="the parser's tests"
+say phantom put the parser's tests on the list
+expect@10 phantom/tasks.md~="## Next\n\n- the parser's tests\n\n## Waits for you" phantom.text~="φ On the list." phantom.text~="the parser's tests"
 write start.sh "printf '%s\n' '{\"say\":\"\",\"actions\":[{\"do\":\"start\",\"name\":\"parser\",\"path\":\"'$PWD'/proj\",\"about\":\"research first, ends at the ADRs\",\"text\":\"Look at the parser. id=parser-1\"}]}' '{\"say\":\"It runs.\",\"actions\":[]}' > mind"
 say S sh start.sh
 sleep 300
-say lead start a session on the parser, research first, stop at the ADRs
-expect@15 lead.text~="φ It runs." tabs=3 tab.2.name=parser focus=lead
-expect@10 tab.2.shown=working lead/tasks.md~="## Now\n\n- parser: research first, ends at the ADRs" lead.text~="research first, ends at the ADRs"
+say phantom start a session on the parser, research first, stop at the ADRs
+expect@15 phantom.text~="φ It runs." tabs=3 tab.2.name=parser focus=phantom
+expect@10 tab.2.shown=working phantom/tasks.md~="## Now\n\n- parser: research first, ends at the ADRs" phantom.text~="research first, ends at the ADRs"
 expect parser.session=parser-1
 phrun Q about parser round 3
 phrun P ls --json
 expect Q.code=0 P.out~="\"about\":\"round 3\""
 write brief.sh "cat claude/projects/*/parser-1.jsonl"
 phrun Q ls --json
-expect Q.out~="\"parent\":\"lead\""
-say S clear; sh brief.sh | grep -c 'You were started by the lead, the session in the pane .lead. of ph. It is the master' | sed s/^/briefs:/
+expect Q.out~="\"parent\":\"phantom\""
+say S clear; sh brief.sh | grep -c 'You were started by the phantom, the session in the pane .phantom. of ph. It is the master' | sed s/^/briefs:/
 expect@10 S.text~="briefs:1"
 say S clear; sh brief.sh | grep -o 'Look at the parser' | head -1; sh brief.sh | grep -o '# His rules.*small commits' | cut -c1-11
 expect@10 S.text~="Look at the parser\n# His rules"
@@ -36,5 +36,5 @@ say S clear; sh where.sh
 expect@10 S.text~="mandate:1\nelsewhere:0"
 # A name that is taken, and a folder that is not there.
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"start\",\"name\":\"parser\",\"path\":\"/\",\"about\":\"x\",\"text\":\"y\"},{\"do\":\"start\",\"name\":\"other\",\"path\":\"/no/such\",\"about\":\"x\",\"text\":\"y\"}]}\n{\"say\":\"Which folder?\",\"actions\":[]}\n"
-say lead start two more
-expect@10 lead.text~="φ Which folder?" mind.log~="there is a session parser already" mind.log~="no such folder: \"/no/such\"" tabs=3
+say phantom start two more
+expect@10 phantom.text~="φ Which folder?" mind.log~="there is a session parser already" mind.log~="no such folder: \"/no/such\"" tabs=3

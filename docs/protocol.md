@@ -17,6 +17,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Notification decisions | `~/.ph/notify.jsonl` | One JSON line for each time ph decided whether to interrupt the owner (section 11). Written next to the `{state}` file. |
 | Notification app | `~/.ph/φactory.app` | The app that shows notifications, put there by `ph setup --notify`. |
+| What opens the phantom | `~/.ph/phantom.log` | What that command printed the last time, with why it did not open. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 | Daemon's stderr | `~/.ph/daemon.log` | What went wrong in the daemon itself. |
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
@@ -170,6 +171,7 @@ Request fields (all optional except `op`):
 | `feed` | A program that stays connected (section 13): `name`, or none for one that only listens. | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `awake` | Keep the Mac awake (section 6): `text` = `on`, `off` or `working`, kept in `settings.json`; empty changes nothing. | `text` = `on`, `off`, or `working: ` and whether an agent works now |
+| `needs` | `ph needs`: the session in `pane` needs the owner for `text`, one line; with an empty `text` it does not any more (section 6). `yes` and `no` = what each answer would change, both optional | ok |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
 | `auto` | Automations (section 12). `text` = JSON: `{"do":"list"}`; `{"do":"add","name":N,"set":{KEY:VALUE}}`, with the keys of the file; `{"do":"add","file":PATH}`; `{"do":"edit","name":N,"set":{...}}`, where an empty value takes a key out; `{"do":"continue","name":N,"answer":TEXT}`, where `answer` may be empty; and `run`, `dismiss`, `pause`, `resume` or `rm` with a `name`. An error changes nothing. | `text` = JSON: the automation as `list` has it, for `run` and `continue` with `run_id`, for `rm` only its `name`; for `list` all of them |
 | `move-focus` | Focus the pane next to `pane` (the asking pane: `ph move` sends its `PH_PANE`) in direction `dir` (`L`, `R`, `U`, `D`), wrapping like the keys, through the sidebar if it is open. An error if there is none. | `text` = the pane now focused, or `overview` for the sidebar |
@@ -205,6 +207,7 @@ The window:
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
 | `awake` | ph keeps the Mac awake now (section 6). `ph ls` says it in its first line. `ph ls --json`, a list of panes only, does not have it: ask `ph awake`. |
 | `mac` | Only while the Mac is in trouble (section 6): `needs`, the words, and `since`, in seconds since 1970. |
+| `since` | The number of the last event: `ph wait --any --since` it waits from here. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
@@ -221,6 +224,7 @@ Each of `tabs`:
 | `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
 | `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
 | `zoom` | The name of the zoomed pane (`C-a z`), else empty. |
+| `phantom` | Whether it is the phantom's (section 5), which is then the last. |
 | `panes` | Its panes. A page that stands over one of them (section 8) follows it here, and counts for none of the keys above. |
 
 Each of `panes`:
@@ -247,6 +251,8 @@ Each of `panes`:
 | `about` | What its session is about and where it ends, whole, else empty (`about` in section 3). The lists show one line of it. `ph ls --json` has it too. |
 | `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
 | `needs` | What its session needs the owner for (section 6), else empty. It stays while another question is `msg`. `ph ls --json` has it too. |
+| `yes`, `no` | What a yes and a no to that would change, if the session said so. Not kept over a restart. `ph ls --json` has both. |
+| `why_done` | What it said with `ph done`, else empty. Not kept over a restart, but the row of what is to read has the same words and is. `ph ls --json` has it. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
@@ -278,6 +284,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | `/` | a search begins in the overview, which opens |
 | `m` | the keys go to the sidebar, which comes if it is not there; if it has them, away with it. A popup that is open closes. |
 | `a` | the automations in a popup, or away with it (section 12) |
+| `g` | the phantom, or from it back (below) |
 | `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
 | `1`..`9` | tab by number |
 | the prefix again | that key for the focused program |
@@ -435,6 +442,7 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 202 to 207 | with fewer than 20 panes: the rows of the window that have something in neon or a program's selection in them, 24 in each entry, the first row in the lowest bit. The shader looks for either only there and as far as its light goes; past the 144th row, and with 20 panes, it always looks |
 | 208 to 217 | the segments of the status line: from (10 bits), width (10 bits), kind (4 bits): 1 a key, 3 to 5 a state, 6 the prefix, 7 the mark of the power, 0 none. A segment keeps its entry while it is there: keys from the first on, what needs him while it works (kind 3 too), the prefix, the power, error, done and blocked in the last six; a warning that stays (`stuck`) is one of kind 5 in the first |
 | 218 to 227 | where each of those comes from, the same way |
+| 228, 229 | since when the segments move, and in the low 8 bits what the mark of the power shows, 0 battery to 255 mains, on its way from one to the other; the second is about the phantom (section 5), whose tab is the logo: bit 5 it is open, bit 4 it is in front (the low 8 bits of entry 10 are 255 then), and its state in the low 4 bits; 0 without one |
 | 230, 231 | since when a note opens or closes, and in the low 8 bits on which pane; half the cells it had before (4 bits), and above them how many agents work and how many are blocked, in steps of 1/64 (10 bits each), on their way from what they were |
 | 232 to 235 | the selection: its first cell, its last cell, the first and last column of its pane; since when, bit 4 if the drag ended at its start, and what it does in the low 2 bits: 0 nothing, 1 selecting, 2 copied, 3 let go. While there is none, and bit 5 of the last is set, he has just pressed an icon: the first of them is its first cell, and the last since when. That is sent once and is 0 again after 0.45 s |
 | 236, 237 | the box of what floats, the popup or else a zoomed pane that floats (which is then not among the panes), its low 4 bits half the cells of the note on its right; both 0 when there is none |
@@ -526,6 +534,7 @@ A program that stays connected and shows something in ph: `{"op":"feed","name":"
 |---|---|
 | `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |
 | `status` | `text`, at most 60 characters, at the left of the status line after the feed's name, whenever ph has nothing to say there. Empty takes it away. Several stand in the order of their names, and what does not fit in the window is left out whole. |
+| `row` | Something that runs without a pane, listed as an agent's pane is. `pane` = its key and the pane's name, at most 60 characters, and not `phantom`, `p` and a number, or one that begins with `-` or `+`, which mean something to ph; `state` = `working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `closed`, which takes away one that is not open. `argv` = the command that opens it, with `cwd` and `env` as for `newtab`: these count when it is new. Said anew each time: `name` (what it is called, else its key), `kind` and `text` (its question or what it does), `parent` (the pane or row that started it; a row may also come later, or again), `children` (`[{"id":"a","name":"reader","state":"working","question":""}]`: with one `blocked` the row is too, as in section 6). An error, which begins with the key, if that is another pane's, if `cwd` is no folder, and past 100 rows that are not open. |
 
 **A row is a pane** in no tab, in which a small shell waits. So whatever holds for an agent's pane holds for it: `next-needy`, `wait`, notifications, the counts of the status line, the sidebar (`not open`). `send`, `key` and `tell` to it are refused, since a question can only be answered where it is seen, and so is what is about places (`split`, `zoom`, `resize-pane`, `swap-pane`, `move-pane`), and a window of its own (`ui`). To `focus` it, however he does that, opens it: it gets a tab of its own with its name, and its command begins. It stays the feed's row then, but `closed` does not close it, and once its program reports a state itself (section 6) that counts and not the feed's. When the feed is gone, its rows are `unknown`, with `shop is gone` as the message, and have no children. When a feed of that name connects, those that are not open go away, since it says again what there is, and it has an open one back by its key.
 

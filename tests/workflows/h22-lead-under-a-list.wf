@@ -1,13 +1,13 @@
-# M-0 and at once C-a w: the lead is still being started when the list opens. It comes to the front under the list, which
+# M-0 and at once C-a w: the phantom is still being started when the list opens. It comes to the front under the list, which
 # stays open, since that is what he asked for last.
 ref: V1 of the acceptance page, 26 December 2026: this was one of the two causes for which it failed
 size 150 40
 newtab S /bin/sh
 term T 150 40
-phrun K lead "cmd=sleep 0.7; ph harness"
+phrun K phantom "cmd=sleep 0.7; ph phantom-wrapper"
 termkeys T M-0 C-a w
 expect T.screen~="overview" tabs=1
-expect@10 tabs=2 lead.text~="Nothing is running"
-expect T.screen~="overview" T.row.7~="lead"
+expect@10 tabs=2 phantom.text~="Nothing is running"
+expect T.screen~="overview" T.row.7~="phantom"
 termkeys T Escape
-expect focus=lead T.screen!~="overview" T.screen~="Nothing is running"
+expect focus=phantom T.screen!~="overview" T.screen~="Nothing is running"

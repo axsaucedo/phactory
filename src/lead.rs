@@ -1,22 +1,25 @@
-// The lead that is Claude Code itself: his one session behind the φ (core/lead.rs is the way
-// in). `ph setup --lead` writes its folder, ~/.ph/lead: what it is (lead.md), what it may do,
+// The phantom that is Claude Code itself: his one session behind the φ (core/lead.rs is the way
+// in). ph writes its folder when it opens it, ~/.ph/phantom: what it is (lead.md), what it may do,
 // and the notes it keeps, which are his and stay. ph tells it the state of things at each
 // start and after each compaction (`state`), so that he never has to brief it, and starts it
 // again in its old conversation when it was killed (`run`). Not here: a loop of our own, and
 // anything that a session of a project does.
+pub mod log;
+
 use crate::client;
 use serde_json::{Value, json};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const ABOUT: &str = include_str!("lead.md");
-/// His notes, and what is in them at first. The day's file comes when there is something to say.
+const MANDATE: &str = include_str!("mandate.md");
+/// His notes, and what is in them at first: three files, as he decided on 26 December 2026.
 const NOTES: [(&str, &str); 3] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
-    ("tasks.md", "# Tasks\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
-    ("learned.md", "# Learned\n\nWhat went wrong, and what to do instead.\n"),
+    ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
+    ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
 ];
 /// What it is asked when it starts, so that its first words are how things stand.
 const FIRST: &str = "How do things stand?";
@@ -24,7 +27,7 @@ const FIRST: &str = "How do things stand?";
 const MOST: usize = 9000;
 
 pub fn dir() -> String {
-    format!("{}/lead", client::dir())
+    format!("{}/phantom", client::dir())
 }
 
 /// A text of ours for a model, with the folder that this ph has: the staging copy has another.
@@ -49,13 +52,13 @@ fn knows(command: &str) -> bool {
 /// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
 fn settings() -> String {
     let me = me();
-    let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
+    let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' phantom-state --hook"), "timeout": 30}]}]);
     // With this one ph knows a lead that only waits from one that thinks, also where he has no `ph setup --notify`.
     let turn = json!([hook[0], {"hooks": [{"type": "command", "command": format!("'{me}' hook"), "timeout": 10}]}]);
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
-    let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
+    let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
     let v = json!({
         "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": turn, "Stop": turn},
@@ -71,27 +74,65 @@ fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
     }
 }
 
-/// His notes, which both leads keep: this one and `ph harness`. What is there stays.
+/// His notes, which both forms keep: this one and the wrapper. What is there stays.
 pub fn notes() -> Result<String, String> {
-    fs::create_dir_all(format!("{}/days", dir())).map_err(|e| format!("cannot make {}: {e}", dir()))?;
+    // Its folder had another name until 26 December 2026. Claude Code finds a talk only from the folder it began in.
+    if fs::rename(format!("{}/lead", client::dir()), dir()).is_ok() {
+        let _ = fs::remove_file(format!("{}/.session", dir()));
+    }
+    fs::create_dir_all(dir()).map_err(|e| format!("cannot make {}: {e}", dir()))?;
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }
 
-/// `ph setup --lead`. Again after an upgrade it changes what is ph's, and never his notes.
-pub fn setup() -> Result<String, String> {
+/// A mandate and its ledger, if there is none: `ph setup` and the phantom's start do it, so that it is no errand of his.
+/// One that is there is his, and a new file is the only thing this can write. Says what it wrote.
+pub fn mandate() -> Result<String, String> {
+    let new = |path: &str, text: &str| match fs::OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(mut f) => f.write_all(text.as_bytes()).map(|_| true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }.map_err(|e| format!("cannot write {path}: {e}"));
+    let (path, ledger) = (client::mandate(), client::ledger());
+    fs::create_dir_all(client::dir()).map_err(|e| format!("cannot make {}: {e}", client::dir()))?;
+    if !new(&path, &here(MANDATE))? {
+        return Ok(String::new());
+    }
+    new(&ledger, "")?;
+    Ok(format!("wrote {path}: what the phantom may approve for you, as yet only research that costs nothing. Change it in your editor; to read it: ph view {path}\n"))
+}
+
+/// `ph setup --undo`: both go if he has never changed a word of it and no yes was given. Else they are his and stay.
+pub fn no_mandate() -> String {
+    let same = |path: &str, text: &str| fs::read_to_string(path).is_ok_and(|t| t == text);
+    let (path, ledger) = (client::mandate(), client::ledger());
+    if !same(&path, &here(MANDATE)) || !same(&ledger, "") || fs::remove_file(&path).and_then(|_| fs::remove_file(&ledger)).is_err() {
+        return String::new();
+    }
+    format!("deleted {path}, which you had not changed, and its empty ledger\n")
+}
+
+/// All that it needs, put in place each time ph opens it, so that he has no step to take: what is ph's is
+/// written anew, as after an upgrade, and his notes never are.
+fn place() -> Result<String, String> {
     let d = dir();
+    let mut said = notes()? + &mandate()?;
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
     // An instruction that names what is not there would make it fail at the worst time.
     let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
     let about = here(&about);
-    let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
-    said += &notes()?;
+    said += &(put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?);
+    Ok(said)
+}
+
+/// `ph setup --phantom`: the same without opening it, and it is chosen.
+pub fn setup() -> Result<String, String> {
+    let said = place()?;
     client::ensure_daemon()?;
-    let how = client::ask("", json!({"op": "lead", "text": format!("cmd='{}' lead-open", me())})).map_err(|e| format!("{said}{e}"))?;
+    let how = client::ask("", json!({"op": "phantom", "text": "claude"})).map_err(|e| format!("{said}{e}"))?;
     Ok(format!("{said}{how}\nClaude Code asks once whether you trust that folder.\n"))
 }
 
-/// `ph setup --undo lead`: ph's two files go, his notes stay.
+/// `ph setup --undo phantom`: ph's two files go, his notes stay.
 pub fn undo() -> Result<String, String> {
     let d = dir();
     let mut said = String::new();
@@ -101,18 +142,23 @@ pub fn undo() -> Result<String, String> {
         }
     }
     let _ = fs::remove_dir(format!("{d}/.claude"));
-    client::ask("", json!({"op": "lead", "text": "cmd="}))?;
-    Ok(if said.is_empty() { "nothing to take out\n".into() } else { format!("{said}ph has no lead now. Your notes stay in {d}\n") })
+    client::ask("", json!({"op": "phantom", "text": "off"}))?;
+    Ok(if said.is_empty() { "nothing to take out\n".into() } else { format!("{said}ph has no phantom now. Your notes stay in {d}\n") })
 }
 
-/// The command that ph runs for φ: a pane called `lead`, with `run` in it.
+/// The command that ph runs for φ: a pane called `phantom`, with `run` in it.
 pub fn open() -> Result<(), String> {
-    client::ask("", json!({"op": "newtab", "cwd": dir(), "name": "lead", "argv": [me(), "lead-run"], "no_focus": true})).map(|_| ())
+    notes()?;
+    client::ask("", json!({"op": "newtab", "cwd": dir(), "name": client::PHANTOM, "argv": [me(), "phantom-run"], "no_focus": true})).map(|_| ())
 }
 
 /// Runs Claude Code in this pane, always in the one conversation of the lead, and once more when
 /// it was killed. When he ends it himself the pane goes with it.
 pub fn run() -> i32 {
+    if let Err(e) = place() {
+        eprintln!("ph: {e}");
+        return 1;
+    }
     let d = dir();
     let id = fs::read_to_string(format!("{d}/.session")).ok().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| {
         let new = Command::new("/usr/bin/uuidgen").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_lowercase()).unwrap_or_default();
@@ -124,7 +170,7 @@ pub fn run() -> i32 {
         // A conversation in which nothing was said is not on the disk, and its id can be used again.
         let old = fs::metadata(file(".transcript").trim()).is_ok();
         let began = Instant::now();
-        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", "lead", FIRST]).current_dir(&d).status();
+        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", client::PHANTOM, FIRST]).current_dir(&d).status();
         let status = match ended {
             Ok(s) if s.success() => return 0,
             Ok(s) => s.to_string(),
@@ -134,7 +180,7 @@ pub fn run() -> i32 {
         // What a killed program leaves of the terminal's settings.
         let _ = Command::new("/bin/stty").arg("sane").status();
         if short > 1 {
-            eprintln!("\r\nph: the lead does not start: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
+            eprintln!("\r\nph: the phantom does not start: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
             return 1;
         }
     }
@@ -158,7 +204,10 @@ pub fn login(mut claude: Command) -> Option<String> {
 fn line(p: &Value) -> String {
     let text = |k: &str| p[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let waits = p["children"].as_array().map_or(0, Vec::len);
-    let mut parts = vec![text("about"), text("needs"), text("msg")];
+    // Of one that has ended: with ph done its message is what shows it.
+    let silent = if p["shown"] == "done" && p["why_done"] == "" { "it did not say how it ended" } else { "" };
+    let either = [("yes", text("yes")), ("no", text("no"))].iter().filter(|e| !e.1.is_empty()).map(|(k, t)| format!("{k}: {t}")).collect::<Vec<_>>().join(", ");
+    let mut parts = vec![text("about"), text("needs"), either, text("msg"), silent.into()];
     parts.dedup(); // a need is the message too, while nothing else is
     let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
@@ -166,13 +215,15 @@ fn line(p: &Value) -> String {
     let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
     // His word for it is the name of its tab.
     let name = [p["name"].as_str().unwrap_or(""), p["tab"].as_str().unwrap_or("")];
-    let yours = if p["parent"] == "lead" { ", started by you" } else { "" };
+    let yours = if p["parent"] == client::PHANTOM { ", started by you" } else { "" };
     format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
 /// How things stand, for the lead to read: from ph now, and from its notes.
 pub fn state() -> String {
     let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    // Asked for before the sessions, so that nothing falls between the two.
+    let since = snapshot()["since"].as_u64().unwrap_or(0);
     let mut out = String::new();
     if let Some(l) = login(Command::new("claude")) {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
@@ -181,29 +232,33 @@ pub fn state() -> String {
     // Named and shown here: it looked for them in its own folder, and said that there was no yes.
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
-    out += &format!("\n## Yes in his name\nBy {}. The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
+    let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
+    out += &format!("\n## Yes in his name\nBy {}.{new} The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
-    let day = file(&format!("days/{}.md", now.split(' ').next().unwrap_or("")));
-    let last: Vec<&str> = day.lines().filter(|l| !l.trim().is_empty()).collect();
-    out += &format!("\n## The last of today's file\n{}\n", last[last.len().saturating_sub(12)..].join("\n"));
+    let log = file("log.md");
+    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
+    out += &format!("\n## The last of your log.md\n{}\n", last[last.len().saturating_sub(12)..].join("\n"));
     if out.len() > MOST {
         let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);
         out.truncate(end);
         out += "\n(cut here. The files in your folder and ph ls --json have the rest. Shorten the files.)\n";
     }
-    format!("# How things stand, from ph at {now} UTC\n{out}")
+    format!("# How things stand, from ph at {now} UTC. To wait from here: ph wait --any --since {since}\n{out}")
+}
+
+fn snapshot() -> Value {
+    client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 /// All panes but the lead's.
 fn panes() -> Vec<Value> {
-    let state = client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
-    state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| {
+    snapshot()["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true).flat_map(|t| {
         let mut panes = t["panes"].as_array().cloned().unwrap_or_default();
         panes.iter_mut().for_each(|p| p["tab"] = t["name"].clone());
         panes
-    }).filter(|p| p["name"] != "lead").collect()
+    }).filter(|p| p["name"] != client::PHANTOM).collect()
 }
 
 /// The sessions, by what they want of him, the longest wait first.
@@ -248,7 +303,18 @@ fn held(given: &Value) -> Option<Value> {
     ((any || again.contains("--until")) && !waits && given["stop_hook_active"] != true).then(|| json!({"decision": "block", "reason": format!("I was woken and do not wait again yet, so I would hear of nothing more. I run this in the background (run_in_background) and then end my turn: {again}")}))
 }
 
-/// `ph lead-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
+/// What he typed goes into its log.md, by ph and not by the model, which forgets: a new start then still knows what he
+/// said. Not what another session or a program put in the box.
+fn note(given: &Value) {
+    let said = given["prompt"].as_str().unwrap_or("");
+    if given["hook_event_name"] != "UserPromptSubmit" || log::who(said) != "he" {
+        return;
+    }
+    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(said));
+    let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
+}
+
+/// `ph phantom-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
 /// his words. With his words it speaks only when something is different from the last time.
 pub fn tell(hook: bool) {
     let mut given = String::new();
@@ -256,6 +322,11 @@ pub fn tell(hook: bool) {
         let _ = std::io::stdin().read_to_string(&mut given);
     }
     let given: Value = serde_json::from_str(&given).unwrap_or_default();
+    if hook {
+        // Of the talk before too, if this is the start of another. A log that fails must not stop a turn.
+        let _ = log::gather();
+        note(&given);
+    }
     if given["hook_event_name"] == "Stop" {
         return held(&given).into_iter().for_each(|v| println!("{v}"));
     }

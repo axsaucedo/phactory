@@ -119,10 +119,11 @@ termkeys T Escape
 expect view=overview list_at=D
 termkeys T m Enter
 expect view= tab.2.panes=C,D focus=D tabs=3 unhandled=0
-# C-a g, which was the sidebar, is the way to the lead: "A click on φ, and C-a g, open or go to the pane lead in a tab of
-# its own", to which the owner wrote "ok" on 2026-12-25. Here no command starts one, and the status line says so.
+# C-a g, which was the sidebar, is the way to the phantom (the lead, until he said on 26 December 2026 never to call it that, and named it phantom): "A click on φ, and C-a g, open or go to the pane lead in a tab of
+# its own", to which the owner wrote "ok" on 2026-12-25. Here it is off, and the status line says so.
+phrun G phantom off
 termkeys T C-a g
-expect view= side=0 list_at= unhandled=0 tabs=3 focus=D T.row.39~="no command starts the lead yet"
+expect view= side=0 list_at= unhandled=0 tabs=3 focus=D T.row.39~="the phantom is off"
 # The only pane there is has no place to go.
 kill C
 kill B

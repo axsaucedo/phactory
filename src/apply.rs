@@ -97,7 +97,7 @@ fn plan(doc: &Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String> {
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let all = list(&state["tabs"]);
-    let in_tabs = || all.iter().filter(|t| t["lead"] != true);
+    let in_tabs = || all.iter().filter(|t| t["phantom"] != true);
     let mut tabs: Vec<Tab> = in_tabs().enumerate().map(|(id, t)| Tab { id, name: text(&t["name"]), panes: list(&t["panes"]).iter().filter(|p| p["over"] == "").map(|p| text(&p["name"])).collect() }).collect();
     let open: Vec<Value> = in_tabs().flat_map(|t| list(&t["panes"])).collect();
     // What is open is known by its session, else by its name: by then it has the name that it has now.

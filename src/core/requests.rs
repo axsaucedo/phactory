@@ -217,7 +217,7 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "page" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
+        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "phantom", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
         // `ph view` asks for the focus once its pane is there, so it is refused before.
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
@@ -385,7 +385,18 @@ impl Core {
             // `ph needs`: its session needs him for `text`, or with none does not any more.
             "needs" => match need(target) {
                 Ok(id) => {
+                    if let Some(p) = self.panes.get_mut(&id) {
+                        p.either = [r.yes, r.no];
+                    }
                     self.needs(id, &r.text);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            // `ph done`: the work of this turn is done, and `text` shows it.
+            "done" => match need(target) {
+                Ok(id) => {
+                    self.says_done(id, &r.text);
                     Reply::ok()
                 }
                 Err(e) => e,
@@ -632,8 +643,8 @@ impl Core {
                 Ok(()) => Reply::text(format!("C-{}", self.leader)),
                 Err(e) => Reply::err(e),
             },
-            // `ph lead`: to the lead and back, or with `text` = cmd=COMMAND what starts it.
-            "lead" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
+            // `ph phantom`: to the phantom and back, or with `text` = claude, wrapper or off which it is.
+            "phantom" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
@@ -795,7 +806,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "about": p.about, "children": children::json(p),
+                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
@@ -842,7 +853,7 @@ impl Core {
                 }
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "lead": self.lead_tab() == Some(ti)}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti)}));
         }
         let area = self.area();
         let mut s = json!({
@@ -863,6 +874,7 @@ impl Core {
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
         s["waiting"] = self.waiting_json();
         s["runs"] = json!(self.auto_needs());
+        s["since"] = json!(self.latest()); // to wait from here
         if let Some((needs, since)) = self.mac_needs() {
             s["mac"] = json!({"needs": needs, "since": since});
         }

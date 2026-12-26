@@ -2,7 +2,9 @@
 # prints it, the last first, with a word only what has that, and the palette (C-a f) has it after a `!`.
 ref: the owner, 2026-12-26: "i'd also like to have an easy access history of actions. [...] the notification is gone, but at least it will still be there in history. I also want it to be searchable. And perhaps it could also be accessible in the popup."
 size 140 40
-newtab lead /bin/sh
+# Off until it is needed below, so that its tab has a number as the others.
+phrun K phantom off
+newtab phantom /bin/sh
 newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
@@ -34,12 +36,12 @@ termkeys T C-a m x
 expect T.row.8~="Nothing waits"
 termkeys T Escape
 # By a yes under the mandate, and by the session itself.
-write mandate.md "**Who:** the lead\n\n1. A plan that spends nothing.\n"
-phrun K lead cmd=true
+write mandate.md "**Who:** phantom\n\n1. A plan that spends nothing.\n"
+phrun K phantom cmd=true
 say D needs a yes for the plan
 expect@5 D.kind=needs
 advance 60000
-say lead $PH_BIN tell D --yes 1 go
+say phantom $PH_BIN tell D --yes 1 go
 expect@10 D.kind=
 advance 60000
 say S sh cue.sh needs a second look

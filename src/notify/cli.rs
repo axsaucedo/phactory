@@ -108,7 +108,7 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
 }
 
 /// `7d` or `12h` in milliseconds.
-fn span(s: &str) -> Result<u64, String> {
+pub fn span(s: &str) -> Result<u64, String> {
     let wrong = || format!("{s:?} is not a time; say for example --since 7d, or 12h");
     let hours = match s.chars().last() {
         Some('d') => 24,

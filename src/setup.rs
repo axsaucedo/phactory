@@ -42,8 +42,8 @@ const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --agai
   FLAG: --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust, or --all of them
         --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
-ph setup --lead
-ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook] | lead";
+ph setup --phantom
+ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook] | phantom";
 /// A word for some flags. What is in none of them: a cdp of his own is
 /// replaced only by his yes, and the look's defaults are what ph has anyway.
 const PROFILES: [(&str, &str); 3] = [
@@ -1738,6 +1738,12 @@ fn run(pieces: &[Piece], asked: bool, how: &mut How) -> Vec<Piece> {
     failed
 }
 
+/// The mandate, if there is none: with a profile and with the questions, not with a flag for one thing. It is no piece,
+/// since it is his from its first line on: nothing here looks at it or writes it again.
+fn mandate() {
+    lead::mandate().map_or_else(|e| eprintln!("ph: {e}"), |said| print!("{}", said.replace(&client::dir(), &short(&client::dir()))));
+}
+
 /// What is left to do outside ph for these pieces to show.
 fn next(done: &[Piece]) {
     if done.contains(&Shader) || done.contains(&Ghostty) {
@@ -1813,6 +1819,9 @@ fn walk() -> i32 {
             println!("{what}: {:<14} later: {}", p.name(), fix(*p, state(*p).0).unwrap_or_else(|| command(&[*p])));
         }
     }
+    if !done.is_empty() && !stopped() {
+        mandate();
+    }
     next(&done);
     let mine = chosen(&failed, &how);
     if !stopped() && !mine.is_empty() && remembered().ok().as_ref() != Some(&mine) {
@@ -1870,7 +1879,7 @@ fn undo_all(pieces: &[Piece]) -> i32 {
     let whole = pieces.len() == ALL.len();
     let before: Vec<(String, String)> = his_files().into_iter().map(|f| (f.clone(), read(&f).unwrap_or_default())).collect();
     if whole {
-        let gone = delete(&ours(MINE)).unwrap_or_else(|e| format!("ph: {e}\n"));
+        let gone = delete(&ours(MINE)).unwrap_or_else(|e| format!("ph: {e}\n")) + &lead::no_mandate();
         said = !gone.is_empty();
         say(&gone);
     }
@@ -1909,8 +1918,8 @@ pub fn main(a: &[String]) -> i32 {
     catch_stop();
     // By itself, and in none of the profiles: it changes nothing of his.
     let lead = match a.iter().map(|w| w.trim_start_matches("--")).collect::<Vec<_>>()[..] {
-        ["lead"] => Some(lead::setup()),
-        ["undo", "lead"] => Some(lead::undo()),
+        ["phantom"] => Some(lead::setup()),
+        ["undo", "phantom"] => Some(lead::undo()),
         _ => None,
     };
     if let Some(done) = lead {
@@ -1984,6 +1993,9 @@ pub fn main(a: &[String]) -> i32 {
         println!("{} is: ph setup {}\n", a.join(" "), flags.join(" "));
     }
     let failed = run(&pieces, false, &mut how);
+    if (short_words || flags.contains(&"--all")) && !stopped() {
+        mandate();
+    }
     next(&pieces);
     // The last profile he named is the one to repeat, but never in place of
     // answers of his own.

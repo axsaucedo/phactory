@@ -24,7 +24,11 @@ There are no permissions and no limits: nothing asks and nothing is refused, so 
 
 ## When you need the owner
 
-When you stop for something only he can do, a decision, a yes, a login, run `ph needs "3 decisions wait for you: see plan.md"` before you end your turn. He is told in those words, and they stay on your pane until he types there, or the lead gives you a yes that his mandate names; a turn that just ends looks finished to him. Use it as well when you can go on but want something from him. If it is settled in another way, `ph needs --done`. Not for work that is done, and not when you ask him with a question or a permission prompt of your own tool: those show by themselves.
+When you stop for something only he can do, a decision, a yes, a login, run `ph needs "3 decisions wait for you: see plan.md"` before you end your turn. He is told in those words, and they stay on your pane until he types there, or the phantom gives you a yes that his mandate names; a turn that just ends looks finished to him. If it is a yes or a no that you want, say what each changes: `ph needs "may round 2 start?" --yes "it starts now" --no "it stops and waits"`. Use it as well when you can go on but want something from him. If it is settled in another way, `ph needs --done`. Not for work that is done, and not when you ask him with a question or a permission prompt of your own tool: those show by themselves.
+
+When your work is done, say so with what shows it, as your last command: `ph done "41 tests pass, committed abc123"`. It is looked up before it is believed.
+
+The phantom is the session behind the φ, which runs the others for the owner: in `ph ls --json` its pane has `phantom` true. If its message says that it started you, its answers are the ones you wait for. A yes in the owner's name counts only with a line of his mandate.
 
 ## Common tasks
 

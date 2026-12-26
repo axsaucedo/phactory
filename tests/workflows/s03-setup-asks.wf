@@ -40,8 +40,9 @@ expect@5 S.text~="done now: shader, prompt\n" S.text~="skipped: ghostty        l
 # At the end it shows what he has chosen as flags, and offers to remember that.
 expect@5 S.text~="  --shader --prompt\n" S.text~="remember it, so that ph setup --again does the same after an upgrade, without asking? [Y/n]"
 type S "n\r"
+# Two of the files are the mandate and its ledger, since 26 December 2026: "let's integrate this in to the setup for ph" (k34).
 say S clear; echo "$(ls home/.ph | grep -c '')"; echo "$(diff -r home was)"
-expect@5 S.text~="4\nOnly in home: .ph\n"
+expect@5 S.text~="6\nOnly in home: .ph\n"
 # Yes to all, also to a cdp in place of his own; what is not y or n is asked
 # again. What is done already is said and not asked.
 say S clear; $PH_BIN setup

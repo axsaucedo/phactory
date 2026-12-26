@@ -1,4 +1,4 @@
-# A lead that sleeps until something happens can also be woken at a time: when a plan limit ends, or in the morning. It is
+# A phantom that sleeps until something happens can also be woken at a time: when a plan limit ends, or in the morning. It is
 # the clock of this Mac, and the wait looks at it once a minute, so a Mac that slept meanwhile is not late.
 ref: the primary session, 26 December 2026: "nothing wakes it at a time of day, such as when a plan limit ends"
 size 160 40

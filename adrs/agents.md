@@ -39,7 +39,12 @@ Codex and Copilot report no children. Codex's hooks have a subagent's id, but he
 
 
 - **It does not stop the work.** While the agent works the pane stays `working`, in its colour, with the reason on its row, and counts as waiting all the same: "I go on, but I want 4 downloads".
+- **It stays until he answers,** which is Enter typed there by him. To look at it is no answer, nor is a letter, nor what another agent sends: a phantom with news for the session must not take his question away. An Enter that answers a permission answers only that. The session takes it back with `ph needs --done`, when it is settled in another way. It outlives a restart of ph.
 - **What we could not tell:** Enter with something else than the answer ends it too. ph does not read what he types.
+
+- **It can say what a yes and a no would change** (`--yes`, `--no`), since a question that names both is answered faster. Two fields beside the need, optional.
+
+**And that its work is done, with what shows it:** `ph done "41 tests pass, committed abc123"` (`Core::says_done`). To ph a finished turn, a question in words and a silent stop looked alike. The proof is the pane's message once the turn is over, so the row, `ph wait --any` and the phantom have it with nothing new to draw, and the next turn takes it away. An end without it is told to the phantom as "it did not say how it ended". Rejected: `ph needs --done "..."`, since that takes a need back, and a state of its own. It is a trial: the owner, 26 December 2026, "let's take it as a trial, and let's actually revisit in a day or two". To count it: lines with `done` in `~/.ph/log.jsonl` against those with `"state":"done"`. The row under TO READ has the proof as its words and is kept in a file, so it is there after a restart until he opens it; the field in `ph ls --json` is not. "Stuck" is `ph needs`.
 
 **A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
 
@@ -267,6 +272,15 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 `Trigger` is `clock` or `manual`, a field of its own so that "after another run" and "try again" can come. They are not built. What he sees of automations besides the pane of a run is the list of `C-a a` and the count in the sidebar (`client.md`).
 
+## The phantom is Claude Code itself, and looks
+
+
+- **How to run a project's main session is five defaults and not rules.** He refused six strict ones: "let's be careful from being too prescriptive when we dont know yet the setup".
+- **What he says to it is written down by ph** (`lead::note`), in `log.md`, with the time. In a trial it forgot after a new start that he had told a session to stop. Not what another session types in, nor a wait that has ended.
+- **One log of what it saw and did,** `log.jsonl`, read with `ph phantom log`, so that a later agent can find out what went wrong. It is made from Claude Code's own record of the talk, at the start and the end of each turn, from where it was read last (`src/lead/log.rs`). So it has the refused calls too, a kill loses nothing, and no program runs for each tool. Rejected: a hook for each call, which costs a process each time and does not hear of a refusal. The price is that the form of that record is Claude Code's, and may change with a version.
+- **Its first wait knows where to begin.** The first line of the state has the number of the last event (`since` in the snapshot), taken before the sessions are, so nothing falls between. Without it the first wait ended at once with what it had just been told.
+- **A mandate is there from the start** (`src/mandate.md`, `lead::mandate`). It names `phantom`, approves only research that costs nothing, and lists what stays his. It is created only if the file does not exist, so ph cannot write over his. The owner, 26 December 2026: "just call it phantom, that's easier", and "let's integrate this in to the setup for ph. because otherwise it would take too long". A flag of `ph setup` for one thing does not write it.
+
 
 
 
@@ -302,6 +316,7 @@ Why: one small command set that an agent and the owner share is easier to teach 
 `ph wait` takes several panes and ends with the first, or with `--all` when every one is there. It is answered when a pane's state or screen changes, never by polling, and means the states that `ph ls` shows (`Core::shown`); only `done` also matches after the owner has seen it, so an agent waiting for another does not miss the end because he was watching. Without `--state` or `--text` it waits for `done`, `blocked` or `error`, which is every way for an agent to need somebody.
 
 - **It ends when nothing more can come,** with exit 1: the pane is `closed`, its agent has `quit`, or its program failed (`Core::met`). A timeout says what each pane is doing.
+- **A session that needs him ends it, with the reason,** as `blocked` does, also while that session works on (`needs` in the answer). A wait for `done` alone ends with exit 1 once such a session's turn is over. So a phantom does not sleep through a worker that waits for the owner. ph types nothing into the phantom to tell it.
 - **A stall is 30 minutes of `working` with no turn ended, no commit and no worker started or finished.** The screen is no measure, since Claude Code's clock runs on over a command that hangs. For a commit ph looks once, when the 30 minutes have passed, at the time of one file of git's in the folder the agent is in (`committed` in `src/core/news.rs`): no clock and no git command. So a commit that another session makes in the same folder counts for both, and one that an agent makes in a worktree it is not in counts for nothing.
 - **The state from before is no answer.** After `ph send` or a key from a command, an agent's state does not count until it has reported another, for at most 3 seconds (`REACTS`). An agent that was done would otherwise end the wait for its next answer at once.
 
