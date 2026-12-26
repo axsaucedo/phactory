@@ -25,21 +25,21 @@ expect T.row.11~=" +3 │" A.state=working tab.2.shown=working
 expect T.sgr.31.11~="38;2;150;150;150" T.row.12!~="writer"
 phrun J ls --json
 expect J.out~="\"children\":[{\"id\":\"aec60ac060723960a\",\"name\":\"writer one\",\"question\":\"\",\"since\":1" J.out~="\"name\":\"inner writer\"" J.out~="\"children\":[]"
-# One asks. The hook has its id, and the agent's own record the question.
+# One asks. The hook has its id, and the agent's own record the question. Its tab comes to the top (o34).
 say A asks aec60ac060723960a echo written > perm-aff061.txt
 say A report state=blocked,app=claude-code,kind=permission,msg=approve Bash: echo written > perm-aff061.txt
-expect A.state=blocked A.kind=permission A.msg="writer one: approve Bash: echo written > perm-aff061.txt" T.sgr.4.11~="38;2;251;183;41" T.row.11~=" +3 now │" T.row.12~="permission: writer one:" T.row.39~="▲ 1 blocked" tab.2.mark=blocked
+expect A.state=blocked A.kind=permission A.msg="writer one: approve Bash: echo written > perm-aff061.txt" T.sgr.4.8~="38;2;251;183;41" T.row.8~=" +3 now │" T.row.9~="permission: writer one:" T.row.39~="▲ 1 blocked" tab.2.mark=blocked
 # Another one asks meanwhile. Claude Code shows them one after the other, and so do we.
 say A asks ace02946fcbb48ff3 echo written > perm-700aac.txt
 expect A.children="writer one blocked approve Bash: echo written > perm-aff061.txt, outer child working, inner writer blocked approve Bash: echo written > perm-700aac.txt" A.msg="writer one: approve Bash: echo written > perm-aff061.txt"
 # A subagent that waits for its own is over in the records, and comes back later.
 say A report state=clear,id=a9f407939cac1179f
-expect T.row.11~=" +2 now │" A.state=blocked
+expect T.row.8~=" +2 now │" A.state=blocked
 expect@6 banners.lines=1 banners.last~="writer one: approve Bash"
 say A report state=blocked,app=claude-code,kind=permission,msg=approve Bash: echo written > perm-700aac.txt
 expect A.msg="inner writer: approve Bash: echo written > perm-700aac.txt" A.children="writer one working, inner writer blocked approve Bash: echo written > perm-700aac.txt"
 say A report state=clear,id=aec60ac060723960a
-expect T.row.11~=" +1 now │"
+expect T.row.8~=" +1 now │"
 # Answered: the agent's own record is what says so.
 say A report state=working,app=claude-code
 expect A.state=working A.msg= A.children="inner writer working" T.row.39!~="blocked"

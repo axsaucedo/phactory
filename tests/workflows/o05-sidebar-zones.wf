@@ -104,7 +104,7 @@ phrun L look width=34
 expect side=34 T.row.4~="Automations           1 now │"
 # In a low window the entries scroll with the list, or there would be no room for it.
 termsize T 140 16
-expect T.row.3~="│ +  New" T.row.6~="│ 1 shop"
+expect T.row.3~="│ +  New" T.row.6~="│ 3 auto"
 termkeys T C-a m C-j j
 expect side_at=settings T.screen~="▌=  Settings" T.row.3!~="New"
 termkeys T C-k C-k

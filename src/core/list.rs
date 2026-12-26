@@ -8,7 +8,7 @@
 use super::pane::Pane;
 use super::keys::tab_key;
 use super::popup::LIST;
-use super::children::NEEDS;
+use super::children::{self, NEEDS};
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
 use super::{Core, Dir};
@@ -62,7 +62,11 @@ const SHORT: i32 = 15;
 /// The one heading, the last, for all that was started in no project: temporary work, an
 /// agent in the home folder, a stray shell. And what it says of itself where there is room.
 const MISC: &str = "misc";
+/// So many subagents an open row names, so that one agent does not fill the list.
+const WORKERS: usize = 8;
 const MISC_NOTE: &str = "temporary, loose";
+/// The panes in the lead's tab. They have no heading, since the row says it, and stand over all others.
+const LEAD: &str = "lead";
 
 /// An entry has a number like a pane's, from the end: no pane gets that far.
 fn entry_id(i: usize) -> PaneId {
@@ -265,6 +269,7 @@ impl Core {
     /// number changes when another one goes.
     fn group_of(&self, id: PaneId, project: &str) -> String {
         match self.tab_of(id) {
+            t @ Some(_) if t == self.lead_tab() => LEAD.into(),
             Some(t) if self.by_tab() => format!("tab {}", self.tabs[t].root.first()),
             _ if project.is_empty() => MISC.into(),
             _ => project.into(),
@@ -277,7 +282,8 @@ impl Core {
     }
 
     /// The panes by project or by tab, those that wait first in each, the longest
-    /// first. Pinned projects are at the top, with or without a pane. What is typed
+    /// first. The lead is over all, then pinned projects, with or without a pane, and then the
+    /// groups in which one waits: so they move only when a wait begins or ends. What is typed
     /// picks, also in a group that is closed.
     fn groups(&self, all: &[Open], typed: &str) -> Vec<Group> {
         let (by_tab, filter) = (self.by_tab(), Filter::new(typed));
@@ -310,6 +316,9 @@ impl Core {
         for g in &mut out {
             g.panes.sort_by_key(|o| (!o.row.waits, o.row.waits.then(|| self.panes[&o.row.id].waiting)));
         }
+        // While he moves a pane the tabs stand by number, which is how he picks one.
+        let first = |g: &Group| g.panes.first().filter(|o| o.row.waits && !g.pinned && self.held().is_none()).map(|o| self.panes[&o.row.id].waiting);
+        out.sort_by_key(|g| (g.key != LEAD, !g.pinned, first(g).is_none(), first(g)));
         // A number is first of all the tab that has it, and there the pane in front, before
         // others with it somewhere.
         if let Ok(n) = typed.trim().parse::<usize>() {
@@ -384,7 +393,7 @@ impl Core {
         let groups = self.groups(&self.side_panes(), "");
         let has = |g: &&Group, id| g.id() == id || g.panes.iter().any(|o| o.row.id == id);
         let at = self.list_at().filter(|at| groups.iter().any(|g| has(&g, *at))).or(self.front()).unwrap_or(0);
-        let (own, others): (Vec<&Group>, Vec<&Group>) = groups.iter().filter(|g| !g.panes.is_empty()).partition(|g| has(g, at));
+        let (own, others): (Vec<&Group>, Vec<&Group>) = groups.iter().filter(|g| !g.panes.is_empty() && g.key != LEAD).partition(|g| has(g, at));
         let shut = others.iter().any(|g| !g.closed);
         for g in others.iter().filter(|_| shut) {
             self.closed.insert(g.key.clone());
@@ -399,8 +408,8 @@ impl Core {
     fn pin_key(&mut self) {
         let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
         let Some(g) = self.keyed_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
-        if g.key == MISC {
-            self.say("cannot pin it", "it was started in no project".into());
+        if g.key == MISC || g.key == LEAD {
+            self.say("cannot pin it", if g.key == LEAD { "the lead is at the top" } else { "it was started in no project" }.into());
         } else {
             self.pin(&g.key, !g.pinned);
         }
@@ -431,7 +440,8 @@ impl Core {
         let folder = folder_name(&fg.cwd);
         let agent = fg.agent.map_or("", |a| a.1).to_string();
         let named = p.agent.as_ref().map(|a| a.name.clone()).unwrap_or_default();
-        let name = if agent.is_empty() { fg.prog.clone() } else { [named, p.auto.clone(), tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
+        // Whatever program it is, as he knows it.
+        let name = if self.lead() == Some(p.id) { LEAD.into() } else if agent.is_empty() { fg.prog.clone() } else { [named, p.auto.clone(), tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
         Row {
             tab: tab.unwrap_or(usize::MAX),
             lead: tab.is_some() && tab == self.lead_tab(),
@@ -451,6 +461,7 @@ impl Core {
             age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
             program: fg.prog,
             children: p.count,
+            workers: children::named(p),
         }
     }
 
@@ -622,10 +633,18 @@ impl Core {
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
                 "e" => self.fold_all(),
+                " " => self.open_workers(self.list_at()),
                 "m" => self.take_up(),
                 n if n.parse::<u8>().is_ok() => self.search_for(n),
                 _ => {}
             },
+        }
+    }
+
+    /// Space, or a click on the number of its subagents: the row names them, or no more.
+    fn open_workers(&mut self, id: Option<PaneId>) {
+        if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.count > 0) {
+            p.opened = !p.opened;
         }
     }
 
@@ -935,10 +954,14 @@ impl Core {
                 }
                 return true;
             }
+            let w = if popup.is_some() { split(r, &What::Panes).0.w } else { r.w };
+            let many = hit.as_ref().is_some_and(|l| l.is_on_number(m.x - r.x, w));
             let id = hit.and_then(|l| l.pane);
             if let Some(h) = self.held() {
                 let place = id.and_then(|id| self.heading_of(id)).or(id).filter(|p| self.places(h.pane).contains(p));
                 self.keyed().zip(place).into_iter().for_each(|(l, p)| l.at = p);
+            } else if many {
+                self.open_workers(id);
             } else if let Some(id) = id {
                 self.jump(Some(id));
             }
@@ -1296,10 +1319,12 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
         }
         // While he types, Enter is for what he finds and not for what that is under.
         let pane = Some(id).filter(|_| !typed || g.panes.is_empty());
-        out.push(Line { pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, icon });
+        if g.key != LEAD {
+            out.push(Line { pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, icon });
+        }
         for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
             let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
-            if !by_tab {
+            if !by_tab && !r.lead {
                 more += &format!("{dot}tab {}", r.number());
             }
             if !by.is_empty() {
@@ -1336,12 +1361,21 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
         wash,
         ..Default::default()
     });
-    for l in wrap(&r.about, w - 5, 1) {
+    // Two lines, since its start says what it is and its end where it stops.
+    for l in wrap(&r.about, w - 5, 2) {
         out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), plain(draw::DIM))], wash, ..Default::default() });
     }
     let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
     for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
         out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), words)], wash, ..Default::default() });
+    }
+    for (name, state, age) in r.workers.iter().take(WORKERS) {
+        let text = vec![(format!("    {} ", b.mark(state)), b.state(state)), (name.clone(), plain(draw::DIM))];
+        let right = vec![(if age == "now" { String::new() } else { age.clone() }, plain(draw::GREY))];
+        out.push(Line { pane: Some(r.id), text, right, wash, ..Default::default() });
+    }
+    if r.workers.len() > WORKERS {
+        out.push(Line { pane: Some(r.id), text: vec![(format!("    {} more", r.workers.len() - WORKERS), plain(draw::DIM))], wash, ..Default::default() });
     }
     out
 }
@@ -1382,6 +1416,12 @@ impl Line {
         let blank = |x: usize| row.get(x).is_some_and(|c| c.text().is_empty());
         let pin = self.icon.pin.and_then(|_| row.iter().rposition(|c| c.ch == '*')).filter(|x| blank(x + 1)).map(|x| x as u32);
         fx::Icon { pin, ..self.icon }
+    }
+
+    /// Whether column `x` of `w` is on the `+3` of a pane's row, the first of what is at its right.
+    fn is_on_number(&self, x: i32, w: i32) -> bool {
+        let from = w - 1 - self.right.iter().map(|r| columns(&r.0)).sum::<i32>();
+        !self.head && self.right.first().is_some_and(|r| r.0.starts_with('+') && (from..from + columns(r.0.trim_end())).contains(&x))
     }
 
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
