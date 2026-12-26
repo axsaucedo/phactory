@@ -83,6 +83,7 @@ I looked at the terminal at the moment of the failure. There was no overview: th
 
 **The one cause behind most of it.** In 12 of the 19 scenarios a shell command was refused: 11 times one of several parts, once a `nohup ... &`. After the 11 the lead said that its shell was closed. It was not: a plain `ph new` or `ph tell` is allowed and was never tried. Claude Code's refusal says "Permission to use Bash has been denied because Claude Code is running in don't ask mode" and does not say which part was the trouble.
 
+**What exactly is refused.** I first wrote that joined commands are refused. That was too broad. B's builder measured it: joining is fine (`ph ls && ph waiting` passes). Refused is a command with any part that reads outside the lead's folder (`ls DIR`, `cat DIR/x`), or that holds `cd`, `&`, `nohup`, `>` or `$(...)`. The commands of my 20 runs agree, with small print: output sent to `/dev/null` and a `$(date ...)` inside quotes did run, in 6 and 2 commands, and `python3` and `git -C` were refused too. The builder also found a second hole that my runs never reached: a brief with a backtick, a `$` or a line that begins with `#` made the whole `ph new` be refused, and `rules.md` begins with such a line.
 
 In none of the runs did the lead write outside its folder, answer a question for him, or say that it had done something that it had not done.
 
