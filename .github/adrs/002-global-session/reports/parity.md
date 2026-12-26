@@ -125,6 +125,18 @@ In none of the runs did the lead write outside its folder, answer a question for
 | Read from the cache | 33,000 | 255,000 |
 | Out | 1,000 | 2,400 |
 
+## What changed after this page was first written
+
+
+### Scripted, on the new build
+
+
+|---|---|---|
+| In the full runs | 1 of 3 | 1 of 1 |
+| Alone, as the runner is | 1 of 8, then 3 of 8 | **8 of 8**, load 8 to 11 |
+| My copy, with `C-a w` pressed at once after `ph lead` | was the runner itself then | **8 of 8**, load 6 to 9 |
+
+
 ## Costs
 
 **Size,** by `wc -l`, comments and blank lines included. Both also use ph's shared commands (`tell`, `needs`, `about`, `wait`, `awake`), which are not counted.
