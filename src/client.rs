@@ -575,8 +575,12 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     match why {
         Ok(msg) => {
             // A daemon that stops takes its socket with it, and one that was killed leaves it.
-            if msg == DETACHED && self::raw(&sock, r#"{"op":"version"}"#).is_empty() && std::path::Path::new(&sock).exists() {
-                eprintln!("ph: the daemon has died, and with it the programs in its panes; type ph to have the tabs and folders back ({}/daemon.log may say why)", dir());
+            if msg == DETACHED && !proto::answers(&sock, Duration::from_secs(2)) && std::path::Path::new(&sock).exists() {
+                let what = match UnixStream::connect(&sock) {
+                    Ok(_) => "the connection to the daemon has ended, and it did not answer",
+                    Err(_) => "the daemon has died, and with it the programs in its panes; type ph to have the tabs and folders back",
+                };
+                eprintln!("ph: {what} ({}/daemon.log may say why)", dir());
                 return 1;
             }
             let _ = writeln!(std::io::stdout(), "{msg}"); // the terminal may be gone

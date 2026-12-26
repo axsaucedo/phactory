@@ -18,6 +18,8 @@ The daemon was killed or crashed, and the programs in its panes ended with it. `
 
 **Fix:** type `ph`. Tabs, splits and folders come back and agents are resumed. If you did not kill it yourself, the end of `~/.ph/daemon.log` may say why.
 
+"the connection to the daemon has ended, and it did not answer" comes when ph cannot tell what became of it: something still takes connections on its socket, but said nothing for 2 seconds. Type `ph` there too.
+
 ## "could not be read and is kept as"
 
 `~/.ph/layout.json` or `~/.ph/settings.json` was damaged, or edited with a slip. ph went on without it and put the old file beside it, under the name in the message.
