@@ -17,7 +17,6 @@ use crate::rows;
 use crate::stream::Sub;
 use crate::vt::Mode;
 use std::collections::BTreeMap;
-use std::rc::Rc;
 use crate::clock::Instant;
 use std::time::Duration;
 
@@ -483,7 +482,7 @@ impl Core {
         if was.theme() != look.theme() {
             self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
         }
-        if [look::PAD, look::SIDEBAR, look::WIDTH, look::PHANTOM].iter().any(|i| was.get(*i) != look.get(*i)) {
+        if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();
         }
     }
@@ -531,7 +530,6 @@ impl Core {
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
         self.logo = bar.logo;
         let in_lead = lead.is_some_and(|l| l.1);
-        let filled = if in_lead { self.fx.look.filled() } else { Default::default() };
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
         let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1 + counts[1].1], tab: if in_lead { fx::IN_LEAD } else { cur }, lead: lead.map(|l| l.0), row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
@@ -558,9 +556,6 @@ impl Core {
             let from = glide.map_or(span, |g| g.1);
             draw::front_tab(&mut top, (to(from.0, span.0), to(from.1, span.1)), &brush);
         }
-        if in_lead && self.fx.look.on(look::PHANTOM) {
-            draw::fill_tab(&mut top, bar.logo, &brush);
-        }
         // The light round the box in front, on its way from the last one.
         let lit = |id| match glide {
             Some((was, _, u)) if was != focus => if Some(id) == focus { u } else if was == Some(id) { 1.0 - u } else { 0.0 },
@@ -574,7 +569,7 @@ impl Core {
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new(), filled: false };
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
             (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
@@ -637,16 +632,11 @@ impl Core {
                     (false, None) => p.over.as_ref().map_or(String::new(), |o| format!("over {}", self.name_of(Some(o.on)))),
                 };
                 let lit = lit(id);
-                // One that floats has the light of its box round its title.
-                let filled = filled.0 && self.lead() == Some(id) && float.is_none_or(|f| f.0 != id);
                 // Scrolled back, the rows are history and all of them show.
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
                 // The shader puts it to rest with the window too.
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
-                views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked, filled });
-                if filled {
-                    scene.filled = Some(id);
-                }
+                views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
                 ids.push((id, bx, state, float.is_some_and(|f| f.0 == id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
@@ -686,13 +676,10 @@ impl Core {
             scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed, neon });
         }
         let mut g = panes.frame.clone();
-        if filled.1 {
-            draw::fill_rail(&mut g, filled.2, &brush);
-        }
         let mut last = std::mem::take(&mut self.over[kind]);
         let n = above.len();
         for (i, (((id, bx, state, zoomed, neon), view), cells)) in above.into_iter().enumerate() {
-            let title = last[i].draw(&mut g, bx, self.area().x, brush, view, cells);
+            let title = last[i].draw(&mut g, bx, self.side_width(), brush, view, cells);
             // The shader draws one floating box. Under a popup a zoomed pane
             // is to it a pane that covers others.
             if i + 1 == n {
@@ -703,9 +690,7 @@ impl Core {
         }
         last.iter_mut().skip(n).for_each(|o| *o = Default::default());
         self.over[kind] = last;
-        // Beside the strip, so nothing on it moves under that.
-        let rail = self.rail(self.cur);
-        let mut bottom = draw::grid(cols.saturating_sub(rail as u16), 1);
+        let mut bottom = draw::grid(cols, 1);
         // It stays until that program is gone, but for what he types or is told for a moment.
         let stuck = rows::stuck(&self.stuck()).or(self.mac_needs().map(|n| n.0.into()));
         let alarm;
@@ -733,14 +718,10 @@ impl Core {
             says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
             (scene.segs, x) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, says, Some(&ask), &brush);
-            cursor = Cursor { x: x + rail, y: rows as i32 - 1, visible: true, shape: 6 };
+            cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
             scene.segs = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, says, None, &brush).0;
         }
-        if filled.2 {
-            draw::fill_last(&mut bottom, &scene.segs, &brush);
-        }
-        scene.segs.iter_mut().for_each(|s| s.from += rail);
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             scene.sought = draw::sought(&g);
@@ -749,8 +730,7 @@ impl Core {
         }
         self.kept[kind] = Some(panes);
         if let [first, .., last] = &mut g[..] {
-            *first = top.remove(0);
-            Rc::make_mut(last)[rail as usize..].clone_from_slice(&bottom[0]);
+            (*first, *last) = (top.remove(0), bottom.remove(0));
         }
         (g, cursor)
     }
