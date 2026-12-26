@@ -33,7 +33,7 @@ expect J.out~="\"kind\":\"needs\"" J.out~="\"needs\":\"3 decisions wait for you\
 phrun J ls
 expect J.out~="needs you: 3 decisions wait for you"
 # He looks, goes on elsewhere, and it still waits. So it does after another end.
-termkeys T C-a N
+termkeys T C-a n
 expect focus=A A.state=blocked T.row.39~="▲ 1 blocked"
 focus S
 say S sh cue.sh finish

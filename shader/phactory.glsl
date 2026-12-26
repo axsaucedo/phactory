@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 16
+#define VERSION 17
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -145,6 +145,36 @@ float letter(vec3 c) { float k = inkOf(c - PAPER); return clamp(k / max(1.0 - in
 // Only what is written: a title, the tabs and the status line stand on the plain ground, without the picture.
 vec3 plain(vec3 c) { return mix(PAPER, c, smoothstep(FAINT, FAINT * 1.6, inkOf(c - PAPER))); }
 vec3 behind(vec3 c) { return mix(c, PAPER, smoothstep(FAINT * 0.6, FAINT * 1.3, inkOf(c - PAPER))); }
+
+// ---- the phantom's ground -----------------------------------------------------------------------------
+// While he is with the phantom all of the window between the tab bar and the status line stands in the colour of the theme, and with
+// no tab else: a glance says where he is. It comes up from the foot as water does, and runs out the same way. It is light added to what
+// is dark, so letters and what a program paints keep their colours, and a picture behind the text shows through.
+const float FILL = 500.0;       // ms, as in src/fx.rs
+bool FILLS = false, FLOWS = false;                            // there is some of it, and it is on its way
+float SURFACE, RISEN;                                         // where its surface is without the waves; how far up it is, 0 to 1
+void fillAt(float top, float foot) {
+    int n = W(LEAD);
+    float u = age(n >> 8) / FILL;
+    bool up = (n & 16) != 0;
+    FLOWS = u < 1.0; FILLS = up || FLOWS;
+    u = min(u, 1.0); u *= 2.0 - u; RISEN = up ? u : 1.0 - u;
+    SURFACE = mix(foot + CELL.y, top - CELL.y, RISEN);
+}
+vec3 filled(vec3 c, vec2 p, float top, float foot) {
+    if (!FILLS) return c;
+    float d = 1.0, k = inkOf(c - PAPER);
+    if (FLOWS) {
+        float x = p.x / CELL.x, t = NOW / 1000.0;
+        d = p.y - SURFACE - CELL.y * (0.42 * sin(x / 6.5 + t * 9.0) + 0.26 * sin(x / 3.1 - t * 13.0));
+        if (d < -40.0) return c;
+    }
+    // One colour, the first of the theme: with the turning ones it had bands, and the pink one looked like an error. A pale one is made less so, or it is grey.
+    vec3 hue = C1 - 0.40 * min(C1.r, min(C1.g, C1.b));
+    c += hue * mix(0.22, 0.35, (p.y - top) / (foot - top)) * smoothstep(-1.0, 1.0, d) * (1.0 - smoothstep(0.10, 0.70, k));
+    // The surface: a line in the theme's colours, light under it, and a little over it.
+    return FLOWS ? stroke(c, mix(field(p), vec3(1.0), 0.25), aa(abs(d), 1.5) * (1.0 - 0.7 * k), exp(-abs(d) / (d > 0.0 ? 26.0 : 7.0)) * 0.42) : c;
+}
 
 // ---- the selection ------------------------------------------------------------------------------------
 // One look for all that is selected, whoever drew it: a dark band in the colour of its place, with a neon line round
@@ -497,7 +527,7 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
 // ---- icons ----------------------------------------------------------------------------------------------------
 // The signs of the sidebar and the numbers of the tabs, drawn over their cells. Every glyph is lines round 0, 0 in
 // a box from -1 to 1 that it fills evenly to both sides, so that it is in the middle of its cap.
-// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 and 14 the switch, 15 settings, 16 keys, 17 search, 18 a pin, 20 the space bar.
+// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 history, 14 the switch, 15 settings, 16 keys, 17 search, 18 a pin, 20 the space bar.
 // g and v: which, and where in that box. px: how many pixels 1 is.
 float sdIcon(int g, vec2 v, float px) {
     #define L(a, b, c, d) sdSeg(v, vec2(a, b), vec2(c, d))
@@ -520,7 +550,8 @@ float sdIcon(int g, vec2 v, float px) {
         return min(O(0., 0., .58), sdSeg(length(v) * vec2(cos(a), sin(a)), vec2(.66, 0.), vec2(1., 0.)));
     }
     if (g == 16) return min(min(A(0., -.48, .52, 282.5, 102.5), L(.471, -.26, .12, .10)), min(L(.12, .10, 0., .38), L(0., .98, 0., 1.)));
-    if (g == 13 || g == 14) return max(sdSeg(v, vec2(-.50, 0.), vec2(.50, 0.)) - .46, .52 - length(v - vec2(g == 13 ? .50 : -.50, 0.)));   // a pill, its knob at one end
+    if (g == 13) return min(min(A(0., 0., 1., 20., 145.), min(L(-1.12, -.88, -.97, -.26), L(-.97, -.26, -.36, -.42))), min(L(0., -.55, 0., .04), L(0., .04, .42, .30)));   // a clock that goes back
+    if (g == 14) return max(sdSeg(v, vec2(-.50, 0.), vec2(.50, 0.)) - .46, .52 - length(v - vec2(-.50, 0.)));   // a pill, its knob at one end
     if (g == 17) return min(O(-.24, -.24, .76), L(.30, .30, 1., 1.));
     if (g == 20) return min(L(-1., .42, 1., .42), min(L(-1., -.42, -1., .42), L(1., -.42, 1., .42)));
     if (g == 18) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
@@ -546,7 +577,8 @@ vec3 tile(vec3 col, vec2 p, vec2 at, float lit, float on) {
 }
 // How much of a letter of the terminal's is at v from the middle of its cell.
 float letterAt(vec2 v, vec2 mid) {
-    return abs(v.x) < CELL.x * 0.5 ? clamp(inkOf(src(floor(mid + v) + 0.5) - PAPER) / max(SHADE, 0.1), 0.0, 1.0) : 0.0;
+    float k = clamp(inkOf(src(floor(mid + v) + 0.5) - PAPER) / max(SHADE, 0.1), 0.0, 1.0);
+    return abs(v.x) < CELL.x * 0.5 ? FILLS ? smoothstep(0.30, 1.0, k) : k : 0.0;
 }
 // An icon with its upper left corner at `at`: a hole in a soft tile. A pin is alone.
 vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
@@ -976,6 +1008,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     SHELF = PAD > 0 ? floor(CELL.y * 0.12) : 0.0;
     float bodyTop = ORG.y + CELL.y + SHELF, foot = ORG.y + CELL.y * (GRID.y - 1.0);
     bool wide = p.x >= ORG.x && p.x < ORG.x + GRID.x * CELL.x, body = p.y >= bodyTop && p.y < foot && wide;
+    fillAt(bodyTop, foot);
     NAME = vec4(0.0); NAMEAGE = 1e6;
     if (actI < nPanes && FOCUSED && lo12(W(14)) > hi12(W(14))) {
         float y = ORG.y + lo12(W(PANES + actI * 6)) * CELL.y;
@@ -1077,13 +1110,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         v = abs(p - (pop.xy + pop.zw) * 0.5); plainText = plainText || (v.x < h.x && v.y < h.y);
     }
     if (body && plainText && (p.y < pickRows.x || p.y >= pickRows.y) && !neonAt(p)) {
-        bool flies = ring && ra < MOVE && bare;
-        if (swA >= MOVE && !flies) return;
+        bool flies = ring && ra < MOVE && bare, ground = bare || p.x < sideEnd;   // the text of a popup stands on its own
+        if (swA >= MOVE && !flies) { if (FILLS && ground) fragColor = vec4(filled(rawA.rgb, p, bodyTop, foot), rawA.a); return; }
         vec2 q = p.x < sideEnd ? p : p - slid;
         if (!flies || abs(sdRound(q, ringL, CELL.x * 0.8)) >= 60.0) {
             if (swA < MOVE && p.x >= sideEnd) col = mix(PAPER, src(q), faded);
             if (smear > 0.0 && inside(q, ringL)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);
-            fragColor = vec4(col, rawA.a);
+            fragColor = vec4(ground ? filled(col, p, bodyTop, foot) : col, rawA.a);
             return;
         }
     }
@@ -1187,12 +1220,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             }
             if (smear > 0.0 && inside(q, L)) col = shine(col, cycle(DRIFT + (q.x + q.y) / 2600.0), smear * 0.10);   // the travelling pane of light
         }
+        col = filled(col, p, bodyTop, foot);
         if (lift > 0.0) {
             NAME = vec4(0.0);
             if (popOpen && FOCUSED) { NAME = vec4(ORG.x + hi12(W(14)) * CELL.x, pop.y, ORG.x + lo12(W(14)) * CELL.x, pop.y + CELL.y); NAMEAGE = 1e6; }
             col = popup(col, p, pop, popOpen, lift, popSince & 127, float(popBox & 0xf) * 2.0);
         }
-    }
+    } else if (p.y >= bodyTop && p.y < foot) col = filled(col, p, bodyTop, foot);      // beside the cells, to the edge of the window
 #endif
     fragColor = vec4(col, rawA.a);
 }

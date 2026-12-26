@@ -67,7 +67,7 @@ phrun K look sidebar=off
 expect T.row.0~=" 1 " T.row.0~=" 2 " T.row.0~=" 3 " T.row.0!~=" 4 "
 termkeys T M-3 M-4
 expect focus=B
-termkeys T C-a n
+termkeys T C-Tab
 expect active=1
 termkeys T C-S-Tab
 expect active=3

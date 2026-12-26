@@ -439,3 +439,8 @@ Appended as they happen, newest last.
 - 2026-12-26. Hidden sessions. `ph show` had a meaning, a session found by `ph find`. The names of panes and the ids of sessions do not overlap, so the word has both.
 - 2026-12-26. Hidden sessions. `make shader-check` stops at the icon of a heading in the sidebar, which left with the list of panes the same day; it stops before the checks after it.
 - 2026-12-26. Workflows. `less` loses a key typed in its first moment, so a workflow that opens a page and presses `q` at once passes on some runs only. Closing the page with ph's own key does not depend on it.
+- 2026-12-26. The first trial. Of the 5 things that did not come, most were the demo and not ph: `phfake` runs `ph needs` through `PH_BIN`, which only the test runner sets, and without it only prints "No such file or directory" in its own pane. A demo is run once as he will run it, and what it says will come is a workflow (`dm01`).
+- 2026-12-26. The first trial. A new ph only writes notifications down (`mode=log`). A step that says "a banner comes" has to say that first, or turn them on.
+- 2026-12-26. The first trial. The keys and states in the `log.jsonl` of the staging copy told in a minute what he had pressed and what had come of it. Read that before guessing.
+- 2026-12-26. The first trial. Where a name can come from the program, it will one day: every test ran its stand-in as `claude`, so no test had seen a session called `phfake`.
+- 2026-12-26. The shader. A ground in the turning colours has bands, and the pink one looks like an error. One tone of the theme, with the grey taken out of a pale one, is calm in all three themes.

@@ -7,6 +7,8 @@
 # list shows the tabs meanwhile, whatever it is by. It is ph move-pane underneath.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own
 term T 160 40
 term G 160 40 +shader
@@ -90,7 +92,7 @@ expect list_at= active=3 tab.2.panes=A,D T.screen!~="moving"
 termkeys T C-a m j m
 expect view=overview T.screen~="moving"
 termkeys T Escape Escape
-termkeys T C-a w h m
+termkeys T C-a w Down Up h m
 expect T.row.39~="select a pane first"
 termkeys T Escape Escape
 # C-a x in the sidebar closes no pane, as it did when it had them all.
@@ -113,7 +115,7 @@ expect side_at= side=0 D.size=158x36
 # In the overview m does the same, and no program is resized for it.
 termkeys T C-a w
 expect view=overview list_at=D
-termkeys T m
+termkeys T Down Up m
 expect view=overview list_at="heading 3 three" T.screen~=" moving " D.size=158x36
 termkeys T Escape
 expect view=overview list_at=D

@@ -1,0 +1,33 @@
+# Under what waits is History: all that has left the list, the last first, to search in. It is the palette with its `!`, so
+# there is one list of it and Enter does there what it does in the palette.
+ref: the owner, 2026-12-26, after his first trial: "i cant see the histody nor hidden in the sidebar" and "historyin the notifications view, in the sidebar"
+size 120 36
+term T 120 36
+phrun L look sidebar=on width=20
+newtab sound fake:claude agent --session-id s-sound
+newtab water fake:claude agent --session-id s-water
+tab 1
+say sound work
+say sound finish
+say water ask
+expect sound.state=done water.state=blocked
+expect T.row.30~="│ !  History       │"
+focus sound
+focus water
+say water y
+expect water.state=working T.screen~="│ Nothing waits"
+tab 1
+termkeys T C-a m C-j
+expect side_at=history T.row.30~="▌!  History "
+termkeys T Enter
+expect@10 T.screen~="╭─ history ─" T.screen~="find> !" T.screen~="water  permission: edit main.go" T.screen~="sound  finished" T.screen~=" answered "
+termkeys T s o u n
+expect@10 T.screen~="sound  finished" T.screen!~="water  permission"
+# Enter goes to that session. Escape leads back to the row.
+termkeys T Enter
+expect@10 popup= focus=sound
+tab 1
+termkeys T C-a m C-j Enter
+expect@10 T.screen~="find> !"
+termkeys T Escape
+expect@10 popup= side_at=history unhandled=0

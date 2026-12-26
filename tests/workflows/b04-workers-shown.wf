@@ -4,6 +4,8 @@
 # workers has nothing to open, and in a search Space is a letter.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own, after the owner, 2026-12-25: "when you run multiple subagents here, they are actually not visible in phactory"
 size 140 40
 newtab S /bin/sh
@@ -20,7 +22,7 @@ say A report state=working,app=claude-code
 say A report state=working,app=claude-code,id=a1,title=writer one
 say A report state=working,app=claude-code,id=a2,title=reader two
 expect A.state=working T.row.11~="lead" T.row.11~=" +2 " T.screen!~=" writer one"
-termkeys T j
+termkeys T Down
 expect list_at="heading 2 lead"
 termkeys T Space
 expect T.screen!~=" writer one"
@@ -73,7 +75,7 @@ say A report state=working,app=claude-code,id=c4,title=w4
 say A report state=working,app=claude-code,id=c5,title=w5
 say A report state=working,app=claude-code,id=c6,title=w6
 say A report state=working,app=claude-code,id=c7,title=w7
-termkeys T k k Space
+termkeys T Up k Space
 expect list_at=A T.screen~=" w6" T.screen!~=" w7" T.screen~="1 more"
 # All of them end: nothing is left.
 say A report state=done,app=claude-code

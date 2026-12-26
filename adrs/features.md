@@ -50,6 +50,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | A pane changes places with the next pane of its tab, or the one before, going round at the ends, as in tmux. It keeps its program and the focus. | `C-a }`, `C-a {`, `ph swap-pane <pane> [--back]` | `f2d` |
 | Put the tabs in another order, or close one with all its panes. | `ph move-tab`, `ph close-tab`; a tab by its number, its name or `last` | `f2b`, `j05`, `j29` |
 | Have a whole window opened and arranged in one call, such as 15 sessions after a crash: what is missing is opened, what is elsewhere is moved, nothing is closed, and doing it twice does nothing. | `ph apply FILE`, with `--dry` to see it first; mostly for agents | `j27`, `j28`. Fakes only. |
+| Hide a session: it leaves the tab row and runs on. Find it in the overview under `hidden`, by project and under the session that opened it, or in the palette; visit it, and it is hidden again once you leave; or give it a tab for good. | `C-a b`, `ph hide`, `ph new --hidden`; Enter on its row, `C-a n`, `ph focus`; `C-a b` again, `ph show` | `hd01`, `hd02`, `hd05`, `hd06`. Fakes only; the tab of a visit looked at once off screen through the shader, not in Ghostty. Owner: to review. |
 | Name a tab yourself. Type over the old name, or press Tab to edit it. | `C-a ,`, `ph rename-tab <tab> <name>` | `t01`. Owner: works. |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
@@ -135,6 +136,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
 | Shrink the list to a line for each project or tab, but your own, and expand it again. | `C-a e`, or `e` in the overview | `o23`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
+| Search in the overview as soon as it opens, and move in it with `h j k l` after an arrow. | `C-a w` and type; `/`, a click on its first row, or typing while that is selected; `C-a /` from anywhere; Enter goes to the match, Escape ends it | `o13`, `o21`, `o36`, `k03`. Fakes only. |
 | Find a tab past the ninth by its number. | a number in the overview or the sidebar, then Enter: `C-a w 1 2` | `o19`. Fakes only. |
 | See what each session is for and where it ends, in a line under it, and set that line. | `ph about [PANE] TEXT`, `ph new --about TEXT`; the overview, `ph ls`, `about` in `ph ls --json` | `o32`. Fakes only. |
 | Find the phantom, and then what needs you, at the top of the overview: the one that waits longest first, with its project or tab, below what you pinned. | `C-a w` | `o33`, `o34`, `o07`. Fakes only. |
@@ -155,6 +157,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Have a phantom hear at once that a session it waits for needs you, and for what. | automatic: `ph wait PANE` ends and says so | `j12` |
 | Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
 | Find again what waited and is gone from the list: when, how it ended and after how long, by a word of it. | `ph waiting --history [TEXT]`; `C-a f` and `!`, where Enter goes to the session | `wl04`. Fakes only. |
+| See what is still open as a list: who waits for you, since when and why, the newest first. | `ph waiting`; `C-a n` goes round the same panes | `a15` |
 | See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
 | Get one notification and not two when a Claude Code hook of your own shows them too. | `ph setup --hook` | `s06`, with a throwaway `~/.claude` |
 | Install the app that shows them, signed on your Mac. Without it notifications can't be switched on, and ph says so. | `ph setup --notify` | `a05`, `a06`, `s05`, with stand-ins for signing. Owner: built, signed and installed. |
@@ -226,6 +229,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g03`. Real: Ghostty, with our own reader only. |
+| Have an agent open a page for you without being interrupted: it waits over the agent's own pane, and the agent's row says so until you close it. | the agent runs `ph view FILE`; `C-a n` goes there | `g17`. Fakes only. |
 | Move the page you read out of the popup, beside the pane or into a tab of its own, or give it the whole window. It stays where you were, with your notes. | `C-a s`, `C-a i`, `C-a c`, `C-a !`; `C-a z` and again back | `g14`. Fakes only. |
 | Print a page into the output, as `cat` would. It scrolls away and comes back, and what you copy from it is its text. | `ph view --print FILE`, or into it from a pipe | `g07`. Real: Ghostty. |
 
@@ -296,6 +300,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |
 | See what each plugin has, and what is wrong with one, in words that say what to do. | `ph plugins`, `--json` | `pl07`, `pl14`, `pl18` |
 | Have a plugin show something all the time: a line in the sidebar, or words in the status line. | `feed`, then `entry` and `status` | `pl08`, `pl09`. Real: free space, and how many worktrees are finished. |
+| See agents that run without a pane among the others, be told when one asks, and open it to answer. | `row` in a feed; `C-a n`, `ph focus` | `pl10` to `pl12`, `pl17`, `pl19` to `pl21`, `pl24` to `pl26`. Made-up sessions only. |
 | See an agent that ph does not know by the name it gives itself. | OSC 7501, `app` | `pl15` |
 | Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
 

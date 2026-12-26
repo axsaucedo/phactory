@@ -309,6 +309,11 @@ pub struct Pane {
 }
 
 impl Pane {
+    /// What it was called when it was opened, or nothing if ph numbered it.
+    pub(super) fn given(&self) -> &str {
+        if self.name.strip_prefix('p').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) { "" } else { &self.name }
+    }
+
     /// Feed the program's output to the terminal. `shown`: someone sees this
     /// pane, so the last frame it finished is kept if another has begun.
     /// `pictures`: some window shows them.
@@ -429,7 +434,7 @@ impl Pane {
         self.state == "blocked" && self.kind != NEEDS
     }
 
-    /// It waits for the owner: what the status line counts and C-a N visits.
+    /// It waits for the owner: what the status line counts and C-a n visits.
     pub(super) fn waits(&self) -> bool {
         matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen) || self.kind == NEEDS
     }

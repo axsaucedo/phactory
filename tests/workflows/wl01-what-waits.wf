@@ -2,12 +2,15 @@
 # to read, in each the longest wait first with its age, who it is and its words. The four states of the drawing
 # (the second ADR page of round 3), at 34 columns and at 20. The owner, 26 December 2026, of the variant by urgency: "ok"; before
 # that day the sidebar had every pane under its project or tab.
+# 26 December 2026: what holds up work is amber and no age is red. The owner, after his first trial: "first they are red and shoul dbe yellow".
+# 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
+# 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
 ref: the owner, 2026-12-26: "i want to have an actual visual thing that i can see clearly what is waiting. because this is what i missed several times today"
 term T 140 40
 expect clients=1 tabs=1
 phrun L look sidebar=on
 # 1. Nothing waits.
-expect T.row.2~="│ /  search" T.row.3~="│ +  New " T.row.4~="│ @  Automations" T.row.5~="│ #  Projects" T.row.6~="│ ────" T.row.7~="│                                │" T.row.8~="│ Nothing waits for you.         │" T.row.33~="│ ────" T.row.34~="│ 0 sessions  " T.row.35~="│ 0 work, 0 idle           C-a w │" T.row.36~="│ =  Settings" T.row.37~="│ ?  Keys"
+expect T.row.2~="│ /  search" T.row.3~="│ +  New " T.row.4~="│ @  Automations" T.row.5~="│ #  Projects" T.row.6~="│ ────" T.row.7~="│                                │" T.row.8~="│ Nothing waits for you.         │" T.row.32~="│ ────" T.row.33~="│ !  History " T.row.34~="│ 0 sessions  " T.row.35~="│ 0 work, 0 idle           C-a w │" T.row.36~="│ =  Settings" T.row.37~="│ ?  Keys"
 phrun W waiting
 expect W.out="no pane is waiting for you"
 # 2. Five rows of all kinds, with their ages.
@@ -45,12 +48,12 @@ expect exec.state=done
 advance 1320000
 say other work
 expect other.state=working
-expect T.row.1~="╭─ overview ─" T.row.7~="│ HOLDS UP WORK                2 │" T.row.8~="2D engine               5h12 │" T.row.9~="│   May round 2 start as         │" T.row.10~="│   proposed?  " T.row.11~="deps-check              3h24 │" T.row.12~="│   Import what was read, or" T.row.13~="│   finish the scan first?"
+expect T.row.1~="╭─ waiting ─" T.row.7~="│ HOLDS UP WORK                2 │" T.row.8~="2D engine               5h12 │" T.row.9~="│   May round 2 start as         │" T.row.10~="│   proposed?  " T.row.11~="deps-check              3h24 │" T.row.12~="│   Import what was read, or" T.row.13~="│   finish the scan first?"
 expect T.row.15~="│ BROKE OFF                    1 │" T.row.16~="harness                 3h08 │" T.row.17~="│   killed at " T.row.17~=", work was" T.row.18~="│   running" T.row.20~="│ TO READ                      2 │" T.row.21~="phactory                6h05 │" T.row.22~="│   the guide is ready" T.row.23~="shop                     22m │" T.row.24~="│   done. 14 tests pass"
 expect T.row.34~="│ 6 sessions  " T.row.35~="│ 1 work, 0 idle"
-# The colours are those of the states: red for what holds up work and what broke off, green for what is done, and in a
-# heading the light of that range. An age there turns from grey to amber in an hour and to red in four; that of what is to read is green.
-expect T.sgr.2.7~="38;2;255;95;95" T.sgr.14.7~="38;2;255;128;128" T.sgr.2.15~="38;2;255;96;96" T.sgr.29.8~="38;2;255;92;92" T.sgr.29.23~="38;2;41;201;121"
+# The colours are those of the states: amber for what holds up work, red for what broke off, green for what is done, and in a
+# heading the light of that range. The age of a question turns from grey to amber in an hour, and the others have the colour of their state.
+expect T.sgr.2.7~="38;2;251;185;43" T.sgr.14.7~="38;2;255;214;72" T.sgr.4.8~="\x1b[0;1;38;2;230;230;230" T.sgr.2.15~="38;2;255;96;96" T.sgr.29.8~="38;2;251;183;41" T.sgr.29.16~="38;2;255;92;92" T.sgr.29.23~="38;2;41;201;121"
 # The count and `ph waiting` are the same rows, the newest first.
 expect T.row.39~="▲ 2 blocked" T.row.39~="✕ 1 error" T.row.39~="● 2 done"
 phrun W waiting --json

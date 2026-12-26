@@ -15,7 +15,7 @@ use std::time::Duration;
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 16;
+pub const VERSION: u32 = 17;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -39,6 +39,8 @@ const TICK: u32 = 8;
 const SMOOTH: u32 = 16;
 /// How long one more agent at work or waiting takes to show at the right of the tab bar.
 const COUNT: u32 = 350;
+/// How long the ground of the phantom's tab takes to fill, and to run out again.
+const FILL: u32 = 500;
 /// How long the cursor's smear and its flare last, as in the shader. A smear
 /// belongs to the owner if he did something this short a time before.
 const SMEAR: u32 = 250;
@@ -298,6 +300,8 @@ pub struct Fx {
     press: ((i32, i32), Ev),
     /// How many agents work and how many are blocked: before, now, since when.
     counts: ([f64; 2], [f64; 2], Ev),
+    /// The phantom is in front, and since when its ground rises or, else, falls.
+    fill: (bool, Ev),
     /// The lit rows of a list, where their light comes from (first row, how many), since when.
     row: (Option<RowAt>, [f64; 2], Ev),
     /// The popup as it is or last was, whether it is open, since when.
@@ -395,6 +399,7 @@ impl Fx {
             pick: (draw::Picked::default(), Pick::None, Ev::default()),
             press: Default::default(),
             counts: Default::default(),
+            fill: Default::default(),
             row: Default::default(),
             popup: Default::default(),
             ticked: 0,
@@ -549,6 +554,7 @@ impl Fx {
         if !same_tab && !first && !resized && !still {
             self.switch = (if s.tab.wrapping_add(1) > self.last.tab.wrapping_add(1) { 2 } else { 1 }, self.start(MOVE));
         }
+        self.update_fill(s.tab == IN_LEAD, first || resized || still, now);
         self.update_tabs(&s, first || resized || still, now, still);
         self.update_segs(&s, first || resized || still, now);
         self.update_pick(&s, still);
@@ -591,6 +597,18 @@ impl Fx {
     fn lit_row(&self, now: u32) -> [f64; 2] {
         let (to, u) = (self.row.0.map_or([0.0; 2], |r| [r.y as f64, r.h as f64]), self.row.2.at(now));
         [0, 1].map(|i| self.row.1[i] + (to[i] - self.row.1[i]) * u)
+    }
+
+    /// He comes to the phantom, or leaves it. Turned round half way, it goes on from where it is: the shader has `u * (2 - u)`
+    /// of the way behind it after `u` of the time, up or down, and this is that solved for what is left of the way.
+    fn update_fill(&mut self, front: bool, jump: bool, now: u32) {
+        if front == self.fill.0 && !jump {
+            return;
+        }
+        let u = if self.fill.1.t == 0 { 1.0 } else { ((now - self.fill.1.t) as f64 / FILL as f64).min(1.0) };
+        let left = 1.0 - (u * (2.0 - u)).sqrt();
+        let since = if jump { Ev::default() } else { Ev { t: now - (left * FILL as f64) as u32, ..self.start(FILL) } };
+        self.fill = (front, since);
     }
 
     /// The two counts on their way from what they were, so that nothing jumps.
@@ -805,7 +823,7 @@ impl Fx {
         let now = self.now();
         if now >= self.until {
             self.settled = true;
-            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
+            for e in self.panes.values_mut().flat_map(|p| [&mut p.geo, &mut p.st]).chain(self.tabs.values_mut().map(|t| &mut t.st)).chain([&mut self.tabs_ev, &mut self.ring.1, &mut self.tab.2, &mut self.switch.1, &mut self.segs.2, &mut self.note.2, &mut self.pick.2, &mut self.press.1, &mut self.counts.2, &mut self.fill.1, &mut self.popup.2, &mut self.row.2, &mut self.power.2]) {
                 e.t = 0;
             }
         }
@@ -872,7 +890,7 @@ impl Fx {
         w[20] = if rolls { (self.roll * 256.0).round() as i32 as u32 & 0xff_ffff } else if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
         w[21] = if l.on(FLOW) { (self.flow / 4.0) as u64 as u32 & 0xff_ffff } else { 0 };
         w[22] = two(win.cols as i32, win.rows as i32);
-        w[LEAD_AT] = s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state_no(state));
+        w[LEAD_AT] = self.fill.1.stamp(now) << 8 | s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state_no(state));
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;

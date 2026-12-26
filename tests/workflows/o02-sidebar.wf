@@ -9,6 +9,8 @@
 # the fixed entries (o05), in the seventh row of the window.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
+# 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
 ref: own
 term T 140 40
 expect clients=1 tabs=1 side=0
@@ -23,10 +25,10 @@ expect side=34 side_at=search p1.size=51x36 p1.prog=51x36 p1.pos=35,2 A.size=51x
 # Escape goes back to the pane and leaves it open. C-a W is no key any more.
 termkeys T Escape C-a W
 expect side=34 side_at= focus=p1 unhandled=1
-expect T.row.1~="╭─ overview ─" T.row.8~="│ Nothing waits for you."
+expect T.row.1~="╭─ waiting ─" T.row.8~="│ Nothing waits for you."
 # It says what happens as it happens, also in another tab, and nothing is typed. An agent that only works is no row.
 say B ask
-expect T.row.7~="│ HOLDS UP WORK                1 ││" T.sgr.3.8~="38;2;255;92;92" T.row.8~="phfake" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
+expect T.row.7~="│ HOLDS UP WORK                1 ││" T.sgr.3.8~="38;2;251;183;41" T.row.8~="docs" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
 say B y
 expect B.state=working T.row.8~="Nothing waits for you."
 say A work
@@ -104,7 +106,7 @@ termkeys T C-a m C-l
 expect side_at= focus=B
 # A click goes to the pane that waits; the wheel moves the list and no pane.
 say A ask
-expect A.state=blocked T.row.8~="phfake"
+expect A.state=blocked T.row.8~="› A "
 termraw T "\x1b[<0;10;10M\x1b[<0;10;10m"
 expect active=1 focus=A
 say A y
@@ -122,7 +124,7 @@ expect side=48 B.size=90x36
 termkeys T C-a m
 expect side=48 side_at=search
 termkeys T C-a m
-expect side=0 side_at= focus=B B.size=138x36 T.row.1!~="overview"
+expect side=0 side_at= focus=B B.size=138x36 T.row.1!~="waiting"
 # With the overview or a popup open it closes that and goes to the sidebar.
 termkeys T C-a w
 expect list_at=B
@@ -132,9 +134,9 @@ termkeys T Escape
 crash
 expect side=48 B.size=90x36
 term U 140 40
-expect U.row.1~="╭─ overview ─" U.row.8~="Nothing waits"
+expect U.row.1~="╭─ waiting ─" U.row.8~="Nothing waits"
 termsize U 109 40
-expect side=48 B.size=59x36 U.row.1~="╭─ overview ─"
+expect side=48 B.size=59x36 U.row.1~="╭─ waiting ─"
 termkeys U C-a m
 expect list_at= side=48 side_at=search
 termkeys U Escape C-h
@@ -145,7 +147,7 @@ termkeys U C-a m Escape
 expect side=48
 # Narrower than two of its width, it and the panes have a half each.
 termsize U 80 40
-expect side=40 B.size=38x36 U.row.1~="╭─ overview ─" U.row.3~="│ +  New"
+expect side=40 B.size=38x36 U.row.1~="╭─ waiting ─" U.row.3~="│ +  New"
 termsize U 30 40
 expect side=15 B.size=13x36 U.row.3~="│ +  New"
 termsize U 12 12

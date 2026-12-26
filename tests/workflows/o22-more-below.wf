@@ -4,6 +4,9 @@
 # Here are 10 tabs with 15 panes, three of them of no project.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
+# 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 ref: own
 term T 160 30
 term G 160 30 +shader
@@ -18,12 +21,12 @@ phrun F focus shop1
 termkeys T C-a w
 expect list_at=shop1 T.row.7~="▌" T.screen~="│ shop " T.screen~="│ ↓  3 more below   " T.screen!~="more above"
 # j goes on through it: the list moves, and what is selected is never under one of the two.
-termkeys T j j j j j j j j j j j j j
-expect list_at=infra2 T.screen~="▌ › phfake · tab 6"
+termkeys T Down j j j j j j j j j j j j
+expect list_at=infra2 T.screen~="▌ › infra2 · phfake · tab 6"
 termkeys T j
 expect list_at="heading misc" T.screen~="▌misc · temporary, loose" T.screen~="more below"
 termkeys T j j j
-expect list_at=loose3 T.screen~="▌   bash · tab 9 · usr" T.screen~="│ misc · temporary, loose" T.screen!~="more below" T.screen~="more above"
+expect list_at=loose3 T.screen~="▌   loose3 · bash · tab 9 · usr" T.screen~="│ misc · temporary, loose" T.screen!~="more below" T.screen~="more above"
 termkeys T j
 expect list_at=loose3
 # And back, to where nothing is above.

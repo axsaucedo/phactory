@@ -3,6 +3,8 @@
 # move. A heading that is closed has its count and the mark of the one that waits, as when he closes it himself (o09).
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own
 term T 160 40
 expect clients=1 tabs=1
@@ -18,7 +20,7 @@ termkeys T C-a w
 expect infra.state=blocked T.row.7~="│ shop " T.row.7~="▾ " T.row.11~="│ docs " T.row.11~="▾ " T.row.15~="│ infra " T.row.15~="▾ "
 # e, about what is selected, which is who waits.
 expect list_at=infra
-termkeys T e
+termkeys T Down Up e
 expect list_at=infra T.row.7~="2 ▸ " T.row.8~="2 ▸ " T.row.10~="│ infra " T.row.10~="▾ "
 termkeys T e
 expect list_at=infra T.row.7~="▾ " T.row.11~="▾ " T.row.15~="▾ "
@@ -34,7 +36,7 @@ expect list_at="heading infra" T.row.15~="▌infra" T.row.15~="▾ "
 termkeys T Escape
 # From a pane it opens the overview, and it is about the pane in front.
 expect view= focus=docs
-termkeys T C-a w e
+termkeys T C-a w Down Up e
 termkeys T e Escape
 termkeys T C-a e
 expect view=overview T.screen~=" 2 ▸ "

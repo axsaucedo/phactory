@@ -360,7 +360,7 @@ def icons(d, c, sh):
     for y in range(ROWS):
         w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
         if w: at(2, y)
-    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 6 and least > 20           # the tabs, and search, New, Automations, Projects, Settings and Keys
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 7 and least > 20           # the tabs, and search, New, Automations, Projects, History, Settings and Keys
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
     out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
@@ -391,6 +391,31 @@ def icons(d, c, sh):
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
     c.type(b"\x1b[27u"); d.look("sidebar=off colours=always"); c.run(0.6)
+    return out
+
+def ground(d, c, sh):
+    """With the phantom all between the two bars stands in the theme's colour, in every theme, and letters can be read on it; it
+    comes up from the foot in half a second and goes the same way; the bars and what is over its surface stay as they are."""
+    out = {}
+    d.look("colours=off motion=on sidebar=on width=34 pad=0"); d.agent("newtab", "phantom"); d.say("phantom", "work"); c.run(1.2)
+    def draw(pal, ms=None, front=None):
+        p = list(pal); n = p[16 + 229]
+        if front is not None: n = n & ~16 | front << 4
+        p[16 + 229] = n & 0xff | (0 if ms is None else (((p[17] - ms) // 4 & 0xffff) or 1) << 8); return np.asarray(sh.run(im, p)).astype(int)
+    low, seen = 99.0, []
+    for theme in ("purple", "three", "ice"):
+        d.look(f"theme={theme}"); c.run(0.9); im = c.image(); raw = np.asarray(im).astype(int); a, none = draw(c.pal), draw(c.pal, front=0)
+        spot = [a[y * CH + 16, 80 * CW + 8] for y in (6, 16, 28)]; seen.append(spot[1]); low = min(low, *(contrast((187, 187, 187), s) for s in spot))
+        dark = none[2 * CH:-CH - 6].max(axis=2) < 12; far = np.abs(a - none).max(axis=2); part = float((far[2 * CH:-CH - 6][dark] > 20).mean())
+        out[f"the phantom, {theme}: all of the ground is filled ({part:.3f})"] = part > 0.999 and min(int(s.max()) for s in spot) > 34
+        out[f"the phantom, {theme}: the two bars are as without, but for the φ"] = far[:CH, 9 * CW:].max() == 0 and far[-CH:].max() == 0
+        ink = raw[2 * CH:5 * CH, 36 * CW:60 * CW].max(axis=2) > 170; out[f"the phantom, {theme}: bright letters are as they were"] = ink.sum() > 100 and np.abs(a - raw)[2 * CH:5 * CH, 36 * CW:60 * CW].max(axis=2)[ink].max() < 12
+    out[f"the phantom: text on it can be read (contrast {low:.1f})"] = low > 6
+    out["the phantom: each theme has its own colour"] = min(int(np.abs(x - y).max()) for x, y in ((seen[0], seen[1]), (seen[1], seen[2]), (seen[0], seen[2]))) > 10
+    def height(o): f = (np.abs(o - none)[:, 80 * CW + 8].max(axis=1) > 25); return int(f.sum())
+    up = [height(draw(c.pal, ms)) for ms in (20, 100, 200, 350, 520)]; down = [height(draw(c.pal, ms, 0)) for ms in (20, 100, 200, 350, 520)]
+    out[f"the phantom: it rises from the foot {up}"] = up == sorted(up) and up[0] < 200 and up[-1] > (ROWS - 4) * CH; out[f"the phantom: and runs out {down}"] = down == sorted(down, reverse=True) and down[-1] == 0 and down[0] > 600
+    d.look("theme=purple sidebar=off"); d.do("kill", pane="phantom"); d.do("focus", pane="a"); c.run(0.8)
     return out
 
 def presses(d, c, sh):
@@ -453,7 +478,7 @@ def check(d, c, sh):
     for what, ok in cursors(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, ok in (icons(d, c, sh) | presses(d, c, sh)).items():
+    for what, ok in (icons(d, c, sh) | presses(d, c, sh) | ground(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")

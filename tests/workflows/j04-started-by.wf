@@ -8,6 +8,7 @@
 # and when the one that opened it closes the mark goes.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -25,11 +26,11 @@ tab 1
 termkeys T C-a w
 # By project, in the order of the layout: all are in one, but for the three in /usr, which is no project. An
 # agent that opened something is named by its name, a shell by its tab's.
-expect T.row.8~="   phfake · tab 1" T.row.9~="│    bash · tab 2" T.row.10~="│    bash · tab 2 ← work" T.row.11~="│    bash · tab 5" T.row.13~="│ misc " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    bash · tab 3 ← work" T.row.16~="│    bash · tab 4 ← usr"
+expect T.row.8~="   phfake · tab 1" T.row.9~="│    A · bash · tab 2" T.row.10~="│    side · bash · tab 2 ← work" T.row.11~="│    other · bash · tab 5" T.row.13~="│ misc " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    kid · bash · tab 3 ← work" T.row.16~="│    grandkid · bash · tab 4 ← usr"
 # By tab each is in its own, and none is moved in.
 phrun L look group=tabs
-expect T.row.7~="│ 1 shop " T.row.8~="   phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    bash" T.row.13~="│    bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    bash ← work" T.row.18~="│ 4 " T.row.19~="│    bash ← usr"
-expect T.screen~="│ 2 work " T.screen~="│  ✻ shop ← work · usr" T.screen~="│ 3 usr " T.screen~="│    bash ← usr"
+expect T.row.7~="│ 1 shop " T.row.8~="   phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    A · bash" T.row.13~="│    side · bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    kid · bash ← work" T.row.18~="│ 4 " T.row.19~="│    grandkid · bash ← usr"
+expect T.screen~="│ 2 work " T.screen~="│  ✻ shop ← work · usr" T.screen~="│ 3 usr " T.screen~="│    grandkid · bash ← usr"
 termkeys T Escape
 restart
 phrun J ls --json

@@ -13,13 +13,13 @@ say A ask
 expect A.state=blocked
 say C finish
 expect tab.1.mark=blocked tab.2.mark=blocked tab.3.mark=done
-keys C-a N
+keys C-a n
 expect focus=B
 say B y
-keys C-a N
+keys C-a n
 expect focus=A
 say A y
-keys C-a N
+keys C-a n
 expect focus=C C.unseen=false tab.3.mark=
-keys C-a N
+keys C-a n
 expect focus=C

@@ -2,6 +2,9 @@
 # front. Whatever leads him away hides it again, and the status line says so. The owner, 26 December 2026: "ok. Can be tab can be popup etc."
 # In the overview the hidden ones are under one heading, by project and each worker under the session that opened it:
 # "ok but may be beneficial to still have some structure, maybe."
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
+# 26 December 2026: C-a b in a hidden session that he visits gives it its tab again. Before, it only led away from it, and C-a ! gave the tab. The owner, after his first trial: "what is this c-a !; these two do not make sense at all".
 ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
 size 140 44
 term T 140 44
@@ -49,12 +52,12 @@ termkeys T C-a o
 expect focus=S T.row.0!~="water" T.row.43~="water is hidden again · C-a O goes back to it"
 termkeys T C-a O
 expect focus=water
-termkeys T C-a n
+termkeys T C-Tab
 expect focus=p1 T.row.0!~="water"
-# 3. By command, by C-a N (hd03) and in the palette. C-a b leaves it too.
+# 3. By command, by C-a n (hd03) and in the palette. Going to another tab leaves it.
 phrun F focus water
 expect F.code=0 focus=water T.row.0~="· water"
-termkeys T C-a b
+tab 1
 expect focus=p1 T.row.0!~="water" T.row.43~="water is hidden again"
 termkeys T C-a f
 expect@10 T.screen~="find>"
@@ -78,9 +81,9 @@ expect water.size=68x40 T.row.0~="· water"
 termkeys T C-l
 termkeys T C-a x
 expect focus=water water.size=138x40 T.row.0~="· water"
-# 5. To keep it: C-a ! while he is there, m in the overview, ph show or ph move-pane. It has a number then, and stays.
-termkeys T C-a !
-expect focus=water T.row.0~="4 engine" T.row.0!~="·"
+# 5. To keep it: C-a b while he is there, m in the overview, ph show or ph move-pane. It has a number then, and stays.
+termkeys T C-a b
+expect focus=water T.row.0~="4 engine" T.row.0!~="·" T.row.43~="water has a tab again · C-a b hides it"
 tab 1
 expect T.row.0~="4 engine"
 phrun M move-pane mixer

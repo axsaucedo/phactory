@@ -349,6 +349,14 @@ pub fn wash(g: &mut Grid, from: i32, to: i32, y: i32, bg: Rgb) {
     }
 }
 
+/// Every cell between the first and the last row that has no colour behind it gets this one.
+pub fn ground(g: &mut Grid, bg: Rgb) {
+    let end = g.len().saturating_sub(1);
+    for c in g.iter_mut().take(end).skip(1).flat_map(|r| Rc::make_mut(r).iter_mut()).filter(|c| c.st.bg_color == StyleColor::None) {
+        c.st.bg_color = rgb(bg);
+    }
+}
+
 /// Write `s` at x,y in one style; returns the column after it. Clipped at
 /// `max_x`. An agent's message can hold any character: a wide one takes two
 /// cells, a control character is a space, and a combining one with nothing to

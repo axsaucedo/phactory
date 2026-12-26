@@ -463,6 +463,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".chosen".into(), (w[23] >> 3 & 1).to_string());
     key(".logo".into(), (w[16] & 0x3f).to_string());
     key(".lead".into(), if w[229] >> 5 & 1 == 0 { "none".into() } else { format!("{}{}", name_of(w[229]), if w[229] >> 4 & 1 == 1 { " in front" } else { "" }) });
+    key(".fill".into(), when(w[229]));
     key(".roll".into(), if w[16] >> 6 & 1 == 1 { ((((w[20] << 8) as i32) >> 8) as f64 / 256.0).to_string() } else { "0".into() });
     key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".counts".into(), format!("{} {}", (w[231] >> 14) as f64 / 64.0, (w[231] >> 4 & 0x3ff) as f64 / 64.0));
@@ -480,7 +481,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         // Past 11 panes the places of these have other panes in them.
         let n = if panes <= 11 && w[15] >> 9 & 1 == 1 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
         let what = match n >> 1 & 7 {
-            1 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys", "search", "letter", "letter", "space"].get((n >> 4 & 15) as usize).unwrap_or(&"?"),
+            1 => ["new", "automations", "projects", "history", "by-tab", "settings", "keys", "search", "letter", "letter", "space"].get((n >> 4 & 15) as usize).unwrap_or(&"?"),
             2 => "closed",
             3 => "open",
             _ => "?",

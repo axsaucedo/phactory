@@ -5,6 +5,9 @@
 # kept over a restart.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
+# 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -18,7 +21,7 @@ tab 1
 termkeys T C-a w
 expect view=overview
 # S and W share a heading: one is in a folder of the repository, the other in a worktree of it.
-expect T.row.10~="│ shop " T.row.10~="▾ " T.row.11~="│    bash · tab 2 · src" T.row.12~="│    bash · tab 3 ← desk · fix" T.row.14~="│ docs " T.row.15~="phfake · tab 4 ← desk" T.row.17~="│ misc " T.row.18~="│    bash · tab 5 ← desk · usr"
+expect T.row.10~="│ shop " T.row.10~="▾ " T.row.11~="│    S · bash · tab 2 · src" T.row.12~="│    W · bash · tab 3 ← desk · fix" T.row.14~="│ docs " T.row.15~="D · phfake · tab 4 ← desk" T.row.17~="│ misc " T.row.18~="│    P · bash · tab 5 ← desk · usr"
 # A shell that goes to another folder stays where it was started, and says the folder. The owner, 2026-12-25: "I don't
 # like that when you just change the folder of a specific shell it just moves across projects, that's weird."
 say S cd ../../docs
@@ -34,10 +37,10 @@ expect D.state=working T.row.10~="│ shop " T.row.14~="│ docs "
 # Tab, and neither the pane in front nor what is selected moves.
 expect list_at=p1
 termkeys T Tab
-expect list_at=p1 focus=p1 active=1 T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 fix" T.row.14~="bash ← desk" T.row.16~="│ 4 docs" T.screen~="│ 5 usr"
+expect list_at=p1 focus=p1 active=1 T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 fix" T.row.14~="W · bash ← desk" T.row.16~="│ 4 docs" T.screen~="│ 5 usr"
 phrun L look
 expect L.out~="group    tabs"
-termkeys T j
+termkeys T Down
 expect list_at="heading 2 desk"
 termkeys T j
 expect list_at=S

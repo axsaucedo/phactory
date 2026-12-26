@@ -2,9 +2,9 @@
 # the command that Enter runs. Enter and right take the next value, left the one before,
 # and the change is there at once, as with the command. / filters.
 ref: own
-# 2 rows more than until 26 December 2026: with `ph phantom wakes=` there is one setting more, and the last one had no room.
-term T 160 46
-expect clients=1 tabs=1 p1.size=158x42
+# 5 rows more than until 26 December 2026: with `ph phantom wakes=` and `ph look side=` there are two settings more, and the last ones had no room.
+term T 160 49
+expect clients=1 tabs=1 p1.size=158x45
 termkeys T C-a S
 expect view=settings list_at=shader T.row.4~="╭─ settings ─" T.row.5~="› / to filter   now" T.row.5~="what Enter runs"
 expect T.screen~="│ Look " T.screen~="│ Layout " T.screen~="│ Notifications " T.screen~="│ Keys " T.screen~="all keys"
@@ -22,7 +22,7 @@ expect T.screen~="glow        ‹ medium ›"
 termkeys T / s i d e b
 expect list_at=sidebar T.screen~="sidebar     ‹ off ›" T.screen!~="glow "
 termkeys T Enter Enter
-expect side=34 p1.size=124x42 view=settings T.screen~="sidebar     ‹ on ›"
+expect side=34 p1.size=124x45 view=settings T.screen~="sidebar     ‹ on ›"
 termkeys T Escape
 termkeys T / w i d t h Enter
 expect list_at=width
@@ -33,7 +33,7 @@ expect side=33
 phrun L look width=20
 expect T.screen~="width       ‹ 20 ›"
 termkeys T Left
-expect side=20 T.row.45~="width is a number from 20 to 64"
+expect side=20 T.row.48~="width is a number from 20 to 64"
 # Of the notifications, and one that cannot be: without the app they cannot be sent.
 termkeys T Escape
 termkeys T / s e c o n d s

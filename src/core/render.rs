@@ -573,7 +573,8 @@ impl Core {
         if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
             (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
-            views.push(named(bx, focused, lit(SIDE)));
+            let (prog, mode) = self.side_title();
+            views.push(draw::PaneView { prog, mode, ..named(bx, focused, lit(SIDE)) });
             contents.push(cells);
             ids.push((SIDE, bx, "none", false, false));
             if focused {
@@ -675,6 +676,10 @@ impl Core {
             scene.panes.push(fx::PaneAt { id, bx, state, title: *title, zoomed, neon });
         }
         let mut g = panes.frame.clone();
+        // The shader fills it itself, and lets it rise.
+        if in_lead && !shader {
+            draw::ground(&mut g, look::ground(self.fx.look.theme()[0]));
+        }
         let mut last = std::mem::take(&mut self.over[kind]);
         let n = above.len();
         for (i, (((id, bx, state, zoomed, neon), view), cells)) in above.into_iter().enumerate() {

@@ -1,7 +1,8 @@
 # The keys of the sidebar. Enter on a row opens that session in front of him, also one whose pane is gone, which is
 # resumed. x takes off a row that broke off or is to read, and never one that waits for an answer. No key answers in the
 # row. What is about all panes opens the overview: / and a number search there, m moves a pane, and so does Enter on the
-# line with the sessions. Tab does nothing: there is one view.
+# line with the sessions. Tab goes to the tabs and back (sv01), where it did nothing before the owner's first trial on 26 December 2026.
+# 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
 ref: the owner, 2026-12-26, of keys for yes and later in the row: "i dont know about this. better if it just opens the session when i go to it"
 size 140 40
 newtab S /bin/sh
@@ -22,26 +23,28 @@ termkeys T j
 expect side_at=C
 termkeys T j
 expect side_at=B
-# The end of what waits, and after it the sessions.
+# The end of what waits, and after it the history and the sessions.
+termkeys T j
+expect side_at=history
 termkeys T j
 expect side_at=sessions T.row.34~="▌3 sessions" T.row.35~="▌0 work, 0 idle"
 termkeys T C-k
 expect side_at=A
 termkeys T C-k
 expect side_at=new
-termkeys T C-j C-j
+termkeys T C-j C-j j
 expect side_at=sessions
 termkeys T Enter
 expect view=overview list_at=A
 termkeys T Escape
 expect side_at=sessions
 # x takes off what is read and what broke off, and what is selected goes on to the next.
-termkeys T k x
+termkeys T k k x
 expect side_at=C T.screen!~="TO READ" B.state=done
 termkeys T x
 expect side_at=A T.screen!~="BROKE OFF" T.row.39!~="error"
 # A question stays, and he is told how to answer it. y and z are no keys.
-termkeys T x y z Tab e p
+termkeys T x y z e p
 expect side_at=A A.kind=needs T.row.7~="HOLDS UP WORK                1" T.row.39~="waits for your answer: Enter goes there"
 # C-a x does the same as x: no pane closes from here.
 termkeys T C-a x
