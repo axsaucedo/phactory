@@ -52,3 +52,9 @@
 13:01:25 r3-q1-b b2 request 4 sonnet
 13:01:38 r3-q1-b b2 request 5 sonnet
 13:01:50 r3-q1-b b2 request 6 sonnet
+13:02:47 r3-q1-c c2 sonnet
+13:03:13 r3-q1-c c2 sonnet
+13:03:24 r3-q1-c c2 sonnet
+13:03:42 r3-q1-c c2 sonnet
+13:04:22 r3-q1-c c2 sonnet
+13:04:29 r3-q1-c c2 sonnet
