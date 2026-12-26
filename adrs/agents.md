@@ -275,6 +275,8 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 
 
+**Not for what is timed.** The low priority stretches ph's own waits, so a bench through `ph heavy` measures that and not ph. The skill says so, and ph's benches refuse to run there.
+
 
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 
@@ -283,7 +285,16 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 `src/main.rs` turns most commands into one request each. Those of the palette (`find`, `show`, `open`, `finder`, `project`) and of temporary work (`quick`, `tmp`, and `keep` for a session that is closed) work on the index and on files too. `ls` without `--json` is for a person and may change; `ls --json` is a stable flat list, and what agents and workflows read. `ph do SOCK JSON`, `daemon`, `screen-text` and a few more are hidden (`rows::HIDDEN`), for ph itself and the tests.
 
+A tab is its number, its name or `last` in every command that takes one (`tab` in `src/main.rs`). Numbers change with every move, and an agent that counts gets them wrong. A name that several tabs have is refused with their numbers, and never taken for the first. `ph send` takes several panes with commas between them, unlike `read`, `wait`, `tell` and `close`, since every word after its pane is text. The daemon knows only numbers and one pane a request.
+
 Why: one small command set that an agent and the owner share is easier to teach and to test than a tool server, which is not planned.
+
+## A document is an order given once
+
+`ph apply` (`src/apply.rs`) takes one JSON document of tabs and panes, opens what is missing, moves what is in another tab, and forgets it. It is an order, so what is open in another place is moved, also when the owner had put it there; `--dry` says so before. It closes nothing.
+
+
+**Simpler and rejected:** a loop of `ph new` in the shell. It is enough for an empty window and not when some of the panes are open.
 
 ## Waiting is an event, and says when it is hopeless
 

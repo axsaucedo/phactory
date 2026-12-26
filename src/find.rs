@@ -585,6 +585,36 @@ pub fn open(a: &[String]) -> Result<String, String> {
     open_at(&index::update(false)?, &id, place, &at, &me)
 }
 
+/// The folder of session `id`, and what to type there to have it back.
+fn resumed(index: &Index, live: &Live, id: &str) -> Result<(String, String), String> {
+    let s = session(index, id)?;
+    // It is typed into a shell, and comes from the name of a file.
+    if !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(format!("not the id of a session: {id:?}"));
+    }
+    // Two agents that write one transcript lose what the other wrote.
+    if let Some(pid) = live.elsewhere.get(id) {
+        return Err(format!("this session is open in a terminal outside ph (process {pid}); end it there first"));
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let folder = [&s.folder, &s.project, &home].into_iter().find(|d| Path::new(d).is_dir()).cloned().unwrap_or_default();
+    Ok((folder, resume(s)))
+}
+
+/// The same for several sessions that are in no pane, for `ph apply`. The index is read once.
+pub fn back(ids: &[&str]) -> Result<Vec<(String, String)>, String> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let index = index::update(false)?;
+    let live = live(&index);
+    let one = |id: &&str| match live.panes.get(*id) {
+        Some(p) => Err(format!("it is open in {}, which is in no tab with a number", p["pane"])),
+        None => resumed(&index, &live, id),
+    };
+    ids.iter().map(|id| one(id).map_err(|e| format!("{id}: {e}"))).collect()
+}
+
 /// Open it in `place` as seen from pane `at` (empty: the one in front). `from`
 /// is the pane that asks, or empty for the owner, who is taken there. Returns
 /// the name of the pane it is in.
@@ -597,13 +627,9 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
         }
         (id.to_string(), String::new())
     } else {
-        let s = session(index, id)?;
-        // It is typed into a shell, and comes from the name of a file.
-        if !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
-            return Err(format!("not the id of a session: {id:?}"));
-        }
-        temporary = s.note.temporary.clone();
+        temporary = session(index, id)?.note.temporary.clone();
         let live = live(index);
+        let back = resumed(index, &live, id)?;
         if let Some(p) = live.panes.get(id).and_then(|p| p["pane"].as_str()) {
             // An agent that asks learns where it is; only he is taken there.
             if from.is_empty() {
@@ -611,13 +637,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
             }
             return Ok(p.into());
         }
-        // Two agents that write one transcript lose what the other wrote.
-        if let Some(pid) = live.elsewhere.get(id) {
-            return Err(format!("this session is open in a terminal outside ph (process {pid}); end it there first"));
-        }
-        let home = std::env::var("HOME").unwrap_or_default();
-        let folder = [&s.folder, &s.project, &home].into_iter().find(|d| Path::new(d).is_dir()).cloned().unwrap_or_default();
-        (folder, resume(s))
+        back
     };
     let (pane, typed) = if place == "--here" {
         let panes = client::panes();

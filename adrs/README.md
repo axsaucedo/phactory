@@ -65,8 +65,9 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
+  main --> apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
   agents --> proc
+  apply --> client & find
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
   clock
@@ -104,6 +105,7 @@ flowchart TD
 <!-- /modgraph -->
 
 - `main`: the `ph` commands and their output.
+- `apply`: `ph apply`: a document of tabs and panes, planned on a copy and then sent.
 - `client`: the pipe between the owner's terminal and the daemon, starting the daemon, and how every command sends a request.
 - `server`: the socket, its connections and their limits, and the stop signals.
 - `core`: every pane, tab and client, on one thread, and everything that changes them.
@@ -153,7 +155,7 @@ make modgraph       # write that graph again after a change to who uses whom
 make skill          # write skills/ph/SKILL.md again after a change to the commands
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
-make bench          # speed against tmux: what the owner expects, and no regression (a minute)
+make bench          # speed against tmux and of driving ph from a program: what the owner expects, and no regression (a minute and a half)
 make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
 make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release

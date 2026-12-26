@@ -326,6 +326,20 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 **The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
 
 
+**A document of tabs and panes** (`ph apply`, `src/apply.rs`) does not come to the daemon as such. The command reads `state` once, plans on a copy of the tabs, and sends `newtab`, `split`, `send`, `move-pane`, `rename-tab` and `move-tab`, one after the other. `from` is the asking pane, or `no pane`, so nobody's focus moves. If a request fails it stops there and says what was done. The document is one object of JSON, and a key that is not named here is an error:
+
+| Key | Meaning |
+|---|---|
+| `tabs` | The tabs in their order: each has `name` and `panes`, neither empty. |
+| `name` | Of a pane: what it is called, and no number. Each only once in the document. |
+| `folder` | Where it opens: a whole path, `~/...`, or as seen from where the command runs. Without it that folder, or that of its session. |
+| `about` | As `ph about`, for a pane that is opened. One that is open keeps what it says of itself. |
+| `session` | The id of a session to resume, as `ph open` does it, typed into the shell. It has to be in the index. |
+| `command` | Or a line to type into the shell. |
+| `place` | `right` (the default) of the pane before it in its tab, or `below` it. For a pane that is moved: of the one in front there. |
+
+A pane is known by its session, else by its name. A tab is the one with that name that has a pane of it, else one with that name, else one that has nothing but its panes, which then gets the name; else it is a new one. The tabs of the document share out the places that they have in its order; the others keep theirs. The keys are those of `ph ls --json`. `layout.json` has the same `tabs`, `name` and `about`, but its panes stand beside the tabs under numbers, with pids, start times, the sizes of the splits and his settings, which nobody should write by hand: so it is not read here.
+
 
 **Closing a pane** (`kill`, `C-a x`): send SIGHUP to the program's process group, close the pty. If it is still alive after 1 s, SIGKILL the group; always reap it. If it has not ended 10 s after that, it is stuck in macOS, which may then open no new terminal until a restart: the status line and `ph ls` say so with its pid until it has ended, it is in `stuck` (section 4), and the log has one line for it, `{"pane":NAME,"stuck":PID}`, and one with `exit` as well when it ends. Nobody asks for that again and again: SIGCHLD tells. A daemon that starts later does not know of it.
 
@@ -364,6 +378,7 @@ A pane alone in its tab gets the whole area: a box of `cols` x `rows-2` at `0,1`
 
 **A page over a pane** (`page`) is in no tree: its box is that of the pane under it, also when that is zoomed, and so both programs are told the same size. When the keys come to a page whose own place has under 60 columns, its pane is zoomed, unless a `zoom` or `C-a z` has put this page back once. When the page closes the pane is there again, and when the pane closes the page has its place in the tree and stays. Every request that names the page and is about places means the pane under it (`zoom`, `resize-pane`, `swap-pane`, `focus`), but for `move-pane`, which takes the page out first. `kill-tab` closes both. It is not saved, and neither is a zoom that ends with it.
 
+**Feature 2: moving panes and tabs.** `move-pane` with `pane`, `tab` (1-based target; 0 = a new tab at the end) and `dir` (`v` below, else right): the pane leaves its tree as if closed (its sibling takes the space; an emptied tab disappears and later tab numbers shift down) and is split next to the target tab's active pane. Its program, screen and process stay the same; it is told its new size; it is focused and its tab becomes active, unless the request came from a pane, as for `newtab`. A quick prompt's agent and a page of `ph view` leave the popup, or the pane under it, this way. The reply's `text` is the number of its tab. `move-tab` with `tab` and `to` (both 1-based): moves the tab to position `to`; the active tab stays the same tab. `C-a !` moves the focused pane to a new tab at the end. All of it is saved and restored. In the `ph` commands a tab is also its name, or `last`; the command asks `state` for the number, and the daemon takes only that.
 
 **Arranging a tab.** `layout` with `tab` and in `text` one of: `columns`; `rows`; `main-left` and `main-top`, where the pane in front has 60 percent and the others share the rest; `tiled`, as many columns as rows or one more, and the last row shares its width; `own`, as they were before the first of these; or `next`, the default, the one after the present that changes something, round. The answer's `text` is which one it is. An error if a box would be under 12 by 4 cells (`next` leaves that one out), and with one pane. A zoom ends. What `own` goes back to is saved with the layout; it is what is there now as soon as he has changed a size or a split himself.
 

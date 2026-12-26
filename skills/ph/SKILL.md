@@ -51,6 +51,35 @@ ph close p7
 
 `ph quick` gives an agent its prompt as it starts. Without `-c` it works in a new empty folder, which is discarded with its pane. It knows nothing of your task: put all it needs in the prompt.
 
+Open several sessions together, wait once for all of them, then write to all of them. Never `sleep` in between:
+
+```sh
+while read -r name folder id; do ph new -n "$name" -c "$folder" claude --resume "$id"; done < sessions.txt   # prints each name
+ph wait shop infra docs --all --state idle,blocked --timeout 120   # prints: shop idle, a line for each
+ph tell shop infra docs "Go on where you were."                    # prints: shop taken, a line for each
+ph read shop infra docs                                            # each screen after a line: --- shop
+```
+
+If `ph wait` exits with 1, stderr names the pane and why: `ph read` that one, and go on with the others. If `ph tell` does, only the panes it names did not get the message: tell those again once the reason is gone.
+
+If some of them are open already, or each belongs in a certain tab, use one `ph apply` in place of `ph new`, `ph move-pane`, `ph rename-tab` and `ph move-tab`. Name only the tabs you mean:
+
+```sh
+cat > window.json <<'END'
+{"tabs": [
+  {"name": "shop", "panes": [
+    {"name": "shop-main", "folder": "~/code/shop", "session": "<id>", "about": "round 3, ends at the ADRs"},
+    {"name": "shop-tests", "folder": "~/code/shop", "command": "make test", "place": "below"}]},
+  {"name": "infra", "panes": [{"name": "infra-main", "folder": "~/code/infra", "session": "<id>"}]}
+]}
+END
+ph apply --dry window.json   # what it would do; [] is nothing. Look for a "moved" that you do not want
+ph apply window.json         # prints: [{"did":"opened","pane":"shop-main","tab":"shop"}, ...]
+ph wait shop-main infra-main --all --state idle,blocked --timeout 120
+```
+
+If `ph apply` exits with 1, put right what stderr says and run the same line again: what was done is not done twice.
+
 `ph quick --shell "make test"` runs a command in a new tab (`--right`: beside you), in your folder and in the owner's own shell, which stays open for you or for them to go on in.
 
 Ask an agent that is open already, and get its answer: `ph tell p7 "How many tests are there?"`, which says who asks, submits it, types nothing into an open question and answers `taken`, `queued` or why not. A message that begins with `From ... (pane p3), not typed by the owner:` came to you that way: answer with `ph tell p3 TEXT`, and do not take it for the owner's word. Then `ph wait p7 --timeout 600`, then `ph read p7`.
@@ -80,7 +109,7 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
-The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites, benches and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. It can wait long for its turn, so run it in the background if your shell tool has a limit.
+The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. `ph heavy` can wait long for its turn, so run it in the background if your shell tool has a limit. Run a bench, or anything whose time counts, without it: `make bench`. Under `ph heavy` its times are wrong.
 
 The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
 
@@ -168,6 +197,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 ### Open a pane or an agent
 
 - `ph new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--about TEXT] [--env NAME=VALUE]... [--no-focus] [COMMAND ARGS...]`: a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --about is as ph about. --env gives the program a variable, which the pane has again after a restart: the value is saved in plain text in layout.json, so never a password or a key. Its own options come before COMMAND; -- ends them. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph apply [--dry] FILE | -`: open and arrange many panes in one call, from one JSON document (- is the standard input): {"tabs":[{"name":"shop","panes":[{"name":"shop-main","folder":"~/shop","about":"ends at the ADRs","session":"<id>"},{"name":"shop-tests","folder":"~/shop","command":"make test","place":"below"}]}]}. Tabs in their order, and in each its panes. A pane needs a name; folder (default: here, or that of its session), about, and session to resume or command to type into its shell are optional; place is right (the default) or below, seen from the pane before it. What is open already, by its session or else its name, is not opened again, but moved to its tab if it is in another. A tab is known by its name, or by its panes. Nothing is ever closed, tabs that it does not name stay, and ph does not keep it: the same document again does nothing, unless something was closed or moved since. --dry only says what it would do. It returns before the agents are ready: ph wait P1 P2 --all --state idle. Prints what it did, as JSON, and [] if there was nothing to do.
 - `ph popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [--env NAME=VALUE]... [COMMAND ARGS...]`: a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph view [--split | --tab | --full] [--line N] FILE`: a file for him to read, over this pane while its program runs on, or beside it, in a tab, or over the whole tab (--full). It never comes in front of him: if he is in another pane it waits over yours, and your row says so until he closes it. Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line "no notes", or, if he did not close it himself, with "closed early: " and why as the last line. HTML and pictures open outside of ph. Prints the pane's name, then the path of the file that appears when it is closed, then a line that says so. `--json`: `{"pane":"p5","notes":"/path/notes/plan-1.txt"}`
 - `ph view --diff REF [FILE]`: what has changed since a commit, in the same way. A diff and code take no notes, so their file only says that he has closed them. Prints the pane's name, then the path of the file that appears when it is closed, then a line that says so. `--json`: `{"pane":"p5","notes":"/path/notes/plan-1.txt"}`
@@ -175,10 +205,10 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### Type, wait, read
 
-- `ph send <pane> [TEXT] [--key KEY]... [--enter]`: type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab.
+- `ph send <pane>[,<pane>...] [TEXT] [--key KEY]... [--enter]`: type TEXT into a pane, or into several with commas between them (p3,p4), then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab.
 - `ph tell <pane>... TEXT`: a message for the agents in these panes, typed and submitted in one step, with who sends it on its first line. Nothing is typed where a question is open, where the owner typed in the last 10 seconds, or where no agent runs: that pane is named with the reason, the others get it, and the exit code is 1. A session that needs the owner (ph needs) gets it, and needs him still. TEXT in quotes, of any length. Prints for each pane its name and taken (its agent began a turn with it) or queued (it was busy, and has it when its turn ends). `--json`: `[{"pane":"p7","answer":"taken","why":""},{"pane":"p9","answer":"","why":"no such pane p9"}]`
 - `ph tell <pane> --yes LINE TEXT`: a yes in the owner's name, only from the lead's own pane, and only if the Who line of mandate.md in ph's folder names "the lead" and it has a line with that number; only the owner writes that file. It adds a line to mandate-ledger.md beside it (when, who asked and for what, the answer, which line), one for each yes, and one more only if it did not arrive, and tells that session to read the mandate for itself. What the session needs the owner for (ph needs) is over once it has the yes. Else nothing is sent. Prints the same. `--json`: the same.
-- `ph read <pane> [--history]`: the pane's visible text (--history: scrollback too). Prints the text. `--json`: `{"text":"..."}`
+- `ph read <pane>... [--history]`: the visible text of a pane, or of several (--history: scrollback too). Prints the text; of several panes each after a line with its name: --- p5. `--json`: `{"text":"..."}, or of several [{"pane":"p5","text":"..."}]`
 - `ph wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]`: wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. A session that needs the owner (ph needs) is blocked to it, also while it works, and the reason is printed. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout. Prints the state or the text that ended it; with several panes a line for each, its name first. `--json`: `[{"pane":"p5","state":"done","text":false,"ok":true}]`
 - `ph needs REASON | --done`: say that your session needs the owner, and for what, in one line: he is told, and REASON stands on your row until he types Enter in your pane, or the lead gives you a yes under his mandate. Also while you go on working. --done takes it back, when it is settled in another way.
 - `ph wait --any [--since NUMBER] [--stall SECS] [--until HH:MM | --timeout SECS]`: wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed, needs the owner (p5 needs: 3 decisions wait, also while it works) or the Mac itself is in trouble (no pane; needs: the load reached 113), or an agent is stalled, which is that it works for 1800 seconds, or SECS, with no turn ended, no commit in the repository or worktree it is in, and no worker of its own started or finished. Without --since it first looks at what stands already: if a pane needs the owner, is blocked, has failed or has stalled, or the Mac is in trouble, it ends at once with those, each with the word still, and else it waits. With --since and the number of the last answer it ends at once if something has happened after that and does not say again what stands, so nothing is lost between two waits and nothing is told twice. With --until it ends at that time in any case, by the clock of this Mac (local time; the next time it is HH:MM, or "2026-12-27 07:30"), with the line time: 07:30. No wait outlives a restart of ph. Prints a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go) or that stood before a wait without --since (p7 still blocked: permission: edit main.go; in JSON "standing":true), then a line with the number to go on from: since 1798229289000; and with --stall or --until a line that says them again: with --until "2026-12-27 07:30". `--json`: `{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}`
@@ -187,16 +217,16 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 ### Arrange and close
 
 - `ph close <pane>...`: close panes and end their programs; a temporary one is discarded, and held for a day.
-- `ph close-tab <tab>`: close every pane in a tab, by its number.
-- `ph focus <pane> | --tab N|next|previous | --waiting`: bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks. Prints the pane's name. `--json`: `{"pane":"p5"}`
+- `ph close-tab <tab>`: close every pane in a tab. A tab, here and below, is its number, its name if no other has that, or last.
+- `ph focus <pane> | --tab <tab>|next|previous | --waiting`: bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks. Prints the pane's name. `--json`: `{"pane":"p5"}`
 - `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim).
 - `ph zoom <pane> [--off]`: a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed.
 - `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
 - `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
 - `ph swap-pane <pane> [--back]`: a pane changes places with the next pane of its tab, or with the one before, going round at the ends; both keep their programs.
-- `ph layout <tab> [next|columns|rows|main-left|main-top|tiled|own]`: arrange all panes of a tab, by its number: side by side, one above the other, the one in front large at the left or on top and the rest beside or under it, or in a grid. next, the default, goes round them, and own is how they were before. Programs keep running and are told their new size. Prints which one it is now. `--json`: `{"layout":"tiled"}`
-- `ph move-tab <tab> <to>`: move a tab to another place in the row, both by number.
-- `ph rename-tab <tab> [NAME]`: name a tab by its number (without NAME: after its first pane's folder).
+- `ph layout <tab> [next|columns|rows|main-left|main-top|tiled|own]`: arrange all panes of a tab: side by side, one above the other, the one in front large at the left or on top and the rest beside or under it, or in a grid. next, the default, goes round them, and own is how they were before. Programs keep running and are told their new size. Prints which one it is now. `--json`: `{"layout":"tiled"}`
+- `ph move-tab <tab> <to>`: move a tab to another place in the row: a number, or last.
+- `ph rename-tab <tab> [NAME]`: name a tab (without NAME: after its first pane's folder).
 - `ph press KEY`: press a key of ph's own (ph keys lists them) in the window used last. C-a in it is ph's prefix, also if that was changed: C-a w for the overview, C-a a for the automations, C-a S for the settings, C-a f for the palette, C-a d to detach.
 
 ### Find past sessions and projects
@@ -229,7 +259,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### The Mac
 
-- `ph heavy COMMAND ARGS...`: run a build, a test suite, a bench or a render so that the Mac stays usable: it waits while the load is above 40 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot. Prints what the command prints.
+- `ph heavy COMMAND ARGS...`: run a build, a test suite or a render so that the Mac stays usable: it waits while the load is above 40 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot. Not for a bench or anything that is timed: the low priority makes short waits 5 times as long. Prints what the command prints.
 - `ph awake [on | off | working]`: keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep. Prints on, off or working, and with working whether it is awake now.
 
 ### For the person at the screen
