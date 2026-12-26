@@ -13,6 +13,7 @@
 | Runs of ph with a fake agent | 2 | The first stopped at a command I had written wrongly, the second passed |
 
 - **The task asked for 12 turns in 2 arrangements.** That is 24 runs and over the limit of 20. So the day has 7 turns with short notes, and 4 of the same turns with everything in the system prompt.
+- **Your own settings, plugins and connectors were left out,** so a real session starts larger.
 
 
 ## A1. What a day costs
@@ -52,6 +53,7 @@ The built version B follows this already: its instructions stand still, and the 
 
 ### Measured: Opus on the same first 3 turns
 
+Opus 5.6 cost 0.335 dollars where Sonnet cost 0.156, so 2.1 times. Twice is the price, the rest is more tokens. It was also better in this one try: it opened all 5 screens in the first turn without being asked, and found the 2 sessions that waited behind a state that said "at work" or "at rest". Sonnet opened 1 screen and told of neither in that turn. One try is not a proof.
 
 ### Measured: Haiku reads the 3 screens
 
@@ -128,6 +130,7 @@ Read in our [knowledge base](../../../../../kb/index.md), which was brought up t
 |---|---|---|---|
 | `CLAUDE.md` | All of them | Always | Yes |
 | `rules.md` | Hermes and OpenClaw have `USER.md` | Always, with the state | Yes. It got both rules in the trial |
+| `tasks.md` | Not in what I read as a loaded file. Hermes has a board, Gas Town a ledger | Always, with the state | Yes. It carried 4 of the 15 facts into a fresh session |
 | `learned.md` | Claude Code and Hermes keep lessons, as memory or as skills | **Never,** though the design says all files are read at the start | Not as a file of its own. A lesson is a rule with a reason |
 | `days/DATE.md` | OpenClaw has day notes, Karpathy one `log.md` | The last 12 lines of today | Not as it is. Nobody wrote it in the trial |
 
