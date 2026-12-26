@@ -195,11 +195,15 @@ impl Core {
                     if k.key == Key::Enter && k.mods.is_empty() {
                         enter = true;
                     }
-                    p.input.send(input::encode_for(&p.term, &k));
+                    p.his_key(&k);
+                    p.his(input::encode_for(&p.term, &k));
                 }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
-                    p.input.send(paste(&text, bracketed));
+                    if !p.at_prompt() {
+                        p.line = None;
+                    }
+                    p.his(paste(&text, bracketed));
                 }
                 _ => self.unhandled += 1,
             }
@@ -258,8 +262,9 @@ impl Core {
 
     /// A key as the program in `pane` (or the focused one) expects it.
     fn type_key(&mut self, pane: Option<PaneId>, k: &KeyEv) {
-        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get(&id)).filter(|p| p.exit.is_empty()) {
-            p.input.send(input::encode_for(&p.term, k));
+        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty()) {
+            p.his_key(k);
+            p.his(input::encode_for(&p.term, k));
         }
     }
 

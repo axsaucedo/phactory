@@ -408,7 +408,10 @@ impl Core {
                 Err(e) => e,
             },
             "send" => match need(target) {
-                Ok(id) => self.type_into(id, r.from.is_empty(), |_| r.data.clone()),
+                Ok(id) => {
+                    self.sent_to(id, &r.data, r.from.is_empty());
+                    self.type_into(id, r.from.is_empty(), |_| r.data.clone())
+                }
                 Err(e) => e,
             },
             "key" => match need(target) {
@@ -416,7 +419,11 @@ impl Core {
                     let spec = String::from_utf8_lossy(&r.data).into_owned();
                     match input::named_key(&spec) {
                         None => Reply::err(format!("unknown key {spec:?}")),
-                        Some(k) => self.type_into(id, r.from.is_empty(), |p| input::encode_for(&p.term, &k)),
+                        Some(k) => {
+                            let data = input::encode_for(&self.panes[&id].term, &k);
+                            self.sent_to(id, &data, r.from.is_empty());
+                            self.type_into(id, r.from.is_empty(), |_| data)
+                        }
                     }
                 }
                 Err(e) => e,
