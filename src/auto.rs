@@ -10,10 +10,12 @@ use crate::agents;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use when::When;
 
 // ---- time ----
@@ -40,7 +42,9 @@ pub fn until(s: &str) -> Result<i64, String> {
 }
 
 pub fn faked() -> Option<String> {
-    fs::read_to_string(std::env::var_os("PH_NOW_FILE")?).ok()
+    // Asked at every key, and looking through the environment costs more than the time does.
+    static FILE: OnceLock<Option<OsString>> = OnceLock::new();
+    fs::read_to_string(FILE.get_or_init(|| std::env::var_os("PH_NOW_FILE")).as_ref()?).ok()
 }
 
 fn local(t: i64) -> libc::tm {

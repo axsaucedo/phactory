@@ -201,6 +201,8 @@ pub struct Core {
     kept: [Option<draw::Panes>; 4],
     /// The same of what floats over them.
     over: [[draw::Over; 2]; 4],
+    /// Whether this is the staging copy (`ph --dev`). Kept, since every frame asks.
+    staging: bool,
     /// When a frame was last sent: the next one waits FRAME after it.
     drawn: Option<Instant>,
     /// The client whose typing is being handled, for C-a d.
@@ -375,8 +377,10 @@ impl Core {
             clicks: (None, 0, 0, 0),
             leave: None,
             tab_title: String::new(),
+            staging: false,
         };
         c.log = log;
+        c.staging = c.dir().is_some_and(|d| d.ends_with("/.ph-dev"));
         c.notify = Notify::new(c.dir(), &c.cfg.sock_path);
         c
     }
@@ -955,11 +959,6 @@ impl Core {
     fn dir(&self) -> Option<String> {
         let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
         Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
-    }
-
-    /// Whether this is the staging copy (`ph --dev`).
-    fn staging(&self) -> bool {
-        self.dir().is_some_and(|d| d.ends_with("/.ph-dev"))
     }
 
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
