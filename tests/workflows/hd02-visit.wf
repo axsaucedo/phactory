@@ -5,7 +5,7 @@
 # 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
 # letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 # 26 December 2026: C-a b in a hidden session that he visits gives it its tab again. Before, it only led away from it, and C-a ! gave the tab. The owner, after his first trial: "what is this c-a !; these two do not make sense at all".
-ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
+ref: own, after the walk-through of hidden sessions that the owner agreed to on 26 December 2026
 size 140 44
 term T 140 44
 newtab S /bin/sh
