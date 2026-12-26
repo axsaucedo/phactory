@@ -84,6 +84,14 @@ fn read_full(s: &mut UnixStream, mut b: &mut [u8], deadline: Instant) -> Result<
     Ok(())
 }
 
+/// Whether a daemon serves this socket: it says something within `limit`. A connection alone proves
+/// nothing, and may never end: macOS keeps one open for good that was made while its daemon was being killed.
+pub fn answers(sock: &str, limit: Duration) -> bool {
+    let Ok(mut s) = UnixStream::connect(sock) else { return false };
+    let _ = s.set_read_timeout(Some(limit));
+    s.write_all(&frame(b'J', br#"{"op":"version"}"#)).is_ok() && matches!(s.read(&mut [0; 1]), Ok(1))
+}
+
 pub fn write_json(s: &mut UnixStream, v: &impl Serialize) -> io::Result<()> {
     let b = serde_json::to_vec(v).map_err(io::Error::other)?;
     s.write_all(&frame(b'J', &b))
