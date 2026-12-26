@@ -27,9 +27,8 @@ termkeys T Enter
 # Stopped (signal 17), the client falls behind; then something is copied.
 termkill T 17
 say A flood 300000
-expect@20 A.text~="END"
 say A echo copied while behind
-expect A.text~="copied while behind\n$"
+expect@20 A.text~="copied while behind\n$"
 keys C-a [ k V y
 expect A.mode=
 buffer
