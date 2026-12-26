@@ -1336,7 +1336,8 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
         wash,
         ..Default::default()
     });
-    for l in wrap(&r.about, w - 5, 1) {
+    // Two lines, since its start says what it is and its end where it stops.
+    for l in wrap(&r.about, w - 5, 2) {
         out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), plain(draw::DIM))], wash, ..Default::default() });
     }
     let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
