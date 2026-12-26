@@ -82,3 +82,14 @@ expect H.out~="  ph alpha                      the first (C-b t)" H.out!~="the s
 write plugins/alpha/plugin.conf "about = no key now"
 phrun H help
 expect H.out~="the second (C-b t)"
+kill p13
+expect popup=
+# ph press takes any one character, as typing does.
+type S "\x03"
+say S mkdir $PH_DIR/plugins/accent $PH_DIR/plugins/aa; echo ma''de2
+expect S.text~="made2"
+write plugins/accent/plugin.conf "key = é\nview = /bin/cat"
+phrun P press "C-a é"
+expect P.code=0 T.screen~="╭─ accent ─"
+termkeys T Escape
+expect popup=
