@@ -56,6 +56,7 @@ These are the decisions that shape everything else.
 
 5. **Work without a pane is a row, and you answer it only in its own place.** An agent that runs in the background appears beside your other agents, and counts as waiting when it asks. When you go to it, ph opens a tab and starts the program that the plugin named for it. The option that lost was to answer from the sidebar. It is quicker, but you would approve things without having seen what they are about.
 
+6. **ph starts the feeds, and starts one that has ended once more.** The option of starting them by hand lost, since then they never run. The option of starting them again and again lost too, since a broken one would loop all day. After the second end its line says `ended`, and one command starts it.
 
 7. **Our own small file format, not that of Claude Code and Codex.** Those two share a format for plugins, and one folder does install in both. But neither would run ph's part of it or check it, so it would bring ph nothing. Such a plugin can still lie in the same folder.
 
@@ -82,6 +83,7 @@ sequenceDiagram
 
 ## 3. The interface
 
+**Is it an SDK?** No. There is no library to import and nothing of ours in your program. The interface is three things: a text file with nine possible words, a few variables that ph gives your program, and the commands of ph itself, which any program can call. All of it is explained on **one page** of about 130 lines, and that page is what an agent reads:
 
 ```sh
 ph view docs/plugins.md
@@ -99,6 +101,7 @@ ph view docs/plugins.md
 | `size` | how large the popup is, in percent of the window |
 | `opens` | kinds of file that `ph view` opens with this plugin, such as `gltf glb` |
 | `feed` | the program that stays on |
+| `test` | the program that shows that the plugin works |
 
 **The commands for plugins:**
 
@@ -108,6 +111,7 @@ ph view docs/plugins.md
 | `ph plugins` | lists each plugin: its key, whether its feed runs, what it shows now, and what is wrong with it | you, and an agent |
 | `ph plugins --json` | the same for a program to read | an agent |
 | `ph plugins restart NAME` | starts its feed, after a change or when it has ended | both |
+| `ph plugins test NAME` | runs the plugin's own test, in a ph that you do not see | an agent, and you |
 | `ph press "C-a t"` | presses a key as you would, or says why nothing opens | an agent |
 | `ph feed NAME` | the open line to ph, called by the feed program | a plugin |
 
@@ -231,23 +235,28 @@ Three agents did this, for a table viewer, a list of who waits, and the jobs. Ea
 
 ## 5. How its work is verified
 
+**It is strong for the plugin system, and for a plugin that you write it is as good as the test that its author gives it.**
 
 ![What checks the plugin system, and what checks a plugin](pictures/checks.png)
 
 ```mermaid
 flowchart TD
+    flows["30 workflows<br/>drive the real ph"]
     fresh["Fresh agents<br/>write a plugin from the page"]
     real["Real tools<br/>eight run as plugins"]
     system["The plugin system"]
     guard["ph itself<br/>refuses wrong rows and lines"]
     yours["A plugin of yours"]
+    author["Its author<br/>gives it a test"]
     flows -->|it does as written| system
     fresh -->|it can be learned| system
     real -->|it is enough| system
     system -->|carries| yours
     guard -->|catches wrong form| yours
+    author -->|only that catches wrong facts| yours
 ```
 
+**What is strong.** 30 workflows run against the real ph, with nothing replaced inside it. A workflow is a list of steps: start something, press a key, and say what must be on the screen. These are four lines of a real one, where `F` is a feed named `branch`, `G` is another one named `other`, and row 29 of the screen is the status line:
 
 ```
 type F "{\"op\":\"status\",\"text\":\"main\"}\r"
@@ -262,8 +271,10 @@ They cover the broken cases too: a feed that ends early, a wrong row, a plugin t
 
 - **The steps look for given words in a given row of the screen.** If we move the status line, those workflows fail though nothing is broken. That costs us work, and does not hide a fault.
 - **They look at letters and not at the picture.** Colour, motion and flicker are not checked. I looked at pictures that a stand-in for the Ghostty window drew. **Nobody has checked it in a real window.**
+- **A plugin that you write has no test until its author gives it one.** ph refuses what has the wrong form, such as a row without a state. It cannot know that "3 open" should have been 4. An agent can look at its own plugin with `ph read`, but nothing keeps that look and repeats it after the next change.
 - **The trials were three agents and three tasks.** That shows that the page can be learned from. It does not show how often it fails.
 
+**The better way:** a plugin carries its proof with it, and `ph plugins test NAME` runs that. You said yes, and it is built since 2026-12-26: a line `test` in `plugin.conf` names a program, and ph runs it in a ph that you do not see. Of our own plugins only `detached` has a test so far.
 
 ## 6. What the demos and trials taught
 
@@ -274,11 +285,13 @@ They were chosen to pull at different parts of the system. To see one, use step 
 | `models`, the 3D viewer | opening a kind of file | One line is enough. A viewer that cannot start without a file should have no key |
 | `detached`, made-up background agents | rows, and answering | They fit into all lists and the count with little code. The limit: ph cannot know that a question is over, so the source has to say so |
 | Four views of the 2D engine: `home`, `timeline`, `blocks`, `build` | pictures, tabs, popups, a restart | All ran with nothing changed in ph. The limits: they draw on when nobody looks, and a view starts again after a restart of ph |
+| `mascot`: a ghost over the window that says who waits for you. `ph mascot "words"`, `C-a G`. Needs macOS, Ghostty and Apple's command line tools. It lies with [its own project](research/the-ghost-as-a-plugin.md) and does not come with ph | something that has no place of its own | It works, but only since it brings a macOS window of its own. Plugins have no layer over the panes, no click outside of their own pane, and at the time no news of the whole list of who waits, which they have now |
 | Three plugins by fresh agents | whether the page is enough | It is. Their questions were never how to write a line, but what happens at the edges, such as a file that is missing |
 
 ## 7. Limits of the product
 
 - **What a plugin says may be wrong, and ph cannot tell.** You would see a wrong number or a row that still waits though you answered it. It matters for rows, since you act on them.
+- **A feed that ends twice stays ended.** ph starts it once more after a minute. If it ends again you see `ended` in the sidebar, and its rows say `unknown`. You lose news from that plugin until you type `ph plugins restart NAME`. In our trials it happened only when we broke one on purpose.
 - **A view does not know that you have looked away.** The moving views go on drawing in a hidden tab and cost battery. You said yes to a signal for this on 2026-12-26. It is being built in ph, and each view then has to listen to it.
 - **A popup keeps nothing.** When it closes, its program ends, and what it had worked out is gone. For a scan of a large folder you wait again. A view in a tab does not have this limit.
 - **A view in a tab or beside a pane starts again after a restart of ph.** For something that only shows, you notice nothing. A program that does something, such as a build, would do it twice. So that kind should be a command, as `build` is.
@@ -313,8 +326,10 @@ They were chosen to pull at different parts of the system. To see one, use step 
 **Candidates, in the order I would take them:**
 
 1. **The signal that nobody looks,** decided and in work.
+2. **A test for a plugin,** as in part 5, and **one more start for a feed that has ended.** Both built.
 3. **Real background agents** in place of the made-up ones. This waits for the meta-harness, your project that runs agents in the background.
 4. **One thing that floats over the panes,** for the ghost. A plugin would give pictures and the words of the bubble, and hear when you press it. ph would do the drawing, the dragging and the rest, so that a faulty plugin cannot hide your screen or take your clicks. You said yes to it, and nothing of it is built.
+5. **The list of who waits as news for a feed.** Today a plugin has to ask for it again and again. It is small, and useful without the ghost. Built.
 6. **A new kind of agent as a plugin,** with its logo and its old sessions.
 7. **Installing from git,** with an approval that is asked again when any file changes. This is the heart of [phase 2](plan/proposed-phase-2.md).
 
@@ -333,6 +348,8 @@ They were chosen to pull at different parts of the system. To see one, use step 
 **Decided by you on 2026-12-26:** the plugins stay in the staging copy until you have reviewed them, and ph gets the signal that nobody looks.
 
 
+- **A plugin may carry its own test.** Yes. Built: `ph plugins test NAME`.
+- **ph starts a feed that has ended once more.** Yes. Built: a minute after it ended.
 - **A plugin may put one thing over your panes.** Yes. The session that builds ph does it, and when is open.
 - **Other people will write plugins.** Yes, "that's the whole point". This is phase 2, and [the plan for it](plan/proposed-phase-2.md) waits for you.
 

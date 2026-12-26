@@ -25,6 +25,7 @@ flowchart LR
 |---|---|
 | A plugin has a command, a key, a view, a kind of file, a feed with lines and rows | Built, and in the staging copy for your review |
 | `ph plugins` says what each one does and what is wrong with it | Built |
+| A plugin carries its own test, ph starts an ended feed once more, a feed hears who waits | Yes from you on 2026-12-26. Built with their tests, on a branch that waits to be merged |
 | One thing that floats over the panes | Yes from you, for the session that builds ph. When is open |
 | Taking a plugin from somebody else | **Phase 2, this page** |
 
