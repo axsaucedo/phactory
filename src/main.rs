@@ -299,7 +299,7 @@ fn main() {
             0
         }
         "keys" => find::finder(&a[1..], "?"),
-        "lead" => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
+        "lead" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
@@ -428,7 +428,7 @@ fn folder(dir: &str) -> String {
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
-        "ls" | "copied" => (0, &["--json"]),
+        "ls" | "waiting" | "copied" => (0, &["--json"]),
         "kill-server" | "restart" | "version" => (0, &[]),
         "read" => (1, &["--history", "--json"]),
         "zoom" => (1, &["--off"]),
