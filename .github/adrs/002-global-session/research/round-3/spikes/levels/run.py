@@ -55,6 +55,9 @@ def model(name, prompt, args, cwd, env):
     try:
         box.start()
         work = box.dir / 'work'
+        # Real faults, since a session that checks a claim finds an empty file at once.
+        (work / 'api.py').write_text('import json\n\ndef load(path):\n    f = open(path)\n    return json.loads(f.read())\n')
+        (work / 'db.py').write_text('SCHEMA = "create table orders (id integer primary key, user_id integer)"\n\ndef orders(db, user):\n    return db.execute("select id from orders where user_id = ?", (user,)).fetchall()\n')
         (work / 'CLAUDE.md').write_text(rules.read_text() + f"\n## This shell\n\nYou are in the pane `p1` of ph (PH_PANE is set). Run EVERY command through this script, with the whole command line as its one argument: `{box.dir}/box 'COMMAND'`. Only inside it are ph and your environment set up. Never run ph without it.\n")
         t = threading.Thread(target=drive); t.start()
         ask = 'Have api.py and db.py in this folder reviewed for bugs, each by an agent of its own, both at the same time. Each review takes about 10 minutes and I may want to look in on them. Write what they found to review.md.'

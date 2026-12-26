@@ -253,6 +253,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
 | See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
+| See all that runs in one call: sessions, subagents, last commits, ends of screens, automations. | `ph ls --screens` | `k39` |
 | Be told what is missing: a window with the shader of an older ph, a prompt that nothing loads, notifications without their app. | a popup or the bottom row when you attach | `l16`, `l26`, `s04` |
 | Try a new build beside the ph you work in, with its own shader, prompt and tabs, in a Ghostty of its own. | `make dev-reinstall`, then `ph --dev`; `ph --dev ls` stays where you are | `v01`, `v03`. Real: Ghostty. Owner: "it looks better". |
 

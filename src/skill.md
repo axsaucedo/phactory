@@ -145,7 +145,7 @@ ph wait --any --since 1798229289000   # every time after that, with the last num
 5. What waits for the owner now is `ph waiting`. What has left that list, and whether he answered: `ph waiting --history WORDS`.
 6. He leaves and work goes on: `ph awake working`. When he is back `ph awake off`, if it was off before.
 
-The one session that does this for all of phactory is the phantom (`ph phantom`). Do not make yourself a second one.
+The one session that does this for all of phactory is the phantom (`ph phantom`). Do not be a second one.
 
 ## Run something at set times
 
