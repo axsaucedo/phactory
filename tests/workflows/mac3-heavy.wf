@@ -1,0 +1,47 @@
+# `ph heavy` runs a command at low priority once the load allows it and one of a few slots is free. The slots are shared
+# with the script `heavy` that came before it, which takes them with lockf(1). Here they are in a folder of the test's
+# own (HEAVY_DIR), and the load is a number in a file (PH_LOAD_FILE): no test makes any.
+ref: .github/adrs/002-global-session/features.md, G1
+size 120 40
+write load 3.5
+write how.sh "echo ran >> ran.txt; echo $1; exit $2"
+phrun A heavy sh how.sh "two words" 0
+expect A.code=0 A.err= A.out="two words"
+phrun A heavy sh how.sh x 3
+expect A.code=3
+# The script took a command that ends with 75 for a slot that is taken, and ran it again in the next one.
+phrun A heavy sh how.sh x 75
+expect A.code=75 A.err=
+phrun A heavy sh -c "kill -9 $$"
+expect A.code=137
+phrun A heavy no-such-command
+expect A.code!~="0"
+phrun A heavy
+expect A.code=1 A.err~="usage: ph heavy COMMAND"
+newtab S /bin/sh
+write lower.sh "a=$(ps -o nice= -p $$); b=$($PH_BIN heavy sh -c 'ps -o nice= -p $$'); [ $b -gt $a ] && echo low-priority"
+say S clear; sort ran.txt | uniq -c; sh lower.sh
+expect S.text~="3 ran" S.text~="low-priority\n"
+# Two parallel jobs, unless it was told another number; and a slot that ph has is one that the script does not get.
+write ours.sh "unset CARGO_BUILD_JOBS MAKEFLAGS; $PH_BIN heavy sh -c 'echo $CARGO_BUILD_JOBS $MAKEFLAGS'; CARGO_BUILD_JOBS=7 MAKEFLAGS=-j9 $PH_BIN heavy sh -c 'echo $CARGO_BUILD_JOBS $MAKEFLAGS; lockf -k -s -t 0 heavy/slot.1 true; echo taken=$?'; lockf -k -s -t 0 heavy/slot.1 true; echo free=$?"
+say S clear; sh ours.sh
+expect S.text~="2 -j2\n7 -j9\ntaken=75\nfree=0\n"
+# Without HEAVY_DIR the slots are the script's in his home, or ph's own there if he has no such script.
+write home.sh "for h in with without; do mkdir -p $h; [ $h = with ] && mkdir -p with/Programming/agentic/research-wiki/tmp/heavy-locks; env -u HEAVY_DIR HOME=$PWD/$h $PH_BIN heavy true; (cd $h; find . -name 'slot.*'); done"
+say S clear; sh home.sh
+expect S.text~="./Programming/agentic/research-wiki/tmp/heavy-locks/slot.1\n./.ph/heavy/slot.1"
+# The load is too high: it says so once and waits. Meanwhile the script takes all slots.
+write load 45.2
+write hold.sh "touch hold; for i in 1 2 3 4 5 6; do lockf -k -s -t 0 heavy/slot.$i sh -c 'while [ -e hold ]; do sleep 0.1; done' & done; sleep 0.3; echo all-taken"
+say S clear; w=went; $PH_BIN heavy echo $w-on
+expect S.text~="ph heavy: waiting, the load is 45, above 40"
+newtab H /bin/sh
+say H sh hold.sh
+expect H.text~="\nall-taken"
+write load 39.9
+newtab U /bin/sh
+say U w=went; $PH_BIN heavy echo $w-on
+expect U.text~="ph heavy: waiting, all 6 slots are taken"
+expect S.text!~="went-on" S.text!~="slots"
+say H rm hold
+expect@25 S.text~="went-on" U.text~="went-on" S.text!~="slots"

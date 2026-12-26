@@ -301,6 +301,7 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 
 **The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
 
+
 **Closing a pane** (`kill`, `C-a x`): send SIGHUP to the program's process group, close the pty. If it is still alive after 1 s, SIGKILL the group; always reap it. If it has not ended 10 s after that, it is stuck in macOS, which may then open no new terminal until a restart: the status line and `ph ls` say so with its pid until it has ended, it is in `stuck` (section 4), and the log has one line for it, `{"pane":NAME,"stuck":PID}`, and one with `exit` as well when it ends. Nobody asks for that again and again: SIGCHLD tells. A daemon that starts later does not know of it.
 
 

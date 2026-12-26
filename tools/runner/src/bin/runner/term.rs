@@ -828,6 +828,7 @@ impl Daemon {
         cmd.env("PH_DEFAULT_CMD", format!("{} sh", self.fake)).env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
         cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_CAFFEINATE", format!("{}/caffeinate", crate::daemon::fake_bin(&self.fake)));
+        cmd.env("PH_LOAD_FILE", format!("{}/load", self.dir)).env("HEAVY_DIR", format!("{}/heavy", self.dir));
         cmd.env("PH_RUN_DIR", run_dir());
         cmd
     }

@@ -80,6 +80,8 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
+The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites, benches and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. It can wait long for its turn, so run it in the background if your shell tool has a limit.
+
 The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
 
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
@@ -216,6 +218,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 ### The Mac
 
+- `ph heavy COMMAND ARGS...`: run a build, a test suite, a bench or a render so that the Mac stays usable: it waits while the load is above 40 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot. Prints what the command prints.
 - `ph awake [on | off | working]`: keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep. Prints on, off or working, and with working whether it is awake now.
 
 ### For the person at the screen

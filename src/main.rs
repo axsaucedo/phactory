@@ -9,6 +9,7 @@ mod core;
 mod draw;
 mod find;
 mod fx;
+mod heavy;
 mod index;
 mod input;
 mod layout;
@@ -267,6 +268,7 @@ fn main() {
         "keys" => find::finder(&a[1..], "?"),
         "lead" => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
         "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
+        "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
