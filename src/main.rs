@@ -20,6 +20,7 @@ mod marks;
 mod notes;
 mod notify;
 mod pictures;
+mod plug;
 mod proc;
 mod proto;
 mod pty;
@@ -144,7 +145,10 @@ fn main() {
     // without it, and with it `ph help` and the skill have it.
     let name = arg(0).trim_start_matches('-').to_string();
     let documented = rows::COMMANDS.iter().any(|c| c.name() == name);
-    if !name.is_empty() && !documented && !rows::HIDDEN.contains(&name.as_str()) && name != "h" {
+    if !name.is_empty() && !plug::owned(&name) && arg(0) != "-h" {
+        if let Ok(p) = plug::read(&client::dir(), &arg(0)) {
+            fail_exit(&p.run(&a[1..]));
+        }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
@@ -206,8 +210,9 @@ fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
+            let mut env = serde_json::Map::new();
             let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -220,6 +225,7 @@ fn main() {
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
                         Some(v) if o == "--about" => about = v.clone(),
+                        Some(v) if o == "--env" => env.extend([variable(v)]),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
@@ -227,25 +233,26 @@ fn main() {
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
             let mut r = json!({"op": "popup", "cwd": ""});
-            let (mut dir, mut as_json) = (".".to_string(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "--size" | "--at" | "--title" | "--json" | "--")) {
+            let (mut dir, mut as_json, mut env) = (".".to_string(), false, serde_json::Map::new());
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "--env" | "--size" | "--at" | "--title" | "--json" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) if o == "--env" => env.extend([variable(v)]),
                         Some(v) => r[&o[2..]] = json!(v),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
                 }
             }
             r["cwd"] = json!(folder(&dir));
-            r["argv"] = json!(rest.collect::<Vec<_>>());
+            (r["argv"], r["env"]) = (json!(rest.collect::<Vec<_>>()), json!(env));
             opened(call(r), as_json)
         }
         "about" if a.len() > 1 => {
@@ -296,9 +303,10 @@ fn main() {
         "finder" => find::finder(&a[1..], ""),
         "keys" if arg(1).contains('=') => say(client::ask("", json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
-            let (leader, all) = (client::leader(), rows::KEYS.iter());
-            let said = |t: &str| rows::keyed(t, leader);
-            println!("{}", Value::Array(all.map(|k| json!({"key": said(k.key), "does": said(k.does), "command": said(k.command)})).collect()));
+            let leader = client::leader();
+            let said = |key: &str, does: &str, command: &str| json!({"key": rows::keyed(key, leader), "does": rows::keyed(does, leader), "command": rows::keyed(command, leader)});
+            let plugins = plug::keys(&client::dir()).into_iter().map(|(key, does)| said(&key, &does, &format!("ph press {key}")));
+            println!("{}", Value::Array(rows::KEYS.iter().map(|k| said(k.key, k.does, k.command)).chain(plugins).collect()));
             0
         }
         "keys" => find::finder(&a[1..], "?"),
@@ -358,6 +366,7 @@ fn main() {
             Ok(tab) => quiet(json!({"op": "kill-tab", "tab": tab})),
             Err(_) => wrong(),
         },
+        "plugins" => say(Ok(plug::list(json))),
         "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
             Ok(tab) => done(call(json!({"op": "rename-tab", "tab": tab, "name": a[2..].join(" ")})), false, |_| String::new()),
@@ -404,17 +413,20 @@ fn main() {
             0
         }
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
-            t if t.is_empty() => {
-                fail(&format!("unknown command {:?}; ph help lists them", arg(1)));
-                2
-            }
+            t if t.is_empty() => match plug::read(&client::dir(), &arg(1)) {
+                Ok(p) => say(Ok(p.help(&plug::all(&client::dir())))),
+                Err(_) => {
+                    fail(&format!("unknown command {:?}; ph help lists them", arg(1)));
+                    2
+                }
+            },
             t => {
                 print!("{}", rows::keyed(&t, client::leader()));
                 0
             }
         },
         "-h" | "--help" | "help" => {
-            println!("{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()));
+            println!("{}{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
             0
         }
         // In the table, but without the arguments it needs.
@@ -425,6 +437,12 @@ fn main() {
         }
     };
     std::process::exit(code)
+}
+
+/// NAME=VALUE of an --env.
+fn variable(s: &str) -> (String, Value) {
+    let (k, v) = s.split_once('=').unwrap_or_else(|| fail_exit(&format!("--env needs NAME=VALUE, not {s:?}")));
+    (k.into(), json!(v))
 }
 
 fn fail_exit(e: &str) -> ! {

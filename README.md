@@ -68,7 +68,7 @@ The keys to begin with:
 
 If you need `C-a` for something else, `ph keys prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
-All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md).
+All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md). To give ph a command, a key or a viewer of files of your own, [write a plugin](docs/plugins.md).
 
 ## What agents get
 

@@ -11,10 +11,12 @@ use crate::draw::{self, Drawn};
 use crate::layout::PaneId;
 use crate::pictures::Pictures;
 use crate::proc;
+use crate::proto::Req;
 use crate::pty;
 use crate::screen;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -277,6 +279,12 @@ pub struct Pane {
     /// The agent last seen in it, by its process, and the project that one was started in.
     /// While it runs the pane is in that (`Core::project_of`).
     pub(super) agent_project: (i32, String),
+    /// The plugin whose key opened it.
+    pub(super) plugin: String,
+    /// He has typed in it, and no plugin has used that yet (`Core::may_move`).
+    pub(super) keyed: bool,
+    /// The variables asked for it, which it has again after a restart.
+    pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
 }
@@ -570,6 +578,9 @@ impl Core {
                 fg_old: false,
                 project,
                 agent_project: Default::default(),
+                plugin: String::new(),
+                keyed: false,
+                env: more.iter().filter(|(k, _)| !k.starts_with("PH_")).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
             },
         );
@@ -692,6 +703,16 @@ impl Core {
                 self.set_status(id, "none", "", "");
             }
         }
+    }
+}
+
+/// The variables of a request, for `start_pane`. A pane's name, socket and folder are ph's to say, and
+/// the two that a plugin's program has are for its lifetime: they are not kept (`Pane::env`).
+pub(super) fn env_of(r: &Req) -> Result<Vec<(&str, String)>, String> {
+    let wrong = |k: &str, v: &str| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') || k.starts_with("PH_") && !["PH_PLUGIN", "PH_BIN"].contains(&k);
+    match r.env.iter().find(|(k, v)| wrong(k, v)) {
+        Some((k, _)) => Err(format!("{k:?} cannot be set for a pane")),
+        None => Ok(r.env.iter().map(|(k, v)| (k.as_str(), v.clone())).collect()),
     }
 }
 

@@ -3,8 +3,10 @@
 // resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
 // keys and clicks close it (keys.rs).
 use super::list::List;
+use super::pane::env_of;
 use super::{Core, Tab, size};
 use crate::layout::{self, Dir, Node, PaneId, Rect};
+use crate::plug::Plugin;
 use crate::proto::Req;
 
 pub(super) struct Popup {
@@ -47,16 +49,8 @@ const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
 const LEAST: (i32, i32) = (20, 5);
 
 impl Shape {
-    fn read(r: &Req) -> Result<Shape, String> {
-        let pair = |s: &str, or: (i32, i32), least: i32| match s.replace('%', "").split_once(['x', ',']) {
-            _ if s.is_empty() => Ok(or),
-            Some((a, b)) => match (a.trim().parse(), b.trim().parse()) {
-                (Ok(a), Ok(b)) if (least..=100).contains(&a) && (least..=100).contains(&b) => Ok((a, b)),
-                _ => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
-            },
-            None => Err(format!("{s:?} is not two shares of the window in percent, like 80x60")),
-        };
-        Ok(Shape { size: pair(&r.size, CENTRED.size, 1)?, at: pair(&r.at, CENTRED.at, 0)? })
+    fn read(size: &str, at: &str) -> Result<Shape, String> {
+        Ok(Shape { size: layout::shares(size, CENTRED.size, 1)?, at: layout::shares(at, CENTRED.at, 0)? })
     }
 
     pub(super) fn rect(&self, a: Rect) -> Rect {
@@ -97,24 +91,24 @@ impl Core {
     /// `ph popup`. One at a time: a second is refused, since whoever asks for
     /// it cannot know what the owner is doing in the first.
     pub(super) fn request_popup(&mut self, r: &Req) -> Result<PaneId, String> {
-        let shape = Shape::read(r)?;
+        let shape = Shape::read(&r.size, &r.at)?;
         if let Some(p) = &self.popup {
             return Err(format!("a popup is open ({}); one at a time", self.panes.get(&p.id).map_or("", |p| &p.name)));
         }
         if self.list.is_some() {
             return Err("one of ph's own lists is open; one popup at a time".into());
         }
-        self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape)
+        self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape, &env_of(r)?)
     }
 
-    pub(super) fn open_popup(&mut self, argv: Vec<String>, cwd: &str, title: &str, shape: Shape) -> Result<PaneId, String> {
+    pub(super) fn open_popup(&mut self, argv: Vec<String>, cwd: &str, title: &str, shape: Shape, env: &[(&str, String)]) -> Result<PaneId, String> {
         let Some(front) = self.front() else { return Err("there is no tab to open a popup over".into()) };
         let cwd = if cwd.is_empty() { self.panes.get(&front).map(|p| self.fg_info(p).cwd).unwrap_or_default() } else { cwd.into() };
         let explicit = !argv.is_empty();
         let argv = if explicit { argv } else { self.cfg.default_argv.clone() };
         let (id, name) = self.fresh("");
         let r = layout::inner(shape.rect(self.area_all()), self.pad());
-        self.start_pane(id, name, argv.clone(), argv, (cwd, &[]), size(r))?;
+        self.start_pane(id, name, argv.clone(), argv, (cwd, env), size(r))?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
@@ -127,29 +121,66 @@ impl Core {
     /// one in front, or only that.
     pub(super) fn toggle_popup(&mut self, key: char, command: &str, title: &str, shape: Shape) {
         let again = self.popup.as_ref().is_some_and(|p| p.kind == Kind::Own(key));
+        let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
+        let mut argv = vec![ph()];
+        argv.extend(command.split(' ').chain(["--pane"]).map(String::from));
+        // About the agent in the popup, and seen from the pane under that.
+        argv.extend(name(self.running()).into_iter().chain(name(self.front())));
+        if let Err(e) = self.float(again, Kind::Own(key), argv, title, shape, &[]) {
+            self.say(&format!("C-{} {}", self.leader, if key == ' ' { "Space".into() } else { key.to_string() }), e);
+        }
+    }
+
+    /// What a key opens in a popup, in place of what floats there but for a quick prompt's agent,
+    /// which waits under it. `again`: it is what floats there, and only goes.
+    fn float(&mut self, again: bool, kind: Kind, argv: Vec<String>, title: &str, shape: Shape, env: &[(&str, String)]) -> Result<(), String> {
         if self.popup.as_ref().is_some_and(|p| !matches!(p.kind, Kind::Quick { .. })) {
             self.close_top();
         }
         if again {
-            return;
+            return Ok(());
         }
         let under = self.popup.take().map(Box::new);
         self.close_popup(); // the overview
-        let name = |id: Option<PaneId>| id.and_then(|f| self.panes.get(&f)).map(|p| p.name.clone());
-        let front = name(self.front());
-        let mut argv = vec![ph()];
-        argv.extend(command.split(' ').chain(["--pane"]).map(String::from));
-        // About the agent in the popup, and seen from the pane under that.
-        argv.extend(name(under.as_ref().map(|u| u.id)).into_iter().chain(front));
-        let opened = self.open_popup(argv, "", title, shape);
-        match (&mut self.popup, opened) {
-            (Some(p), Ok(_)) => (p.kind, p.under) = (Kind::Own(key), under),
-            (p, Ok(_)) => *p = under.map(|u| *u),
-            (p, Err(e)) => {
-                *p = under.map(|u| *u);
-                self.say(&format!("C-{} {}", self.leader, if key == ' ' { "Space".into() } else { key.to_string() }), e);
-            }
+        let opened = self.open_popup(argv, "", title, shape, env);
+        match (&mut self.popup, &opened) {
+            (Some(p), Ok(_)) => (p.kind, p.under) = (kind, under),
+            (p, _) => *p = under.map(|u| *u),
         }
+        opened.map(|_| ())
+    }
+
+    /// A plugin's key: its view, in the place it names and about the folder of the pane in front. In
+    /// a popup the key again closes it. Anywhere else it is there once: the key goes to it.
+    pub(super) fn open_plugin(&mut self, p: &Plugin) -> Result<(), String> {
+        let (argv, place, shape, env) = (p.argv("view")?, p.place()?, Shape::read(p.get("size"), "")?, p.env());
+        let there = self.panes.values().find(|q| q.plugin == p.name && (self.tab_of(q.id).is_some() == (place != "popup"))).map(|q| (q.id, q.exit.is_empty()));
+        if place == "popup" {
+            self.float(there.is_some(), Kind::Asked, argv, &p.name, shape, &env)?;
+        } else {
+            self.close_popup();
+            match there {
+                Some((id, true)) => {
+                    self.focus_pane(id);
+                    return Ok(());
+                }
+                Some((id, false)) => self.close_pane(id), // it failed, and he tries again
+                None => {}
+            }
+            let (at, dir) = (self.front().filter(|_| place != "tab"), if place == "below" { Dir::V } else { Dir::H });
+            self.open(at, dir, "", argv, &self.here(), &env)?;
+        }
+        if let Some(q) = self.focus().and_then(|id| self.panes.get_mut(&id)).filter(|_| there.is_none() || place != "popup") {
+            (q.plugin, q.keyed) = (p.name.clone(), true);
+        }
+        Ok(())
+    }
+
+    /// Whether a plugin's program may take him somewhere or open a popup: once for each time that he
+    /// typed in its pane, and only while that is in front. This is against mistakes, such as a
+    /// popup that opens itself again.
+    pub(super) fn may_move(&self, r: &Req) -> bool {
+        self.focus().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.name == r.from && p.keyed)
     }
 
     /// A quick prompt that starts: its agent takes the place of the box it was
@@ -228,7 +259,7 @@ impl Core {
     pub(super) fn shader_note(&mut self) {
         if self.popup.is_none()
             && self.list.is_none()
-            && self.open_popup(vec![ph(), "shader-note".into()], "", "shader", self.cells(56, 12)).is_ok()
+            && self.open_popup(vec![ph(), "shader-note".into()], "", "shader", self.cells(56, 12), &[]).is_ok()
             && let Some(p) = &mut self.popup
         {
             p.kind = Kind::Note;
