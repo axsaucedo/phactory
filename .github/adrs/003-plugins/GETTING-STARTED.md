@@ -286,6 +286,8 @@ They were chosen to pull at different parts of the system. To see one, use step 
 - **At most 100 rows wait unopened for all plugins together.** More are refused. Each costs a small idle program, so it is a guard against a faulty plugin and not something you should meet.
 - **Speed is not a limit that we have found.** With ten plugins and two feeds, typing and printing were as fast as without.
 
+- **If you drag something in a pane and let go over another pane, the program does not hear that you let go.** The thing you dragged goes on sticking to the pointer. It concerns the 2D views, and it is a fault to mend.
+
 ## 8. What we learned
 
 - **The simplest form was enough.** We tried herdr, tmux, `gh`, git, DuckDB, Claude Code and Codex first. In none of those that are nearest to ph did a plugin need a library.
@@ -333,6 +335,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 | Worktrees are counted at most every 15 minutes | each minute, at a quarter of a processor core all day | change the number in the last line of its feed |
 | After a restart of ph, a job that still waits notifies you again | silence, which could hide a new question | a small change in ph |
 | The words of several plugins in the status line stand in the order of their names | the order in which they started, which changes | a small change in ph |
+| Capital keys `W D B H T` for our plugins | any key that ph does not use | the `key` line of each plugin |
 
 ## 11. Where to read more
 
@@ -340,4 +343,5 @@ They were chosen to pull at different parts of the system. To see one, use step 
 - [The decisions in full](adrs/ADR-001-plugins.md), and [what we tried first](research/round-1-findings.md) in seven other systems.
 - [What surprised us while building](learnings/build-learnings.md), one line each.
 - [The 2D views as plugins](research/plugins-of-the-2d-engine.md).
+- [The ghost as a plugin](research/the-ghost-as-a-plugin.md): what it needs, and which of that is worth adding for all.
 - [The plugins that come with ph](../../../plugins), each a small folder.

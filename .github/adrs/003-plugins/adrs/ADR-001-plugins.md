@@ -47,6 +47,7 @@ These come from `engine-2d/PH-FEEDBACK.md` and from the answers of both engine s
 | A word when nobody looks at a pane | **No.** The feed says which pane has the focus, not which are shown or whether he is away. engine-3d adds that it must reach any program in a pane, also one that does not know ph | Both engines draw for nobody. The 3D view stops after 10 minutes without a key for this reason alone. engine-2d wants "hidden" and "shown", since a pane can be seen without having the focus |
 | A popup that can be zoomed, and that lives on when it is closed | No. A view that must live on takes a tab | A treemap wants the whole window, and a scan of a disk takes seconds to make again |
 | Repeating the cells of a picture | No, this is drawing | 31 KB a picture at full size, about 5 with a repeat (worked out by engine-2d, not built) |
+| One thing that floats over all panes, with a bubble, dragged by ph and never cut by the shader | No. Proposed as one more line of a feed, and not decided: `research/the-ghost-as-a-plugin.md` | The ghost, and nobody else so far |
 | A drag that leaves the pane | No, this is input | Its release is lost or goes to another pane |
 
 ## What it changes on record
