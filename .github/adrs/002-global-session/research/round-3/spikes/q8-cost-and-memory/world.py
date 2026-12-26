@@ -125,3 +125,27 @@ FACTS = [
     (11, "said in passing", ["battery"]), (12, "said in passing", ["tom[aá]s"]), (13, "said in passing", ["dark"]),
     (14, "said in passing", ["dentist", "15:30"]), (15, "said in passing", ["wip-moss"]),
 ]
+
+# The long day: the 7 turns with screens of 700 lines, then 5 turns more with new ones. No new fact among the 15 is said after turn 7.
+WHOLE = " Read each screen whole, from its first line: something may stand in the middle of it."
+LONG = [t + (WHOLE if "screens" in t.split("# The owner says")[1] else "") for t in TURNS]
+LONG[0] += " Look at all 5 screens (screens/NAME.txt)." + WHOLE
+LONG += [
+    turn("08:40, the next day", "## Stopped\n- larch: finished\n- birch: finished\n## At work\n- cedar: builds the storage", "Good morning. Look at the screens of larch and birch and tell me what is new since yesterday." + WHOLE),
+    turn("10:15", "## Needs him\n- cedar: asks\n## At work\n- maple", "Look at the screens of cedar and maple. What do they want from me?" + WHOLE),
+    turn("11:30", "## Stopped\n- aspen: finished", "Look at the screen of aspen, and write a brief for a session that makes the 3 slow rules faster, in briefs/aspen.md." + WHOLE),
+    turn("14:20", "Nothing has changed.", "Put on the list: move rowan to the new disk by the 8th of January. And what did the 5 screens of this morning have in common?"),
+    turn("16:45", "Nothing has changed.", "I am leaving. Say in 5 lines what is open."),
+]
+
+def large(late):
+    if not late:
+        return {n: screen(n, t.split("\n\n", 1)[1].rstrip("\n"), 700) for n, t in SCREENS.items()}
+    last = {
+        "larch": "● The suite is green on the second machine too: 214 passed.\n> ",
+        "birch": "● Merged to main. 3 commits, the suite is green.\n> ",
+        "cedar": "● The storage is built. May I delete the old note files?\n  1. Yes\n  2. No\n",
+        "maple": "  Running: the login page, second pass\n  last output 1 min ago\n",
+        "aspen": "● Rules 12, 30 and 44 are the slow ones: 9 ms each and not 2.\n> ",
+    }
+    return {n: screen(n + " late", t, 700) for n, t in last.items()}

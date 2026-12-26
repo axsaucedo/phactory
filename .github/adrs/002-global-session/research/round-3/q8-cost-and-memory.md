@@ -1,20 +1,44 @@
 # Question 8: what the global session knows, and what it costs
 
+Written on 26 December 2026 by a worker on Opus 5.6. The first 20 runs were between 10:50 and 10:58:31 UTC. The 18 that remained ran between 11:44 and 12:10 UTC, outside ph, by a second worker on Opus 5.6. [What the 18 runs changed](#what-the-18-runs-changed) says which numbers are new.
 
 
 ## The answer
 
+1. **Cost.** With Haiku 5.5 reading the screens, the same 3 turns of Opus 5.6 cost 27% less: 0.245 dollars and not 0.335 (measured). A day of 40 turns comes to about 11 dollars at list prices with Opus for everything and about 6.50 with the helper. The day is still worked out, now from 19 measured turns. Being woken by events in place of looking on a clock saves more than any choice of model.
+2. **Memory.** After 2 compactions, on a long day with 15 large screens read, it still knew 15 of 15 facts without opening a file. A fresh session with only the notes knew 13 of 15. The notes files are worth having, but 3 are enough: `rules.md`, `tasks.md` and one `log.md`. About 16 KB is loaded at the start, and everything else is opened when a question needs it.
 3. **Other models.** Claude only in the first version. The first place for another model is a second opinion from Codex on a finished piece of work.
+
+## What the 18 runs changed
+
+| | Before, from 7 turns | Now | How |
+|---|---|---|---|
+| Opus with a helper on Haiku, 3 turns | Never run | **0.245 dollars against 0.335, 27% less** | Measured, 3 runs |
+| What one look of the helper costs | Assumed: 2,000 tokens to start it for each screen | 0.0020 dollars for 3 screens in one call. It starts with about 2,900 tokens | Measured, 2 calls |
+| What a look leaves in the context of Opus | Assumed: 100 tokens for a screen | About 450, since it asks and answers in full sentences | Measured, 1 call |
+| A day, Opus for everything | 10.7 | 10.7 | Worked out, from 19 turns |
+| A day, Opus with Haiku | 5.9, or 45% less | **6.5, or 39% less** | Worked out, from 19 turns and the helper as measured |
+| The same, compaction at 100,000 | 5.0 | 5.4 | Worked out |
+| What it knows after a second compaction | Never run | **15 of 15** | Measured, 15 runs |
+| Longest context reached | 58,000 tokens | 192,000 | Measured |
+| The day's file | "Never written" | Written once, on the second morning | Seen |
+
+**So the advice stands, with a smaller saving,** and one doubt went away: the second compaction lost none of the 15 facts.
 
 ## What ran, and what did not
 
 | | Count | What |
 |---|---|---|
+| Commands of `claude -p`, first round | 20, the limit | 16 on Sonnet 5.6, 3 on Opus 5.6, 1 on Haiku 5.5 |
+| Commands of `claude -p`, second round | 18, the limit | 15 on Sonnet, 3 on Opus with Haiku as its helper |
+| Of the first 20, reached a model | 19 | The first try at a compaction was refused by Claude Code and asked no model |
 | Runs of ph with a fake agent | 2 | The first stopped at a command I had written wrongly, the second passed |
 
+- **Nobody ran:** a whole day of 40 turns, a pause of more than an hour, a real Claude that receives a line from another pane, Fable, and any model that is not Claude.
 - **The task asked for 12 turns in 2 arrangements.** That is 24 runs and over the limit of 20. So the day has 7 turns with short notes, and 4 of the same turns with everything in the system prompt.
 - **Your own settings, plugins and connectors were left out,** so a real session starts larger.
 
+The code is in [spikes/q8-cost-and-memory](spikes/q8-cost-and-memory): `world.py` (the made-up day and the 15 facts), `day.py` (one run at a time), `count.py` (the counts), `model_day.py` (the whole day), `one-line.wf` (part A3), and `calls.jsonl` with every call. The second round is in the same `day.py` and `world.py`, with `count_b.py` for its counts and `calls-b.jsonl` for its calls.
 
 ## A1. What a day costs
 
@@ -55,6 +79,47 @@ The built version B follows this already: its instructions stand still, and the 
 
 Opus 5.6 cost 0.335 dollars where Sonnet cost 0.156, so 2.1 times. Twice is the price, the rest is more tokens. It was also better in this one try: it opened all 5 screens in the first turn without being asked, and found the 2 sessions that waited behind a state that said "at work" or "at rest". Sonnet opened 1 screen and told of neither in that turn. One try is not a proof.
 
+### Measured: Opus with Haiku as its helper, the same 3 turns
+
+One file describes the helper `looker` (Haiku, may only read, without your long instruction file), and one sentence tells Opus to look through it.
+
+| | Opus alone | Opus with the helper |
+|---|---|---|
+| Turn 1, "what waits for me?" | 0.235 | 0.142 |
+| Turn 2, a question, a rule, a fact | 0.067 | 0.061 |
+| Turn 3, "look at 3 screens" | 0.033 | 0.042 |
+| **All 3** | **0.335** | **0.245** |
+| Of this, Haiku | | 0.004 |
+
+- **The saving comes from turn 1.** Alone, Opus read all 5 screens itself. In turn 3 it had them already, so the helper was the dearer way there.
+- **It obeyed the sentence:** it never opened a screen itself, in 3 of 3 turns.
+- **It looked at less.** Alone, it had all 5 screens opened and found that maple waits for you. With the helper it asked only about 3 and called maple "at rest". That is one try of each. The instruction should say: look at all that have changed.
+- What Haiku said of the 3 screens was right, both times.
+
+### Measured: a long day, 12 turns on Sonnet
+
+The same 7 turns, but with screens of 700 lines (about 14,900 tokens each) that it was told to read whole, then a compaction, 5 turns of the next day, and a second compaction.
+
+| Turn | Screens read | Requests | Context at its end | Dollars |
+|---|---|---|---|---|
+| 1 | 5 | 6 | 106,399 | 0.441 |
+| 2 | | 2 | 108,017 | 0.041 |
+| 3 | 3 | 2 | 152,669 | 0.208 |
+| 4 | | 2 | 155,506 | 0.059 |
+| 5 | 2 | 2 | 185,508 | 0.160 |
+| 6 | | 3 | 190,892 | 0.106 |
+| 7 | | 2 | 192,090 | 0.051 |
+| Compaction, 20 seconds | | 1 | about 27,000 | 0.058 |
+| 8 | 2 | 5 | 60,251 | 0.214 |
+| 9 | 2 | 3 | 91,685 | 0.160 |
+| 10 | 1 | 3 | 110,723 | 0.131 |
+| 11 | | 2 | 112,174 | 0.035 |
+| 12 | | 1 | 112,390 | 0.018 |
+| Compaction, 19 seconds | | 1 | about 27,000 | 0.049 |
+| **All** | 15 | | | **1.73** |
+
+**Reading screens is the day.** The 6 turns that read screens cost 1.31 of the 1.73 dollars. The 6 that did not cost 0.31, and the 2 compactions 0.11.
+
 ### Measured: Haiku reads the 3 screens
 
 0.002 dollars and 6 seconds. All 3 answers were right: larch finished, birch waits for a yes to a forced push, cedar silent for 44 minutes. For Opus only to take in the same 3 screens is about 0.056 dollars (worked out), and they stay in its context for the rest of the day.
@@ -62,8 +127,19 @@ Opus 5.6 cost 0.335 dollars where Sonnet cost 0.156, so 2.1 times. Twice is the 
 ### Worked out: a day of 40 turns
 
 
-|---|---|---|
+| Arrangement | Dollars a day | Against Opus for everything | In the first version of this page |
+|---|---|---|---|
+| Opus for everything | 10.7 | | 10.7 |
+| Opus on top, Sonnet reads the screens (never run) | 7.5 | 30% less | 7.0 |
+| **Opus on top, Haiku reads the screens** | **6.5** | **39% less** | 5.9 |
+| The same, and compaction at 100,000 tokens | 5.4 | 50% less | 5.0 |
+| The same, and Haiku also sorts events, so that 13 of 25 never wake Opus | 4.4 | 59% less | 4.1 |
+| Opus for everything, compaction at 100,000 | 7.5 | 30% less | 7.7 |
+| Sonnet for everything | 5.0 | 53% less | 5.0 |
+| Fable 5.2 for everything | 17.5 | 64% more | 17.8 |
+| Fable on top, Haiku underneath, compaction at 100,000 | 9.3 | 13% less | 8.8 |
 
+If only 40 screens are read, Opus for everything is 8.1.
 
 **What this says:**
 
@@ -71,6 +147,7 @@ Opus 5.6 cost 0.335 dollars where Sonnet cost 0.156, so 2.1 times. Twice is the 
 - **Set the compaction at about 100,000 tokens.** By itself Claude Code waits until about 400,000. The setting exists and 100,000 is its lowest value.
 - **A pause of more than an hour is dear with a long context:** all of it is written again. At 200,000 tokens that is 1.60 dollars on Opus, after a compaction 0.23. So compact in the evening.
 
+**How, in the simplest way:** one file that describes a helper on Haiku, with leave to run `ph read` and nothing else, and one sentence in the instructions: "look at a screen through the helper `looker`". Claude Code has this already: `model: haiku`, a list of tools, and `omitClaudeMd: true` so that your long instruction file is not sent along. The simpler option is no helper at all. It costs about 4 dollars a day more and fills the context, so the file is worth it. Nothing needs to be built in ph.
 
 ## A2. What it still knows after the day is shortened
 
@@ -81,13 +158,22 @@ Opus 5.6 cost 0.335 dollars where Sonnet cost 0.156, so 2.1 times. Twice is the 
 | Not shortened | 5 of 5 | 5 of 5 | 5 of 5 | 15 |
 | After a compaction, with its notes at hand | 5 of 5 | 5 of 5 | 5 of 5 | 15 |
 | The summary alone, by searching its text | 4 of 5 | 5 of 5 | 5 of 5 | 14 |
+| **The long day, after a second compaction** | 5 of 5 | 5 of 5 | 5 of 5 | **15** |
+| The second summary alone, by searching its text | 5 of 5 | 5 of 5 | 5 of 5 | 15 |
+| The notes files of the long day, by searching their text | 5 of 5 | 5 of 5 | 3 of 5 | 13 |
 | A fresh session with only the notes | 5 of 5 | 5 of 5 | 3 of 5 | 13 |
 
 - **A compaction can be forced without a screen:** `/compact` as the message of `claude -p`. It is refused when commands are switched off with `--disable-slash-commands`, which cost the first try.
 - **It wrote down more than it was told.** 3 of the 5 facts said in passing were in its notes. The 2 that a fresh session did not know were the blue theme and the dentist. It said "not known" and did not guess.
+- **After the second compaction it opened no file.** All 15 answers came from the summary, in one request, although the facts were said before the first compaction and 5 turns of other work lay between.
+- **A compaction costs 5 to 6 cents on Sonnet and 19 to 20 seconds.** It brought 192,560 tokens down to 6,715 of its own, and 113,136 to 6,369. With what Claude Code always sends that is about 27,000.
+- **The same 2 facts are missing from the notes again:** the blue theme and the dentist. A summary keeps what was said in passing, the notes keep what was said as a rule or a task.
+- **The day's file is written rarely:** in none of the 3 folders of the first round, and once in the long day, with 2 lines. In these trials it had no shell to ask for the time, which may be the reason.
 - **A reminder was set in the session itself** ("I'll remind you at 19:53") and was gone when the process ended. It also wrote the task down, and only that survived. Version B forbids this kind of reminder, rightly.
 
+**What it says about notes files:** the compaction alone was good on a short day and on a long one, also the second time. So the notes are not needed against compactions, as I had written before. They earn their place in 2 cases that a summary does not cover: a new conversation, and you reading and changing them.
 
+**How far to trust it:** one run each, on Sonnet. The long day was shortened at 192,000 and at 113,000 tokens, which is the size of a real one. But the screens in it were noise, so the 15 facts had little to compete with. A real day has hundreds of small facts, and which of them go was not measured. Nor was a third compaction. The search for fact 1 had a mistake in its pattern ("merge" did not match "Merging"). I mended it after the runs and it changed 3 results from wrong to right.
 
 ## A3. One line from anywhere
 
@@ -156,6 +242,7 @@ flowchart LR
     start -.-> demand
 ```
 
+- **In bytes:** 16 KB is about 6,000 tokens, on top of the 19,000 of Claude Code itself. Our text runs at 2.7 bytes for a token (measured). 5,000 tokens more at the start would cost 0.25 to 0.50 dollars a day on Opus (worked out). So the limit is there to keep the rules followed, not to save money.
 - **Limits as in Hermes:** over the limit it shortens the file. ph says so with the state and never cuts silently.
 - **`learned.md` goes into `rules.md`,** and `days/` becomes one `log.md` that is searched and never loaded.
 - **Claude Code's own memory is switched off in this folder,** so that there is one place, which you can open.
@@ -181,11 +268,15 @@ All read, nothing run.
 
 ## What remains to be run
 
+Runs 1 and 3 of the first version of this page are done. These 3 were left out on purpose. Nothing here starts without a word from you.
 
 | | What | Runs | What it would answer |
 |---|---|---|---|
+| 1 | One turn, 65 minutes of nothing, one turn | 2 on Sonnet | Whether a pause really writes everything again, which the documentation says |
+| 2 | The rest of the 12 turns in both arrangements | 13 on Sonnet | Firmer numbers for a turn. The least useful |
+| 3 | A real Claude in the place of the global session gets a line by `ph tell` that quotes you | 2 on Sonnet, in a ph of its own | Partly answered since: a worker refused an answer that came by `ph tell`, until its sender explained itself. See [q2-q3-holding-sessions.md](q2-q3-holding-sessions.md) |
 
-
+I would run none of them now. A real day with the global session tells more.
 
 ## For you to decide
 

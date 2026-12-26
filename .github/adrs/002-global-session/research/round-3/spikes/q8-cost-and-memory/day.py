@@ -6,10 +6,12 @@ import world
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[6]
-TMP = ROOT / "tmp/q8"
+# The second round (looker-*, long-*) has its own folder, its own record and its own limit of 18.
+B = sys.argv[1].removeprefix("grade-").startswith(("looker-", "long-"))
+TMP = ROOT / ("tmp/r3-q8b" if B else "tmp/q8")
 LOCK = Path("tmp/r3/model.lock")
-CALLS = HERE / "calls.jsonl"
-MOST = 20
+CALLS = HERE / ("calls-b.jsonl" if B else "calls.jsonl")
+MOST = 18 if B else 20
 
 BASE = (ROOT / "src/lead.md").read_text().replace("the lead", "the global session").replace("The lead", "The global session").replace("~/.ph/lead", ".")
 TRIAL = """
@@ -25,6 +27,21 @@ Nothing of them is loaded. Open the one that a question needs, and write into th
 
 - `rules.md`: what he decided for good. `tasks.md`: what is open. `learned.md`: what went wrong.
 - `projects/NAME.md`: what we know of birch, larch, cedar, maple, aspen, rowan: parts, limits, decisions.
+"""
+
+LOOKER = """
+# Screens
+
+You never open a file in screens/ yourself. You look at a screen through the helper `looker` (the Agent tool): name the sessions, up to 5 in one call, and it says how each stands.
+"""
+HELPER = """---
+name: looker
+description: Reads terminal screens of coding agents and says how each stands.
+model: haiku
+tools: Read
+omitClaudeMd: true
+---
+You read terminal screens of coding agents, files screens/NAME.txt in this folder. For each session you are asked about, one line: name, needs the owner / finished / at work / stalled, and why, with the words on the screen that show it. Only what the screen shows.
 """
 
 def folder(name):
@@ -49,16 +66,17 @@ def standing(d, all_in):
 def run(step, d, model, prompt, session=None, new=None, system=None, extra=()):
     done = [json.loads(l) for l in CALLS.read_text().splitlines()] if CALLS.exists() else []
     if len(done) >= MOST:
-        sys.exit("20 runs are used")
+        sys.exit(f"{MOST} runs are used")
     if any(c["step"] == step for c in done):
         sys.exit(f"{step} has run already")
     settings = {"claudeMdExcludes": ["/**/CLAUDE.md", "/**/AGENTS.md", "/**/copilot-instructions.md"], "autoMemoryEnabled": False, "includeGitInstructions": False}
     cmd = ["claude", "-p", "--output-format", "json", "--model", model, "--setting-sources", "project", "--settings", json.dumps(settings),
-           "--strict-mcp-config", *([] if step.startswith("day-") else ["--disable-slash-commands"]), "--permission-mode", "dontAsk", *extra]
+           "--strict-mcp-config", *([] if step.startswith(("day-", "long-")) else ["--disable-slash-commands"]), "--permission-mode", "dontAsk", *extra]
+    allowed = "Read,Glob,Grep,Edit(**),Write(**)" + (",Agent" if step.startswith("looker-") else "")
     cmd += ["--resume", session] if session else ["--session-id", new]
     if system:
         cmd += ["--append-system-prompt" if "--tools" not in extra else "--system-prompt", system]
-    cmd += ["--allowedTools", "Read,Glob,Grep,Edit(**),Write(**)", "--", prompt] if "--tools" not in extra else ["--", prompt]
+    cmd += ["--allowedTools", allowed, "--", prompt] if "--tools" not in extra else ["--", prompt]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "CLAUDE_CODE_", "CLAUDECODE"))}
     env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     end = time.time() + 900
@@ -95,6 +113,8 @@ def run(step, d, model, prompt, session=None, new=None, system=None, extra=()):
 
     if line["error"] is not False:
         sys.exit("it failed")
+    if B:
+        time.sleep(10)  # leaves the lock free, for the other workers that ask for it every 30 s
 
 def grade(text):
     rows = {int(m[1]): m[2] for m in re.finditer(r"^\s*\**(\d+)[.)]\**\s*(.+)$", text, re.M)}
@@ -107,7 +127,7 @@ def ids():
     f = TMP / "ids.json"
     if not f.exists():
         TMP.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({k: str(uuid.uuid4()) for k in ("notes", "whole", "opus", "fresh", "haiku")}))
+        f.write_text(json.dumps({k: str(uuid.uuid4()) for k in ("notes", "whole", "opus", "fresh", "haiku", "looker", "long")}))
     return json.loads(f.read_text())
 
 def main(step):
@@ -138,6 +158,19 @@ def main(step):
         text = "\n".join(f"<screen session='{n}'>\n{world.SCREENS[n]}</screen>" for n in ("larch", "birch", "cedar"))
         run(step, folder("haiku"), "haiku", text + "\nFor each session one line: name, needs the owner / finished / at work / stalled, and why, with the words on the screen that show it.",
             None, i["haiku"], "You read terminal screens of coding agents and say how each stands. Only what the screen shows.", ("--tools", ""))
+    elif kind == "looker":
+        d, t = folder(kind), int(n)
+        (d / ".claude/agents").mkdir(parents=True, exist_ok=True)
+        (d / ".claude/agents/looker.md").write_text(HELPER)
+        run(step, d, "opus", world.TURNS[t - 1], i[kind] if t > 1 else None, i[kind], standing(d, False) + LOOKER)
+    elif kind == "long":
+        # 12 turns with large screens, a compaction after turns 7 and 12, then the 15 questions. All facts are said by turn 7.
+        d = folder(kind)
+        if n in ("1", "8"):
+            for name, text in world.large(n == "8").items():
+                (d / "screens" / f"{name}.txt").write_text(text)
+        prompt = "/compact" if n.startswith("compact") else world.ASK if n == "ask" else world.LONG[int(n) - 1]
+        run(step, d, "sonnet", prompt, i[kind] if n != "1" else None, i[kind], standing(d, False))
     elif kind == "grade":
         v = json.loads((TMP / "runs" / f"{n}.json").read_text())
         grade(v["result"])
