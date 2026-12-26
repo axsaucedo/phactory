@@ -90,7 +90,11 @@ def run(step, d, model, prompt, session=None, new=None, system=None, extra=()):
             "cache_read": u.get("cache_read_input_tokens"), "output": u.get("output_tokens"), "usd": v.get("total_cost_usd"), "error": v.get("is_error"), "system_bytes": len((system or "").encode())}
     with CALLS.open("a") as f:
         f.write(json.dumps(line) + "\n")
+    print("\n=====", step)
     print(json.dumps({k: line[k] for k in line if k != "models"}), "\n---\n", v.get("result"), "\n---", v.get("permission_denials"))
+
+    if line["error"] is not False:
+        sys.exit("it failed")
 
 def grade(text):
     rows = {int(m[1]): m[2] for m in re.finditer(r"^\s*\**(\d+)[.)]\**\s*(.+)$", text, re.M)}
