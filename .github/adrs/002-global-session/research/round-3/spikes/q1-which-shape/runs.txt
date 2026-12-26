@@ -3,4 +3,11 @@
 12:40:36 r3-q1-a a1 request 1 sonnet
 12:41:19 r3-q1-a a1 request 2 sonnet
 12:41:31 r3-q1-a a1 request 3 sonnet
-12:41:50 r3-q1-a a1 request 4 sonnet
+12:41:50 r3-q1-a a1 request 4 sonnet, answered, but my check did not see the end: pass a1 stopped here
+12:44:48 r3-q1-b b1 request 1 sonnet
+12:45:30 r3-q1-b b1 request 2 sonnet
+12:45:41 r3-q1-b b1 request 3 sonnet
+12:46:04 r3-q1-b b1 request 4 sonnet
+12:46:17 r3-q1-b b1 request 5 sonnet
+12:46:27 r3-q1-b b1 request 6 sonnet
+12:47:08 r3-q1-a a2 request 1 sonnet

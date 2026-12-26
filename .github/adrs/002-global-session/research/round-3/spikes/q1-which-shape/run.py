@@ -124,13 +124,14 @@ def ask(cand, w, talk, n, model='sonnet', spike=None):
         w.ph('send', 'lead', ASK[n])
         time.sleep(.5)
         w.ph('send', 'lead', '--key', 'Enter')
-        began, quiet = time.time(), 0
+        began, quiet, size = time.time(), 0, 0
         while time.time() - began < 420 and quiet < 6:
             time.sleep(1)
             new = [json.loads(l) for l in lines(talk)[seen:]]
-            over = [v for v in new if v.get('type') == 'assistant' and v['message'].get('stop_reason') == 'end_turn']
-            # Over, and not woken again by the end of its own wait in the background.
-            quiet = quiet + 1 if over and state(w) != 'working' else 0
+            said = [v for v in new if v.get('type') == 'assistant']
+            # Over, and for 6 s not woken again by the end of its own wait in the background, which may go on.
+            quiet = quiet + 1 if said and said[-1]['message'].get('stop_reason') == 'end_turn' and len(new) == size else 0
+            size = len(new)
             if state(w) == 'blocked' and time.time() - began > 20:
                 break
         return began, new
