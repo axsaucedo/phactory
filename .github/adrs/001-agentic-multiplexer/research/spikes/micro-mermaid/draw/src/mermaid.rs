@@ -116,6 +116,6 @@ pub fn failed(e: &Error, source: &str, width: usize, u: f64, theme: Theme) -> Md
 
 #[cfg(feature = "check")]
 pub fn size(text: &str) -> (f64, f64) {
-    let mut ruler = Md::new("", Path::new("."), 100, 1.0, Theme { lead: [INK; 3] }).unwrap();
-    ruler.lines(&vec![(text.into(), Style::default())], LETTERS, INK, 1e6, false).first().map_or((0.0, 0.0), |l| (*l.xs.last().unwrap_or(&0.0), l.up + l.down))
+    let mut ruler = Md::new("", Path::new("."), 100, 2.0, Theme { lead: [INK; 3] }).unwrap();
+    ruler.lines(&vec![(text.into(), Style::default())], LETTERS * 2.0, INK, 1e6, false).first().map_or((0.0, 0.0), |l| (*l.xs.last().unwrap_or(&0.0) / 2.0, (l.up + l.down) / 2.0))
 }

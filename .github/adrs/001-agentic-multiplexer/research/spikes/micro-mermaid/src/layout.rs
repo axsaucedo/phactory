@@ -138,7 +138,8 @@ fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
             let (up, low) = (chain[k], chain[k + 1]);
             let here = if k == 0 { off(a, run.ends[0]) } else { 0.0 };
             let there = if k == last { off(b, run.ends[1]) } else { 0.0 };
-            let weight = if k == 0 || k == last { 1.0 } else { 6.0 };
+            // One that comes back is led round, and does not pull its boxes to the side.
+            let weight = if k > 0 && k < last { 6.0 } else if run.back { 0.2 } else { 1.0 };
             items[up].links[1].push(Link { to: low, there, here, weight });
             items[low].links[0].push(Link { to: up, there: here, here: there, weight });
         }
@@ -146,7 +147,8 @@ fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
     }
 
     let rows = order(&items, deep);
-    let x = across(&items, &rows);
+    let mut x = across(&items, &rows);
+    straighten(&items, &rows, &runs, &mut x);
 
     // Where each arrow leaves and enters its boxes: towards its next point, in the order of these.
     let mut ports = vec![[0.0; 2]; runs.len()];
@@ -286,32 +288,36 @@ impl Pen {
 
 /// A layer for each part: under all that point to it. An arrow that would close a circle is turned.
 fn layers(count: usize, runs: &mut [Run]) -> Vec<usize> {
-    let mut leaves = vec![Vec::new(); count];
-    let mut enters = vec![0; count];
-    for (r, run) in runs.iter().enumerate() {
-        leaves[run.items[0]].push(r);
-        enters[run.items[1]] += 1;
-    }
-    // Walk from where nothing enters, and then from what was not reached, as it is written.
-    let mut state = vec![0; count];
-    let starts = (0..count).filter(|i| enters[*i] == 0).chain(0..count).collect::<Vec<_>>();
-    for s in starts {
-        let mut path = if state[s] == 0 { vec![(s, 0)] } else { Vec::new() };
-        while let Some((n, k)) = path.last_mut() {
-            state[*n] = 1;
-            let Some(&r) = leaves[*n].get(*k) else {
-                state[*n] = 2;
-                path.pop();
-                continue;
-            };
-            *k += 1;
-            let to = runs[r].items[1];
-            match state[to] {
-                0 => path.push((to, 0)),
-                1 => runs[r].back = true,
-                _ => {}
+    // How many arrows away from the first one written each part is. In a circle, an arrow that does
+    // not lead away from there is the one to turn: so it reads from the top as it is written.
+    let mut steps = vec![usize::MAX; count];
+    for r in 0..runs.len() {
+        let mut next = vec![runs[r].items[0]];
+        next.retain(|n| steps[*n] == usize::MAX);
+        next.iter().for_each(|n| steps[*n] = 0);
+        while !next.is_empty() {
+            let now = std::mem::take(&mut next);
+            for run in runs.iter().filter(|r| now.contains(&r.items[0])) {
+                let (a, b) = (run.items[0], run.items[1]);
+                if steps[b] == usize::MAX {
+                    steps[b] = steps[a] + 1;
+                    next.push(b);
+                }
             }
         }
+    }
+    let mut leaves = vec![Vec::new(); count];
+    let (away, other): (Vec<usize>, Vec<usize>) = (0..runs.len()).partition(|r| steps[runs[*r].items[1]] > steps[runs[*r].items[0]]);
+    for r in away.into_iter().chain(other) {
+        let (a, b) = (runs[r].items[0], runs[r].items[1]);
+        let (mut seen, mut todo) = (vec![false; count], vec![b]);
+        while let Some(n) = todo.pop() {
+            if !std::mem::replace(&mut seen[n], true) {
+                todo.extend(&leaves[n]);
+            }
+        }
+        runs[r].back = seen[a];
+        if seen[a] { leaves[b].push(a) } else { leaves[a].push(b) }
     }
     for r in runs.iter_mut().filter(|r| r.back) {
         r.items.reverse();
@@ -340,15 +346,26 @@ fn layers(count: usize, runs: &mut [Run]) -> Vec<usize> {
     layer
 }
 
+const STARTS: usize = 12;
+
 /// The items of each layer from left to right, so that few arrows cross: sort each layer by the mean
 /// place of its neighbours in the last one, down and up in turn, and swap two neighbours where that
-/// helps. Tried from the order in which it is written and from its reverse.
+/// helps. Tried from the order in which it is written, from its reverse, and from some mixed ones.
 fn order(items: &[Item], deep: usize) -> Vec<Vec<usize>> {
     let mut best: Option<(usize, Vec<Vec<usize>>)> = None;
-    for reverse in [false, true] {
+    let mut dice = 1_u32;
+    for start in 0..STARTS {
+        if best.as_ref().is_some_and(|b| b.0 == 0) {
+            break;
+        }
         let mut rows: Vec<Vec<usize>> = (0..deep).map(|l| (0..items.len()).filter(|i| items[*i].layer == l).collect()).collect();
-        if reverse {
-            rows.iter_mut().for_each(|r| r.reverse());
+        for row in rows.iter_mut().filter(|_| start > 0) {
+            row.reverse();
+            for i in (1..row.len()).filter(|_| start > 1) {
+                // The same numbers each time, so the same picture.
+                dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                row.swap(i, (dice >> 16) as usize % (i + 1));
+            }
         }
         let mut place = vec![0.0; items.len()];
         let note = |row: &[usize], place: &mut [f64]| row.iter().enumerate().for_each(|(p, i)| place[*i] = p as f64);
@@ -392,17 +409,44 @@ fn order(items: &[Item], deep: usize) -> Vec<Vec<usize>> {
     best.map(|b| b.1).unwrap_or_default()
 }
 
+/// How far apart the middles of two neighbours in a layer are at least.
+fn gap(items: &[Item], a: usize, b: usize) -> f64 {
+    let part = |i: usize| items[i].across > 0.0 && items[i].label.is_none();
+    (items[a].across + items[b].across) / 2.0 + if part(a) && part(b) { 28.0 } else { 16.0 }
+}
+
+/// Long arrows without small bends: as many points in a row as can be are put at one place across.
+fn straighten(items: &[Item], rows: &[Vec<usize>], runs: &[Run], x: &mut [f64]) {
+    for run in runs.iter().filter(|r| r.items.len() > 3) {
+        let chain = &run.items[1..run.items.len() - 1];
+        let mut from = 0;
+        while from < chain.len() {
+            // The room that all points from this one on have.
+            let (mut low, mut high, mut to) = (f64::MIN, f64::MAX, from);
+            while let Some(&i) = chain.get(to) {
+                let row = &rows[items[i].layer];
+                let p = row.iter().position(|r| *r == i).unwrap();
+                let a = if p > 0 { x[row[p - 1]] + gap(items, row[p - 1], i) } else { f64::MIN };
+                let b = row.get(p + 1).map_or(f64::MAX, |n| x[*n] - gap(items, i, *n));
+                if low.max(a) > high.min(b) + 0.01 {
+                    break;
+                }
+                (low, high, to) = (low.max(a), high.min(b), to + 1);
+            }
+            let to = to.max(from + 1);
+            let part = &chain[from..to];
+            let mean = part.iter().map(|i| x[*i]).sum::<f64>() / part.len() as f64;
+            part.iter().for_each(|i| x[*i] = mean.min(high).max(low));
+            from = to;
+        }
+    }
+}
+
 /// The middle of each item across: as near to its neighbours above and below as the others in its
 /// layer allow, layer after layer until it settles.
 fn across(items: &[Item], rows: &[Vec<usize>]) -> Vec<f64> {
     let mut x = vec![0.0; items.len()];
-    let gap = |a: usize, b: usize| {
-        let least = match (items[a].across > 0.0 && items[a].label.is_none(), items[b].across > 0.0 && items[b].label.is_none()) {
-            (true, true) => 28.0,
-            _ => 16.0,
-        };
-        (items[a].across + items[b].across) / 2.0 + least
-    };
+    let gap = |a, b| gap(items, a, b);
     let rooms: Vec<Vec<f64>> = rows.iter().map(|r| r.windows(2).map(|w| gap(w[0], w[1])).collect()).collect();
     for (row, room) in rows.iter().zip(&rooms) {
         let mut at = -room.iter().sum::<f64>() / 2.0;
