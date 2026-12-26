@@ -588,6 +588,9 @@ impl Core {
                     r.then(auto::DISMISSED, "");
                     self.record(&dir, &r);
                 }
+                // One whose program is gone would say its failure for ever. Its log is kept.
+                let dead: Vec<PaneId> = self.panes.values().filter(|p| p.auto == name && p.run.is_none() && !p.exit.is_empty()).map(|p| p.id).collect();
+                dead.into_iter().for_each(|id| self.discard(id));
                 name.into()
             }
             o => return Err(format!("no such thing to do: {o:?}")),

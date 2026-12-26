@@ -44,6 +44,17 @@ sleep 300
 crash runs
 phrun W waiting
 expect W.out~="once " W.out~="unfinished: ph was stopped while it ran"
+# Only its program is killed: one row, that of the run, in place of its pane's.
+phrun A auto add shot --when "daily 07:00" "Scan it all id=s-3"
+phrun R auto run shot
+expect shot.state=working shot.session=s-3
+write shoot.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"shot\") | .pid'); [ $p -gt 1 ] && kill -9 $p"
+newtab F /bin/sh shoot.sh
+expect@6 shot.exit=sig9 auto/runs.jsonl.last~="ended by signal 9"
+phrun W waiting
+expect W.out~="needs you: unfinished, it failed: ended by signal 9" W.out!~="auto  "
+phrun D auto dismiss shot
+gone shot
 # ph auto rm ends the matter too.
 phrun R auto rm once
 phrun W waiting
