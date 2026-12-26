@@ -655,10 +655,12 @@ mod tests {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, false, false), *want, "{set} {agent} {state} {kind}");
-            assert!(decide(&s, &e, false, true).is_err(), "he looks at it: {agent} {state}");
-            assert!(decide(&s, &e, true, false).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, false, false).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, false, false, false), *want, "{set} {agent} {state} {kind}");
+            // His word of 26 December 2026, of hidden sessions: "maybe some are just informational. but let's keep aware of too much noise."
+            assert_eq!(decide(&s, &e, false, false, true).is_ok(), want.is_ok() && *state != "done", "hidden: {set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, false, true, false).is_err(), "he looks at it: {agent} {state}");
+            assert!(decide(&s, &e, true, false, false).is_err(), "old news after a restart: {agent} {state}");
+            assert!(decide(&s, &Event { stranger: true, ..e }, false, false, false).is_err(), "not an agent: {state}");
         }
     }
 }
