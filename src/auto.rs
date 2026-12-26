@@ -21,11 +21,22 @@ use when::When;
 /// The time, in seconds since 1970. With PH_NOW_FILE, and while there is such a
 /// file, the one it says (`2026-12-26 09:00`): a test cannot wait for Saturday.
 pub fn now() -> i64 {
-    let n: Vec<i32> = faked().unwrap_or_default().split(|c: char| !c.is_ascii_digit()).filter_map(|w| w.parse().ok()).collect();
-    if let [year, month, day, hour, minute] = n[..] {
-        return when::at(year - 1900, month - 1, day, hour, minute);
+    if let Some(t) = faked().and_then(|s| date(&s)) {
+        return t;
     }
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+fn date(s: &str) -> Option<i64> {
+    let n: Vec<i32> = s.split(|c: char| !c.is_ascii_digit()).filter_map(|w| w.parse().ok()).collect();
+    let [year, month, day, hour, minute] = n[..] else { return None };
+    Some(when::at(year - 1900, month - 1, day, hour, minute))
+}
+
+/// `07:30`, which is the next time that the clock of this Mac says so, or `2026-12-27 07:30`.
+pub fn until(s: &str) -> Result<i64, String> {
+    let next = || When::new(&format!("daily {s}")).ok()?.next(now());
+    date(s).filter(|t| stamp(*t, c"%Y-%m-%d %H:%M") == s).or_else(next).ok_or(format!("{s:?} is no time; say 07:30, or 2026-12-27 07:30"))
 }
 
 pub fn faked() -> Option<String> {

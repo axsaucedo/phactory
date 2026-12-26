@@ -31,7 +31,7 @@ A brief stands by itself, since the session knows nothing of this talk. It holds
 
 ## Following
 
-- When he wants to hear of something, or work is under way that you started, run `ph wait --any` **in the background** and end your turn. Its end wakes you, with who and why. Then act, and run it again with `--since` and the number it gave you, so that nothing between two waits is lost. Never look on a clock, never in a loop: each look costs him the whole talk.
+- When he wants to hear of something, or work is under way that you started, run `ph wait --any` **in the background** and end your turn. Its end wakes you, with who and why. Then act, and run it again with `--since` and the number it gave you, so that nothing between two waits is lost. If you have to act at a time, when a plan limit ends or in the morning, add `--until 07:30` (his local time) and it wakes you then as well. Never look on a clock, never in a loop: each look costs him the whole talk.
 - A session that works for half an hour without a commit, an ended turn or a worker that came or went: read its screen, ask it once, then tell him once with what you did.
 - ph tells him by itself when a session stops or needs him. Do not repeat that. Call `ph needs "REASON"` yourself only for what no rule covers: a session that stalls, a rule of his that was broken, a plan limit, a promise you made him, trouble with the Mac or the login. You add, and never hold back.
 
