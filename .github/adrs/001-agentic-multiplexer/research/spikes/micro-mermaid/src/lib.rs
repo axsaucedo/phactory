@@ -93,6 +93,20 @@ pub(crate) fn wrong<T>(line: usize, text: impl Into<String>) -> Result<T, Error>
     Err(Error { line, text: text.into() })
 }
 
+/// The lines with those made one that a label in quotes goes over.
+fn joined<'a>(source: &'a str, lines: &[(usize, &'a str)]) -> Vec<(usize, &'a str)> {
+    let at = |l: &str| l.as_ptr() as usize - source.as_ptr() as usize;
+    let odd = |l: &&(usize, &str)| l.1.matches('"').count() % 2 == 1;
+    let (mut out, mut i) = (Vec::new(), 0);
+    while let Some(&(n, l)) = lines.get(i) {
+        let more = lines[i + 1..].iter().position(|l| odd(&l)).filter(|_| odd(&&lines[i])).map_or(0, |m| m + 1);
+        let last = lines[i + more].1;
+        out.push((n, if more == 0 { l } else { &source[at(l)..at(last) + last.len()] }));
+        i += more + 1;
+    }
+    out
+}
+
 /// How wide and high one line of text is.
 pub type Measure<'a> = &'a dyn Fn(&str, Face) -> Point;
 
@@ -120,7 +134,7 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
     let lines: Vec<(usize, &str)> = lines.collect();
     let place: Box<dyn Fn(f64) -> Drawing> = match kind {
         "flowchart" | "graph" => {
-            let chart = flow::read((n, rest.trim()), &lines)?;
+            let chart = flow::read((n, rest.trim()), &joined(source, &lines))?;
             Box::new(move |wrap| layout::place(&chart, &Words { measure, wrap }))
         }
         "stateDiagram-v2" | "stateDiagram" if rest.is_empty() => {
@@ -251,17 +265,31 @@ pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
     let mut out = String::new();
     let mut face: Option<(char, &str)> = None;
     let mut rest = text.trim();
-    if rest.starts_with('`') {
-        return wrong(line, "Markdown in a label is not drawn");
+    if let Some(r) = rest.strip_prefix('`') {
+        let r = r.strip_suffix('`').unwrap_or("*");
+        if r.contains(['*', '`']) || r.split_whitespace().any(|w| w.starts_with('_')) {
+            return wrong(line, "Markdown in a label is drawn only if nothing in it is bold, italic or code");
+        }
+        rest = r.trim();
     }
     while let Some(i) = rest.find(['<', '&', '#']) {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let known = [("<br/>", "\n"), ("<br>", "\n"), ("<br />", "\n"), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("#35;", "#")];
+        let known = [("<br/>", "\n"), ("<br>", "\n"), ("<br />", "\n"), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("<small>", ""), ("</small>", "")];
         if let Some((k, v)) = known.iter().find(|k| rest.starts_with(k.0)) {
             out.push_str(v);
             out.extend(face.filter(|_| *v == "\n").map(|f| f.0));
             rest = &rest[k.len()..];
+            continue;
+        }
+        // A letter by its number: `#40;`, or as in HTML, where the `;` may be missing.
+        let html = rest.strip_prefix("&#");
+        let number = html.or(rest.strip_prefix('#')).unwrap_or("");
+        let (digits, after) = number.split_at(number.find(|c: char| !c.is_ascii_digit()).unwrap_or(number.len()));
+        let letter = digits.parse().ok().and_then(char::from_u32).filter(|c| *c >= ' ' && (html.is_some() || after.starts_with(';')));
+        if let Some(c) = letter {
+            out.push(c);
+            rest = after.strip_prefix(';').unwrap_or(after);
             continue;
         }
         let marks = [("<b>", "</b>", BOLD), ("<strong>", "</strong>", BOLD), ("<i>", "</i>", ITALIC), ("<em>", "</em>", ITALIC)];
@@ -280,7 +308,9 @@ pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
         }
         let word = rest[1..].find(|c: char| !c.is_alphanumeric() && c != '/').map_or(rest, |n| &rest[..n + 1 + rest[n + 1..].starts_with(['>', ';']) as usize]);
         let tag = word.starts_with('<') && word[1..].starts_with(|c: char| c.is_alphabetic() || c == '/');
-        if tag || word.len() > 2 && word.ends_with(';') {
+        // `<the name>` is words and no tag, which has no space in it, or a `=` or a `/` too.
+        let words = rest[word.len()..].starts_with(' ') && rest.find('>').is_some_and(|e| !rest[..e].contains(['=', '/']));
+        if tag && !words || word.len() > 2 && word.ends_with(';') {
             return wrong(line, format!("\"{word}\" here in a label is not drawn: <br/> is, and <b> and <i> round whole lines"));
         }
         out.push_str(&rest[..1]);
