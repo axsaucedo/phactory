@@ -158,7 +158,7 @@ impl Chart {
                 return wrong(n, format!("the box \"{open}{c}\" of \"{id}\" is not drawn: [ ], ( ) and {{ }} are"));
             }
             // In quotes the closing bracket is a letter like others.
-            let from = if r.starts_with('"') { r[1..].find('"').map_or(r.len(), |q| q + 2) } else { 0 };
+            let from = r.strip_prefix('"').map_or(0, |q| q.find('"').map_or(r.len(), |i| i + 2));
             let Some(to) = r[from..].find(close).map(|t| t + from) else {
                 return wrong(n, format!("the label of \"{id}\" has no \"{close}\""));
             };
@@ -176,14 +176,14 @@ type Arrow<'a> = (String, Stroke, bool, &'a str);
 
 /// The label of an arrow, its line, if it has a head, and what follows it.
 fn arrow(l: &str, n: usize) -> Result<Arrow<'_>, Error> {
-    let no = || format!("\"{}\" is not an arrow that is drawn: -->, ---, -.->, -.- , ==> and === are", l.split_whitespace().next().unwrap_or(l));
+    let no = || format!("\"{}\" is not an arrow that is drawn: -->, ---, -.->, -.-, ==> and === are", l.split_whitespace().next().unwrap_or(l));
     // Each way to write a line: its two whole forms, and how one with words in it starts and ends.
     let all = [("-->", "---", "--", Stroke::Solid), ("-.->", "-.-", "-.", Stroke::Dashed), ("==>", "===", "==", Stroke::Thick)];
     for (with, without, start, stroke) in all {
         for (whole, head) in [(with, true), (without, false)] {
             let Some(r) = l.strip_prefix(whole) else { continue };
-            // `---->` is a longer arrow, and `---o` one with a circle.
-            if r.starts_with(['-', '=', '.', '>', 'o', 'x']) {
+            // `---->` is a longer arrow, and `---o` one with a circle, whatever comes after it.
+            if r.starts_with(['-', '=', '.', '>']) || !head && r.starts_with(['o', 'x']) {
                 return wrong(n, no());
             }
             let r = r.trim_start();

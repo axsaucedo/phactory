@@ -191,7 +191,7 @@ pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
             rest = &rest[k.len()..];
             continue;
         }
-        let word = rest[1..].find(|c: char| !c.is_alphanumeric() && c != '/').map_or(rest, |n| &rest[..n + 2]);
+        let word = rest[1..].find(|c: char| !c.is_alphanumeric() && c != '/').map_or(rest, |n| &rest[..n + 1 + rest[n + 1..].starts_with(['>', ';']) as usize]);
         let tag = word.starts_with('<') && word[1..].starts_with(|c: char| c.is_alphabetic() || c == '/');
         if tag || word.len() > 2 && word.ends_with(';') {
             return wrong(line, format!("\"{word}\" in a label is not drawn"));

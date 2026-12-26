@@ -1,8 +1,9 @@
 // Places a flowchart, in layers (after Sugiyama). Every box gets a layer, and between two layers of
 // boxes is one for the words of arrows. An arrow is a chain of points, one in each layer it passes,
 // that keep their room beside the boxes and the words there, and it bends only between layers. So no
-// arrow can go through a box or through words, whatever the diagram. A group is laid out by itself
-// first and is then one large box.
+// arrow goes through a box or through the words of another. A group is laid out by itself first and
+// is then one large box. An arrow into it or out of it has a gate on its border, which is a point in
+// the first or the last layer of its inside, so that the arrow keeps its room there too.
 //
 // "Across" is along a layer and "down" from layer to layer. For LR the two are swapped at the end.
 use crate::flow::{Chart, Kind};
@@ -12,9 +13,12 @@ use crate::{Drawing, HEAD, Label, Point, Role, Shape, Step, Stroke, Words, head,
 struct Part {
     size: Point,
     shapes: Vec<Shape>,
-    /// Every node in it: which, its top left corner and its size.
-    nodes: Vec<(usize, Point, Point)>,
+    /// Where arrows to and from what is in it pass its border: which arrow, and the place.
+    gates: Vec<(usize, Point)>,
 }
+
+/// An arrow that passes the border of a group, and if it does so on the side where the layers end.
+type Gate = (usize, bool);
 
 /// What stands in a layer: first all parts, then the points of arrows.
 struct Item {
@@ -38,35 +42,38 @@ struct Link {
 /// An arrow that is part of this level, turned so that it runs down.
 struct Run {
     edge: usize,
-    /// The nodes at its ends, which may be deep in the parts.
-    ends: [usize; 2],
     /// It was turned: its head is at the upper end.
     back: bool,
-    /// The items it goes through, from part to part.
+    /// If each end is at a box of this level, and not at a gate.
+    ends: [bool; 2],
+    /// The items it goes through, from part to part. A gate of this level is an item too.
     items: Vec<usize>,
 }
 
 pub fn place(chart: &Chart, words: &Words) -> Drawing {
-    let all = level(chart, None, words);
+    let all = level(chart, None, &[], words);
     Drawing { size: all.size, shapes: all.shapes }
 }
 
-fn part(chart: &Chart, n: usize, words: &Words) -> Part {
+fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {
     let node = &chart.nodes[n];
     let label = words.label(&node.text);
     let mut shapes = Vec::new();
     if node.kind == Kind::Group {
         const PAD: f64 = 16.0;
-        let inner = level(chart, Some(n), words);
+        let inner = level(chart, Some(n), gates, words);
         let top = if label.h > 0.0 { label.h + 18.0 } else { PAD };
         let size = (inner.size.0.max(label.w) + 2.0 * PAD, inner.size.1 + top + PAD);
         shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke: Stroke::Solid });
-        label.put((PAD + label.w / 2.0, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
         let by = ((size.0 - inner.size.0) / 2.0, top);
+        let gates: Vec<(usize, Point)> = inner.gates.into_iter().map(|(e, p)| (e, add(p, by))).collect();
+        // The title on the left, or where no arrow comes in through it.
+        let free = |x: &f64| chart.right || gates.iter().all(|g| g.1.1 > top + 1.0 || (g.1.0 - x).abs() > label.w / 2.0 + 4.0);
+        let left = PAD + label.w / 2.0;
+        let x = [left, size.0 - left, size.0 / 2.0].into_iter().find(free).unwrap_or(left);
+        label.put((x, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
         shapes.extend(inner.shapes.into_iter().map(|s| moved(s, by)));
-        let mut nodes = vec![(n, (0.0, 0.0), size)];
-        nodes.extend(inner.nodes.into_iter().map(|(i, at, s)| (i, add(at, by), s)));
-        return Part { size, shapes, nodes };
+        return Part { size, shapes, gates };
     }
     let (w, h) = ((label.w + 32.0).max(72.0), label.h + 22.0);
     let size = if node.kind == Kind::Diamond { (w * 1.25, h * 1.7) } else { (w, h) };
@@ -76,29 +83,50 @@ fn part(chart: &Chart, n: usize, words: &Words) -> Part {
         k => Shape::Rect { at: (0.0, 0.0), size, radius: if k == Kind::Round { y.min(18.0) } else { 6.0 }, role: Role::Node, stroke: Stroke::Solid },
     });
     label.put((x, y), Role::Node, &mut shapes);
-    Part { size, shapes, nodes: vec![(n, (0.0, 0.0), size)] }
+    Part { size, shapes, gates: Vec::new() }
 }
 
-/// All that is directly in a group, or in the chart.
-fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
+/// All that is directly in a group, or in the chart, and the gates of the group.
+fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Part {
     let turn = |p: Point| if chart.right { (p.1, p.0) } else { p };
     let ids: Vec<usize> = (0..chart.nodes.len()).filter(|i| chart.nodes[*i].parent == of).collect();
-    let parts: Vec<Part> = ids.iter().map(|n| part(chart, *n, words)).collect();
-    // Where a node is in its part, across and down.
-    let inside = |i: usize, n: usize| parts[i].nodes.iter().find(|x| x.0 == n).map(|x| (turn(x.1), turn(x.2))).unwrap_or_default();
+    let find = |n| chart.child(of, n).and_then(|c| ids.iter().position(|i| *i == c));
 
     let mut runs = Vec::new();
     for (e, edge) in chart.edges.iter().enumerate() {
-        let find = |n| chart.child(of, n).and_then(|c| ids.iter().position(|i| *i == c));
         if let (Some(a), Some(b)) = (find(edge.from), find(edge.to)) && a != b {
-            runs.push(Run { edge: e, ends: [edge.from, edge.to], back: false, items: vec![a, b] });
+            runs.push(Run { edge: e, back: false, ends: [ids[a] == edge.from, ids[b] == edge.to], items: vec![a, b] });
         }
     }
-    let layers = layers(ids.len(), &mut runs);
-    let mut items: Vec<Item> = parts.iter().zip(&layers).map(|(p, l)| {
-        let (across, down) = turn(p.size);
-        Item { across, down, label: None, layer: l * 2, links: Default::default() }
-    }).collect();
+    let mut layers = layers(ids.len(), &mut runs);
+    // The gates after the parts. One at the start goes to layer 0, and what is there moves on.
+    let shift = gates.iter().any(|g| !g.1) as usize;
+    layers.iter_mut().for_each(|l| *l += shift);
+    let end = layers.iter().max().map_or(0, |l| l + 1);
+    for (g, &(e, out)) in gates.iter().enumerate() {
+        let edge = &chart.edges[e];
+        let leaves = find(edge.from).is_some();
+        let n = if leaves { edge.from } else { edge.to };
+        let (i, gate) = (find(n).unwrap_or(0), ids.len() + g);
+        let real = ids[i] == n;
+        let (items, ends) = if out { (vec![i, gate], [real, false]) } else { (vec![gate, i], [false, real]) };
+        runs.push(Run { edge: e, back: leaves != out, ends, items });
+        layers.push(if out { end } else { 0 });
+    }
+
+    let mut inner: Vec<Vec<Gate>> = vec![Vec::new(); ids.len()];
+    for r in &runs {
+        for side in 0..2 {
+            if !r.ends[side] && r.items[side] < ids.len() {
+                inner[r.items[side]].push((r.edge, side == 0));
+            }
+        }
+    }
+    let parts: Vec<Part> = ids.iter().zip(&inner).map(|(n, g)| part(chart, *n, g, words)).collect();
+    // Where an arrow passes the border of a part, across and down, if it goes on inside.
+    let gate = |i: usize, e: usize| parts.get(i).and_then(|p| p.gates.iter().find(|g| g.0 == e)).map(|g| turn(g.1));
+    let sizes = parts.iter().map(|p| turn(p.size)).chain(gates.iter().map(|_| (0.0, 0.0)));
+    let mut items: Vec<Item> = sizes.zip(&layers).map(|((across, down), l)| Item { across, down, label: None, layer: l * 2, links: Default::default() }).collect();
     let deep = items.iter().map(|i| i.layer + 1).max().unwrap_or(0);
 
     // The points of the arrows, the short arrows first. The words of a long one go where there are
@@ -111,33 +139,32 @@ fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
         let edge = &chart.edges[run.edge];
         let (a, b) = (run.items[0], run.items[1]);
         let (from, to) = (items[a].layer, items[b].layer);
-        let label = words.label(&edge.text);
+        // The words of an arrow are where it is between parts, not at the gates.
+        let label = if a.max(b) < parts.len() { words.label(&edge.text) } else { Label::default() };
         let (across, down) = turn((label.w + 8.0, label.h + 4.0));
         let at = (from + 1..to).step_by(2).min_by(|x, y| {
             let far = |l: usize| (l as f64 - (from + to) as f64 / 2.0).abs();
             (used[*x], far(*x)).partial_cmp(&(used[*y], far(*y))).unwrap()
         });
+        if let Some(at) = at.filter(|_| label.w > 0.0) {
+            used[at] += across;
+        }
         let mut chain = vec![a];
         for layer in from + 1..to {
-            let mut item = Item { across: 0.0, down: 0.0, label: None, layer, links: Default::default() };
-            if Some(layer) == at && label.w > 0.0 {
-                used[layer] += across;
-                item = Item { across, down, label: Some(label.clone()), ..item };
-            }
-            items.push(item);
+            let here = Some(layer) == at && label.w > 0.0;
+            let (across, down) = if here { (across, down) } else { (0.0, 0.0) };
+            items.push(Item { across, down, label: here.then(|| label.clone()), layer, links: Default::default() });
             chain.push(items.len() - 1);
         }
         chain.push(b);
-        // From the middle of a part to the middle of the node in it.
-        let off = |i: usize, n: usize| {
-            let (at, size) = inside(i, n);
-            at.0 + size.0 / 2.0 - turn(parts[i].size).0 / 2.0
-        };
+        // From the middle of a part to its gate.
+        let off = |i: usize| gate(i, run.edge).map_or(0.0, |g| g.0 - items[i].across / 2.0);
+        let (first, second) = (off(a), off(b));
         let last = chain.len() - 2;
         for k in 0..=last {
             let (up, low) = (chain[k], chain[k + 1]);
-            let here = if k == 0 { off(a, run.ends[0]) } else { 0.0 };
-            let there = if k == last { off(b, run.ends[1]) } else { 0.0 };
+            let here = if k == 0 { first } else { 0.0 };
+            let there = if k == last { second } else { 0.0 };
             // One that comes back is led round, and does not pull its boxes to the side.
             let weight = if k > 0 && k < last { 6.0 } else if run.back { 0.2 } else { 1.0 };
             items[up].links[1].push(Link { to: low, there, here, weight });
@@ -154,27 +181,32 @@ fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
     let mut ports = vec![[0.0; 2]; runs.len()];
     let mut ends: Vec<(usize, usize, f64, usize)> = Vec::new();
     for (r, run) in runs.iter().enumerate() {
-        ends.push((run.ends[0], 1, x[run.items[1]], r));
-        ends.push((run.ends[1], 0, x[run.items[run.items.len() - 2]], r));
+        let last = run.items.len() - 1;
+        for (side, at, next) in [(0, 0, 1), (1, last, last - 1)] {
+            let i = run.items[at];
+            if run.ends[side] {
+                ends.push((i, side, x[run.items[next]], r));
+            } else {
+                ports[r][side] = x[i] - items[i].across / 2.0 + gate(i, run.edge).map_or(0.0, |g| g.0);
+            }
+        }
     }
     ends.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)));
     for same in ends.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
-        let (n, side, _, r) = same[0];
-        let i = if side == 1 { runs[r].items[0] } else { runs[r].items[runs[r].items.len() - 1] };
-        let (at, size) = inside(i, n);
-        let middle = x[i] - items[i].across / 2.0 + at.0 + size.0 / 2.0;
-        let most = if chart.nodes[n].kind == Kind::Diamond { 0.2 } else { 0.5 } * size.0 - if chart.nodes[n].kind == Kind::Diamond { 0.0 } else { 12.0 };
+        let (i, side, ..) = same[0];
+        let (middle, wide) = (x[i], items[i].across);
+        let most = if chart.nodes[ids[i]].kind == Kind::Diamond { 0.2 * wide } else { 0.5 * wide - 12.0 };
         let want: Vec<Point> = same.iter().map(|e| {
             let by = e.2 - middle;
             // Straight if that can be, and else not at the corner.
-            (middle + if by.abs() <= most { by } else { by.signum() * most.min(size.0 * 0.32) }, 1.0)
+            (middle + if by.abs() <= most { by } else { by.signum() * most.min(wide * 0.32) }, 1.0)
         }).collect();
         let room = (2.0 * most / (same.len() as f64 - 1.0).max(1.0)).min(16.0);
         let mut at = spread(&want, &vec![room; same.len() - 1]);
         let left = (middle - most - at[0]).max(0.0) - (at[at.len() - 1] - middle - most).max(0.0);
         at.iter_mut().for_each(|a| *a += left);
         for (e, a) in same.iter().zip(at) {
-            ports[e.3][1 - side] = a;
+            ports[e.3][side] = a;
         }
     }
 
@@ -194,7 +226,9 @@ fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
     }
     let mut top = vec![0.0; deep];
     for l in 1..deep {
-        top[l] = top[l - 1] + high[l - 1] + 20.0 + (side[l] * 0.1).min(20.0);
+        // Little room at gates, where no words and no heads are.
+        let least = if high[l - 1] == 0.0 && l == 1 || high[l] == 0.0 && l == deep - 1 { 4.0 } else { 20.0 };
+        top[l] = top[l - 1] + high[l - 1] + least + (side[l] * 0.1).min(20.0);
     }
 
     let left = (0..items.len()).map(|i| x[i] - items[i].across / 2.0).fold(f64::MAX, f64::min);
@@ -202,26 +236,29 @@ fn level(chart: &Chart, of: Option<usize>, words: &Words) -> Part {
     let size = turn(((right - left).max(0.0), top.last().map_or(0.0, |t| t + high[deep - 1])));
     let real = |x: f64, y: f64| turn((x - left, y));
 
-    let mut out = Part { size, shapes: Vec::new(), nodes: Vec::new() };
+    let mut out = Part { size, shapes: Vec::new(), gates: Vec::new() };
     let corner = |i: usize| (x[i] - items[i].across / 2.0, top[items[i].layer] + (high[items[i].layer] - items[i].down) / 2.0);
     for (i, p) in parts.iter().enumerate() {
         let c = corner(i);
         let by = real(c.0, c.1);
         out.shapes.extend(p.shapes.iter().map(|s| moved(s.clone(), by)));
-        out.nodes.extend(p.nodes.iter().map(|(n, at, s)| (*n, add(*at, by), *s)));
     }
+    out.gates = gates.iter().enumerate().map(|(g, gate)| (gate.0, real(x[parts.len() + g], top[items[parts.len() + g].layer]))).collect();
     for (r, run) in runs.iter().enumerate() {
         let edge = &chart.edges[run.edge];
         let last = run.items.len() - 1;
         // The border of the box at an end, where the arrow touches it.
         let border = |e: usize| {
             let i = run.items[e * last];
-            let (at, size) = inside(i, run.ends[e]);
-            let (c, half) = (corner(i), (size.0 / 2.0, size.1 / 2.0));
-            let slope = if chart.nodes[run.ends[e]].kind == Kind::Diamond { (ports[r][e] - c.0 - at.0 - half.0).abs() / half.0 * half.1 } else { 0.0 };
-            c.1 + at.1 + if e == 0 { size.1 - slope } else { slope }
+            let (c, item) = (corner(i), &items[i]);
+            if let Some(g) = gate(i, run.edge) {
+                return c.1 + g.1;
+            }
+            let diamond = i < parts.len() && chart.nodes[ids[i]].kind == Kind::Diamond;
+            let slope = if diamond { (ports[r][e] - x[i]).abs() / item.across * item.down } else { 0.0 };
+            c.1 + if e == 0 { item.down - slope } else { slope }
         };
-        let heads = [edge.head && run.back, edge.head && !run.back];
+        let heads = [edge.head && run.back && run.ends[0], edge.head && !run.back && run.ends[1]];
         let (start, end) = (border(0), border(1));
         let mut line = Pen { from: (ports[r][0], start + if heads[0] { HEAD - 1.0 } else { 0.0 }), steps: Vec::new(), now: (0.0, 0.0) };
         line.now = line.from;

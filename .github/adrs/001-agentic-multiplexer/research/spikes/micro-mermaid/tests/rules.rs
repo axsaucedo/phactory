@@ -1,0 +1,166 @@
+// The rules of the layout, which are decisions of this crate and hold for every diagram, so they are
+// checked on random ones too. Each letter is 8 wide and 17 high here: no font is needed.
+use micro_mermaid::{Drawing, Point, Role, Shape, Step, draw};
+
+fn place(source: &str) -> Drawing {
+    draw(source, 700.0, &|t| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
+}
+
+fn error(source: &str) -> String {
+    draw(source, 700.0, &|_| (8.0, 17.0)).expect_err(source).to_string()
+}
+
+/// The boxes, each with its corners.
+fn boxes(d: &Drawing) -> Vec<(Point, Point)> {
+    d.shapes.iter().filter_map(|s| match s {
+        Shape::Rect { at, size, role: Role::Node, .. } => Some((*at, (at.0 + size.0, at.1 + size.1))),
+        _ => None,
+    }).collect()
+}
+
+/// Points along every arrow.
+fn arrows(d: &Drawing) -> Vec<Vec<Point>> {
+    d.shapes.iter().filter_map(|s| {
+        let Shape::Path { from, steps, role: Role::Edge, .. } = s else { return None };
+        let (mut at, mut out) = (*from, vec![*from]);
+        for step in steps {
+            let (a, b, e) = match *step {
+                Step::Line(p) => (at, p, p),
+                Step::Curve(a, b, e) => (a, b, e),
+            };
+            for t in (1..=20).map(|t| t as f64 / 20.0) {
+                let mix = |p: f64, q: f64, r: f64, s: f64| (1.0 - t).powi(3) * p + 3.0 * (1.0 - t).powi(2) * t * q + 3.0 * (1.0 - t) * t * t * r + t.powi(3) * s;
+                out.push((mix(at.0, a.0, b.0, e.0), mix(at.1, a.1, b.1, e.1)));
+            }
+            at = e;
+        }
+        Some(out)
+    }).collect()
+}
+
+fn no_faults(d: &Drawing, source: &str) {
+    let all = boxes(d);
+    for (i, (a, b)) in all.iter().enumerate() {
+        assert!(a.0 > -0.01 && a.1 > -0.01 && b.0 < d.size.0 + 0.01 && b.1 < d.size.1 + 0.01, "a box out of the picture\n{source}");
+        for (c, e) in &all[i + 1..] {
+            assert!(a.0 >= e.0 || c.0 >= b.0 || a.1 >= e.1 || c.1 >= b.1, "a box over a box\n{source}");
+        }
+        for p in arrows(d).iter().flatten() {
+            assert!(p.0 < a.0 + 0.1 || p.0 > b.0 - 0.1 || p.1 < a.1 + 0.1 || p.1 > b.1 - 0.1, "an arrow through a box\n{source}");
+        }
+    }
+}
+
+fn on_border(p: Point, boxes: &[(Point, Point)]) -> bool {
+    boxes.iter().any(|(a, b)| p.0 >= a.0 - 0.1 && p.0 <= b.0 + 0.1 && ((p.1 - a.1).abs() < 0.1 || (p.1 - b.1).abs() < 0.1))
+}
+
+#[test]
+fn a_chain_goes_down_or_right() {
+    let down = boxes(&place("flowchart TD\n a --> b --> c"));
+    assert!(down[0].1.1 < down[1].0.1 && down[1].1.1 < down[2].0.1);
+    assert!((down[0].0.0 - down[2].0.0).abs() < 0.1, "and is straight");
+    let right = boxes(&place("flowchart LR\n a --> b --> c"));
+    assert!(right[0].1.0 < right[1].0.0 && right[1].1.0 < right[2].0.0);
+}
+
+#[test]
+fn a_loop_starts_with_what_is_written_first() {
+    let b = boxes(&place("flowchart TD\n a --> b\n b --> c\n c --> a"));
+    assert!(b[0].1.1 < b[1].0.1 && b[1].1.1 < b[2].0.1);
+}
+
+#[test]
+fn both_ends_of_an_arrow_are_on_its_boxes() {
+    let d = place("flowchart TD\n a --> b\n a --> c\n b --> d\n c --> d\n a --> d\n d --> b");
+    let all = boxes(&d);
+    let mut heads = 0;
+    for s in &d.shapes {
+        match s {
+            Shape::Polygon { points, role: Role::Edge } => {
+                heads += 1;
+                assert!(on_border(points[0], &all), "a head at {:?}", points[0]);
+            }
+            // The line ends in the middle of the head, so its other end is looked at.
+            Shape::Path { from, steps, role: Role::Edge, .. } => {
+                let end = match steps[steps.len() - 1] { Step::Line(p) | Step::Curve(_, _, p) => p };
+                assert!(on_border(*from, &all) || on_border(end, &all));
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(heads, 6);
+}
+
+#[test]
+fn nothing_is_over_something_else_in_random_charts() {
+    let mut dice = 7_u32;
+    let mut roll = |n: usize| {
+        dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (dice >> 16) as usize % n
+    };
+    for round in 0..300 {
+        let count = 2 + roll(14);
+        let mut source = String::from(if round % 2 == 0 { "flowchart TD\n" } else { "flowchart LR\n" });
+        // Some of the boxes are in groups, the second in the first at times.
+        if round % 3 == 0 {
+            source += &format!("subgraph one\n b0[\"{}\"]\n b1\n", "word ".repeat(1 + roll(9)));
+            source += if roll(2) == 0 { "end\nsubgraph two\n b2\n b3\nend\n" } else { "subgraph two\n b2\n b3\nend\nend\n" };
+        }
+        let mut heads = 0;
+        for _ in 0..count + roll(6) {
+            let (a, b) = (roll(count), roll(count));
+            if a != b {
+                heads += 1;
+                source += &format!("b{a} -->{} b{b}\n", if roll(3) == 0 { "|some words|" } else { "" });
+            }
+        }
+        if heads == 0 {
+            continue;
+        }
+        let d = place(&source);
+        no_faults(&d, &source);
+        assert_eq!(d.shapes.iter().filter(|s| matches!(s, Shape::Polygon { role: Role::Edge, .. })).count(), heads, "{source}");
+    }
+}
+
+#[test]
+fn a_sequence_has_a_row_for_each_message() {
+    let d = place("sequenceDiagram\n participant A as One\n A->>B: first\n B-->>A: second\n Note over A: third\n alt yes\n A->>A: fourth\n else no\n B->>A: fifth\n end");
+    let y = |t: &str| d.shapes.iter().find_map(|s| match s { Shape::Text { middle, text, .. } if text == t => Some(middle.1), _ => None }).unwrap_or_else(|| panic!("no {t}"));
+    let rows = ["first", "second", "third", "yes", "fourth", "no", "fifth"].map(y);
+    assert!(rows.windows(2).all(|w| w[0] < w[1]), "{rows:?}");
+}
+
+#[test]
+fn an_error_names_its_line_and_the_word() {
+    for (source, says) in [
+        ("mindmap\n a", "line 1: \"mindmap\" is not"),
+        ("flowchart TD\n a --> b\n\n b[no end --> c", "line 4: the label of \"b\" has no \"]\""),
+        ("flowchart TD\n a --> b\n style a fill:#f00", "line 3: \"style\""),
+        ("flowchart TD\n a --o b", "line 2: \"--o\""),
+        ("flowchart TD\n subgraph x\n a --> b", "line 2: this subgraph has no \"end\""),
+        ("sequenceDiagram\n A->>B: x\n activate B", "line 3: \"activate\""),
+        ("sequenceDiagram\n loop always\n A->>B: x", "line 2: this \"loop\" has no \"end\""),
+    ] {
+        let e = error(source);
+        assert!(e.starts_with(says), "{e}");
+    }
+}
+
+#[test]
+fn a_broken_source_is_an_error_and_not_a_crash() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("samples");
+    for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+        let source: Vec<char> = std::fs::read_to_string(f).unwrap().chars().collect();
+        for i in 0..source.len() {
+            let (a, b) = (&source[..i], &source[i + 1..]);
+            for odd in ["", "\n", "\"", "é→&a→<", "end", "["] {
+                let text: String = a.iter().copied().chain(odd.chars()).chain(b.iter().copied()).collect();
+                let _ = draw(&text, 1e6, &|t| (t.len() as f64, 17.0));
+            }
+        }
+        let _ = draw(&source.iter().collect::<String>(), 1.0, &|_| (0.0, 0.0)).unwrap();
+    }
+    assert_eq!(boxes(&place("flowchart TD\n a-->order")).len(), 2);
+}

@@ -9,7 +9,11 @@ pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str) -> Point) -> String {
     for s in &d.shapes {
         match s {
             Shape::Rect { at, size, role: Role::Node | Role::Note, .. } => boxes.push((at.0, at.1, at.0 + size.0, at.1 + size.1)),
-            Shape::Polygon { points, role: Role::Node } => boxes.push((points[3].0, points[0].1, points[1].0, points[2].1)),
+            Shape::Polygon { points, role: Role::Node } => {
+                // The part of a diamond that is a rectangle: at its corners is nothing.
+                let (w, h) = ((points[1].0 - points[3].0) / 4.0, (points[2].1 - points[0].1) / 4.0);
+                boxes.push((points[3].0 + w, points[0].1 + h, points[1].0 - w, points[2].1 - h));
+            }
             Shape::Polygon { .. } => heads += 1,
             Shape::Text { middle, text, role } => {
                 let (w, h) = measure(text);
