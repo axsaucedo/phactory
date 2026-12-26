@@ -7,6 +7,7 @@
 Both leads exist, are in main, and open behind the φ. One setting chooses. Neither is in your installed ph: they are in the staging copy, `ph --dev`.
 
 - **B is Claude Code itself as the lead.** 267 lines of Rust and 80 of instructions. With a real model, Sonnet, it passed all 7 lines it was tried on.
+- **A is a harness of ph's own.** 1,233 lines. Each thought is one `claude -p` on your plan with no tools. With Sonnet it passed 4 of 5 lines and failed 1, for a reason in its program. That was mended in the night, and the line then passed 3 of 3.
 - **They did not converge.** Sharing code took 22 lines out of A. They are two different things, and each has something the other cannot do.
 
 ## Try them
@@ -51,6 +52,10 @@ From `reports/parity.md`. "Scripted" means the model's answers were written in a
 | | Lead A | Lead B |
 |---|---|---|
 | Acceptance, scripted model, one runner | 15 of 16 lines every time; the screen line 1 of 3 | 16 of 16 every time; 19 of 19 after the mends |
+| Real model, Sonnet, same lines, seen by the same worker | L2, L5, L6, L11 pass. L8 failed 0 of 2 | L2, L4, L5, L6, L7, L8, L11 pass. Woke a second time in 4 of 4 |
+| Real model, Sonnet, after the fixes of the night, 7 runs | **L8 3 of 3.** L4 with "And now?" passes. The other lines were not run again | L8 passes again. The other lines were not run again |
+| The screen line, scripted, after its fix | 9 of 9, and 8 of 8 with the keys pressed at once | 3 of 3 before; not run again |
+| One "what is running?", real | 1 request | 1 request, where it took 2 with Haiku |
 | Real model before that | 9 lines, reported by its own builder | Haiku, before the mends: 4 of 9 lines |
 | Rust of its own | 1,233 lines | 267 lines |
 | Requests in 10 idle minutes | 0 | 0 |
@@ -77,6 +82,13 @@ So the test for you is one evening with each. If B's cost or its growing talk bo
 
 | What | Whose | State |
 |---|---|---|
+| A hid lines of the day's file that it did not write (L8) | A | **Mended**, and seen with a real model, 3 of 3 |
+| A's greeting was written once, before the first report, and stayed wrong | A | **Mended** |
+| An open overview closed when `M-0` and `C-a w` were pressed at once | A | **Mended.** It was a fault of the lead and not of the test |
+| After a yes, a session stayed under "waits for you" | ph | **Built**: a yes takes the need off |
+| Nothing woke a lead at a time of day | ph | **Built**: `ph wait --any --until`. A keeps the time over its own restart; B over a restart of ph has to start its wait again |
+| "I am leaving" keeps the Mac awake only while a session works | ph | With only a wake time left the Mac may sleep through it |
+| Whether B's 7.8 requests a run fell after its instructions changed | B | Not known: only one line was run again |
 | A lead that never starts its first wait | B | Not covered by the hook |
 | The safe restart (`ph restart --safe`) | ph | Not built. It was the first thing to cut |
 | The picture: the 2D engine's map beside the lead | The engine | Not wired in. That engine was being rebuilt in the night |
@@ -96,5 +108,6 @@ All in main, each with workflows that failed before: the way in (φ, `C-a g`, `M
 4. **The day's file is dated in UTC.**
 5. **"1 needs you" beside "1 blocked"** in the status line.
 6. **Space opens a row's workers.**
+
 
 
