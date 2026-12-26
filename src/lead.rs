@@ -15,10 +15,11 @@ use std::time::{Duration, Instant};
 
 const ABOUT: &str = include_str!("lead.md");
 const MANDATE: &str = include_str!("mandate.md");
-/// His notes, and what is in them at first: three files, as he decided on 26 December 2026.
-const NOTES: [(&str, &str); 3] = [
+/// His notes, and what is in them at first: three files, as he decided on 26 December 2026, and that day the backlog.
+const NOTES: [(&str, &str); 4] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
     ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
+    ("backlog.md", "<!-- Work that is not started, a heading for each project and a line for each piece of work. The top one is next. -->\n<!-- `- go   WHAT. Ends at WHERE`: you said yes to starting it. `- ask  WHAT`: it needs your word first. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
 ];
 /// What it is asked when it starts, so that its first words are how things stand.
