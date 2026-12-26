@@ -1,5 +1,6 @@
-# A view with place = tab is there once: its key opens it, and from anywhere else goes to it. When it has ended, or
-# after a restart, which brings back no such program, the key opens it again.
+# A view in a tab, or beside or below a pane, is there once: its key opens it, and from anywhere else goes to it. When it
+# has ended the key opens it again. After a restart it runs again, as its plugin.conf says then, and the key finds it.
+# Restated 2026-12-26: until then a restart left a shell in its place, and the key opened a second one.
 ref: own
 term T 120 40
 newtab S /bin/sh
@@ -40,17 +41,30 @@ crash
 expect tabs=3 p7.text!~="No such file"
 term U 120 40
 termkeys U C-a 1 C-a t
-expect tabs=4 focus=p8
+expect tabs=3 focus=p7
 termkeys U h i Enter
-expect p8.text~="hi\nhi"
-# Beside a pane, with the variables of a plugin.
+expect p7.text~="hi\nhi"
+# Beside a pane, with the variables of a plugin, and as its plugin.conf says now.
 focus S
 say S mkdir plugins/two; echo ma''de2
 expect S.text~="made2"
 write two.sh "echo $1 $PH_PLUGIN; [ -x \"$PH_BIN\" ] && echo has-ph; read x"
 write plugins/two/plugin.conf "key = T\nplace = right\nview = /bin/sh two.sh before"
 termkeys U C-a T
-expect tab.2.panes=S,p9 focus=p9 p9.text~="before two\nhas-ph"
+expect tab.2.panes=S,p8 focus=p8 p8.text~="before two\nhas-ph"
 focus S
 termkeys U C-a T
-expect tab.2.panes=S,p9 focus=p9
+expect tab.2.panes=S,p8 focus=p8
+write plugins/two/plugin.conf "key = T\nplace = right\nview = /bin/sh two.sh after"
+restart
+expect tab.2.panes=S,p8 p8.text~="after two\nhas-ph" p8.text!~="before"
+term V 120 40
+focus S
+termkeys V C-a T
+expect tab.2.panes=S,p8 focus=p8
+# Without the plugin it is a shell.
+say S rm -r plugins/two; echo go''ne
+expect S.text~="gone"
+crash
+say p8 echo plain
+expect tab.2.panes=S,p8 p8.text~="$ echo plain\nplain\n$" p8.text!~="two"

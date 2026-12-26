@@ -8,6 +8,7 @@ use crate::agents::{self, Session};
 use crate::layout::PaneId;
 use crate::look::Look;
 use crate::notify;
+use crate::plug;
 use crate::proto::Facts;
 use crate::proc;
 use crate::pty;
@@ -78,6 +79,9 @@ struct SavedPane {
     needs: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
+    /// The plugin whose view it is.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    plugin: String,
 }
 
 /// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
@@ -154,7 +158,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone() }))
                 .collect(),
         }
     }
@@ -275,20 +279,25 @@ impl Core {
                 // any, resumed by typing its resume command.
                 // One in which nothing was said yet is begun again instead.
                 let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
-                let (argv, run, typed) = if let Some(resumed) = resumed {
+                // A plugin's view runs again, as its manifest says now. Without that it is a shell.
+                let view = dir.as_ref().and_then(|d| plug::read(d, &sp.plugin).ok()).and_then(|p| Some((p.argv("view").ok()?, p.env())));
+                let (argv, run, typed) = if let Some((view, _)) = &view {
+                    (view.clone(), view.clone(), None)
+                } else if let Some(resumed) = resumed {
                     (sp.argv.clone(), resumed, None)
                 } else {
-                    let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
+                    let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
-                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
                     continue;
                 }
                 let Some(p) = self.panes.get_mut(&id) else { continue };
                 // A program that came back as the default shell is a shell now.
-                p.explicit = sp.explicit && p.argv == sp.argv;
+                p.explicit = view.is_some() || sp.explicit && p.argv == sp.argv;
+                p.plugin = view.is_some().then(|| sp.plugin.clone()).unwrap_or_default();
                 // One from an older ph can be temporary in a project, without
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
@@ -311,7 +320,7 @@ impl Core {
                     p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
                     p.input.send(format!("{t}\r").into_bytes());
                 }
-                if sp.agent.is_some() && !sp.needs.is_empty() {
+                if view.is_none() && sp.agent.is_some() && !sp.needs.is_empty() {
                     p.needs = sp.needs.clone();
                     self.settle(id);
                 }

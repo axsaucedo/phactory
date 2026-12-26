@@ -339,5 +339,6 @@ Why: with a zoom that replaces the layout, as tmux's does, nothing on screen say
 
 
 - **ph's own commands and keys always win,** and of two plugins the first by name. Whoever gets no key is told by `ph plugins`, with what to do. The keys work only after the prefix, for the reason above. They are listed in `C-a ?`.
+- **A view in a tab, or beside or below a pane, is there once** (`Pane::plugin`), and its key goes to it; one in a popup is closed by its key, as ph's own are (`Core::float`). After a restart it runs again, as its `plugin.conf` says then, unlike other programs: it is meant to be there always, and it is known what to run. If that cannot be, it is a shell.
 - **`--env` on `ph new` and `ph popup`** is for a program that needs a variable again after a restart, which the shell that started it cannot give a second time. The values are in the layout file, in plain text.
 

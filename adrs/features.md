@@ -217,6 +217,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 |---|---|---|
 | Open a program with a key, about the folder you are in: in a popup, or beside the pane or in a tab, where it is there once. | `view`, `key` and `place`, then `C-a KEY` | `pl03`, `pl04`. Real: worktrees and disk, in each place. |
 | Open a kind of file with a program of your choice, in place of ph's own way too. | `opens`, then `ph view FILE` | `pl06`. Real: models, whose picture reached a stand-in for Ghostty. |
+| Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |
 | Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
 
 ## Speed
