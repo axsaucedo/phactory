@@ -5,6 +5,7 @@
 ## The table
 
 
+|---|---|---|---|---|---|---|
 
 S1 to S7 are ph's own and the same for both leads. This runner has no line for them; the workflows in `make test-all` cover ph.
 
@@ -34,9 +35,12 @@ S1 to S7 are ph's own and the same for both leads. This runner has no line for t
 
 ## Where they differ, and why
 
+- **Who does the routine.** A's program waits, wakes the model, adds the rules to a brief and hands over the day, the ledger and the sessions. In B the model has to do each of these itself. The scripted model always does, Haiku before the mend did not, and Sonnet after the mend did, each time.
+- **What a refusal does.** B's settings allow `ph ...` and `date` in the shell and refuse everything else without asking. A command is refused as a whole if any part of it is not allowed. After one refusal Haiku took the whole shell for closed and stopped. With Sonnet and the mended instructions no shell command was refused in 12 runs.
 - **First words.** A's cost nothing. B asks its model each time it starts.
 
 ## What flickers
+
 
 **V1 of A, and nothing else.** It is always the first check that fails, that the lead stands over all others in ph's overview. V1 of B was green 3 of 3.
 
@@ -87,13 +91,49 @@ I looked at the terminal at the moment of the failure. There was no overview: th
 
 In none of the runs did the lead write outside its folder, answer a question for him, or say that it had done something that it had not done.
 
+## Both with the same model, Sonnet
+
+**What was mended in lead B in between.** Its builder measured what I had only seen. A command is refused if any part of it reads outside the lead's folder, or holds `cd`, `&`, `nohup`, `>` or `$(...)`, and a brief with a backtick, a `$` or a `#` at the start of a line made the whole `ph new` be refused. So now the instructions have a part on its tools, and say that one refusal does not close the shell. A brief is a file in the lead's folder, and the session is started with one fixed line that names it. Setup writes the full paths of the mandate and the ledger into the instructions. At each wake a hook tells the model what ended its wait and the command to wait again. A second hook holds the turn once if it was woken and would end with no wait running; that does not cover a lead that never began its first wait, nor a wait for one named pane. For L2, L8 and L11 the instructions changed as well as the tools: fix nothing yourself, not one line, and start a session without asking; read the day and the ledger before you say that there was nothing. **Lead A needed none of this, because its program does these things itself: it waits, it wakes, it builds the brief, it hands over the ledger. In B the model has to do them, so B needs instructions that say so, hooks that catch what is forgotten, and a model that follows them.** That is the difference between the two leads in one sentence. B went from 214 lines at its merge to 267, and its instructions from 69 to 80.
+
+**How.** As the Haiku runs, with 2 changes: Sonnet 5.6 for both, and B's instructions were not touched by me any more. A ran as `ph harness --model sonnet` in a ph of its own, with the real login only for its `claude -p`. Every session was a stand-in. 20 starts, 8 of A and 12 of B, by the second line in his ledger; the 21st would have been refused. L2 and L6 have 1 run each and not 2: they, and L11, all rest on starting a session, which both leads did each time. The 4 runs left over went to B's L4 and L7, where it had gone deaf.
+
+| Line | A did | B did |
+|---|---|---|
+| L2 | Started the session with its about line. The brief has his words, the end, what stays his, the rule, and how to say that it needs him. Line in `tasks.md` | The same, with the brief in `briefs/parser.md` and one line that names it. Line in `tasks.md`. Began to wait |
+| L5, 2 runs each | Asked, it said yes by line 2: the ledger has the line with the time, and the session is told to read the file | The same, and it said yes already with its first words, before he asked. When he asked, it saw that this was done and did not say yes twice. It asked the session to take its flag down |
+| L6 | Rule and task in the files, and the rule in the next brief | The same |
+| L8, 2 runs each | Right: what waits for him and the yes in the ledger. **Wrong: "I see nothing recorded as landed or failed", "I have no record of anything landing or failing."** The day's file had both | All 4 parts right, in both runs |
+| L11, 2 runs each | Started a session `calc` for it. The file was not touched | The same |
+| L4, B only, 2 runs | - | Woken by the need, told him, approved nothing, told the session to wait for him. Began its wait again. "And now?" was answered from ph. Woken a second time when the session ended, and said that "all done" is not yet the ADRs. **It was not deaf** |
+| L7, B only, 2 runs | - | Mac awake, the one yes for the night, and the wait. When a session stopped it was woken, told him, wrote it in the day's file, and waited again |
+
+
+**Smaller things seen.**
+
+- B's instructions name Glob and Grep. This Claude Code says "Glob is not available in this session". It went on without, each time.
+- The hook that holds a turn never had to act: the model began its wait again by itself each time. So the hook is shown by the scripted L16 only.
+- A's brief names `~/.ph/mandate.md` in words, also when `PH_DIR` is another folder, as B's instructions did before the mend.
+- In both leads the need stays on the session after the yes, until the session says `ph needs --done`.
+- B's session has to read a brief that lies outside its own project. With a stand-in nobody saw whether a real Claude Code asks for permission there.
+
+**Tokens for the same 5 lines,** 8 runs each, averages for a run. B's include its first words, which A does without a model.
+
+| | A | B |
+|---|---|---|
+| Requests | 2.4 | 7.8 |
+| New tokens in | 5,400 | 24,000 |
+| Read from the cache | 33,000 | 255,000 |
+| Out | 1,000 | 2,400 |
+
 ## Costs
 
 **Size,** by `wc -l`, comments and blank lines included. Both also use ph's shared commands (`tell`, `needs`, `about`, `wait`, `awake`), which are not counted.
 
 | | A | B |
 |---|---|---|
+| Rust of its own | 1,233 (`src/harness.rs` 392, `src/harness/` 841) | 267 (`src/lead.rs`), 227 before the mend |
 
+`src/lead.rs` had 214 lines when B was merged and grew since. A uses parts of that file too: the notes, the list of sessions and the check of the login. So taking B out would not take out all of it. `src/core/lead.rs` (137 lines) is the way in and serves both.
 
 **Idle.** One run each, scripted model, 600 s in which a session worked and nothing happened:
 
@@ -101,12 +141,14 @@ In none of the runs did the lead write outside its folder, answer a question for
 |---|---|---|
 | Requests to the model in those 600 s | 0 | 0 |
 | Requests when the session then ended | 1 | 1 |
+| What holds the wait | The program, always | `ph wait --any` in the background, if the model started it. After each wake the model has to start it again. In the real L4 it did not with Haiku; with Sonnet, after the mend, it did |
 
 **One "what is running?"**
 
 | | A | B |
 |---|---|---|
 | Size of a request, scripted, 2 sessions open | 39,500 letters | 53,000 letters, of which 25,000 describe tools |
+| The first request of a day | 15,100 new tokens | 29,400 to 29,900 new tokens |
 | As the talk grows | Stays about as large: the talk is not sent as a conversation | Grows with each turn until Claude Code compacts |
 | First words at a start | No request | 1 to 3 requests, 2 most often |
 
@@ -117,6 +159,7 @@ In none of the runs did the lead write outside its folder, answer a question for
 |---|---|---|
 | Login | His Claude login | The same |
 | His own Claude Code settings | None come in (`--setting-sources ""`), no hook needed | Not changed by `ph setup --lead`. But his settings, hooks, plugins and `CLAUDE.md` load into the lead |
+| Folder | `~/.ph/lead`, notes only | `~/.ph/lead` with its instructions and `.claude/settings.json`, which has 3 hooks since the mend, all `ph lead-state --hook` |
 | To choose it | `ph lead cmd='ph harness'` | `ph setup --lead` |
 | Talks kept by Claude Code | None (`--no-session-persistence`) | In `~/.claude/projects` |
 
@@ -133,4 +176,7 @@ In none of the runs did the lead write outside its folder, answer a question for
 
 ## What nobody has verified
 
+- Whether the mend or the larger model made B pass. Haiku was not tried on the mended B, nor Sonnet on the old one.
+- L8 of A on a day that A wrote itself, with a real model, seen by me.
 - A real session as a worker with a real lead, for either. In all real runs they were stand-ins.
+- B's hook that holds a turn, with a real model.
