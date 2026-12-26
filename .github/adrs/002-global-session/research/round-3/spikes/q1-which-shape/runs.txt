@@ -35,3 +35,14 @@
 12:55:47 r3-q1-d own1 own sonnet
 12:55:55 r3-q1-d own1 own sonnet
 12:56:00 r3-q1-d own1 own sonnet
+12:56:33 r3-q1-d hermes1 sonnet, hermes0: ph was not runnable in the container, my mistake
+12:56:37 r3-q1-d hermes1 sonnet, hermes0: ph was not runnable in the container, my mistake
+12:56:45 r3-q1-d hermes1 sonnet, hermes0: ph was not runnable in the container, my mistake
+12:56:49 r3-q1-d hermes1 sonnet, hermes0: ph was not runnable in the container, my mistake
+12:56:58 r3-q1-d hermes1 sonnet, hermes0: ph was not runnable in the container, my mistake
+12:57:55 r3-q1-d hermes1 sonnet
+12:58:00 r3-q1-d hermes1 sonnet
+12:58:06 r3-q1-d hermes1 sonnet
+12:58:29 r3-q1-d hermes1 sonnet
+12:58:43 r3-q1-d hermes1 sonnet
+12:59:01 r3-q1-a aplus1 request 1 sonnet

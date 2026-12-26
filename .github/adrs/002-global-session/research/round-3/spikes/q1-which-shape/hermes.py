@@ -99,8 +99,13 @@ def main(pas, ns):
         docker('exec', '-u', 'root', BOX, 'mkdir', '-p', str(w.dir / 'ph'), '/home/agent/.hermes')
         for a, b in ((w.dir / 'code', w.dir), (lead, w.dir / 'ph'), (w.dir / 'ph/mandate.md', w.dir / 'ph'), (HERE / 'hermes/config.yaml', '/home/agent/.hermes'), (HERE / 'hermes/ph', '/usr/local/bin')):
             docker('cp', str(a), f'{BOX}:{b}')
+        docker('exec', '-u', 'root', BOX, 'chmod', '755', '/usr/local/bin/ph')
         docker('exec', '-u', 'root', BOX, 'chown', '-R', 'agent', str(w.dir), '/home/agent/.hermes')
-        print('ph in the container:', docker('exec', BOX, 'ph', 'ls').stdout.split('\n')[0], flush=True)
+        r = docker('exec', BOX, 'ph', 'ls')
+        print('ph in the container:', (r.stdout or r.stderr).split('\n')[0], flush=True)
+        if r.returncode or not ns:
+            return
+        (w.dir / 'ph-calls.txt').unlink()
         lines = lambda f: f.read_text().splitlines() if f.exists() else []
         for n in ns:
             calls, m, began = len(lines(w.dir / 'ph-calls.txt')), len(lines(w.dir / 'mind.jsonl')), time.time()
@@ -114,4 +119,4 @@ def main(pas, ns):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], [int(x) for x in sys.argv[2:]] or [1, 2, 3, 4, 5, 6])
+    main(sys.argv[1], [int(x) for x in sys.argv[2:] if x != 'none'] if len(sys.argv) > 2 else [1, 2, 3, 4, 5, 6])
