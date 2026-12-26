@@ -518,7 +518,7 @@ impl View {
                 return;
             }
             let map = &self.doc.map;
-            self.sel = map.spot(from.0, from.1).zip(map.spot(x, page_y));
+            self.sel = map.spot(from.0, from.1).zip(map.spot(x, page_y)).map(|(a, b)| map.between(a, b));
             return;
         }
         if press {
