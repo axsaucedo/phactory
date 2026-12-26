@@ -373,7 +373,7 @@ impl Core {
             },
             "press" => {
                 let spec = String::from_utf8_lossy(&r.data).into_owned();
-                if self.press(&spec) { Reply::ok() } else { Reply::err(format!("no key of ph's: {spec:?}")) }
+                self.press(&spec).map_or_else(Reply::err, |()| Reply::ok())
             }
             "attach" => {
                 self.clients += 1;

@@ -84,7 +84,7 @@ phrun H help
 expect H.out~="the second (C-b t)"
 kill p13
 expect popup=
-# ph press takes any one character, as typing does.
+# ph press takes any one character, as typing does, and says why a view cannot open.
 type S "\x03"
 say S mkdir $PH_DIR/plugins/accent $PH_DIR/plugins/aa; echo ma''de2
 expect S.text~="made2"
@@ -93,3 +93,9 @@ phrun P press "C-a é"
 expect P.code=0 T.screen~="╭─ accent ─"
 termkeys T Escape
 expect popup=
+phrun P press "C-a G"
+expect P.code=1 P.err~="ph: gone: no program no-such-program on the PATH (/" popup=
+phrun P press "C-a o"
+expect P.code=1 P.err~="ph: where: place = moon is not popup, right, below or tab"
+phrun P press "C-a B"
+expect P.code=1 P.err~="no key of ph's: \"C-a B\""

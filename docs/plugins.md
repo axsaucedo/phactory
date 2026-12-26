@@ -49,6 +49,7 @@ A pane can be given variables: `ph new --env NAME=VALUE COMMAND`, and `ph popup`
 ph plugins --json       # the same for a program
 ph help todo            # its about line
 ph todo; echo $?
+ph press "C-a t"        # opens the view as the key does, or says why not; also with no window of ph open
 ph ls --json            # the view is a pane there; one in a popup has "tab_name": "popup"
 ph read PANE            # what it shows
 ph send PANE --key Enter
