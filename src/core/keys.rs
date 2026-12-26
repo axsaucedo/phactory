@@ -391,7 +391,8 @@ impl Core {
         }
         // The files are read at each press of a key that ph has not, so a new plugin needs no restart.
         let all = plug::all(&self.dir().unwrap_or_default());
-        let p = all.iter().find(|p| p.get("key") == k.text)?;
+        // One without a view only has the key if no other wants it: then it says what is missing.
+        let p = all.iter().find(|p| p.wants() == k.text).or_else(|| all.iter().find(|p| p.get("key") == k.text))?;
         self.log_key(&format!("C-{}", self.leader), k);
         self.back = None; // a key goes where it says
         let opened = self.open_plugin(p).inspect_err(|e| self.say(&p.name, e.clone()));

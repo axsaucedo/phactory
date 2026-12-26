@@ -99,3 +99,11 @@ phrun P press "C-a o"
 expect P.code=1 P.err~="ph: where: place = moon is not popup, right, below or tab"
 phrun P press "C-a B"
 expect P.code=1 P.err~="no key of ph's: \"C-a B\""
+# One with no view does not keep a key from one that has.
+write plugins/aa/plugin.conf "about = no view here\nkey = t\nrun = /bin/echo"
+phrun P press "C-a t"
+expect P.code=0 T.screen~="╭─ beta ─"
+termkeys T Escape
+expect popup=
+phrun H help
+expect H.out~="no view here" H.out!~="no view here (" H.out~="the second (C-b t)"

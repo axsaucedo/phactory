@@ -82,16 +82,21 @@ impl Plugin {
         }
     }
 
+    /// The key it asks for, which is none for one with no view to open.
+    pub fn wants(&self) -> &str {
+        if self.get("view").is_empty() { "" } else { self.get("key") }
+    }
+
     /// The key after ph's prefix that opens its view, empty without one, or why it does not get it.
     pub fn key(&self, all: &[Plugin]) -> Result<&str, String> {
-        let key = self.get("key");
+        let key = self.wants();
         if key.chars().count() > 1 {
             return Err(format!("key = {key} is not one character"));
         }
         if let Some(does) = rows::taken(key) {
             return Err(format!("C-a {key} is ph's own ({does}); choose another key"));
         }
-        match all.iter().find(|p| !key.is_empty() && p.get("key") == key) {
+        match all.iter().find(|p| !key.is_empty() && p.wants() == key) {
             Some(p) if p.name != self.name => Err(format!("the plugin {} has C-a {key}; choose another key", p.name)),
             _ => Ok(key),
         }
@@ -162,7 +167,7 @@ pub fn list(as_json: bool) -> String {
         let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), lines: vec![(String::new(), e)] });
         let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all) };
         let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
-        let key = p.key(&all).ok().filter(|k| !k.is_empty() && !p.get("view").is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
+        let key = p.key(&all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
         let opens: Vec<String> = p.opens().collect();
         if as_json {
             return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "problems": problems}).to_string(), leader);
