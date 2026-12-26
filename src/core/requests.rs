@@ -3,7 +3,7 @@
 // which is a method in the file it belongs to.
 use super::children::{self, NEEDS};
 use super::news::Any;
-use super::pane::{Fg, Pane};
+use super::pane::{Fg, Pane, env_of};
 use super::popup::Kind;
 use super::render::Client;
 use super::saved::is_shell;
@@ -198,6 +198,13 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
+        let moves = !r.plugin.is_empty() && ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
+        // `ph view` asks for the focus once its pane is there, so it is refused before.
+        if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
+            return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
+        }
+        // Who asks is not the owner: his typing stays where it was.
+        let aside = !r.from.is_empty() || !r.plugin.is_empty();
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
         let rep = match r.op.as_str() {
             "newtab" | "split" => {
@@ -209,13 +216,13 @@ impl Core {
                 // Beside the popup is beside what it floats over.
                 let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
                 let was = self.view();
-                match self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &[]) {
+                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env)) {
                     Ok(id) => {
                         self.opened(id, &r);
                         // A pane opened by an agent (from a pane), or by a program that
                         // says so, does not take the owner's focus: his typing stays
                         // where it was.
-                        if !r.from.is_empty() || r.no_focus {
+                        if aside || r.no_focus {
                             self.view_again(was, id);
                         }
                         Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
@@ -370,7 +377,7 @@ impl Core {
             },
             "press" => {
                 let spec = String::from_utf8_lossy(&r.data).into_owned();
-                if self.press(&spec) { Reply::ok() } else { Reply::err(format!("no key of ph's: {spec:?}")) }
+                self.press(&spec).map_or_else(Reply::err, |()| Reply::ok())
             }
             "attach" => {
                 self.clients += 1;
@@ -505,7 +512,7 @@ impl Core {
                     }
                     match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {
                         Ok(()) => {
-                            if !r.from.is_empty() {
+                            if aside {
                                 self.view_again(was, id);
                             }
                             Reply::text(self.tab_of(id).map_or(String::new(), |t| (t + 1).to_string()))
@@ -632,6 +639,10 @@ impl Core {
             }
             other => Reply::err(format!("unknown op {other}")),
         };
+        // Only what was done uses it: a popup refused because one is open does not.
+        if moves && rep.ok {
+            self.panes.values_mut().filter(|p| p.name == r.from).for_each(|p| p.keyed = false);
+        }
         Some(rep)
     }
 

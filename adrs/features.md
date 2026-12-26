@@ -236,6 +236,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 |---|---|---|
 | See the session as tabs that hold panes, or as a flat list for an agent, which also says what each pane was opened with and how a program that failed ended. | `ph ls`, `ph ls --json` | `d22`, `d09`, `f1a` |
 | Start something in a new tab, or right of or below any pane. From inside a pane it doesn't take your focus or your zoom, nor from a script anywhere else with `--no-focus`. | `ph new [--right [PANE] \| --below [PANE]] [--no-focus] [CMD]` | `d09`, `d17`, `d26`, `j01`, `s01` |
+| Give a program variables that it has again after a restart. They are saved in plain text. | `ph new --env NAME=VALUE CMD`, `ph popup` too | `pl02` |
 | Wait for an agent, or for a text on the screen, on several panes at once. | `ph wait <pane>... [--all]` | `d09`, `d27`, `j02`, `s01` |
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
@@ -251,6 +252,16 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
+
+## Plugins
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Open a program with a key, about the folder you are in: in a popup, or beside the pane or in a tab, where it is there once. | `view`, `key` and `place`, then `C-a KEY` | `pl03`, `pl04`. Real: worktrees and disk, in each place. |
+| Open a kind of file with a program of your choice, in place of ph's own way too. | `opens`, then `ph view FILE` | `pl06`. Real: models, whose picture reached a stand-in for Ghostty. |
+| Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |
+| Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
 
 ## The Mac under it
 

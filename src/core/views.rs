@@ -379,7 +379,7 @@ impl Core {
                 } else if std::path::Path::new(&r.log).is_file() {
                     self.close_popup();
                     let title = format!("{n} {} {}", if self.ui.iter().any(|c| c.ascii) { "-" } else { "·" }, at(time(&r)));
-                    if let Err(e) = view::reading(&r.log).and_then(|argv| self.open_popup(argv, "", &title, Shape { size: (90, 92), at: (50, 50) })) {
+                    if let Err(e) = view::reading(&r.log).and_then(|argv| self.open_popup(argv, "", &title, Shape { size: (90, 92), at: (50, 50) }, &[])) {
                         self.say("ph view", e);
                     }
                 }
