@@ -117,8 +117,12 @@ impl Core {
     /// A row by its key, which is the pane's name: new, changed, or with the state `closed` gone.
     fn feed_row(&mut self, feed: String, r: &Req) -> Result<(), String> {
         const STATES: [&str; 7] = ["working", "blocked", "done", "idle", "error", "unknown", "closed"];
-        if r.pane.is_empty() || r.pane != short(&r.pane, 60) || !STATES.contains(&r.state.as_str()) {
+        if r.pane.is_empty() || r.pane != short(&r.pane, 60).trim() || !STATES.contains(&r.state.as_str()) {
             return Err(format!("a row needs pane, its key of at most 60 characters, and a state: {}", STATES.join(", ")));
+        }
+        // The lead's, one that ph gives itself, one that begins like an option or `+mac`.
+        if r.pane == "lead" || r.pane.starts_with(['-', '+']) || r.pane.strip_prefix('p').is_some_and(|n| n.parse::<u32>().is_ok()) {
+            return Err("ph uses this name itself; give the row another key".into());
         }
         let id = match self.panes.values().find(|p| p.name == r.pane) {
             Some(p) if p.feed != feed => return Err(format!("a pane named {} exists", r.pane)),
