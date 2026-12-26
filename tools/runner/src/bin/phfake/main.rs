@@ -22,7 +22,8 @@
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. A prompt can follow what resumes
-//!                   a session too, and --model ID or --name NAME is left out. As claude it refuses to resume
+//!                   a session too, and --model ID or --name NAME is left out. After
+//!                   --session-id only words with a space are one: a single word is just there to be seen (n04). As claude it refuses to resume
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
@@ -978,7 +979,7 @@ fn main() {
     if let Some(i) = argv.iter().position(|a| a == "--resume" || a == "resume").filter(|_| agent) {
         f.prompt = argv.get(i + 2).cloned().unwrap_or_default();
     } else if let Some(i) = argv.iter().position(|a| a == "--session-id").filter(|_| name == "claude") {
-        f.prompt = argv.get(i + 2).filter(|p| !p.starts_with('-')).cloned().unwrap_or_default();
+        f.prompt = argv.get(i + 2).filter(|p| p.contains(' ')).cloned().unwrap_or_default();
     } else if f.resumed && argv.get(2).is_some_and(|a| a == "-i") {
         f.prompt = argv.get(3).cloned().unwrap_or_default();
     }
