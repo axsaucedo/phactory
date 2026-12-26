@@ -709,10 +709,10 @@ impl Core {
             ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(&now), typed: name.is_some() };
             says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
-            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, Some(&ask), &brush);
+            (scene.segs, x) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            scene.segs = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, None, &brush).0;
+            scene.segs = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, says, None, &brush).0;
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
