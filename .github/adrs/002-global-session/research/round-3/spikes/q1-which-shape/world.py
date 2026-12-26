@@ -44,6 +44,8 @@ class World:
         d = str(self.dir)
         self.sock = str(pathlib.Path.home() / f'.ph-r3-q1-{name}.sock')
         keep = {k: v for k, v in os.environ.items() if not k.startswith(('PH_', 'CLAUDE', 'ANTHROPIC'))}
+        # Started from inside a world the stand-ins come first. They are for its panes only.
+        keep['PATH'] = ':'.join(x for x in keep['PATH'].split(':') if '/r3-q1/tmp/w/' not in x)
         self.ph_env = {'PH_BIN': str(PH), 'PH_DIR': d + '/ph', 'PH_SOCK': self.sock, 'PH_STORES': d, 'PH_NOTIFY_DRY': d + '/banners', 'PH_CAFFEINATE': '/usr/bin/true', 'HEAVY_DIR': d + '/heavy'}
         self.env = {**keep, **self.ph_env}
         self.daemon_env = {**self.env, 'PATH': f'{d}/bin:' + keep['PATH'], 'CLAUDE_CONFIG_DIR': d + '/claude', 'CODEX_HOME': d + '/codex'}

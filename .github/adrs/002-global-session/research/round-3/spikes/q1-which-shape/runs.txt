@@ -14,3 +14,9 @@
 12:47:48 r3-q1-a a2 request 2 sonnet
 12:48:00 r3-q1-a a2 request 3 sonnet
 12:48:21 r3-q1-a a2 request 4 sonnet
+12:50:29 r3-q1-a a2 request 5 sonnet
+12:50:40 r3-q1-a a2 request 6 sonnet
+12:51:16 r3-q1-c c1 sonnet, reached no model: my mistake with the path
+12:52:06 r3-q1-c c1 sonnet
+12:52:34 r3-q1-c c1 sonnet
+12:52:43 r3-q1-c c1 sonnet
