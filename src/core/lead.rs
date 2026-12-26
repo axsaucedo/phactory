@@ -116,6 +116,7 @@ impl Core {
         };
         let mut cmd = Command::new("/bin/sh");
         cmd.args(["-c", &line]).current_dir(&self.cfg.dir).process_group(0);
+        crate::pty::take_signals(&mut cmd);
         cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
         self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);

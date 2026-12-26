@@ -39,6 +39,25 @@ pub fn raise_file_limit() {
     }
 }
 
+/// The daemon blocks its stop signals for its signal thread, and may itself
+/// have been started with some ignored (by nohup, or a script's `&`). A program
+/// inherits both, and so does all that it starts, and then Ctrl-C, a hangup or
+/// a plain kill never reaches it. One that runs a person's command starts with neither.
+pub fn take_signals(cmd: &mut Command) {
+    // SAFETY: the closure only calls async-signal-safe functions (sigprocmask, signal).
+    unsafe {
+        cmd.pre_exec(|| {
+            let mut none: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut none);
+            libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
+            for sig in 1..32 {
+                libc::signal(sig, libc::SIG_DFL); // KILL and STOP refuse, harmlessly
+            }
+            Ok(())
+        });
+    }
+}
+
 pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows: u16) -> io::Result<Spawned> {
     if argv.is_empty() || argv[0].is_empty() {
         return Err(io::Error::other("empty argv"));
@@ -68,21 +87,12 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
     }
     cmd.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave));
     let files = FILE_LIMIT.get().copied();
-    // SAFETY: the closure only calls async-signal-safe functions (setrlimit, sigprocmask, signal, setsid, ioctl).
+    take_signals(&mut cmd);
+    // SAFETY: the closure only calls async-signal-safe functions (setrlimit, setsid, ioctl).
     unsafe {
         cmd.pre_exec(move || {
             if let Some(l) = &files {
                 libc::setrlimit(libc::RLIMIT_NOFILE, l);
-            }
-            // The daemon blocks its stop signals for its signal thread, and
-            // may itself have been started with some ignored (by nohup, or a
-            // script's `&`). A program inherits both, and then Ctrl-C or a
-            // hangup never reaches it, so it starts with neither.
-            let mut none: libc::sigset_t = std::mem::zeroed();
-            libc::sigemptyset(&mut none);
-            libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
-            for sig in 1..32 {
-                libc::signal(sig, libc::SIG_DFL); // KILL and STOP refuse, harmlessly
             }
             // New session, and the pty (now fd 0) as its controlling terminal.
             if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
