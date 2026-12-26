@@ -312,8 +312,9 @@ fn anything_in_any_order() {
     h.does("\x1b[27u");
     h.does("\x1b[27u");
     h.does("/another\r");
-    assert!(h.foot().contains("1 of 1"), "{}", h.foot());
+    h.until(|h| h.foot().contains("1 of 1"));
     h.does("cstill here");
+    h.until(|h| h.rows.last().unwrap().trim().ends_with("still here"));
     assert!(h.field().last().unwrap().ends_with("still here"), "{:?}", h.rows);
     let (y, x) = h.cursor.unwrap();
     assert!(y < 14 && x < 60, "the cursor is at {y}, {x}");
