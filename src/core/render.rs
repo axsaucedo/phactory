@@ -510,8 +510,9 @@ impl Core {
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        // The φ is the lead's tab. It calls him as well while the lead needs him and works on.
-        let needs = self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
+        // The φ is the lead's tab. It calls him as well while the lead needs him and works on,
+        // and when the Mac does, which is the lead's to see to.
+        let needs = self.mac_needs().is_some() || self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
         let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (if needs { "blocked" } else { draw::roll(&t) }, t.active));
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
@@ -684,7 +685,7 @@ impl Core {
         self.over[kind] = last;
         let mut bottom = draw::grid(cols, 1);
         // It stays until that program is gone, but for what he types or is told for a moment.
-        let stuck = rows::stuck(&self.stuck());
+        let stuck = rows::stuck(&self.stuck()).or(self.mac_needs().map(|n| n.0.into()));
         let alarm;
         if let Some(t) = &stuck {
             alarm = [("", t.as_str())];

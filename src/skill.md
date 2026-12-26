@@ -80,7 +80,11 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
+The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites, benches and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. It can wait long for its turn, so run it in the background if your shell tool has a limit.
+
 The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
+
+`ph wait --any` and `ph waiting` also name no pane when the Mac itself is in trouble: `needs: the load reached 113`. Then start nothing new, and have the sessions stop what they can. A login that is lost is the owner's to get back: `git push` and the agents' own logins fail until he has run `ph restart` in a new window.
 
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
 

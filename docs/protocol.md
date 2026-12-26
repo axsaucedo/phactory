@@ -57,6 +57,7 @@ Environment the runner sets for the daemon:
 | `PH_POWER_FILE` | For tests: a file that says `mains` or `battery`, read instead of asking macOS what powers the machine; no such file is a machine that cannot tell: the lights rest as on battery, and there is no mark. Runner sets `power` in the test's folder. |
 | `PH_NOW_FILE` | For tests: a file with the local time for automations, `2026-12-26 09:00`. While it is there the daemon looks what is due every 200 ms, not every minute. The minute after which the lights rest goes by it too. Runner sets `now` in the test's folder. |
 | `PH_CAFFEINATE` | For tests: the program that is started in place of `/usr/bin/caffeinate`, with the same arguments. Runner sets the fake one, which adds a line with its arguments to `awake` in the test's folder. |
+| `PH_LOGIN_FILE` | For tests: a file that says `gone` when macOS no longer knows who the daemon is, read instead of asking. Runner sets `login` in the test's folder. |
 | `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
@@ -189,6 +190,7 @@ The window:
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
 | `awake` | ph keeps the Mac awake now (section 6). `ph ls` says it in its first line. `ph ls --json`, a list of panes only, does not have it: ask `ph awake`. |
+| `mac` | Only while the Mac is in trouble (section 6): `needs`, the words, and `since`, in seconds since 1970. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
@@ -300,6 +302,8 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 
 **The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
+
+
 
 **Closing a pane** (`kill`, `C-a x`): send SIGHUP to the program's process group, close the pty. If it is still alive after 1 s, SIGKILL the group; always reap it. If it has not ended 10 s after that, it is stuck in macOS, which may then open no new terminal until a restart: the status line and `ph ls` say so with its pid until it has ended, it is in `stuck` (section 4), and the log has one line for it, `{"pane":NAME,"stuck":PID}`, and one with `exit` as well when it ends. Nobody asks for that again and again: SIGCHLD tells. A daemon that starts later does not know of it.
 

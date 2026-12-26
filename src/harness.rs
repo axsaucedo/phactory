@@ -67,7 +67,7 @@ struct Lead {
     need: Option<String>,
     /// What ph was told last of this pane's state.
     reported: &'static str,
-    load: f64,
+    load: Option<f64>,
     input: Field,
     /// The chosen session, and those whose workers are shown.
     at: Option<String>,
@@ -142,7 +142,7 @@ fn ended(me: &str) -> bool {
 impl Lead {
     fn new(me: String, model: String, tx: Sender<Msg>) -> Lead {
         let now = Instant::now();
-        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: 0.0, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
+        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: None, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
     }
 
     /// Until its terminal goes away. Reading keys, asking ph and thinking each have a thread of
@@ -211,7 +211,7 @@ impl Lead {
                     self.say("ph", &n);
                     self.pending.push(n);
                 }
-                self.load = load();
+                self.load = crate::proc::load();
                 // Without it a session says "working" and gets nowhere.
                 let every = if self.login { LOGIN } else { LOGIN / 10 };
                 if self.asked_login.elapsed() > every && (!self.login || self.fleet.at_work() > 0) {
@@ -389,12 +389,4 @@ impl Lead {
             self.ask_login();
         }
     }
-}
-
-/// How many programs want a processor, over the last minute.
-fn load() -> f64 {
-    let mut l = [0f64; 1];
-    // SAFETY: getloadavg writes one number into the array.
-    unsafe { libc::getloadavg(l.as_mut_ptr(), 1) };
-    l[0]
 }

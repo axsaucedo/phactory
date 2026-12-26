@@ -234,6 +234,11 @@ impl Daemon {
             .env("PH_CAFFEINATE", format!("{}/caffeinate", fake_bin(&self.fake)))
             // The lead thinks with what the file `mind` says, never with a real model.
             .env("PH_LEAD_MIND", format!("{} mind", self.fake))
+            // `write load 45`: how busy the machine is, and where `ph heavy` has its slots.
+            // `write login gone`: the Mac no longer knows who ph is.
+            .env("PH_LOGIN_FILE", format!("{}/login", self.dir))
+            .env("PH_LOAD_FILE", format!("{}/load", self.dir))
+            .env("HEAVY_DIR", format!("{}/heavy", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
             // Where a workflow puts a socket of its own.

@@ -19,3 +19,8 @@ say S rm logged-out
 sleep 300
 say lead hello?
 expect@15 lead.text~="φ It goes well." mind.log~="The owner: how is it going\nThe owner: hello?" lead.state=idle
+# ph itself sees that the Mac is in trouble: that is on top of the lead's screen, and the lead is told.
+write mind "{\"say\":\"The Mac is at its limit.\",\"actions\":[]}\n"
+write load 130
+advance 61000
+expect@10 lead.text~="the load reached 130" lead.text~="φ The Mac is at its limit." mind.log~="the Mac needs the owner"

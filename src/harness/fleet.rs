@@ -33,6 +33,8 @@ pub struct Pane {
 pub struct Fleet {
     /// Every pane but the lead's own.
     pub panes: Vec<Pane>,
+    /// What is wrong with the Mac under them all, if something is.
+    pub mac: String,
     /// ph keeps the Mac awake now.
     pub awake: bool,
     /// The one the owner looks at now, if he looks.
@@ -114,7 +116,7 @@ pub fn now(me: &str) -> Result<Fleet, String> {
     let rows: BTreeMap<String, Value> = client::panes().into_iter().map(|p| (p["pane"].as_str().unwrap_or("").into(), p)).collect();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let last = |p: &str| p.rsplit('/').next().unwrap_or("").to_string();
-    let mut f = Fleet { awake: s["awake"] == true, front: if s["looking"] == true { text(&s["focus"]) } else { String::new() }, ..Default::default() };
+    let mut f = Fleet { mac: text(&s["mac"]["needs"]), awake: s["awake"] == true, front: if s["looking"] == true { text(&s["focus"]) } else { String::new() }, ..Default::default() };
     for (i, t) in s["tabs"].as_array().into_iter().flatten().enumerate() {
         for p in t["panes"].as_array().into_iter().flatten().filter(|p| p["name"] != me) {
             let row = &rows.get(p["name"].as_str().unwrap_or("")).unwrap_or(&Value::Null)["row"];
@@ -166,6 +168,7 @@ pub fn news(events: &mut Vec<Event>, f: &Fleet) -> Vec<String> {
             "done" if p.is_some_and(|p| p.behind()) => return true,
             "done" if is("done") || is("idle") => "finished".to_string(),
             "blocked" if is("blocked") && p.is_some_and(|p| p.needs.is_empty()) => format!("asks the owner: {}", e.message),
+            "needs" if e.pane.is_empty() && !f.mac.is_empty() => format!("the Mac needs the owner: {}", f.mac),
             "needs" if p.is_some_and(|p| !p.needs.is_empty()) => format!("needs the owner: {}", e.message),
             "failed" if is("error") => format!("failed. {}", e.message),
             "quit" => "has quit its agent".into(),
@@ -174,9 +177,9 @@ pub fn news(events: &mut Vec<Event>, f: &Fleet) -> Vec<String> {
             _ => return false,
         };
         // The one in front of him he sees himself.
-        if f.front != e.pane {
+        if f.front != e.pane || e.pane.is_empty() {
             let id = if e.title == e.pane { String::new() } else { format!(" ({})", e.pane) };
-            out.push(format!("{}{id} {line}", e.title));
+            out.push(format!("{}{id} {line}", e.title).trim_start().to_string());
         }
         false
     });

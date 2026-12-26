@@ -16,6 +16,7 @@ expect mind.calls.lines=2
 # He writes, and it needs him no more.
 write mind "{\"say\":\"I need one yes: may the parser download?\",\"actions\":[{\"do\":\"awake\",\"text\":\"working\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
 say lead I am leaving
-expect@10 lead.state=idle awake~="caffeinate -dimsu -w " lead.text~="φ I need one yes" lead.text~="awake   load"
+expect@10 lead.state=idle awake~="caffeinate -dimsu -w " lead.text~="φ I need one yes" lead.text~="working   awake"
 say A finish
-expect@5 lead.text!~="awake   load"
+phrun W awake
+expect W.out~="the Mac may sleep"

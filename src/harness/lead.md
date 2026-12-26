@@ -57,4 +57,4 @@ The state of a session is ph's and stands in none of these. What a project knows
 ## The Mac
 
 - When **the login is gone**, sessions may look busy and cannot work. ph says that to him, and wakes you when it is back.
-- Builds and tests of many sessions at once can bring the Mac down. When the load is high, say which sessions build.
+- Builds and tests of many sessions at once can bring the Mac down. Tell sessions to run them through `ph heavy`, and never their own agents. When ph says that the load is too high, ask those that build to wait.

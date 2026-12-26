@@ -72,9 +72,9 @@ impl Lead {
         // What it noted for him, but for the sessions that say it themselves.
         let mut noted = known::tasks(&self.tasks, "Waits for you");
         noted.retain(|t| !waits.iter().any(|p| t.starts_with(&p.title)));
-        if !waits.is_empty() || !noted.is_empty() || self.need.is_some() {
+        if !waits.is_empty() || !noted.is_empty() || !self.fleet.mac.is_empty() || self.need.is_some() {
             out.push(head("waits for you", amber));
-            for t in self.need.iter().flat_map(|n| wrap(n, width.saturating_sub(4))) {
+            for t in self.need.iter().chain(Some(&self.fleet.mac).filter(|m| !m.is_empty())).flat_map(|n| wrap(n, width.saturating_sub(4))) {
                 out.push(row(vec![(amber, false, "  ".into()), (BRIGHT, false, t)]));
             }
             for p in &waits {
@@ -170,7 +170,9 @@ impl Lead {
         if f.awake {
             line.push((FAINT, false, "awake   ".into()));
         }
-        line.push((FAINT, false, format!("load {:.0}", self.load)));
+        if let Some(load) = self.load {
+            line.push((FAINT, false, format!("load {load:.0}")));
+        }
         row(line)
     }
 
