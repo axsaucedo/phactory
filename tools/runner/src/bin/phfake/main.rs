@@ -69,7 +69,8 @@
 //!                   Its answers are the lines of the file "mind" in PH_DIR, a JSON object each
 //!                   with say and actions, one for each call; after "slow " it takes 3 s, and
 //!                   with none left it says nothing. What it was asked goes to "mind.log", its
-//!                   options to "mind.calls", a line for each call. With a file "logged-out"
+//!                   options to "mind.calls", a line for each call, and the pid of who asked
+//!                   to "mind.pid". With a file "logged-out"
 //!                   it fails as claude does without a login, and so does `auth status`.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -315,6 +316,8 @@ fn transcript(a: &[String], store: &str) {
 fn mind(a: &[String]) {
     let dir = std::env::var("PH_DIR").unwrap_or_default();
     let out = std::path::Path::new(&format!("{dir}/logged-out")).exists();
+    // The harness itself, for a workflow that stops it.
+    let _ = std::fs::write(format!("{dir}/mind.pid"), std::os::unix::process::parent_id().to_string());
     if a.first().is_some_and(|a| a == "auth") {
         println!("{{\"loggedIn\": {}}}", !out);
         std::process::exit(out as i32);
