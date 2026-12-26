@@ -150,6 +150,37 @@ fn whole_lines_are_bold_or_italic() {
 }
 
 #[test]
+fn arrows_end_on_the_border_of_each_shape() {
+    for way in ["TD", "LR"] {
+        let d = place(&format!("flowchart {way}\n a --> x([a stadium]) --> y[(\"some<br/>rows\")] --> z{{is it so?}} --> w(round)\n a --> y\n a --> z\n a --> w\n x --> w"));
+        // The outline of each shape as short lines, and how near to it each head ends.
+        let mut outlines: Vec<Vec<Point>> = Vec::new();
+        for s in &d.shapes {
+            match s {
+                Shape::Rect { at, size, radius: r, role: Role::Node, .. } => outlines.push((0..=360).map(|i| {
+                    let t = (i as f64).to_radians();
+                    let side = |c: f64, wide: f64, from: f64| from + if c > 0.0 { wide - r } else { *r } + r * c;
+                    (side(t.cos(), size.0, at.0), side(t.sin(), size.1, at.1))
+                }).collect()),
+                Shape::Polygon { points, role: Role::Node } => outlines.push(points.iter().chain(points.first()).copied().collect()),
+                _ => {}
+            }
+        }
+        let far = |p: Point| outlines.iter().flat_map(|o| o.windows(2)).map(|w| {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
+            (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+        }).fold(f64::MAX, f64::min);
+        let tips: Vec<Point> = d.shapes.iter().filter_map(|s| match s { Shape::Polygon { points, role: Role::Edge } => Some(points[0]), _ => None }).collect();
+        assert_eq!((outlines.len(), tips.len()), (5, 8));
+        for tip in tips {
+            assert!(far(tip) < 0.3, "{way}: a head ends {} from the border", far(tip));
+        }
+    }
+}
+
+#[test]
 fn an_error_names_its_line_and_the_word() {
     for (source, says) in [
         ("mindmap\n a", "line 1: \"mindmap\" is not"),

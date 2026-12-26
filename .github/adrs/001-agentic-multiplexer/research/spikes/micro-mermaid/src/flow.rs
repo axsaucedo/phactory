@@ -5,6 +5,10 @@ use crate::{Error, Stroke, plain, wrong};
 pub enum Kind {
     Box,
     Round,
+    /// `([ ])`, with round ends.
+    Stadium,
+    /// `[( )]`, as a database is drawn.
+    Cylinder,
     Diamond,
     Group,
 }
@@ -155,10 +159,11 @@ impl Chart {
         }
         let (id, rest) = l.split_at(end);
         let i = self.node(id, group);
-        for (open, close, kind) in [('[', ']', Kind::Box), ('(', ')', Kind::Round), ('{', '}', Kind::Diamond)] {
+        let kinds = [("([", "])", Kind::Stadium), ("[(", ")]", Kind::Cylinder), ("[", "]", Kind::Box), ("(", ")", Kind::Round), ("{", "}", Kind::Diamond)];
+        for (open, close, kind) in kinds {
             let Some(r) = rest.strip_prefix(open) else { continue };
             if let Some(c) = r.chars().next().filter(|c| "[({/\\".contains(*c)) {
-                return wrong(n, format!("the box \"{open}{c}\" of \"{id}\" is not drawn: [ ], ( ) and {{ }} are"));
+                return wrong(n, format!("the box \"{open}{c}\" of \"{id}\" is not drawn: [ ], ( ), ([ ]), [( )] and {{ }} are"));
             }
             // In quotes the closing bracket is a letter like others.
             let from = r.strip_prefix('"').map_or(0, |q| q.find('"').map_or(r.len(), |i| i + 2));
@@ -169,7 +174,7 @@ impl Chart {
                 return wrong(n, format!("\"{id}\" is a subgraph and has a label there"));
             }
             (self.nodes[i].text, self.nodes[i].kind) = (label(&r[..to], n)?, kind);
-            return Ok((i, r[to + 1..].trim_start()));
+            return Ok((i, r[to + close.len()..].trim_start()));
         }
         Ok((i, rest.trim_start()))
     }

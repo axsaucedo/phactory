@@ -7,6 +7,8 @@
 //
 // "Across" is along a layer and "down" from layer to layer. For LR the two are swapped at the end.
 use crate::flow::{Chart, Kind};
+use std::f64::consts::PI;
+
 use crate::{Drawing, HEAD, Label, Point, Role, Shape, Step, Stroke, Words, head, spread};
 
 /// What is laid out: a box, or a group with all in it. Its places are from its top left corner.
@@ -76,14 +78,56 @@ fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {
         return Part { size, shapes, gates };
     }
     let (w, h) = ((label.w + 32.0).max(72.0), label.h + 22.0);
-    let size = if node.kind == Kind::Diamond { (w * 1.25, h * 1.7) } else { (w, h) };
+    let size = match node.kind {
+        Kind::Diamond => {
+            // The corners of the words are inside too.
+            let h = label.h * 2.0 + 14.0;
+            ((label.w / (1.0 - label.h / h) + 12.0).max(72.0), h)
+        }
+        Kind::Stadium => (w + h * 0.4, h),
+        Kind::Cylinder => (w, h + 2.0 * LID),
+        _ => (w, h),
+    };
     let (x, y) = (size.0 / 2.0, size.1 / 2.0);
-    shapes.push(match node.kind {
-        Kind::Diamond => Shape::Polygon { points: vec![(x, 0.0), (size.0, y), (x, size.1), (0.0, y)], role: Role::Node },
-        k => Shape::Rect { at: (0.0, 0.0), size, radius: if k == Kind::Round { y.min(18.0) } else { 6.0 }, role: Role::Node, stroke: Stroke::Solid },
-    });
-    label.put((x, y), Role::Node, &mut shapes);
+    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role: Role::Node, stroke: Stroke::Solid };
+    match node.kind {
+        Kind::Diamond => shapes.push(Shape::Polygon { points: vec![(x, 0.0), (size.0, y), (x, size.1), (0.0, y)], role: Role::Node }),
+        Kind::Cylinder => {
+            // Half an ellipse, from the left to the right or back.
+            let half = |y: f64, up: f64| (0..=24).map(move |i| (x - x * (i as f64 * PI / 24.0).cos(), y + up * LID * (i as f64 * PI / 24.0).sin()));
+            let points = half(LID, -1.0).chain(half(size.1 - LID, 1.0).collect::<Vec<_>>().into_iter().rev()).collect();
+            shapes.push(Shape::Polygon { points, role: Role::Node });
+            shapes.push(Shape::Path { from: (0.0, LID), steps: half(LID, 1.0).skip(1).map(Step::Line).collect(), role: Role::Node, stroke: Stroke::Solid });
+        }
+        k => shapes.push(rect(radius(k, h))),
+    }
+    label.put((x, if node.kind == Kind::Cylinder { y + LID / 2.0 } else { y }), Role::Node, &mut shapes);
     Part { size, shapes, gates: Vec::new() }
+}
+
+/// How far the lid of a cylinder curves.
+const LID: f64 = 7.0;
+
+fn radius(kind: Kind, high: f64) -> f64 {
+    match kind {
+        Kind::Stadium => high / 2.0,
+        Kind::Round => (high / 2.0).min(18.0),
+        _ => 6.0,
+    }
+}
+
+/// How far inside of its rectangle the border of a box is, this far from the middle of a side.
+fn inset(kind: Kind, right: bool, off: f64, (across, down): Point) -> f64 {
+    let half = across / 2.0;
+    match kind {
+        Kind::Diamond => off / half * down / 2.0,
+        Kind::Cylinder if !right => LID * (1.0 - (1.0 - (off / half).powi(2)).max(0.0).sqrt()),
+        Kind::Stadium | Kind::Round => {
+            let r = radius(kind, if right { across } else { down });
+            r - (r * r - (off - half + r).max(0.0).powi(2)).max(0.0).sqrt()
+        }
+        _ => 0.0,
+    }
 }
 
 /// All that is directly in a group, or in the chart, and the gates of the group.
@@ -254,8 +298,7 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
             if let Some(g) = gate(i, run.edge) {
                 return c.1 + g.1;
             }
-            let diamond = i < parts.len() && chart.nodes[ids[i]].kind == Kind::Diamond;
-            let slope = if diamond { (ports[r][e] - x[i]).abs() / item.across * item.down } else { 0.0 };
+            let slope = if i < parts.len() { inset(chart.nodes[ids[i]].kind, chart.right, (ports[r][e] - x[i]).abs(), (item.across, item.down)) } else { 0.0 };
             c.1 + if e == 0 { item.down - slope } else { slope }
         };
         let heads = [edge.head && run.back && run.ends[0], edge.head && !run.back && run.ends[1]];
