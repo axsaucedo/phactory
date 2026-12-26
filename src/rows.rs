@@ -21,8 +21,8 @@ pub struct Row {
     pub front: bool,
     /// Which agent runs in it, if one does.
     pub agent: String,
-    /// What to call it: the name he gave an agent's session, else its tab's,
-    /// else its folder. Without an agent, the program.
+    /// What to call it: the name he gave an agent's session, else that he gave its tab, else that
+    /// it was opened with (`ph new -n`), else its folder's. A shell that nobody named is its program.
     pub name: String,
     pub program: String,
     pub folder: String,

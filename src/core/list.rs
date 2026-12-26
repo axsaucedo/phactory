@@ -476,8 +476,12 @@ impl Core {
         let folder = folder_name(&fg.cwd);
         let agent = fg.agent.map_or("", |a| a.1).to_string();
         let named = p.agent.as_ref().map(|a| a.name.clone()).unwrap_or_default();
-        // Whatever program it is, as he knows it.
-        let name = if self.lead() == Some(p.id) { LEAD.into() } else if agent.is_empty() { fg.prog.clone() } else { [named, p.auto.clone(), tab_name.clone()].into_iter().find(|n| !n.is_empty()).unwrap_or(folder.clone()) };
+        // As he knows it, whatever program it is: a session is never called `claude`, and a shell only if nobody named it.
+        // The name of a tab is that of the one session in it, if somebody gave it, and else a folder's.
+        let alone = tab.is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)) && ![&folder, &folder_name(&p.cwd)].contains(&&tab_name));
+        let session = !agent.is_empty() || state != "none";
+        let of = |it: bool| if it && session { tab_name.clone() } else { String::new() };
+        let name = if self.lead() == Some(p.id) { LEAD.into() } else { [named, p.auto.clone(), p.called.clone(), of(alone), p.given().into(), of(true), if session { folder.clone() } else { fg.prog.clone() }].into_iter().find(|n| !n.is_empty()).unwrap_or_default() };
         Row {
             tab: tab.unwrap_or(usize::MAX),
             lead: tab.is_some() && tab == self.lead_tab(),
@@ -1367,6 +1371,10 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             }
             if !by.is_empty() {
                 more += &format!(" {} {by}", if b.ascii { "<-" } else { "←" });
+            }
+            // A shell or an editor by its name says what runs in it. Of an agent the logo does.
+            if r.agent.is_empty() && r.name != r.program && !r.lead {
+                more = format!("{dot}{}{more}", r.program);
             }
             if r.folder != *(if r.hidden { &named } else if by_tab { &r.tab_name } else { &g.name }) {
                 more += &format!("{dot}{}", r.folder);

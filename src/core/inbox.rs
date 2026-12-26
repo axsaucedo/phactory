@@ -219,9 +219,9 @@ impl Core {
             all.retain(|i| i.pane != pane);
             all.iter_mut().filter(|i| i.run == r["run_id"].as_str().unwrap_or("")).for_each(|i| i.pane = pane.into());
         }
-        // As its tab is called now, for as long as its agent is there.
+        // As it is called now. When its agent has gone and nobody named the pane, it keeps the name it had.
         for i in &mut all {
-            if let Some(row) = self.pane_named(&i.pane).filter(|_| i.run.is_empty()).map(|p| self.row(p)).filter(|r| !r.agent.is_empty()) {
+            if let Some((_, row)) = self.pane_named(&i.pane).filter(|_| i.run.is_empty()).map(|p| (p, self.row(p))).filter(|(p, r)| !r.agent.is_empty() || !p.given().is_empty()) {
                 i.who = row.name;
             }
         }
@@ -344,18 +344,22 @@ impl Core {
             if !out.is_empty() {
                 out.push(Line::default());
             }
-            // Red is what stands still, and green what is done.
-            let state = if group == READ { "done" } else { "error" };
+            // Each group has the colour that its state has on a tab: amber waits for him, red broke off, green is done.
+            let state = match group {
+                HOLDS => "blocked",
+                BROKE => "error",
+                _ => "done",
+            };
             out.push(Line { head: true, text: b.light(&format!(" {}", if narrow { short } else { title }), state), right: vec![(of.len().to_string(), Style { bold: true, ..b.state(state) })], ..Default::default() });
             for i in of {
                 let id = line_id(i);
                 let wash = if id == at { 2 } else { (i.pane == front && !front.is_empty()) as u8 };
-                let sign = if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(if group == HOLDS { "blocked" } else { state }, true)), b.state(state)) };
+                let sign = if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(state, true)), b.state(state)) };
                 let secs = clock::epoch() - i.since;
                 let age = if narrow { super::list::span(secs.max(0) as u64) } else { waiting::long(secs) };
                 // The blank and the sign before the name, and 2 blanks round the age.
                 let who = told_apart(i, all, w - 6 - columns(&age));
-                out.push(Line { pane: Some(id), text: vec![(" ".into(), Style::default()), sign, (who, draw::fg(draw::BRIGHT))], right: vec![(age, if group == READ { b.state(state) } else { draw::fg(warmth(secs)) })], wash, ..Default::default() });
+                out.push(Line { pane: Some(id), text: vec![(" ".into(), Style::default()), sign, (who, Style { bold: true, ..draw::fg(draw::BRIGHT) })], right: vec![(age, if group == HOLDS { draw::fg(warmth(secs)) } else { b.state(state) })], wash, ..Default::default() });
                 let ink = draw::fg(if group == HOLDS || id == at { draw::BRIGHT } else { draw::DIM });
                 let (indent, most) = (if narrow { 2 } else { 3 }, if id == at { ALL_WORDS } else { WORDS });
                 // A line that only he sees who asks: at 20 columns each one is taken from the questions.
@@ -389,8 +393,7 @@ fn broke(exit: &str) -> String {
     format!("{how} at {}, work was running", auto::clock(clock::epoch()))
 }
 
-/// The colour of the age of what holds up work or broke off: grey, after an hour amber, after 4 red, and between them what is between.
+/// The colour of the age of what holds up work: grey, and amber after an hour. Never red: that is for what broke off.
 fn warmth(secs: i64) -> Rgb {
-    let (h, amber) = (secs.max(0) as f32 / 3600.0, draw::state_color("blocked"));
-    if h < 1.0 { mix(draw::GREY, amber, h) } else { mix(amber, draw::state_color("error"), ((h - 1.0) / 3.0).min(1.0)) }
+    mix(draw::GREY, draw::state_color("blocked"), (secs.max(0) as f32 / 3600.0).min(1.0))
 }

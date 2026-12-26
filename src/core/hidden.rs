@@ -22,8 +22,8 @@ impl Core {
     /// What he calls the session in a hidden tab, in the row while he visits it and on the status line: as its row in the
     /// lists has it, since workers have the folder of their session as the name of their tab.
     pub(super) fn called(&self, id: PaneId) -> String {
-        let r = self.panes.get(&id).map(|p| self.row(p)).unwrap_or_default();
-        if r.agent.is_empty() { r.tab_name } else { r.name }
+        let Some((p, r)) = self.panes.get(&id).map(|p| (p, self.row(p))) else { return String::new() };
+        if r.agent.is_empty() && p.given().is_empty() { r.tab_name } else { r.name }
     }
 
     /// Where he was before the pane in front, among the tabs in the row and the phantom's, but not in one of `not`.
