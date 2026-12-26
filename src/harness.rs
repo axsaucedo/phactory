@@ -51,6 +51,9 @@ struct Lead {
     /// What he calls each pane, also once it is closed.
     titles: BTreeMap<String, String>,
     events: Vec<fleet::Event>,
+    /// Its first words: which of `said`, and since when.
+    first: Option<(usize, Instant)>,
+    /// They stay as they are now.
     greeted: bool,
     tasks: String,
     /// Who and what, as in the file of the day.
@@ -142,7 +145,7 @@ fn ended(me: &str) -> bool {
 impl Lead {
     fn new(me: String, model: String, tx: Sender<Msg>) -> Lead {
         let now = Instant::now();
-        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: None, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
+        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), first: None, greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: None, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
     }
 
     /// Until its terminal goes away. Reading keys, asking ph and thinking each have a thread of
@@ -203,9 +206,12 @@ impl Lead {
                 self.fleet = f;
                 self.tasks = known::read("tasks.md");
                 if !self.greeted {
-                    self.greeted = true;
                     // Not in the file of the day: it is only how things stood.
-                    self.said.push(("lead".into(), self.fleet.greeting(known::tasks(&self.tasks, "Next").len())));
+                    let words = ("lead".into(), self.fleet.greeting(known::tasks(&self.tasks, "Next").len()));
+                    let (i, since) = *self.first.get_or_insert((self.said.len(), Instant::now()));
+                    if i == self.said.len() { self.said.push(words) } else { self.said[i] = words }
+                    // One that has only just started has not said yet how it is, and some never do.
+                    self.greeted = !self.fleet.sessions().any(|p| p.shown == "unknown") || since.elapsed() > Duration::from_secs(60);
                 }
                 for n in news {
                     self.say("ph", &n);
