@@ -105,7 +105,10 @@ pub fn run(a: &[String]) -> Result<String, String> {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
             crate::lead::notes()?;
             client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "harness", "--session-id", LEAD, "--model", &model]}))?;
-            client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
+            // From no pane that has put it in front, and to ask again would close a list that he has opened since.
+            if !me.is_empty() {
+                client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
+            }
         }
         // Behind the φ, if nothing is there yet: only then ph takes this pane for the lead.
         if !tabs(&me).iter().any(|t| t["lead"] == true) {
