@@ -14,7 +14,9 @@ expect clients=2 tabs=1
 phrun R rename-tab 1 shop
 expect T.row.0=" φactory   1 shop" T.sgr.1.0="\x1b[0;1;4;38;2;168;112;255m" T.sgr.2.0="\x1b[0;4;38;2;134;90;204m"
 expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.tab.1=10,8
-# In cells alone nothing stands at the right. A click on the logo is no tab.
+# In cells alone nothing stands at the right. A click on the logo is no tab. It opens the phantom, which a new ph has since
+# 26 December 2026 (k30), so here that is off, as it was when this was written.
+phrun G phantom off
 newtab B fake agent
 phrun R rename-tab 2 bakery
 expect active=2 G.fx.tab.2=19,13

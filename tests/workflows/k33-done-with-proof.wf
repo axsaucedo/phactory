@@ -18,7 +18,7 @@ say A finish
 expect@5 A.state=done A.msg="41 tests pass, committed abc123" W.out~="A done: 41 tests pass, committed abc123\nsince "
 say B finish
 phrun J ls --json
-expect J.out~="\"done\":\"41 tests pass, committed abc123\""
+expect J.out~="\"why_done\":\"41 tests pass, committed abc123\""
 phrun P phantom-state
 expect P.out~="41 tests pass, committed abc123\n" P.out~="it did not say how it ended" P.out~=" UTC. To wait from here: ph wait --any --since "
 # With that number the first wait has nothing to tell yet.

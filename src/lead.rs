@@ -205,7 +205,7 @@ fn line(p: &Value) -> String {
     let text = |k: &str| p[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let waits = p["children"].as_array().map_or(0, Vec::len);
     // Of one that has ended: with ph done its message is what shows it.
-    let silent = if p["shown"] == "done" && p["done"] == "" { "it did not say how it ended" } else { "" };
+    let silent = if p["shown"] == "done" && p["why_done"] == "" { "it did not say how it ended" } else { "" };
     let either = [("yes", text("yes")), ("no", text("no"))].iter().filter(|e| !e.1.is_empty()).map(|(k, t)| format!("{k}: {t}")).collect::<Vec<_>>().join(", ");
     let mut parts = vec![text("about"), text("needs"), either, text("msg"), silent.into()];
     parts.dedup(); // a need is the message too, while nothing else is
