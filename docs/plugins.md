@@ -46,6 +46,7 @@ Words are split at spaces and no shell reads them, so quotes, `~` and `$HOME` do
 
 - A pane that a plugin opens with `new` is an ordinary pane: its program has no `PH_BIN` or `PH_PLUGIN` and is not held back, so that an agent can be started there. Call `ph` in it.
 
+A view beside a pane or in a tab runs again after a restart of ph, as `plugin.conf` says then, and one in a popup does not. So a view that does something, and does not only show it, does it a second time: a build monitor would start its build again. Put such a program in `run`, or let it ask before it begins. A view closes when its program ends. If it fails, it stays and shows what it printed, with its exit code. Let `q` and Escape end it: in a popup ph closes on Escape itself only when the program is on the normal screen. Read the size of the terminal again when it changes, and try it in 60 columns and 15 rows. Keep files of your own in `$PH_DIR/plugins-data/NAME/`, which you make, and not in the plugin's folder.
 
 A pane can be given variables: `ph new --env NAME=VALUE COMMAND`, and `ph popup` too. Those of a pane in a tab come back after a restart of ph, so they are saved in plain text: no passwords.
 
