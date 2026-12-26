@@ -443,6 +443,9 @@ impl Core {
                 return None;
             }
             "feed" => return self.begin_feed(&r, conn),
+            // `ph plugins`: how their feeds are; with a name it is started again.
+            "plugins" if r.name.is_empty() => Reply::text(self.feeds_json().to_string()),
+            "plugins" => self.restart_feed(&r.name).map_or_else(|e| Reply::err(format!("{}: {e}", r.name)), Reply::text),
             "ui" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };

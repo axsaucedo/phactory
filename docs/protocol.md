@@ -468,3 +468,4 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `focus` | Another pane is in front, or has another folder. |
 | `closed` | It is gone. Only `pane`. |
 | `run` | A run of `ph auto` is over: `name`, `pane`, `run_id`, `outcome`. |
+

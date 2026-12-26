@@ -7,17 +7,35 @@ use super::views::id_of;
 use super::{Core, Tab};
 use crate::layout::{Node, PaneId};
 use crate::index;
-use crate::plug;
+use crate::plug::{self, Plugin};
 use crate::proto::{self, Reply, Req, frame};
+use crate::pty;
 use crate::stream::{self, Sub};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Seek, Write};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::process::{ChildStdin, Command, Stdio};
 
 /// Of all feeds together. Each is a small shell that waits, and one of the 511 terminals of macOS.
 const ROWS: usize = 100;
 /// What waits in a row for him to come, and is then the program, on a clean screen.
 const WAITS: &str = "read -r _ && printf '\\033[H\\033[2J' && exec \"$@\"";
+
+/// What is kept of what a feed that ph started says about its errors.
+const LOG: usize = 1 << 20;
+/// Ends the job of such a feed once its own input does: that is with ph, however hard that ends.
+const WATCH: &str = "read -r _; kill -HUP -- -$1; sleep 1; kill -KILL -- -$1";
+
+/// The program of a line `feed = COMMAND`, which ph has started.
+pub(super) struct Started {
+    pid: i32,
+    /// How it ended, or why it did not start; empty while it runs.
+    ended: String,
+    /// The input of what ends it: held open, and nothing is written.
+    watch: Option<ChildStdin>,
+}
 
 pub(super) struct Feed {
     sub: Sub,
@@ -193,13 +211,99 @@ impl Core {
         self.feeds.iter().filter(|f| !f.line.is_empty()).map(|f| (f.name.clone(), f.line.clone())).collect()
     }
 
+    // ---- those that ph starts ----
+
+    /// Once, when ph starts. One that ends is not started again, so none can loop.
+    pub fn start_feeds(&mut self) {
+        for p in plug::all(&self.dir().unwrap_or_default()).iter().filter(|p| !p.get("feed").is_empty()) {
+            let _ = self.start_feed(p);
+        }
+    }
+
+    fn start_feed(&mut self, p: &Plugin) -> Result<(), String> {
+        let (started, err) = match self.spawn_feed(p) {
+            Ok((pid, watch)) => (Started { pid, ended: String::new(), watch: Some(watch) }, Ok(())),
+            Err(e) => (Started { pid: 0, ended: format!("did not start: {}", short(&e, 100)), watch: None }, Err(e)),
+        };
+        self.started.insert(p.name.clone(), started);
+        err
+    }
+
+    fn spawn_feed(&self, p: &Plugin) -> Result<(i32, ChildStdin), String> {
+        let (argv, dir) = (p.argv("feed")?, self.dir().ok_or("ph has no folder")?);
+        let failed = |e: std::io::Error| e.to_string();
+        let data = format!("{dir}/plugins-data/{}", p.name);
+        std::fs::create_dir_all(&data).map_err(failed)?;
+        let mut log = std::fs::File::create(format!("{data}/feed.log")).map_err(failed)?;
+        let mut cmd = Command::new(&argv[0]);
+        cmd.args(&argv[1..]).current_dir(&p.dir).envs(p.env()).env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
+        let mut c = cmd.process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(failed)?;
+        let (pid, mut err) = (c.id() as i32, c.stderr.take().ok_or("it has no output")?);
+        std::thread::spawn(move || {
+            let (mut buf, mut len) = ([0; 4096], 0);
+            while let Some(n) = err.read(&mut buf).ok().filter(|n| *n > 0) {
+                if len > LOG {
+                    let _ = log.set_len(0).and_then(|_| log.rewind());
+                    len = 0;
+                }
+                len += n;
+                let _ = log.write_all(&buf[..n]);
+            }
+        });
+        let mut sh = Command::new("/bin/sh");
+        sh.args(["-c", WATCH, "watch", &pid.to_string()]).process_group(0).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+        match sh.spawn().map(|mut w| w.stdin.take()) {
+            Ok(Some(w)) => Ok((pid, w)),
+            _ => {
+                pty::kill_group(pid, libc::SIGKILL);
+                Err("nothing could watch it".into())
+            }
+        }
+    }
+
+    /// `ph plugins restart`, also for one that ph has not started yet.
+    pub(super) fn restart_feed(&mut self, name: &str) -> Result<String, String> {
+        let p = plug::read(&self.dir().unwrap_or_default(), name)?;
+        p.argv("feed")?;
+        if let Some(id) = self.feeds.iter().find(|f| f.name == name).map(|f| f.sub.id) {
+            self.feed_gone(id); // or the new one would find its name taken
+        }
+        self.start_feed(&p).map(|_| format!("the feed of {name} is started"))
+    }
+
+    /// A program ended: was it one of these?
+    pub(super) fn feed_ended(&mut self, pid: i32, status: &str) -> bool {
+        let Some(s) = self.started.values_mut().find(|s| s.pid == pid && s.ended.is_empty()) else { return false };
+        (s.ended, s.watch) = (format!("ended with {status}"), None);
+        self.dirty = true;
+        true
+    }
+
+    /// For `ph plugins`: how the feed of each plugin is, and what it shows.
+    pub(super) fn feeds_json(&self) -> Value {
+        let names: BTreeSet<&String> = self.started.keys().chain(self.feeds.iter().map(|f| &f.name)).filter(|n| !n.is_empty()).collect();
+        let of = |name: &String| {
+            let f = self.feeds.iter().find(|f| f.name == *name);
+            let state = match self.started.get(name) {
+                _ if f.is_some() => "running",
+                Some(s) if s.ended.is_empty() => "running, but not connected by ph feed",
+                Some(s) => &s.ended,
+                None => "",
+            };
+            let rows: Vec<Value> = self.panes.values().filter(|p| p.feed == *name).map(|p| json!({"pane": p.name, "name": p.called, "state": Self::shown(p, &Fg::default()), "message": p.msg, "open": !p.unopened})).collect();
+            (name.clone(), json!({"feed": state, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "rows": rows}))
+        };
+        names.into_iter().map(of).collect::<serde_json::Map<_, _>>().into()
+    }
+
     // ---- its entry in the sidebar ----
 
     /// The entries by name, each with the number of its line and what it says.
     pub(super) fn feed_entries(&self) -> Vec<(PaneId, String, String)> {
-        let mut all: Vec<_> = self.feeds.iter().filter_map(|f| Some((id_of(&format!("feed {}", f.name)), f.name.clone(), f.entry.clone()?))).collect();
-        all.sort_by(|a, b| a.1.cmp(&b.1));
-        all
+        let ended = self.started.iter().filter(|s| !s.1.ended.is_empty() && !self.feeds.iter().any(|f| f.name == *s.0)).map(|s| (s.0, "ended"));
+        let mut all: Vec<_> = self.feeds.iter().filter_map(|f| Some((&f.name, f.entry.as_deref()?))).chain(ended).collect();
+        all.sort();
+        all.into_iter().map(|(name, says)| (id_of(&format!("feed {name}")), name.clone(), says.into())).collect()
     }
 
     pub(super) fn feed_of(&self, id: PaneId) -> Option<String> {

@@ -163,6 +163,7 @@ pub struct Core {
     clients: i64,
     subs: Vec<Sub>,
     feeds: Vec<feed::Feed>,
+    started: BTreeMap<String, feed::Started>,
     drops: u64,
     unhandled: u64,
     /// For the raw `input` request; each client has its own.
@@ -295,6 +296,7 @@ impl Core {
             clients: 0,
             subs: Vec::new(),
             feeds: Vec::new(),
+            started: BTreeMap::new(),
             drops: 0,
             unhandled: 0,
             dec: Decoder::default(),
@@ -1011,7 +1013,7 @@ impl Core {
             }
             return;
         }
-        if self.lead_started(pid, &status) || self.checked(pid, &status) {
+        if self.lead_started(pid, &status) || self.checked(pid, &status) || self.feed_ended(pid, &status) {
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };

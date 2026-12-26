@@ -323,6 +323,8 @@ fn main() {
             Ok(tab) => quiet(json!({"op": "kill-tab", "tab": tab})),
             Err(_) => wrong(),
         },
+        "plugins" if arg(1) == "restart" && a.len() != 3 => wrong(),
+        "plugins" if arg(1) == "restart" => say(client::ask(&client::my_pane(), json!({"op": "plugins", "name": arg(2)}))),
         "plugins" => say(Ok(plug::list(json))),
         "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
