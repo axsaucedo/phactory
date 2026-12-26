@@ -19,6 +19,7 @@ APP := target/helper/φactory.app
 VIEWER := --manifest-path view/Cargo.toml --target-dir target/view
 VIEW := target/view/release/ph-view
 BASELINE := tools/runner/bench-baseline.json
+DRIVE_BASELINE := tools/runner/drive-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
 DEV_SOCK := $(HOME)/.ph-dev.sock
@@ -34,7 +35,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check kill-check skill-eval start serve tests
+.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -229,6 +230,19 @@ bench: build tools ## Speed against tmux: what the owner expects, and no worse t
 bench-update: build tools ## Rewrite the speed baseline; the commit must say why
 	@mkdir -p tmp
 	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
+
+# Beside `bench` and not in it: it has no tmux to be compared with, and it takes a minute of its own.
+bench-drive: build tools ## Speed of driving ph from a program: open, arrange, tell, read and wait for 15 panes, and bring them all back (about a minute)
+	@mkdir -p tmp
+	$(RUNNER) drive --daemon-cmd '$(DAEMON_CMD)' --baseline $(DRIVE_BASELINE) --json tmp/bench-drive.json
+
+bench-drive-update: build tools ## Rewrite the baseline of bench-drive; the commit must say why
+	@mkdir -p tmp
+	$(RUNNER) drive-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(DRIVE_BASELINE) --json tmp/bench-drive.json
+
+bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 panes (or PANES=15), to see where the time goes; judges nothing (6 minutes)
+	@mkdir -p tmp
+	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
 
 run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
 	@mkdir -p tmp/dev

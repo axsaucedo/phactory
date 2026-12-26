@@ -10,8 +10,8 @@
 // load, so those are held to exactly. Requests are counted by a socket between the commands
 // and the daemon, in a round whose times are not used.
 //
-// Times are judged as a multiple of what starting `ph version` takes in the same minute: a
-// busy machine is slow at both. A window is attached, as the owner's is.
+// How long starting `ph version` takes in the same minutes says how busy the machine is, and the
+// limits on time grow with it. A window is attached, as the owner's is.
 use crate::daemon::{Daemon, Proc, fake_bin, new_sock, run_dir, sleep_ms};
 use crate::term::{answer, ready, spawn_in_pty};
 use crate::{fake_path, make_temp};
@@ -419,36 +419,137 @@ fn sorted(mut v: Vec<f64>) -> Vec<f64> {
     v
 }
 
-/// Run it for each number of panes, and print what each job took.
-pub fn run_drive(cmd: &str, sizes: &[usize]) -> Result<(Value, usize, usize), String> {
+/// What the owner expects of a job with 15 panes, in ms, with the agents' start in it. Proposed on
+/// 26 December 2026, for him to decide.
+const EXPECTED: [(&str, f64); 8] = [("open", 1000.0), ("arrange", 500.0), ("send", 250.0), ("read", 250.0), ("tell", 1000.0), ("wait", 50.0), ("recovery", 1000.0), ("recovery as it was done", 2000.0)];
+
+/// How much a job may grow since the baseline, beside the start of ph in the same minutes. Its fastest
+/// round is judged, as in bench.rs, and SLACK ms are for the jobs that take next to nothing.
+const GROWN: f64 = 1.6;
+const SLACK: f64 = 40.0;
+
+/// What is the agents' own time in a job, or the pause of `ph tell` before Enter, which no machine changes.
+fn fixed(job: &str) -> f64 {
+    if ["open", "tell"].contains(&job) || job.starts_with("recovery") { STARTS as f64 } else { 0.0 }
+}
+
+struct Run {
+    ways: Vec<(&'static str, All)>,
+    start: Vec<f64>,
+    trip: Vec<f64>,
+}
+
+fn mid(v: &[f64]) -> f64 {
+    v[v.len() / 2]
+}
+
+fn measure(cmd: &str, n: usize, ways: &[(Way, &'static str)]) -> Result<Run, String> {
+    let mut out: Vec<(&str, All)> = ways.iter().map(|w| (w.1, All::new())).collect();
+    let (mut start, mut trip) = start_of_ph(cmd)?;
+    for round in 0..=ROUNDS {
+        for ((way, called), (_, of)) in ways.iter().zip(&mut out) {
+            jobs(cmd, *way, n, round == 0, of)
+                .and_then(|()| recovery(cmd, *way, n, round == 0, false, of))
+                .and_then(|()| if *way == Way::Commands { recovery(cmd, *way, n, round == 0, true, of) } else { Ok(()) })
+                .map_err(|e| format!("{called}, {n} panes: {e}"))?;
+        }
+    }
+    let more = start_of_ph(cmd)?;
+    start.extend(more.0);
+    trip.extend(more.1);
+    out.iter_mut().flat_map(|w| w.1.values_mut()).for_each(|t| t.ms = sorted(std::mem::take(&mut t.ms)));
+    Ok(Run { ways: out, start: sorted(start), trip: sorted(trip) })
+}
+
+/// What a job misses, in words; nothing if all is well. `start` is that of ph, in the same run.
+fn misses(job: &str, t: &Took, start: f64, old: &Value) -> Vec<String> {
+    let (was, mut out) = (&old["jobs"][job], Vec::new());
+    // On a machine that takes longer to start ph than it did for the baseline, so may the jobs.
+    let busy = old["start"].as_f64().map_or(1.0, |w| (start / w).max(1.0));
+    let most = EXPECTED.iter().find(|e| e.0 == job).map_or(f64::MAX, |e| e.1);
+    if t.ms[0] > most * busy {
+        out.push(format!("expected at most {most} ms"));
+    }
+    if let Some(w) = was["ms"].as_f64() {
+        let may = fixed(job) + (w - fixed(job)).max(0.0) * busy * GROWN + SLACK;
+        if t.ms[0] > may {
+            out.push(format!("was {w:.0} ms, so at most {may:.0}"));
+        }
+    }
+    for (what, n) in [("programs", t.programs), ("requests", t.requests)] {
+        if let Some(w) = was[what].as_u64().filter(|w| n as u64 > *w) {
+            out.push(format!("{what}: {n}, and it was {w}"));
+        }
+    }
+    out
+}
+
+/// No job here takes a minute. One that hangs is said, and the run ended.
+fn watch() {
+    std::thread::spawn(|| {
+        sleep_ms(15 * 60 * 1000);
+        eprintln!("drive: not done after 15 minutes, something hangs");
+        crate::finish(1);
+    });
+}
+
+/// `make bench-drive`: the jobs by commands with 15 panes, held to what is expected and to the
+/// baseline, or written as the new one.
+pub fn run_drive(cmd: &str, baseline: &str, update: bool) -> Result<(Value, usize, usize), String> {
+    watch();
+    let old: Value = std::fs::read(baseline).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if old.is_null() && !update {
+        return Err(format!("no baseline in {baseline}: run make bench-drive-update"));
+    }
+    let load = crate::bench::load();
+    let old = if update { Value::Null } else { old };
+    let once = || measure(cmd, 15, &WAYS[..1]).map(|mut r| (r.ways.remove(0).1, mid(&r.start)));
+    let (mut all, mut start) = once()?;
+    let mut again = BTreeMap::new();
+    let slow: Vec<String> = all.iter().filter(|(job, t)| !misses(job, t, start, &old).is_empty()).map(|(job, _)| job.clone()).collect();
+    if !slow.is_empty() && !update {
+        // A real slowdown shows twice.
+        println!("over the limit, measuring again: {}", slow.join("; "));
+        let (second, s) = once()?;
+        (again, start) = (second, start.max(s));
+    }
+    for job in slow.iter().filter(|_| !update) {
+        all.extend(again.remove_entry(job));
+    }
+    println!("15 panes, ph starts in {start:.1} ms, load {load:.1} for each processor");
+    println!("{:<26} {:>8} {:>8} {:>8} {:>8} {:>9} {:>9} {:>9}", "", "fastest", "median", "slowest", "was", "expected", "programs", "requests");
+    let (mut jobs, mut failed) = (Map::new(), 0);
+    for (job, t) in &all {
+        let missed = misses(job, t, start, &old).join("; ");
+        let most = EXPECTED.iter().find(|e| e.0 == job).map_or(0.0, |e| e.1);
+        let was = old["jobs"][job]["ms"].as_f64().map_or("-".into(), |w| format!("{w:.0}"));
+        println!("{job:<26} {:>8.0} {:>8.0} {:>8.0} {was:>8} {most:>9} {:>9} {:>9}{}", t.ms[0], mid(&t.ms), t.ms[t.ms.len() - 1], t.programs, t.requests, if missed.is_empty() { String::new() } else { format!("   MISSED: {missed}") });
+        failed += usize::from(!missed.is_empty());
+        jobs.insert(job.clone(), json!({"ms": t.ms[0], "median": mid(&t.ms), "slowest": t.ms[t.ms.len() - 1], "programs": t.programs, "requests": t.requests}));
+    }
+    let n = jobs.len();
+    let new = json!({"start": start, "load for each processor": load, "jobs": jobs});
+    if update {
+        std::fs::write(baseline, serde_json::to_string_pretty(&new).unwrap_or_default() + "\n").map_err(|e| format!("{baseline}: {e}"))?;
+        return Ok((new, n, 0));
+    }
+    Ok((new, n - failed, failed))
+}
+
+/// The table for the design record: all three ways, for each number of panes. It judges nothing.
+pub fn run_table(cmd: &str, sizes: &[usize]) -> Result<(Value, usize, usize), String> {
+    watch();
     let mut all = Map::new();
     println!("load {:.1} for each processor; an agent takes {STARTS} ms to start, which is in open and recovery", crate::bench::load());
     for &n in sizes {
-        let mut out: BTreeMap<&str, All> = BTreeMap::new();
-        let (mut start, mut trip) = start_of_ph(cmd)?;
-        for round in 0..=ROUNDS {
-            for (way, called) in WAYS {
-                let of = out.entry(called).or_default();
-                let run = |of: &mut All| {
-                    jobs(cmd, way, n, round == 0, of)?;
-                    recovery(cmd, way, n, round == 0, false, of)?;
-                    if way == Way::Commands { recovery(cmd, way, n, round == 0, true, of) } else { Ok(()) }
-                };
-                run(of).map_err(|e| format!("{called}, {n} panes: {e}"))?;
-            }
-        }
-        let more = start_of_ph(cmd)?;
-        start.extend(more.0);
-        trip.extend(more.1);
-        let (start, trip) = (sorted(start), sorted(trip));
-        let mid = |v: &[f64]| v[v.len() / 2];
-        println!("\n{n} panes. Starting ph: {:.1} ms (fastest {:.1}); one request: {:.2} ms", mid(&start), start[0], mid(&trip));
+        let r = measure(cmd, n, &WAYS)?;
+        println!("\n{n} panes. Starting ph: {:.1} ms (fastest {:.1}); one request: {:.2} ms", mid(&r.start), r.start[0], mid(&r.trip));
         println!("{:<26} {:<11} {:>9} {:>17} {:>9} {:>9}", "", "", "median", "fastest-slowest", "programs", "requests");
-        for (way, jobs) in out {
+        for (way, jobs) in r.ways {
             for (job, t) in jobs {
-                let v = sorted(t.ms);
+                let v = t.ms;
                 println!("{job:<26} {way:<11} {:>6.0} ms {:>7.0} - {:>4.0} ms {:>9} {:>9}", mid(&v), v[0], v[v.len() - 1], t.programs, t.requests);
-                all.insert(format!("{n} {job}, {way}"), json!({"ms": v, "start": mid(&start), "programs": t.programs, "requests": t.requests}));
+                all.insert(format!("{n} {job}, {way}"), json!({"ms": v, "start": mid(&r.start), "programs": t.programs, "requests": t.requests}));
             }
         }
     }
