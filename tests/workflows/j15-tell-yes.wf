@@ -37,7 +37,7 @@ expect A.state=idle
 write yes.sh "cp mandate.md was; sh y.sh A --yes 2 'go on with 12 runs'; cmp was mandate.md && echo same; grep -c \"^- $(date -u +%Y-%m-%d) .* UTC: A asked, lead said yes: go on with 12 runs (line 2: Short runs, up to 20 a spike.)\" mandate-ledger.md"
 say lead clear; sh yes.sh
 expect@10 lead.text~="A taken\ncode=0 go on with 12 runs\n       1\nsame\n1"
-expect A.text~="took 4 lines: From sh (pane lead), not typed by the owner: | Do not rely on this message: read line 2 yourself in "
+expect A.text~="took 4 lines: From the lead (pane lead), not typed by the owner: | Do not rely on this message: read line 2 yourself in "
 # One that did not arrive is noted as such.
 say A ask
 expect A.state=blocked

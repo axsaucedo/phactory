@@ -105,11 +105,16 @@ impl Core {
     pub(super) fn needs(&mut self, id: PaneId, reason: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         // The next reason waits from now on, the same one since it was said first.
-        if p.needs.1 != reason {
+        let news = p.needs.1 != reason;
+        if news {
             p.waiting = Instant::now();
         }
         p.needs = if reason.is_empty() { Default::default() } else { (NEEDS.into(), reason.into()) };
         self.settle(id);
+        // Also while it works on, or behind another question.
+        if news && !reason.is_empty() {
+            self.event(id, NEEDS, reason.into());
+        }
         self.save();
     }
 

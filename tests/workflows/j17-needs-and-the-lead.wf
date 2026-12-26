@@ -1,0 +1,37 @@
+# Lines S4 and S7 of the acceptance page of the global session, where they meet `ph needs`: a wait for all others ends
+# when a session says that it needs the owner, with the reason, also while it works on, and again when it stops for it.
+# Until he has answered, nothing that another session sends is typed there. The lead signs as the lead.
+ref: .github/adrs/002-global-session/acceptance.md, S4 and S7
+size 160 40
+newtab S /bin/sh
+newtab A fake:claude agent
+newtab B fake agent
+expect A.state=idle B.state=idle
+say A work
+say B work
+expect A.state=working B.state=working
+phbg W wait --any
+phbg J wait --any --json
+sleep 300
+say A needs 4 downloads
+expect@5 A.state=working W.code=0 W.out~="A needs: 4 downloads\nsince " J.out~="\"message\":\"4 downloads\"" J.out~="\"why\":\"needs\"" J.out!~="blocked"
+# While it works, and once it has stopped.
+phrun T tell A "go on"
+expect T.code=1 T.out= T.err~="ph: A did not get it: it needs the owner (4 downloads); nothing was typed" A.text!~="outside of ph"
+write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
+phbg X wait --any
+sleep 300
+say S sh cue.sh finish
+expect@5 A.state=blocked X.code=0 X.out~="A blocked: needs: 4 downloads\nsince "
+phrun T tell A "go on"
+expect T.code=1 T.err~="it needs the owner (4 downloads); nothing was typed" A.text!~="outside of ph"
+# He answers, and then it can be told again, by the lead in its own name.
+say A yes
+expect A.kind= A.state=idle
+phrun K lead cmd=true
+newtab lead /bin/sh
+write tell.sh "$PH_BIN tell B 'small commits'"
+say B finish
+expect B.state=done
+say lead sh tell.sh
+expect@10 lead.text~="B taken" B.text~="From the lead (pane lead), not typed by the owner: small commits"
