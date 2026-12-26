@@ -2,7 +2,7 @@
 // HTML. pulldown-cmark reads it, Core Text measures, breaks and draws the lines,
 // Core Graphics the boxes. It makes a list of things to draw once, and any strip
 // of it on demand. Not here: HTML,
-// which it shows as it is written, maths, and diagrams made of text.
+// which it shows as it is written, and maths.
 use crate::page::*;
 use objc2_core_foundation::*;
 use objc2_core_graphics::*;
@@ -11,6 +11,10 @@ use crate::code::Lines;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::path::{Path, PathBuf};
 use std::ptr;
+
+// A part of this one, since it draws with its lines, its fonts and its map.
+#[path = "mermaid.rs"]
+mod mermaid;
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct Style {
@@ -47,6 +51,7 @@ enum Draw {
     Fill(Rect, Rgb, f64),
     Frame(Rect, Rgb, f64),
     Image(CFRetained<CGImage>, Rect),
+    Diagram(mermaid::Diagram),
 }
 
 pub struct Md {
@@ -63,15 +68,17 @@ pub struct Md {
     dir: PathBuf,
     /// The block of code we read has a fence.
     fenced: bool,
+    /// Whoever shows the page can move a wide diagram sideways.
+    moves: bool,
     space: CFRetained<CGColorSpace>,
 }
 
 const SIZE: f64 = 15.0;
 
 impl Md {
-    pub fn new(source: &str, dir: &Path, width: usize, u: f64, theme: Theme) -> Option<Md> {
+    pub fn new(source: &str, dir: &Path, width: usize, u: f64, theme: Theme, moves: bool) -> Option<Md> {
         let space = CGColorSpace::new_device_rgb()?;
-        let mut m = Md { draws: Vec::new(), map: Map::default(), width, theme, u, y: 18.0 * u, block: 0, line: 0, fonts: Vec::new(), dir: dir.into(), fenced: false, space };
+        let mut m = Md { draws: Vec::new(), map: Map::default(), width, theme, u, y: 18.0 * u, block: 0, line: 0, fonts: Vec::new(), dir: dir.into(), fenced: false, moves, space };
         m.read(source);
         m.map.height = m.y + 24.0 * u;
         Some(m)
@@ -175,7 +182,15 @@ impl Md {
                     TagEnd::Heading(level) => self.heading(std::mem::take(&mut text), level, x, right),
                     TagEnd::CodeBlock => {
                         if let Some((language, c)) = code.take() {
-                            self.code(&language, &c, x, right);
+                            // As GitHub does, by the first word after the fence.
+                            let drawn = language.split_whitespace().next() == Some("mermaid");
+                            if let Err(why) = if drawn { self.diagram(&c, x, right) } else { Ok(()) } {
+                                self.small(&format!("not drawn: {why}"), (255, 190, 120), x, right);
+                                self.y += 6.0 * self.u;
+                                self.code(&language, &c, x, right);
+                            } else if !drawn {
+                                self.code(&language, &c, x, right);
+                            }
                         }
                     }
                     TagEnd::TableCell => {
@@ -370,6 +385,13 @@ impl Md {
         self.y = self.set(lines, x, self.y, height, false) + 13.0 * self.u * after;
     }
 
+    /// A line of ours about a block, not of the text.
+    fn small(&mut self, says: &str, ink: Rgb, x: f64, right: f64) {
+        self.block += 1;
+        let lines = self.lines(&vec![(says.into(), Style::default())], 12.0 * self.u, ink, right - x, false);
+        self.y = self.set(lines, x, self.y, 18.0 * self.u, false);
+    }
+
     fn heading(&mut self, text: Text, level: HeadingLevel, x: f64, right: f64) {
         // Each size is a clear step from the next, and there is more room above a heading
         // than under it, so that it belongs to what follows. From the fourth on it is the
@@ -532,46 +554,48 @@ impl Md {
         // SAFETY: the context writes into `px`, which is that large and lives longer.
         let ctx = unsafe { CGBitmapContextCreate(px.as_mut_ptr().cast(), w, height, 8, w * 4, Some(&self.space), CGImageAlphaInfo::PremultipliedLast.0) };
         let Some(ctx) = ctx else { return px };
-        let c = Some(&*ctx);
-        let ink = |k: Rgb| CGContext::set_rgb_fill_color(c, k.0 as f64 / 255.0, k.1 as f64 / 255.0, k.2 as f64 / 255.0, 1.0);
-        // Core Graphics counts from the bottom.
-        let rect = |r: &Rect| CGRect { origin: CGPoint { x: r.x, y: h - (r.y - top) - r.h }, size: CGSize { width: r.w, height: r.h } };
         if ground {
-            ink(BG);
-            CGContext::fill_rect(c, CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: w as f64, height: h } });
+            self.paint(&ctx, &Draw::Fill(Rect { x: 0.0, y: top, w: w as f64, h }, BG, 0.0), top, h);
         }
-        for (_, _, d) in self.draws.iter().filter(|d| d.1 > top && d.0 < top + h) {
-            match d {
-                Draw::Text(l, x, base, rainbow) => {
-                    if *rainbow {
-                        CGContext::save_g_state(c);
-                        CGContext::set_text_drawing_mode(c, CGTextDrawingMode::Clip);
-                    }
-                    CGContext::set_text_position(c, *x, h - (base - top));
-                    // SAFETY: a line and a context, both alive.
-                    unsafe { l.draw(&ctx) };
-                    if *rainbow {
-                        let wide = unsafe { l.typographic_bounds(ptr::null_mut(), ptr::null_mut(), ptr::null_mut()) };
-                        self.rainbow(&ctx, *x, wide);
-                        CGContext::restore_g_state(c);
-                    }
-                }
-                Draw::Fill(r, k, round) => {
-                    ink(*k);
-                    self.path(&ctx, rect(r), *round);
-                    CGContext::fill_path(c);
-                }
-                Draw::Frame(r, k, round) => {
-                    CGContext::set_rgb_stroke_color(c, k.0 as f64 / 255.0, k.1 as f64 / 255.0, k.2 as f64 / 255.0, 1.0);
-                    CGContext::set_line_width(c, self.u / 2.0 + 0.5);
-                    self.path(&ctx, rect(r), *round);
-                    CGContext::stroke_path(c);
-                }
-                Draw::Image(i, r) => CGContext::draw_image(c, rect(r), Some(i)),
-            }
-        }
+        self.draws.iter().filter(|d| d.1 > top && d.0 < top + h).for_each(|d| self.paint(&ctx, &d.2, top, h));
         drop(ctx);
         px
+    }
+
+    /// Draw one thing into a strip that begins at `top` and is `h` high.
+    fn paint(&self, ctx: &CGContext, d: &Draw, top: f64, h: f64) {
+        let c = Some(ctx);
+        // Core Graphics counts from the bottom.
+        let rect = |r: &Rect| CGRect { origin: CGPoint { x: r.x, y: h - (r.y - top) - r.h }, size: CGSize { width: r.w, height: r.h } };
+        match d {
+            Draw::Text(l, x, base, rainbow) => {
+                if *rainbow {
+                    CGContext::save_g_state(c);
+                    CGContext::set_text_drawing_mode(c, CGTextDrawingMode::Clip);
+                }
+                CGContext::set_text_position(c, *x, h - (base - top));
+                // SAFETY: a line and a context, both alive.
+                unsafe { l.draw(ctx) };
+                if *rainbow {
+                    let wide = unsafe { l.typographic_bounds(ptr::null_mut(), ptr::null_mut(), ptr::null_mut()) };
+                    self.rainbow(ctx, *x, wide);
+                    CGContext::restore_g_state(c);
+                }
+            }
+            Draw::Fill(r, k, round) => {
+                CGContext::set_rgb_fill_color(c, k.0 as f64 / 255.0, k.1 as f64 / 255.0, k.2 as f64 / 255.0, 1.0);
+                self.path(ctx, rect(r), *round);
+                CGContext::fill_path(c);
+            }
+            Draw::Frame(r, k, round) => {
+                CGContext::set_rgb_stroke_color(c, k.0 as f64 / 255.0, k.1 as f64 / 255.0, k.2 as f64 / 255.0, 1.0);
+                CGContext::set_line_width(c, self.u / 2.0 + 0.5);
+                self.path(ctx, rect(r), *round);
+                CGContext::stroke_path(c);
+            }
+            Draw::Image(i, r) => CGContext::draw_image(c, rect(r), Some(i)),
+            Draw::Diagram(d) => self.draw_diagram(ctx, d, top, h),
+        }
     }
 
     fn path(&self, c: &CGContext, r: CGRect, round: f64) {

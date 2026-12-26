@@ -333,11 +333,11 @@ fn an_empty_page() {
 /// cursor outside of the window. Always the same order, so a failure comes again.
 #[test]
 fn anything_in_any_order() {
-    let mut h = Hand::open("any", &format!("{PAGE}\n{}\n\n```\nlet x = 1;\n```\n\n| a | b |\n|---|---|\n| 日本語 | 🇩🇪 |\n", "Many words. ".repeat(200)), (60, 14));
+    let mut h = Hand::open("any", &format!("{PAGE}\n{}\n\n```\nlet x = 1;\n```\n\n```mermaid\nflowchart LR\na --> b[A wide diagram] --> c[with a word] --> d[in each box] --> e[so that it moves] --> f[to both sides]\n```\n\n| a | b |\n|---|---|\n| 日本語 | 🇩🇪 |\n", "Many words. ".repeat(200)), (60, 14));
     h.look();
     let pool = [
         "c", "c", "/", "\r", "\x1b[27u", "\x1b", "a", "word ", "日本語", "👨‍👩‍👧", "e\u{301}", "\x7f", "\x1b\x7f", "\x1b[127;3u", "\x17", "\x15", "\x0b", "\x01", "\x05", "\x1b[A", "\x1b[B", "\x1b[C",
-        "\x1b[D", "\x1bb", "\x1bf", "\x1b[3~", "\x1bd", "\x1b\r", "\x1b[200~two\nlines q\x1b[201~", "\x1b[<0;200;90M", "\x1b[<32;700;300M", "\x1b[<0;700;300m", "\x1b[<65;300;200M", "\x1b[<64;300;200M", "G", "g", " ", "b", "]", "n", "y",
+        "\x1b[D", "\x1bb", "\x1bf", "\x1b[3~", "\x1bd", "\x1b\r", "\x1b[200~two\nlines q\x1b[201~", "\x1b[<0;200;90M", "\x1b[<32;700;300M", "\x1b[<0;700;300m", "\x1b[<65;300;200M", "\x1b[<64;300;200M", "G", "g", " ", "b", "h", "l", "]", "n", "y",
         "a rather long piece of text that he has written without a stop ",
     ];
     let mut seed = 20261225u64;

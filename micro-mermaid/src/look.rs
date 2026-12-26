@@ -1,6 +1,6 @@
 // The colours that a flowchart asks for with `classDef`, `class`, `style` and `linkStyle`, as they
 // read on a dark page.
-use crate::{Error, wrong};
+use crate::Error;
 
 pub type Rgb = (u8, u8, u8);
 
@@ -19,7 +19,17 @@ impl Look {
     /// Read `fill:#eee,stroke:#bbb`. What is not known is an entry in `left_out`.
     pub fn read(text: &str, line: usize, left_out: &mut Vec<Error>) -> Look {
         let mut look = Look::default();
-        for (k, v) in text.split(',').filter_map(|p| p.split_once(':')).map(|(k, v)| (k.trim(), v.trim())) {
+        // A piece with no `:` goes on the one before it, as in `fill:rgb(1,2,3)`.
+        let mut pieces: Vec<String> = Vec::new();
+        for p in text.split(',') {
+            match pieces.last_mut().filter(|_| !p.contains(':')) {
+                Some(last) => *last += &format!(",{p}"),
+                None => pieces.push(p.into()),
+            }
+        }
+        for p in &pieces {
+            let (k, v) = p.split_once(':').unwrap_or((p, ""));
+            let (k, v) = (k.trim(), v.trim());
             let known = match k {
                 "fill" => { look.fill = colour(v); look.fill.is_some() }
                 "stroke" => { look.line = colour(v); look.line.is_some() }
@@ -29,7 +39,7 @@ impl Look {
                 _ => false,
             };
             if !known {
-                left_out.push(Error { line, text: format!("\"{k}:{v}\" is left out") });
+                left_out.push(Error { line, text: format!("\"{}\" is left out", p.trim()) });
             }
         }
         look
@@ -84,13 +94,10 @@ fn colour(text: &str) -> Option<Rgb> {
     Some((part(0).ok()?, part(1).ok()?, part(2).ok()?))
 }
 
-/// The word, whom it is for and the rest, of `class a,b dim`.
+/// The word, whom it is for and the rest, of `class a,b dim`. None if one is missing.
 pub type Parts<'a> = (&'a str, Vec<&'a str>, &'a str);
 
-pub fn parts(l: &str, line: usize) -> Result<Parts<'_>, Error> {
+pub fn parts(l: &str) -> Option<Parts<'_>> {
     let mut words = l.splitn(3, char::is_whitespace);
-    match (words.next(), words.next(), words.next()) {
-        (Some(word), Some(who), Some(rest)) => Ok((word, who.split(',').collect(), rest.trim())),
-        _ => wrong(line, format!("\"{l}\" needs a name and what it gets")),
-    }
+    Some((words.next()?, words.next()?.split(',').collect(), words.next()?.trim()))
 }

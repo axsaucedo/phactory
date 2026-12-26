@@ -415,13 +415,13 @@ It stands [with the diagrams of kaos](#the-question), since they changed what ea
 
 ## To run it again
 
-From the root of the worktree. Nothing is downloaded.
+From the root of the worktree. Nothing is downloaded. The crate and the tool that draws are in [micro-mermaid](../../../../../../micro-mermaid) at the top of the repository since 26 December. The samples and pictures stay here, and its tests read them from here.
 
 ```sh
 export CARGO_TARGET_DIR=$PWD/tmp/target
+cargo test --offline --manifest-path micro-mermaid/Cargo.toml
+cargo build --release --offline --manifest-path micro-mermaid/draw/Cargo.toml
 cd .github/adrs/001-agentic-multiplexer/research/spikes/micro-mermaid
-cargo test --offline
-cargo build --release --offline --features check --manifest-path draw/Cargo.toml
 $CARGO_TARGET_DIR/release/micro-mermaid-draw draw out samples/*.mmd
 $CARGO_TARGET_DIR/release/micro-mermaid-draw draw out/kaos samples/kaos/*.mmd
 $CARGO_TARGET_DIR/release/micro-mermaid-draw time samples/*.mmd

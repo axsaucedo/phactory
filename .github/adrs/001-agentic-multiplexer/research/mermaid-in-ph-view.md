@@ -2,6 +2,8 @@
 
 Written 2026-12-26. Every web fact was read that day, at the source named. Nothing was downloaded, installed or built, so nothing here was tried. Waits for the owner's yes or no.
 
+**Decided the same day:** not merman but an engine of our own, [micro-mermaid](../../../../micro-mermaid), after [two trials](spikes/micro-mermaid/REPORT.md). It is in `ph view` since then: see `adrs/client.md`.
+
 ## 1. The ask
 
 The owner, reading a guide in `ph view`: "why is this a strange ascii diagram and not mermaid diagram?" and "again diagrams in ascii? needs to be mermaid always". So `ph view` must draw a ` ```mermaid ` block as a picture.

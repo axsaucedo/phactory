@@ -142,7 +142,7 @@ Asked on 2026-12-26 at the registries themselves: a name that they do not know c
 
 ## 5. The check that a program does
 
-Most of it was there: it saw arrows through boxes, through words and through the titles of groups, with the real font. New: words that stick out of their box, and a picture drawn at under 65%. Now it also fails, so it can stand in a script. That took 48 lines in [check.rs](draw/src/check.rs) and [main.rs](draw/src/main.rs).
+Most of it was there: it saw arrows through boxes, through words and through the titles of groups, with the real font. New: words that stick out of their box, and a picture drawn at under 65%. Now it also fails, so it can stand in a script. That took 48 lines in [check.rs](../../../../../../micro-mermaid/draw/src/check.rs) and [main.rs](../../../../../../micro-mermaid/draw/src/main.rs).
 
 - **The 36 of kaos: no fault.** The smallest is at 68%. So nothing was to be mended there, and after all changes the 36 pictures are byte for byte the same.
 - **The 25 fresh ones, first time: no fault.**
@@ -153,7 +153,7 @@ Most of it was there: it saw arrows through boxes, through words and through the
 
 It does not see what I saw by eye: names that run into their text, heads that lie over each other, and colours that are hard to read.
 
-To run it, from the crate folder: `cargo run --release --features check --manifest-path draw/Cargo.toml -- draw OUT samples/kaos/*.mmd`
+To run it, from this folder: `cargo run --release --manifest-path ../../../../../../micro-mermaid/draw/Cargo.toml -- draw OUT samples/kaos/*.mmd`
 
 ## What was not checked
 

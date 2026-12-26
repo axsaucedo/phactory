@@ -18,6 +18,8 @@ APP := target/helper/φactory.app
 # The reader of Markdown, a crate that knows nothing of ph.
 VIEWER := --manifest-path view/Cargo.toml --target-dir target/view
 VIEW := target/view/release/ph-view
+# The engine that places the parts of a Mermaid diagram for it, which is to be a project of its own.
+MERMAID := --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
 BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
@@ -163,7 +165,8 @@ once = k=$$({ sysctl -n kern.osversion; find $(2) -type f | sort | xargs shasum 
 
 test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests, and the pictures of ph-view)
 	@mkdir -p tmp
-	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
+	@$(call once,mermaid,micro-mermaid/src micro-mermaid/tests micro-mermaid/Cargo.toml Makefile $(wildcard rust-toolchain.toml),cargo test --release --locked --quiet $(MERMAID))
+	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock micro-mermaid/src Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
 	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
 	wait $$units || bad=1; cat tmp/units.log; exit $$bad
@@ -181,6 +184,7 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	cargo clippy --all-targets --locked $(VIEWER) -- -D warnings
+	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check

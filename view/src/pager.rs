@@ -91,7 +91,7 @@ impl About {
 
 fn open_doc(file: &Path, source: &str, theme: Theme, size: Size) -> Result<Md, String> {
     let dir = file.parent().unwrap_or(Path::new("."));
-    Md::new(source, dir, size.cols * size.cell.0, size.unit(), theme).ok_or("no colours on this system".into())
+    Md::new(source, dir, size.cols * size.cell.0, size.unit(), theme, true).ok_or("no colours on this system".into())
 }
 
 impl View {
@@ -163,6 +163,20 @@ impl View {
         let row = (y / self.size.cell.1 as f64) as i64;
         if row < self.top + 1 || row >= self.top + self.shown() - 2 {
             self.go(row - self.shown() / 3);
+        }
+    }
+
+    /// Move the wide diagrams in view sideways, or the one with this run of the page until it shows.
+    fn slide(&mut self, by: i64, show: Option<usize>) {
+        let (wide, high) = (self.size.cell.0 as f64, self.size.cell.1 as f64);
+        let from = self.top as f64 * high;
+        for r in self.doc.slide(from, from + self.shown() as f64 * high, by as f64 * wide, show) {
+            let strip = |y: f64| (y / high) as i64 / ROWS as i64;
+            for n in strip(r.y)..=strip(r.y + r.h) {
+                if let Some(s) = self.strips.remove(&n) {
+                    self.drop_strip(s.id);
+                }
+            }
         }
     }
 
@@ -352,8 +366,9 @@ impl View {
             return;
         };
         self.says = format!("{} of {}  n next  N previous", self.hit + 1, self.found.len());
-        let y = self.doc.map.runs[f.0.0].at.y;
-        self.reveal(y);
+        let run = f.0.0;
+        self.reveal(self.doc.map.runs[run].at.y);
+        self.slide(0, Some(run));
     }
 
     fn follow(&mut self, to: &str) {
@@ -573,6 +588,8 @@ impl View {
             "b" | "\x1b[5~" => self.go(self.top - page),
             "d" => self.go(self.top + page / 2),
             "u" => self.go(self.top - page / 2),
+            "h" | "\x1b[D" => self.slide(-8, None),
+            "l" | "\x1b[C" => self.slide(8, None),
             "g" | "\x1b[H" => self.go(0),
             "G" | "\x1b[F" => self.go(i64::MAX / 2),
             "]" => self.heading(true),
