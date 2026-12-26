@@ -29,6 +29,11 @@ pub fn place(by: Option<String>, name: &str, level: &str) -> Vec<(&'static str, 
     [(LEVEL, level.into())].into_iter().chain(by.map(|b| (STARTED_BY, b))).collect()
 }
 
+/// The variables of a pane that are kept with it and given again after a restart: its own, and of ph's these two.
+pub fn kept(k: &str) -> bool {
+    !k.starts_with("PH_") || k == LEVEL || k == STARTED_BY
+}
+
 /// The text of its level and what ph knows of this one session, or nothing without a level. `var` reads its environment.
 fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
     let (auto, by) = (var("PH_AUTO_NAME"), var(STARTED_BY));
@@ -91,6 +96,13 @@ pub fn typed(agent: &str) -> String {
         "codex" if !codex_has_his() => format!(" -c \"$({me} told codex)\""),
         _ => String::new(),
     }
+}
+
+/// What is typed to have a session back, `line`, in a pane that `has` a level: with the text, unless a rule of his in
+/// resume.conf brings one.
+pub fn again(line: String, agent: &str, has: bool) -> String {
+    let more = if has && !line.is_empty() && !line.contains("append-system-prompt") && !line.contains("developer_instructions") { typed(agent) } else { String::new() };
+    line + &more
 }
 
 /// `ph told [codex]`, for such a line.

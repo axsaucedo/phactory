@@ -243,7 +243,7 @@ impl Core {
                 }
                 // Who gave the command, if that is a session and not a shell of his: the one that started the new one.
                 let by = self.panes.values().find(|p| p.name == r.from && (p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some())).map(|p| p.name.clone());
-                let place = crate::told::place(by, &r.name, &r.level);
+                let place = if r.session.is_empty() { crate::told::place(by, &r.name, &r.level) } else { self.place_of(&r.session) };
                 match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env.into_iter().chain(place).collect::<Vec<_>>())) {
                     Ok(id) => {
                         self.opened(id, &r);
@@ -290,6 +290,20 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "level" => {
+                let under = if r.under.is_empty() && r.level == "coordinator" { crate::client::PHANTOM } else { &r.under };
+                let ids: Result<Vec<PaneId>, String> = r.panes.iter().map(|n| self.pane_by_name(n).ok_or_else(|| format!("no such pane {n}"))).collect();
+                match ids {
+                    Err(e) => Reply::err(e),
+                    _ if !["coordinator", "worker", "none"].contains(&r.level.as_str()) => Reply::err(format!("the level is coordinator, worker or none, not {:?}", r.level)),
+                    _ if r.panes.iter().any(|p| p == crate::client::PHANTOM) => Reply::err("the phantom is the master and has its own text: its level cannot be set"),
+                    _ if r.level == "none" && !under.is_empty() => Reply::err("none takes the level away, so it has no --under"),
+                    _ if r.level == "worker" && under.is_empty() => Reply::err("a worker works under a session: say which with --under PANE"),
+                    _ if r.panes.iter().any(|p| p == under) => Reply::err(format!("{under} cannot work under itself")),
+                    _ if !under.is_empty() && under != crate::client::PHANTOM && self.pane_by_name(under).is_none() => Reply::err(format!("no such pane {under}")),
+                    Ok(ids) => Reply::text(ids.into_iter().map(|id| self.set_level(id, &r.level, under)).collect::<Vec<_>>().join("\n")),
+                }
+            }
             "keep" => match need(target) {
                 Ok(id) => self.keep(id, &r.name, &r.cwd).map_or_else(Reply::err, Reply::text),
                 Err(e) => e,
@@ -408,7 +422,10 @@ impl Core {
                 Err(e) => e,
             },
             "send" => match need(target) {
-                Ok(id) => self.type_into(id, r.from.is_empty(), |_| r.data.clone()),
+                Ok(id) => {
+                    self.sent_to(id, &r.data, r.from.is_empty());
+                    self.type_into(id, r.from.is_empty(), |_| r.data.clone())
+                }
                 Err(e) => e,
             },
             "key" => match need(target) {
@@ -416,7 +433,11 @@ impl Core {
                     let spec = String::from_utf8_lossy(&r.data).into_owned();
                     match input::named_key(&spec) {
                         None => Reply::err(format!("unknown key {spec:?}")),
-                        Some(k) => self.type_into(id, r.from.is_empty(), |p| input::encode_for(&p.term, &k)),
+                        Some(k) => {
+                            let data = input::encode_for(&self.panes[&id].term, &k);
+                            self.sent_to(id, &data, r.from.is_empty());
+                            self.type_into(id, r.from.is_empty(), |_| data)
+                        }
                     }
                 }
                 Err(e) => e,
@@ -821,7 +842,8 @@ impl Core {
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
-                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
+                // The phantom's pane may be closed, and is another one when it is opened again.
+                "parent": self.panes.get(&p.by).map(|p| p.name.as_str()).or(p.env.get(crate::told::STARTED_BY).map(String::as_str).filter(|n| *n == crate::client::PHANTOM)).unwrap_or_default(), "level": p.env.get(crate::told::LEVEL).map_or("", |l| l), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
             });
             if check_redraw {
                 v["redraw"] = json!(screen::redraw_check(&p.term));

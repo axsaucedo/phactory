@@ -81,7 +81,7 @@ flowchart TD
   copy --> input & screen & vt
   core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & told & view & vt & waiting
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
-  find --> agents & client & draw & index & look & plug & proc & rows & temp & waiting
+  find --> agents & client & draw & index & look & plug & proc & rows & temp & told & waiting
   fx --> auto & clock & draw & layout & look
   harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & told & vt
   heavy --> client & proc
