@@ -11,7 +11,7 @@ expect@20 T.row.39~="100 blocked" F.text~="there are 100 rows already"
 phrun J ls --json
 expect J.code=0 J.out~="\"pane\":\"r100\"" J.out!~="r101"
 termkeys T C-a m
-expect T.screen~="more below"
+expect T.screen~="more above"
 termkeys T Escape
 focus S
 say S echo go > go

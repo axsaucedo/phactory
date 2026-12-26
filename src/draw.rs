@@ -106,7 +106,7 @@ pub const NEON_DEEP: Rgb = (55, 13, 77);
 /// program may paint its own selection in it, and then it is the same everywhere:
 /// the shader finds it and draws its look for a selection, and it does not rest with
 /// its row.
-const PICKED: Rgb = (50, 34, 77);
+pub const PICKED: Rgb = (50, 34, 77);
 
 fn is_neon(c: StyleColor) -> bool {
     matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
@@ -1113,19 +1113,25 @@ pub struct Seg {
 
 /// The slot after those for keys: the prefix. Then the power and the three states.
 const PREFIX: usize = fx::MAX_SEGS - 5;
+/// Before it the one of the agents that work on and need him, as `ph ls` and `ph waiting` say it.
+const NEEDS: usize = PREFIX - 1;
+pub const NEEDS_YOU: &str = "needs you";
+const AWAKE: &str = " awake";
 
 /// The last row in segments, mostly empty. On the right the prefix while it is
 /// pressed, how many agents need the owner, by state, and at the end whether the
-/// machine is on `mains` power, if it says that and there is room. The left is
+/// machine is on `mains` power, if it says that and there is room, with `awake` before it while
+/// ph keeps it so. The left is
 /// only for what he is asked or told for a moment, on caps. What has no
 /// cap is an alarm, cut if it is too long. Returns where the segments are and the cursor's column in the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option<bool>, prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let lead = b.look.theme()[0];
     let key_bg = mix((16, 16, 20), lead, 0.18);
     let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
-    let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
+    let state = |st: &'static str| if st == NEEDS_YOU { "blocked" } else { st };
+    let needs: Vec<(&'static str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(state(st), b.ascii)))).collect();
     let power = match (mains, b.ascii) {
         (None, _) => "",
         (Some(on), false) => if on { " ϟ " } else { " ▯ " },
@@ -1134,24 +1140,28 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
     let full = needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
     let end = w - columns(power);
     let power = if full <= end { power } else { "" };
+    let awake = if awake && full + AWAKE.len() as i32 <= end { AWAKE } else { "" };
     let mut segs = Vec::new();
     if !power.is_empty() {
         put(g, end, y, power, fg(mix(GREY, lead, 0.35)), w);
         segs.push(Seg { slot: PREFIX + 1, from: end, width: w - end, kind: 7 });
     }
+    let at = w - columns(power) - awake.len() as i32;
+    put(g, at, y, awake, fg(mix(GREY, lead, 0.35)), w);
     let mut seg = |g: &mut Grid, x: i32, text: &str, st: Style, slot: usize, kind: u32, bg: Rgb| {
         let to = put(g, x, y, text, if b.shader { st } else { Style { bg_color: rgb(bg), ..st } }, w);
         segs.push(Seg { slot, from: x, width: to - x, kind });
         to
     };
-    let mut x = (w - columns(power) - full).max(0);
+    let mut x = (at - full).max(0);
     let right = x;
     if prefix {
         x = seg(g, x, &format!(" C-{} ", b.leader), Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
     for (st, text) in &needs {
-        let kind = fx::state_no(st);
-        x = seg(g, x, text, b.state(st), fx::MAX_SEGS + 2 - kind as usize, kind, tint(st)) + 1;
+        let kind = fx::state_no(state(st));
+        let slot = if *st == NEEDS_YOU { NEEDS } else { fx::MAX_SEGS + 2 - kind as usize };
+        x = seg(g, x, text, b.state(state(st)), slot, kind, tint(state(st))) + 1;
     }
     let (mut x, mut cursor, mut key) = (0, 0, 0);
     if let Some(a) = ask {
@@ -1170,7 +1180,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], mains: Option
         // Alone it is something said just now: the start of it is better than nothing.
         let short = if says.len() == 1 { cut(d, right - x - columns(k) - 3, b.ascii) } else { d.to_string() };
         let d = short.as_str();
-        if key == PREFIX || d.is_empty() || x + columns(k) + columns(d) + 3 > right {
+        if key == NEEDS || d.is_empty() || x + columns(k) + columns(d) + 3 > right {
             break;
         }
         x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);

@@ -45,7 +45,7 @@ expect H.code=0 H.out~="Plugins, from " H.out~="  ph todo                       
 phrun O help todo
 expect O.code=0 O.out~="other words"
 phrun U help no-such
-expect U.code=1 U.err~="unknown command"
+expect U.code=2 U.err~="unknown command"
 # One that hangs holds only its own terminal.
 say S clear; $PH_BIN hang; echo ended $?
 responsive 200

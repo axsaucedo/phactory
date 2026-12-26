@@ -9,11 +9,10 @@ newtab K /bin/sh
 term T 120 40
 # The program comes 1.5 s after the last output, later than ph looks again after
 # output (1 s), and prints nothing.
-write later.sh "sleep 1.5\nexec tail -f /dev/null"
-# The client to end is this run's only one: the bare ph whose parent is the runner,
-# which is the daemon's parent. Two seconds after the program is there, which is
-# time enough to see it and draw.
-write stop.sh "daemon=$(ps -o ppid= -p $PPID | tr -d ' '); runner=$(ps -o ppid= -p $daemon | tr -d ' ')\nfor i in $(seq 150); do for t in $(pgrep -f '^tail -f /dev/null$'); do [ \"$(ps -o ppid= -p $(ps -o ppid= -p $t) | tr -d ' ')\" = $daemon ] && break 2; done; sleep 0.1; done\nsleep 2\nkill -9 $(ps -axo pid=,ppid=,command= | awk -v r=$runner -v b=\"$PH_BIN\" '$2 == r && $3 == b && NF == 3 { print $1 }')"
+write later.sh "sleep 1.5\necho $$ > later.pid; exec tail -f /dev/null"
+# The client is ended by its pid, which the runner has written down. Two seconds after the
+# program is there, which is time enough to see it and draw.
+write stop.sh "for i in $(seq 150); do ps -o command= -p $(cat later.pid 2>/dev/null || echo 0) 2>/dev/null | grep -qx 'tail -f /dev/null' && break; sleep 0.1; done\nsleep 2\nkill -9 $(cat T.pid)"
 focus S
 expect T.row.1~=" bash · "
 say K sh stop.sh

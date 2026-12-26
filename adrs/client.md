@@ -1,6 +1,7 @@
 # Client and look
 
 
+This area is everything the owner sees and types: tabs and splits drawn inside his own terminal (Ghostty first, iTerm2 kept working), his tmux keys, scrollback, copy mode, the mouse and zoom. Typing must feel like a plain terminal, frames must never tear, and every program in a pane must get its keys encoded the way it asked. The reasoning is in ADR-002 ("The client", "The look") and the phase learnings in the design record.
 
 
 ## The client is a thin pipe; the daemon composes every frame
@@ -136,6 +137,7 @@ Why: he wants his prompt to be part of the look, and to differ in the pane he is
 The owner, 2026-12-25: "the select from the popup as well as from claude is still not in the same rainbow form. And it also can be more neon-rainbow-colour-shader-y." So all of it is a dark band in the colour of its place (`field`), with a neon line round the whole run and white letters (`chosen` in the shader). `docs/look.md` has the numbers.
 
 - **ph's own,** with the mouse or in copy mode, is told in numbers as before.
+- **A program's own** is found by its ground, `#32224d` (`draw::PICKED`), in exactly that colour. That is the convention: a program whose theme selects on it matches. `docs/guide.md` says so, and not `ph look`, whose list fills a window of 30 rows already (`l14`). One with another colour keeps that. A program that paints this very colour for something else gets a neon box there, which we accept: it is one colour of 16 million, and nothing of the text is lost.
 - **What the shader is told** is whether there is such a selection and in which rows (`draw::sought`), so nothing is looked for anywhere else.
 - **Letters are white,** as in ph's own: the shader tells a letter from the ground by how bright it is, and a dim grey one could not be read on the band. So a selection loses the colours of its text. Without the shader it keeps them, on the flat purple.
 - **It is a state and no motion.** Its colours turn as those of all lines do, with `colours`, `motion=off` and rest as there. It asks for no picture of its own.
@@ -340,6 +342,7 @@ Why: with a zoom that replaces the layout, as tmux's does, nothing on screen say
 `~/.ph/plugins/NAME/plugin.conf` gives ph a command (`run`), a key that opens a program (`view`, `key`, `place`, `size`) and a program that `ph view` opens a kind of file with (`opens`). `src/plug.rs` is all that knows the file, and `docs/plugins.md` is the page for authors. Nothing is loaded, registered or kept, but for the feeds that run (below): the CLI reads the folder for a command, and the daemon for a key that is not ph's own, so a change counts at once and a broken plugin costs nothing until it is used. A plugin's program is an ordinary program in an ordinary pane, and talks to ph with the `ph` commands. No code of a plugin runs in the daemon.
 
 - **ph's own commands and keys always win,** and of two plugins the first by name. Whoever gets no key is told by `ph plugins`, with what to do. The keys work only after the prefix, for the reason above. They are listed in `C-a ?`.
+- **A view in a tab, or beside or below a pane, is there once** (`Pane::plugin`), and its key goes to it; one in a popup is closed by its key, as ph's own are (`Core::float`). After a restart it runs again, as its `plugin.conf` says then, unlike other programs: it is meant to be there always, and it is known what to run. If that cannot be, it is a shell.
 - **`--env` on `ph new` and `ph popup`** is for a program that needs a variable again after a restart, which the shell that started it cannot give a second time. The values are in the layout file, in plain text.
 
 - **A feed is a program that stays connected** (`src/core/feed.rs`, `docs/protocol.md` section 13), so that a plugin can show something without being asked: an entry in the sidebar, words in the status line, rows. It is JSON by lines through `ph feed`, which any language can write, and hears what happens by comparing once in each round of the loop. The other way was each plugin asking `ph ls` every second.

@@ -195,6 +195,12 @@ impl Core {
     }
 }
 
+/// For its row once that is open: what each is called, how it is, and since when.
+pub(super) fn named(p: &Pane) -> Vec<(String, String, String)> {
+    let age = |c: &Child| super::list::span(c.since.elapsed().map_or(0, |d| d.as_secs()));
+    p.children.iter().filter(|c| p.opened && !c.name.is_empty()).map(|c| (c.name.clone(), c.state.clone(), age(c))).collect()
+}
+
 /// For `ph ls --json`.
 pub(super) fn json(p: &Pane) -> serde_json::Value {
     let of = |c: &Child| {

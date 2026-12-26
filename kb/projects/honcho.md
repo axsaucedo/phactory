@@ -2,7 +2,7 @@
 
 Last read: 2026-12-25, its documentation of that day (repository `plastic-labs/honcho` at `69acf8be3`). Tags such as `[docs]` are explained in the [index](../index.md#how-sure-we-are).
 
-**Why it is here:** the owner did not name it. It is the layer that [Hermes](hermes-agent.md) and [OpenClaw](openclaw.md) both offer for a model of the user, and so the reference for question 3. Not an agent, so questions 1, 5 and 6 do not apply.
+**Why it is here:** it is the layer that [Hermes](hermes-agent.md) and OpenClaw both offer for a model of the user, and so the reference for question 3. Not an agent, so questions 1, 5 and 6 do not apply.
 
 ## What it is
 

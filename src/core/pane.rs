@@ -197,6 +197,8 @@ pub struct Pane {
     pub(super) prompt: String,
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,
+    /// He has opened its row, so that it names them.
+    pub(super) opened: bool,
     pub unseen: bool,
     /// When it last became blocked, failed or done: since when it waits for
     /// the owner, if it does.
@@ -551,6 +553,7 @@ impl Core {
                 own: ("none".into(), String::new(), String::new()),
                 children: Vec::new(), needs: String::new(), prompt: String::new(),
                 count: 0,
+                opened: false,
                 unseen: false,
                 waiting: Instant::now(),
                 since: Instant::now(),

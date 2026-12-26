@@ -21,7 +21,7 @@ phrun N notify mode=on wait=1 sound=all
 expect N.code=0
 # He asks. The agent replies, and two things go on behind it.
 say A task 2
-expect@3 A.state=done A.text~="turn over"
+expect A.state=done A.text~="turn over"
 advance 3000
 expect@5 notify.jsonl.lines=1 notify.jsonl.last~="\"why\":\"replied, and work goes on behind it\"" notify.jsonl.last~="\"decision\":\"nothing\"" banners.lines=0
 phrun L ls --json
@@ -37,7 +37,9 @@ expect@20 banners.lines=1 banners.last~="post	A	A	" banners.last~="	sound	" bann
 expect banners.last~="finished after" banners.last!~="finished after 1 s" banners.last!~="still running" notify.jsonl.last~="\"why\":\"finished\""
 phrun M notify
 expect M.out~="today: 1 sent"
-# The last piece ends and the agent has nothing to add: no turn, and yet the end.
+# The last piece ends and the agent has nothing to add: no turn, and yet the end. (It has
+# been up for its 5 s by then, and goes at once when he asks.)
+advance 5000
 say A task 1
 expect@8 banners.lines=2 banners.last="clear	A"
 expect@5 A.state=done A.msg="1 thing still running"
@@ -51,6 +53,7 @@ expect A.state=done A.shown=done A.msg=
 advance 2500
 expect@5 banners.lines=3 banners.last~="finished after" banners.last~="	sound	"
 # Something behind it needs an answer: always. Answered, it waits as before.
+advance 5000
 say A task 1
 expect@8 banners.lines=4 banners.last="clear	A"
 expect@5 A.state=done
@@ -63,16 +66,21 @@ advance 5500
 expect@8 banners.lines=6 banners.last="clear	A"
 # Turns that it starts by itself, with nothing behind them: one alert, and quiet changes.
 say B task 0 0 0 gap=2800
-expect@8 banners.lines=7 banners.last~="post	B	B	" banners.last~="finished after" banners.last~="	sound	" banners.last!~="quiet"
 expect@20 banners.last~="2 more replies since" banners.last~="	none	" banners.last~="quiet"
 expect notify.jsonl.last~="you were told, and have not asked again" B.state=done
+# The first of them is read afterwards: the next comes half a second after it.
+write posts.sh "awk -F'\t' -v p=$1 '$1 == \"post\" && $2 == p { print $2, $5, ($0 ~ /quiet/ ? \"quiet\" : \"alerts\"), $7 }' banners"
+say S clear; sh posts.sh B | head -1
+expect S.text~="B sound alerts finished after"
 phrun M notify
 expect M.out~="today: 4 sent"
 # He looks and goes on elsewhere: the next end is news again.
 say C task 0 0 gap=5000
-expect@8 banners.last~="post	C	C	" banners.last~="	sound	"
+expect@8 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"decision\":\"sent\""
 focus C
 focus S
 expect@20 banners.lines=11 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"why\":\"finished\"" banners.last~="post	C	C	" banners.last~="	sound	" banners.last!~="quiet"
+say S clear; sh posts.sh C | grep -c sound.alerts.finished
+expect S.text~="2\nsh"
 phrun M notify
 expect M.out~="today: 6 sent"

@@ -34,17 +34,22 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     }
     let dir = std::path::absolute(format!("{ph_dir}/plugins/{name}")).map_err(|e| e.to_string())?;
     let conf = dir.join("plugin.conf");
-    if !conf.is_file() {
-        return Err(format!("there is no file {}", conf.display())); // a pipe would hold us
+    match conf.metadata() {
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(format!("{} is not a file", conf.display())), // a pipe would hold us
+        Err(_) if conf.is_symlink() => return Err(format!("{} is a link that leads to no file", conf.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(format!("there is no file {}", conf.display())),
+        Err(e) => return Err(format!("cannot read {}: {e}", conf.display())),
     }
     let text = std::fs::read_to_string(&conf).map_err(|e| format!("cannot read {}: {e}", conf.display()))?;
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    Ok(Plugin { name: name.into(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().into())).collect() })
+    Ok(Plugin { name: name.into(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
 }
 
 /// Whether ph has a command of this name, which no plugin can take.
 pub fn owned(name: &str) -> bool {
-    rows::COMMANDS.iter().any(|c| c.name() == name) || rows::HIDDEN.contains(&name)
+    // In any case, since the disk of a Mac finds the folder `ls` as `LS` too.
+    rows::COMMANDS.iter().map(|c| c.name()).chain(rows::HIDDEN.iter().copied()).any(|c| c.eq_ignore_ascii_case(name))
 }
 
 impl Plugin {
@@ -85,16 +90,21 @@ impl Plugin {
         }
     }
 
+    /// The key it asks for, which is none for one with no view to open.
+    pub fn wants(&self) -> &str {
+        if self.get("view").is_empty() { "" } else { self.get("key") }
+    }
+
     /// The key after ph's prefix that opens its view, empty without one, or why it does not get it.
     pub fn key(&self, all: &[Plugin]) -> Result<&str, String> {
-        let key = self.get("key");
+        let key = self.wants();
         if key.chars().count() > 1 {
             return Err(format!("key = {key} is not one character"));
         }
         if let Some(does) = rows::taken(key) {
             return Err(format!("C-a {key} is ph's own ({does}); choose another key"));
         }
-        match all.iter().find(|p| !key.is_empty() && p.get("key") == key) {
+        match all.iter().find(|p| !key.is_empty() && p.wants() == key) {
             Some(p) if p.name != self.name => Err(format!("the plugin {} has C-a {key}; choose another key", p.name)),
             _ => Ok(key),
         }
@@ -104,6 +114,11 @@ impl Plugin {
     /// that runs, where a key and a feed look.
     fn problems(&self, all: &[Plugin], path: Option<&str>) -> Vec<String> {
         let mut out: Vec<String> = self.lines.iter().filter(|l| !LINES.contains(&l.0.as_str())).map(|l| format!("the line {:?} is ignored: ph knows {}", l.0, LINES.join(", "))).collect();
+        for key in LINES {
+            let said: Vec<_> = self.lines.iter().filter(|l| l.0 == key).collect();
+            out.extend(said.first().filter(|l| l.1.is_empty()).map(|_| format!("the line {key} is empty; say what, or take it out")));
+            out.extend(said.get(1).map(|_| format!("there is more than one line {key}, and only the first counts")));
+        }
         if owned(&self.name) {
             out.push(format!("ph {} is ph's own command; rename the folder", self.name));
         }
@@ -168,7 +183,7 @@ pub fn list(as_json: bool) -> String {
         let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), lines: vec![(String::new(), e)] });
         let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all, now["path"].as_str()) };
         let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
-        let key = p.key(&all).ok().filter(|k| !k.is_empty() && !p.get("view").is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
+        let key = p.key(&all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
         let opens: Vec<String> = p.opens().collect();
         let (f, text) = (&now["feeds"][name], |v: &Value| v.as_str().unwrap_or_default().to_string());
         let feed = if f["feed"].is_null() && !p.get("feed").is_empty() { "not started".into() } else { text(&f["feed"]) };

@@ -229,9 +229,16 @@ impl Daemon {
             // Banners go to a file, never to the owner's screen.
             .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
             // `write now "2026-12-26 09:00"`: what time it is for automations;
-            // and what would keep the Mac awake for a run is only written down.
+            // and what would keep the Mac awake is a fake that only writes that down.
             .env("PH_NOW_FILE", format!("{}/now", self.dir))
-            .env("PH_AWAKE_DRY", format!("{}/awake", self.dir))
+            .env("PH_CAFFEINATE", format!("{}/caffeinate", fake_bin(&self.fake)))
+            // The lead thinks with what the file `mind` says, never with a real model.
+            .env("PH_LEAD_MIND", format!("{} mind", self.fake))
+            // `write load 45`: how busy the machine is, and where `ph heavy` has its slots.
+            // `write login gone`: the Mac no longer knows who ph is.
+            .env("PH_LOGIN_FILE", format!("{}/login", self.dir))
+            .env("PH_LOAD_FILE", format!("{}/load", self.dir))
+            .env("HEAVY_DIR", format!("{}/heavy", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
             // Where a workflow puts a socket of its own.
@@ -570,10 +577,12 @@ pub fn children(pid: i32) -> (Vec<i32>, usize) {
     (all, zombies)
 }
 
-/// phfake processes alive anywhere whose command line has this run's fake
-/// path (catches orphans re-parented to launchd).
+/// The programs of this run's own copy of phfake that still run, orphans too: each has
+/// written down its pid in the folder `pids` beside it. A pid that another program has
+/// by now does not have that path in its command.
 pub fn fakes_running(fake: &str) -> Vec<i32> {
-    output("pgrep", &["-f", fake]).split_whitespace().map(|p| atoi(p) as i32).collect()
+    let pids = std::fs::read_dir(std::path::Path::new(fake).with_file_name("pids")).into_iter().flatten().flatten();
+    pids.map(|f| atoi(&f.file_name().to_string_lossy()) as i32).filter(|p| ps("command=", *p).contains(fake)).collect()
 }
 
 /// A folder of hard links to phfake named like the real programs (claude, copilot,
@@ -586,7 +595,7 @@ pub fn fake_bin(fake: &str) -> String {
         mkdir_all(&dir, 0o755);
         use std::os::unix::fs::MetadataExt;
         let ino = |path: &str| std::fs::metadata(path).map(|m| m.ino()).ok();
-        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty"] {
+        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "caffeinate"] {
             // Already this build's: another workflow may be starting it now.
             if ino(&format!("{dir}/{n}")) == ino(fake) {
                 continue;

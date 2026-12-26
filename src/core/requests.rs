@@ -67,9 +67,13 @@ pub(super) fn one_line(s: &str) -> String {
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
-    pub(super) fn wait(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+    pub(super) fn wait(&mut self, mut r: Req, reply: SyncSender<Option<Reply>>) {
         let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
         if r.any {
+            // Events of the asking pane are left out, and those of the Mac have no pane either.
+            if r.from.is_empty() {
+                r.from = "no pane".into();
+            }
             self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline, reply });
             return self.end_waits();
         }
@@ -194,9 +198,10 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead"];
-        if !r.plugin.is_empty() && moves.contains(&r.op.as_str()) && !self.may_move(&r) {
-            return Some(Reply::err(format!("the plugin {} may take the focus or open a popup only from its own pane, once each time the person has typed there", r.plugin)));
+        let moves = !r.plugin.is_empty() && ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
+        // `ph view` asks for the focus once its pane is there, so it is refused before.
+        if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
+            return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
         }
         // Who asks is not the owner: his typing stays where it was.
         let aside = !r.from.is_empty() || !r.plugin.is_empty();
@@ -372,7 +377,7 @@ impl Core {
             },
             "press" => {
                 let spec = String::from_utf8_lossy(&r.data).into_owned();
-                if self.press(&spec) { Reply::ok() } else { Reply::err(format!("no key of ph's: {spec:?}")) }
+                self.press(&spec).map_or_else(Reply::err, |()| Reply::ok())
             }
             "attach" => {
                 self.clients += 1;
@@ -483,7 +488,9 @@ impl Core {
                 }
                 // What is not set up outside ph (setup.rs) must not stay unseen.
                 let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
-                if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
+                let unread = if pane.is_none() { std::mem::take(&mut self.unread).join("; ") } else { String::new() };
+                let unread = Some(("ph".to_string(), unread)).filter(|u| !u.1.is_empty());
+                if let Some((key, text)) = unread.or(r.hint.clone()).or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
                 }
                 if r.other_shader && pane.is_none() {
@@ -597,6 +604,11 @@ impl Core {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
+            // `ph awake`: `text` is on, off or working, or nothing to only say which it is.
+            "awake" => match self.change_awake(&r.text) {
+                Ok(said) => Reply::text(said.into()),
+                Err(e) => Reply::err(e),
+            },
             // `ph notify`: what is set about notifications (`text`: mode=on wait=10
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {
@@ -631,6 +643,10 @@ impl Core {
             }
             other => Reply::err(format!("unknown op {other}")),
         };
+        // Only what was done uses it: a popup refused because one is open does not.
+        if moves && rep.ok {
+            self.panes.values_mut().filter(|p| p.name == r.from).for_each(|p| p.keyed = false);
+        }
         Some(rep)
     }
 
@@ -786,7 +802,7 @@ impl Core {
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients, "pictures": self.ui.iter().any(|c| c.pictures),
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
-            "looking": self.clients > 0 && self.term_focus,
+            "looking": self.clients > 0 && self.term_focus, "awake": self.is_awake(),
         });
         // The overview: the columns of the sidebar, and what is selected in it
         // and in the popup while they have the keys, and which list that popup has.
@@ -799,6 +815,9 @@ impl Core {
         }
         // The rows of feeds that he has not gone to.
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
+        if let Some((needs, since)) = self.mac_needs() {
+            s["mac"] = json!({"needs": needs, "since": since});
+        }
         let stuck = self.stuck();
         if !stuck.is_empty() {
             s["stuck"] = json!(stuck);

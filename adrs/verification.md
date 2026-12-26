@@ -1,6 +1,7 @@
 # Verification
 
 
+We know phactory works by driving the real `ph` binary the way the owner and his agents do and checking what it does and how its state changes across many steps, then by abusing it for minutes with the battery. The runner talks to the daemon only through its socket and looks at it only from outside. The reasoning is in ADR-002 ("How we know it is right") in the design record, and in its `research/spikes/verification.md`.
 
 ## Tests are workflows against the real binary
 
@@ -10,6 +11,7 @@ Why: a multi-step workflow catches the bugs that live between features (a restar
 
 ## The suite runs several workflows at once
 
+`make test-all` runs every workflow, 10 at a time (`JOBS` in the `Makefile`), in about half a minute; one after the other, waiting for ph's timers, they took 10 to 11. The longest go first, by the times that the last run left in `tmp/test.json`, so that a run does not end on one of them alone. `make test-quick ONLY=q` runs only those whose names start with `q` (`ONLY=q,p0` for more). An `ONLY` that fits none is an error. Each workflow runs in a runner process of its own (`runner one`, started by `run_workflows` in `main.rs`), so it has its own `~/.ph-run-<pid>`, its own tmux to compare with, and its own clients. A workflow whose pane signals a client (`d19`, `d24`, `w13`) reads its pid from the file `T.pid`, which the runner writes beside the state.
 
 `tmp/test.json` says of each workflow how long it took, its processor time, how much of it went to which part of the runner, and which steps took a quarter of a second and more.
 
@@ -17,6 +19,7 @@ A suite, battery or bench that begins with more than 2 programs for each process
 
 
 A workflow that fails only when others run beside it has found something: two that share what they should not, or an order of events that was luck. Find which. Never raise its patience for it.
+
 
 ## What passed before and is unchanged is not run again
 
@@ -100,10 +103,18 @@ Why: a shader that hides what it was not told of blacks out the whole window, an
 
 ## A hidden set of workflows, which builders are trusted not to read
 
+A few workflows are not for the agents that build. They are in the design record, in `research/spikes/language-experiment/holdout/`, so a builder's worktree has them too; builders are trusted not to read them, and the orchestrator runs them against `main` after each merge (the runner takes more than one `--workflows` folder). They check behaviour relative to the window rather than pinned sizes, so a change to the chrome does not break them on numbers alone.
 
 Why: an agent that fits its work to the tests it knows can miss the behaviour. Keeping them somewhere else would stop only an agent that cheats, and the owner decided against it: "we have to trust the agents to be honest, so let's not over-engineer".
 
+## Nothing is stopped by its name
+
+A test or tool stops a process only by the pid that was written down when it started: the shell's `$!`, the file `NAME.pid` of a client, the line `daemon pid` in `daemon.log`, or for the battery the file that each fake program leaves with its pid (`fakes_running` in `daemon.rs`). Two guards keep it so. `make lint` (`kill-check` in the `Makefile`) fails on a tracked file that has one of the commands which find processes by name, and says the file and the line; `tools/kills-allowed.txt` has the few lines of text that may. The runner refuses the whole run before it begins when a step of a workflow has such a command (`parse_workflow` in `wf.rs`). `n10` checks both.
+
+Why: on 26 December 2026 a step typed a kill with a quoted pattern, the runner took the quotes off, and the three words that were left fitted every agent, window and test run on the Mac. A pattern that is right today is one quote away from that. The simpler guard, a rule in the instructions, was there already.
+
 ## Test daemons never touch the owner's
 
+The runner starts each daemon with `--daemon-cmd`, filling `{sock}`, `{state}`, `{log}`, `{dir}` and `{restore}`. Each run of the runner has a folder of its own in the home, `~/.ph-run-<pid>/`, because macOS caps socket paths at 104 bytes: every socket and lock of the run goes in it, its daemons' and tmux's, and the workflows that start a daemon of their own find it as `PH_RUN_DIR`. The runner removes it when it ends, also when it is stopped by a signal, after stopping every process it started, and `make clean` removes those of runs that died, once their pid is gone. The runner passes on none of the `PH_` variables of the pane it was typed in, which lead to his session. Everything else goes under `tmp/runner` (`PH_RUNNER_TMP`). The runner sets `PH_DEFAULT_CMD` to the fake shell and a small budget for scrollback (4 MiB), and points the folders of Claude Code, Codex and Copilot into the test's own (`Daemon::start` in `daemon.rs`). What time it is for automations comes from the file `now` in the test's folder (`write now "2026-12-26 09:00"`, `PH_NOW_FILE`), so that a workflow can sleep for a week; while it is there the daemon looks five times a second instead of once a minute, and time stands still until it is written again. In place of `caffeinate` it gives ph a fake (`PH_CAFFEINATE`), which only writes to the file `awake` how it was called and stays as long as the real one would, so a test keeps no Mac awake. Every process a test starts is stopped by it. Notifications go to a file in the test's folder (`PH_NOTIFY_DRY`), never to his screen, and the app that shows them runs without its bundle, where it could not show one.
 
 Why: tests run on the owner's own machine next to his real daemon, tmux and terminals.

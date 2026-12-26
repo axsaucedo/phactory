@@ -2,6 +2,7 @@
 
 This is everything the `ph` daemon does that a client, an agent or a test can see: how it starts, where it keeps things, the wire format, the requests, the state snapshot, keys, panes, streams and layout. The workflows in `tests/workflows` and the battery check it from outside, through the socket. When the code and this page differ, one of them has a bug: fix it or change the page on purpose.
 
+It began as the contract of the language experiment (kept in the design record as it was), where both daemons were built and judged against it. Section 9 still names the five features that experiment added.
 
 ## 0. Where things live
 
@@ -56,6 +57,8 @@ Environment the runner sets for the daemon:
 | `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304. |
 | `PH_POWER_FILE` | For tests: a file that says `mains` or `battery`, read instead of asking macOS what powers the machine; no such file is a machine that cannot tell: the lights rest as on battery, and there is no mark. Runner sets `power` in the test's folder. |
 | `PH_NOW_FILE` | For tests: a file with the local time for automations, `2026-12-26 09:00`. While it is there the daemon looks what is due every 200 ms, not every minute. The minute after which the lights rest goes by it too. Runner sets `now` in the test's folder. |
+| `PH_CAFFEINATE` | For tests: the program that is started in place of `/usr/bin/caffeinate`, with the same arguments. Runner sets the fake one, which adds a line with its arguments to `awake` in the test's folder. |
+| `PH_LOGIN_FILE` | For tests: a file that says `gone` when macOS no longer knows who the daemon is, read instead of asking. Runner sets `login` in the test's folder. |
 | `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
@@ -108,6 +111,8 @@ Request fields (all optional except `op`):
 | Field | Type | Used by |
 |---|---|---|
 | `op` | string | every request |
+| `pane` | string | target pane by name; empty means the focused pane. The `ph` commands send that only where a pane may be left out: one that is given an empty name is an error |
+| `name` | string | name for a new pane; empty means `p<id>`. An error if it is only digits (`7` means `p7`), has a control character or more than 100 characters. For `rename-tab`, the tab's name |
 | `argv` | string array | program for a new pane; empty means `PH_DEFAULT_CMD` |
 | `cwd` | string | working folder for a new pane; empty means the folder of the pane it splits |
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |
@@ -157,6 +162,7 @@ Request fields (all optional except `op`):
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
 | `feed` | A program that stays connected (section 13): `name`, or none for one that only listens. | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
+| `awake` | Keep the Mac awake (section 6): `text` = `on`, `off` or `working`, kept in `settings.json`; empty changes nothing. | `text` = `on`, `off`, or `working: ` and whether an agent works now |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
 | `move-focus` | Focus the pane next to `pane` (the asking pane: `ph move` sends its `PH_PANE`) in direction `dir` (`L`, `R`, `U`, `D`), wrapping like the keys, through the sidebar if it is open. An error if there is none. | `text` = the pane now focused, or `overview` for the sidebar |
 
@@ -188,6 +194,8 @@ The window:
 | `popup` | Only while one is open: its pane, with the keys of a pane below. It is in none of `tabs`. |
 | `clients` | Attached UI clients (attach minus detach, plus `ui` connections). |
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
+| `awake` | ph keeps the Mac awake now (section 6). `ph ls` says it in its first line. `ph ls --json`, a list of panes only, does not have it: ask `ph awake`. |
+| `mac` | Only while the Mac is in trouble (section 6): `needs`, the words, and `since`, in seconds since 1970. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
@@ -301,6 +309,10 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 
 **A program ends.** A pane opened without an `argv` is removed on any exit, and one opened with an `argv` on a clean exit: its sibling takes the space, and if it was focused its tab's first remaining pane is focused. A non-zero exit or a signal keeps a pane opened with an `argv`, see section 9, feature 1.
 
+**The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
+
+
+
 **Closing a pane** (`kill`, `C-a x`): send SIGHUP to the program's process group, close the pty. If it is still alive after 1 s, SIGKILL the group; always reap it. If it has not ended 10 s after that, it is stuck in macOS, which may then open no new terminal until a restart: the status line and `ph ls` say so with its pid until it has ended, it is in `stuck` (section 4), and the log has one line for it, `{"pane":NAME,"stuck":PID}`, and one with `exit` as well when it ends. Nobody asks for that again and again: SIGCHLD tells. A daemon that starts later does not know of it.
 
 
@@ -375,6 +387,7 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 23 | the rows that a list has lit, the overview's popup or the sidebar: the first (12 bits) and how many (7 bits), in 1/16 of a row of the window, on their way from the last ones; bit 1 if they are selected and not only in front, bit 0 for the popup; bit 2, whatever the list, if the agent in the popup or in a floating zoomed pane is at work; bit 3 if a program has something selected somewhere in the window, and bit 4 if something is in neon |
 | 88 to 207 | 20 panes of 6: a box, in its low 4 bits 1 for one that has closed, 2 for the sidebar, which is then the first, and 4 for one with something in neon in it; the box it comes from, its low 4 bits the state before; since when it moves, its state (4 bits) and half the cells of the note on its right (4 bits); since when its state, and the cells of its title from the third one on (8 bits) |
 | 202 to 207 | with fewer than 20 panes: the rows of the window that have something in neon or a program's selection in them, 24 in each entry, the first row in the lowest bit. The shader looks for either only there and as far as its light goes; past the 144th row, and with 20 panes, it always looks |
+| 208 to 217 | the segments of the status line: from (10 bits), width (10 bits), kind (4 bits): 1 a key, 3 to 5 a state, 6 the prefix, 7 the mark of the power, 0 none. A segment keeps its entry while it is there: keys from the first on, what needs him while it works (kind 3 too), the prefix, the power, error, done and blocked in the last six; a warning that stays (`stuck`) is one of kind 5 in the first |
 | 218 to 227 | where each of those comes from, the same way |
 | 230, 231 | since when a note opens or closes, and in the low 8 bits on which pane; half the cells it had before (4 bits), and above them how many agents work and how many are blocked, in steps of 1/64 (10 bits each), on their way from what they were |
 | 232 to 235 | the selection: its first cell, its last cell, the first and last column of its pane; since when, bit 4 if the drag ended at its start, and what it does in the low 2 bits: 0 nothing, 1 selecting, 2 copied, 3 let go. While there is none, and bit 5 of the last is set, he has just pressed an icon: the first of them is its first cell, and the last since when. That is sent once and is 0 again after 0.45 s |

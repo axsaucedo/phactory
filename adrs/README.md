@@ -14,7 +14,7 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 
 ## These files and the design record
 
-The design record in `.github/adrs/001-agentic-multiplexer/` is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and link to the record where a reader wants the reasoning or the measurements behind a choice. Where a numbered ADR and these files differ, these files are right: ADR-003 still plans permissions for agents, for example, and the owner decided against them (`agents.md`).
+The design record is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and name a file of the record (`research/...`, `learnings/...`, an ADR by its number) where the reasoning or the measurements behind a choice are. Where a numbered ADR and these files differ, these files are right: ADR-003 still plans permissions for agents, for example, and the owner decided against them (`agents.md`).
 
 [`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
 
@@ -65,7 +65,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> auto & client & find & input & notify & plug & quick & rows & screen & server & setup & tell & view
+  main --> auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
   agents --> proc
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
@@ -75,9 +75,12 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & plug & proc & rows & temp
   fx --> auto & clock & draw & layout & look
+  harness --> agents & client & clock & draw & find & input & lead & look & proc & pty & quick & rows & temp & vt
+  heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
   layout
+  lead --> client & rows
   look
   marks --> look
   notes
@@ -91,7 +94,7 @@ flowchart TD
   rows --> layout
   screen --> vt
   server --> core & proto & pty
-  setup --> client & fx & marks & notify & proc
+  setup --> client & fx & lead & marks & notify & proc
   stream --> layout
   tell --> client & rows
   temp --> agents & client
@@ -113,6 +116,7 @@ flowchart TD
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.
+- `lead`: the lead that is Claude Code itself: its folder, what it is told at each start, and keeping it in one conversation. The way in to it is in `core`.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
@@ -163,6 +167,9 @@ make clean          # remove build output and test leftovers
 | Path | What is there |
 |---|---|
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
+| `README.md`, `docs/guide.md`, `docs/troubleshooting.md` | For whoever uses ph: the first 10 minutes, everything to look up, and what to do when something does not work. |
+| `CONTRIBUTING.md` | How to build, test and send a change. |
+| `docs/plugins.md`, `plugins/` | How to write a plugin, and three that are only a `plugin.conf`. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
@@ -176,9 +183,9 @@ make clean          # remove build output and test leftovers
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that teaches agents the `ph` commands, written by `make skill`. |
+| `tools/lead-eval/` | What the lead must pass (`acceptance.md` of the global session), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
 | `docs/walkthrough.html` | A guided tour of the code. It is no longer kept in step with it. |
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
-| `.github/adrs/001-agentic-multiplexer/` | The design record. |

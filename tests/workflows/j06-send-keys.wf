@@ -14,6 +14,8 @@ expect C.code=0 K.text~="one --key --enter"
 phrun D send K
 expect D.code=1 D.err~="usage: ph send <pane>"
 newtab S /bin/sh
+# A shell that is still starting shows what is typed too, but a Ctrl-C then may be lost.
+expect S.text~="$"
 phrun E send S "sleep 100" --enter
 expect@5 S.text~="sleep 100"
 sleep 300

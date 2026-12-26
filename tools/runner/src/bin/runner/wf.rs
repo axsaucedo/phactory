@@ -17,6 +17,8 @@
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
 //                            every expect that names them reads what the helper was told and what was decided;
+//                            mind.log, mind.calls, mandate-ledger.md and the lead's lead/rules.md and
+//                            lead/tasks.md are read the same way;
 //                            .lines and .last are how many lines and the last of them)
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
 //                            layout must be the same after it, as after crash; not with
@@ -80,6 +82,10 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
             continue;
         }
         let w = fields(l).map_err(|e| format!("{name}:{}: {e}", i + 1))?;
+        // Such a line can lose its quotes in a pane and end programs that are not the test's.
+        if let Some(bad) = ["pkill", "killall"].into_iter().find(|k| l.contains(k)) {
+            return Err(format!("{name}:{}: {bad} is not run: it ends whatever fits its pattern, on the whole Mac. Stop a process by the pid that the test wrote down when it started it", i + 1));
+        }
         // A word that says nothing to check would pass for ever.
         if l.starts_with("expect") {
             let bad = w.iter().skip(1).map(|w| lossy(w)).find(|w| condition(w).is_none());
@@ -693,7 +699,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mind.log", "mind.calls", "mandate-ledger.md", "lead/rules.md", "lead/tasks.md"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());

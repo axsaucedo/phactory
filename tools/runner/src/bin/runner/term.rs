@@ -18,7 +18,7 @@
 //   termraw N "bytes"              raw bytes from the outer terminal (mouse, focus)
 //   termpaste N "text"             a bracketed paste
 //   termsize N COLS ROWS [CW CH]   resize the pty (the client gets SIGWINCH), with a cell of CW x CH pixels
-//   termkill N SIG                 signal the client process
+//   termkill N SIG                 signal the client process (its pid is in the file N.pid)
 //   termclose N                    close the terminal (the client's session gets SIGHUP)
 //   termwait N SECS                wait up to SECS for client N to end by itself, asking the
 //                                  daemon nothing meanwhile (a request could make it draw again)
@@ -827,7 +827,8 @@ impl Daemon {
         cmd.args(args).current_dir(&self.dir).env("PH_SOCK", sock).env("PH_DIR", dir).env("PH_STORES", &self.dir);
         cmd.env("PH_DEFAULT_CMD", format!("{} sh", self.fake)).env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
-        cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_AWAKE_DRY", format!("{}/awake", self.dir));
+        cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_CAFFEINATE", format!("{}/caffeinate", crate::daemon::fake_bin(&self.fake)));
+        cmd.env("PH_LOAD_FILE", format!("{}/load", self.dir)).env("PH_LOGIN_FILE", format!("{}/login", self.dir)).env("HEAVY_DIR", format!("{}/heavy", self.dir));
         cmd.env("PH_RUN_DIR", run_dir());
         cmd
     }
@@ -865,6 +866,8 @@ impl Daemon {
         let left: String = if kind == "+killed" { (16..256).map(|n| format!("\x1b]4;{n};#504801\x1b\\")).collect() } else { String::new() };
         let sock = cmd.get_envs().find(|(k, _)| *k == "PH_SOCK").and_then(|(_, v)| v).map_or(String::new(), |v| v.to_string_lossy().into());
         let (m, proc) = spawn_in_pty(cmd, cols, rows)?;
+        // For a pane that signals the client itself: it needs no search for one that looks like it.
+        ph_tools::write_file(&format!("{}/{name}.pid", self.dir), proc.pid.to_string().as_bytes(), 0o600).map_err(|e| e.to_string())?;
         let m = Arc::new(m);
         let weak = Arc::downgrade(&m);
         let t = Arc::new(Term {

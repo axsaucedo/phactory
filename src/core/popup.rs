@@ -151,7 +151,7 @@ impl Core {
     }
 
     /// A plugin's key: its view, in the place it names and about the folder of the pane in front. In
-    /// a popup the key again closes it, and one in a tab is there once: the key goes to it.
+    /// a popup the key again closes it. Anywhere else it is there once: the key goes to it.
     pub(super) fn open_plugin(&mut self, p: &Plugin) -> Result<(), String> {
         let (argv, place, shape, env) = (p.argv("view")?, p.place()?, Shape::read(p.get("size"), "")?, p.env());
         let there = self.panes.values().find(|q| q.plugin == p.name && (self.tab_of(q.id).is_some() == (place != "popup"))).map(|q| (q.id, q.exit.is_empty()));
@@ -159,7 +159,7 @@ impl Core {
             self.float(there.is_some(), Kind::Asked, argv, &p.name, shape, &env)?;
         } else {
             self.close_popup();
-            match there.filter(|_| place == "tab") {
+            match there {
                 Some((id, true)) => {
                     self.focus_pane(id);
                     return Ok(());
@@ -179,9 +179,8 @@ impl Core {
     /// Whether a plugin's program may take him somewhere or open a popup: once for each time that he
     /// typed in its pane, and only while that is in front. This is against mistakes, such as a
     /// popup that opens itself again.
-    pub(super) fn may_move(&mut self, r: &Req) -> bool {
-        let front = self.focus();
-        self.panes.values_mut().find(|p| p.name == r.from && Some(p.id) == front).is_some_and(|p| std::mem::take(&mut p.keyed))
+    pub(super) fn may_move(&self, r: &Req) -> bool {
+        self.focus().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.name == r.from && p.keyed)
     }
 
     /// A quick prompt that starts: its agent takes the place of the box it was

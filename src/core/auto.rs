@@ -2,12 +2,13 @@
 // end. Not here: what an automation is, its schedule and the record of its runs
 // (src/auto.rs), and the `ph auto` command (src/auto/cli.rs).
 use super::{Core, Dir};
+use super::mac::{Held, caffeinate, let_go};
 use super::views::What;
 use crate::agents::Session;
 use crate::auto::{self, Auto, Run, Trigger};
 use crate::layout::PaneId;
 use crate::notify::Event;
-use crate::{draw, proc, pty, temp};
+use crate::{draw, pty, temp};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use crate::clock::Instant;
@@ -37,7 +38,7 @@ const GO_ON: &str = "ph was stopped while you worked on this, and has just start
 pub(super) struct Live {
     run: Run,
     /// What keeps the Mac awake for it.
-    awake: Option<(i32, u64)>,
+    awake: Option<Held>,
     deadline: Option<(Instant, u64)>,
     /// When it is over, unless its agent goes on before that, and how its
     /// program ended, if that is why.
@@ -304,7 +305,7 @@ impl Core {
         old.into_iter().for_each(|id| self.discard(id));
         let Some(p) = self.panes.get_mut(&id) else { return Ok(()) };
         p.auto = a.name.clone();
-        p.run = Some(Box::new(Live { run: run.clone(), awake: awake(p.pid), deadline: a.timeout.map(|s| (Instant::now() + Duration::from_secs(s), s)), over: None, exit: None }));
+        p.run = Some(Box::new(Live { run: run.clone(), awake: caffeinate(&["-i", "-w", &p.pid.to_string()]), deadline: a.timeout.map(|s| (Instant::now() + Duration::from_secs(s), s)), over: None, exit: None }));
         p.input.send(line.into_bytes());
         self.dirty = true;
         self.save(); // with the pid, or a daemon that dies now leaves it running
@@ -375,9 +376,7 @@ impl Core {
         let mut l = p.run.take()?;
         let session = p.agent.clone();
         // It would wait for the pane's shell, which stays with an agent.
-        if let Some((pid, _)) = l.awake.filter(|(pid, start)| proc::start_time(*pid) == Some(*start)) {
-            pty::kill_group(pid, libc::SIGTERM);
-        }
+        l.awake.take().into_iter().for_each(let_go);
         auto::end(&dir, &mut l.run, exit, why);
         self.record(&dir, &l.run);
         let asked = std::fs::read_to_string(format!("{}/prompt", auto::folder(&dir, &l.run.run_id))).unwrap_or_default();
@@ -541,21 +540,4 @@ fn says(outcome: &str, more: &str) -> String {
 
 fn env(dir: &str, r: &Run) -> [(&'static str, String); 3] {
     [("PH_RUN_ID", r.run_id.clone()), ("PH_AUTO_NAME", r.name.clone()), ("PH_RUN_DIR", auto::folder(dir, &r.run_id))]
-}
-
-/// Keep the Mac from sleeping while a run goes on. It ends with the run's shell
-/// even if ph dies. With PH_AWAKE_DRY only a line in that file.
-fn awake(pid: i32) -> Option<(i32, u64)> {
-    use std::io::Write;
-    use std::os::unix::process::CommandExt;
-    let args = ["-i".to_string(), "-w".into(), pid.to_string()];
-    if let Some(f) = std::env::var_os("PH_AWAKE_DRY") {
-        let f = std::fs::OpenOptions::new().create(true).append(true).open(f);
-        let _ = f.and_then(|mut f| writeln!(f, "caffeinate {}", args.join(" ")));
-        return None;
-    }
-    let none = std::process::Stdio::null;
-    let c = std::process::Command::new("/usr/bin/caffeinate").args(args).process_group(0).stdin(none()).stdout(none()).stderr(none()).spawn();
-    let pid = c.inspect_err(|e| eprintln!("ph: cannot keep the Mac awake: {e}")).ok()?.id() as i32;
-    Some((pid, proc::start_time(pid)?))
 }

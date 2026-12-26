@@ -38,3 +38,15 @@ say S clear; $PH_BIN view --print doc.md
 expect S.text~="Hello" popup=
 say S clear; $PH_BIN view gone.gltf
 expect S.text~="no file gone.gltf" popup=
+# A plugin that asks for a kind of file of its own gets ph's own way, once he has typed there, and not itself again.
+say S clear; mkdir plugins/words; echo rea''dy
+expect S.text~="ready"
+write plugins/words/plugin.conf "opens = words\nview = /bin/sh words.sh"
+write words.sh "echo its-own; read x; $PH_BIN view --tab \"$1\"; read x"
+write some.words "from the file"
+say S clear; $PH_BIN view some.words
+expect popup=p9 p9.text~="its-own"
+termkeys T Enter
+expect tabs=3 p10.text~="from the file" p10.text!~="its-own"
+termkeys T Escape
+expect popup= focus=p10

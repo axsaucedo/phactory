@@ -19,5 +19,5 @@ say W . ./env.sh; PATH=/usr/bin:/bin $PH_BIN
 expect@8 W.text~="φactory"
 say S clear; $PH_BIN restart
 expect S.text~="ph restarts"
-say S clear; while ! $PH_BIN ls 2>/dev/null | grep -q '(attached)'; do sleep 0.1; done; $PH_BIN new -n E /bin/sh -c 'env; cat'; for i in $(seq 50); do $PH_BIN read E > e.txt; grep ^PATH e.txt && break; sleep 0.1; done; $PH_BIN kill-server; echo end
+say S clear; while ! $PH_BIN ls 2>/dev/null | grep -q '(attached)'; do sleep 0.1; done; $PH_BIN new -n E /bin/sh -c 'env | grep ^PATH=; cat'; for i in $(seq 50); do $PH_BIN read E --history > e.txt; grep ^PATH e.txt && break; sleep 0.1; done; $PH_BIN kill-server; echo end
 expect@10 S.text~="PATH=/his/own:" S.text~="\nend"

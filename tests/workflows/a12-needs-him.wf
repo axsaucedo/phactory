@@ -19,9 +19,11 @@ write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 # It works, says it, and ends its turn: one notification, with the reason and a button.
 say A work
 say A needs 3 decisions wait for you
-expect@5 A.state=working A.kind=needs A.msg="3 decisions wait for you" T.row.11~="intent-log" T.row.12~="3 decisions wait for you" T.row.39~="▲ 1 blocked"
+expect@5 A.state=working A.kind=needs A.msg="3 decisions wait for you" T.row.7~="2 intent-log" T.row.9~="3 decisions wait for you" T.row.39~="▲ 1 needs you" T.row.39!~="blocked"
+# Until 26 December 2026 the status line said "1 blocked" here, while the row said that it works. The primary session
+# decided that day, without the owner: one word everywhere, and ph ls and ph waiting say "needs you" already.
 say S sh cue.sh finish
-expect A.state=blocked A.kind=needs A.msg="3 decisions wait for you" tab.2.mark=blocked T.row.12~="3 decisions wait for you"
+expect A.state=blocked A.kind=needs A.msg="3 decisions wait for you" tab.2.mark=blocked T.screen~="│    3 decisions wait for you" T.row.39~="▲ 1 blocked"
 advance 3000
 expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	sound	intent-log · claude	3 decisions wait for you	" banners.last~="▲ blocked	Go to it" banners.last!~="finished"
 phrun J ls --json

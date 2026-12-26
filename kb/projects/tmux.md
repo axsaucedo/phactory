@@ -8,7 +8,7 @@ The general-purpose multiplexer that phactory replaces, and our reference for ho
 
 ## Source
 
-https://github.com/tmux/tmux. The development happens in OpenBSD and is mirrored there. The full study is [codebases/tmux.md](../../.github/adrs/001-agentic-multiplexer/research/codebases/tmux.md).
+https://github.com/tmux/tmux. The development happens in OpenBSD and is mirrored there. The full study is `research/codebases/tmux.md` in the design record.
 
 ## Architecture in brief
 
@@ -45,7 +45,7 @@ The prefix keys, the vi copy mode key for key (checked against tmux by the `c02`
 
 ## Beside ph, driven by a model
 
-On 2026-12-24 a Sonnet did twelve tasks in a private tmux with no text about it, and the same in ph with only `ph skill`. `[run]` The runs are in [agent-skill-eval.md](../../.github/adrs/001-agentic-multiplexer/research/agent-skill-eval.md).
+On 2026-12-24 a Sonnet did twelve tasks in a private tmux with no text about it, and the same in ph with only `ph skill`. `[run]` The runs are in `research/agent-skill-eval.md`.
 
 - **Every model knows tmux.** No failed command in twelve runs but one, `-d -P -F '#{pane_id}'` every time, and `tmux wait-for` with a channel to learn that a shell command has ended. ph has no such channel. The model used a marker on the screen instead.
 - **It does not say what an agent does.** The model read screens in a loop: 30 commands to wait for the first of two agents, against 6 in ph, and then it could not say which was first. 17 reads to wait for a server, against 1 `ph wait --text`.

@@ -70,7 +70,7 @@ expect L.out!~="boss" L.out!~="not open" G.text!~="false"
 kill cart
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"the cart again\",\"state\":\"blocked\",\"text\":\"and now?\"}\r"
 expect T.row.39~="1 blocked" tabs=3
-termkeys T C-a m j j
+termkeys T C-a m k k k k
 expect side_at=cart T.screen~="the cart again"
 termkeys T C-a x
 expect T.row.39!~="blocked"

@@ -8,6 +8,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 
 - "Real:" says what was also tried with real Ghostty, Claude Code, Codex, Copilot or Neovim.
 - "Fakes only" means a real agent, editor or terminal matters here, and no try with one is recorded.
+- "Owner:" is what the owner, the person ph was first built for, said after trying it in daily work, up to 25 December 2026. Where there is none, nothing was said.
 - `make shader-check` runs the Ghostty shader off screen and measures the picture. How it looks is still judged by eye.
 
 
@@ -16,12 +17,16 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Start working with one command, with nothing to set up first. | `ph` | `d10`, `d01`. Real: Ghostty. |
+| Leave and come back with everything still running, so closing a window loses nothing. | `C-a d` or close the window, then `ph` | `d04`, `d10`, `d21`, `w06`. Real: Ghostty. Owner: works. |
 | Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
 | Get a shell in the right folder where anything else ran. An editor or a build doesn't come back. | automatic | `r01`, `r02`, `r03` |
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
 | Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |
 | Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |
+| Never lose live panes to a second daemon, or a saved layout or your settings to a build that can't read them or to a slip while editing. | automatic; the first window and `~/.ph/daemon.log` say where such a file is kept | `f7`, `f8`, `d33`, `r05`, `r09` |
+| Put a new build in the place of the one that runs and stay in your window: tabs, splits and folders come back, agents are resumed. Other programs and the scrollback go. | `make upgrade`, or `ph restart` alone | `d30`, `d31`, `d32`. Real: Ghostty, from 2 builds, that of 24 December and a later one. |
+| Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. Owner: met it on 24 December, and the message was right. |
 | Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |
 
 ## Tabs and panes
@@ -31,12 +36,14 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Split to the right or below, in the folder you are in now. | `C-a s`, `C-a i` | `d02`, `d12`, `w02`, `k05`. Real: Ghostty. |
 | Open a tab, in the folder you are in now. | `C-a c` | `d12` |
 | Close a pane and give its space to its neighbour, even if the program won't quit. | `C-a x` | `w05`, `d12`, `f1c` |
+| Be told when macOS can't end the program of a pane you closed, and to save your work and restart before you open more. New terminals may hang then, in any app. | automatic: red in the bottom row, and in `ph ls`, until it is gone | `f1g`, with a daemon that may not signal its programs, and `f1h`, that a program which ended by itself never sets it off. Real: it happened once, on 24 December, before this was there. |
 | Leave a shell and have its pane go, whatever status the shell ends with. | `ctrl-d` or `exit` | `f1a`, `f1b`, `f1d` |
 | See why a program you started by name failed. Its pane stays, marked with an error, and says how it ended. A clean exit closes it. | `ph new <program>` | `f1a`, `f1b`, `f1d` |
 | Stop a program, and leave nothing running when you stop the server. | `ctrl-c`, `ph kill-server` | `f1e` |
 | Resize a pane. | `C-a` and an arrow or `h/j/k/l`, which then repeats without `C-a`; drag the border; `ph resize` | `d12` (left only), `m02`, `j05`. Test terminal only. |
 | Move a pane, with its program, to a tab of its own or into another tab. | `C-a !`, `ph move-pane <pane> [<tab>]` | `f2a`, `f2c`, `j05` |
 | A pane changes places with the next pane of its tab, or the one before, going round at the ends, as in tmux. It keeps its program and the focus. | `C-a }`, `C-a {`, `ph swap-pane <pane> [--back]` | `f2d` |
+| Name a tab yourself. Type over the old name, or press Tab to edit it. | `C-a ,`, `ph rename-tab <tab> <name>` | `t01`. Owner: works. |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
 | Resize the window and have every pane and program follow, down to a tiny one. | resize it | `d05`, `w02`, `m03` |
@@ -45,9 +52,12 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Move between panes with the keys of a common tmux setup, round at the window's edge, and through the sidebar if it is open. | `C-h/j/k/l`, or click a pane | `d12`, `d16`, `w03`, `o02`, `d08` |
+| Use the same keys across Neovim's splits and ph's panes. | the same keys, after `ph setup --neovim` | `e01`, `s02`. Real: Neovim. Owner: works. |
 | Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
+| Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 | Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
 
@@ -55,6 +65,8 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Give one pane nearly the whole tab for a moment. It floats over the others, so you see where the rest is. | `C-a z`, `ph zoom` | `z01` to `z03`, `j05`. Owner: floating is the one to keep. |
+| Run something for a moment without a tab or a split, in a pane that floats and leaves everything under it as it was. | `ph popup [CMD]`; Escape, `C-a x` or a click outside closes it | `p01` to `p05`. Owner: fine as it is. |
 
 An editor or fzf in a popup has its own use for Escape, so there Escape goes to the program.
 
@@ -62,11 +74,13 @@ An editor or fzf in a popup has its own use for Escape, so there Escape goes to 
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Send shift-enter and pastes to an agent in a split as in a bare terminal, so that a new line doesn't submit. | type or paste | `d03`, `w03`, `w04`. Real: Claude Code in Ghostty. Owner: works. |
 | Paste over a slow connection, or something very long, without half of it being typed as keys. | paste | `i01`, `i02`, `i03`. Real: Claude Code and Codex, up to 2.3 MB with pauses up to 3 s. After a pause of more than 5 s the rest is still typed as keys. |
 | Keep typing while a program isn't reading, and lose nothing. | type | `i04` |
 | Send ph's own keys to a program. | `C-a C-a` for `C-a` | `d12` |
 | Have programs pick colours that match your terminal, and get one answer to each question they ask it. | automatic | `c01`, `w11`. Test terminal only. |
 | See a program's colours as in a plain terminal, in empty space too. | automatic | `d23`. Real: Neovim, the same as in Ghostty and tmux cell for cell. |
+| Never see an agent's screen half drawn, or something old left on it. | automatic | `d24`, `d28`, and `d29` with emoji. Fakes only. Owner: saw one stale line on 24 December. That is still open. |
 | Print a lot in view, or have a client that is stuck, without anything else slowing down. | automatic | `w14`, `w10`, `w13`, `f4a` |
 
 ## Scroll, select and copy
@@ -74,11 +88,15 @@ An editor or fzf in a popup has its own use for Escape, so there Escape goes to 
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Read a pane's history while new output arrives, without losing your place. | wheel; Escape, the bottom, or just typing goes back to live | `h01`, `h02`, `c04`, `m04` |
+| Scroll with a trackpad so that the text follows your fingers. | swipe | `h03`. Real: Ghostty, with scroll events sent by script. Owner: scrolling is better. |
 | Scroll a full-screen program that has no mouse support. | wheel, one arrow key a row | `h03` |
 | Keep a long history per pane without the daemon growing for ever. | automatic, 48 MiB a pane; `PH_SCROLLBACK_BYTES` | `f3b` |
+| Copy by selecting, without catching the neighbour pane and without ending up in a mode. | drag; double click a word, triple click a line | `m01`. Real: a drag in Ghostty, sent by script. Owner: works. |
 | Copy from the history and stay where you were reading. Drag past the edge to select more. | scroll up, then drag | `m04` (past the top only). Real: as above. |
+| Select and copy with tmux's vi keys. | `C-a [` or `C-a PageUp`, then `v`, `V`, `y` | `c02` (against real tmux), `c03`, `f5a`, `f5b`, `f5c`, `h02`. Owner: works. |
 | Search the history. | `/`, `?`, `n`, `N` in copy mode | `c02`, `c03` |
 | Paste what you copied anywhere on your Mac. | automatic on copy | `c05`. Real: Ghostty and the macOS clipboard. |
+| Have what an editor or an agent copies on your clipboard too. A program can't read your clipboard. | automatic | `c06`. Owner: a yank in Neovim arrives. |
 
 ## See what your agents do
 
@@ -86,6 +104,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| See which agents run in a tab and how each one is. Each is the logo of its tool in the colour of its state: grey idle, blue working, amber blocked, green done, red error, violet unknown. | look at the tab, the pane's title or any list | `d06`, `w01`, `l28`. Real: Claude Code idle, working and done; the pictures in Ghostty. Blocked, error and every Codex state: fakes only. Owner: "logos look good." |
 | See the ones that need you most when a tab has more than 6. The rest are a number. | automatic | `l29` |
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
 | Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
@@ -95,6 +114,8 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | See how many subagents work behind a Claude Code session, and be told when one of them waits for a permission, and which. | `+3` on its row; the rest is automatic after `ph setup --notify` (`ph setup --again` if you had it) | `b01`, `b02`, `b03`. Fakes only, with the records of a real one. |
 | Let an agent see the subagents of another one: name, state, question, since when. | `children` in `ph ls --json`; `ph wait` ends when one asks | `b01`, `b02`. Fakes only. |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
+| See who waits, what each one asks and since when, beside the end of its screen, and go there. | `C-a w`, then Enter; `/` to search | `o01`, `o18`, `l23`. Fakes only. Owner: keep it. |
+| Have the same list in view all the time. | `C-a m` opens it and closes it from inside; `C-h` and `C-l` go in and out | `o02`, `o03`, `k03`, `l23`. Fakes only. Owner: keep it. |
 | Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
@@ -109,9 +130,11 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |
 | Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
 | See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
 | Get one notification and not two when a Claude Code hook of your own shows them too. | `ph setup --hook` | `s06`, with a throwaway `~/.claude` |
+| Install the app that shows them, signed on your Mac. Without it notifications can't be switched on, and ph says so. | `ph setup --notify` | `a05`, `a06`, `s05`, with stand-ins for signing. Owner: built, signed and installed. |
 
 ## The palette and past sessions
 
@@ -119,6 +142,7 @@ One box finds everything. The first character you type says what it lists: nothi
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Get to any pane, agent, past session, file or command from one box, which leaves what is under it alone. | `C-a f` | `k01`, `k02`, `n05`. Fakes only. Owner: "Good". |
 | Do something to the pane in front without knowing its key, and learn the key by it. | then `>` | `k02`, `k04` |
 | Open a file near the pane you are in with your editor, or put its name into what you type to an agent. | then `/`; Enter, or `C-o` for the name | `k01` |
 | Leave only the agents of one project or one tool, in any list. | `@project=shop`, `@harness=codex` | `k01`, `k03` |
@@ -135,7 +159,11 @@ One box finds everything. The first character you type says what it lists: nothi
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Ask something on the side at once and read the answer over what you are doing. | `C-a Space`, type, Enter | `q01`, `q03`. Fakes only. Owner: "Yes this works." |
 | Take it out of the popup once it is worth a place. Nothing is restarted. | `C-a s`, `C-a i`, `C-a c`, `C-a !` | `q02`, `q11`. Fakes only. |
+| Run a command on the side in your own shell, in the folder you came from. The shell stays open, and with nothing typed you get only the shell. | `C-a Space`, Tab, type, Enter | `q11`. Fakes only, but for a try with a plain zsh. Owner, on 24 December 2026, asking for it: "tab would swap between shell and normal command". |
+| Close a quick shell and be done: nothing is held, unless you picked the temporary folder for it. | Escape, `C-a x`, a click outside the popup, or `exit`. Escape ends what still runs there, unless that has its own use for the key | `q11`. Owner: picked Escape on 25 December. |
+| Choose the agent. The box always opens on Claude Code, whichever you took last. | `C-t` in the box | `q09`. Fakes only. Owner, on 24 December 2026: "default should be claude, agent. And then hitting ctrl something would alternate across the harnesses". |
 | Run it in another folder: an agent in a real one in place of a temporary one, a shell in any other than the one you came from. | `C-o` in the box | `q10`, `q11` |
 | Have your prompt reach the agent as you wrote it, whatever quotes, dollars and lines it has. Your own `claude` function picks the profile. | automatic | `q01`. Real: Claude Code and Codex, against a stand-in for their servers. Copilot: fakes only. |
 | See which sessions are throwaways, also after a restart. | the pane's border, `ph ls`, `ph find --temporary` | `q04` |
@@ -162,6 +190,11 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 
+
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+
 ## Read files and see pictures
 
 | What you can do, and why | How | Proof |
@@ -174,9 +207,12 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| See tabs, panes and states as light: a glowing line round the pane in front, colours that turn, light that travels to where you go. | `ph setup --ghostty` | `l01`, `l04`, `l10`, `make shader-check`. Owner: the borders are right. |
 | See that an agent is at work: a light runs round its pane's line and over its logo. | automatic | `make shader-check`, `z03` |
 | See everything you can set in one list, change it with a key and see what changes, and learn the command for it. | `C-a S`, or `>settings` in the palette | `y04`, `y05` |
 | Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
+| Have your zsh prompt in the same neon, bright in the pane you are in and dim in the others. Any program can use the 2 colours. | `ph setup --zshrc` | `l21`, `l22`, `l27`, `make shader-check`. Real: powerlevel10k in Ghostty. Owner: looks right. |
+| See what you select on a neon band with a line round it, and a light that says it was copied. The same in a page of `ph view`, and in a program that selects on `#32224d`, as Claude Code with a theme that does so. | drag, or copy mode; in a program, its own way | `l09`, `l44`, `g09`, `m01`, `c03`, `make shader-check`. Real: panes and a page in Ghostty, with a fake for Claude Code. |
 | Have your terminal's own colours back however ph ends. After `kill -9` the next `ph` in that window does it. | automatic | `l03`, `l14` |
 
 ## Set up ph
@@ -185,10 +221,13 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Set up everything with one word, or by answering. | `ph setup`, or `ph setup minimal`, `standard` or `full` | `s02`, `s03`, `s05`, `l11`, with a throwaway home. Owner: installed with `full`. |
+| See what each piece would change before you have set anything up, and have a copy of every file of yours before its first change. One that is there from before is kept, and that is said. | `ph setup`, `ph setup --check`; `FILE.before-ph` | `s11`, `s12`, with a throwaway home |
 | Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
 | See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
 | Be told what is missing: a window with the shader of an older ph, a prompt that nothing loads, notifications without their app. | a popup or the bottom row when you attach | `l16`, `l26`, `s04` |
+| Try a new build beside the ph you work in, with its own shader, prompt and tabs, in a Ghostty of its own. | `make dev-reinstall`, then `ph --dev`; `ph --dev ls` stays where you are | `v01`, `v03`. Real: Ghostty. Owner: "it looks better". |
 
 ## Commands, for you and for agents
 
@@ -206,6 +245,10 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run a command in your shell beside the work, and leave the shell open for whoever goes on in it. | `ph quick --shell "make test"` | `q11` |
 | Start a throwaway agent for a side task, and keep or discard it. | `ph quick`, `ph keep`, `ph close` | `q04`, `q05`, `q06` |
 | Find and reopen past sessions. | `ph find --json`, `ph show`, `ph open` | `n01`, `n03`, `n04` |
+| Have a mistake refused in one line, with nothing done: an empty pane name (a script's `P=$(ph new)` that failed), a word too many, a folder that isn't there, a list to pick from without a terminal. | automatic, exit 1 | `j20`, `j22`, `n09` |
+| Name a pane so that every command can reach it and every list can show it: at most 100 characters on one line, and not a number alone. | `ph new -n NAME` | `d34` |
+| Read only the beginning of what a command prints. | `ph ls \| head` | `j21` |
+| Say which ph you have, for a bug report. | `ph --version` | `j22` |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
@@ -215,22 +258,32 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Open a program with a key, about the folder you are in: in a popup, or beside the pane or in a tab, where it is there once. | `view`, `key` and `place`, then `C-a KEY` | `pl03`, `pl04`. Real: worktrees and disk, in each place. |
 | Open a kind of file with a program of your choice, in place of ph's own way too. | `opens`, then `ph view FILE` | `pl06`. Real: models, whose picture reached a stand-in for Ghostty. |
+| Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |
 | See what each plugin has, and what is wrong with one, in words that say what to do. | `ph plugins`, `--json` | `pl07`, `pl14`, `pl18` |
 | Have a plugin show something all the time: a line in the sidebar, or words in the status line. | `feed`, then `entry` and `status` | `pl08`, `pl09`. Real: free space, and how many worktrees are finished. |
 | See an agent that ph does not know by the name it gives itself. | OSC 7501, `app` | `pl15` |
 | Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
 
+## The Mac under it
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Leave, and find the Mac awake and its screen unlocked, always or only while an agent works. The bottom right says `awake` while it is. | `ph awake on`, `working`, `off`; `ph awake` says which | `mac1`, `mac2`, with a fake in place of `caffeinate`. Not tried for a night. |
+
 ## Speed
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Trust that ph stays fast as it grows. Attaching, opening a pane, the echo of a key, switching, scrolling, printing, memory and idle CPU are measured against tmux in the same run. | `make bench` | It fails on the limits the owner approved (`verification.md`), such as the echo of a key at 2 times tmux and 0.5 ms, and when something gets worse. |
 
 ## Not built
 
 Decided or wanted, and not there.
 
 - A key that moves a tab along the row. The command is there, `ph move-tab`.
+- Upgrading ph without stopping your programs. It was built once on a branch and is not decided.
 - Usage across all providers.
 - HTML as a page inside ph, and every program's Markdown drawn by itself. Tried or thought about, not decided.
 - An agent that helps when the palette finds nothing.
