@@ -83,6 +83,7 @@ ph sends none until you switch them on. Before that it only writes down what it 
 | `app: not installed` | `ph setup --notify`. If ph was built and not installed, `make install` first |
 | macOS never asked, or you closed its question | Closing it counts as a no. Switch φactory on in System Settings, Notifications, then `ph setup --notify` again |
 | macOS does not start the app | It is signed by nobody but your own Mac, and software that guards a company's Mac may stop that. ph works without it |
+| None for an agent in the tab in front of you | You see it, so it is not announced. `ph notify log` has it |
 | A blocked agent is announced late | It waits 6 seconds, in case you answer. `ph notify wait=0` ends that |
 | A click brings the wrong window | Allow φactory to control Ghostty in System Settings, Privacy & Security, Automation |
 | 2 for each event | A Claude Code hook of yours sends them too: `ph setup --hook` |
