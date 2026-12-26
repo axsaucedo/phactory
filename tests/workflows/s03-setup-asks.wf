@@ -81,7 +81,8 @@ type S "line\r"
 expect@5 S.text~="added near the top of ~/n.sh" S.text~="--hook=line" S.text~="remember it"
 type S "\r"
 expect@5 S.text~="remembered in"
-say S clear; grep -c PH_PANE home/n.sh; $PH_BIN setup --check
+# In brackets, or sh can say something between the two (n05).
+say S clear; (grep -c PH_PANE home/n.sh; $PH_BIN setup --check)
 expect@5 S.text~="1\nshader " S.text~="everything is set up" S.text~="ph setup --again does what you chose before: --shader"
 # Mixed, and Ctrl-C at the fourth question.
 say S clear; sh fresh.sh; $PH_BIN setup
