@@ -95,7 +95,7 @@ struct SavedPane {
     plugin: String,
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph global`, `ph awake`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph phantom`, `ph awake`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -112,7 +112,10 @@ pub struct Settings {
     #[serde(default)]
     prefix: String,
     /// What starts the lead; empty without one.
-    #[serde(default, rename = "global", alias = "lead")]
+    #[serde(default)]
+    phantom: String,
+    /// Its name until 26 December 2026: read once, and never written again.
+    #[serde(default, skip_serializing)]
     lead: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
@@ -165,13 +168,18 @@ impl Core {
         self.notify.set(&s.notify);
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
-        self.lead.cmd = s.lead;
+        self.lead.cmd = match s.lead.as_str() {
+            "" => s.phantom,
+            old if old.contains("lead-open") => "claude".into(),
+            old if old.contains("harness") => "wrapper".into(),
+            old => old.replace("-n lead", "-n phantom"),
+        };
         self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -308,7 +316,13 @@ impl Core {
             self.tabs[ti].root.leaves(&mut ids);
             let rs = self.rects(ti);
             for id in ids {
-                let sp = s.panes[&id].clone();
+                let mut sp = s.panes[&id].clone();
+                // The phantom, from a ph that called it the lead.
+                if sp.name == "lead" && let Some(old) = sp.argv.get_mut(1).filter(|a| ["lead-run", "harness"].contains(&a.as_str())) {
+                    *old = if old == "harness" { "phantom-wrapper" } else { "phantom-run" }.into();
+                    sp.name = crate::client::PHANTOM.into();
+                    self.tabs[ti].name = sp.name.clone();
+                }
                 if sp.running {
                     continue; // `begin_auto` starts it again, or not, in a pane of its own
                 }
@@ -397,7 +411,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
-    if argv.get(1).is_some_and(|a| a == "global-run" || a == "lead-run" || a == "harness") {
+    if argv.get(1).is_some_and(|a| a == "phantom-run" || a == "phantom-wrapper") {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;

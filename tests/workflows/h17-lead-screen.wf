@@ -11,27 +11,27 @@ say A report state=working,app=claude-code,id=a1,title=writer one
 say A report state=working,app=claude-code,id=a2,title=writer two
 # Its first look at them is told once: before that both have said how they are.
 expect A.state=working A.children~="writer two" B.state=idle
-phrun H harness
-expect@10 global.text~="◐ parser" global.text~="working now +2" global.text!~="writer one" global.text!~="waits for you"
-type global "\x1b[B\x1b[C"
-expect global.text~="◐ writer one" global.text~="◐ writer two" global.text~="enter go there"
-type global "\x1b[D"
-expect global.text!~="writer one"
-type global "\r"
+phrun H phantom-wrapper
+expect@10 phantom.text~="◐ parser" phantom.text~="working now +2" phantom.text!~="writer one" phantom.text!~="waits for you"
+type phantom "\x1b[B\x1b[C"
+expect phantom.text~="◐ writer one" phantom.text~="◐ writer two" phantom.text~="enter go there"
+type phantom "\x1b[D"
+expect phantom.text!~="writer one"
+type phantom "\r"
 expect focus=A
 say B ask
-focus global
-expect@5 global.text~="▲ 1 waits for you" global.text~="permission: edit main.go"
+focus phantom
+expect@5 phantom.text~="▲ 1 waits for you" phantom.text~="permission: edit main.go"
 # In a narrow pane it is one above the other.
 size 80 30
-expect@5 global.text~="▲ docs" global.text~="φ 1 is working" global.text~="say what you want"
+expect@5 phantom.text~="▲ docs" phantom.text~="φ 1 is working" phantom.text~="say what you want"
 # The first row under "waits for you" is the third of the pane, and a click goes there.
-type global "\x1b[<0;8;4M\x1b[<0;8;4m"
+type phantom "\x1b[<0;8;4M\x1b[<0;8;4m"
 expect focus=B
 # Who has waited longest is on top, not who has the first tab.
 sleep 1100
 say A finish
 say A ask
 size 150 40
-focus global
-expect@5 global.text~="▲ 2 waits for you" global.text~="▲ docs  now\n"
+focus phantom
+expect@5 phantom.text~="▲ 2 waits for you" phantom.text~="▲ docs  now\n"

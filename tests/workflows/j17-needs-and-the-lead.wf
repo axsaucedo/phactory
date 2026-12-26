@@ -1,8 +1,8 @@
 # Lines S4 and S7 of the acceptance page of the global session, where they meet `ph needs`: a wait for all others ends
 # when a session says that it needs the owner, with the reason, also while it works on, and again when it stops for it.
-# Until he has answered it still needs him, whatever another session tells it. The lead signs as the lead.
+# Until he has answered it still needs him, whatever another session tells it. The phantom signs as the phantom.
 # Until 26 December 2026 nothing was typed there meanwhile, and two steps said so. The primary session's decision of that
-# day overturns them: lines L4 and L5 need the lead to answer a session that asked. At a prompt it stays refused (j18).
+# day overturns them: lines L4 and L5 need the phantom to answer a session that asked. At a prompt it stays refused (j18).
 ref: the design record, the acceptance page of the global session, S4 and S7
 size 160 40
 newtab S /bin/sh
@@ -32,13 +32,13 @@ phrun T tell A "go on"
 expect T.code=0 A.state=working A.kind=needs A.msg="4 downloads"
 say S sh cue.sh finish
 expect@5 A.state=blocked A.kind=needs
-# He answers. The lead tells in its own name.
+# He answers. The phantom tells in its own name.
 say A yes
 expect A.kind= A.state=idle
-phrun K lead cmd=true
-newtab lead /bin/sh
+phrun K phantom cmd=true
+newtab phantom /bin/sh
 write tell.sh "$PH_BIN tell B 'small commits'"
 say B finish
 expect B.state=done
-say lead sh tell.sh
-expect@10 lead.text~="B taken" B.text~="From the global session (pane lead), not typed by the owner: small commits"
+say phantom sh tell.sh
+expect@10 phantom.text~="B taken" B.text~="From the phantom (pane phantom), not typed by the owner: small commits"

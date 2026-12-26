@@ -1179,7 +1179,7 @@ impl Core {
             return Err(format!("no tab {tab}"));
         }
         if tab > 0 && self.lead() == Some(id) {
-            return Err("the global session keeps a tab of its own".into());
+            return Err("the phantom keeps a tab of its own".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {

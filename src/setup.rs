@@ -42,8 +42,8 @@ const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --agai
   FLAG: --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust, or --all of them
         --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
-ph setup --global
-ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook] | global";
+ph setup --phantom
+ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook] | phantom";
 /// A word for some flags. What is in none of them: a cdp of his own is
 /// replaced only by his yes, and the look's defaults are what ph has anyway.
 const PROFILES: [(&str, &str); 3] = [
@@ -1909,8 +1909,8 @@ pub fn main(a: &[String]) -> i32 {
     catch_stop();
     // By itself, and in none of the profiles: it changes nothing of his.
     let lead = match a.iter().map(|w| w.trim_start_matches("--")).collect::<Vec<_>>()[..] {
-        ["global" | "lead"] => Some(lead::setup()),
-        ["undo", "global" | "lead"] => Some(lead::undo()),
+        ["phantom"] => Some(lead::setup()),
+        ["undo", "phantom"] => Some(lead::undo()),
         _ => None,
     };
     if let Some(done) = lead {

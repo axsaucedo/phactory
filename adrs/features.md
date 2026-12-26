@@ -11,6 +11,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 - "Owner:" is what the owner, the person ph was first built for, said after trying it in daily work, up to 25 December 2026. Where there is none, nothing was said.
 - `make shader-check` runs the Ghostty shader off screen and measures the picture. How it looks is still judged by eye.
 
+**On this page:** [start, leave and come back](#start-leave-and-come-back), [tabs and panes](#tabs-and-panes), [move around](#move-around), [popups and zoom](#popups-and-zoom), [type and paste](#type-and-paste), [scroll, select and copy](#scroll-select-and-copy), [see what your agents do](#see-what-your-agents-do), [notifications](#notifications), [the palette and past sessions](#the-palette-and-past-sessions), [quick prompts and temporary work](#quick-prompts-and-temporary-work), [automations](#automations), [the phantom](#the-phantom), [read files and see pictures](#read-files-and-see-pictures), [the look](#the-look), [set up ph](#set-up-ph), [commands, for you and for agents](#commands-for-you-and-for-agents), [plugins](#plugins), [speed](#speed), [not built](#not-built).
 
 ## Start, leave and come back
 
@@ -139,6 +140,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 |---|---|---|
 | Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |
 | Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
+| Have a phantom hear at once that a session it waits for needs you, and for what. | automatic: `ph wait PANE` ends and says so | `j12` |
 | See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
 | Get one notification and not two when a Claude Code hook of your own shows them too. | `ph setup --hook` | `s06`, with a throwaway `~/.claude` |
 | Install the app that shows them, signed on your Mac. Without it notifications can't be switched on, and ph says so. | `ph setup --notify` | `a05`, `a06`, `s05`, with stand-ins for signing. Owner: built, signed and installed. |
@@ -287,6 +289,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Leave, and find the Mac awake and its screen unlocked, always or only while an agent works. The bottom right says `awake` while it is. | `ph awake on`, `working`, `off`; `ph awake` says which | `mac1`, `mac2`, with a fake in place of `caffeinate`. Not tried for a night. |
+| Be told when the Mac is overloaded, before it signs you out, and when it has: `ph lost your login: run ph restart in a new window`. The phantom hears it too. | automatic: the status line, the φ, `ph waiting`, a notification, `ph wait --any` | `mac4`, with a load and a login that are words in a file. **Never tried with a login that is really gone.** |
 
 ## Speed
 

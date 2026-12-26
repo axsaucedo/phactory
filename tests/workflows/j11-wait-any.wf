@@ -2,7 +2,7 @@
 # happens to one: its agent is done, asks, failed, quit or was closed, or it stalls. The
 # session that leads the others is woken by that, and does not ask again and again.
 # Until 26 December 2026 no wait said what stood before it. Now one without a number does (j25), so where something stands
-# the waits here give the number of the last one, as a lead does.
+# the waits here give the number of the last one, as a phantom does.
 ref: own
 size 120 40
 newtab L /bin/sh

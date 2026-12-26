@@ -39,6 +39,7 @@ Codex and Copilot report no children. Codex's hooks have a subagent's id, but he
 
 
 - **It does not stop the work.** While the agent works the pane stays `working`, in its colour, with the reason on its row, and counts as waiting all the same: "I go on, but I want 4 downloads".
+- **It stays until he answers,** which is Enter typed there by him. To look at it is no answer, nor is a letter, nor what another agent sends: a phantom with news for the session must not take his question away. An Enter that answers a permission answers only that. The session takes it back with `ph needs --done`, when it is settled in another way. It outlives a restart of ph.
 - **What we could not tell:** Enter with something else than the answer ends it too. ph does not read what he types.
 
 **A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
@@ -301,6 +302,7 @@ Why: one small command set that an agent and the owner share is easier to teach 
 `ph wait` takes several panes and ends with the first, or with `--all` when every one is there. It is answered when a pane's state or screen changes, never by polling, and means the states that `ph ls` shows (`Core::shown`); only `done` also matches after the owner has seen it, so an agent waiting for another does not miss the end because he was watching. Without `--state` or `--text` it waits for `done`, `blocked` or `error`, which is every way for an agent to need somebody.
 
 - **It ends when nothing more can come,** with exit 1: the pane is `closed`, its agent has `quit`, or its program failed (`Core::met`). A timeout says what each pane is doing.
+- **A session that needs him ends it, with the reason,** as `blocked` does, also while that session works on (`needs` in the answer). A wait for `done` alone ends with exit 1 once such a session's turn is over. So a phantom does not sleep through a worker that waits for the owner. ph types nothing into the phantom to tell it.
 - **A stall is 30 minutes of `working` with no turn ended, no commit and no worker started or finished.** The screen is no measure, since Claude Code's clock runs on over a command that hangs. For a commit ph looks once, when the 30 minutes have passed, at the time of one file of git's in the folder the agent is in (`committed` in `src/core/news.rs`): no clock and no git command. So a commit that another session makes in the same folder counts for both, and one that an agent makes in a worktree it is not in counts for nothing.
 - **The state from before is no answer.** After `ph send` or a key from a command, an agent's state does not count until it has reported another, for at most 3 seconds (`REACTS`). An agent that was done would otherwise end the wait for its next answer at once.
 

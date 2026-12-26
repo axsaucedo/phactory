@@ -47,7 +47,7 @@ impl Core {
         };
         // In a shell the program in front is this very ph.
         let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or("a program").to_string(), |a| a.1.into());
-        let named = |p: &Pane| if self.lead() == Some(p.id) { "the global session".into() } else { program(p) };
+        let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());

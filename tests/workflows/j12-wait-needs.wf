@@ -1,6 +1,6 @@
-# A lead that waits for a session with `ph wait` hears that it needs the owner, and for
+# A phantom that waits for a session with `ph wait` hears that it needs the owner, and for
 # what: when it stops for him, and also when it says so and goes on. Nothing is typed
-# into the lead. A wait for `done` alone does not sleep through it either.
+# into the phantom. A wait for `done` alone does not sleep through it either.
 ref: the owner, 2026-12-25: "yes let's explore 1-6", of which 6 is "the one that asked is told"
 size 120 40
 newtab S /bin/sh

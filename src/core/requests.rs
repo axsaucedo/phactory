@@ -201,7 +201,7 @@ impl Core {
         if name.is_empty() {
             return self.focus();
         }
-        self.panes.values().find(|p| p.name == name).map(|p| p.id).or_else(|| self.lead().filter(|_| crate::client::is_global(name)))
+        self.panes.values().find(|p| p.name == name).map(|p| p.id)
     }
 
     pub(super) fn request(&mut self, r: Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
@@ -216,7 +216,7 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "page" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
+        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "phantom", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
         // `ph view` asks for the focus once its pane is there, so it is refused before.
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
@@ -631,8 +631,8 @@ impl Core {
                 Ok(()) => Reply::text(format!("C-{}", self.leader)),
                 Err(e) => Reply::err(e),
             },
-            // `ph global`: to the global session and back, or with `text` = cmd=COMMAND what starts it.
-            "lead" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
+            // `ph phantom`: to the phantom and back, or with `text` = claude, wrapper or off which it is.
+            "phantom" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
@@ -841,7 +841,7 @@ impl Core {
                 }
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "lead": self.lead_tab() == Some(ti)}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti)}));
         }
         let area = self.area();
         let mut s = json!({

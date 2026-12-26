@@ -1,26 +1,26 @@
-# A yes in his name: only with a line of his mandate, only if that names the global session, and never
+# A yes in his name: only with a line of his mandate, only if that names the phantom, and never
 # without a line in the ledger that was written first.
-ref: acceptance.md L5, L4; the mandate the owner approved on 2026-12-26, whose Who line names no global session
+ref: acceptance.md L5, L4; the mandate the owner approved on 2026-12-26, whose Who line names no lead
 size 150 40
 newtab A fake:claude agent
 phrun R rename-tab 1 parser
 # Its first look at them is told once: before that the parser has said how it is.
 expect A.state=idle
-phrun H harness
-expect@10 global.text~="Nothing is running"
+phrun H phantom-wrapper
+expect@10 phantom.text~="Nothing is running"
 write mandate.md "# Mandate\n\n**Who:** the `master` session.\n\n1. A research plan that downloads nothing.\n"
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"yes\",\"pane\":\"A\",\"line\":\"1\",\"about\":\"may I research\",\"text\":\"Go on.\"}]}\n{\"say\":\"It waits for you.\",\"actions\":[]}\n"
-say global see to the parser
-expect@10 global.text~="φ It waits for you." mind.log~="does not name \"the global session\", so the global session may say yes to nothing" mandate-ledger.md= A.text!~="Yes, under line"
-write mandate.md "# Mandate\n\n**Who:** the global session.\n\n1. A research plan that downloads nothing.\n"
+say phantom see to the parser
+expect@10 phantom.text~="φ It waits for you." mind.log~="does not name \"the phantom\", so the phantom may say yes to nothing" mandate-ledger.md= A.text!~="Yes, under line"
+write mandate.md "# Mandate\n\n**Who:** the phantom.\n\n1. A research plan that downloads nothing.\n"
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"yes\",\"pane\":\"A\",\"line\":\"2\",\"about\":\"may I download\",\"text\":\"Go on.\"},{\"do\":\"yes\",\"pane\":\"A\",\"line\":\"1\",\"text\":\"Research it, go on.\"}]}\n{\"say\":\"I said yes by line 1.\",\"actions\":[]}\n"
-say global again
-expect@15 global.text~="φ I said yes by line 1." mind.log~="has no line \"2\"" mandate-ledger.md.lines=1 mandate-ledger.md~="A asked, global said yes: Research it, go on. (line 1: A research plan that downloads nothing.)"
+say phantom again
+expect@15 phantom.text~="φ I said yes by line 1." mind.log~="has no line \"2\"" mandate-ledger.md.lines=1 mandate-ledger.md~="A asked, phantom said yes: Research it, go on. (line 1: A research plan that downloads nothing.)"
 expect A.text~="Yes, under line 1 of the owner's mandate" A.text~="Research it, go on."
 # Also with that line a question on a screen stays his.
 say A ask
 expect A.state=blocked
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"yes\",\"pane\":\"A\",\"line\":\"1\",\"about\":\"x\",\"text\":\"x\"}]}\n{\"say\":\"Yours.\",\"actions\":[]}\n"
-expect@10 global.text~="parser (A) asks the owner"
+expect@10 phantom.text~="parser (A) asks the owner"
 # The ledger has the try, and that it did not arrive.
-expect@15 global.text~="φ Yours." mandate-ledger.md.last~="A did not get the yes above: it asks something" A.state=blocked
+expect@15 phantom.text~="φ Yours." mandate-ledger.md.last~="A did not get the yes above: it asks something" A.state=blocked

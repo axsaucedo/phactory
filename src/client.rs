@@ -313,15 +313,11 @@ pub fn is_pane(w: &str) -> bool {
     w.is_empty() || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
-/// The pane of the global session. He has said never to call it the lead (26 December 2026), which it was called until
-/// then: for one version that name still means it, in commands, his settings, the mandate and `ph ls --json`.
-pub const GLOBAL: &str = "global";
+/// The pane of the phantom, the session behind the φ. It was called the lead until 26 December 2026, when he named it:
+/// "no alias. just phantom". What was kept under the old name is read once, in core/saved.rs and lead.rs. The code has its first name.
+pub const PHANTOM: &str = "phantom";
 
-pub fn is_global(pane: &str) -> bool {
-    pane == GLOBAL || pane == "lead"
-}
-
-/// What the global session may say yes to in the owner's name. Only he writes it.
+/// What the phantom may say yes to in the owner's name. Only he writes it.
 pub fn mandate() -> String {
     format!("{}/mandate.md", dir())
 }

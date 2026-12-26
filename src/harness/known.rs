@@ -24,7 +24,7 @@ pub fn tasks(tasks: &str, under: &str) -> Vec<String> {
 /// takes that one out. In tasks.md it goes under the heading `under`.
 pub fn change(file: &str, under: &str, old: &str, text: &str) -> Result<String, String> {
     if !OWN.contains(&file) {
-        return Err(format!("the global session writes only {}", OWN.join(", ")));
+        return Err(format!("the phantom writes only {}", OWN.join(", ")));
     }
     let all = read(file);
     let mut lines: Vec<String> = all.lines().map(String::from).collect();
@@ -100,6 +100,7 @@ fn append(path: &str, line: &str) -> Result<(), String> {
 
 /// A line in the file of the day, by the clock of `date -u` as the other lead does it: who (you, lead or ph) said or did what.
 pub fn day(who: &str, text: &str) {
+    let _ = fs::create_dir_all(format!("{}/days", dir()));
     let path = format!("{}/days/{}.md", dir(), clock(c"%Y-%m-%d", true));
     let _ = append(&path, &format!("- {} {who}: {}", clock(c"%H:%M", true), text.trim().replace('\n', "\n  ")));
 }
@@ -111,7 +112,7 @@ pub fn said(most: usize) -> Vec<(String, String)> {
     days.sort();
     let mut out: Vec<(String, String)> = Vec::new();
     for l in days.iter().rev().take(2).rev().flat_map(|p| fs::read_to_string(p).unwrap_or_default().lines().map(String::from).collect::<Vec<_>>()) {
-        let who = l.strip_prefix("- ").and_then(|l| l.get(6..)).and_then(|l| l.split_once(": ")).filter(|(w, _)| ["you", "lead", "ph"].contains(w));
+        let who = l.strip_prefix("- ").and_then(|l| l.get(6..)).and_then(|l| l.split_once(": ")).filter(|(w, _)| ["you", client::PHANTOM, "lead", "ph"].contains(w)).map(|(w, t)| (if w == "lead" { client::PHANTOM } else { w }, t)); // lead: before it had its name
         match (who, out.last_mut()) {
             (Some((w, t)), _) => out.push((w.into(), t.into())),
             (None, Some(last)) if l.starts_with("  ") => last.1 += &format!("\n{}", l.trim_start()),

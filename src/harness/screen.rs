@@ -134,13 +134,13 @@ impl Lead {
         let mut out: Vec<Row> = Vec::new();
         let mut last = "";
         for (who, text) in &self.said {
-            if [who, last].iter().any(|w| ["you", "lead", ""].contains(w)) {
+            if [who, last].iter().any(|w| ["you", crate::client::PHANTOM, ""].contains(w)) {
                 out.push(row(vec![]));
             }
             last = who;
             let (mark, c, ink) = match who.as_str() {
                 "you" => ("› ", self.colours[2], PLAIN),
-                "lead" => ("φ ", draw::NEON, BRIGHT),
+                crate::client::PHANTOM => ("φ ", draw::NEON, BRIGHT),
                 _ => ("· ", FAINT, FAINT),
             };
             // What it did takes one row each: the talk is what he reads.
@@ -154,7 +154,7 @@ impl Lead {
 
     fn head(&self) -> Row {
         let f = &self.fleet;
-        let mut line: Line = vec![(draw::NEON, true, " φ global".into()), (FAINT, false, "   ".into())];
+        let mut line: Line = vec![(draw::NEON, true, " φ phantom".into()), (FAINT, false, "   ".into())];
         for state in ["blocked", "error", "done", "working"] {
             let n = f.count(state);
             if n > 0 {

@@ -99,7 +99,8 @@ impl Set {
             Some(i) => self.choices[(i as i64 + by).rem_euclid(self.choices.len() as i64) as usize].to_string(),
             None => (self.value.parse::<i64>().unwrap_or(0) + by).max(0).to_string(),
         };
-        format!("ph {} {}={next}", self.command, self.name)
+        // Its command is its name.
+        if self.command == self.name { format!("ph {} {next}", self.name) } else { format!("ph {} {}={next}", self.command, self.name) }
     }
 }
 
@@ -279,9 +280,10 @@ impl Core {
         let now = self.notify.settings();
         let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", command: "notify", name: s.name, what: s.what, choices: s.choices, value: now.get(s.name).cloned().unwrap_or_default() });
         let keys = Set { group: "Keys", command: "keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], value: String::new() };
+        let phantom = Set { group: "Phantom", command: "phantom", name: "phantom", what: "Claude Code itself, ph's own program round it, or none", choices: &super::lead::USE, value: self.lead_use().into() };
         let prefix = Set { group: "Keys", command: "keys", name: PREFIX, what: "the key before ph's own; Enter, then press the new one", choices: &[], value: format!("C-{}", self.leader) };
-        let mut all: Vec<Set> = look.chain(told).chain([prefix, keys]).collect();
-        all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Keys"].iter().position(|g| *g == s.group));
+        let mut all: Vec<Set> = look.chain(told).chain([phantom, prefix, keys]).collect();
+        all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Phantom", "Keys"].iter().position(|g| *g == s.group));
         all
     }
 
@@ -301,7 +303,11 @@ impl Core {
         let runs = s.runs(by);
         self.log(json!({"op": s.command, "text": runs, "from": format!("client {}", self.from.unwrap_or(0))}));
         let words = runs.rsplit(' ').next().unwrap_or("");
-        let done = if s.command == "look" { self.change_look(words) } else { self.notify.request(words).map(|_| ()) };
+        let done = match s.command {
+            "look" => self.change_look(words),
+            "phantom" => self.change_lead(words).map(|_| ()),
+            _ => self.notify.request(words).map(|_| ()),
+        };
         if let Err(e) = done {
             self.say(&runs, e);
         }

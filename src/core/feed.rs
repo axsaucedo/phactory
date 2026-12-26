@@ -133,7 +133,7 @@ impl Core {
             return Err(format!("a row needs pane, its key of at most 60 characters, and a state: {}", STATES.join(", ")));
         }
         // The lead's, one that ph gives itself, one that begins like an option or `+mac`.
-        if crate::client::is_global(&r.pane) || r.pane.starts_with(['-', '+']) || r.pane.strip_prefix('p').is_some_and(|n| n.parse::<u32>().is_ok()) {
+        if r.pane == crate::client::PHANTOM || r.pane.starts_with(['-', '+']) || r.pane.strip_prefix('p').is_some_and(|n| n.parse::<u32>().is_ok()) {
             return Err("ph uses this name itself; give the row another key".into());
         }
         let id = match self.panes.values().find(|p| p.name == r.pane) {

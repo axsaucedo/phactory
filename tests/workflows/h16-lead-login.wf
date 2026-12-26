@@ -7,20 +7,20 @@ phrun R rename-tab 1 parser
 say A work
 expect A.state=working
 phrun N notify mode=on wait=2
-phrun H harness
-expect@10 global.text~="1 is working: parser."
+phrun H phantom-wrapper
+expect@10 phantom.text~="1 is working: parser."
 write logged-out "x"
-say global how is it going
-expect@10 global.state=blocked global.text~="ph has lost your login" global.text~="no login" global.text!~="◐ parser                                            working"
+say phantom how is it going
+expect@10 phantom.state=blocked phantom.text~="ph has lost your login" phantom.text~="no login" phantom.text!~="◐ parser                                            working"
 newtab S /bin/sh
 expect@8 banners~="lost your login"
 write mind "{\"say\":\"It goes well.\",\"actions\":[]}\n"
 say S rm logged-out
 sleep 300
-say global hello?
-expect@15 global.text~="φ It goes well." mind.log~="The owner: how is it going\nThe owner: hello?" global.state=idle
-# ph itself sees that the Mac is in trouble: that is on top of the global session's screen, and the global session is told.
+say phantom hello?
+expect@15 phantom.text~="φ It goes well." mind.log~="The owner: how is it going\nThe owner: hello?" phantom.state=idle
+# ph itself sees that the Mac is in trouble: that is on top of the phantom's screen, and the phantom is told.
 write mind "{\"say\":\"The Mac is at its limit.\",\"actions\":[]}\n"
 write load 130
 advance 61000
-expect@10 global.text~="the load reached 130" global.text~="φ The Mac is at its limit." mind.log~="the Mac needs the owner"
+expect@10 phantom.text~="the load reached 130" phantom.text~="φ The Mac is at its limit." mind.log~="the Mac needs the owner"

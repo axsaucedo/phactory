@@ -220,6 +220,7 @@ Each of `tabs`:
 | `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
 | `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
 | `zoom` | The name of the zoomed pane (`C-a z`), else empty. |
+| `phantom` | Whether it is the phantom's (section 5), which is then the last. |
 | `panes` | Its panes. A page that stands over one of them (section 8) follows it here, and counts for none of the keys above. |
 
 Each of `panes`:
@@ -275,6 +276,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | `w` | the overview in a popup, or away with it (section 7) |
 | `m` | the keys go to the sidebar, which comes if it is not there; if it has them, away with it. A popup that is open closes. |
 | `a` | the automations in a popup, or away with it (section 12) |
+| `g` | the phantom, or from it back (below) |
 | `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
 | `1`..`9` | tab by number |
 | the prefix again | that key for the focused program |
@@ -421,6 +423,7 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 202 to 207 | with fewer than 20 panes: the rows of the window that have something in neon or a program's selection in them, 24 in each entry, the first row in the lowest bit. The shader looks for either only there and as far as its light goes; past the 144th row, and with 20 panes, it always looks |
 | 208 to 217 | the segments of the status line: from (10 bits), width (10 bits), kind (4 bits): 1 a key, 3 to 5 a state, 6 the prefix, 7 the mark of the power, 0 none. A segment keeps its entry while it is there: keys from the first on, what needs him while it works (kind 3 too), the prefix, the power, error, done and blocked in the last six; a warning that stays (`stuck`) is one of kind 5 in the first |
 | 218 to 227 | where each of those comes from, the same way |
+| 228, 229 | since when the segments move, and in the low 8 bits what the mark of the power shows, 0 battery to 255 mains, on its way from one to the other; the second is about the phantom (section 5), whose tab is the logo: bit 5 it is open, bit 4 it is in front (the low 8 bits of entry 10 are 255 then), and its state in the low 4 bits; 0 without one |
 | 230, 231 | since when a note opens or closes, and in the low 8 bits on which pane; half the cells it had before (4 bits), and above them how many agents work and how many are blocked, in steps of 1/64 (10 bits each), on their way from what they were |
 | 232 to 235 | the selection: its first cell, its last cell, the first and last column of its pane; since when, bit 4 if the drag ended at its start, and what it does in the low 2 bits: 0 nothing, 1 selecting, 2 copied, 3 let go. While there is none, and bit 5 of the last is set, he has just pressed an icon: the first of them is its first cell, and the last since when. That is sent once and is 0 again after 0.45 s |
 | 236, 237 | the box of what floats, the popup or else a zoomed pane that floats (which is then not among the panes), its low 4 bits half the cells of the note on its right; both 0 when there is none |
@@ -512,6 +515,7 @@ A program that stays connected and shows something in ph: `{"op":"feed","name":"
 |---|---|
 | `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |
 | `status` | `text`, at most 60 characters, at the left of the status line after the feed's name, whenever ph has nothing to say there. Empty takes it away. Several stand in the order of their names, and what does not fit in the window is left out whole. |
+| `row` | Something that runs without a pane, listed as an agent's pane is. `pane` = its key and the pane's name, at most 60 characters, and not `phantom`, `p` and a number, or one that begins with `-` or `+`, which mean something to ph; `state` = `working`, `blocked`, `done`, `idle`, `error`, `unknown`, or `closed`, which takes away one that is not open. `argv` = the command that opens it, with `cwd` and `env` as for `newtab`: these count when it is new. Said anew each time: `name` (what it is called, else its key), `kind` and `text` (its question or what it does), `parent` (the pane or row that started it; a row may also come later, or again), `children` (`[{"id":"a","name":"reader","state":"working","question":""}]`: with one `blocked` the row is too, as in section 6). An error, which begins with the key, if that is another pane's, if `cwd` is no folder, and past 100 rows that are not open. |
 
 **A row is a pane** in no tab, in which a small shell waits. So whatever holds for an agent's pane holds for it: `next-needy`, `wait`, notifications, the counts of the status line, the sidebar (`not open`). `send`, `key` and `tell` to it are refused, since a question can only be answered where it is seen, and so is what is about places (`split`, `zoom`, `resize-pane`, `swap-pane`, `move-pane`), and a window of its own (`ui`). To `focus` it, however he does that, opens it: it gets a tab of its own with its name, and its command begins. It stays the feed's row then, but `closed` does not close it, and once its program reports a state itself (section 6) that counts and not the feed's. When the feed is gone, its rows are `unknown`, with `shop is gone` as the message, and have no children. When a feed of that name connects, those that are not open go away, since it says again what there is, and it has an open one back by its key.
 

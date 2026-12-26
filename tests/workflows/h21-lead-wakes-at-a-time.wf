@@ -1,17 +1,17 @@
-# When it knows a time, the end of a plan limit or the morning, the global session wakes itself then, once, and says why.
+# When it knows a time, the end of a plan limit or the morning, the phantom wakes itself then, once, and says why.
 ref: the primary session, 26 December 2026: "nothing wakes it at a time of day, such as when a plan limit ends"
 size 150 40
 newtab S /bin/sh
 write now "2026-12-27 02:00"
-phrun H harness
-expect@10 global.text~="Nothing is running"
+phrun H phantom-wrapper
+expect@10 phantom.text~="Nothing is running"
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"wake\",\"line\":\"25:00\",\"text\":\"x\"},{\"do\":\"wake\",\"line\":\"07:30\",\"text\":\"the plan limit ends\"}]}\n{\"say\":\"I go on at 07:30.\",\"actions\":[]}\n{\"say\":\"The limit is over.\",\"actions\":[]}\n"
-say global go on when the limit ends
-expect@10 global.text~="φ I go on at 07:30." global.text~="wakes at 07:30: the plan limit ends" mind.log~="is no time" global.state=idle
+say phantom go on when the limit ends
+expect@10 phantom.text~="φ I go on at 07:30." phantom.text~="wakes at 07:30: the plan limit ends" mind.log~="is no time" phantom.state=idle
 write now "2026-12-27 07:29"
 sleep 2500
-expect global.text!~="it is 07:30" mind.calls.lines=2
+expect phantom.text!~="it is 07:30" mind.calls.lines=2
 write now "2026-12-27 07:31"
-expect@10 global.text~="it is 07:30: the plan limit ends" global.text~="φ The limit is over." global.state=idle
+expect@10 phantom.text~="it is 07:30: the plan limit ends" phantom.text~="φ The limit is over." phantom.state=idle
 sleep 2500
 expect mind.calls.lines=3

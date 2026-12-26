@@ -5,18 +5,18 @@ size 150 40
 newtab A fake:claude agent
 phrun R rename-tab 1 parser
 expect A.state=idle
-newtab global /usr/bin/env PH_LEAD_STALL=5 ph harness --session-id global
-expect@10 global.text~="Nothing is running" awake=
+newtab phantom /usr/bin/env PH_LEAD_STALL=5 ph phantom-wrapper --session-id phantom
+expect@10 phantom.text~="Nothing is running" awake=
 say A work
-expect@5 global.text~="◐ parser" awake=
+expect@5 phantom.text~="◐ parser" awake=
 write mind "{\"say\":\"It hangs on a download.\",\"actions\":[{\"do\":\"look\",\"pane\":\"A\"},{\"do\":\"needs\",\"text\":\"parser hangs on a download\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
-expect@15 global.text~="parser (A) stalls: it works for" global.text~="φ It hangs on a download." mind.log~="working..." global.state=blocked global.msg="parser hangs on a download"
+expect@15 phantom.text~="parser (A) stalls: it works for" phantom.text~="φ It hangs on a download." mind.log~="working..." phantom.state=blocked phantom.msg="parser hangs on a download"
 sleep 6000
 expect mind.calls.lines=2
 # He writes, and it needs him no more.
 write mind "{\"say\":\"I need one yes: may the parser download?\",\"actions\":[{\"do\":\"awake\",\"text\":\"working\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
-say global I am leaving
-expect@10 global.state=idle awake~="caffeinate -dimsu -w " global.text~="φ I need one yes" global.text~="working   awake"
+say phantom I am leaving
+expect@10 phantom.state=idle awake~="caffeinate -dimsu -w " phantom.text~="φ I need one yes" phantom.text~="working   awake"
 say A finish
 phrun W awake
 expect W.out~="the Mac may sleep"

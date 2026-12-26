@@ -1,21 +1,23 @@
-// The way in to the global session (the `lead` in this code): the one session that is always a key away, behind the φ at the
-// left of the tab row. ph knows only the command that starts it (`ph global cmd=...`); what
-// the lead is and what it can do is that command's business.
+// The way in to the phantom (the `lead` in this code): the one session that is always a key away, behind the φ at the
+// left of the tab row. One setting says which it is (`ph phantom ...`), and that is a command
+// that starts it; what it is and what it can do is that command's business.
 //
-// The lead is the pane called `global`, once there is such a command. The command opens it
-// itself, with `ph new -n global`, and is over then: so the program can choose its folder and
+// The lead is the pane called `phantom`, unless the setting is off. The command opens it
+// itself, with `ph new -n phantom`, and is over then: so the program can choose its folder and
 // arguments anew each time, or find that the pane is open.
 use super::{Core, PaneId};
-use crate::client::{self, GLOBAL as LEAD};
+use crate::client::PHANTOM as LEAD;
 use crate::pty;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
-const UNSET: &str = "no command starts the global session yet: ph global cmd=COMMAND sets it";
+const OFF: &str = "the phantom is off: ph phantom claude turns it on";
+/// Claude Code itself (lead.rs beside main.rs), the program of ours (harness.rs), or none. The first is what a new ph has.
+pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
 
 #[derive(Default)]
 pub(super) struct Lead {
-    /// The line for /bin/sh that opens it. Empty: ph has no lead, and a pane of that name is like any other.
+    /// One of USE, empty as long as he has chosen none, or a line of his own for /bin/sh. Off: a pane of that name is like any other.
     pub(super) cmd: String,
     /// The process that runs that line now.
     starting: Option<i32>,
@@ -24,11 +26,16 @@ pub(super) struct Lead {
 }
 
 impl Core {
+    /// Which of USE it is, or his own command.
+    pub(super) fn lead_use(&self) -> &str {
+        if self.lead.cmd.is_empty() { USE[0] } else { &self.lead.cmd }
+    }
+
     pub(super) fn lead(&self) -> Option<PaneId> {
-        if self.lead.cmd.is_empty() {
+        if self.lead_use() == "off" {
             return None;
         }
-        self.panes.values().find(|p| client::is_global(&p.name)).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+        self.panes.values().find(|p| p.name == LEAD).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
     }
 
     /// Its tab, which is always the last one, and has no number.
@@ -64,12 +71,12 @@ impl Core {
         self.lead.from.filter(|_| self.lead() == Some(id) && self.front() == Some(id))
     }
 
-    /// A click on φ, `C-a g`, `M-0` and `ph global`: to the lead, which is started if it is not
+    /// A click on φ, `C-a g`, `M-0` and `ph phantom`: to the lead, which is started if it is not
     /// open, and from it back to where he was. Says what is in front then.
     pub(super) fn go_lead(&mut self) -> Result<String, String> {
-        if self.lead.cmd.is_empty() {
-            self.say(LEAD, UNSET.into());
-            return Err(UNSET.into());
+        if self.lead_use() == "off" {
+            self.say(LEAD, OFF.into());
+            return Err(OFF.into());
         }
         self.close_popup();
         self.note_place();
@@ -87,18 +94,23 @@ impl Core {
 
     fn start_lead(&mut self) -> Result<String, String> {
         if self.lead.starting.is_some() {
-            return Err("the global session is being started".into());
+            return Err("the phantom is being started".into());
         }
-        let dir = self.dir().ok_or("ph has no folder to start the global session from")?;
-        let failed = |e: std::io::Error| format!("cannot start the global session: {e}");
-        let out = std::fs::File::create(format!("{dir}/global.log")).map_err(failed)?;
+        let dir = self.dir().ok_or("ph has no folder to start the phantom from")?;
+        let failed = |e: std::io::Error| format!("cannot start the phantom: {e}");
+        let out = std::fs::File::create(format!("{dir}/phantom.log")).map_err(failed)?;
+        let line = match (self.lead_use(), std::env::current_exe().map_err(failed)?.display()) {
+            ("claude", me) => format!("'{me}' phantom-open"),
+            ("wrapper", me) => format!("'{me}' phantom-wrapper"),
+            (own, _) => own.into(),
+        };
         let mut cmd = Command::new("/bin/sh");
-        cmd.args(["-c", &self.lead.cmd]).current_dir(&self.cfg.dir).process_group(0);
+        cmd.args(["-c", &line]).current_dir(&self.cfg.dir).process_group(0);
         cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
         self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);
-        self.say(LEAD, "starting the global session".into());
-        Ok("starting the global session".into())
+        self.say(LEAD, "starting the phantom".into());
+        Ok("starting the phantom".into())
     }
 
     /// A program ended: was it what starts the lead? Then he is with the lead, or hears why not.
@@ -112,10 +124,10 @@ impl Core {
                 self.focus_pane(id);
             }
         } else {
-            let said = self.dir().and_then(|d| std::fs::read(format!("{d}/global.log")).ok()).unwrap_or_default();
+            let said = self.dir().and_then(|d| std::fs::read(format!("{d}/phantom.log")).ok()).unwrap_or_default();
             let said = String::from_utf8_lossy(&said).lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.chars().filter(|c| !c.is_control()).collect());
             let why: String = said.unwrap_or_else(|| format!("its command ended with {status} and opened no pane called {LEAD}"));
-            self.say(LEAD, format!("the global session did not start: {why}"));
+            self.say(LEAD, format!("the phantom did not start: {why}"));
         }
         self.dirty = true;
         true
@@ -127,12 +139,14 @@ impl Core {
         }
     }
 
-    /// `cmd=COMMAND`, kept with the other settings; empty for no lead.
+    /// One of USE, or `cmd=COMMAND`, one of his own, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
-        let cmd = words.strip_prefix("cmd=").ok_or_else(|| format!("{words:?} is not a setting of the global session; there is cmd=COMMAND"))?;
+        let one = USE.into_iter().find(|w| *w == words);
+        let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });
+        let cmd = one.or(own).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is {}, or cmd=COMMAND", USE.join(" or ")))?;
         self.stop_starting_lead(); // one that never ends would keep this one from starting
-        self.lead.cmd = cmd.trim().into();
+        self.lead.cmd = cmd.into();
         self.relayout();
-        Ok(if self.lead.cmd.is_empty() { "ph has no global session now".into() } else { format!("a click on φ, C-{} g, M-0 or ph global starts it: {}", self.leader, self.lead.cmd) })
+        Ok(if cmd == "off" { "off: what your sessions say reaches you as it does without it".into() } else { format!("{cmd}: a click on φ, C-{} g, M-0 or ph phantom opens it", self.leader) })
     }
 }
