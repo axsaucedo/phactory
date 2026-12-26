@@ -20,3 +20,18 @@
 12:52:06 r3-q1-c c1 sonnet
 12:52:34 r3-q1-c c1 sonnet
 12:52:43 r3-q1-c c1 sonnet
+12:52:57 r3-q1-c c1 sonnet
+12:53:23 r3-q1-c c1 sonnet
+12:53:28 r3-q1-c c1 sonnet
+12:53:37 r3-q1-c c1 sonnet
+12:53:57 r3-q1-c c1 sonnet
+12:54:30 r3-q1-d own1 own sonnet
+12:54:40 r3-q1-d own1 own sonnet
+12:55:03 r3-q1-d own1 own sonnet
+12:55:13 r3-q1-d own1 own sonnet
+12:55:23 r3-q1-d own1 own sonnet
+12:55:34 r3-q1-d own1 own sonnet
+12:55:41 r3-q1-d own1 own sonnet
+12:55:47 r3-q1-d own1 own sonnet
+12:55:55 r3-q1-d own1 own sonnet
+12:56:00 r3-q1-d own1 own sonnet
