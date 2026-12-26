@@ -97,6 +97,16 @@ pub mod b64 {
     }
 }
 
+/// One of the `children` of a row (core/feed.rs), named as in `ph ls --json`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Child {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub question: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Req {
@@ -119,6 +129,9 @@ pub struct Req {
     /// `ui`: the client's terminal has kitty keys.
     pub kitty: bool,
     pub state: String,
+    /// `row`: the kind of question of a blocked one, and what runs behind it.
+    pub kind: String,
+    pub children: Vec<Child>,
     pub timeout_ms: i64,
     /// `wait`: the panes, and whether for all of them or the first.
     pub panes: Vec<String>,

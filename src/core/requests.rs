@@ -637,6 +637,9 @@ impl Core {
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
         }
+        if p.unopened {
+            return Reply::err(p.not_open());
+        }
         p.quit = false; // it may start another agent
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
@@ -791,6 +794,8 @@ impl Core {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
         }
+        // The rows of feeds that he has not gone to.
+        s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
         let stuck = self.stuck();
         if !stuck.is_empty() {
             s["stuck"] = json!(stuck);

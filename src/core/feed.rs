@@ -1,12 +1,20 @@
 // Programs that stay connected (`ph feed`) and what each shows in ph while it does: what it
-// sets is not saved, and goes with the connection. Not here: the connection (server.rs, stream.rs).
-use super::Core;
+// sets is not saved, and goes with the connection. A row for something that has no pane is a pane
+// in no tab, whose program begins when he goes to it: so all that ph does with an agent's pane
+// holds for it. Not here: the connection (server.rs, stream.rs).
+use super::pane::env_of;
 use super::views::id_of;
-use crate::layout::PaneId;
+use super::{Core, Tab};
+use crate::layout::{Node, PaneId};
 use crate::plug;
 use crate::proto::{self, Reply, Req, frame};
 use crate::stream::{self, Sub};
 use std::os::unix::net::UnixStream;
+
+/// Of all feeds together. Each is a small shell that waits, and one of the 511 terminals of macOS.
+const ROWS: usize = 100;
+/// What waits in a row for him to come, and is then the program, on a clean screen.
+const WAITS: &str = "read -r _ && printf '\\033[H\\033[2J' && exec \"$@\"";
 
 pub(super) struct Feed {
     sub: Sub,
@@ -19,7 +27,7 @@ pub(super) struct Feed {
 }
 
 /// What a program says, as a row can show it.
-fn short(s: &str, most: usize) -> String {
+pub(super) fn short(s: &str, most: usize) -> String {
     s.chars().filter(|c| !c.is_control()).take(most).collect()
 }
 
@@ -38,17 +46,18 @@ impl Core {
 
     /// Each one after it. Only what is wrong is answered.
     pub(super) fn feed(&mut self, id: u64, r: Result<Box<Req>, String>) {
-        let Some(f) = self.feeds.iter_mut().find(|f| f.sub.id == id) else { return };
+        let Some(i) = self.feeds.iter().position(|f| f.sub.id == id) else { return };
         let done = r.and_then(|r| match r.op.as_str() {
-            _ if f.name.is_empty() => Err("a feed without a name only listens".into()),
+            _ if self.feeds[i].name.is_empty() => Err("a feed without a name only listens".into()),
             "entry" => {
-                f.entry = Some(short(&r.text, 12));
+                self.feeds[i].entry = Some(short(&r.text, 12));
                 Ok(())
             }
             "status" => {
-                f.line = short(&r.text, 60);
+                self.feeds[i].line = short(&r.text, 60);
                 Ok(())
             }
+            "row" => self.feed_row(self.feeds[i].name.clone(), &r),
             other => Err(format!("a feed has no op {other:?}")),
         });
         if let Err(e) = done {
@@ -60,9 +69,66 @@ impl Core {
         }
     }
 
+    /// Its rows stay, and say that nobody knows any more.
     pub(super) fn feed_gone(&mut self, id: u64) {
-        if let Some(i) = self.feeds.iter().position(|f| f.sub.id == id) {
-            self.feeds.remove(i).sub.close();
+        let Some(i) = self.feeds.iter().position(|f| f.sub.id == id) else { return };
+        let f = self.feeds.remove(i);
+        f.sub.close();
+        let left: Vec<PaneId> = self.panes.values().filter(|p| !f.name.is_empty() && p.feed == f.name && p.exit.is_empty() && p.reporter.is_none()).map(|p| p.id).collect();
+        for id in left {
+            self.set_status(id, "unknown", "", &format!("{} is gone", f.name));
+        }
+    }
+
+    // ---- rows without a pane ----
+
+    /// A row by its key, which is the pane's name: new, changed, or with the state `closed` gone.
+    fn feed_row(&mut self, feed: String, r: &Req) -> Result<(), String> {
+        const STATES: [&str; 7] = ["working", "blocked", "done", "idle", "error", "unknown", "closed"];
+        if r.pane.is_empty() || r.pane != short(&r.pane, 60) || !STATES.contains(&r.state.as_str()) {
+            return Err(format!("a row needs pane, its key of at most 60 characters, and a state: {}", STATES.join(", ")));
+        }
+        let id = match self.panes.values().find(|p| p.name == r.pane) {
+            Some(p) if p.feed != feed => return Err(format!("a pane named {} exists", r.pane)),
+            Some(p) if r.state == "closed" => {
+                // Once open it is his.
+                if p.unopened {
+                    self.close_pane(p.id);
+                }
+                return Ok(());
+            }
+            Some(p) => p.id,
+            None if r.state == "closed" => return Ok(()),
+            None if r.argv.is_empty() => return Err("a row needs argv, the command that opens it".into()),
+            None if self.panes.values().filter(|p| p.unopened).count() >= ROWS => return Err(format!("there are {ROWS} rows already")),
+            None => {
+                let (id, name) = self.fresh(&r.pane);
+                let run = ["/bin/sh", "-c", WAITS, "row"].map(String::from).into_iter().chain(r.argv.clone()).collect();
+                self.start_pane(id, name, r.argv.clone(), run, (r.cwd.clone(), &env_of(r)?), (80, 24))?;
+                self.panes.entry(id).and_modify(|p| (p.explicit, p.unopened, p.feed) = (true, true, feed));
+                id
+            }
+        };
+        let by = self.panes.values().find(|p| p.name == r.parent).map_or(0, |p| p.id);
+        let Some(p) = self.panes.get_mut(&id) else { return Ok(()) };
+        (p.by, p.called, p.fg) = (by, short(if r.name.is_empty() { &r.pane } else { &r.name }, 60), None);
+        // Open, its program can say its state itself, and knows better.
+        if p.exit.is_empty() && p.reporter.is_none() {
+            p.set_children(&r.children);
+            self.set_status(id, &r.state, &short(&r.kind, 20), &short(&r.text, 300));
+        }
+        Ok(())
+    }
+
+    /// He goes to a row: it has a tab now, and its program begins.
+    pub(super) fn open_row(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id).filter(|p| p.unopened) else { return };
+        p.unopened = false;
+        let name = p.called.clone();
+        self.tabs.push(Tab { root: Node::Leaf(id), active: id, name, zoom: None, arranged: None });
+        self.relayout();
+        if let Some(p) = self.panes.get(&id) {
+            p.input.send(b"\r".to_vec());
         }
     }
 

@@ -78,6 +78,11 @@ struct SavedPane {
     needs: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
+    /// A row of this feed that he opened, and what it is called.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    feed: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    called: String,
 }
 
 /// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
@@ -154,7 +159,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -277,6 +282,9 @@ impl Core {
                 let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
                 let (argv, run, typed) = if let Some(resumed) = resumed {
                     (sp.argv.clone(), resumed, None)
+                } else if !sp.feed.is_empty() {
+                    // The command that opens a row is there to be run again.
+                    (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
                     let shell = if is_shell(&sp.argv) || sp.argv == self.cfg.default_argv { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
@@ -311,7 +319,10 @@ impl Core {
                     p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
                     p.input.send(format!("{t}\r").into_bytes());
                 }
-                if sp.agent.is_some() && !sp.needs.is_empty() {
+                (p.feed, p.called) = (sp.feed.clone(), sp.called.clone());
+                if !sp.feed.is_empty() {
+                    self.set_status(id, "unknown", "", &format!("{} is gone", sp.feed));
+                } else if sp.agent.is_some() && !sp.needs.is_empty() {
                     p.needs = sp.needs.clone();
                     self.settle(id);
                 }

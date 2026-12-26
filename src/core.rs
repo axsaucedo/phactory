@@ -1194,7 +1194,7 @@ impl Core {
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
         // A run is known by its automation: they are all in one tab.
-        let tab = if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
+        let tab = if p.unopened { p.feed.clone() } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
         let msg = self.run_says(p).unwrap_or(p.msg.clone());
         let fg = self.fg_info(p);
         // Two of the same agent in one tab are told apart by their folders, as
@@ -1340,6 +1340,7 @@ impl Core {
     fn focus_pane(&mut self, id: PaneId) {
         self.back = None;
         let old = self.front();
+        self.open_row(id);
         if old != Some(id) {
             self.last = old;
         }

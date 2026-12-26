@@ -62,6 +62,7 @@ The daemon contains no fake programs and never special-cases the test ones: pane
 
 
 
+- A row of a feed that he has opened (section 13) runs the command that opens it again, and its state is `unknown` until a feed of that name says it.
 - Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
 
 
@@ -191,6 +192,7 @@ The window:
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
 | `save_error` | Only while the layout cannot be saved: why. |
+| `unopened` | The rows of feeds that he has not opened (section 13), each with the keys of a pane below. They are in none of `tabs` either. |
 | `stuck` | Only while a program of a closed pane does not end, also by SIGKILL (section 6): the pids. `ph ls --json`, a list of panes only, has it in each of them. |
 
 Each of `tabs`:
@@ -215,6 +217,7 @@ Each of `panes`:
 | `argv` | The argv the pane was started with (the original one after a restore). `command` in `ph ls --json`: an array, since an argument can have blanks in it. For a pane opened without one, the default program. |
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `exit` | Feature 1: empty while running; `N` for exit code N; `sigN` for killed by signal N. `ph ls --json` has it under the same name. |
+| `prog`, `cwd` | The program in front on the pane's pty (a known agent's name if one is anywhere in the foreground job, else for the row of a feed what that calls it, else the job leader's name; a trailing `.exe` is dropped) and the folder it is in now. |
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
@@ -455,3 +458,4 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | op | Does |
 |---|---|
 | `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |
+

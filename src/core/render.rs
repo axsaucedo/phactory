@@ -146,6 +146,7 @@ impl Core {
             "error" => "error",
             "working" => "working",
             "idle" => "idle",
+            "unknown" => "unknown",
             "done" if p.unseen => "done",
             "done" => "idle",
             _ if fg.agent.is_some() => "unknown",
@@ -508,6 +509,11 @@ impl Core {
             counts[0].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
+        }
+        for p in self.panes.values().filter(|p| p.unopened) {
+            if let Some(c) = counts.iter_mut().find(|c| c.0 == Self::shown(p, &unknown)) {
+                c.1 += 1;
+            }
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         // The φ is the lead's tab. It calls him as well while the lead needs him and works on.
