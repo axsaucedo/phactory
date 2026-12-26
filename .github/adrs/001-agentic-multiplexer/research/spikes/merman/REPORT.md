@@ -123,7 +123,7 @@ The 2 are small and under MIT or Apache-2.0, so they were within what the trial 
 |---|---|---|---|
 | As `ph-view` is built today | 0.7 MB | 12.7 MB | 16.5 MB |
 | With link-time optimisation | 0.7 MB | not measured | 14.0 MB |
-| The same, and for size (`opt-level = "s"`), which may draw slower | not measured | 8.9 MB | not measured |
+| The same, and for size (`opt-level = "s"`); blocks 1 to 3 were drawn just as fast | not measured | 8.9 MB | not measured |
 
 **The time to build**, cold: 4 min 30 s, at 2 jobs and low priority, as `heavy` runs it, while other work ran.
 
