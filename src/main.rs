@@ -223,12 +223,13 @@ fn main() {
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
-            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false, false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     "--no-focus" => no_focus = true,
+                    "--hidden" => hidden = true,
                     "--tab" => split = "",
                     "--right" | "--below" => {
                         split = if o == "--right" { "h" } else { "v" };
@@ -245,7 +246,8 @@ fn main() {
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
+            let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus || hidden, "env": env}));
+            opened(r.and_then(|v| if hidden && v["ok"] == true { call(json!({"op": "hide", "panes": [v["text"]]})).map(|h| if h["ok"] == true { v } else { h }) } else { Ok(v) }), as_json)
         }
         "apply" if a.len() > 1 => say(apply::apply(&a[1..])),
         "popup" => {

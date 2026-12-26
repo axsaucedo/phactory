@@ -32,6 +32,8 @@ struct DocPane {
     command: String,
     /// `right` of the pane before it in its tab, or `below` it.
     place: String,
+    /// In no tab of the row, whatever tab it is written under: that one's name is its own.
+    hidden: bool,
 }
 
 /// A tab as it is, or as it will be by then.
@@ -49,7 +51,7 @@ pub fn apply(a: &[String]) -> Result<String, String> {
     check(&mut doc)?;
     // Whoever asks, what he looks at stays: 15 tabs would else come to the front one after the other.
     let me = Some(client::my_pane()).filter(|p| !p.is_empty()).unwrap_or("no pane".into());
-    let steps = plan(&doc, &serde_json::from_str(&client::ask(&me, json!({"op": "state"}))?).map_err(|e| e.to_string())?)?;
+    let steps = plan(&mut doc, &serde_json::from_str(&client::ask(&me, json!({"op": "state"}))?).map_err(|e| e.to_string())?)?;
     let mut did = Vec::new();
     for (said, requests) in steps {
         if let Err(e) = requests.into_iter().filter(|_| !dry).try_for_each(|r| client::ask(&me, r).map(drop)) {
@@ -92,24 +94,60 @@ fn check(doc: &mut Doc) -> Result<(), String> {
     Ok(())
 }
 
+/// The pane of the state that this one is: by its session, else by its name.
+fn find_open<'a>(p: &DocPane, open: &'a [Value]) -> Result<Option<&'a Value>, String> {
+    let by_session = open.iter().find(|q| !p.session.is_empty() && q["session"] == *p.session);
+    let it = by_session.or(open.iter().find(|q| q["name"] == *p.name));
+    match it.and_then(|q| q["session"].as_str()).filter(|s| ![p.session.as_str(), ""].contains(s) && !p.session.is_empty()) {
+        Some(other) => Err(format!("{} is open with another session, {other}; nothing was done", p.name)),
+        None => Ok(it),
+    }
+}
+
+/// The hidden panes leave the document and are done first, each in a tab of its own that is out of the row again
+/// before the next one, so the numbers of all other tabs are as if they were not there.
+fn hide(doc: &mut Doc, open: &[Value], tabs: &mut Vec<Tab>) -> Result<Vec<(Value, Vec<Value>)>, String> {
+    let mut steps = Vec::new();
+    for t in &mut doc.tabs {
+        for p in t.panes.extract_if(.., |p| p.hidden) {
+            let it = find_open(&p, open)?;
+            let name = it.and_then(|q| q["name"].as_str()).unwrap_or(&p.name).to_string();
+            let mut requests = Vec::new();
+            if it.is_none() {
+                let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { find::back(&[&p.session])?.pop().unwrap_or_default() };
+                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "parent": client::my_pane()}));
+                if !typed.is_empty() {
+                    requests.push(json!({"op": "send", "pane": name, "data": client::b64(&format!("{typed}\r"))}));
+                }
+                requests.push(json!({"op": "rename-tab", "tab": tabs.len() + 1, "name": t.name}));
+            } else if !tabs.iter().any(|t| t.panes.contains(&name)) {
+                continue; // hidden already
+            }
+            requests.push(json!({"op": "hide", "panes": [name]}));
+            tabs.iter_mut().for_each(|t| t.panes.retain(|q| *q != name));
+            tabs.retain(|t| !t.panes.is_empty());
+            steps.push((json!({"did": if it.is_some() { "hid" } else { "opened" }, "pane": name, "tab": t.name, "hidden": true}), requests));
+        }
+    }
+    doc.tabs.retain(|t| !t.panes.is_empty());
+    Ok(steps)
+}
+
 /// Each step as it is said, and the requests that do it.
-fn plan(doc: &Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String> {
+fn plan(doc: &mut Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String> {
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let all = list(&state["tabs"]);
     let in_tabs = || all.iter().filter(|t| t["phantom"] != true);
-    let mut tabs: Vec<Tab> = in_tabs().enumerate().map(|(id, t)| Tab { id, name: text(&t["name"]), panes: list(&t["panes"]).iter().filter(|p| p["over"] == "").map(|p| text(&p["name"])).collect() }).collect();
+    let mut tabs: Vec<Tab> = in_tabs().filter(|t| t["hidden"] != true).enumerate().map(|(id, t)| Tab { id, name: text(&t["name"]), panes: list(&t["panes"]).iter().filter(|p| p["over"] == "").map(|p| text(&p["name"])).collect() }).collect();
     let open: Vec<Value> = in_tabs().flat_map(|t| list(&t["panes"])).collect();
+    let mut steps = hide(doc, &open, &mut tabs)?;
     // What is open is known by its session, else by its name: by then it has the name that it has now.
     let (mut wanted, mut gone) = (Vec::<Vec<(String, bool)>>::new(), Vec::new());
     for t in &doc.tabs {
         let mut panes = Vec::new();
         for p in &t.panes {
-            let by_session = open.iter().find(|q| !p.session.is_empty() && q["session"] == *p.session);
-            let it = by_session.or(open.iter().find(|q| q["name"] == *p.name));
-            if let Some(other) = it.map(|q| text(&q["session"])).filter(|s| ![p.session.as_str(), ""].contains(&s.as_str()) && !p.session.is_empty()) {
-                return Err(format!("{} is open with another session, {other}; nothing was done", p.name));
-            }
+            let it = find_open(p, &open)?;
             if it.is_none() && !p.session.is_empty() {
                 gone.push(p.session.as_str());
             }
@@ -133,7 +171,7 @@ fn plan(doc: &Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String> {
         }
     }
 
-    let (mut steps, mut next) = (Vec::new(), tabs.len());
+    let mut next = tabs.iter().map(|t| t.id + 1).max().unwrap_or(0);
     for ((d, want), home) in doc.tabs.iter().zip(&wanted).zip(&mut home) {
         for (i, (p, (name, there))) in d.panes.iter().zip(want).enumerate() {
             // The tab may have ended, with the last pane that was moved out of it.

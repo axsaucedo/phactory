@@ -971,7 +971,9 @@ impl Daemon {
             // Scrolled, `‹3` says that the first one here is the 4th.
             let tabs = tabs.trim_start_matches([' ', '◢']);
             let (gone, tabs) = tabs.strip_prefix(['‹', '<']).and_then(|t| t.split_once(' ')).unwrap_or(("0", tabs));
-            if !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
+            // With all of them hidden there is none, or only the one he visits, which has a dot.
+            let none = row0.contains(['φ', 'p']) && (tabs.is_empty() || tabs.starts_with("· ") || tabs.starts_with(". "));
+            if !none && !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
                 bad.push(format!("client {name}: row 0 is not the tab bar: {}", quote(row0.as_bytes())));
                 continue;
             }

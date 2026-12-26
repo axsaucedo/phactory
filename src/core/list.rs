@@ -1372,8 +1372,9 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
                 more += &format!("{dot}{}", r.folder);
             }
             let from = out.len();
-            out.extend(pane_lines(r, more, at, w - *depth as i32 * 2, b));
-            out[from..].iter_mut().for_each(|l| l.text.insert(0, ("  ".repeat(*depth), Style::default())));
+            let indent = if r.hidden { 1 + 2 * depth } else { 0 };
+            out.extend(pane_lines(r, more, at, w - indent as i32, b));
+            out[from..].iter_mut().for_each(|l| l.text.insert(0, (" ".repeat(indent), Style::default())));
         }
     }
     out
