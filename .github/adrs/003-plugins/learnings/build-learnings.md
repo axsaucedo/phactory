@@ -36,3 +36,6 @@ Pull request 2, branch `feat/plugins-feed`.
 - 2026-12-26. The 2D map of agents and rows from a feed fit together with no code between them: Tab and Enter in the map goes to a session that has no pane yet, opens it there, and it can be answered.
 - 2026-12-26. A feed does not get the variables of the shell that ph was started from (WTT_ROOT in our test), so its count was 0 without any fault to see. The page says it; a test must set such things in the script.
 - 2026-12-26. Every program that the daemon starts inherits its blocked stop signals, unless that is undone for it. Panes had it undone, feeds and two others did not, and no workflow saw it, since ph itself ends feeds with SIGKILL in the end. The first plugin with a child of its own to end found it. A new place where the daemon starts a person's command needs `pty::take_signals`.
+- 2026-12-26. A test of a plugin must not be held back as a plugin. The first try gave it `PH_PLUGIN`, and then it could not press the plugin's own key. It stands for the person.
+- 2026-12-26. A ph without any tab cannot open a popup, so the ph for a test gets one tab with a shell.
+- 2026-12-26. The workflow clock (`advance`) moves in small steps, and `waiting_since` moved against it by one step each time. A list that is told when it changes was then told 50 times. Times are compared by the daemon's own clock.

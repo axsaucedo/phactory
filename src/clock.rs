@@ -45,6 +45,11 @@ pub fn epoch() -> i64 {
     (real + Duration::from_micros(AHEAD.load(Relaxed))).as_secs() as i64
 }
 
+/// By how many seconds that differs from the machine's. Two clocks read one after the other can differ by one more.
+pub fn ahead() -> i64 {
+    Duration::from_micros(AHEAD.load(Relaxed)).as_secs() as i64
+}
+
 pub fn skip(d: Duration) {
     AHEAD.fetch_add(d.as_micros() as u64, Relaxed);
 }

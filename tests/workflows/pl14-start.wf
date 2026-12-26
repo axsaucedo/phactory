@@ -1,5 +1,5 @@
 # A line feed = COMMAND: ph starts it when it starts itself, in the plugin's folder and with its errors in a log, and it ends
-# with ph, also when that is killed. One that ends is not started again: its entry says ended, until ph plugins restart,
+# with ph, also when that is killed. One that ends says ended in its entry, until ph starts it once more (pl29) or ph plugins restart,
 # which also starts one that was just put there. ph plugins says how each feed is and what it shows.
 ref: own
 size 200 50

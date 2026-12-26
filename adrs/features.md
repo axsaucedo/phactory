@@ -305,6 +305,9 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | See what each plugin has, and what is wrong with one, in words that say what to do. | `ph plugins`, `--json` | `pl07`, `pl14`, `pl18` |
 | Have a plugin show something all the time: a line in the sidebar, or words in the status line. | `feed`, then `entry` and `status` | `pl08`, `pl09`. Real: free space, and how many worktrees are finished. |
 | See agents that run without a pane among the others, be told when one asks, and open it to answer. | `row` in a feed; `C-a n`, `ph focus` | `pl10` to `pl12`, `pl17`, `pl19` to `pl21`, `pl24` to `pl26`. Made-up sessions only. |
+| Have a program hear what happens in ph, and who waits for you, in place of asking every second. | `ph feed` | `pl13`, `pl30`. Real: a map of ten panes was right after 96 changes. |
+| Not look after a feed: ph starts and ends it, starts it once more when it fell over, and a broken one costs only itself. | `feed = COMMAND`, `ph plugins restart NAME` | `pl14`, `pl16`, `pl22`, `pl23`, `pl27`, `pl29` |
+| Prove that a plugin still works, in a ph that you do not see. | `test = COMMAND`, `ph plugins test NAME` | `pl28`. Real: `detached` has one. |
 | See an agent that ph does not know by the name it gives itself. | OSC 7501, `app` | `pl15` |
 | Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
 
