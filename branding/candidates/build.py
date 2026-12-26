@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the SVGs, PNGs and contact sheets of branding/. Run: python3 branding/build.py
+"""The first round: candidates A to D. Writes everything in branding/candidates/. Run: python3 branding/build.py candidates
 
 Every path here is drawn by hand. The script only stamps each drawing into its
 treatments, so that a change of one line in a ghost reaches all of its files.
@@ -172,7 +172,7 @@ def resized(k, paint, eyes):
 
 def grown(file, wide):
     """The same pixels, larger, to see what the small size really shows."""
-    out = str(HERE.parent / "tmp" / ("enlarged-" + pathlib.Path(file).name))
+    out = str(HERE.parents[1] / "tmp" / ("enlarged-" + pathlib.Path(file).name))
     subprocess.run(["magick", file, "-filter", "point", "-resize", f"{wide}x{wide}", out], check=True)
     return out
 
@@ -372,7 +372,7 @@ def glides():
         eyes = GHOSTS[k]["eyes"]
         big = [(x, y, rx * 1.15, ry * 1.1, *a) for x, y, rx, ry, *a in eyes]
         for size, box, e in ((256, wide, eyes), (64, tight, big)):
-            with tempfile.TemporaryDirectory(dir=HERE.parent / "tmp") as d:
+            with tempfile.TemporaryDirectory(dir=HERE.parents[1] / "tmp") as d:
                 for i in range(FRAMES):
                     f = f"{d}/{i:02}"
                     pathlib.Path(f + ".svg").write_text(frame(k, i / FRAMES, box, e))
@@ -386,7 +386,7 @@ def glides():
 
 
 if __name__ == "__main__":
-    for d in ("png", "sheets", "motion", "../tmp"):
+    for d in ("png", "sheets", "motion", "../../tmp"):
         (HERE / d).mkdir(exist_ok=True)
     mascots()
     rainbows()
