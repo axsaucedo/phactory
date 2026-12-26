@@ -1,7 +1,7 @@
 // What waits for him, and what waited: the file both are kept in, and `ph waiting`, which
 // prints them. Not here: what puts a row there and takes it away (core/inbox.rs).
 use crate::agents::Session;
-use crate::{client, find};
+use crate::{auto, client, find};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -47,6 +47,11 @@ impl Item {
         let kind = if matches!(self.kind.as_str(), "needs" | "page") { "" } else { &self.kind };
         [kind, &self.says].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ")
     }
+
+    pub fn has(&self, words: &str) -> bool {
+        let all = [&self.who, &self.pane, &self.kind, &self.says, &self.how, &self.folder].map(|w| w.to_lowercase()).join(" ");
+        words.to_lowercase().split_whitespace().all(|w| all.contains(w))
+    }
 }
 
 fn path(dir: &str) -> String {
@@ -86,6 +91,21 @@ pub fn load(dir: &str) -> Vec<Item> {
     all
 }
 
+/// What left the list and has these words, the last first.
+pub fn history(words: &str) -> Vec<Item> {
+    let mut all: Vec<Item> = read(&client::dir()).into_iter().filter(|i| i.left > 0 && i.has(words)).collect();
+    all.sort_by_key(|i| std::cmp::Reverse((i.left, i.n)));
+    all
+}
+
+/// When it left, how, and how long it had waited: `14:07 answered after 5h12`.
+pub fn ended(i: &Item) -> String {
+    let day = auto::day(i.left);
+    let day = if day == "today" { String::new() } else { format!("{day} ") };
+    let wait = i.left - i.since;
+    format!("{day}{} {} {}", auto::clock(i.left), i.how, if wait < 60 { "at once".into() } else { format!("after {}", long(wait)) })
+}
+
 /// A wait, to the minute for its first day: an hour is long, and `5h` said the same for one.
 pub fn long(secs: i64) -> String {
     match secs {
@@ -96,8 +116,16 @@ pub fn long(secs: i64) -> String {
     }
 }
 
-/// `ph waiting`. `panes`: every pane as `ph ls --json` has it.
+/// `ph waiting [--history [TEXT]]`. `panes`: every pane as `ph ls --json` has it.
 pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> Result<String, String> {
+    if a.first().is_some_and(|w| w == "--history") {
+        let all = history(&a[1..].iter().filter(|w| *w != "--json").cloned().collect::<Vec<_>>().join(" "));
+        if as_json {
+            return Ok(json!(all).to_string());
+        }
+        let line = |i: &Item| format!("{:<34} {:<21} {}", ended(i), i.who, i.words());
+        return Ok(if all.is_empty() { "nothing left the list".into() } else { all.iter().map(line).collect::<Vec<_>>().join("\n") });
+    }
     if let Some(w) = a.iter().find(|w| *w != "--json") {
         let why = if w.starts_with('-') { format!("unknown option {w}") } else { format!("{w:?} is one word too many") };
         return Err(format!("{why}; {}", crate::rows::usage("waiting")));
