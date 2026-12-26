@@ -33,6 +33,7 @@ Written on 2026-12-26 by a Claude worker (Opus 5.6). There were 2 rounds of tria
 | **Going nowhere** | A turn limit you may set | Nothing found | Nothing found in what was read | No progress for 450 s, or 1,200 s in a tool: interrupted, parent told | Counts as ended after 2 hours |
 | **Waits for a yes** | In the main session, with the worker's name. With `-p` it is refused at once. Run | In the lead's screen, and the list shows the lead as `blocked`, `permission prompt`. Run | Over the main screen with the thread's name. Without a screen it fails | Asks in the parent's chat | By its approval rules, not studied here |
 | **Idle worker** | No process, no tokens. Run | Stays alive, no tokens, each notice wakes the lead | Idle threads can be unloaded and come back when written to | A record, no process | A record, archived later |
+| **Lead killed** | Workers die with it. On resume it is told which 3 did not finish, and can go on with the same 3. Run | Members inside it stop and do not come back. Members in panes are left over | Running child did not go on, yesterday | Workers die. The next start says "unknown, look before you repeat", and the real lead went on with the same 3. Run | After a kill it took all 3 up again by itself. 1 of them failed at that and the parent was not told in plain words. Run |
 | **State lives in** | One file per worker, and the lead's context. Seen | One file per mailbox, one per team, tasks | One file per thread, with its parent | SQLite and one text file per worker. Seen | SQLite |
 | **Kept true by** | Events, and a check at resume | Events through files | Events | Events, and a 60 s loop for the board | Events, and a 60 s sweep |
 | **A person looks in** | A row, Enter, type | The same, or its pane | `/subagents` | A list, or `tail -f` on a file. The files seen | A side panel to read; a "visible" child can be typed into |
@@ -80,6 +81,7 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 6. **Continuing the same worker worked,** by its id, with its memory.
 7. **The lead ran on after its terminal was closed.** Hermes keeps the session in a background process. An earlier lead, whose terminal was gone, took its turn up again and started 3 workers in the same folder as the new one. Nothing on the new screen was looked at for this; I saw it in the log.
 8. **An endless loop, which no brake stopped.** A mistake in my script made the lead send the same order again after each notice. It did so 27 times in 53 seconds, the last ones after the terminal had closed. Its request grew from 60,000 to 143,000 bytes. Hermes has a brake for exactly this, 3 wake-ups in a row, but only for *failed* results, and these were "completed" (seen, and read in its source). A real model would hardly repeat itself 27 times. But a brake that trusts the word "completed" does not hold a worker that is stuck.
+9. **The background process killed with 3 workers at work.** The next start delivered a notice without being asked: status before the end "running", "unrecorded outcomes remain unknown; inspect evidence before retrying side effects", with the last lines of each worker. The 3 were marked as resumable. Going on with them was tried in the second round, and worked.
 
 ### Second round, outside ph: Claude's background sessions, OpenClaw and Codex
 
@@ -112,6 +114,14 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 
 1. **It stopped after the stuck worker.** It wrote a full brief for each worker, ended its turn, was woken once with all 3 results and answered: 2 done, `slug` stuck, "Open decision". It sent nobody off again. So this morning's endless loop came from my script and not from a model. 1 run.
 2. **It said how little it knew:** the 2 "done" are "known only from the worker's own report". It did not check them, and it saw no receipt from the program, as in the morning.
+
+**Hermes after its container was killed, with 3 workers at work.** A script had started the workers, and the real Sonnet lead took over after the restart. 3 model runs. Before the restart I put a wrong half-done `total.py` in the folder.
+
+1. **The lead was told by itself,** seconds after the start: "Unrecorded outcomes remain unknown; inspect evidence before retrying side effects", with the last lines of each worker.
+2. **It went on with the same 3 workers** and did not start new ones. To each it wrote: "Your run was cut off and its outcome wasn't recorded. First check the current state [...] then finish". Whether a real worker would look first is not known, since mine were scripts and simply wrote the file again.
+3. **The program guards this too.** Each worker was told that its unfinished command is "fenced": "Repeating one identically is refused; check its effect with a read instead."
+4. **The end was right:** 2 done, by the workers' word and "I haven't verified it myself", and `slug` stuck. It did not send `slug` off again.
+5. **The person saw none of it.** "Continue the last session" had opened the session before that one. The lead worked on in the background, and the open screen did not show it.
 
 **Hermes' board, scripted workers, in a container.** 3 cards. I started each pass of the loop by hand, which its gateway otherwise does every 60 seconds.
 
@@ -187,6 +197,7 @@ Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), 
 - **Reporting.** The parent calls `sessions_yield`, which ends its turn. Each finished child wakes it, and the wake names the siblings that still work. The result says how the run ended (`ok`, `error`, `timeout`), taken from the program "and not inferred from the model's text".
 - **Stuck or waiting.** A paused child is reported as `waiting for instructions`. A run that never reports an end stops counting as active after 2 hours. The page names no watch on progress.
 - **Idle.** A helper is a record and not a process. It is archived after a time.
+- **Restart.** After an orderly stop, running children resume. After a crash they do not (seen otherwise: it took them up again): the parent gets `status=interrupted; execution=unknown` and is told to look at what changed before repeating the work. Results that were finished are delivered afterwards, once.
 - **Stopping the parent** stops its hidden helpers and not its visible children.
 - **Late truth.** If a child finishes after the parent was told that it failed, the parent gets one correction.
 - **The person spoke to a worker behind the parent's back.** [Session state awareness](https://github.com/openclaw/openclaw/blob/main/docs/concepts/session-state.md) handles this. Each session has a short log of what changed. When a person writes directly into a worker, its parent gets one notice, and can then ask "what changed since number N". That is the owner answering in a pane while the global session thinks the worker still waits.
@@ -285,11 +296,24 @@ Simpler option: none of the 4, only instructions. Today's runs show where that g
 | **The stand-in** | A script on 127.0.0.1. It played the workers. The lead was a script too, or `claude -p` with Sonnet and no tools |
 
 
+**Model runs:** 20 of 20. 4 in the morning; then 5 starts of `claude --bg` (1 of them refused before any model was asked), 1 answer through `claude attach`, 2 agent teams, 2 Codex, 6 as Hermes' lead.
+
+
 ## What nobody ran
 
+- Hermes' watch for a worker that goes nowhere (450 seconds without progress), and the same in OpenClaw.
+- OpenClaw with a real model. Its lead and workers were always scripts.
+- Hermes and its board with real workers. So nobody knows whether a real worker says "block" by itself, before it is reminded.
+- Codex' lead ended in the middle of its work, with its real model.
+- Agent teams to the last answer of the lead, resumed after a stop, or in panes of their own.
+- The tmux translator.
 
 ## Trials that remain
 
+The allowed 20 model runs are used up. None of these is needed to decide on the global session.
 
 | Trial | What it would answer |
 |---|---|
+| `claude --bg`, 10 finished and 10 stuck workers, with the owner's own settings | How often "blocked" and "done" are wrong. Seen today: 1 of 2 finished ones was wrong, and 1 of 1 stuck one was right. This is the one that matters, if ph is to use that list |
+| Hermes' board with real Sonnet workers | Does a stuck worker call "block" without a reminder? |
+| Agent teams through a translator, in a ph of its own | Which tmux commands Claude Code really sends. Only if the owner wants teams |
