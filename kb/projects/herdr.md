@@ -37,7 +37,7 @@ An id for the pane in its environment, a `--skill` command, scrollback capped in
 
 ## Plugins
 
-Run on 2026-12-25 with 0.9.3 and 0.9.5; the full account is [the herdr spike](../../.github/adrs/003-plugins/research/spikes/herdr.md). `[run]`
+Run on 2026-12-25 with 0.9.3 and 0.9.5. `[run]`
 
 - **A folder with `herdr-plugin.toml` and programs in any language.** It declares actions, panes and popups, events, link handlers and startup commands. No library: the command line is the interface. Install is from GitHub, with a preview.
 - **A new agent needs no plugin.** A program in a pane reports its own name, state and resume command.
