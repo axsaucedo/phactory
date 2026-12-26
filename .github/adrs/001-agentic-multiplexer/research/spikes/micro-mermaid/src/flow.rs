@@ -10,6 +10,9 @@ pub enum Kind {
     /// `[( )]`, as a database is drawn.
     Cylinder,
     Diamond,
+    /// Where a state diagram starts, and where it ends.
+    Start,
+    End,
     Group,
 }
 
@@ -32,9 +35,10 @@ pub struct Edge {
     pub heads: [bool; 2],
     /// False for `~~~`, which only places its boxes.
     pub seen: bool,
-    line: usize,
+    pub line: usize,
 }
 
+#[derive(Default)]
 pub struct Chart {
     /// It runs to the right, not down.
     pub right: bool,
@@ -51,16 +55,32 @@ impl Chart {
         }
         Some(node)
     }
+
+    /// What holds for every chart, looked at when all of it is read.
+    pub fn checked(self, n: usize) -> Result<Chart, Error> {
+        for e in &self.edges {
+            let inside = |a: usize, b: usize| self.nodes[a].kind == Kind::Group && self.child(Some(a), b).is_some();
+            if e.from == e.to || inside(e.from, e.to) || inside(e.to, e.from) {
+                return wrong(e.line, "an arrow from a box to itself, or to a box in it, is not drawn");
+            }
+        }
+        if self.nodes.is_empty() {
+            return wrong(n, "the diagram is empty");
+        }
+        Ok(self)
+    }
 }
 
-pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, Error> {
-    let to_right = |way: &str, n| match way.trim_end_matches(';') {
+pub fn to_right(way: &str, n: usize) -> Result<bool, Error> {
+    match way.trim().trim_end_matches(';') {
         "TD" | "TB" | "" => Ok(false),
         "LR" => Ok(true),
         w => wrong(n, format!("the direction \"{w}\" is not drawn: TD, TB and LR are")),
-    };
-    let right = to_right(way, n)?;
-    let mut c = Chart { right, nodes: Vec::new(), edges: Vec::new(), left_out: Vec::new() };
+    }
+}
+
+pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, Error> {
+    let mut c = Chart { right: to_right(way, n)?, ..Default::default() };
     // The groups that are open, each with its line.
     let mut open: Vec<(usize, usize)> = Vec::new();
     for &(n, l) in lines {
@@ -90,7 +110,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
             }
             // Colours and widths of lines. The boxes, arrows and words are right without them.
             w @ ("classDef" | "class" | "style" | "linkStyle") => c.left_out.push(Error { line: n, text: format!("\"{w}\" is left out: it is drawn without the colours of its author") }),
-            "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(l["direction".len()..].trim(), n)?),
+            "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(&l["direction".len()..], n)?),
             w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
         }
@@ -98,16 +118,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
     if let Some((_, n)) = open.last() {
         return wrong(*n, "this subgraph has no \"end\"");
     }
-    for e in &c.edges {
-        let inside = |a: usize, b: usize| c.nodes[a].kind == Kind::Group && c.child(Some(a), b).is_some();
-        if e.from == e.to || inside(e.from, e.to) || inside(e.to, e.from) {
-            return wrong(e.line, "an arrow from a box to itself, or to a box in it, is not drawn");
-        }
-    }
-    if c.nodes.is_empty() {
-        return wrong(n, "the flowchart is empty");
-    }
-    Ok(c)
+    c.checked(n)
 }
 
 /// The words of a label, in quotes or without. Mermaid refuses brackets outside of quotes, so we do too.
@@ -124,7 +135,7 @@ fn label(t: &str, n: usize) -> Result<String, Error> {
 
 impl Chart {
     /// The node of this name, made if it is new. It belongs to the innermost group that names it.
-    fn node(&mut self, id: &str, group: Option<usize>) -> usize {
+    pub fn node(&mut self, id: &str, group: Option<usize>) -> usize {
         let i = self.nodes.iter().position(|n| n.id == id).unwrap_or_else(|| {
             self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group, right: None });
             self.nodes.len() - 1

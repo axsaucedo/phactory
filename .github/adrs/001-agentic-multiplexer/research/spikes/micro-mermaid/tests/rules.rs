@@ -237,3 +237,16 @@ fn a_group_runs_its_own_way_if_no_arrow_leaves_it() {
     let outside = boxes(&place("flowchart TD\n subgraph g\n direction LR\n a --> b\n end\n c --> a"));
     assert!(outside[0].1.1 < outside[1].0.1, "as Mermaid does, it goes the way of the chart then");
 }
+
+#[test]
+fn a_state_diagram_starts_with_a_dot_and_ends_with_a_ring() {
+    let d = place("stateDiagram-v2\n [*] --> a\n a --> b: some words\n state \"Two words\" as b\n a: First\n b --> [*]\n a --> [*]");
+    let all = boxes(&d);
+    let dots: Vec<Point> = d.shapes.iter().filter_map(|s| match s { Shape::Rect { at, role: Role::Edge, .. } => Some(*at), _ => None }).collect();
+    let words: Vec<&str> = d.shapes.iter().filter_map(|s| match s { Shape::Text { text, .. } => Some(text.as_str()), _ => None }).collect();
+    assert_eq!((all.len(), dots.len()), (4, 2), "one start and one end");
+    assert!(["First", "Two words", "some words"].iter().all(|w| words.contains(w)) && words.len() == 3, "{words:?}");
+    assert!(all[0].1.1 < all[1].0.1 && all.iter().all(|b| b.0.1 <= all[3].0.1) && dots[0] == all[0].0);
+    no_faults(&d, "states");
+    assert!(error("stateDiagram-v2\n state a {\n b --> c\n }").starts_with("line 2: \"a {\""));
+}

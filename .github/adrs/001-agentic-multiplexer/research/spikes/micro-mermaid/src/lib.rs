@@ -1,5 +1,5 @@
-//! A small part of Mermaid as plain shapes: the source of a flowchart or a sequence diagram in, and
-//! rectangles, lines and words with their places out. It has no font and no colours. The caller says
+//! A small part of Mermaid as plain shapes: the source of a flowchart, a sequence or a state
+//! diagram in, and rectangles, lines and words with their places out. It has no font and no colours. The caller says
 //! how large a line of text is, and draws each shape by its role.
 //!
 //! What it does not read is an error with its line, never a picture with something missing.
@@ -7,6 +7,7 @@
 mod flow;
 mod layout;
 mod sequence;
+mod state;
 
 /// Right and down from the top left corner of the diagram.
 pub type Point = (f64, f64);
@@ -114,11 +115,15 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             let chart = flow::read((n, rest.trim()), &lines)?;
             Box::new(move |wrap| layout::place(&chart, &Words { measure, wrap }))
         }
+        "stateDiagram-v2" | "stateDiagram" if rest.is_empty() => {
+            let chart = state::read(n, &lines)?;
+            Box::new(move |wrap| layout::place(&chart, &Words { measure, wrap }))
+        }
         "sequenceDiagram" if rest.is_empty() => {
             let talk = sequence::read(&lines)?;
             Box::new(move |wrap| sequence::place(&talk, &Words { measure, wrap }))
         }
-        _ => return wrong(n, format!("\"{first}\" is not a kind of diagram that is drawn: flowchart, graph and sequenceDiagram are")),
+        _ => return wrong(n, format!("\"{first}\" is not a kind of diagram that is drawn: flowchart, graph, sequenceDiagram and stateDiagram-v2 are")),
     };
     let mut best = place(200.0);
     for wrap in [165.0, 135.0, 110.0] {

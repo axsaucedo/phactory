@@ -88,6 +88,7 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words) -> 
         }
         Kind::Stadium => (w + h * 0.4, h),
         Kind::Cylinder => (w, h + 2.0 * LID),
+        Kind::Start | Kind::End => (16.0, 16.0),
         _ => (w, h),
     };
     let (x, y) = (size.0 / 2.0, size.1 / 2.0);
@@ -101,7 +102,12 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words) -> 
             shapes.push(Shape::Polygon { points, role: Role::Node });
             shapes.push(Shape::Path { from: (0.0, LID), steps: half(LID, 1.0).skip(1).map(Step::Line).collect(), role: Role::Node, stroke: Stroke::Solid });
         }
-        k => shapes.push(rect(radius(k, h))),
+        k => shapes.push(rect(radius(k, size.1))),
+    }
+    // The dot, which is all of a start and the middle of an end. It is filled as the head of an arrow is.
+    let small = match node.kind { Kind::Start => 0.0, Kind::End => 4.0, _ => x };
+    if small < x {
+        shapes.push(Shape::Rect { at: (small, small), size: (size.0 - 2.0 * small, size.1 - 2.0 * small), radius: x - small, role: Role::Edge, stroke: Stroke::Solid });
     }
     label.put((x, if node.kind == Kind::Cylinder { y + LID / 2.0 } else { y }), Role::Node, &mut shapes);
     Part { size, shapes, gates: Vec::new() }
@@ -112,7 +118,7 @@ const LID: f64 = 7.0;
 
 fn radius(kind: Kind, high: f64) -> f64 {
     match kind {
-        Kind::Stadium => high / 2.0,
+        Kind::Stadium | Kind::Start | Kind::End => high / 2.0,
         Kind::Round => (high / 2.0).min(18.0),
         _ => 6.0,
     }
@@ -124,7 +130,7 @@ fn inset(kind: Kind, right: bool, off: f64, (across, down): Point) -> f64 {
     match kind {
         Kind::Diamond => off / half * down / 2.0,
         Kind::Cylinder if !right => LID * (1.0 - (1.0 - (off / half).powi(2)).max(0.0).sqrt()),
-        Kind::Stadium | Kind::Round => {
+        Kind::Stadium | Kind::Round | Kind::Start | Kind::End => {
             let r = radius(kind, if right { across } else { down });
             r - (r * r - (off - half + r).max(0.0).powi(2)).max(0.0).sqrt()
         }
