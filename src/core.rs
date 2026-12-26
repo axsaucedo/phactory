@@ -68,6 +68,8 @@ fn still(n: usize) -> String {
 const LONGEST: usize = 100;
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
+/// A pane that he steps out of sooner than this, with nothing typed in it, was only on the way.
+const STAYED: Duration = Duration::from_millis(500);
 /// Requests to stop whose answer is not written yet: server.rs writes it on a thread of its own.
 pub static OWED: AtomicUsize = AtomicUsize::new(0);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
@@ -108,6 +110,20 @@ pub enum Msg {
     /// The load of the Mac, and whether it still knows who we are.
     Mac(f64, bool),
     Shutdown,
+}
+
+/// Where he has been, as Vim's jump list: `C-a o` goes back in it and `C-a O` forward. Each
+/// pane is in it once, so it is never longer than there are panes.
+#[derive(Default)]
+struct Trail {
+    back: Vec<PaneId>,
+    here: Option<PaneId>,
+    /// The next one is last.
+    ahead: Vec<PaneId>,
+    /// When he came here. None if by `C-a o` or `C-a O`: then it counts, however soon he leaves.
+    came: Option<Instant>,
+    /// He is leaving by a step to the neighbour, and not by a jump, which counts from anywhere.
+    step: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -239,6 +255,7 @@ pub struct Core {
     unread: Vec<String>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
+    trail: Trail,
     /// A pane rang the bell since the last frame.
     bell: bool,
     /// Text copied since the last frame, by him or by a program in a pane,
@@ -351,6 +368,7 @@ impl Core {
             news: news::News::new(),
             log: None,
             last: None,
+            trail: Trail::default(),
             jumped: None,
             notify: Notify::new(None, ""),
             notice: None,
@@ -1482,6 +1500,44 @@ impl Core {
             let here = f.and_then(|id| self.panes.get(&id)).filter(waits).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
             self.say(&rows::keyed("C-a N", self.leader), say.into());
+        }
+    }
+
+    /// Whoever moved him, it is seen here: a key, a click, an agent, a pane that closed.
+    fn note_trail(&mut self) {
+        let step = std::mem::take(&mut self.trail.step);
+        let Some(now) = self.front().filter(|f| self.trail.here != Some(*f)) else { return };
+        let mut t = std::mem::take(&mut self.trail);
+        // If the one he was in has closed, he did not move, and the way forward stays.
+        if let Some(was) = t.here.filter(|p| self.tab_of(*p).is_some()) {
+            t.ahead.clear();
+            let typed = self.panes.get(&self.top(was)).and_then(|p| p.typed);
+            if !step || t.came.is_none_or(|c| c.elapsed() >= STAYED || typed.is_some_and(|k| k >= c)) {
+                t.back.push(was);
+            }
+        }
+        for l in [&mut t.back, &mut t.ahead] {
+            l.retain(|p| *p != now && self.tab_of(*p).is_some());
+        }
+        (t.here, t.came) = (Some(now), Some(Instant::now()));
+        self.trail = t;
+    }
+
+    /// `C-a o`, and `C-a O` for the way forward again.
+    fn retrace(&mut self, back: bool) {
+        let mut t = std::mem::take(&mut self.trail);
+        let (from, to) = if back { (&mut t.back, &mut t.ahead) } else { (&mut t.ahead, &mut t.back) };
+        from.retain(|p| self.tab_of(*p).is_some());
+        let next = from.pop();
+        if next.is_some() {
+            to.extend(t.here);
+            (t.here, t.came) = (next, None);
+        }
+        self.trail = t;
+        match next {
+            Some(id) => self.focus_pane(id),
+            None if back => self.say(&rows::keyed("C-a o", self.leader), "no pane to go back to".into()),
+            None => self.say(&rows::keyed("C-a O", self.leader), "no pane to go forward to".into()),
         }
     }
 

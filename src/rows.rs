@@ -162,6 +162,8 @@ pub const KEYS: &[KeyRow] = &[
     k("C-l", On::Any, "ph move right PANE", "go to the pane on the right, round through the sidebar as well"),
     k("C-Backslash", On::Any, "ph press C-Backslash", "back to the pane you moved from"),
     k("C-a h j k l", On::Read, "ph resize PANE left", "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
+    k("C-a o", On::Any, "ph press C-a o", "back to the pane you were in before, in any tab; again, one further back"),
+    k("C-a O", On::Any, "ph press C-a O", "forward again, after C-a o"),
     k("C-a N", On::Any, "ph focus --waiting", "go to the next pane that waits for you"),
     k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
     k("C-a /", On::Any, "ph press C-a /", "search the panes, by a word or a tab's number: in the sidebar, or without one in the overview"),

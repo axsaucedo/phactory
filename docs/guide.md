@@ -59,6 +59,13 @@ Without the shader the line of a pane has the same colours and stands still, and
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
+### Where you were
+
+`C-a o` goes back through the panes you have been in, across tabs, and `C-a O` (with shift) forward again. It does not matter how you left: by a key, a click, the sidebar, or because an agent or ph moved you. If you go back and then somewhere new, the way forward is gone.
+
+A pane that you only step through with `C-h/j/k/l` is left out: one you are in for less than half a second, without typing. So after a jump to another tab and a few quick steps there, one `C-a o` is back where you jumped from, and `C-a O` where your steps ended. Each pane is in the list once, at your last visit, and one that you closed is skipped. All your windows share the list, as they share the pane you are in, and a restart of ph empties it. When there is nowhere left to go, the status line says so.
+
+
 ## Who is waiting
 
 

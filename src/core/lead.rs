@@ -51,11 +51,12 @@ impl Core {
         }
     }
 
-    /// Where he is while that is not the lead, to lead him back there.
+    /// Where he is while that is not the lead, to lead him back there, and where he has been.
     pub(super) fn note_place(&mut self) {
         if self.lead_tab() != Some(self.cur) {
             self.lead.from = self.front();
         }
+        self.note_trail();
     }
 
     /// Where he goes if the lead's pane `id` closes in front of him.
