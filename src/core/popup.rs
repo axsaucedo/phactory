@@ -30,6 +30,8 @@ pub(super) struct Over {
     pub(super) title: String,
     /// The pane under it was zoomed before the page came, and is again when it goes.
     zoomed: bool,
+    /// He has put it back on its pane himself (`Core::widen`).
+    pub(super) kept: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,6 +61,8 @@ pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
 /// A zoomed pane: nearly all, with the tab it is of in view round it.
 const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
 const FULL: Shape = Shape { size: (100, 100), at: (50, 50) };
+/// A page with fewer columns than this is not readable.
+const READABLE: i32 = 60;
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -147,12 +151,23 @@ impl Core {
         }
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = true;
-            p.over = Some(Over { on, title, zoomed });
+            p.over = Some(Over { on, title, zoomed, kept: false });
         }
         self.settle(on);
         self.relayout();
         self.mark_seen();
         Ok(id)
+    }
+
+    /// He comes to a page: over a pane that is too narrow to read in, it has the whole window. Not
+    /// before, since nothing comes in front of him.
+    pub(super) fn widen(&mut self, id: PaneId) {
+        let Some(on) = self.panes.get(&id).and_then(|p| p.over.as_ref()).filter(|o| !o.kept && self.side_keys.is_none()).map(|o| o.on) else { return };
+        let Some(ti) = self.tab_of(on) else { return };
+        if self.tabs[ti].zoom.is_none() && self.tab_boxes(ti).get(&on).is_some_and(|b| layout::inner(*b, self.pad()).w < READABLE) {
+            self.tabs[ti].zoom = Some(on);
+            self.relayout();
+        }
     }
 
     /// Whether the zoom of a pane ends with the page over it.

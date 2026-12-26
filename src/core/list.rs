@@ -522,7 +522,7 @@ impl Core {
     fn enter_side(&mut self) {
         // A page that has the whole window lies over it.
         if self.covers().is_some() {
-            self.tabs[self.cur].zoom = None;
+            (self.tabs[self.cur].zoom, self.came_to) = (None, None);
             self.relayout();
         }
         self.side_keys = self.front().map(|at| List { at, ..Default::default() });

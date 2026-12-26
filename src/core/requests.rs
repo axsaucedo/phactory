@@ -743,15 +743,15 @@ impl Core {
 
     /// `ph zoom`: `on`, `off`, or the other of the two. It is in front in its tab
     /// then, and that tab stays where it is.
-    fn zoom(&mut self, id: PaneId, to: &str) -> Result<(), String> {
+    pub(super) fn zoom(&mut self, id: PaneId, to: &str) -> Result<(), String> {
         if self.leaves() == Some(id) && self.zoom_page(to) {
             return Ok(());
         }
         let id = self.under(id);
         let ti = self.tab_of(id).ok_or("the popup cannot be zoomed")?;
-        let page = self.page_on(id).is_some();
+        let page = self.page_on(id);
         let t = &mut self.tabs[ti];
-        if matches!(t.root, layout::Node::Leaf(_)) && !page {
+        if matches!(t.root, layout::Node::Leaf(_)) && page.is_none() {
             return Err("it is alone in its tab, and has all of it".into());
         }
         let on = if to.is_empty() { t.zoom != Some(id) } else { to == "on" };
@@ -759,6 +759,8 @@ impl Core {
             (t.active, t.zoom) = (id, Some(id));
         } else {
             t.zoom = t.zoom.filter(|z| *z != id);
+            // He wants it there, however narrow.
+            page.and_then(|p| self.panes.get_mut(&p)?.over.as_mut()).into_iter().for_each(|o| o.kept = true);
         }
         self.relayout();
         self.mark_seen();

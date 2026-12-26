@@ -497,10 +497,7 @@ impl Core {
             self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane floats over the tab, and again back.
-            if let Some(t) = self.tabs.get_mut(self.cur) {
-                t.zoom = if t.zoom.is_some() { None } else { Some(t.active) };
-            }
-            self.relayout();
+            let _ = self.zoom(f.unwrap_or_default(), ""); // alone in its tab it has nothing to get
         } else if k.text == "!" && f.is_some() {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
                 self.unhandled += 1;

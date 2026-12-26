@@ -1,0 +1,59 @@
+# Under 60 columns a page is not readable, so over such a pane it has the whole window as soon as he
+# is there: at once if he ran `ph view` himself, and when he comes to it if an agent opened it, since
+# nothing comes in front of him. C-a z puts it back on its pane all the same. The owner, 2026-12-26,
+# agreed to a proposal with "Under about 60 columns a page is not readable, so there it would open
+# over the tab".
+ref: own
+newtab S /bin/sh
+write doc.md "# Plan\n\nFirst we build it."
+write view.sh "PH_PANE=$1 $PH_BIN view doc.md"
+term G 123 40 +shader
+expect clients=1 tabs=1
+split S h B /bin/sh
+focus S
+# 60 columns are enough, 59 are not.
+expect S.size=60x36 B.size=59x36
+phrun V view doc.md
+expect focus=p3 p3.over=S p3.size=60x36 tab.1.zoom=
+termkeys G q
+expect focus=S
+focus B
+phrun V view doc.md
+expect focus=p4 p4.over=B tab.1.zoom=B p4.box=0,1,123,38 G.screen~="c note"
+# Back on its pane if he wants that, and there it stays, also when he has been elsewhere.
+termkeys G C-a z
+expect tab.1.zoom= p4.size=59x36 focus=p4
+termkeys G C-h
+expect focus=S
+termkeys G C-l
+expect focus=p4 tab.1.zoom= p4.size=59x36
+termkeys G q
+expect focus=B tab.1.zoom= B.size=59x36
+# An agent opens one there while he is in the pane beside it: it waits in its place.
+focus S
+say S clear; sh view.sh B
+expect focus=S p5.over=B p5.size=59x36 tab.1.zoom= B.state=blocked B.msg="read doc.md"
+termkeys G C-l
+expect focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+termkeys G C-h
+expect focus=S tab.1.zoom= p5.size=59x36 p5.over=B
+# And while he is in another tab.
+newtab T /bin/sh
+tab 2
+expect focus=T tab.1.zoom=
+termkeys G C-a N
+expect focus=p5 active=1 tab.1.zoom=B p5.size=121x36
+# From the sidebar he comes to it as from anywhere.
+phrun R look group=tabs sidebar=on width=30
+termkeys G C-h
+expect focus=S
+termkeys G C-h
+expect side_at=S
+termkeys G C-l C-l
+expect focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+termkeys G C-a m
+expect tab.1.zoom= side_at=B
+termkeys G Escape
+expect side_at= focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+termkeys G q
+expect focus=B tab.1.zoom= tab.1.panes=S,B B.state=none

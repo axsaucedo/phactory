@@ -1388,6 +1388,7 @@ impl Core {
             if self.came_to.replace(id) != Some(id) {
                 self.notify.seen(id);
                 self.notify.seen(self.under(id)); // that a page waits there
+                self.widen(id);
             }
         }
     }
