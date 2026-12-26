@@ -1,0 +1,35 @@
+# The screen: who waits on top with the reason, the sessions under their projects with state, since
+# when and +N, the workers' names only when a row is opened. A key or a click goes to a session.
+ref: acceptance.md V1; the owner: "brings the structure of the subagents in a way that makes sense for the human, whilst keeping the other details under the background"
+size 150 40
+newtab A fake:claude agent
+newtab B fake:claude agent
+phrun R rename-tab 1 parser
+phrun R rename-tab 2 docs
+say A report state=working,app=claude-code
+say A report state=working,app=claude-code,id=a1,title=writer one
+say A report state=working,app=claude-code,id=a2,title=writer two
+phrun H harness
+expect@10 lead.text~="◐ parser" lead.text~="working now +2" lead.text!~="writer one" lead.text!~="waits for you"
+type lead "\x1b[B\x1b[C"
+expect lead.text~="◐ writer one" lead.text~="◐ writer two" lead.text~="enter go there"
+type lead "\x1b[D"
+expect lead.text!~="writer one"
+type lead "\r"
+expect focus=A
+say B ask
+focus lead
+expect@5 lead.text~="▲ 1 waits for you" lead.text~="permission: edit main.go"
+# In a narrow pane it is one above the other.
+size 80 30
+expect@5 lead.text~="▲ docs" lead.text~="φ 1 is working" lead.text~="say what you want"
+# The first row under "waits for you" is the third of the pane, and a click goes there.
+type lead "\x1b[<0;8;4M\x1b[<0;8;4m"
+expect focus=B
+# Who has waited longest is on top, not who has the first tab.
+sleep 1100
+say A finish
+say A ask
+size 150 40
+focus lead
+expect@5 lead.text~="▲ 2 waits for you" lead.text~="▲ docs  now\n"

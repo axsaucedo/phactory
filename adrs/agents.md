@@ -263,6 +263,10 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 `Trigger` is `clock` or `manual`, a field of its own so that "after another run" and "try again" can come. They are not built. What he sees of automations besides the pane of a run is the list of `C-a a` and the count in the sidebar (`client.md`).
 
+
+
+
+
 ## The Mac is ph's business while agents work on it
 
 
