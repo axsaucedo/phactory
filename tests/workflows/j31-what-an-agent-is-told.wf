@@ -1,0 +1,36 @@
+# An agent that ph starts has the standing rules at the end of its system prompt, with who its master is and where its
+# brief is. There are three: master (the phantom), coordinator and worker. What a person starts has none, only the standing rules of their own file.
+# also in the system prompt append", and that they should "use the master / slave pattern or equivalent". Claude Code
+# takes it as a flag, Codex as a setting, and Copilot has nothing of the kind: it has the rules in its file only.
+ref: own
+size 120 40
+newtab S /bin/sh
+newtab M /bin/sh
+say M claude --session-id main-1
+expect@5 M.session=main-1
+write shop.md "fix the cart"
+# From a session: that one is the master, and the brief is the file that the prompt names.
+say M quit
+expect M.text~="bye"
+write go.sh "sleep 1; $PH_BIN new -n W claude --session-id kid-1 \"Read your brief at $PH_DIR/shop.md and follow it.\"; $PH_BIN quick \"count the words id=q-1\"; $PH_BIN new -n X codex \"count the lines\""
+say M sh go.sh & claude --resume main-1
+expect@8 W.session=kid-1
+expect@5 told-W~="these rules ALWAYS apply" told-W~="You MUST ALWAYS" told-W~="Your master is the session in pane `M`" told-W~="ph tell M" told-W~="/shop.md`.** Read all of it"
+expect@5 p4.session=q-1 told-p4~="Your master is the session in pane `M`" told-p4!~="Your brief is" p4.text~="told)\""
+expect@5 told-X~="developer_instructions=\"# You run inside ph" told-X~="pane `M`"
+# What it was started with is told as it was given, so a restart and ph ls --json have no word of ours.
+phrun J ls --json
+expect J.out!~="append-system-prompt" J.out!~="developer_instructions"
+# An automation has no master to report to, and its prompt says how it ends.
+phrun U auto add scan --when "weekly sat 09:00" "look for dead links id=a-1"
+phrun U auto run scan
+expect@8 scan.session=a-1 told-scan~="automation `scan` started this session" told-scan!~="Your master is"
+# From his own shell: he is the master.
+say S clear; $PH_BIN new -n Y claude --session-id his-1
+expect@5 told-Y~="Your master is the owner" told-Y!~="PROOF IN ONE LINE"
+# A text of the caller's own stays, and an agent's own command gets none.
+phrun N new -n Z claude --append-system-prompt MINE
+expect@5 told-Z=MINE
+# A setting of his own in Codex would be lost, so then ph adds nothing.
+say S clear; mkdir -p codex; echo "developer_instructions = 'mine'" >> codex/config.toml; $PH_BIN new -n V codex --yolo; sleep 1; ls told-V
+expect@5 S.text~="told-V: No such file"

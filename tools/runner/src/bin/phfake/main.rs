@@ -22,7 +22,8 @@
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. A prompt can follow what resumes
-//!                   a session too, and --model ID before either is left out. As claude it refuses to resume
+//!                   a session too, and --model ID before either is left out. What ph adds to its system prompt
+//!                   goes to $PH_DIR/told-PANE. As claude it refuses to resume
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
@@ -932,6 +933,12 @@ fn main() {
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if let Some(i) = argv.iter().position(|a| a == "--model").filter(|_| agent) {
         argv.drain(i..i + 2);
+    }
+    // What ph adds to the system prompt: kept beside the socket for a workflow to read, as told-PANE.
+    if let Some(i) = argv.iter().position(|a| a == "--append-system-prompt" || a == "-c").filter(|i| agent && argv.len() > i + 1) {
+        let said: Vec<String> = argv.drain(i..i + 2).collect();
+        let of = |n: &str| std::env::var(n).unwrap_or_default();
+        let _ = write_file(&format!("{}/told-{}", of("PH_DIR"), of("PH_PANE")), said[1].as_bytes(), 0o600);
     }
     let mut f = FakeProg { kind: argv.get(1).cloned().unwrap_or("sh".into()), ..Default::default() };
     // Started under an agent's name with no mode (`claude --resume S`, as a

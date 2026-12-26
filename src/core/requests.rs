@@ -238,7 +238,9 @@ impl Core {
                 // Beside the popup is beside what it floats over.
                 let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
                 let was = self.view();
-                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env)) {
+                // Who gave the command, if that is a session and not a shell of his: the new one's master.
+                let master = self.panes.values().find(|p| p.name == r.from && (p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some())).map(|p| (crate::told::MASTER, p.name.clone()));
+                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env.into_iter().chain(master).collect::<Vec<_>>())) {
                     Ok(id) => {
                         self.opened(id, &r);
                         // A pane opened by an agent (from a pane), or by a program that

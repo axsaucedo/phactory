@@ -33,6 +33,7 @@ mod setup;
 mod stream;
 mod tell;
 mod temp;
+mod told;
 mod view;
 mod vt;
 mod waiting;
@@ -427,6 +428,10 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
+        "told" => {
+            told::print(&arg(1));
+            0
+        }
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
         "phantom-wait" => lead::wait::hook(),
