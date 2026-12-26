@@ -80,6 +80,8 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
+The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
+
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
 
 ```sh

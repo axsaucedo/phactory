@@ -78,7 +78,7 @@ struct SavedPane {
     needs: String,
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`, `ph awake`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -97,6 +97,9 @@ pub struct Settings {
     /// What starts the lead; empty without one.
     #[serde(default)]
     lead: String,
+    /// `on` or `working`; empty while ph does not keep the Mac awake.
+    #[serde(default)]
+    awake: String,
 }
 
 impl Core {
@@ -146,11 +149,12 @@ impl Core {
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
         self.lead.cmd = s.lead;
+        self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -339,6 +343,10 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// An agent started with --session-id X comes back with --resume X, or as it
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
+    // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
+    if argv.get(1).is_some_and(|a| a == "lead-run" || a == "harness") {
+        return Some(argv.to_vec());
+    }
     let i = argv.iter().position(|a| a == "--session-id")?;
     let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
     let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });

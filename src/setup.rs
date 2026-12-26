@@ -10,6 +10,7 @@
 // the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;
+use crate::lead;
 use crate::marks;
 use crate::notify;
 use crate::proc;
@@ -41,7 +42,8 @@ const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --agai
   FLAG: --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust, or --all of them
         --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
-ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook]";
+ph setup --lead
+ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook] | lead";
 /// A word for some flags. What is in none of them: a cdp of his own is
 /// replaced only by his yes, and the look's defaults are what ph has anyway.
 const PROFILES: [(&str, &str); 3] = [
@@ -1905,6 +1907,24 @@ pub fn main(a: &[String]) -> i32 {
         2
     };
     catch_stop();
+    // By itself, and in none of the profiles: it changes nothing of his.
+    let lead = match a.iter().map(|w| w.trim_start_matches("--")).collect::<Vec<_>>()[..] {
+        ["lead"] => Some(lead::setup()),
+        ["undo", "lead"] => Some(lead::undo()),
+        _ => None,
+    };
+    if let Some(done) = lead {
+        return done.map_or_else(
+            |e| {
+                eprintln!("ph: {e}");
+                1
+            },
+            |t| {
+                print!("{t}");
+                0
+            },
+        );
+    }
     match a.first().map(String::as_str) {
         None if terminal() => return walk(),
         None => return check(false),

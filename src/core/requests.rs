@@ -589,6 +589,11 @@ impl Core {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
+            // `ph awake`: `text` is on, off or working, or nothing to only say which it is.
+            "awake" => match self.change_awake(&r.text) {
+                Ok(said) => Reply::text(said.into()),
+                Err(e) => Reply::err(e),
+            },
             // `ph notify`: what is set about notifications (`text`: mode=on wait=10
             // changes it), how many went today and where the log is.
             "notify" => match self.notify.request(&r.text) {
@@ -775,7 +780,7 @@ impl Core {
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients, "pictures": self.ui.iter().any(|c| c.pictures),
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
-            "looking": self.clients > 0 && self.term_focus,
+            "looking": self.clients > 0 && self.term_focus, "awake": self.is_awake(),
         });
         // The overview: the columns of the sidebar, and what is selected in it
         // and in the popup while they have the keys, and which list that popup has.

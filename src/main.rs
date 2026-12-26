@@ -12,6 +12,7 @@ mod fx;
 mod index;
 mod input;
 mod layout;
+mod lead;
 mod look;
 mod marks;
 mod notes;
@@ -300,6 +301,7 @@ fn main() {
         }
         "keys" => find::finder(&a[1..], "?"),
         "lead" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
+        "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
@@ -357,6 +359,12 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
+        "lead-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
+        "lead-run" => lead::run(),
+        "lead-state" => {
+            lead::tell(flag("--hook"));
+            0
+        }
         "look" => match find::pins(&without_json(&a[1..])) {
             Err(e) => fail(&e),
             Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
@@ -653,7 +661,7 @@ fn ls(as_json: bool) -> i32 {
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
-    println!("session: {}, {} ({attached})", count(count_tabs, "tab"), count(panes, "pane"));
+    println!("session: {}, {} ({attached}){}", count(count_tabs, "tab"), count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
     if let Some(t) = rows::stuck(&stuck) {
         println!("{t}");
     }

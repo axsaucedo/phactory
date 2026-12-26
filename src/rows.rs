@@ -241,8 +241,9 @@ const ARRANGE: &str = "Arrange and close";
 const FIND: &str = "Find past sessions and projects";
 const TEMP: &str = "Temporary work";
 const AUTO: &str = "Automations";
+const MAC: &str = "The Mac";
 const PERSON: &str = "For the person at the screen";
-const GROUPS: [&str; 8] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, PERSON];
+const GROUPS: [&str; 9] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, MAC, PERSON];
 
 const fn c(group: &'static str, usage: &'static str, prints: &'static str, json: &'static str, does: &'static str) -> Command {
     Command { group, usage, does, prints, json }
@@ -302,6 +303,7 @@ pub const COMMANDS: &[Command] = &[
     c(FIND, "find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]", "one a line, its id first, the best match first", r#"[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]"#, "agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open)"),
     c(FIND, "show <id>", "the text", r#"as find for this one, with "prompts" and "reply"; a project has "all", its sessions"#, "what a session was about, or what happened in a project"),
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
+    c(MAC, "awake [on | off | working]", "on, off or working, and with working whether it is awake now", "", "keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep"),
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
@@ -321,6 +323,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; before you have set anything up also what each would change. Changes nothing"),
     c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify four hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
+    c(PERSON, "setup --lead", "", "", "make the lead: the one session behind the φ that runs your others, which is Claude Code in a folder of its own, ~/.ph/lead, with its instructions, one hook that tells it how things stand, and the notes it keeps in Markdown. Nothing outside that folder is changed; --undo lead leaves the notes"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
     c(PERSON, "version", "", "", "which version of ph this is, as ph 0.1.0; so does ph --version"),
@@ -328,7 +331,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 8] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window"];
+pub const HIDDEN: [&str; 11] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "lead-open", "lead-run", "lead-state"];
 
 impl Command {
     pub fn name(&self) -> &'static str {

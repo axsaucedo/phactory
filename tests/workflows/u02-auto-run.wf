@@ -46,6 +46,10 @@ expect G.out~="Run the weekly dependency check skill" G.out~="all done"
 phrun J auto log deps-check --json
 expect J.out~="\"scheduled_at\":" J.out~="/auto/runs/deps-check-20261226-0900/log\"" J.out~="\"model\":\"claude-opus-5-6\"" J.out~="\"counters\":null"
 newtab F /bin/sh
+# Its shell stays, but nothing keeps the Mac awake for it any more.
+write up.sh "kill -0 $(cat awake.pid) 2>/dev/null && echo held || echo gone"
+say F sh up.sh
+expect F.text~="\ngone"
 say F ls auto/runs/deps-check-20261226-0900
 expect F.text~="log" F.text~="prompt" F.text~="run.json"
 # The next one takes the place of that pane.

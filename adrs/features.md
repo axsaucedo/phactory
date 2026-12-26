@@ -247,6 +247,12 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
 
+## The Mac under it
+
+| What you can do, and why | How | Proof |
+|---|---|---|
+| Leave, and find the Mac awake and its screen unlocked, always or only while an agent works. The bottom right says `awake` while it is. | `ph awake on`, `working`, `off`; `ph awake` says which | `mac1`, `mac2`, with a fake in place of `caffeinate`. Not tried for a night. |
+
 ## Speed
 
 | What you can do, and why | How | Proof |
