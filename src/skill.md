@@ -84,6 +84,8 @@ The Mac is shared by all sessions, and enough of them building at once have brou
 
 The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
 
+`ph wait --any` and `ph waiting` also name no pane when the Mac itself is in trouble: `needs: the load reached 113`. Then start nothing new, and have the sessions stop what they can. A login that is lost is the owner's to get back: `git push` and the agents' own logins fail until he has run `ph restart` in a new window.
+
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
 
 ```sh

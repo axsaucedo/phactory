@@ -67,9 +67,13 @@ pub(super) fn one_line(s: &str) -> String {
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
-    pub(super) fn wait(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+    pub(super) fn wait(&mut self, mut r: Req, reply: SyncSender<Option<Reply>>) {
         let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
         if r.any {
+            // Events of the asking pane are left out, and those of the Mac have no pane either.
+            if r.from.is_empty() {
+                r.from = "no pane".into();
+            }
             self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline, reply });
             return self.end_waits();
         }
@@ -788,6 +792,9 @@ impl Core {
         if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
+        }
+        if let Some((needs, since)) = self.mac_needs() {
+            s["mac"] = json!({"needs": needs, "since": since});
         }
         let stuck = self.stuck();
         if !stuck.is_empty() {

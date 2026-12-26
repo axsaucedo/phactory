@@ -124,6 +124,17 @@ pub fn mains() -> Option<bool> {
     }
 }
 
+/// Whether macOS still knows who we are. After a sign-out it does not: what goes on running
+/// then has a number and no name, and no program in it can log in anywhere. This can take
+/// its time. PH_LOGIN_FILE names a file that says `gone` instead, for the tests.
+pub fn login() -> bool {
+    if let Some(f) = std::env::var_os("PH_LOGIN_FILE") {
+        return std::fs::read_to_string(f).map_or(true, |t| t.trim() != "gone");
+    }
+    // SAFETY: only asked whether there is an answer; nothing is read from it.
+    unsafe { !libc::getpwuid(libc::getuid()).is_null() }
+}
+
 /// The load of the last minute, if it can be told. PH_LOAD_FILE names a file with the
 /// number instead, for the tests; there no file is a machine that cannot tell.
 pub fn load() -> Option<f64> {
