@@ -17,7 +17,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 TMP = HERE.parent / "tmp"
 PURPLE, PINK, BLUE = "#a870ff", "#ff5e87", "#00b0ff"  # src/look.rs, the theme `purple`
 INK, NIGHT, PAPER, SNOW = "#22182f", "#0e0a16", "#ffffff", "#f4efff"
-STATES = {"idle": "#8a8a8a", "working": "#4fa3ff", "waiting": "#ffd648", "done": "#6cff9e", "failed": "#ff5c5c"}  # draw::state_hue
+STATES = {"idle": "#8a8a8a", "working": "#4fa3ff", "waiting": "#ffd648", "done": "#6cff9e", "failed": "#ff8080"}  # draw::state_hue
 SIZES = (16, 32, 64, 128, 256, 512, 1024)
 
 
@@ -251,7 +251,7 @@ def wordmarks():
 # comes up behind her, so that its fin stands free and says what she is.
 SKIN, HAIR, TAIL, SCALE = "#ffd9bd", "#ff9f2e", "#16c79a", "#0b9a78"
 FISH = "M27 60C24 92 44 111 70 110C95 109 107 92 106 60L96 60C96 82 86 90 74 90C62 90 56 78 55 60Z"
-FIN = "M101 74C84 68 74 54 76 36C88 39 97 46 101 56C105 46 114 38 127 36C129 54 118 68 101 74Z"
+FIN = "M101 74C118 68 129 54 127 36C114 38 105 46 101 56C97 46 88 39 76 36C74 54 84 68 101 74Z"
 LOCKS = "M40 4C62 0 70 18 65 34C62 46 72 54 66 68C54 70 46 58 46 44Z"
 CHEST = "M35 36H47C48 48 54 53 55 63H28C28 53 34 48 35 36Z"
 FRINGE = "M22 21C22 0 57 0 58 25C48 23 39 18 35 11C33 16 29 20 22 21Z"
@@ -329,7 +329,7 @@ def icon(name, inside):
 
 def icons():
     icon("phantom/app-icon", at(108, 104, 304, ghost(RAINBOW, 1.12)))
-    icon("micro-mermaid/app-icon", f'<g transform="translate(76 62) scale(.72)">{visit(RAINBOW, True)}</g>')
+    icon("micro-mermaid/app-icon", f'<g transform="translate(92 84) scale(.64)">{visit(RAINBOW, True)}</g>')
     for ground, tail in ((PAPER, "light"), (NIGHT, "dark")):
         sheet(f"icons-{tail}", [shot(f"{d}/app-icon", n, ground) for n in (256, 64, 32) for d in ("phantom", "micro-mermaid")], 6, ground)
 
@@ -337,12 +337,12 @@ def icons():
 def banners():
     """1280 x 320 for the top of a README, dark on every page, with round corners."""
     floor = f'<rect width="1280" height="320" rx="28" fill="{NIGHT}"/>'
-    ghosts = "".join(f'<g opacity="{o}">{at(x, 45, 230, ghost(RAINBOW, turn=TURN, on="") if o == 1 else f"""<path transform="rotate({TURN} 256 256)" fill="{RAINBOW}" d="{BODY}"/>""")}</g>' for x, o in ((82, 0.1), (128, 0.18), (176, 0.3), (228, 1)))
-    text = words("φactory", 516, 178, 0.8, 26, SNOW) + words("Phantom Factory", 520, 268, 0.3, 24, SOFT[NIGHT], 52)
+    ghosts = "".join(f'<g opacity="{o}">{at(x, 45, 230, ghost(RAINBOW, turn=TURN, on="") if o == 1 else f"""<path transform="rotate({TURN} 256 256)" fill="{RAINBOW}" d="{BODY}"/>""")}</g>' for x, o in ((92, 0.1), (138, 0.18), (186, 0.3), (238, 1)))
+    text = words("φactory", 540, 166, 0.68, 27, SNOW) + words("Phantom Factory", 542, 260, 0.25, 24, SOFT[NIGHT], 52)
     svg("wordmark/phactory-banner", rainbow() + LETTER + floor + ghosts + text, 1280, 320)
-    size = 0.62
-    text = words("micro-mermaid", 470, 172, size, 26, SNOW, 40) + words("pure Rust", 474, 248, 0.3, 24, SOFT[NIGHT], 52)
-    svg("wordmark/micro-mermaid-banner", rainbow() + floor + f'<g transform="translate(92 -28) scale(.72)">{visit(RAINBOW)}</g>' + text, 1280, 320)
+    size = 720 / wide("micro-mermaid", 1, 42)
+    text = words("micro-mermaid", 484, 176, size, 26, SNOW, 42) + words("pure Rust", 487, 250, 0.25, 24, SOFT[NIGHT], 52)
+    svg("wordmark/micro-mermaid-banner", rainbow() + floor + f'<g transform="translate(62 -26) scale(.74)">{visit(RAINBOW)}</g>' + text, 1280, 320)
     for name in ("phactory", "micro-mermaid"):
         png(f"wordmark/{name}-banner", 2560)
     for ground, ink, tail in ((NIGHT, SNOW, "dark"), (PAPER, INK, "light")):
@@ -418,8 +418,6 @@ BIG = """
 ##########################..
 #########..#############....
 .######......####..#####....
-..............##....####....
-....................####....
 .....................##....."""
 MIDDLE = """
 ......######..
@@ -455,7 +453,7 @@ def terminal():
     # Each line in two parts: what has the rainbow, and what is plain.
     phi_wide = len(BLOCK["φ"].split("|")[0])
     forms = {
-        "line": [("▄█••▌ φ", "actory")],
+        "line": [("~(••) φ", "actory")],
         "banner": [(g + "   ", t) for g, t in zip(middle, ("", "φactory", "Phantom Factory", "", ""))],
         "first-screen": [(g + "   ", t) for g, t in zip(big, side)],
     }
@@ -463,10 +461,10 @@ def terminal():
         text = [(a + b).rstrip() for a, b in lines]
         (HERE / "terminal" / f"{form}.txt").write_text("\n".join(text) + "\n")
         # Set as text in Menlo and not cell by cell: what does not line up shows.
-        w, h = max(map(len, text)) * 12.04 + 48, len(lines) * 23.28 + 40
+        w, h = max(map(len, text)) * 12.04 + 48, len(lines) * 20.4 + 40
         s = rainbow("term", 20, 0, 20 + 12 * (28 if form == "first-screen" else 16 if form == "banner" else 8), h)
         for i, (a, b) in enumerate(lines):
-            y = 20 + 18.6 + i * 23.28
+            y = 20 + 17 + i * 20.4
             cut = phi_wide if form == "first-screen" and b and b in name else 1 if b.startswith("φ") else 0
             s += f'<text x="24" y="{y:.2f}" xml:space="preserve" font-family="Menlo" font-size="20" fill="{SNOW}"><tspan fill="url(#term)">{a}</tspan><tspan fill="{PURPLE}">{b[:cut]}</tspan>{b[cut:]}</text>'
         svg(f"terminal/{form}", f'<rect width="{w:.0f}" height="{h:.0f}" rx="12" fill="{NIGHT}"/>' + s, round(w), round(h))

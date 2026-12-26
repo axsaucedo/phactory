@@ -1,4 +1,6 @@
-# The phantom, mascot of the Phantom Factory
+# The first round: candidates for the mascot
+
+This is the page as it was when you chose A. The chosen brand is in [branding/](../README.md).
 
 Everything here is a draft for you to choose from. Nothing in ph uses it yet.
 
@@ -174,4 +176,4 @@ All of it was drawn for this page from numbers, with nothing traced and nothing 
 
 ## Files
 
-Each ghost is `phantom-a.svg` (rainbow), `phantom-a-flat.svg` and `phantom-a-outline.svg`, and each of these with `-dark`. For A and B there are also `-16`, `-32` and `-64`, each also `-flat` and `-mono`, and the states. `build.py` holds all the drawings and writes every SVG, PNG, sheet, GIF and MP4 again: `python3 branding/build.py`, about 15 seconds.
+Each ghost is `phantom-a.svg` (rainbow), `phantom-a-flat.svg` and `phantom-a-outline.svg`, and each of these with `-dark`. For A and B there are also `-16`, `-32` and `-64`, each also `-flat` and `-mono`, and the states. `build.py` holds all the drawings and writes every SVG, PNG, sheet, GIF and MP4 again: `python3 branding/build.py candidates`, about 15 seconds.
