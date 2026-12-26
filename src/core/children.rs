@@ -56,9 +56,7 @@ impl Pane {
             }
         }
         // A prompt that only the hook told of is over when the agent speaks again.
-        if self.needs.0 != NEEDS {
-            self.needs = Default::default();
-        }
+        self.prompt.clear();
         // Claude Code says `working` as long as anything runs behind it.
         if matches!(state, "done" | "idle") {
             self.children.clear();
@@ -105,11 +103,11 @@ impl Core {
     pub(super) fn needs(&mut self, id: PaneId, reason: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         // The next reason waits from now on, the same one since it was said first.
-        let news = p.needs.1 != reason;
+        let news = p.needs != reason;
         if news {
             p.waiting = Instant::now();
         }
-        p.needs = if reason.is_empty() { Default::default() } else { (NEEDS.into(), reason.into()) };
+        p.needs = reason.into();
         self.settle(id);
         // Also while it works on, or behind another question.
         if news && !reason.is_empty() {
@@ -121,8 +119,8 @@ impl Core {
     /// `ph hook`: Claude Code shows a prompt, which it says six seconds late, and mostly its
     /// own record has said it already. Not of the one of its sandbox, about a host.
     pub(super) fn prompts(&mut self, id: PaneId, what: &str) {
-        let Some(p) = self.panes.get_mut(&id).filter(|p| p.state != "blocked" && p.needs.0.is_empty()) else { return };
-        p.needs = ("permission".into(), what.into());
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.at_prompt()) else { return };
+        p.prompt = what.into();
         self.settle(id);
     }
 
@@ -133,8 +131,12 @@ impl Core {
         if enter {
             self.notify.asked(id);
         }
-        let Some(p) = self.panes.get_mut(&id).filter(|p| p.kind == p.needs.0 && if p.kind == NEEDS { enter && he } else { !p.kind.is_empty() }) else { return };
-        p.needs = Default::default();
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        match p.kind.as_str() {
+            "permission" if !p.prompt.is_empty() => p.prompt.clear(),
+            NEEDS if enter && he && !p.needs.is_empty() => p.needs.clear(),
+            _ => return,
+        }
         // The end of that turn is no news any more.
         if p.own.0 == "done" {
             p.own.0 = "idle".into();
@@ -161,9 +163,9 @@ impl Core {
                 let msg = of(&c.name, &c.question);
                 ("blocked".into(), c.kind.clone(), if msg.is_empty() { c.id.clone() } else { msg })
             }
-            ("working" | "done" | "idle" | "none", None) if !p.needs.0.is_empty() => {
-                let state = if state == "working" && p.needs.0 == NEEDS { state } else { "blocked".into() };
-                (state, p.needs.0.clone(), p.needs.1.clone())
+            ("working" | "done" | "idle" | "none", None) if !p.prompt.is_empty() => ("blocked".into(), "permission".into(), p.prompt.clone()),
+            ("working" | "done" | "idle" | "none", None) if !p.needs.is_empty() => {
+                (if state == "working" { state } else { "blocked".into() }, NEEDS.into(), p.needs.clone())
             }
             // He has answered something that runs behind it: it waits again, which is no news.
             ("done", None) if p.state == "blocked" && p.behind > 0 => {
