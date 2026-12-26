@@ -75,7 +75,7 @@ pub fn setup() -> Result<String, String> {
     let d = dir();
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
     // An instruction that names what is not there would make it fail at the worst time.
-    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
+    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy").replace("~/.ph", &client::dir()) + "\n").collect();
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     said += &notes()?;
     client::ensure_daemon()?;
@@ -170,6 +170,10 @@ pub fn state() -> String {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
     }
     out += &sessions();
+    // Named and shown here: it looked for them in its own folder, and said that there was no yes.
+    let ledger = fs::read_to_string(format!("{}/mandate-ledger.md", client::dir())).unwrap_or_default();
+    let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
+    out += &format!("\n## Yes in his name\nBy {0}/mandate.md. The last ones in {0}/mandate-ledger.md:\n{1}\n", client::dir(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
@@ -207,6 +211,17 @@ pub fn sessions() -> String {
     out
 }
 
+/// What ended its wait and how to wait again, if that is what it is woken by: Claude Code gives
+/// the notice of a command that ended behind it to this hook as if it were his words.
+fn woken(prompt: &str) -> Option<String> {
+    let path = prompt.trim_start().strip_prefix("<task-notification>")?.split_once("<output-file>")?.1.split_once("</output-file>")?.0;
+    let said = fs::read_to_string(path).ok()?;
+    // Claude Code adds a line of its own with the exit code.
+    let (what, since) = said.rsplit_once("\nsince ")?;
+    let since = since.lines().next()?.parse::<u64>().ok()?;
+    Some(format!("Your wait has ended:\n{what}\nYou hear of nothing more until you wait again. Before you end this turn, run this in the background (run_in_background): ph wait --any --since {since}\n"))
+}
+
 /// `ph lead-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
 /// his words. With his words it speaks only when something is different from the last time.
 pub fn tell(hook: bool) {
@@ -215,6 +230,9 @@ pub fn tell(hook: bool) {
         let mut given = String::new();
         let _ = std::io::stdin().read_to_string(&mut given);
         let given: Value = serde_json::from_str(&given).unwrap_or_default();
+        if let Some(t) = given["prompt"].as_str().and_then(woken) {
+            println!("{t}");
+        }
         let _ = fs::write(format!("{}/.transcript", dir()), given["transcript_path"].as_str().unwrap_or(""));
         let (same, said) = (text.split_once('\n').map_or("", |t| t.1), format!("{}/.said", dir()));
         let known = fs::read_to_string(&said).is_ok_and(|t| t == same);
