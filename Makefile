@@ -231,8 +231,8 @@ bench-update: build tools ## Rewrite the speed baseline; the commit must say why
 	@mkdir -p tmp
 	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
 
-# Beside `bench` and not in it: it has no tmux to be compared with, and it takes a minute of its own.
-bench-drive: build tools ## Speed of driving ph from a program: open, arrange, tell, read and wait for 15 panes, and bring them all back (about a minute)
+# Beside `bench` and not in it: tmux is no measure for it.
+bench-drive: build tools ## Speed of driving ph from a program: open, arrange, tell, read and wait for 15 panes, and bring them all back (about half a minute)
 	@mkdir -p tmp
 	$(RUNNER) drive --daemon-cmd '$(DAEMON_CMD)' --baseline $(DRIVE_BASELINE) --json tmp/bench-drive.json
 

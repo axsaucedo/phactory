@@ -4,6 +4,7 @@
 
 ## The answer
 
+2. **One command is really slow: `ph tell` to many.** 4.6 s for 15 panes, 9.2 s for 30, since it finishes one pane before it begins the next. It now tells them all at once: 0.3 s for 15. Built on this branch, 6 more lines.
 3. **The document: one-off, as you lean.** The spike supports it. Applied once it brought the 15 back in 0.5 s, and a second apply did nothing. Kept as the wanted state it undid what you did by hand within a second. An agent needed nothing that only the kept one has.
 4. **What the document saves is turns of the model and mistakes, not computer time.** One call in place of about 32 commands and the sums about which tab has which number now.
 
@@ -58,6 +59,7 @@ With 5 and 30 panes: the recovery at its best 411 and 673, as it was done 525 an
 | | What | Gain | Lines in `src` |
 |---|---|---|---|
 | 1 | Words in the skill: open many at once, one wait for all, no sleeps | Most of the 90 s (reasoned) | 0, about 8 of text |
+| 2 | `ph tell` types to all panes at the same time. **Built** | 4.6 s to 0.3 s for 15 (measured) | 6 |
 | 3 | `ph apply FILE`, the one-off document, and `ph ls --tabs`, which prints one | One call for about 32 | About 130 and 20 |
 | 4 | A tab by its name wherever its number goes, and `last` | No second look after each move | About 15 |
 | 5 | `ph read` and `ph send` for several panes | 99 to about 10 ms, and one call for 15 | About 15 |
@@ -72,7 +74,9 @@ ph wait $(cut -d' ' -f1 sessions.txt) --all --state idle --timeout 120
 ```
 
 
+### 2. `ph tell` at the same time (built)
 
+Nothing changes in what is typed or printed, nor in the order of the lines. The workflow `j26` fails on the build before and passes on this one. **Simpler and rejected:** `ph tell p1 X & ph tell p2 X &`, which works today, but nobody would guess that it is 15 times as fast.
 
 ### 3. `ph apply`, one-off
 
@@ -117,6 +121,7 @@ moved tab 5 to 2
 
 ## The bench
 
+`make bench-drive`, about half a minute: these jobs by commands, with 15 panes, 7 rounds. It is not in `make bench`: it has no tmux to be compared with. I recommend to run both before a merge. It fails when:
 - a job starts more programs or makes more requests than in `tools/runner/drive-baseline.json`. These counts are the same at any load, so there is no noise in them;
 - its fastest round takes more than 1.6 times the baseline and 40 ms, without the 300 ms that nothing changes. When `ph version` starts slower than it did then, the limits grow by as much;
 - it takes longer than you expect. **These numbers are my proposal, you decide them:**
@@ -125,11 +130,14 @@ moved tab 5 to 2
 |---|---|---|
 | Open, recovery | 1 s | 0.5 s |
 | Recovery as it was done | 2 s | 0.8 s |
+| `ph tell` | 1 s | 0.3 s, and 4.6 s before it was mended |
 | Arrange | 0.5 s | 0.2 s |
 | Send, read | 0.25 s | 0.1 s |
 | Wait | 0.05 s | 0.001 s |
 
 A job that misses is measured a second time and fails only if it misses again.
+
+**How quiet it is (measured):** 6 runs in a row at a load of 7 to 19 on 10 processors, all passed, none needed the second try. Against the baseline their fastest rounds were 5 % faster to 14 % slower for the recovery and up to 40 % slower for the jobs of 0.1 s. Six runs do not prove less than one false alarm in ten. **And it does fail:** the ph from before the change of `ph tell` misses, twice, and the run ends with an error. The baseline has the load it was taken at in it.
 
 ## What you decide
 

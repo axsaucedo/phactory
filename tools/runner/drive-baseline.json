@@ -1,62 +1,62 @@
 {
   "jobs": {
     "arrange": {
-      "median": 215.33787500000003,
-      "ms": 203.188916,
+      "median": 215.86125,
+      "ms": 187.933416,
       "programs": 30,
       "requests": 60,
-      "slowest": 232.598834
+      "slowest": 243.67091699999997
     },
     "open": {
-      "median": 506.10725,
-      "ms": 497.64495800000003,
+      "median": 513.0394590000001,
+      "ms": 501.60312500000003,
       "programs": 16,
       "requests": 32,
-      "slowest": 547.898833
+      "slowest": 536.8304579999999
     },
     "read": {
-      "median": 93.323042,
-      "ms": 87.989375,
+      "median": 100.65266700000001,
+      "ms": 90.086083,
       "programs": 15,
       "requests": 30,
-      "slowest": 97.47666600000001
+      "slowest": 117.3095
     },
     "recovery": {
-      "median": 504.70437499999997,
-      "ms": 489.90187499999996,
+      "median": 499.74704199999996,
+      "ms": 488.02945800000003,
       "programs": 32,
       "requests": 64,
-      "slowest": 535.085625
+      "slowest": 517.224916
     },
     "recovery as it was done": {
-      "median": 828.242958,
-      "ms": 794.0390000000001,
+      "median": 846.486625,
+      "ms": 765.7710410000001,
       "programs": 61,
       "requests": 152,
-      "slowest": 863.516834
+      "slowest": 886.973459
     },
     "send": {
-      "median": 100.405167,
-      "ms": 91.400125,
+      "median": 108.925833,
+      "ms": 92.560542,
       "programs": 15,
       "requests": 60,
-      "slowest": 105.347125
+      "slowest": 154.11087500000002
     },
     "tell": {
-      "median": 4577.210833,
-      "ms": 4571.355584,
+      "median": 318.302833,
+      "ms": 314.37737500000003,
       "programs": 1,
       "requests": 30,
-      "slowest": 4584.297709
+      "slowest": 334.171125
     },
     "wait": {
-      "median": 0.8657079999999999,
-      "ms": 0.764375,
+      "median": 0.980084,
+      "ms": 0.685458,
       "programs": 1,
       "requests": 2,
-      "slowest": 1.232917
+      "slowest": 1.752291
     }
   },
-  "load for each processor": 1.00087890625,
-  "start": 5.911834000000001
+  "load for each processor": 1.76005859375,
+  "start": 6.1068750000000005
 }
