@@ -92,6 +92,7 @@ Both already use ph for: tell, needs, about, wait --any, awake, the lead mark, t
 
 ## What is not finished
 
+The first two of these are done since. How to try it, and what to know then: `lead-a-morning.md`.
 
 - Nothing wakes it at a time of day, such as when a plan limit ends.
 - After a yes the session stands under "waits for you" until it says `ph needs --done` itself.
