@@ -9,28 +9,28 @@ use crate::page::Theme;
 use std::path::Path;
 
 fn same(name: &str) {
-    moved(name, name, 0.0);
+    drawn(name, name, 760, 0.0);
 }
 
-/// The page `name` with its wide diagrams moved to the left by so much, as the picture `file`.
-fn moved(name: &str, file: &str, by: f64) {
+/// The page `name`, so wide and with its wide diagrams moved to the left by so much, as the picture `file`.
+fn drawn(name: &str, file: &str, width: usize, by: f64) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden");
     let source = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
     let theme = Theme { lead: [(176, 112, 255), (0, 176, 255), (255, 94, 135)] };
-    let mut md = Md::new(&source, &dir, 760, 1.0, theme, true).unwrap();
+    let mut md = Md::new(&source, &dir, width, 1.0, theme, true).unwrap();
     md.slide(0.0, f64::MAX, by, None);
     let high = md.map.height.ceil() as usize;
     // In strips, as it is shown: none may cut a letter that the next lacks.
-    let now: Vec<u8> = (0..high.div_ceil(64)).flat_map(|n| md.strip(n as f64 * 64.0, 64, true)).take(760 * high * 4).collect();
+    let now: Vec<u8> = (0..high.div_ceil(64)).flat_map(|n| md.strip(n as f64 * 64.0, 64, true)).take(width * high * 4).collect();
     let file = dir.join(format!("{file}.png"));
     if std::env::var_os("GOLDEN").is_some() {
-        std::fs::write(&file, crate::print::png(now, 760, high).unwrap()).unwrap();
+        std::fs::write(&file, crate::print::png(now, width, high).unwrap()).unwrap();
         return;
     }
     let (was, wide, tall) = pixels(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!((wide, tall), (760, high), "{name}: the page has another size");
+    assert_eq!((wide, tall), (width, high), "{file:?}: the page has another size");
     let far = was.chunks(4).zip(now.chunks(4)).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 60)).count();
-    assert!(far * 500 < 760 * high, "{name}: {far} pixels look different");
+    assert!(far * 500 < width * high, "{file:?}: {far} pixels look different");
 }
 
 #[test]
@@ -41,6 +41,14 @@ fn words() {
 #[test]
 fn tables() {
     same("tables");
+}
+
+/// More than fits, in panes of 73, 60 and 40 columns of 8 pixels: all of it is still there.
+#[test]
+fn tables_wide() {
+    for cols in [73, 60, 40] {
+        drawn("tables-wide", &format!("tables-wide-{cols}"), cols * 8, 0.0);
+    }
 }
 
 #[test]
@@ -71,7 +79,7 @@ fn refused() {
 #[test]
 fn wide() {
     same("wide");
-    moved("wide", "wide-moved", 130.0);
+    drawn("wide", "wide-moved", 760, 130.0);
 
 }
 
