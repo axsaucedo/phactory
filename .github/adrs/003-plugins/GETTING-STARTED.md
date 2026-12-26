@@ -305,6 +305,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 |---|---|
 | Anyone can write a plugin, for commands and for the screen | Built |
 | Real uses built in, to prove it | Built, eight of them |
+| Anyone can install a plugin | Not built. It is [phase 2](plan/proposed-phase-2.md), which waits for your yes |
 | The link to each kind of agent could be a plugin too | Partly. An agent can report its own name and state from outside. Finding its old sessions and its logo are still part of ph |
 | The ghost as a use case for plugins | Written as a plugin by its own session, with a macOS window of its own. Without that window it cannot be done today, see below |
 | The Markdown reader as a plugin | Not done, with your yes. It comes with ph, and a plugin for Markdown files can take its place |
@@ -313,7 +314,9 @@ They were chosen to pull at different parts of the system. To see one, use step 
 
 1. **The signal that nobody looks,** decided and in work.
 3. **Real background agents** in place of the made-up ones. This waits for the meta-harness, your project that runs agents in the background.
+4. **One thing that floats over the panes,** for the ghost. A plugin would give pictures and the words of the bubble, and hear when you press it. ph would do the drawing, the dragging and the rest, so that a faulty plugin cannot hide your screen or take your clicks. You said yes to it, and nothing of it is built.
 6. **A new kind of agent as a plugin,** with its logo and its old sessions.
+7. **Installing from git,** with an approval that is asked again when any file changes. This is the heart of [phase 2](plan/proposed-phase-2.md).
 
 **What would test it hardest:** the real background agents, since there a wrong row costs you a decision. After that, a plugin that changes its rows many times a second, such as a run of hundreds of tests. We have not measured where that becomes slow.
 
@@ -330,6 +333,19 @@ They were chosen to pull at different parts of the system. To see one, use step 
 **Decided by you on 2026-12-26:** the plugins stay in the staging copy until you have reviewed them, and ph gets the signal that nobody looks.
 
 
+- **A plugin may put one thing over your panes.** Yes. The session that builds ph does it, and when is open.
+- **Other people will write plugins.** Yes, "that's the whole point". This is phase 2, and [the plan for it](plan/proposed-phase-2.md) waits for you.
+
+**One question is left. Shall a plugin be able to teach ph a new kind of agent?**
+
+An agent here is a program such as Claude Code. ph knows three of them today: **Claude Code, Codex and Copilot.** Of those it knows how to find their old sessions, how to open one again after a restart, and which logo to show. For Claude Code and Codex it also sees when they work and when they wait for you. Copilot does not tell.
+
+**An example.** Tomorrow you want to try Gemini CLI, Google's agent. It runs in a pane of ph already, as any program does. But ph takes it for just some program: no logo, `ph find` does not find what you talked about with it, and after a restart of ph your talk is not opened again.
+
+- **With yes,** somebody writes a small plugin named `gemini`. It tells ph where Gemini keeps its sessions, which command opens one again, and its logo. From then on it is treated as the other three, and ph itself was not changed.
+- **With no,** the same knowledge is built into ph, by the session that builds ph, once for each new agent.
+
+I recommend to wait until there is an agent that you really want to use and that ph does not know. Then we see what such a plugin has to say, and do not guess it. If other people are to use ph with agents of their own, the answer becomes yes.
 
 **Small choices, and how to undo them:**
 
@@ -343,6 +359,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 ## 11. Where to read more
 
 - [The page for authors](../../../docs/plugins.md): everything about the interface, for you and your agents.
+- [Phase 2, plugins of other people](plan/proposed-phase-2.md): the proposed plan.
 - [The decisions in full](adrs/ADR-001-plugins.md), and [what we tried first](research/round-1-findings.md) in seven other systems.
 - [What surprised us while building](learnings/build-learnings.md), one line each.
 - [The 2D views as plugins](research/plugins-of-the-2d-engine.md).
