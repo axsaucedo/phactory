@@ -412,13 +412,9 @@ impl Core {
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup, or a page, goes where a new pane would.
-        if let Some(id) = self.leaves() {
-            match k.text.as_str() {
-                "s" => return self.take_out(id, Some(Dir::H)),
-                "i" => return self.take_out(id, Some(Dir::V)),
-                "c" | "!" => return self.take_out(id, None),
-                _ => {}
-            }
+        if let Some(id) = self.leaves().filter(|_| ["s", "i", "c", "!"].contains(&k.text.as_str())) {
+            (self.list, self.side_keys) = (None, None);
+            return self.take_out(id, match k.text.as_str() { "s" => Some(Dir::H), "i" => Some(Dir::V), _ => None });
         }
         if k.is('z', none) && self.zoom_page("") {
             return;

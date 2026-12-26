@@ -356,7 +356,6 @@ impl Core {
             }
             self.popup = None;
         }
-        (self.list, self.side_keys) = (None, None);
         match dir {
             Some(d) => {
                 self.tabs[ti].root.split(at, id, d);

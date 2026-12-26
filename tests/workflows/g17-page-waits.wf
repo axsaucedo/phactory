@@ -77,8 +77,25 @@ termkeys G C-a N
 expect focus=p6
 termkeys G q
 expect focus=A A.state=blocked A.kind=permission
+# The agent goes while its page waits: the page has its place, and still waits. He is in the sidebar
+# all the while, and stays there, also when the agent takes the page out.
+focus S
+termkeys G C-a m
+expect side_at=S
+say S clear; sh view.sh B
+expect side_at=S p7.over=B B.msg="read doc.md"
+kill B
+expect side_at=S tab.2.panes=A,p7 p7.over= p7.state=blocked p7.kind=needs p7.msg="read doc.md" focus=S
+say S clear; sh view.sh A
+expect p8.over=A
+say S PH_PANE=A $PH_BIN move-pane p8
+expect side_at=S tab.3.panes=p8 focus=S p8.over=
+termkeys G Escape C-a N
+expect G.screen~="c note"
+kill p8
+kill p7
 # From a quick prompt or a popup, which is in no tab, it is refused.
 phrun P popup /bin/sh
-expect popup=p7
-say p7 $PH_BIN view doc.md
-expect p7.text~="p7 is in the popup, and a page opens over a pane of a tab" popup=p7
+expect popup=p9
+say p9 $PH_BIN view doc.md
+expect p9.text~="p9 is in the popup, and a page opens over a pane of a tab" popup=p9

@@ -979,7 +979,8 @@ impl Core {
         let page = self.page_on(id);
         let back = self.after_lead(id).filter(|_| page.is_none());
         let lifted = self.lift(id).is_some();
-        let Some(p) = self.panes.remove(&id) else { return };
+        let Some(mut p) = self.panes.remove(&id) else { return };
+        let waits = std::mem::take(&mut p.page);
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
             self.dying.push(Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false });
@@ -1008,12 +1009,13 @@ impl Core {
             self.mark_seen(); // as after a popup
             return;
         }
-        // He may be reading the page over it: that takes its place in the tab.
+        // He may be reading the page over it: that takes its place in the tab, and waits for him if it did.
         if let Some((page, t)) = page.zip(self.tab_of(id).map(|ti| &mut self.tabs[ti])) {
-            self.panes.entry(page).and_modify(|p| p.over = None);
+            self.panes.entry(page).and_modify(|p| (p.over, p.page, p.waiting) = (None, waits, Instant::now()));
             t.root.swap(id, page);
             t.active = if t.active == id { page } else { t.active };
             t.zoom = t.zoom.map(|z| if z == id { page } else { z });
+            self.settle(page);
             self.relayout();
             return;
         }
