@@ -253,7 +253,13 @@ fn change(path: &str, text: &str) -> Result<String, String> {
         })?;
     }
     write(path, text)?;
-    Ok(if had || first { format!("a copy of it as it was: {}\n\n", short(&copy)) } else { String::new() })
+    let locked = if fs::metadata(path).is_ok_and(|m| m.permissions().readonly()) { "it is read-only, and was changed all the same\n" } else { "" };
+    Ok(locked.to_string() + &match (first, had) {
+        (true, _) => format!("a copy of it as it was: {}\n\n", short(&copy)),
+        // From an earlier piece, an earlier setup or himself: ph cannot tell what is in it.
+        (_, true) => format!("no new copy of it: there is one from before, which stays: {}\n\n", short(&copy)),
+        _ => String::new(),
+    })
 }
 
 /// Every file of his that a piece may change.

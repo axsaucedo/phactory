@@ -8,7 +8,7 @@ Two small Zig programs that keep a terminal session alive and do little else. Bo
 
 ## Source
 
-https://github.com/coder/boo and https://github.com/neurosnap/zmx. The full study is [codebases/small-and-adjacent.md](../../.github/adrs/001-agentic-multiplexer/research/codebases/small-and-adjacent.md), sections 1 and 2.
+https://github.com/coder/boo and https://github.com/neurosnap/zmx. The full study is `research/codebases/small-and-adjacent.md` in the design record, sections 1 and 2.
 
 ## Architecture in brief
 

@@ -1,7 +1,7 @@
 # One afternoon in small, line S6 of the acceptance page of the global session: two agents
 # in the tab in front of him end, and two in a tab behind, and one says that it needs him
 # and goes on working. He is told of three, and the first two are in the log.
-ref: .github/adrs/002-global-session/acceptance.md, S6
+ref: the design record, the acceptance page of the global session, S6
 size 160 40
 newtab A fake:claude agent
 split A h B fake:claude agent

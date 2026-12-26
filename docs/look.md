@@ -1,5 +1,6 @@
 # The look: how it is made, and how to change it
 
+For whoever changes how ph looks. What the owner can set is in `docs/guide.md`; why it is built this way is in `adrs/client.md`; the numbers between the daemon and the shader are in `docs/protocol.md` section 10.
 
 ## Getting it into Ghostty
 
@@ -105,6 +106,7 @@ What a web page has and this cannot: names and titles are in the terminal's font
 
 Every pane has one thin line all the way round, which gives way to its title. It has the turning colours: at half for a pane that has nothing to say, in full with a faint light for the pane in front, where the light flies to when he moves. A pane that needs him has it in the colour of its state. 
 
+A working agent shows as something that goes on: a light with a white head runs round its pane's line (`workLine`), and another over its logo on the tab (`logoOf`). On the pane in front the light goes over the ring, which is drawn last, or the ring would hide it on the one agent he watches. `make shader-check` looks for both on a pane in front, on one behind it and on their tab. `docs/guide.md` has a table of what every state looks like.
 
 ## The cursor
 

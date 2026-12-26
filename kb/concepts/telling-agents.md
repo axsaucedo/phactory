@@ -38,4 +38,4 @@ How does an agent that runs in a tool learn that the tool is there and how to us
 
 ## In phactory
 
-`ph setup --agents`: a marked paragraph in the three files that are always read, which points to `ph skill`, and `ph skill` is made from the table of commands in the binary. It writes through a link, keeps to its marks, says when they are damaged and gives the file back byte for byte. The decision is in [adrs/agents.md](../../adrs/agents.md). How well the text itself works, and tmux beside it, is in [agent-skill-eval.md](../../.github/adrs/001-agentic-multiplexer/research/agent-skill-eval.md).
+`ph setup --agents`: a marked paragraph in the three files that are always read, which points to `ph skill`, and `ph skill` is made from the table of commands in the binary. It writes through a link, keeps to its marks, says when they are damaged and gives the file back byte for byte. The decision is in [adrs/agents.md](../../adrs/agents.md). How well the text itself works, and tmux beside it, is in `research/agent-skill-eval.md` in the design record.

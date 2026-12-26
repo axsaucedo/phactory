@@ -8,6 +8,7 @@ A native macOS terminal for people who run many agents, with the best notificati
 
 ## Source
 
+https://github.com/manaflow-ai/cmux. The full study is `research/codebases/cmux.md` in the design record.
 
 ## Architecture in brief
 
