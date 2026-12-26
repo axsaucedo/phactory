@@ -591,7 +591,7 @@ impl Core {
                             return Some(Reply::text(all.to_string()));
                         }
                         let other = self.ui.iter().any(|c| c.other_shader);
-                        let staging = self.staging();
+                        let staging = self.staging;
                         let fix = if staging { "ph --dev opens a window with the staging one" } else { "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window" };
                         let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
                             _ if self.ui.is_empty() => "no window is attached",
