@@ -1,7 +1,7 @@
 # `ph heavy` runs a command at low priority once the load allows it and one of a few slots is free. The slots are shared
 # with the script `heavy` that came before it, which takes them with lockf(1). Here they are in a folder of the test's
 # own (HEAVY_DIR), and the load is a number in a file (PH_LOAD_FILE): no test makes any.
-ref: .github/adrs/002-global-session/features.md, G1
+ref: the design record, the features page of the global session, G1
 size 120 40
 write load 3.5
 write how.sh "echo ran >> ran.txt; echo $1; exit $2"
