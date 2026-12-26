@@ -435,7 +435,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     let pair = |v: u32| format!("{},{}", hi(v), lo(v));
     let bx = |a: u32, b: u32| format!("{},{},{},{}", hi(a), lo(a), b >> 14, b >> 4 & 0x3ff);
     let when = |v: u32| if v >> 8 == 0 { "rest" } else { "moving" }.to_string();
-    let name_of = |n: u32| ["none", "idle", "working", "blocked", "done", "error", "unknown"].get((n & 15) as usize).unwrap_or(&"?").to_string();
+    let name_of = |n: u32| ["none", "idle", "working", "blocked", "done", "error", "unknown"].get((n & 7) as usize).unwrap_or(&"?").to_string();
     let state = |v: u32| name_of(v >> 4);
     key(".version".into(), (w[0] & 0xff).to_string());
     key(".cell".into(), format!("{}x{}", w[2] >> 16, w[2] >> 8 & 0xff));
@@ -513,6 +513,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         key(format!("{k}.state"), state(w[o + 2]));
         key(format!("{k}.was"), name_of(w[o + 2]));
         key(format!("{k}.news"), when(w[o + 2]));
+        key(format!("{k}.hidden"), (w[o + 2] >> 7 & 1).to_string());
     }
     let segs = |w: &[u32]| w.iter().filter(|s| **s & 15 > 0).map(|s| format!("{}+{}:{}", s >> 14, s >> 4 & 0x3ff, s & 15)).collect::<Vec<_>>().join(" ");
     key(".segs".into(), segs(&w[208..218]));
@@ -971,7 +972,9 @@ impl Daemon {
             // Scrolled, `‹3` says that the first one here is the 4th.
             let tabs = tabs.trim_start_matches([' ', '◢']);
             let (gone, tabs) = tabs.strip_prefix(['‹', '<']).and_then(|t| t.split_once(' ')).unwrap_or(("0", tabs));
-            if !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
+            // With all of them hidden there is none, or only the one he visits, which has a dot.
+            let none = row0.contains(['φ', 'p']) && (tabs.is_empty() || tabs.starts_with("· ") || tabs.starts_with(". "));
+            if !none && !gone.parse::<u32>().is_ok_and(|n| tabs.trim_start().starts_with(&format!("{} ", n + 1))) {
                 bad.push(format!("client {name}: row 0 is not the tab bar: {}", quote(row0.as_bytes())));
                 continue;
             }

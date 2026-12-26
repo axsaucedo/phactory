@@ -223,12 +223,13 @@ fn main() {
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
-            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false, false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     "--no-focus" => no_focus = true,
+                    "--hidden" => hidden = true,
                     "--tab" => split = "",
                     "--right" | "--below" => {
                         split = if o == "--right" { "h" } else { "v" };
@@ -245,7 +246,8 @@ fn main() {
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
+            let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus || hidden, "env": env}));
+            opened(r.and_then(|v| if hidden && v["ok"] == true { call(json!({"op": "hide", "panes": [v["text"]]})).map(|h| if h["ok"] == true { v } else { h }) } else { Ok(v) }), as_json)
         }
         "apply" if a.len() > 1 => say(apply::apply(&a[1..])),
         "popup" => {
@@ -342,6 +344,8 @@ fn main() {
         "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
+        // The words of `ph find` are never the names of panes.
+        "hide" | "show" if a.len() > 1 && (arg(0) == "hide" || a[1..].iter().all(|w| !w.starts_with('-') && client::is_pane(w))) => quiet(json!({"op": arg(0), "panes": a[1..].iter().map(|p| client::pane(p)).collect::<Vec<_>>()})),
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
@@ -495,7 +499,7 @@ fn tab(word: &str) -> Option<usize> {
         return word.parse().ok();
     }
     let state: Value = client::ask(&client::my_pane(), json!({"op": "state"})).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).unwrap_or_else(|e| fail_exit(&e));
-    let tabs: Vec<&Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true).collect();
+    let tabs: Vec<&Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true && t["hidden"] != true).collect();
     match (1..=tabs.len()).filter(|n| tabs[n - 1]["name"] == word).collect::<Vec<_>>().as_slice() {
         [n] => Some(*n),
         [] if word == "last" => Some(tabs.len()),
@@ -547,6 +551,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
         "ls" | "copied" => (0, &["--json"]),
         "kill-server" | "restart" | "version" => (0, &[]),
+        "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off"]),
@@ -732,7 +737,7 @@ fn panes(s: &Value) -> Vec<Value> {
         for p in t["panes"].as_array().into_iter().flatten() {
             let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
-                "tab": if i < count && t["phantom"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
+                "tab": if i < count && t["phantom"] != true && t["hidden"] != true { i + 1 } else { 0 }, "hidden": t["hidden"] == true, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
                 "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
@@ -763,20 +768,21 @@ fn ls(as_json: bool) -> i32 {
     let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&loose).collect();
     let tabs: Vec<(&Value, &Vec<Value>)> = all.iter().filter_map(|t| Some((*t, t["panes"].as_array()?))).collect();
     let count_tabs = tabs.len() - loose.len();
-    let number = |i: usize| if i < count_tabs && tabs[i].0["phantom"] != true { i + 1 } else { 0 };
+    let number = |i: usize| if i < count_tabs && tabs[i].0["phantom"] != true && tabs[i].0["hidden"] != true { i + 1 } else { 0 };
+    let hidden = tabs.iter().filter(|t| t.0["hidden"] == true).count();
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
-    println!("session: {}, {} ({attached}){}", count(count_tabs, "tab"), count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
+    println!("session: {}, {} ({attached}){}", count(count_tabs - hidden, "tab"), if hidden > 0 { format!("{hidden} hidden, ") } else { String::new() } + &count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
     for t in rows::stuck(&stuck).as_deref().into_iter().chain(s["mac"]["needs"].as_str()) {
         println!("{t}");
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {
-        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["phantom"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
+        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["phantom"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]) + if t["hidden"] == true { "  hidden" } else { "" });
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });

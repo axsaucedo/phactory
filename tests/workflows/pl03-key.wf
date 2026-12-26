@@ -1,6 +1,7 @@
 # A plugin has one key after the prefix, which opens its view about the folder of the pane in front, in the place that
 # it names. In a popup the key again closes it. ph's own keys win, the digits too, and of two plugins with one key the
 # first by name has it. A view that cannot open says why in the status line. C-a ? lists the keys of plugins.
+# The plugin that is too big had the key b until 26 December 2026, when that became ph's own: C-a b hides a tab. The owner of the page that proposed it: "ok lets try this."
 ref: own
 term T 160 40
 newtab S /bin/sh
@@ -16,7 +17,7 @@ write plugins/right/plugin.conf "about = right\nkey = Y\nplace = right\nview = /
 write plugins/none/plugin.conf "about = no view\nkey = v"
 write plugins/gone/plugin.conf "about = not installed\nkey = G\nview = no-such-program"
 write plugins/where/plugin.conf "about = nowhere\nkey = u\nview = /bin/cat\nplace = moon"
-write plugins/big/plugin.conf "about = too big\nkey = b\nview = /bin/cat\nsize = 200x10"
+write plugins/big/plugin.conf "about = too big\nkey = r\nview = /bin/cat\nsize = 200x10"
 say S cd /usr/lib
 expect S.cwd=/usr/lib
 termkeys T C-a t
@@ -62,7 +63,7 @@ termkeys T C-a G
 expect T.row.39~=" gone no program no-such-program on the PATH (/" T.row.39~="…" popup=
 termkeys T C-a u
 expect T.row.39~="place = moon is not popup, right, below or tab" popup=
-termkeys T C-a b
+termkeys T C-a r
 expect T.row.39~="\"200x10\" is not two shares of the window" popup=
 termkeys T C-a B
 expect unhandled=2

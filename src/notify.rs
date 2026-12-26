@@ -135,7 +135,7 @@ pub struct Event {
 /// worked, nor how many there were today (his decisions too). The reasons
 /// are fixed texts, so the log can count them. What only time can tell, a
 /// blocked agent answered within the wait, has been settled before this.
-fn decide(s: &Settings, e: &Event, resumed: bool, front: bool) -> Result<&'static str, &'static str> {
+fn decide(s: &Settings, e: &Event, resumed: bool, front: bool, hidden: bool) -> Result<&'static str, &'static str> {
     if e.stranger {
         return Err("not an agent");
     }
@@ -153,6 +153,10 @@ fn decide(s: &Settings, e: &Event, resumed: bool, front: bool) -> Result<&'stati
     // The end of the work is the news, not a first reply in the middle of it.
     if e.state == "done" && e.behind > 0 {
         return Err("replied, and work goes on behind it");
+    }
+    // He put it out of the way: what it needs calls him there, and what is only to read stands in the sidebar.
+    if e.state == "done" && hidden {
+        return Err("it is hidden and only finished: the sidebar has it, to read");
     }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
@@ -332,7 +336,7 @@ impl Notify {
         !go.is_empty()
     }
 
-    pub fn judge(&mut self, id: PaneId, front: bool) {
+    pub fn judge(&mut self, id: PaneId, front: bool, hidden: bool) {
         let today = local("%Y-%m-%d");
         if today != self.day {
             (self.day, self.sent) = (today, 0);
@@ -340,7 +344,7 @@ impl Notify {
         let Some(w) = self.panes.get_mut(&id) else { return };
         w.due = None;
         let e = w.event.clone();
-        match decide(&self.settings, &e, w.resumed, front) {
+        match decide(&self.settings, &e, w.resumed, front, hidden) {
             Err(why) => self.write(&e, "nothing", why, None, id),
             // At most one that alerts until he asks again or comes to the pane.
             Ok(_) if e.state == "done" && w.told && !w.came => self.add(id, &e),
@@ -651,10 +655,12 @@ mod tests {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, false, false), *want, "{set} {agent} {state} {kind}");
-            assert!(decide(&s, &e, false, true).is_err(), "he looks at it: {agent} {state}");
-            assert!(decide(&s, &e, true, false).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, false, false).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, false, false, false), *want, "{set} {agent} {state} {kind}");
+            // His word of 26 December 2026, of hidden sessions: "maybe some are just informational. but let's keep aware of too much noise."
+            assert_eq!(decide(&s, &e, false, false, true).is_ok(), want.is_ok() && *state != "done", "hidden: {set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, false, true, false).is_err(), "he looks at it: {agent} {state}");
+            assert!(decide(&s, &e, true, false, false).is_err(), "old news after a restart: {agent} {state}");
+            assert!(decide(&s, &Event { stranger: true, ..e }, false, false, false).is_err(), "not an agent: {state}");
         }
     }
 }

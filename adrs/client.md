@@ -251,7 +251,21 @@ Why: the owner keeps his muscle memory while he migrates; a new key scheme is fo
 
 
 - **The phantom is the pane called `phantom`,** unless it is off, so it needs no mark of its own in the layout file and comes back with a restart like any pane.
+- **Its tab is the last one in `Core::tabs`, without a number and not in the row:** the φ is its tab. `Core::order_tabs`, called by `relayout`, puts it behind a tab that is new and behind the hidden ones. Last and not first, since the place of every other tab is its number: so `M-1..9`, `ph focus --tab` and the numbers in the sidebar stay as they are with nothing to subtract. To him and to agents it is tab 0, as in `M-0`.
 - **The φ shows how the phantom is,** in the colours of the tabs: the theme's while there is none, white once it is open, amber, red or green while it waits for him behind it, amber also while it works on and needs him (`ph needs`), and with the light of the tab in front when it is. The shader draws the φ itself and never looks at its cells, so it is told, in entry 229 (`docs/protocol.md` section 10, version 16): open, a light edge; in front, lighter; waiting, a ground in the state's colour, which does not breathe.
+
+## A hidden session is a tab that is out of the row
+
+
+- **It is a field of the tab, `hidden`, and nothing else is different:** same size, same splits, same place in the saved layout. So everything that finds a pane by its tab (focus, the trail of `C-a o`, pages, zoom, restore) works on it without knowing. Rejected: a second list of sessions beside `Core::tabs`, which each of these would have to ask too.
+- **It has no number,** as the phantom's tab: `Core::order_tabs` keeps the tabs with a number first, then the hidden ones, then the phantom's, and `Core::number_of` is 0 for the last two. The place of every other tab stays its number.
+- **A visit is no state.** The row draws the hidden tab that is in front, and only that. So there is nothing to put away and no way to forget it, whoever moved him. `Core::note_visit` sees after each message that he has left one, and says so. Of a popup for a visit he said "Can be tab can be popup etc."; the tab was built, since the session has the same size hidden and visited.
+- **A tab goes whole or a pane goes alone.** `C-a b` hides all of the tab in front. `ph hide` leaves the panes that it was not told of, which would else vanish unasked.
+- **In the overview they have one heading and an order that stays:** by project, a session before those that it opened (`Core::as_tree`). He: "ok but may be beneficial to still have some structure, maybe." A wait lifts the heading and moves nothing under it.
+- **`C-a x` in a visit says what it ended,** since it is one key from leaving.
+- **The key is `C-a b`,** which was free. A plugin that had it needs another.
+
+Not built: the phantom hides nothing by itself, and ph does not know of Claude's own background sessions.
 
 ## Focus follows the owner, and programs hear about it
 

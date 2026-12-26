@@ -234,6 +234,12 @@ impl Core {
         self.inbox.open.iter().filter(|i| i.pane == p.name).map(|i| (i.since, i.n)).min()
     }
 
+    /// The same as the sidebar orders it: what holds up work, what broke off, what is to read, and in each the oldest.
+    pub(super) fn urgency(&self, p: &Pane) -> Option<(usize, i64, u64)> {
+        let group = |i: &Item| GROUPS.iter().position(|g| g.0 == i.group).unwrap_or(GROUPS.len());
+        self.inbox.open.iter().filter(|i| i.pane == p.name).map(|i| (group(i), i.since, i.n)).min()
+    }
+
     fn pane_named(&self, name: &str) -> Option<&Pane> {
         self.panes.values().find(|p| p.name == name && !name.is_empty())
     }
@@ -259,7 +265,7 @@ impl Core {
             let state = if !i.run.is_empty() { "blocked" } else { p.map_or("gone", |p| self.shown_now(p)) };
             let mut v = json!({"pane": i.pane, "tab": 0, "group": i.group, "who": i.who, "state": state, "kind": i.kind, "message": i.says, "waiting_since": i.since - ahead});
             if let Some((p, t)) = p.and_then(|p| Some((p, self.tab_of(p.id)?))).filter(|_| i.run.is_empty()) {
-                (v["tab"], v["tab_name"], v["needs"]) = (json!(if self.lead_tab() == Some(t) { 0 } else { t + 1 }), json!(self.tabs[t].name), json!(p.needs));
+                (v["tab"], v["tab_name"], v["needs"]) = (json!(self.number_of(t)), json!(self.tabs[t].name), json!(p.needs));
             } else {
                 (v["tab_name"], v["needs"]) = (json!(i.who), json!(if i.kind == NEEDS { &i.says } else { "" }));
             }
@@ -352,6 +358,9 @@ impl Core {
                 out.push(Line { pane: Some(id), text: vec![(" ".into(), Style::default()), sign, (who, draw::fg(draw::BRIGHT))], right: vec![(age, if group == READ { b.state(state) } else { draw::fg(warmth(secs)) })], wash, ..Default::default() });
                 let ink = draw::fg(if group == HOLDS || id == at { draw::BRIGHT } else { draw::DIM });
                 let (indent, most) = (if narrow { 2 } else { 3 }, if id == at { ALL_WORDS } else { WORDS });
+                // A line that only he sees who asks: at 20 columns each one is taken from the questions.
+                let of = self.pane_named(&i.pane).filter(|p| id == at && self.is_hidden(p.id)).map(|p| self.panes.get(&p.by).map_or("hidden".into(), |by| format!("hidden, of {}", self.row(by).name)));
+                out.extend(of.into_iter().flat_map(|l| super::list::wrap(&l, w - 1 - indent as i32, 2)).map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), draw::fg(draw::DIM))], wash, ..Default::default() }));
                 out.extend(super::list::wrap(&i.words(), w - 1 - indent as i32, most).into_iter().map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), ink)], wash, ..Default::default() }));
             }
         }
