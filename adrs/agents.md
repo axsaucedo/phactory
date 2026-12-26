@@ -42,6 +42,9 @@ Codex and Copilot report no children. Codex's hooks have a subagent's id, but he
 - **It stays until he answers,** which is Enter typed there by him. To look at it is no answer, nor is a letter, nor what another agent sends: a phantom with news for the session must not take his question away. An Enter that answers a permission answers only that. The session takes it back with `ph needs --done`, when it is settled in another way. It outlives a restart of ph.
 - **What we could not tell:** Enter with something else than the answer ends it too. ph does not read what he types.
 
+- **It can say what a yes and a no would change** (`--yes`, `--no`), since a question that names both is answered faster. Two fields beside the need, optional.
+
+
 **A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
 
 ## One state per pane, and what the owner sees of it
@@ -266,6 +269,14 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 **Awake.** `caffeinate -i -w <pid of the run's shell>` for as long as a run goes on. It ends with that shell even if the daemon dies, and ph ends it when the agent's turn is over and the shell stays. It does not keep a Mac awake whose lid is closed.
 
 `Trigger` is `clock` or `manual`, a field of its own so that "after another run" and "try again" can come. They are not built. What he sees of automations besides the pane of a run is the list of `C-a a` and the count in the sidebar (`client.md`).
+
+## The phantom is Claude Code itself, and looks
+
+
+- **How to run a project's main session is five defaults and not rules.** He refused six strict ones: "let's be careful from being too prescriptive when we dont know yet the setup".
+- **What he says to it is written down by ph** (`lead::note`), in `log.md`, with the time. In a trial it forgot after a new start that he had told a session to stop. Not what another session types in, nor a wait that has ended.
+- **One log of what it saw and did,** `log.jsonl`, read with `ph phantom log`, so that a later agent can find out what went wrong. It is made from Claude Code's own record of the talk, at the start and the end of each turn, from where it was read last (`src/lead/log.rs`). So it has the refused calls too, a kill loses nothing, and no program runs for each tool. Rejected: a hook for each call, which costs a process each time and does not hear of a refusal. The price is that the form of that record is Claude Code's, and may change with a version.
+- **Its first wait knows where to begin.** The first line of the state has the number of the last event (`since` in the snapshot), taken before the sessions are, so nothing falls between. Without it the first wait ended at once with what it had just been told.
 
 
 

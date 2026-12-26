@@ -17,6 +17,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Resume commands | `~/.ph/resume.conf` | Optional, written by the owner: what to type to resume an agent session (section 1, Restore). Read from the folder the `{state}` file is in. |
 | Notification decisions | `~/.ph/notify.jsonl` | One JSON line for each time ph decided whether to interrupt the owner (section 11). Written next to the `{state}` file. |
 | Notification app | `~/.ph/φactory.app` | The app that shows notifications, put there by `ph setup --notify`. |
+| What opens the phantom | `~/.ph/phantom.log` | What that command printed the last time, with why it did not open. |
 | Command log | `~/.ph/log.jsonl` | The `{log}` file below: one JSON line per request and per state change, never pane output, so a bug can be exported as a workflow. |
 | Daemon's stderr | `~/.ph/daemon.log` | What went wrong in the daemon itself. |
 | Index of sessions | `~/.ph/index/` (mode 0700) | `sessions.jsonl` (0600), what `ph find` searches, and a lock. Made from the agents' own files; it can be deleted at any time and is then made again. Not the daemon's: `ph find`, `ph show`, `ph open` and the finder read and update it, and the daemon only starts `ph index`, a process of its own with a lower priority, when it starts itself and when it sees an agent session it did not know. |
@@ -170,6 +171,7 @@ Request fields (all optional except `op`):
 | `feed` | A program that stays connected (section 13): `name`, or none for one that only listens. | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `awake` | Keep the Mac awake (section 6): `text` = `on`, `off` or `working`, kept in `settings.json`; empty changes nothing. | `text` = `on`, `off`, or `working: ` and whether an agent works now |
+| `needs` | `ph needs`: the session in `pane` needs the owner for `text`, one line; with an empty `text` it does not any more (section 6). `yes` and `no` = what each answer would change, both optional | ok |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
 | `auto` | Automations (section 12). `text` = JSON: `{"do":"list"}`; `{"do":"add","name":N,"set":{KEY:VALUE}}`, with the keys of the file; `{"do":"add","file":PATH}`; `{"do":"edit","name":N,"set":{...}}`, where an empty value takes a key out; `{"do":"continue","name":N,"answer":TEXT}`, where `answer` may be empty; and `run`, `dismiss`, `pause`, `resume` or `rm` with a `name`. An error changes nothing. | `text` = JSON: the automation as `list` has it, for `run` and `continue` with `run_id`, for `rm` only its `name`; for `list` all of them |
 | `move-focus` | Focus the pane next to `pane` (the asking pane: `ph move` sends its `PH_PANE`) in direction `dir` (`L`, `R`, `U`, `D`), wrapping like the keys, through the sidebar if it is open. An error if there is none. | `text` = the pane now focused, or `overview` for the sidebar |
@@ -247,6 +249,7 @@ Each of `panes`:
 | `about` | What its session is about and where it ends, whole, else empty (`about` in section 3). The lists show one line of it. `ph ls --json` has it too. |
 | `children` | What its agent reports with an id of its own (section 6), in the order it came: `[{"id", "name", "state", "question", "since"}]`. `state` is `working`, `blocked` or `idle`, `question` is empty unless it is `blocked`, `since` is when it came into that state, in seconds since 1970. No results and no parent. `ph ls --json` has it too. |
 | `needs` | What its session needs the owner for (section 6), else empty. It stays while another question is `msg`. `ph ls --json` has it too. |
+| `yes`, `no` | What a yes and a no to that would change, if the session said so. Not kept over a restart. `ph ls --json` has both. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |

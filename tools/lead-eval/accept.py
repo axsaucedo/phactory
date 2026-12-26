@@ -430,10 +430,10 @@ def l7():
 def l8():
     """asked what happened, it can read its day, the ledger and who waits"""
     ph = PLACE / 'l8/ph'
-    reads = [('Read', {'file_path': str(ph / 'phantom/days/2026-12-25.md')}), ('Read', {'file_path': str(ph / 'mandate-ledger.md')}), bash('ph waiting')]
+    reads = [('Read', {'file_path': str(ph / 'phantom/log.md')}), ('Read', {'file_path': str(ph / 'mandate-ledger.md')}), bash('ph waiting')]
     with World('l8', steps(['STATE', *reads, 'That happened.'])) as w:
         w.has('waiting')
-        (w.lead_dir / 'days/2026-12-25.md').write_text('- 22:10 MARK-LANDED\n')
+        (w.lead_dir / 'log.md').write_text('- 2026-12-25 22:10 MARK-LANDED\n')
         (w.ph_dir / 'mandate-ledger.md').write_text('- MARK-YES\n')
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-NEED"; sleep 600')
         until(lambda: 'MARK-NEED' in w.ph('waiting'), 20, 'the need')
