@@ -1,0 +1,51 @@
+# Proposed: what agents must be told, after 26 December
+
+For your review. Nothing here is submitted: the instruction file and the skill are unchanged until you say which lines go in. Written 2026-12-26.
+
+There are two places, for two kinds of agent:
+
+- **The repository's instructions** (`.github/copilot-instructions.md`, which `CLAUDE.md` and `AGENTS.md` point at): for an agent that works ON ph.
+- **The ph skill** (`src/skill.md`, given to every agent in a pane): for an agent that works IN ph, on any project.
+
+**The full setup is already in place.** I checked the three things the repo-full-setup skill checks: the Makefile has the standard targets, `adrs/` is the one source of the architecture, and the instructions are one real file with two symlinks. So nothing is set up again. What follows is only the practices that today showed are missing.
+
+## Part 1: the repository's instructions
+
+Each line is as it would stand in the file, then why.
+
+| # | Proposed line | Why, from what happened |
+|---|---|---|
+| 1 | **Timed runs at normal priority.** `make bench` and `make bench-drive` are never run through `ph heavy` or any wrapper that lowers priority: macOS then stretches ph's wait between frames from 8 ms to about 40 ms and the bench fails. Builds, the suite and lint do go through it. | The "echo miss" was chased twice. It was the bench run at low priority, not ph. |
+| 2 | **One run of `make test-all` in the main checkout for every merge that changes `src`.** A branch that passed in its worktree is not enough. | A workflow once depended on the length of the checkout's path and passed only in the worktree. |
+| 3 | **Before a merge also: `make bench-drive`** when the change touches a command an agent calls. | Driving ph from a program now has a bench; nothing tells an agent to run it. |
+| 4 | **Look before you show.** A page or picture made by a script is opened and checked before the owner is pointed at it. What is missing or refused is said at its top. | The page of 36 diagrams showed 5 refusals as pictures. |
+| 5 | **Say what was run, what was only read, and what nobody ran,** in every report, as three separate things. | Reports mixed measured numbers with estimates, and you could not tell which. |
+| 8 | **His words are kept.** When the owner gives notes on a topic that has a design record, they go word for word into that record's `notes/`, and each ask onto its list of what is owed, committed before anything else is done with them. | Topics you raised went missing from a proposal written from memory. |
+
+**Lines already there that today confirmed,** so no change: commit eagerly; a process is stopped only by its recorded pid; never weaken a workflow; temp files in `./tmp`.
+
+**One line to correct.** The file says of `make upgrade` and `make dev-reinstall` "only he runs it". Your mandate now lets the two named sessions run them once sessions have committed. Proposed: "only the owner, or a session his mandate names, and only after the other sessions have committed".
+
+## Part 2: the ph skill
+
+A worker is already adding the first two, since you asked for them today. They are listed so that you see the whole.
+
+| # | Proposed | Why | State |
+|---|---|---|---|
+| 2 | **Timed runs do not go through `ph heavy`.** Today the skill says benches do. | The echo miss | Being added |
+| 3 | **End every piece of work with one of three:** done with the evidence, stuck with the reason, or a question through `ph needs`. Never a question only in the last sentence of a message. | In the trials a worker that said "I am stuck" counted as completed in every tool but one. | Proposed |
+| 4 | **When you hand out work:** a worker that says "done" is checked against the task before it is believed. | 8 of 10 tools believe "done". | Proposed |
+| 7 | **Say what you are about, and again when it changes:** `ph about`. | "What is running" could not be answered. | Already in the skill. Proposed: move it up, to the first screen. |
+| 8 | **`ph apply`** for opening and arranging many at once, and `ph tell` to several panes. | The speed work | With `ph apply`, when it is built |
+| 9 | **An automation that cannot finish** writes its outcome and its reason, and says `ph needs`, so that it stays in front of the owner. | The dependency check stopped and nothing brought it back. | With the automations fix, when it is built |
+
+## What I left out, and why
+
+- **Rules for main sessions and workers** (in a pane or in the background, when to stop one, which folder and worktree). You said these are not settled. They belong in the global session's own instructions once they are.
+- **Anything about notifications and approvals.** The same.
+- **A rule on which model a worker uses.** It is a preference of yours for this project, not a practice for every agent.
+
+## What you decide
+
+1. Which lines of Part 1 go into the repository's instructions. I recommend all 9 and the correction.
+2. Which of Part 2's proposed lines (3, 4, 5, 6, and moving 7 up) go into the skill. I recommend 3, 4, 6 and 7 now, and 5 after one more trial, since it rests on 2 runs.
