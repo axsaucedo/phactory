@@ -23,11 +23,11 @@ const FIRST: &str = "How do things stand?";
 /// Claude Code puts more than 10,000 letters of a hook into a file that nobody reads.
 const MOST: usize = 9000;
 
-fn dir() -> String {
+pub fn dir() -> String {
     format!("{}/lead", client::dir())
 }
 
-fn file(name: &str) -> String {
+pub fn file(name: &str) -> String {
     fs::read_to_string(format!("{}/{name}", dir())).unwrap_or_default()
 }
 
@@ -129,7 +129,7 @@ pub fn run() -> i32 {
 
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
 /// ph had started are in no session of his any more: they have no name for him and no keychain.
-fn login() -> Option<String> {
+pub fn login() -> Option<String> {
     let cure = "He has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
     let say = |c: &str, a: &[&str]| Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
     if say("/usr/bin/id", &["-un"]).is_ok_and(|(_, name)| name.trim().parse::<u32>().is_ok()) {
@@ -145,7 +145,8 @@ fn login() -> Option<String> {
 fn line(p: &Value) -> String {
     let text = |k: &str| p[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let waits = p["children"].as_array().map_or(0, Vec::len);
-    let parts = [text("about"), text("needs"), text("msg")];
+    let mut parts = vec![text("about"), text("needs"), text("msg")];
+    parts.dedup(); // a need is the message too, while nothing else is
     let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
     let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
@@ -154,7 +155,7 @@ fn line(p: &Value) -> String {
 }
 
 /// How things stand, for the lead to read: from ph now, and from its notes.
-fn state() -> String {
+pub fn state() -> String {
     let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     let mut out = String::new();
     if let Some(l) = login() {
