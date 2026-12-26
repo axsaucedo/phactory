@@ -1,0 +1,31 @@
+# A small backlog tool: what it must do
+
+You decided to start with one file, `backlog.md`, that the phantom writes. Of a tool you wrote: "i want us to build something so gather reqs if anything missing". This is the list. No design, and nothing is built.
+
+**File:** the plain file does it already. **Partly:** only as long as the phantom keeps the file tidy, which nobody has seen yet.
+
+| # | Requirement | | By the file alone? |
+|---|---|---|---|
+| 1 | He can add something in one sentence, "later: ...", from wherever he is | must | Partly: he has to go to the phantom |
+| 2 | He can read all work not started, by project, the next one on top | must | File |
+| 3 | He can say what comes first, in words or by moving a line | must | File |
+| 4 | He can see what waits for his word (`ask`) apart from what may start (`go`) | must | File |
+| 5 | A session can hand in what it found and left, without writing the file itself | must | File: it tells the phantom |
+| 6 | A session can be given the next item when it ends, and no two get the same one | must | Partly: the phantom hands out |
+| 8 | He can lose nothing in a crash, a restart or a compaction | must | File. A line said but not yet written is lost |
+| 9 | He can see where an item came from: his own words, or which session | should | Partly |
+| 10 | A session can read how it is known that an item is finished | should | Partly: "Ends at ..." in the line |
+| 11 | He can say "after X", and it is held back until X is done | should | **Missing:** only words, nobody checks |
+| 12 | He can see which items are old and never moved | should | **Missing:** a line has no date |
+| 13 | He can find an item, open or finished, by a word, from ph | should | **Missing** in ph. A text search finds it |
+| 14 | A session can read the next item without reading the whole list | should | **Missing:** the file is read whole |
+
+
+**What it must not do:** show a second list of what waits for him. That is the sidebar, and a backlog line comes there only as a question.
+
+## 5 questions only he can answer
+
+1. **One backlog, or one per project?** One file shows everything at once. One per project lives with the code.
+2. **Who may reorder?** Only he, or also the phantom when something blocks something else?
+3. **Must an item say how it is known to be finished** before it may be `go`?
+5. **What happens to an item that nobody has touched for a month?** It stays, he is asked, or it goes to a list of its own.
