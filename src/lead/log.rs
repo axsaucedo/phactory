@@ -2,6 +2,7 @@
 // what went wrong, and for the second brain. It is made from the record that Claude Code writes of the talk, at the start
 // and the end of each turn, from where it was read last: so a kill loses nothing, and what was refused is in it too.
 // Not here: his words in log.md, which the phantom reads itself (lead.rs).
+use super::wait::WOKE;
 use super::{FIRST, dir, file, woken};
 use crate::{client, notify, temp};
 use serde_json::{Value, json};
@@ -44,6 +45,8 @@ pub fn gather() -> std::io::Result<()> {
 fn asked(text: &str) -> (&'static str, String) {
     let said = || text.split_once("<summary>").and_then(|t| t.1.split_once("</summary>")).map(|t| t.0.to_string());
     match who(text) {
+        // By ph (wait.rs), whose words are the news and then what to do.
+        "woke" if text.contains(WOKE) => ("woke", text.split_once(WOKE).map_or("", |t| t.1).split("\n\nSee to").next().unwrap_or("").trim().into()),
         "woke" => ("woke", woken(text).map(|w| w.0).or_else(said).unwrap_or_default()),
         kind => (kind, text.into()),
     }

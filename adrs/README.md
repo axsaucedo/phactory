@@ -126,7 +126,7 @@ flowchart TD
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.
-- `lead`: the phantom that is Claude Code itself: its folder, what it is told at each start, and keeping it in one conversation. The way in to it is in `core`.
+- `lead`: the phantom that is Claude Code itself: its folder, what it is told at each start, what wakes it, and keeping it in one conversation. The way in to it is in `core`.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.

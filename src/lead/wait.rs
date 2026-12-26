@@ -1,0 +1,157 @@
+// What wakes the phantom that is Claude Code, without the model having to wait: a hook of Claude Code's runs `ph phantom-wait`
+// behind each turn, in the background, and what that says with exit code 2 begins a new turn. It does so only for what needs the
+// owner or stands still, and at a time that tasks.md names. What has merely ended is kept, and told with that or with his next
+// words. Not here: what counts as news (core/news.rs), and the wait that the model runs itself where this is off (lead.rs).
+use super::{dir, panes, snapshot};
+use crate::{auto, client};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::fs;
+use std::io::{Read, Seek, Write};
+use std::time::Duration;
+
+/// How a turn that it began reads, for the model and for the log.
+pub const WOKE: &str = "ph woke you:";
+/// Each look at ph waits so long at most: then it sees that it is no longer the last one, or that Claude Code is gone.
+const LOOK: i64 = 5000;
+/// A question that he answers at once is none, and what several sessions ask at once is one turn.
+const SETTLE: Duration = Duration::from_secs(4);
+/// So many ends are kept for his next words. The rest is in the state.
+const KEPT: usize = 40;
+
+/// `ph phantom wakes=off` takes the hook out, and the model waits itself, as before 26 December 2026. It counts from the next
+/// time that the phantom opens, since its instructions differ.
+pub fn on() -> bool {
+    let set = fs::read_to_string(format!("{}/settings.json", client::dir())).unwrap_or_default();
+    serde_json::from_str::<Value>(&set).unwrap_or_default()["wakes"] != "off"
+}
+
+/// What Claude Code runs at the start and the end of each turn. At the start too, since a turn that he breaks off with Escape has
+/// no end that a hook hears of. Its limit is the longest that a timer of 32 bits in ms can have, 24 days.
+pub fn hooked(me: &str) -> Value {
+    json!({"hooks": [{"type": "command", "command": format!("exec '{me}' phantom-wait"), "asyncRewake": true, "timeout": 2_000_000}]})
+}
+
+/// `.wake`: what the one that waits and the hook of his words both change.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+struct Wake {
+    /// The one that waits. A later one takes its place, and it ends by itself.
+    turn: String,
+    /// The last event that somebody saw to.
+    since: u64,
+    ended: Vec<String>,
+}
+
+fn with<T>(f: impl FnOnce(&mut Wake) -> T) -> std::io::Result<T> {
+    let mut at = fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(format!("{}/.wake", dir()))?;
+    at.lock()?;
+    let mut text = String::new();
+    at.read_to_string(&mut text)?;
+    let mut w = serde_json::from_str(&text).unwrap_or_default();
+    let r = f(&mut w);
+    at.set_len(0)?;
+    at.rewind()?;
+    at.write_all(json!(w).to_string().as_bytes())?;
+    Ok(r)
+}
+
+/// It starts, and is told how all stands now: what was before is no news.
+pub fn begins(since: u64) {
+    let _ = with(|w| (w.since, w.ended) = (since, Vec::new()));
+}
+
+/// What has ended since it was told last, once: for his next words.
+pub fn ended() -> String {
+    let ended = with(|w| std::mem::take(&mut w.ended)).unwrap_or_default();
+    if ended.is_empty() { String::new() } else { format!("Ended since you last heard, and nobody woke you for it:\n{}\n\n", ended.join("\n")) }
+}
+
+fn line(e: &Value, panes: &[Value]) -> String {
+    let [pane, why, kind, message] = ["pane", "why", "kind", "message"].map(|k| e[k].as_str().unwrap_or(""));
+    let p = panes.iter().find(|p| p["name"] == pane);
+    let of = |k: &str| p.and_then(|p| p[k].as_str()).unwrap_or("");
+    let tab = if of("tab").is_empty() || of("tab") == pane { String::new() } else { format!(" \"{}\"", of("tab")) };
+    // Said with the need, and not in the event.
+    let either: String = ["yes", "no"].iter().filter(|k| why == "needs" && !of(k).is_empty()).map(|k| format!(" | {k}: {}", of(k))).collect();
+    let said = [kind, message].iter().filter(|w| !w.is_empty()).map(|w| client::one_line(w).chars().take(300).collect::<String>()).collect::<Vec<_>>().join(": ");
+    format!("- {} {pane}{tab} {why}{}{said}{either}", auto::clock(auto::now()), if said.is_empty() { "" } else { ": " }).replace("  ", " ")
+}
+
+/// Whether what it needed him for a moment ago is still open.
+fn open(e: &Value, panes: &[Value]) -> bool {
+    let p = panes.iter().find(|p| p["name"] == e["pane"]);
+    match e["why"].as_str().unwrap_or("") {
+        // One that said what it needs and then ended its turn: that was told when it said it.
+        "blocked" => e["kind"] != "needs" && p.is_some_and(|p| p["shown"] == "blocked"),
+        "needs" if e["pane"] != "" => p.is_none_or(|p| p["needs"] != ""), // a run of an automation may have no pane any more
+        _ => true,
+    }
+}
+
+/// `ph phantom-wait`: until there is something, and then 2, with what it is on stderr. 0 if it is not to wait any more.
+pub fn hook() -> i32 {
+    let _ = std::io::stdin().read_to_string(&mut String::new());
+    if !on() {
+        return 0;
+    }
+    let me = format!("{} {}", std::process::id(), auto::now());
+    let Ok(mut since) = with(|w| {
+        w.turn = me.clone();
+        w.since
+    }) else { return 0 };
+    if since == 0 {
+        since = snapshot()["since"].as_u64().unwrap_or(0);
+    }
+    let ask = |since: u64, ms: i64| client::ask(&client::my_pane(), json!({"op": "wait", "any": true, "since": since, "stall_ms": 1_800_000, "timeout_ms": ms}));
+    let last = || with(|w| w.turn == me).unwrap_or(false);
+    loop {
+        // SAFETY: getppid only answers. Without Claude Code nobody would hear it.
+        if unsafe { libc::getppid() } == 1 || !last() {
+            return 0;
+        }
+        let rings = super::alarm::rings().map(|r| format!("- {r}"));
+        let mut events = Vec::new();
+        if rings.is_none() {
+            match ask(since, LOOK) {
+                Ok(first) => {
+                    let mut take = |r: String| {
+                        let v: Value = serde_json::from_str(&r).unwrap_or_default();
+                        since = v["since"].as_u64().unwrap_or(since);
+                        events.extend(v["events"].as_array().cloned().unwrap_or_default());
+                        since
+                    };
+                    let from = take(first);
+                    std::thread::sleep(SETTLE);
+                    let _ = ask(from, 1).map(take);
+                }
+                Err(e) if e.starts_with("timed out") => continue,
+                Err(_) => {
+                    std::thread::sleep(Duration::from_secs(1)); // ph stops, and Claude Code with it
+                    continue;
+                }
+            }
+        }
+        let panes = panes();
+        let (ended, needs): (Vec<Value>, Vec<Value>) = events.into_iter().partition(|e| e["why"] == "done" || e["why"] == "closed");
+        let needs: Vec<String> = rings.into_iter().chain(needs.iter().filter(|e| open(e, &panes)).map(|e| line(e, &panes))).collect();
+        let told = with(|w| {
+            if w.turn != me {
+                return None; // the one after it hears the same
+            }
+            w.since = since;
+            w.ended.extend(ended.iter().map(|e| line(e, &panes)));
+            let over = w.ended.len().saturating_sub(KEPT);
+            w.ended.drain(..over);
+            (!needs.is_empty()).then(|| {
+                w.turn.clear();
+                std::mem::take(&mut w.ended)
+            })
+        });
+        if let Ok(Some(ended)) = told {
+            let ended = if ended.is_empty() { String::new() } else { format!("\n\nEnded meanwhile, which needs no turn of its own:\n{}", ended.join("\n")) };
+            eprintln!("{WOKE} this needs the owner or stands still.\n{}{ended}\n\nSee to the first part, tell him in a few sentences only what he has to know or do, and end your turn. ph waits for the next.", needs.join("\n"));
+            return 2;
+        }
+    }
+}

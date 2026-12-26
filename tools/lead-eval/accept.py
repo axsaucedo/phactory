@@ -138,6 +138,8 @@ exec %s --model claude-opus-5-6 "$@"
 
     def __enter__(self):
         self.start()
+        if self.dir.name in ITSELF:
+            self.ph('phantom', 'wakes=off')
         said = self.ph('setup', '--phantom')
         assert 'trust that folder' in said, said
         return self
@@ -256,6 +258,10 @@ exec %s --model claude-opus-5-6 "$@"
         missing = [c for c in commands if not re.search(r'^ +ph %s\b' % re.escape(c), help, re.M)]
         if missing:
             raise NotYet('ph has no ' + ', '.join(missing))
+
+
+# The lines on the phantom that runs the wait itself, `ph phantom wakes=off`. In all others ph wakes it.
+ITSELF = ('l14', 'l15', 'l16', 'l17', 'l18', 'l19')
 
 
 class NotYet(Exception):
@@ -646,6 +652,45 @@ def l17():
         w.shows('phantom', 'I am woken.', 20)
 
 
+def l20():
+    """ph wakes it, with no wait of its own: once for what needs him, also in a turn he broke off, and not for what merely ended, which comes with that or with his words"""
+    def think(body):
+        time.sleep(3)
+        return 'Too late.'
+    with World('l20', steps(['STATE', 'Shop needs him.', 'His words.', think, 'Docs needs him.'])) as w:
+        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
+        ends = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', r"printf '\033]7501;state=working\033\\'; sleep 1; printf '\033]7501;state=done:msg=TUFSSy1FTkQ=\033\\'; sleep 600")
+        w.open()
+        w.saved('STATE')
+        ends('parser')
+        until(lambda: w.pane('parser')['state'] == 'done', 20, 'its end')
+        time.sleep(8)
+        assert len(w.model.of()) == 1, 'woken by what merely ended'
+        need('shop')
+        w.shows('phantom', 'Shop needs him.', 30)
+        got = json.dumps(w.model.of()[1]['messages'][-3:])
+        assert 'ph woke you:' in got and 'MARK-shop' in got and ' done: MARK-END' in got, got[-2500:]
+        time.sleep(8)
+        assert len(w.model.of()) == 2, 'woken again by the same'
+        ends('site')
+        time.sleep(8)
+        w.say('And now?')
+        w.shows('phantom', 'His words.')
+        got = json.dumps(w.model.of()[2]['messages'][-3:])
+        assert 'Ended since you last heard' in got and got.count('MARK-END') < 4, got[-2500:]
+        w.say('Think.')
+        until(lambda: len(w.model.of()) == 4, 20, 'its thought')
+        w.ph('send', 'phantom', '--key', 'Escape')
+        time.sleep(4)
+        need('docs')
+        w.shows('phantom', 'Docs needs him.', 30)
+        log = w.ph('phantom', 'log')
+        assert log.count(' woke ') == 2 and 'MARK-docs' in log, log
+        if os.environ.get('KEEP'):
+            for f in (w.dir / 'config').glob('projects/*/*.jsonl'):
+                shutil.copy(f, os.environ['KEEP'])
+
+
 def fleet(who, n, body):
     """Three sessions with workers: 'go 2' starts two, each in the background with a command of almost two minutes."""
     if who == 'phantom':
@@ -717,7 +762,7 @@ def v2():
             until(lambda: w.front() == 'phantom', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20, v1, v2)}
 
 
 def main():

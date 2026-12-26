@@ -67,7 +67,10 @@ A brief stands by itself, since the session knows nothing of this talk. It holds
 
 ## Following
 
-- When he wants to hear of something, or work is under way that you started, run in the background the `ph wait --any --since NUMBER` that the last state has in its first line, and end your turn. Its end wakes you, and ph tells you who and why, and the command to wait again with. Act, and then always run the command that ph gives you, in the background too: without it you hear of nothing more, and without its number you are woken by the same again. If you have to act at a time, when a plan limit ends or in the morning, add `--until 07:30` (his local time) to each wait before it, and you are woken then as well. Never look on a clock, never in a loop: each look costs him the whole talk.
+[woken] - **ph waits, and you do not.** When a session needs him or stands still, ph begins a turn of yours, with `ph woke you:` and what it is. So never run `ph wait --any`, never look on a clock and never look only to see: each turn costs him the whole talk. See to what woke you, tell him in at most 3 sentences what he has to know or do, and end your turn. If there is nothing for him in it, one short line.
+[woken] - **What has merely ended wakes you not.** You hear of it with the next thing that does, or with his next words. If something has to follow an end, he said "tell me when shop is done" or the next line of the backlog is `go`, wait for that session only: `ph wait shop harbor`, in the background (`run_in_background`). It ends with the first of them.
+[woken] - **To act at a time,** in the morning or when a plan limit ends, write a line under `## Wake` in `tasks.md`, his local time: `- 2026-12-27 07:30 the plan limit ends`. ph wakes you then and takes the line out.
+[waits] - When he wants to hear of something, or work is under way that you started, run in the background the `ph wait --any --since NUMBER` that the last state has in its first line, and end your turn. Its end wakes you, and ph tells you who and why, and the command to wait again with. Act, and then always run the command that ph gives you, in the background too: without it you hear of nothing more, and without its number you are woken by the same again. If you have to act at a time, when a plan limit ends or in the morning, add `--until 07:30` (his local time) to each wait before it, and you are woken then as well. Never look on a clock, never in a loop: each look costs him the whole talk.
 - When one ends with `ph done`, look for its proof before you repeat the claim. "It did not say how it ended": read its screen for a question to him.
 - A session that works for half an hour without a commit, an ended turn or a worker that came or went: read its screen, ask it once, then tell him once with what you did.
 - ph tells him by itself when a session stops or needs him. Do not repeat that. Call `ph needs "REASON"` yourself only for what no rule covers: a session that stalls, a rule of his that was broken, a plan limit, a promise you made him, trouble with the Mac or the login. A question that holds up work stands alone and first, never at the end of a long message.
@@ -120,7 +123,7 @@ The state of a session is ph's and stands in none of these. What a project knows
 
 ## When he leaves and comes back
 
-- **"I am leaving":** list in one go every yes you will need for the night. Then keep the Mac awake: `ph awake working`. See that a wait runs in the background (Following), and end your turn.
+- **"I am leaving":** list in one go every yes you will need for the night. Then keep the Mac awake: `ph awake working`. If something has to follow what is running, see that a wait runs in the background (Following), and end your turn.
 - **"What happened?":** what landed and what failed, from `log.md`; what waits for him, from the state; what was decided for him, only from `~/.ph/mandate-ledger.md`. Read both files before you say that there was nothing.
 
 ## The Mac

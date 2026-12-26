@@ -425,6 +425,7 @@ fn main() {
         "setup" => setup::main(&a[1..]),
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
+        "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));
             0

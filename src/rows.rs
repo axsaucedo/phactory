@@ -326,6 +326,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
     c(PERSON, "phantom", "the pane in front then", "", "go to the phantom, the one session that is always behind the φ at the left of the tab row, or start it; from it, back to where you were. The same as C-a g, M-0 and a click on φ"),
     c(PERSON, "phantom claude|wrapper|off", "what it is now", "", "which one it is, kept for next time: claude, which is Claude Code in ~/.ph/phantom with ph's instructions (what a new ph has); wrapper, a program of ph's round claude -p that shows the sessions beside the talk; or off: there is none, and what sessions say reaches you as before. Also in C-a S. A command of your own is cmd=COMMAND: it opens a pane called phantom (cmd='ph new -n phantom claude') and ends"),
+    c(PERSON, "phantom wakes=on|off", "what it is now", "", "what begins a turn of the phantom that is Claude Code. on, what a new ph has: ph waits behind it, and wakes it only for what needs you or stands still; what has merely ended it hears with that or with your next words. off: it runs ph wait --any itself, and each thing that happens is a turn in its talk. It counts from the next time that the phantom opens (ph close phantom, then C-a g). Also in C-a S"),
     c(PERSON, "phantom log [WORD...] [--since 7d]", "one a line, the latest last", r#"one a line: {"t":"2026-12-26T16:08:16.501Z","kind":"told","pane":"shop","text":"..."}"#, "what the phantom saw and did: he (what you typed), woke, message (from a session), ran, read, wrote, told, yes (with the line of your mandate), refused, failed, said. WORDs pick the lines that have them all, a kind among them: ph phantom log yes"),
     c(PERSON, "p", "the same", "", "short for ph phantom, with all its words"),
     c(PERSON, "ph", "the same", "", "the same as ph p"),
@@ -355,7 +356,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 12] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wrapper"];
+pub const HIDDEN: [&str; 13] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {
