@@ -109,7 +109,26 @@ fn dev_window() -> i32 {
     }
 }
 
+/// Whoever reads what ph prints may stop early (`ph ls | head`): then ph ends without a
+/// word, in place of the panic of println!. Not by SIGPIPE, which would also end it when
+/// the daemon or fzf closes on it, and those are errors to say or to pass over.
+fn end_with_the_reader() {
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |i| {
+        if let Some(t) = i.payload_as_str().filter(|t| t.contains("Broken pipe")) {
+            // What goes to stderr says that something failed.
+            for (what, code) in [("failed printing to stdout", 0), ("failed printing to stderr", 1)] {
+                if t.starts_with(what) {
+                    std::process::exit(code);
+                }
+            }
+        }
+        usual(i);
+    }));
+}
+
 fn main() {
+    end_with_the_reader();
     let mut a: Vec<String> = std::env::args().skip(1).collect();
     dev(&mut a);
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
