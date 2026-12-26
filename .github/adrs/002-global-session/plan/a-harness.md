@@ -22,7 +22,7 @@ The model has no tools. Every act goes through one function of ours, so the limi
 
 Changed on 2026-12-26 to what was built. Where the first design said something else, that stands in brackets.
 
-1. **It wakes only for a reason:** the owner's message, or a session that asks, needs him, fails, ends, goes away or stalls, or the Mac in trouble. ph tells it (`ph wait --any`). Idle costs nothing. (A stall was 15 minutes and is 30, as in the acceptance page. No clock time wakes it, such as the end of a plan limit.)
+1. **It wakes only for a reason:** the owner's message, or a session that asks, needs him, fails, ends, goes away or stalls, or the Mac in trouble. ph tells it (`ph wait --any`). Idle costs nothing. (A stall was 15 minutes and is 30, as in the acceptance page. It also wakes itself at a time that it knows, such as the end of a plan limit.)
 2. **Each thought is a new `claude -p`,** kept nowhere. It is told everything again, so a restart, a compaction or a dead login loses nothing. (There is no `--resume` within a wake.)
 3. **Actions** are the list in `src/harness/hands.rs`. The model has no tools.
 4. **Refusals in code.** What may be typed where is decided by `ph tell` as for everybody, and a yes only by `ph tell --yes`, which wants a line of `~/.ph/mandate.md` and the lead in its Who line. It closes only what it started, and writes only rules.md, tasks.md and learned.md.

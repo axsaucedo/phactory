@@ -1,0 +1,32 @@
+# A lead that sleeps until something happens can also be woken at a time: when a plan limit ends, or in the morning. It is
+# the clock of this Mac, and the wait looks at it once a minute, so a Mac that slept meanwhile is not late.
+ref: the primary session, 26 December 2026: "nothing wakes it at a time of day, such as when a plan limit ends"
+size 160 40
+newtab A fake agent
+expect A.state=idle
+write now "2026-12-26 23:50"
+phbg W wait --any --until 07:30
+phbg J wait --any --json --until "2026-12-27 07:30"
+sleep 300
+advance 61000
+write now "2026-12-27 07:29"
+advance 61000
+expect W.code= J.code=
+write now "2026-12-27 07:30"
+advance 61000
+expect W.code=0 W.out~="time: 07:30\nsince " J.code=0 J.out~="\"why\":\"time\"" J.out~="\"pane\":\"\"" J.out~="\"message\":\"07:30\"" J.out~="\"since\":"
+# What happens before that ends it as ever.
+phbg W wait --any --until 08:00
+sleep 300
+say A work
+say A finish
+expect W.code=0 W.out~="A done" W.out!~="time"
+# A time that is over, and what is none.
+phrun P wait --any --until "2026-12-27 07:00"
+expect P.code=0 P.out~="time: 07:00"
+phrun P wait --any --until 25:00
+expect P.code=1 P.err~="is no time"
+phrun P wait --any --until "2026-13-27 07:00"
+expect P.code=1 P.err~="is no time"
+phrun P wait A --until 08:00
+expect P.code=1 P.err~="--until goes with --any"

@@ -1,7 +1,7 @@
 // What the lead can do, and what it may not: the limits are here, in code, and not in its
 // instructions. Every action comes through `act` and answers in words for the model.
 use super::{Msg, fleet, known};
-use crate::{agents, client, find, temp};
+use crate::{agents, auto, client, find, temp};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
@@ -42,11 +42,12 @@ You have no tools. You answer with what you say to the owner (empty if there is 
 - write: one line in your own files. path is rules.md, tasks.md or learned.md. text is the new line; old is a part of the line that it takes the place of; with an empty text that line goes. With old, text and another under, the line moves there. For tasks.md, under is Now, Next, Waits for you or Done.
 - needs: tell the owner that you need him or that he must know something now, with a banner. text, short. Not for what ph tells him itself: a session that asks, fails or finishes.
 - yes: say yes to a session in the owner's name. pane, line (the number of the line in his mandate that names it), text (your answer, with what it asked for). Only for what a line names word for word.
-- awake: the Mac stays awake and its screen unlocked. text is working (while a session works, which is what he needs when he leaves), on (always) or off.";
+- awake: the Mac stays awake and its screen unlocked. text is working (while a session works, which is what he needs when he leaves), on (always) or off.
+- wake: wake yourself at a time. line is the time, as 07:30 on the clock you are told; text is what for. Only one: a new one takes the place of the last. It is lost if you are started again.";
 
 pub fn schema() -> Value {
     let s = json!({"type": "string"});
-    let mut of = json!({"do": {"type": "string", "enum": ["look", "read", "tell", "start", "close", "write", "needs", "yes", "awake"]}});
+    let mut of = json!({"do": {"type": "string", "enum": ["look", "read", "tell", "start", "close", "write", "needs", "yes", "awake", "wake"]}});
     for k in ["pane", "name", "path", "about", "under", "old", "line", "text"] {
         of[k] = s.clone();
     }
@@ -104,6 +105,12 @@ pub fn act(me: &str, a: &Action, tx: &Sender<Msg>) -> Result<String, String> {
             let said = client::ask(me, json!({"op": "awake", "text": if a.text.is_empty() { "working" } else { &a.text }}))?;
             note(format!("the Mac stays awake: {said}"));
             Ok(said)
+        }
+        "wake" => {
+            let t = auto::until(a.line.trim())?;
+            let _ = tx.send(Msg::Wake(t, one_line(&a.text)));
+            note(format!("wakes at {}: {}", auto::clock(t), one_line(&a.text)));
+            Ok("set".into())
         }
         x => Err(format!("there is no action {x:?}")),
     }

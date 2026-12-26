@@ -37,6 +37,8 @@ pub(super) struct Wait {
     /// For no pane by name, but for the next thing that happens to any other.
     pub(super) any: Option<Any>,
     pub(super) deadline: Option<Instant>,
+    /// A time of day that ends it, or 0. The deadline is then only when to look at the clock again.
+    until: i64,
     reply: SyncSender<Option<Reply>>,
 }
 
@@ -59,6 +61,11 @@ pub(super) const REACTS: Duration = Duration::from_secs(3);
 /// What `ph wait --state` takes: the states of `ph ls`, and the two ways to go.
 const STATES: [&str; 9] = ["working", "blocked", "done", "idle", "error", "unknown", "none", "quit", "closed"];
 
+/// Once a minute, or sooner if it is less: a Mac that sleeps stops the clock that waits go by.
+fn look_again(until: i64) -> Instant {
+    Instant::now() + Duration::from_secs((until - crate::auto::now()).clamp(0, 60) as u64)
+}
+
 /// A text of somebody's, as one line of a list.
 pub(super) fn one_line(s: &str) -> String {
     s.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
@@ -74,7 +81,7 @@ impl Core {
             if r.from.is_empty() {
                 r.from = "no pane".into();
             }
-            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline, reply });
+            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -95,7 +102,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {}", STATES.join(", ")))));
             return;
         }
-        self.waits.push(Wait { panes, want, text: r.text, all: r.all, any: None, deadline, reply });
+        self.waits.push(Wait { panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, reply });
         self.end_waits();
     }
 
@@ -113,6 +120,11 @@ impl Core {
             let rep = if let Some(a) = &w.any {
                 match self.any_news(a) {
                     Some(r) => r,
+                    None if late && w.until > crate::auto::now() => {
+                        w.deadline = Some(look_again(w.until));
+                        return true;
+                    }
+                    None if late && w.until > 0 => Reply::text(serde_json::json!({"since": self.latest(), "events": [{"pane": "", "why": "time", "kind": "", "message": crate::auto::clock(w.until)}]}).to_string()),
                     None if late => Reply::err(format!("timed out: nothing happened; go on with --since {}", self.latest())),
                     None => return true,
                 }

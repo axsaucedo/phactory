@@ -194,13 +194,13 @@ def l8():
     """asked what happened, it is told its day, the ledger and who waits, without a step of its own"""
     with World('l8', ['That happened.']) as w:
         (w.lead_dir / 'days').mkdir()
-        (w.lead_dir / ('days/%s.md' % time.strftime('%Y-%m-%d'))).write_text('- 22:10 ph: MARK-LANDED\n')
+        (w.lead_dir / ('days/%s.md' % time.strftime('%Y-%m-%d'))).write_text('- 22:10 ph: MARK-LANDED\n- 22:11 parser: MARK-OTHER\n')
         (w.ph_dir / 'mandate-ledger.md').write_text('- MARK-YES\n')
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', r"printf '\033]7501;state=blocked:app=x:msg=%s\007' $(printf MARK-NEED | base64); sleep 600")
         until(lambda: w.pane('shop')['state'] == 'blocked', 20, 'the need')
         w.open()
         w.ask('What happened?', 'That happened.')
-        assert all(x in told(w.thoughts()[-1]) for x in ('MARK-LANDED', 'MARK-YES', 'MARK-NEED'))
+        assert all(x in told(w.thoughts()[-1]) for x in ('MARK-LANDED', 'MARK-OTHER', 'MARK-YES', 'MARK-NEED'))
 
 
 def l9():
@@ -294,6 +294,8 @@ def v1():
         w.person()
         w.ph('lead', 'cmd=ph harness')
         w.ph('lead')
+        until(lambda: w.pane('lead'), 30, 'the pane of the lead')  # `ph lead` does not wait for it
+        w.shows('lead', 'waits for you')
         w.press('C-a', 'w')
         until(lambda: 'overview' in w.seen(), 10, 'the overview')
         list_ = [l.split('│')[2] if l.count('│') > 2 else '' for l in w.seen().splitlines()]

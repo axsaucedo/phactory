@@ -513,7 +513,7 @@ fn direction(word: &str) -> Option<&'static str> {
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
     let (mut state, mut text) = (String::new(), String::new());
-    let (mut any, mut since, mut stall) = (false, 0, 1800.0);
+    let (mut any, mut since, mut stall, mut until) = (false, 0, 1800.0, 0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_else(|| fail_exit(&format!("{w} needs a value")));
@@ -525,13 +525,17 @@ fn wait(a: &[String]) -> i32 {
             "--any" => (all, any) = (false, true),
             "--since" => since = value().parse::<u64>().unwrap_or_else(|_| fail_exit("--since is the number that the last ph wait --any printed")),
             "--stall" => stall = value().parse::<f64>().ok().filter(|s| *s > 0.0).unwrap_or_else(|| fail_exit("--stall is in seconds, like 1800")),
+            "--until" => until = auto::until(&value()).unwrap_or_else(|e| fail_exit(&e)),
             "--json" => as_json = true,
             o if o.starts_with("--") => fail_exit(&format!("unknown option {o}; {}", rows::usage("wait"))),
             _ => panes.push(client::pane(w)),
         }
     }
+    if until > 0 && (!any || !panes.is_empty() || secs > 0.0) {
+        return fail("--until goes with --any, and not with a pane or --timeout");
+    }
     if panes.is_empty() && any && state.is_empty() && text.is_empty() {
-        return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64}), as_json);
+        return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64, "until": until}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));

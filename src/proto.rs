@@ -148,11 +148,15 @@ pub struct Req {
     pub all: bool,
     /// `newtab`, `split`: one line of what the pane is for.
     pub about: String,
+    /// `tell`: the line of the mandate that it is a yes under, if it is one.
+    pub yes: String,
     /// `wait`: for whatever happens to any other pane (core/news.rs), after the event of
     /// this number, and when an agent that works has stalled.
     pub any: bool,
     pub since: u64,
     pub stall_ms: i64,
+    /// `wait` with `any`: the second since 1970 at which it ends in any case.
+    pub until: i64,
     /// `popup`: its size and place, in percent (`80x60`), and its title.
     pub size: String,
     pub at: String,

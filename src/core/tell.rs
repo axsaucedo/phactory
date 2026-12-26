@@ -22,6 +22,8 @@ const HIS: Duration = Duration::from_secs(10);
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
+    /// For a yes: the line of the mandate, and what the session needed him for then.
+    yes: Option<(String, String)>,
     step: Step,
     /// When that step is over.
     due: Instant,
@@ -48,7 +50,8 @@ impl Core {
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the lead".into() } else { program(p) };
         let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
-        self.tells.push(Tell { pane: id, text, step: Step::Wait, due: Instant::now(), reply });
+        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| (r.yes, p.needs.clone()));
+        self.tells.push(Tell { pane: id, text, yes, step: Step::Wait, due: Instant::now(), reply });
         self.go_on_telling();
     }
 
@@ -94,12 +97,19 @@ impl Core {
                     return Some(Err(sent.err));
                 }
                 if busy {
+                    // It has it when this turn ends (set_status).
+                    if let Some(p) = self.panes.get_mut(&t.pane).filter(|_| t.yes.is_some()) {
+                        p.yes = t.yes.take();
+                    }
                     return Some(Ok("queued"));
                 }
                 (t.step, t.due) = (Step::Sent, Instant::now() + REACTS);
             }
             // It has said another state since.
-            Step::Sent if p.asked.is_none() => return Some(Ok("taken")),
+            Step::Sent if p.asked.is_none() => {
+                self.answered(t.pane, t.yes.take());
+                return Some(Ok("taken"));
+            }
             Step::Sent if over => return Some(Err("the text was typed and submitted, but its agent has not begun a turn; ph read shows what is there".into())),
             _ => {}
         }

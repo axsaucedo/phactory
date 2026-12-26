@@ -1284,6 +1284,8 @@ impl Core {
     fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.own = (state.into(), msg.into(), kind.into());
+        // Its turn has ended, and it takes what was in its box.
+        let yes = if matches!(state, "done" | "idle" | "none") { p.yes.take() } else { None };
         if state == "none" || p.pid == 0 {
             p.children.clear();
             if p.feed.is_empty() {
@@ -1295,6 +1297,7 @@ impl Core {
                 p.prompt.clear();
             }
         }
+        self.answered(id, yes);
         self.settle(id);
     }
 
