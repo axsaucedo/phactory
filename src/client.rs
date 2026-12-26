@@ -47,6 +47,10 @@ pub fn ensure_daemon() -> Result<(), String> {
     if UnixStream::connect(&sock).is_ok() {
         return Ok(());
     }
+    // macOS has room for 104 bytes with the 0 at the end.
+    if sock.len() > 103 {
+        return Err(format!("the path of ph's socket is too long for macOS, {} bytes and not at most 103: {sock}; set PH_SOCK to a shorter one", sock.len()));
+    }
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("cannot make {d}: {e}"))?;
     use std::os::unix::fs::PermissionsExt;
@@ -94,13 +98,17 @@ pub fn raw(sock: &str, req: &str) -> String {
     if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
 }
 
+fn no_daemon() -> String {
+    format!("no daemon on {}; type ph to start one", sock())
+}
+
 /// Ask the daemon which protocol it speaks before asking it anything else,
 /// so a daemon from an older build (which cannot check) never runs a
 /// request it would misread. Those answer "unknown op" with no version.
 pub fn check_version() -> Result<(), String> {
     let r = raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
     if r.is_empty() {
-        return Err(format!("no daemon on {}", sock()));
+        return Err(no_daemon());
     }
     let v: serde_json::Value = serde_json::from_str(&r).unwrap_or_default();
     match v["v"].as_u64().unwrap_or(1) as u32 {
@@ -119,7 +127,7 @@ pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
         check_version()?;
     }
     let reply = raw(&sock(), &req.to_string());
-    serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { format!("no daemon on {}", sock()) } else { reply })
+    serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { no_daemon() } else { reply })
 }
 
 /// The same for a request whose answer is its text, usually a pane's name.
@@ -245,6 +253,8 @@ pub fn pane(s: &str) -> String {
     if s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
 }
 
+pub const NO_NAME: &str = "the name of the pane is empty; ph ls shows the names";
+
 /// Whether the word after `--right` or `--below` is the pane to go beside, and not
 /// the program or the prompt already: `p7`, `7`, or the name of a pane there is. An
 /// empty word is a pane too, which `pane` then refuses.
@@ -254,8 +264,6 @@ pub fn is_pane(w: &str) -> bool {
 }
 
 /// The owner's rules for resuming agents, next to the layout.
-pub const NO_NAME: &str = "the name of the pane is empty; ph ls shows the names";
-
 pub fn resume_conf() -> String {
     format!("{}/resume.conf", dir())
 }
@@ -521,6 +529,11 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     restore();
     match why {
         Ok(msg) => {
+            // A daemon that stops takes its socket with it, and one that was killed leaves it.
+            if msg == DETACHED && self::raw(&sock, r#"{"op":"version"}"#).is_empty() && std::path::Path::new(&sock).exists() {
+                eprintln!("ph: the daemon has died, and with it the programs in its panes; type ph to have the tabs and folders back ({}/daemon.log may say why)", dir());
+                return 1;
+            }
             let _ = writeln!(std::io::stdout(), "{msg}"); // the terminal may be gone
             0
         }
@@ -529,12 +542,9 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             1
         }
     }
-            // A daemon that stops takes its socket with it, and one that was killed leaves it.
-            if msg == DETACHED && self::raw(&sock, r#"{"op":"version"}"#).is_empty() && std::path::Path::new(&sock).exists() {
-                eprintln!("ph: the daemon has died, and with it the programs in its panes; type ph to have the tabs and folders back ({}/daemon.log may say why)", dir());
-                return 1;
-            }
 }
+
+const DETACHED: &str = "[detached]";
 
 /// Copy bytes both ways until the daemon closes (a detach) or a signal.
 fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
@@ -544,8 +554,6 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
     let mut b = [0u8; 16 << 10];
     loop {
         let mut p = [
-const DETACHED: &str = "[detached]";
-
             libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: s.as_raw_fd(), events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: sig_r, events: libc::POLLIN, revents: 0 },

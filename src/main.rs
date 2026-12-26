@@ -148,6 +148,15 @@ fn main() {
         print!("{}", rows::keyed(&rows::help(&name), client::leader()));
         std::process::exit(0);
     }
+    if let Some((words, options)) = takes(&name) {
+        let (given, more): (Vec<_>, Vec<_>) = a[1..].iter().partition(|w| !w.starts_with("--"));
+        if let Some(o) = more.into_iter().find(|o| !options.contains(&o.as_str())) {
+            fail_exit(&format!("unknown option {o}; {}", rows::usage(&name)));
+        }
+        if let Some(w) = given.get(words) {
+            fail_exit(&format!("{w:?} is one word too many; {}", rows::usage(&name)));
+        }
+    }
     let json = flag("--json");
     let me = client::my_pane();
     let wrong = || fail(&rows::usage(&name));
@@ -174,6 +183,10 @@ fn main() {
         },
         "" | "attach" => {
             let pane = a.get(1).map(|p| client::pane(p));
+            // The window in one of its own panes would draw itself, smaller each time.
+            if pane.is_none() && !me.is_empty() && std::env::var_os("PH_SOCK").is_some() && client::panes().iter().any(|p| p["pane"] == me.as_str()) {
+                fail_exit(&format!("this is pane {me} of ph already; ph help lists what can be done from here, and env -u PH_PANE ph opens the window all the same"));
+            }
             match client::ensure_daemon() {
                 Ok(()) if pane.is_some() => client::attach(pane.as_deref(), |_| None),
                 Ok(()) => {
@@ -182,8 +195,7 @@ fn main() {
                 }
                 Err(e) => fail(&e),
             }
-            Err(e) => fail(&e),
-        },
+        }
         "ls" => ls(json),
         "new" => {
             // Our own options end at the first word that is not one of them,
@@ -207,8 +219,7 @@ fn main() {
                     },
                 }
             }
-            // From where it was typed: the daemon is in another folder.
-            let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
+            let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
             opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus})), as_json)
         }
@@ -227,7 +238,7 @@ fn main() {
                     },
                 }
             }
-            r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
+            r["cwd"] = json!(folder(&dir));
             r["argv"] = json!(rest.collect::<Vec<_>>());
             opened(call(r), as_json)
         }
@@ -352,12 +363,19 @@ fn main() {
         },
         "kill-server" => quiet(json!({"op": "kill-server"})),
         "restart" => say(client::restart()),
+        "--version" | "version" => {
+            println!("ph {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
         "--skill" | "skill" => {
             print!("{}", rows::skill());
             0
         }
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
-            t if t.is_empty() => fail(&format!("unknown command {:?}; ph help lists them", arg(1))),
+            t if t.is_empty() => {
+                fail(&format!("unknown command {:?}; ph help lists them", arg(1)));
+                2
+            }
             t => {
                 print!("{}", rows::keyed(&t, client::leader()));
                 0
@@ -379,6 +397,31 @@ fn main() {
 
 fn fail_exit(e: &str) -> ! {
     std::process::exit(fail(e))
+}
+
+/// A folder as the daemon, which is in another one, has to have it.
+fn folder(dir: &str) -> String {
+    match std::fs::canonicalize(dir) {
+        Ok(d) if d.is_dir() => d.to_string_lossy().into_owned(),
+        _ => fail_exit(&format!("no such folder: {dir}")),
+    }
+}
+
+/// How many words a command takes at most, and which options, if it does something or
+/// nothing and more words could only be a mistake. The others look at their own.
+fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
+    Some(match name {
+        "ls" | "copied" => (0, &["--json"]),
+        "kill-server" | "restart" | "version" => (0, &[]),
+        "read" => (1, &["--history", "--json"]),
+        "zoom" => (1, &["--off"]),
+        "swap-pane" => (1, &["--back"]),
+        "close-tab" => (1, &[]),
+        "move-pane" => (2, &["--below", "--json"]),
+        "move" | "move-tab" => (2, &[]),
+        "resize" => (3, &[]),
+        _ => return None,
+    })
 }
 
 fn fail(e: &str) -> i32 {
@@ -422,7 +465,7 @@ fn wait(a: &[String]) -> i32 {
         match w.as_str() {
             "--state" => state = value(),
             "--text" => text = value(),
-            "--timeout" => secs = value().parse::<f64>().unwrap_or_else(|_| fail_exit("--timeout is in seconds, like 60")),
+            "--timeout" => secs = value().parse::<f64>().ok().filter(|s| (0.0..1e9).contains(s)).unwrap_or_else(|| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
             "--any" => all = false,
             "--json" => as_json = true,
