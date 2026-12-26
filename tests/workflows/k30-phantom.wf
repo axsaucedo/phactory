@@ -13,7 +13,7 @@ expect@15 focus=phantom tabs=4 phantom.tab=4 phantom.text~="ready"
 termkeys T C-a g
 expect focus=S
 say S clear; ls phantom lead; head -1 phantom/CLAUDE.md; grep -c allow phantom/.claude/settings.json; cat phantom/rules.md; [ $(cat phantom/.session) != x ] && echo new
-expect@5 S.text~="lead: No such file" S.text~="log.md" S.text~="tasks.md" S.text~="# You are the Phantom" S.text~="- small commits" S.text~="\nnew"
+expect@5 S.text~="lead: No such file" S.text~="log.md" S.text~="tasks.md" S.text~="# Master Orchestrator Session" S.text~="- small commits" S.text~="\nnew"
 # An old text of ph's is written anew when it is opened again, and what he keeps is not.
 say S echo old > phantom/CLAUDE.md; echo mine > phantom/tasks.md; echo ok1
 expect S.text~="\nok1"
@@ -22,7 +22,7 @@ termkeys T M-0
 expect@15 focus=phantom phantom.text~="ready"
 termkeys T M-0
 say S clear; cat phantom/CLAUDE.md | head -1; cat phantom/tasks.md
-expect S.text~="# You are the Phantom" S.text~="\nmine"
+expect S.text~="# Master Orchestrator Session" S.text~="\nmine"
 kill phantom
 # Off: each way in says how to have it again, and no pane has the place.
 phrun G phantom off
