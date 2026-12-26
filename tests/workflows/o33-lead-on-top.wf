@@ -1,7 +1,7 @@
 # The lead has a place of its own at the top of the sidebar and of the overview, over the pinned projects, by project and
 # by tab. It is no loose thing under misc, and its tab has no number to say. The owner reaches it with a key, and what it
 # needs from him is the first thing to see.
-ref: .github/adrs/002-global-session/acceptance.md, V1, looked at with real sessions on 2026-12-26
+ref: own, after a look at the lists with real sessions on 2026-12-26
 term T 140 40
 expect clients=1 tabs=1
 newtab M /bin/sh

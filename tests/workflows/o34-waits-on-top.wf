@@ -1,7 +1,7 @@
 # A session that needs him stands on top of both lists, with its group: the longest wait first, then the groups where
 # nobody waits, in the order they had. Pinned projects do not give way (o08), and misc comes up like any other. What is
 # selected stays selected when groups change places, and when the wait is over the group goes back.
-ref: .github/adrs/002-global-session/acceptance.md, V1: "the reason on top for those that need him"
+ref: own, "it is on top" of the page of features that the owner ordered
 term T 140 50
 expect clients=1 tabs=1
 newtab M /bin/sh
