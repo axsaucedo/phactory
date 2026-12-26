@@ -151,7 +151,7 @@ impl Core {
     }
 
     /// A plugin's key: its view, in the place it names and about the folder of the pane in front. In
-    /// a popup the key again closes it, and one in a tab is there once: the key goes to it.
+    /// a popup the key again closes it. Anywhere else it is there once: the key goes to it.
     pub(super) fn open_plugin(&mut self, p: &Plugin) -> Result<(), String> {
         let (argv, place, shape, env) = (p.argv("view")?, p.place()?, Shape::read(p.get("size"), "")?, p.env());
         let there = self.panes.values().find(|q| q.plugin == p.name && (self.tab_of(q.id).is_some() == (place != "popup"))).map(|q| (q.id, q.exit.is_empty()));
@@ -159,7 +159,7 @@ impl Core {
             self.float(there.is_some(), Kind::Asked, argv, &p.name, shape, &env)?;
         } else {
             self.close_popup();
-            match there.filter(|_| place == "tab") {
+            match there {
                 Some((id, true)) => {
                     self.focus_pane(id);
                     return Ok(());

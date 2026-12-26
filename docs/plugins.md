@@ -33,6 +33,7 @@ ph todo
 | `about` | One line for `ph help` and `C-a ?` |
 | `run` | What `ph NAME ARGS` runs, with ARGS after it, in the folder and the terminal it is called from. Its exit code is the command's |
 | `view` | A program that draws in a terminal. The key opens it in the folder of the pane in front |
+| `place` | Where the key opens the view: `popup` (when left out), `right`, `below` or `tab`. One in a popup is closed by the same key. Anywhere else it is there once, and the key goes to it |
 
 
 ## What a program is given
