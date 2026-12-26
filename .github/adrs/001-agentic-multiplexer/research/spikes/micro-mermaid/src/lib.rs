@@ -136,7 +136,8 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             break;
         }
         let next = place(wrap);
-        if next.size.0 < best.size.0 - 1.0 {
+        // Words in more lines are worse to read, so only for a picture that is clearly narrower.
+        if next.size.0 < best.size.0 * 0.97 {
             best = next;
         }
     }

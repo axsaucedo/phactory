@@ -97,24 +97,21 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far
         let right = node.right.filter(|_| gates.is_empty()).unwrap_or(right);
         let inner = level(chart, Some(n), right, gates, words, far);
         // The title has a band of its own over all else, and stands there between the arrows that
-        // come in from above: in one line if it can, else broken once, else the group gets wider.
+        // come in from above: as it is written if it can, else broken once, else the group gets wider.
         let mut stops: Vec<f64> = inner.gates.iter().filter(|g| !right && g.1.1 < 1.0).map(|g| g.1.0).collect();
         stops.sort_by(f64::total_cmp);
         let wide = inner.size.0;
         let title = |wrap: f64| Words { measure: words.measure, wrap }.label(&node.text);
-        let free = |label: &Label| {
-            let from = std::iter::once(0.0).chain(stops.iter().map(|s| s + 10.0));
-            let to = stops.iter().map(|s| s - 10.0).chain([wide]);
-            from.zip(to).find(|(a, b)| b - a >= label.w).map(|f| f.0)
-        };
-        let one = title(wide.max(words.wrap));
-        let two = title((one.w * 0.6).max(words.wrap * 0.6));
-        let (label, at) = match (free(&one), free(&two)) {
+        let from = std::iter::once(0.0).chain(stops.iter().map(|s| s + 10.0));
+        let gaps: Vec<Point> = from.zip(stops.iter().map(|s| s - 10.0).chain([wide])).collect();
+        let free = |label: &Label| gaps.iter().find(|(a, b)| b - a >= label.w).map(|g| g.0);
+        let one = title(if stops.is_empty() { wide.max(words.wrap) } else { f64::MAX });
+        let two = title(gaps.iter().map(|(a, b)| b - a).fold(0.0, f64::max));
+        let (label, at) = match (free(&one), free(&two).filter(|_| two.h < one.h * 2.1)) {
             (Some(at), _) => (one, at),
             (_, Some(at)) => (two, at),
-            _ if stops.is_empty() => (one, 0.0),
             _ => {
-                let at = stops[0] - 10.0 - one.w;
+                let at = stops.first().map_or(0.0, |s| s - 10.0 - one.w);
                 (one, at)
             }
         };
