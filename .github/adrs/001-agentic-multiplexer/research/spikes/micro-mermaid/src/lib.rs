@@ -82,6 +82,16 @@ pub type Measure<'a> = &'a dyn Fn(&str) -> Point;
 /// Read a diagram and place its parts. If it is wider than `width`, its words are broken into
 /// shorter lines, as far as that goes: the result can still be wider, and is then the caller's to shrink.
 pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error> {
+    // To measure is the slow part, and the same words are asked for again at each width.
+    let known = std::cell::RefCell::new(std::collections::HashMap::new());
+    let measure: Measure = &|text| {
+        if let Some(size) = known.borrow().get(text) {
+            return *size;
+        }
+        let size = measure(text);
+        known.borrow_mut().insert(text.to_string(), size);
+        size
+    };
     // Lines with their number, without blank ones and comments.
     let mut lines = source.lines().enumerate().map(|(i, l)| (i + 1, l.trim())).filter(|l| !l.1.is_empty() && !l.1.starts_with("%%") || l.1.starts_with("%%{"));
     let Some((n, first)) = lines.next() else { return wrong(1, "the diagram is empty") };
