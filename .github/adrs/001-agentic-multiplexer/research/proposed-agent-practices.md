@@ -49,3 +49,24 @@ A worker is already adding the first two, since you asked for them today. They a
 
 1. Which lines of Part 1 go into the repository's instructions. I recommend all 9 and the correction.
 2. Which of Part 2's proposed lines (3, 4, 5, 6, and moving 7 up) go into the skill. I recommend 3, 4, 6 and 7 now, and 5 after one more trial, since it rests on 2 runs.
+
+
+```
+.github/worktrees/agents-md/.github/copilot-instructions.md:9: This seems way tooo exggerated no? Entire checks for every commit? Sounds a bti intense. I'd say it's beter to run checks before submitting a change, not every commit. OTherwise we'd take AGES on any deveopment piece. And there's no way to run this. If htere is actualyl an issue, then it can be fixed. no?
+    > Checks before a commit:
+.github/worktrees/agents-md/.github/copilot-instructions.md:10: this sounds mroe reasoabel, but how long this takes? let's also say that it can eb targeted if something fails then to be precise and noefficient. so run everything, if somethign fails, then just run that one until fixed, and after before merge run all. but otheriwse no; theres no mention of being efficent here. be EFFICIENT.
+    > A merge that changes src gets one run of make test-all in the main checkout itself
+.github/worktrees/agents-md/.github/copilot-instructions.md:18: yes
+    > at.
+.github/worktrees/agents-md/.github/copilot-instructions.md:20: this file is very long no? does it need tobe this length? what do we have that is too much?
+    > Commands
+.github/worktrees/agents-md/.github/copilot-instructions.md:20: overall so far a lot of the content is reasonabale, so take my question as question not as a blind action.
+    > Commands
+.github/worktrees/agents-md/.github/copilot-instructions.md:22: yes
+    > targets.
+.github/worktrees/agents-md/.github/copilot-instructions.md:50: overall file seems good. there's a lot referenced, and referenced blindly, so we shoudl be more preciseof what in adrs we are referencing or what in kb we are referncing. kb is at least more conditional. but ars d we really need to read everythign always or more precise? maybe yes bt asking
+    > files
+
+```
+
+Applied on the branch `docs/agent-instructions-after-26-dec`: checks are efficient by rule and not before every commit; which decisions to read is said precisely; the knowledge base is conditional. His question whether the file is too long is answered in chat and not acted on: he asked it as a question.
