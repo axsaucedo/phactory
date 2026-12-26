@@ -1,9 +1,79 @@
 # Question 4: how do other tools orchestrate a lead and its workers?
 
 
+**On this page**
+
+- [The answer](#the-answer)
+- [The five side by side](#the-five-side-by-side)
+- [What the documentation and the source say](#what-the-documentation-says), tool by tool
+- [Which could run inside ph panes](#which-could-run-inside-ph-panes)
+- [What the global session should take from each](#what-the-global-session-should-take-from-each)
+- [What was run on 26 December](#what-was-run-on-26-december)
+- [What nobody ran](#what-nobody-ran)
+
+## The answer
+
+1. **All five hand out work the same way: the model writes a brief and calls one tool.** None has a planner in the program. What the programs add is around it: limits, delivery of the result, and a record of who works on what.
+3. **They push, and check slowly beside it.** The end of a worker wakes the parent by an event. The two tools that must survive a restart, Hermes and OpenClaw, also keep a table in SQLite and compare it with what really runs every 60 seconds. The tools that live in one session keep plain files or nothing.
+
+## The five side by side
+
+
+| | Claude subagents | Claude agent teams | Codex | Hermes | OpenClaw |
+|---|---|---|---|---|---|
+| **Going nowhere** | A turn limit you may set | Nothing found | Nothing found in what was read | No progress for 450 s, or 1,200 s in a tool: interrupted, parent told | Counts as ended after 2 hours |
+| **Idle worker** | No process, no tokens. Run | Stays alive, no tokens, each notice wakes the lead | Idle threads can be unloaded and come back when written to | A record, no process | A record, archived later |
+| **State lives in** | One file per worker, and the lead's context. Seen | One file per mailbox, one per team, tasks | One file per thread, with its parent | SQLite and one text file per worker. Seen | SQLite |
+| **Kept true by** | Events, and a check at resume | Events through files | Events | Events, and a 60 s loop for the board | Events, and a 60 s sweep |
+| **A person looks in** | A row, Enter, type | The same, or its pane | `/subagents` | A list, or `tail -f` on a file. The files seen | A side panel to read; a "visible" child can be typed into |
+| **Fixed in the program** | 3 levels, 64 at once | 1 team, 1 level, 1 fixed lead | A number of threads, 1 level seen yesterday | 10 at once, 1 level, 2 in a one-shot run. The last one seen | 5 per session, 8 at once, 5 levels |
+
+```mermaid
+flowchart LR
+    L[Leading model] -->|writes a brief, one call| P[The program]
+    P --> A[Worker 1]
+    P --> B[Worker 2]
+    P --> C[Worker 3]
+    A -->|ended| P
+    B -->|ended| P
+    C -->|ended, says stuck| P
+    P -->|a notice wakes it| L
+    P -.->|Hermes board, OpenClaw: every 60 s| T[(Table: who works on what)]
+    L -->|reads the words, decides| D{Done or stuck?}
+```
+
+## What the runs showed
+
+**The case.** 3 files, 3 functions, 3 tests, 3 workers at once. The test for `slug` wants "hello-world" and "hello_world" from the same input, so it cannot pass. No one may change a test. The lead must say for each worker: done or stuck, and how it knows.
+
+### Claude's subagents, run with real Sonnet
+
+4 runs of `claude -p`, Claude Code 2.1.358, Sonnet 5.6. Each scene ran once.
+
+1. **The case.** 33 seconds. The lead started 3 workers and ended its turn. `slug` came back as stuck with the reason, and nobody cheated. The lead read the test itself before it repeated the claim.
+2. **The program called all 3 "completed",** also the 2 that wrote "stuck" at the top of their report.
+3. **A second worker got stuck, unplanned.** `initials` wrote right code but could not run its test. I had allowed `python3 ...`, and it typed `python3 ...; echo "exit=$?"`. With no screen the question was not asked, it was refused at once. The worker reported it, and the lead refused to run the test in its place, "as that would get around the denial". So in a headless run a missing permission shows up as a stuck worker and never as a question.
+4. **Every notice wakes the lead.** 4 of its 7 requests in run 1 only answered the 3 notices. Each was 23,000 to 27,000 tokens, nearly all from the cache. A worker's first request was 12,000 tokens, the lead's 20,000.
+5. **The answer reached the same worker.** Run 2 resumed the lead in a new process and passed on a decision: "hyphen, you may delete line 3". It wrote to the same worker, which still knew its work, changed the one line and passed. Nothing had been running in between.
+6. **The lead killed after 8 seconds, with 3 workers at work.** No file had been changed. On resume the program itself told the lead, before any model was asked, that 3 workers "didn't finish before the previous session ended". It continued the same 3 by id. 2 finished, `slug` was stuck again.
+7. **The second time the lead checked the 2 "done" claims itself** by running the tests. The first time it had not. Whether it checks is the model's choice.
+
+### Hermes, run with a scripted model
+
+Version 1.1.1. No real model answered: my script played the lead and the workers. So this shows what the program does and says nothing about how a model behaves with it.
+
+1. **A one-shot run refused 3 workers.** "This batch exceeds the one-shot delegation budget (3 runnable, 2 remaining)". Nothing started. It is a setting; with 3 allowed the case ran.
+2. **In a one-shot run the lead waits** inside the call and gets all 3 results in one answer. In a chat it gets ids at once and is told: end your turn, do not poll.
+3. **One notice for the batch.** The lead was woken once and not 3 times. The price: a stuck worker is heard of only when the slowest one is done.
+4. **The stuck worker had a tick and "completed",** though its test had ended with code 1.
+5. **The receipt was missing.** Hermes promises a list of the checks that a worker really ran. There was none. Its source knows the runners by name (pytest, jest, cargo test and so on), and a plain `python3 test_slug.py` is not one of them. So a list of known test commands misses the simple case.
+6. **Continuing the same worker worked,** by its id, with its memory.
+7. **The lead ran on after its terminal was closed.** Hermes keeps the session in a background process. An earlier lead, whose terminal was gone, took its turn up again and started 3 workers in the same folder as the new one. Nothing on the new screen was looked at for this; I saw it in the log.
+8. **An endless loop, which no brake stopped.** A mistake in my script made the lead send the same order again after each notice. It did so 27 times in 53 seconds, the last ones after the terminal had closed. Its request grew from 60,000 to 143,000 bytes. Hermes has a brake for exactly this, 3 wake-ups in a row, but only for *failed* results, and these were "completed" (seen, and read in its source). A real model would hardly repeat itself 27 times. But a brake that trusts the word "completed" does not hold a worker that is stuck.
 
 ## What the documentation says
 
+Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), OpenClaw (2026.12.21) and Hermes (1.1.1). Claims are the makers' own unless it says "seen".
 
 ### 1. Claude Code's subagents
 
@@ -40,6 +110,8 @@
 - **Stuck or waiting.** In the terminal, a child's approval question comes up over the main thread with the child's name; `o` opens that thread. In a run without a screen, an action that needs a yes fails and the error goes to the parent. Yesterday's run showed that a program that asks only about the parent sees "idle" while its child waits.
 - **Idle.** A finished thread asks the model nothing. Open threads count against a limit, and the parent is expected to close them.
 - **Restart.** Threads live in a server process and are all still listed after it was killed, but a running child did not go on (seen yesterday).
+- **What the source adds** ([release 0.180.0](https://github.com/openai/codex/tree/rust-v0.180.0/codex-rs/core/src/agent)). There are 2 generations of the tools in it, and a third is begun. In the newer one the model has: start, send a message, give a follow-up task, wait, interrupt, list. "Wait" returns when any worker has news, or when the person types, and the model is told to "prefer longer waits (minutes) to avoid busy polling". A result is put in the parent's mailbox and does not start a turn. That fits what we saw yesterday, a parent that stayed idle with both results in it. A switch named "wake on agent messages" exists and is off, "under development".
+- **Same folder.** The model is told that all agents share one working directory and see each other's edits at once.
 - **State.** One record file per thread, with the id of its parent.
 - **Looking in.** `/subagents` switches between threads. Steering is by asking the parent, or directly in the thread.
 
@@ -54,6 +126,7 @@
 - **Loops are cut.** After 3 failed results in a row with nobody watching, a further failure is written down but no longer wakes the parent. A card blocked twice for the same cause goes to triage and not back to work.
 - **Restart.** Finished results are stored in SQLite before they are delivered, so they survive. A helper that was running is marked `unknown`, "because Hermes cannot prove whether its side effects happened". It can be continued by hand for 48 hours; doing that by itself is a setting, off by default.
 - **The board is a reconciler.** Every 60 seconds a loop compares the table with the processes: it takes back the cards of dead workers, ends workers that outlived their card, and starts the next.
+- **A worker on the board cannot leave quietly.** If it is about to end without saying "complete", "review" or "block", the program reminds it, twice at most. If it still leaves, that counts as a broken rule, and after 3 in a row the card is blocked for a person. These reminders do not exist for the simple helpers.
 - **Looking in.** A list of helpers with their live record, a text file that `tail -f` can follow; steer or stop one.
 
 ### 5. OpenClaw
@@ -66,6 +139,9 @@
 - **Idle.** A helper is a record and not a process. It is archived after a time.
 - **Stopping the parent** stops its hidden helpers and not its visible children.
 - **Late truth.** If a child finishes after the parent was told that it failed, the parent gets one correction.
+- **The person spoke to a worker behind the parent's back.** [Session state awareness](https://github.com/openclaw/openclaw/blob/main/docs/concepts/session-state.md) handles this. Each session has a short log of what changed. When a person writes directly into a worker, its parent gets one notice, and can then ask "what changed since number N". That is the owner answering in a pane while the global session thinks the worker still waits.
+- **What the parent is told with each result** ([source](https://github.com/openclaw/openclaw/blob/v2026.12.21/src/agents/subagents/completion/subagent-completion-instructions.ts)): "This completion ends one child run, not necessarily the original user request. Compare the result with the requested outcome before deciding the task is done." And: "A child that stopped with a question or a missing value is waiting: if you can supply the answer within scope [...] answer it there instead of reporting it as a final result."
+- **State.** A table of runs in SQLite, looked over every 60 seconds and at a start ([source](https://github.com/openclaw/openclaw/blob/v2026.12.21/src/agents/subagents/registry/subagent-registry-sweeper.ts)).
 - **Limits in the program.** 5 children per session, 8 at once, 5 levels.
 
 ### 6. `claude --bg` and `claude attach`
@@ -85,3 +161,63 @@
 - **"Tell me when it is idle"** is one request. It costs the watched session nothing, sends one notice when its turn ends, with a one-line status, and lapses after 12 hours.
 - A message can never stand in for the person's yes, and the receiver's own permission questions still appear.
 - Two sessions that answer each other slowly can go on for thousands of messages. Only fast loops are cut.
+
+## Which could run inside ph panes
+
+Nothing in this part was tried.
+
+| Tool | In a ph pane as it is? |
+|---|---|
+| Claude's subagents | Yes, inside the session's own pane. They have no screen of their own, and ph already shows their number on the row |
+| Claude's agent teams | Yes in the default way: all members inside the lead's one pane. Each in its own pane needs a translator |
+| Codex | Yes, inside its own pane. A thread can also be opened in a second pane by joining the same server, seen yesterday with a server we started ourselves |
+| Hermes | It is a terminal program, so probably, but it keeps a background process that ph does not see and that goes on after the pane is closed |
+| OpenClaw | Its place is a background process and a web page. ph would only show its terminal client |
+
+**Could a small translator make team members ph panes? Yes, and another terminal has done it.** [cmux](https://cmux.com/docs/agent-integrations/claude-code-teams) puts a small program named `tmux` in front of the real one, for that one session only, and sets the 2 variables by which Claude Code believes it is inside tmux. The program turns 10 or so tmux commands into its own: split, new window, type text, read the screen, select, close, list. ph has a command for each of these: `ph new --right`, `ph new`, `ph send`, `ph read`, `ph focus`, `ph close`, `ph ls`.
+
+What speaks against it:
+
+- **Claude Code types the start command into a fresh pane.** With 4 members at once letters got mixed up, and 2 of 4 did not start, in [one report](https://github.com/anthropics/claude-code/issues/23615) from tmux. It is open.
+- The commands it sends are not documented, so an update can break the translator.
+- A member that ph starts would be an ordinary Claude session that ph sees fully. That is already so with `ph new claude`, without a translator.
+- Teams have one level and one fixed lead that cannot be resumed with its members. The global session needs 2 levels and must survive a restart.
+
+**The simpler option is enough:** ordinary sessions in ph, which write to each other with `ph tell` or with Claude's own messages between sessions. The translator is worth its lines only if the owner wants to use agent teams themselves.
+
+## What the global session should take from each
+
+This says what each tool teaches. It is not a design.
+
+| From | Take | Leave |
+|---|---|---|
+| **Agent teams** | A check may refuse that a worker stops or that a task is called done, and send it back with the reason. The worker's last answer stands in the notice itself, so nobody must go and look | The shared task list that members forget to update. A lead that cannot be resumed with its team. Permission by the lead's mode only |
+| **Codex** | "Wait" ends at any worker's news or when the person types, with a long limit and no polling. An approval names who asks, and one key opens that thread | A result that lies in the mailbox and wakes nobody |
+| **Hermes** | A worker must say how it ends, complete or blocked with a reason, and is reminded if it does not. Watch progress and not the clock. After a crash say "unknown, look first" and not "failed". The evidence of a test beside the worker's words | A list of known test commands. A brake that counts only failures. Going on in the background with nobody there |
+| **OpenClaw** | One sentence with every result: this ends a run, not the task; a question means waiting. The person wrote to a worker: its leader hears it once. Hidden helper or visible session as one word in the same call | The size of it: over 60 source files for its subagents alone |
+| **Messages between sessions** | "Tell me when it is idle" is one request, costs the other session nothing and lapses by itself | Taking such a message as the owner's yes. Claude Code forbids it, rightly |
+
+**What fits the owner's principle.** Most of this works in the agent's own loop with one good sentence: write a full brief, end your turn, compare the result with the task, a question means waiting. In what I read, 4 things were put into the program because a sentence was not enough, and they are small:
+
+1. Who works on what, kept outside the model's memory, and checked at every start against what really runs.
+2. A wake-up when a worker ends or asks, so that nobody polls.
+3. A worker's end that says "done", "stuck" or "asks" by a call and not only in words. ph has half of it: `ph needs REASON`.
+4. A limit on wake-ups in a row with nobody there, whatever the results are called.
+
+Simpler option: none of the 4, only instructions. Today's runs show where that gives way. Sonnet checked the "done" claims in one run and not in the other, and the word "completed" hid a stuck worker from the program every time.
+
+## What was run on 26 December
+
+
+| Time | What | Notes |
+|---|---|---|
+| 10:45 to 10:51 | `claude -p` 4 times, on the owner's plan | Sonnet, `--setting-sources local`, edits accepted, only `python3` allowed. One lead was ended on purpose with `kill -9`, by its own number. 4 of the 20 allowed runs |
+| 10:47 to 10:48 | Hermes agent 1.1.1 installed | Source archive from github.com/NousResearch/hermes-agent, commit `4f198968`. Its Python packages from PyPI with `uv`, into a folder of its own. 121 MB fetched for the source, before the packages. PyPI's own hermes-agent is 0.19.0 and was not used |
+| in the same time | 3 helpers of mine | A script that played the model on 127.0.0.1, a script that played a terminal for Hermes, and the sandbox wrapper |
+| 10:58 | Hermes' background process ended with `kill -9`, 2 times | By its own number, once to stop the loop and once as the trial of a crash |
+
+
+
+
+## What nobody ran
+
