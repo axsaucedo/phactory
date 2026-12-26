@@ -4,6 +4,8 @@ ref: acceptance.md L5, L4; the mandate the owner approved on 2026-12-26, whose W
 size 150 40
 newtab A fake:claude agent
 phrun R rename-tab 1 parser
+# What has not said yet how it is, is in the first words too.
+expect@10 A.state=idle
 phrun H harness
 expect@10 lead.text~="Nothing is running"
 write mandate.md "# Mandate\n\n**Who:** the `master` session.\n\n1. A research plan that downloads nothing.\n"
