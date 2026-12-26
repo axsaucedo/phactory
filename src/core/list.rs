@@ -8,7 +8,7 @@
 use super::pane::Pane;
 use super::keys::tab_key;
 use super::popup::LIST;
-use super::children::NEEDS;
+use super::children::{self, NEEDS};
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
 use super::{Core, Dir};
@@ -62,6 +62,8 @@ const SHORT: i32 = 15;
 /// The one heading, the last, for all that was started in no project: temporary work, an
 /// agent in the home folder, a stray shell. And what it says of itself where there is room.
 const MISC: &str = "misc";
+/// So many subagents an open row names, so that one agent does not fill the list.
+const WORKERS: usize = 8;
 const MISC_NOTE: &str = "temporary, loose";
 /// The panes in the lead's tab. They have no heading, since the row says it, and stand over all others.
 const LEAD: &str = "lead";
@@ -459,6 +461,7 @@ impl Core {
             age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (p.waits() || a != "now")).unwrap_or_default(),
             program: fg.prog,
             children: p.count,
+            workers: children::named(p),
         }
     }
 
@@ -630,10 +633,18 @@ impl Core {
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
                 "e" => self.fold_all(),
+                " " => self.open_workers(self.list_at()),
                 "m" => self.take_up(),
                 n if n.parse::<u8>().is_ok() => self.search_for(n),
                 _ => {}
             },
+        }
+    }
+
+    /// Space, or a click on the number of its subagents: the row names them, or no more.
+    fn open_workers(&mut self, id: Option<PaneId>) {
+        if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.count > 0) {
+            p.opened = !p.opened;
         }
     }
 
@@ -943,10 +954,14 @@ impl Core {
                 }
                 return true;
             }
+            let w = if popup.is_some() { split(r, &What::Panes).0.w } else { r.w };
+            let many = hit.as_ref().is_some_and(|l| l.is_on_number(m.x - r.x, w));
             let id = hit.and_then(|l| l.pane);
             if let Some(h) = self.held() {
                 let place = id.and_then(|id| self.heading_of(id)).or(id).filter(|p| self.places(h.pane).contains(p));
                 self.keyed().zip(place).into_iter().for_each(|(l, p)| l.at = p);
+            } else if many {
+                self.open_workers(id);
             } else if let Some(id) = id {
                 self.jump(Some(id));
             }
@@ -1354,6 +1369,14 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
     for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
         out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), words)], wash, ..Default::default() });
     }
+    for (name, state, age) in r.workers.iter().take(WORKERS) {
+        let text = vec![(format!("    {} ", b.mark(state)), b.state(state)), (name.clone(), plain(draw::DIM))];
+        let right = vec![(if age == "now" { String::new() } else { age.clone() }, plain(draw::GREY))];
+        out.push(Line { pane: Some(r.id), text, right, wash, ..Default::default() });
+    }
+    if r.workers.len() > WORKERS {
+        out.push(Line { pane: Some(r.id), text: vec![(format!("    {} more", r.workers.len() - WORKERS), plain(draw::DIM))], wash, ..Default::default() });
+    }
     out
 }
 
@@ -1393,6 +1416,12 @@ impl Line {
         let blank = |x: usize| row.get(x).is_some_and(|c| c.text().is_empty());
         let pin = self.icon.pin.and_then(|_| row.iter().rposition(|c| c.ch == '*')).filter(|x| blank(x + 1)).map(|x| x as u32);
         fx::Icon { pin, ..self.icon }
+    }
+
+    /// Whether column `x` of `w` is on the `+3` of a pane's row, the first of what is at its right.
+    fn is_on_number(&self, x: i32, w: i32) -> bool {
+        let from = w - 1 - self.right.iter().map(|r| columns(&r.0)).sum::<i32>();
+        !self.head && self.right.first().is_some_and(|r| r.0.starts_with('+') && (from..from + columns(r.0.trim_end())).contains(&x))
     }
 
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
