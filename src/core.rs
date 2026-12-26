@@ -1296,8 +1296,8 @@ impl Core {
     /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
-        // A run is known by its automation: they are all in one tab.
-        let tab = if p.unopened { p.feed.clone() } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
+        // A run is known by its automation: they are all in one tab. A hidden session is known by its name, since its tab is nowhere to be seen.
+        let tab = if p.unopened { p.feed.clone() } else if self.is_hidden(id) { self.called(id) } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
         let msg = self.run_says(p).unwrap_or(p.msg.clone());
         let fg = self.fg_info(p);
         // Two of the same agent in one tab are told apart by their folders, as
