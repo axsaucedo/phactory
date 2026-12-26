@@ -80,6 +80,8 @@ fn crossings(shapes: &[Shape]) -> usize {
 fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far: &Far) -> Part {
     let node = &chart.nodes[n];
     let mut shapes = Vec::new();
+    let stroke = if node.look.dashed { Stroke::Dashed } else { Stroke::Solid };
+    shapes.push(Shape::Look(node.look));
     if node.kind == Kind::Group {
         const PAD: f64 = 16.0;
         // As in Mermaid, a group runs its own way only if no arrow goes into it or out of it.
@@ -110,7 +112,7 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far
         let (before, after) = ((-at).max(0.0), (at + label.w - wide).max(0.0));
         let top = if label.h > 0.0 { label.h + 18.0 } else { PAD };
         let size = (before + wide + after + 2.0 * PAD, inner.size.1 + top + PAD);
-        shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke: Stroke::Solid });
+        shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke });
         let by = (PAD + before + if stops.is_empty() { after / 2.0 } else { 0.0 }, top);
         let gates: Vec<(usize, Point)> = inner.gates.into_iter().map(|(e, p)| (e, add(p, by))).collect();
         label.put((PAD + before + at + label.w / 2.0, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
@@ -131,7 +133,7 @@ fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words, far
         _ => (w, h),
     };
     let (x, y) = (size.0 / 2.0, size.1 / 2.0);
-    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role: Role::Node, stroke: Stroke::Solid };
+    let rect = |radius| Shape::Rect { at: (0.0, 0.0), size, radius, role: Role::Node, stroke };
     match node.kind {
         Kind::Diamond => shapes.push(Shape::Polygon { points: vec![(x, 0.0), (size.0, y), (x, size.1), (0.0, y)], role: Role::Node }),
         Kind::Cylinder => {
@@ -346,6 +348,8 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
     out.gates = gates.iter().enumerate().map(|(g, gate)| (gate.0, real(x[parts.len() + g], top[items[parts.len() + g].layer]))).collect();
     for (r, run) in runs.iter().enumerate().filter(|r| chart.edges[r.1.edge].seen) {
         let edge = &chart.edges[run.edge];
+        let stroke = if edge.look.dashed { Stroke::Dashed } else { edge.stroke };
+        out.shapes.push(Shape::Look(edge.look));
         let last = run.items.len() - 1;
         // The border of the box at an end, where the arrow touches it.
         let border = |e: usize| {
@@ -369,7 +373,7 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
                 Step::Line(p) => Step::Line(real(p.0, p.1)),
                 Step::Curve(a, b, c) => Step::Curve(real(a.0, a.1), real(b.0, b.1), real(c.0, c.1)),
             };
-            out.push(Shape::Path { from: real(line.from.0, line.from.1), steps: line.steps.into_iter().map(step).collect(), role: Role::Edge, stroke: edge.stroke });
+            out.push(Shape::Path { from: real(line.from.0, line.from.1), steps: line.steps.into_iter().map(step).collect(), role: Role::Edge, stroke });
         };
         for &i in &run.items[1..last] {
             let l = items[i].layer;
@@ -625,6 +629,7 @@ fn add(a: Point, b: Point) -> Point {
 pub fn moved(s: Shape, by: Point) -> Shape {
     let go = |p: Point| add(p, by);
     match s {
+        Shape::Look(_) => s,
         Shape::Rect { at, size, radius, role, stroke } => Shape::Rect { at: go(at), size, radius, role, stroke },
         Shape::Polygon { points, role } => Shape::Polygon { points: points.into_iter().map(go).collect(), role },
         Shape::Text { middle, text, face, role } => Shape::Text { middle: go(middle), text, face, role },

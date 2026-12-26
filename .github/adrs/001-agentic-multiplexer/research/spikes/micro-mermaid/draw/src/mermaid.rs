@@ -1,6 +1,6 @@
 // What a view/src/mermaid.rs would be with an engine of our own: the engine places the parts, and
 // this draws them. Included into the viewer's `md` module, so its fonts, lines and map are used.
-use micro_mermaid::{Drawing, Error, Role, Shape, Step, Stroke};
+use micro_mermaid::{Drawing, Error, Look, Role, Shape, Step, Stroke};
 
 const LETTERS: f64 = 14.0;
 
@@ -17,16 +17,19 @@ pub fn read(source: &str, width: f64, u: f64) -> Result<Drawing, Error> {
     })
 }
 
-fn colours(role: Role) -> (Option<Rgb>, Rgb, Rgb) {
+fn colours(role: Role, look: Look) -> (Option<Rgb>, Rgb, Rgb) {
     // What it is filled with, its border, its words.
-    match role {
+    let own = match role {
         Role::Node => (Some((27, 21, 48)), (107, 92, 150), INK),
         Role::Group => (Some((16, 13, 27)), (107, 92, 150), (255, 255, 255)),
         Role::Note => (Some((42, 35, 64)), (107, 92, 150), INK),
         Role::Frame => (None, (107, 92, 150), (183, 178, 200)),
         Role::Edge => (Some((143, 138, 163)), (143, 138, 163), INK),
         Role::Life => (None, LINE, INK),
-    }
+    };
+    let line = look.line.unwrap_or(own.1);
+    // A head and a dot are filled with the colour of their line.
+    (if role == Role::Edge { Some(line) } else { look.fill.or(own.0) }, line, look.words.unwrap_or(own.2))
 }
 
 impl Md {
@@ -41,10 +44,14 @@ impl Md {
         if let Some(i) = self.shapes(d, at.w as usize, at.h as usize, s) {
             self.draws.push((at.y, at.y + at.h, Draw::Image(i, at)));
         }
+        let mut look = Look::default();
         for shape in &d.shapes {
+            if let Shape::Look(l) = shape {
+                look = *l;
+            }
             let Shape::Text { middle, text, face, role } = shape else { continue };
             self.block += 1;
-            let style = Style { ink: Some(colours(*role).2), ..style(*face) };
+            let style = Style { ink: Some(colours(*role, look).2), ..style(*face) };
             for l in self.lines(&vec![(text.clone(), style)], LETTERS * s, INK, 1e6, false) {
                 let height = l.up + l.down;
                 let x = at.x + (middle.0 + 1.0) * s - l.xs.last().unwrap_or(&0.0) / 2.0;
@@ -52,8 +59,9 @@ impl Md {
             }
         }
         self.y = at.y + at.h + 14.0 * self.u;
-        if let Some(first) = d.left_out.first() {
-            let says = format!("Drawn without the colours of its author (from line {}).", first.line);
+        if !d.left_out.is_empty() {
+            let what: Vec<String> = d.left_out.iter().map(|e| e.to_string()).collect();
+            let says = format!("Not all is drawn as its author asked: {}.", what.join("; "));
             self.paragraph(&mut vec![(says, Style { dim: true, ..Default::default() })], left, left + room, &mut None, 0.0);
         }
         self.map.height = self.y + 24.0 * self.u;
@@ -68,8 +76,13 @@ impl Md {
         CGContext::translate_ctm(c, 0.0, h as f64);
         CGContext::scale_ctm(c, s, -s);
         CGContext::translate_ctm(c, 1.0, 1.0);
+        let mut look = Look::default();
         for shape in &d.shapes {
             let (role, stroke) = match shape {
+                Shape::Look(l) => {
+                    look = *l;
+                    continue;
+                }
                 Shape::Rect { at, size, radius, role, stroke } => {
                     self.path(&ctx, CGRect { origin: CGPoint { x: at.0, y: at.1 }, size: CGSize { width: size.0, height: size.1 } }, *radius);
                     (*role, *stroke)
@@ -93,7 +106,7 @@ impl Md {
                 Shape::Text { .. } => continue,
             };
             let part = |c: Rgb| (c.0 as f64 / 255.0, c.1 as f64 / 255.0, c.2 as f64 / 255.0);
-            let (fill, line, _) = colours(role);
+            let (fill, line, _) = colours(role, look);
             let fill = fill.filter(|_| !matches!(shape, Shape::Path { .. }));
             if let Some(f) = fill {
                 let (r, g, b) = part(f);
@@ -101,7 +114,7 @@ impl Md {
             }
             let (r, g, b) = part(line);
             CGContext::set_rgb_stroke_color(c, r, g, b, 1.0);
-            CGContext::set_line_width(c, if stroke == Stroke::Thick { 2.5 } else if role == Role::Edge { 1.25 } else { 1.0 });
+            CGContext::set_line_width(c, if stroke == Stroke::Thick { 2.5 } else if look.wide { 2.0 } else if role == Role::Edge { 1.25 } else { 1.0 });
             let dash = [4.0, 3.0];
             // SAFETY: two numbers, or none.
             unsafe { CGContext::set_line_dash(c, 0.0, dash.as_ptr(), if stroke == Stroke::Dashed { 2 } else { 0 }) };

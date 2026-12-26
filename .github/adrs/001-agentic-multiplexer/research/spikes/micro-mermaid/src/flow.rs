@@ -1,5 +1,5 @@
 // Reads a flowchart: boxes, arrows and groups.
-use crate::{Error, Stroke, plain, wrong};
+use crate::{Error, Look, Stroke, look, plain, wrong};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -24,6 +24,7 @@ pub struct Node {
     pub parent: Option<usize>,
     /// The way a group asks for: to the right, or down.
     pub right: Option<bool>,
+    pub look: Look,
 }
 
 pub struct Edge {
@@ -35,6 +36,7 @@ pub struct Edge {
     pub heads: [bool; 2],
     /// False for `~~~`, which only places its boxes.
     pub seen: bool,
+    pub look: Look,
     pub line: usize,
 }
 
@@ -83,6 +85,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
     let mut c = Chart { right: to_right(way, n)?, ..Default::default() };
     // The groups that are open, each with its line.
     let mut open: Vec<(usize, usize)> = Vec::new();
+    let mut looks = Vec::new();
     for &(n, l) in lines {
         let l = l.trim_end_matches(';').trim_end();
         match l.split_whitespace().next().unwrap_or("") {
@@ -108,8 +111,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
                 (c.nodes[g].kind, c.nodes[g].text) = (Kind::Group, title);
                 open.push((g, n));
             }
-            // Colours and widths of lines. The boxes, arrows and words are right without them.
-            w @ ("classDef" | "class" | "style" | "linkStyle") => c.left_out.push(Error { line: n, text: format!("\"{w}\" is left out: it is drawn without the colours of its author") }),
+            "classDef" | "class" | "style" | "linkStyle" => looks.push((n, look::parts(l, n)?)),
             "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(&l["direction".len()..], n)?),
             w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
@@ -118,6 +120,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
     if let Some((_, n)) = open.last() {
         return wrong(*n, "this subgraph has no \"end\"");
     }
+    c.paint(&looks)?;
     c.checked(n)
 }
 
@@ -137,7 +140,7 @@ impl Chart {
     /// The node of this name, made if it is new. It belongs to the innermost group that names it.
     pub fn node(&mut self, id: &str, group: Option<usize>) -> usize {
         let i = self.nodes.iter().position(|n| n.id == id).unwrap_or_else(|| {
-            self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group, right: None });
+            self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group, right: None, look: Look::default() });
             self.nodes.len() - 1
         });
         // Not a group into itself or its own part.
@@ -147,13 +150,43 @@ impl Chart {
         i
     }
 
+    /// The colours, when all boxes and arrows are known. A `style` is over a `class`.
+    fn paint(&mut self, looks: &[(usize, look::Parts)]) -> Result<(), Error> {
+        let mut classes = Vec::new();
+        for (n, (_, names, css)) in looks.iter().filter(|l| l.1.0 == "classDef") {
+            let look = Look::read(css, *n, &mut self.left_out);
+            classes.extend(names.iter().map(|name| (*name, look)));
+        }
+        for word in ["class", "style", "linkStyle"] {
+            for (n, (_, names, css)) in looks.iter().filter(|l| l.1.0 == word) {
+                let look = match classes.iter().rfind(|c| c.0 == *css) {
+                    _ if word != "class" => Look::read(css, *n, &mut self.left_out),
+                    Some(c) => c.1,
+                    None => return wrong(*n, format!("there is no classDef \"{css}\"")),
+                };
+                for name in names {
+                    let to = if word == "linkStyle" {
+                        name.parse().ok().and_then(|i: usize| self.edges.get_mut(i)).map(|e| &mut e.look)
+                    } else {
+                        self.nodes.iter_mut().find(|n| n.id == *name).map(|n| &mut n.look)
+                    };
+                    let Some(to) = to else { return wrong(*n, format!("\"{word}\" is for \"{name}\", which is not there")) };
+                    *to = look.over(*to);
+                }
+            }
+        }
+        self.nodes.iter_mut().for_each(|n| n.look = n.look.on_dark());
+        self.edges.iter_mut().for_each(|e| e.look = e.look.on_dark());
+        Ok(())
+    }
+
     /// A line with one node or more, and arrows between them.
     fn chain(&mut self, l: &str, n: usize, group: Option<usize>) -> Result<(), Error> {
         let (mut from, mut rest) = self.boxed(l, n, group)?;
         while !rest.is_empty() {
             let (text, stroke, heads, r) = arrow(rest, n)?;
             let (to, r) = self.boxed(r, n, group)?;
-            self.edges.push(Edge { from, to, text, stroke, heads: heads.unwrap_or_default(), seen: heads.is_some(), line: n });
+            self.edges.push(Edge { from, to, text, stroke, heads: heads.unwrap_or_default(), seen: heads.is_some(), look: Look::default(), line: n });
             (from, rest) = (to, r);
         }
         Ok(())

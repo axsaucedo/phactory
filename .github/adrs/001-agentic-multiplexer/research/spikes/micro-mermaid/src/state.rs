@@ -1,7 +1,7 @@
 // Reads a state diagram as a chart: its states are round boxes, and `[*]` is a dot where it starts
 // and a ring where it ends. States in states, notes and forks are errors.
 use crate::flow::{Chart, Edge, Kind, to_right};
-use crate::{Error, Stroke, plain, wrong};
+use crate::{Error, Look, Stroke, plain, wrong};
 
 pub fn read(n: usize, lines: &[(usize, &str)]) -> Result<Chart, Error> {
     let mut c = Chart::default();
@@ -10,7 +10,7 @@ pub fn read(n: usize, lines: &[(usize, &str)]) -> Result<Chart, Error> {
         let (what, text) = l.split_once(':').unwrap_or((l, ""));
         if let Some((from, to)) = what.split_once("-->") {
             let (from, to) = (state(&mut c, from, Kind::Start, n)?, state(&mut c, to, Kind::End, n)?);
-            c.edges.push(Edge { from, to, text: plain(text, n)?, stroke: Stroke::Solid, heads: [false, true], seen: true, line: n });
+            c.edges.push(Edge { from, to, text: plain(text, n)?, stroke: Stroke::Solid, heads: [false, true], seen: true, look: Look::default(), line: n });
         } else if let Some(way) = l.strip_prefix("direction ") {
             c.right = to_right(way, n)?;
         } else {

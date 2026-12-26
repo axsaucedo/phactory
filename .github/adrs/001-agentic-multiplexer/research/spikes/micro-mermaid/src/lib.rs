@@ -1,13 +1,17 @@
 //! A small part of Mermaid as plain shapes: the source of a flowchart, a sequence or a state
-//! diagram in, and rectangles, lines and words with their places out. It has no font and no colours. The caller says
-//! how large a line of text is, and draws each shape by its role.
+//! diagram in, and rectangles, lines and words with their places out. It has no font. The caller says how
+//! large a line of text is, and draws each shape by its role, and with the colours that the author of the
+//! diagram asked for.
 //!
 //! What it does not read is an error with its line, never a picture with something missing.
 
 mod flow;
 mod layout;
+mod look;
 mod sequence;
 mod state;
+
+pub use look::{Look, Rgb};
 
 /// Right and down from the top left corner of the diagram.
 pub type Point = (f64, f64);
@@ -56,6 +60,8 @@ pub enum Shape {
     Path { from: Point, steps: Vec<Step>, role: Role, stroke: Stroke },
     /// One line of words, with this point in its middle.
     Text { middle: Point, text: String, face: Face, role: Role },
+    /// Nothing to draw: the shapes from here to the next one of these look like this.
+    Look(Look),
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -63,9 +69,8 @@ pub struct Drawing {
     pub size: Point,
     /// In the order to draw them.
     pub shapes: Vec<Shape>,
-    /// What was read and is not in the shapes, each with its line: only ever the colours and lines
-    /// that `style`, `class`, `classDef` and `linkStyle` ask for. The caller should say so, since
-    /// they can carry a meaning.
+    /// What was read and is not in the shapes, each with its line: only ever something that `style`,
+    /// `classDef` or `linkStyle` ask for. The caller should say so, since it can carry a meaning.
     pub left_out: Vec<Error>,
 }
 
