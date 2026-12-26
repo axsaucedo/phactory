@@ -7,6 +7,7 @@ Written by Claude Sonnet 5.6 on 26 December 2026. The night replayed here is mad
 ## The answer
 
 1. A program keeps what must not get lost. A cheap model sorts the rest. The global session does the answering.
+2. On the made-up night ph today sends 34 banners and misses 2 of the 5 things that could not wait. Haiku calls 3 or 4 events "tell him now" and pins 17 or 18.
 3. Haiku must not have the last word. In 3 of 3 replays it "answered" a warning that the Mac was overloaded, so you would not have heard of it.
 
 ## 1. What reaches you today
@@ -53,6 +54,7 @@ In (b) and (c) a banner is each "now". (b) is not what was asked: 60 single call
 
 - The printed token comes as a silent "finished" banner, like 17 others.
 - Of the 34 banners, 3 are "now", 15 "pin", 4 "answer" and 12 "drop".
+- At 07:00, 9 of the 22 things marked now or pin are no longer in `ph waiting`, not even as a repeat: a later state of the same pane covers them, a second `ph needs` replaced the first, the trouble ended, or ph saw no state at all. The token and "3 decisions wait for you" are among them. The decisions were said in prose without `ph needs`, and by 03:40 the pane said only "Summary updated".
 - With no quiet tab it would be 39 banners. Quiet for the tab also silences 2 things at night, when nobody sits there: the disk question and the morning summary.
 
 **Haiku, against the marks**
