@@ -1,0 +1,245 @@
+//! A small part of Mermaid as plain shapes: the source of a flowchart or a sequence diagram in, and
+//! rectangles, lines and words with their places out. It has no font and no colours. The caller says
+//! how large a line of text is, and draws each shape by its role.
+//!
+//! What it does not read is an error with its line, never a picture with something missing.
+
+mod flow;
+mod layout;
+mod sequence;
+
+/// Right and down from the top left corner of the diagram.
+pub type Point = (f64, f64);
+
+/// What a shape is, for its colour and the width of its line.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Role {
+    Node,
+    /// The box round a `subgraph`, and its title.
+    Group,
+    Note,
+    /// The box round an `alt`, `opt` or `loop`, and its words.
+    Frame,
+    /// An arrow, its head and its words.
+    Edge,
+    /// The line down from a participant.
+    Life,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Stroke {
+    Solid,
+    Dashed,
+    Thick,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Step {
+    Line(Point),
+    /// Two control points and the end.
+    Curve(Point, Point, Point),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Shape {
+    Rect { at: Point, size: Point, radius: f64, role: Role, stroke: Stroke },
+    /// Closed: a diamond, which has a border, or the head of an arrow, which is filled.
+    Polygon { points: Vec<Point>, role: Role },
+    Path { from: Point, steps: Vec<Step>, role: Role, stroke: Stroke },
+    /// One line of words, with this point in its middle.
+    Text { middle: Point, text: String, role: Role },
+}
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Drawing {
+    pub size: Point,
+    /// In the order to draw them.
+    pub shapes: Vec<Shape>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Error {
+    /// Of the source, from 1.
+    pub line: usize,
+    pub text: String,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "line {}: {}", self.line, self.text)
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub(crate) fn wrong<T>(line: usize, text: impl Into<String>) -> Result<T, Error> {
+    Err(Error { line, text: text.into() })
+}
+
+/// How wide and high one line of text is.
+pub type Measure<'a> = &'a dyn Fn(&str) -> Point;
+
+/// Read a diagram and place its parts. If it is wider than `width`, its words are broken into
+/// shorter lines, as far as that goes: the result can still be wider, and is then the caller's to shrink.
+pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error> {
+    // To measure is the slow part, and the same words are asked for again at each width.
+    let known = std::cell::RefCell::new(std::collections::HashMap::new());
+    let measure: Measure = &|text| {
+        if let Some(size) = known.borrow().get(text) {
+            return *size;
+        }
+        let size = measure(text);
+        known.borrow_mut().insert(text.to_string(), size);
+        size
+    };
+    // Lines with their number, without blank ones and comments.
+    let mut lines = source.lines().enumerate().map(|(i, l)| (i + 1, l.trim())).filter(|l| !l.1.is_empty() && !l.1.starts_with("%%") || l.1.starts_with("%%{"));
+    let Some((n, first)) = lines.next() else { return wrong(1, "the diagram is empty") };
+    let (kind, rest) = first.split_once(char::is_whitespace).unwrap_or((first, ""));
+    let lines: Vec<(usize, &str)> = lines.collect();
+    let place: Box<dyn Fn(f64) -> Drawing> = match kind {
+        "flowchart" | "graph" => {
+            let chart = flow::read((n, rest.trim()), &lines)?;
+            Box::new(move |wrap| layout::place(&chart, &Words { measure, wrap }))
+        }
+        "sequenceDiagram" if rest.is_empty() => {
+            let talk = sequence::read(&lines)?;
+            Box::new(move |wrap| sequence::place(&talk, &Words { measure, wrap }))
+        }
+        _ => return wrong(n, format!("\"{first}\" is not a kind of diagram that is drawn: flowchart, graph and sequenceDiagram are")),
+    };
+    let mut best = place(200.0);
+    for wrap in [165.0, 135.0, 110.0] {
+        if best.size.0 <= width {
+            break;
+        }
+        let next = place(wrap);
+        if next.size.0 < best.size.0 - 1.0 {
+            best = next;
+        }
+    }
+    Ok(best)
+}
+
+/// The words of a label in its lines, and how large they are together.
+#[derive(Clone, Default)]
+pub(crate) struct Label {
+    lines: Vec<(String, f64)>,
+    pub w: f64,
+    pub h: f64,
+    line: f64,
+}
+
+pub(crate) struct Words<'a> {
+    measure: Measure<'a>,
+    wrap: f64,
+}
+
+impl Words<'_> {
+    pub fn label(&self, text: &str) -> Label {
+        let mut lines = Vec::new();
+        for part in text.split('\n') {
+            let words: Vec<&str> = part.split_whitespace().collect();
+            let mut now = self.fill(&words, self.wrap);
+            // As narrow as it gets without one more line, so that no word is left alone.
+            let (count, mut w) = (now.len(), self.wrap);
+            while count > 1 && w > self.wrap / 2.0 {
+                w -= 6.0;
+                let next = self.fill(&words, w);
+                if next.len() > count || next.iter().any(|l| l.1 > w) {
+                    break;
+                }
+                now = next;
+            }
+            lines.extend(now);
+        }
+        let line = (self.measure)("Mg").1 * 1.05;
+        Label { w: lines.iter().map(|l| l.1).fold(0.0, f64::max), h: line * lines.len() as f64, line, lines }
+    }
+
+    fn fill(&self, words: &[&str], width: f64) -> Vec<(String, f64)> {
+        let mut lines: Vec<(String, f64)> = Vec::new();
+        for w in words {
+            if let Some(last) = lines.last_mut() {
+                let more = format!("{} {w}", last.0);
+                let wide = (self.measure)(&more).0;
+                if wide <= width {
+                    *last = (more, wide);
+                    continue;
+                }
+            }
+            lines.push((w.to_string(), (self.measure)(w).0));
+        }
+        lines
+    }
+}
+
+impl Label {
+    /// Its lines, one under the other, with the middle of all of them at a point.
+    pub fn put(&self, middle: Point, role: Role, out: &mut Vec<Shape>) {
+        let top = middle.1 - self.h / 2.0;
+        for (i, (text, _)) in self.lines.iter().enumerate() {
+            out.push(Shape::Text { middle: (middle.0, top + self.line * (i as f64 + 0.5)), text: text.clone(), role });
+        }
+    }
+}
+
+/// The words between marks, as they are to be read: `<br/>` is a new line, and what would be shown
+/// otherwise than it is written is an error.
+pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
+    let mut out = String::new();
+    let mut rest = text.trim();
+    if rest.starts_with('`') {
+        return wrong(line, "Markdown in a label is not drawn");
+    }
+    while let Some(i) = rest.find(['<', '&', '#']) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let known = [("<br/>", "\n"), ("<br>", "\n"), ("<br />", "\n"), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("#35;", "#")];
+        if let Some((k, v)) = known.iter().find(|k| rest.starts_with(k.0)) {
+            out.push_str(v);
+            rest = &rest[k.len()..];
+            continue;
+        }
+        let word = rest[1..].find(|c: char| !c.is_alphanumeric() && c != '/').map_or(rest, |n| &rest[..n + 1 + rest[n + 1..].starts_with(['>', ';']) as usize]);
+        let tag = word.starts_with('<') && word[1..].starts_with(|c: char| c.is_alphabetic() || c == '/');
+        if tag || word.len() > 2 && word.ends_with(';') {
+            return wrong(line, format!("\"{word}\" in a label is not drawn"));
+        }
+        out.push_str(&rest[..1]);
+        rest = &rest[1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// The filled head of an arrow that ends at `tip`, coming from the direction `(dx, dy)` of length 1.
+pub(crate) fn head(tip: Point, (dx, dy): Point) -> Shape {
+    let (x, y) = (tip.0 - dx * HEAD, tip.1 - dy * HEAD);
+    let half = HEAD * 0.42;
+    Shape::Polygon { points: vec![tip, (x - dy * half, y + dx * half), (x + dy * half, y - dx * half)], role: Role::Edge }
+}
+
+pub(crate) const HEAD: f64 = 8.0;
+
+/// Places as near to the wanted ones as can be, in their order and with `room` between each and the
+/// next. Each is a wanted place and how much it matters. Neighbours that would come too near form a
+/// block, which goes to the mean of what its members want (pool adjacent violators).
+pub(crate) fn spread(want: &[Point], room: &[f64]) -> Vec<f64> {
+    let mut before = vec![0.0; want.len()];
+    for i in 1..want.len() {
+        before[i] = before[i - 1] + room[i - 1];
+    }
+    // Sum of weight * place, sum of weights, and how many.
+    let mut blocks: Vec<(f64, f64, usize)> = Vec::new();
+    for (i, &(x, weight)) in want.iter().enumerate() {
+        let mut b = (weight * (x - before[i]), weight, 1);
+        while let Some(l) = blocks.last().filter(|l| l.0 / l.1 > b.0 / b.1) {
+            b = (b.0 + l.0, b.1 + l.1, b.2 + l.2);
+            blocks.pop();
+        }
+        blocks.push(b);
+    }
+    let all = blocks.iter().flat_map(|b| std::iter::repeat_n(b.0 / b.1, b.2));
+    all.zip(before).map(|(x, b)| x + b).collect()
+}
