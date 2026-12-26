@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval start serve tests
+.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -70,10 +70,13 @@ $(GHOSTTY_DIR)/VERSION:
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
 
-# The app for notifications goes with it, so that `ph setup` needs no repository.
-install: build helper view ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and ph-view to ~/.local/share/ph
+# Before anything is built, which takes minutes.
+installable:
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
+
+# The app for notifications goes with it, so that `ph setup` needs no repository.
+install: installable build helper view ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and ph-view to ~/.local/share/ph
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
 	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
