@@ -174,8 +174,13 @@ fn become_new(path: &[u8]) -> String {
     format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
+/// Fit for a row, and no longer than a record may be.
+pub fn one_line(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(2000).collect()
+}
+
 /// `ph hook`, which Claude Code runs when a turn begins, when it ends, and when a
-/// permission is asked for
+/// permission is asked for or a prompt waits
 /// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
 /// nothing and never fails: a word of ours would reach the agent, and an error
 /// him. After 2 s it gives up.
@@ -201,7 +206,12 @@ pub fn hook() -> i32 {
         (Some("PermissionRequest"), Some(id)) => {
             let what = ["command", "file_path"].iter().find_map(|k| e["tool_input"][k].as_str()).map_or(String::new(), |w| format!(": {w}"));
             who = id;
-            question = format!("approve {}{what}", e["tool_name"].as_str().unwrap_or("a tool")).chars().map(|c| if c.is_control() { ' ' } else { c }).take(2000).collect();
+            question = one_line(&format!("approve {}{what}", e["tool_name"].as_str().unwrap_or("a tool")));
+            "asks"
+        }
+        // Not every prompt is in its record: that of its sandbox about a host is not.
+        (Some("Notification"), _) if e["notification_type"] == "permission_prompt" => {
+            question = one_line(e["message"].as_str().unwrap_or("a prompt waits for you"));
             "asks"
         }
         _ => return 0,

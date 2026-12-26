@@ -125,6 +125,7 @@ Your tmux keys, with `C-a` as the prefix. `ph keys prefix=C-b` makes it another 
 | `C-h/j/k/l` | move between panes, wrapping at the edge, through the sidebar if it is open; Neovim splits first, see below |
 | `C-\` | back to the pane you moved from, within the same tab. A new split does not count as a move, and after a change of tab it does nothing |
 | `M-1`..`M-9` | pick a tab |
+| `C-a g`, `M-0`, a click on the φ | the lead, one session that is always a key away: opens it or goes to it, and from it back to where you were. `ph lead cmd=COMMAND` says once what opens it: a command that runs `ph new -n lead ...`. It has no number and no place in the tab row; the φ is white while it is open and has the colour of its state when it waits for you |
 | ctrl+tab, ctrl+shift+tab | the next and the previous tab, round at the ends |
 
 Nothing else works without `C-a`, so every other key is your program's. Ghostty has ctrl+tab and ctrl+shift+tab for tabs of its own; `ph setup --shader` gives them to ph, in every window of that Ghostty, and cmd+shift+] and cmd+shift+[ stay for Ghostty's. A terminal without kitty keys can't tell ctrl+tab from Tab, and there it is Tab. For a program that wants ctrl+tab itself: `ph send PANE --key C-Tab`.
@@ -371,6 +372,7 @@ ph auto                           # what runs by itself: last, next, overdue; ph
 ph look                           # how ph looks: what is set, and what there is to choose from
 ph look glow=high pad=1           # change some of it at once; it is kept
 ph notify                         # notifications: what is set (see Notifications)
+ph waiting                        # who waits for you now, the newest first, and why
 ph notify log                     # what was sent or would have been, and why the rest was not
 ph setup                          # set up what ph needs outside itself (see Setting up)
 ph setup --check                  # how that stands
@@ -400,7 +402,7 @@ Agents may do all of this too: there are no permissions and no limits. `ph setup
 
 ## Notifications when an agent needs you
 
-ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference where you are: in another app, in ph, or at that very pane. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when an agent waits for you, failed, or finished, however short it worked. It makes no difference whether you are in another app or in ph. Only what is in the tab in front of you is not announced, since you see it. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -427,7 +429,7 @@ It installs φactory.app, the small app that shows them, in `~/.ph/`. `make inst
 - **Permission.** macOS asks at the top right of the screen whether φactory may send notifications. Rest the pointer on the question and click Allow (it may be under Options). Do not close it with the x: that counts as a no. If it happened, switch it on in System Settings, Notifications, φactory, and run the command again. There you can also have the notifications stay until you close them.
 - **The first click.** macOS asks once more, whether φactory may control Ghostty. That is how the right window comes to the front.
 
-**What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds three hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends, and which subagent waits for a permission. They do nothing outside ph, and `ph setup --undo notify` takes them out. You get one alert for what you asked, "replied, 2 things still running". The turns it then starts by itself change that notification without a sound.
+**What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds four hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends, which subagent waits for a permission, and that a prompt waits which Claude Code's report leaves out. They do nothing outside ph, and `ph setup --undo notify` takes them out. You get one alert for what you asked, when nothing runs behind it any more; a first reply before that is only in the log.
 
 **If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and offers two ways out: a line near the top of your script that keeps it quiet in ph's panes, or `ph notify hook=skip`. It refuses the line while ph's own notifications are off, because then nothing would tell you.
 

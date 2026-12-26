@@ -1,8 +1,13 @@
-# Whether a notification is sent depends on notifications being on, never on whether he is
-# in ph or what he looks at: an agent that finishes in another tab while he is
-# attached, with the window in front, has one, and so has one in the pane that he
-# is looking at, for every kind of news. The setting `inside` that held it back is gone:
+# Whether a notification is sent depends on notifications being on, not on whether he is
+# in ph (his rule of 23 December): an agent that finishes in another tab while he is
+# attached, with the window in front, has one. Only what is in the tab in front of that
+# window has none, and no sound, for any kind of news: "Quiet for the pane you are in",
+# approved on 25 December 2026 ("yes let's explore 1-6"), when 46 of 57 notifications in
+# one afternoon had come from where he sat. It is still in the log. As soon as he is in
+# another app or tab it is as before. The setting `inside` that held it back is gone:
 # typed, ph says so, and one an older version saved is ignored.
+# Unless he has said otherwise, what needs him makes a sound and the rest does not. A
+# settings file that says `none` goes on doing so.
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -10,31 +15,69 @@ newtab A fake:claude agent
 term T 120 40
 focus S
 phrun N notify mode=on
-expect N.code=0 N.out!~="\ninside"
+expect N.code=0 N.out!~="\ninside" N.out~="sound    blocked"
 say A work
 say A finish
 advance 3000
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" notify.jsonl.last~="\"decision\":\"sent\""
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" banners.last~="	none	" notify.jsonl.last~="\"decision\":\"sent\""
 focus A
 advance 5500
 expect@8 looking=true focus=A banners.lines=2 banners.last="clear	A"
 say A work
 say A finish
 advance 3000
-expect@5 banners.lines=3 banners.last~="finished after" notify.jsonl.last~="\"decision\":\"sent\""
+expect@5 notify.jsonl.lines=2 notify.jsonl.last~="\"decision\":\"nothing\"" notify.jsonl.last~="it is in the tab in front of you"
 say A fail
-expect banners.lines=4 banners.last~="	failed"
+expect notify.jsonl.lines=3 notify.jsonl.last~="\"state\":\"error\"" notify.jsonl.last~="it is in the tab in front of you"
 say A work
-advance 5500
-expect@8 banners.lines=5 banners.last="clear	A"
-phrun N notify wait=1
+phrun N notify wait=1 sound=all
 say A ask
 advance 2000
-expect@5 banners.lines=6 banners.last~="asks for permission" notify.jsonl.last~="\"decision\":\"sent\""
+expect@5 notify.jsonl.lines=4 notify.jsonl.last~="\"state\":\"blocked\"" notify.jsonl.last~="it is in the tab in front of you" banners.lines=2
+# Another app is in front now, and A is still the pane with the focus in ph's window.
+termraw T "\x1b[O"
+expect looking=false focus=A
+say A fail
+expect banners.lines=3 banners.last~="	failed" notify.jsonl.last~="\"decision\":\"sent\""
+termraw T "\x1b[I"
+advance 5500
+expect@8 looking=true banners.lines=4 banners.last="clear	A"
+# Two agents side by side in the tab in front end: no notification, both in the log. The
+# same two in a tab behind: one each. (D2 of the features page of the global session, 25
+# December 2026: he sees all panes of that tab.)
+split A h B fake:claude agent
+expect focus=B banners.lines=4 notify.jsonl.lines=5
+say A work
+say A finish
+advance 3000
+expect@5 notify.jsonl.lines=6 notify.jsonl.last~="\"pane\":\"A\"" notify.jsonl.last~="it is in the tab in front of you"
+say B work
+say B finish
+advance 3000
+expect@5 notify.jsonl.lines=7 notify.jsonl.last~="\"pane\":\"B\"" notify.jsonl.last~="it is in the tab in front of you" banners.lines=4
+focus S
+say A work
+say A finish
+advance 3000
+expect@5 banners.lines=5 banners.last~="post	A	A	" banners.last~="	sound	"
+say B work
+say B finish
+advance 3000
+expect@5 banners.lines=6 banners.last~="post	B	B	"
+# He comes to the tab, and one pane hides the other: that one he does not see.
+focus B
+termkeys T C-a z
+expect tab.2.zoom=B
+advance 5500
+expect@8 banners.lines=7 banners.last="clear	B"
+say A work
+expect@8 banners.lines=8 banners.last="clear	A"
+say A fail
+expect banners.lines=9 banners.last~="post	A	A	" banners.last~="	failed"
 phrun G notify inside=on
 expect G.code=1 G.err~="the setting inside is gone" G.err~="wherever you are"
 # A daemon of its own, whose saved settings are then given the old one.
-write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN notify wait=7 > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/layout.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"settings\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/layout.json; grep -q '\"inside\":\"on\"' own/layout.json && echo saved: ok\nstart; $PH_BIN notify > now.txt && grep -q '^wait *7' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
+write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN notify wait=7 sound=none > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/layout.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"settings\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/layout.json; grep -q '\"inside\":\"on\"' own/layout.json && echo saved: ok\nstart; $PH_BIN notify > now.txt && grep -q '^wait *7' now.txt && grep -q '^sound *none' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
 say S clear; sh old.sh
 expect@20 S.text~="\nend"
 expect S.text~="saved: ok" S.text~="kept: ok"

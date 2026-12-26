@@ -827,6 +827,11 @@ fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
     name
 }
 
+/// The state of a tab: that of its agent who needs him most.
+pub fn roll(t: &TabView) -> &'static str {
+    t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none")
+}
+
 /// Row 0: the logo, whole if the tabs leave room for that, then each tab's number
 /// and name and one mark per agent pane: the logo of its tool, in two cells or in
 /// one. The name of the tab in front is bold in the turning colours, and its state
@@ -834,7 +839,9 @@ fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
 /// colour. Marks of several agents stand apart if that leaves room for the logo. While ph
 /// `waits` for the key after its prefix the numbers that are one are bright. If they
 /// do not all fit, the row begins with the tab `first`, and has the tab `show` in it.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, (first, show): (usize, Option<usize>), b: &Brush) -> Bar {
+/// The logo is the way in to the `lead`, if he has one: white once it is open, in the colour of its
+/// state while that waits for him behind it. With it, whether it is in front.
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)>, waits: bool, (first, show): (usize, Option<usize>), b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
@@ -844,15 +851,19 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, (first, show): (usiz
     let logo = if need(apart, NAME_MOST) + columns(whole) <= w { whole } else { letter };
     // Too many tabs for the row: their names give way, all to the same length, and then the row scrolls.
     let most = (NAME_LEAST..=NAME_MOST).rev().find(|n| need(apart, *n) + columns(logo) <= w).unwrap_or(NAME_LEAST);
-    let lead = b.look.theme()[0];
-    let mut x = put(g, 0, 0, logo, fg(if b.shader { bright(lead) } else { mix((0, 0, 0), lead, 0.8) }), w);
+    let hue = b.look.theme()[0];
+    let asks = lead.filter(|(state, front)| !front && matches!(*state, "blocked" | "error" | "done")).map(|l| l.0);
+    let open = asks.map(|s| b.state(s)).or(lead.map(|_| fg(BRIGHT)));
+    let mut x = put(g, 0, 0, logo, open.unwrap_or(fg(if b.shader { bright(hue) } else { mix((0, 0, 0), hue, 0.8) })), w);
     let logo = x;
+    if let Some(s) = asks.filter(|_| !b.shader) {
+        lit.push(((0, logo), s));
+    }
     if let Some(c) = cell(g, 1, 0).filter(|_| logo > 0) {
-        c.st = Style { bold: true, ..fg(if b.shader { bright(lead) } else { lead }) };
+        c.st = Style { bold: true, ..open.unwrap_or(fg(if b.shader { bright(hue) } else { hue })) };
     }
     let widths: Vec<i32> = tabs.iter().enumerate().map(|(i, t)| tab_width(i, t, apart, most, b.logos())).collect();
     let (first, end) = window(&widths, w - logo, first, show);
-    let roll = |t: &TabView| t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none");
     // How many are further on at an end, in the colour of the one there that needs him most.
     let more = |g: &mut Grid, lit: &mut Vec<_>, hidden: &[TabView], x: i32, text: String| {
         let state = hidden.iter().filter(|t| !t.active).map(roll).max_by_key(|s| rank(s)).unwrap_or("none");
@@ -913,7 +924,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], waits: bool, (first, show): (usiz
     }
     // In cells one quiet line runs under all of it, which has a tab's colour under news.
     if !b.shader {
-        let quiet = rgb(quiet(lead));
+        let quiet = rgb(quiet(hue));
         for c in row_mut(g, 0).into_iter().flatten() {
             c.st.underline = true;
             if c.blank() {

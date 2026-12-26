@@ -44,7 +44,7 @@ impl Core {
         let named = |n: &str| self.panes.values().find(|p| p.name == n && !n.is_empty()).map(|p| p.id);
         let by = named(&r.parent).or(named(&r.from)).unwrap_or(0);
         let Some(p) = self.panes.get_mut(&id) else { return };
-        (p.parent, p.by) = (parent, by);
+        (p.parent, p.by, p.about) = (parent, by, super::requests::one_line(&r.about));
         p.notes = Some(&r.notes).filter(|n| !n.is_empty()).map(Into::into);
         if own {
             let t = Temp { key: r.temporary.clone(), ..Default::default() };
