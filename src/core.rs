@@ -1504,7 +1504,7 @@ impl Core {
         let t = &self.tabs[ti];
         let mut r = layout::tab_rects(&t.root, self.area(), self.pad());
         if let Some(z) = t.zoom {
-            r.insert(z, layout::inner(self.zoom_box(), self.pad()));
+            r.insert(z, layout::inner(self.zoom_box(z), self.pad()));
         }
         let pages: Vec<_> = self.panes.values().filter_map(|p| Some((p.id, *r.get(&p.over.as_ref()?.on)?))).collect();
         r.extend(pages);
@@ -1519,15 +1519,17 @@ impl Core {
     /// The boxes drawn in a tab: a zoomed pane's lies over the others, and a page has the
     /// place of the pane under it.
     fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        self.tab_boxes(ti).into_iter().chain(self.tabs[ti].zoom.map(|z| (z, self.zoom_box()))).map(|(id, b)| (self.top(id), b)).collect()
+        self.tab_boxes(ti).into_iter().chain(self.tabs[ti].zoom.map(|z| (z, self.zoom_box(z)))).map(|(id, b)| (self.top(id), b)).collect()
     }
 
     fn relayout(&mut self) {
         self.lead_last();
         // Zoom ends when the focus moves off the zoomed pane (a movement
-        // key, a split, a close) or it is alone, as tmux unzooms.
+        // key, a split, a close) or it is alone, as tmux unzooms. A page over it
+        // gets more also then: the columns of the sidebar.
+        let pages: Vec<PaneId> = self.panes.values().filter_map(|p| Some(p.over.as_ref()?.on)).collect();
         for t in &mut self.tabs {
-            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_))) {
+            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_)) && !pages.contains(&z)) {
                 t.zoom = None;
             }
         }

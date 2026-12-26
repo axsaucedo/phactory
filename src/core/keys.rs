@@ -581,7 +581,7 @@ impl Core {
         // The sidebar's edge is its line and that of the pane beside it, as between
         // two panes, but not under something that floats there.
         let edge = self.area().x;
-        if click && left && edge > 0 && self.popup.is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
+        if click && left && edge > 0 && self.covers().is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
             self.drag = Some(Drag::Side { grab: m.x - edge });
             return;
         }

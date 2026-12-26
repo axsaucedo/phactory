@@ -95,16 +95,22 @@ impl Core {
         self.popup.as_ref().map(|p| (p.id, shape(p).rect(self.area_all())))
     }
 
-    /// The box of a zoomed pane.
-    pub(super) fn zoom_box(&self) -> Rect {
-        ZOOMED.rect(self.area())
+    /// The box of a zoomed pane. With a page over it that is the whole window: he reads, and has
+    /// no use for what is round it.
+    pub(super) fn zoom_box(&self, id: PaneId) -> Rect {
+        if self.page_on(id).is_some() { FULL.rect(self.area_all()) } else { ZOOMED.rect(self.area()) }
+    }
+
+    /// What lies over the sidebar too: the popup, or a page that has the whole window.
+    pub(super) fn covers(&self) -> Option<(PaneId, Rect)> {
+        self.popup_box().or(self.zoomed().filter(|z| self.under(z.0) != z.0))
     }
 
     /// The zoomed pane of the tab in front, which floats over its tab. It is the
     /// same pane, so its program is told the size; the others keep theirs.
     pub(super) fn zoomed(&self) -> Option<(PaneId, Rect)> {
         let z = self.tabs.get(self.cur)?.zoom?;
-        Some((self.top(z), self.zoom_box()))
+        Some((self.top(z), self.zoom_box(z)))
     }
 
     // ---- a page over a pane ----
@@ -147,6 +153,11 @@ impl Core {
         self.relayout();
         self.mark_seen();
         Ok(id)
+    }
+
+    /// Whether the zoom of a pane ends with the page over it.
+    pub(super) fn zoomed_for_page(&self, id: PaneId) -> bool {
+        self.panes.values().filter_map(|p| p.over.as_ref()).any(|o| o.on == id && !o.zoomed)
     }
 
     /// A page leaves the pane that it stands on, which waits for him no more, and a zoom that

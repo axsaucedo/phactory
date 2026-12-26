@@ -749,8 +749,9 @@ impl Core {
         }
         let id = self.under(id);
         let ti = self.tab_of(id).ok_or("the popup cannot be zoomed")?;
+        let page = self.page_on(id).is_some();
         let t = &mut self.tabs[ti];
-        if matches!(t.root, layout::Node::Leaf(_)) {
+        if matches!(t.root, layout::Node::Leaf(_)) && !page {
             return Err("it is alone in its tab, and has all of it".into());
         }
         let on = if to.is_empty() { t.zoom != Some(id) } else { to == "on" };
@@ -807,7 +808,7 @@ impl Core {
             for id in ids {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = rs.get(&id).copied().unwrap_or_default();
-                let b = if t.zoom == Some(id) { self.zoom_box() } else { bs.get(&id).copied().unwrap_or_default() };
+                let b = if t.zoom == Some(id) { self.zoom_box(id) } else { bs.get(&id).copied().unwrap_or_default() };
                 let m = if p.state == "blocked" {
                     "blocked"
                 } else if p.unseen {

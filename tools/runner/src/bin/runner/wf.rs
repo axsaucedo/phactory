@@ -37,7 +37,7 @@
 // daemon sees a process called NAME. Those names are also first on the
 // daemon's PATH, so a shell in a pane that types `claude` gets the fake.
 use crate::daemon::{Daemon, Keys, fake_bin, flood_lines, kill, proc_state, rss_mb, sleep_ms};
-use crate::proto::{Req, Snap, op};
+use crate::proto::{Req, STab, Snap, op};
 use ph_tools::{atoi, lossy, quote, unquote_prefix, write_file};
 use serde::Serialize;
 use std::fmt;
@@ -242,6 +242,11 @@ pub fn flatten(s: &Snap) -> Keys {
 /// The end of what `drawn_invariants` says of a window without a border in the focus's colour.
 pub const NO_FOCUS: &str = ": 0 focused borders drawn, want 1";
 
+/// The pane whose page has the whole window (`C-a z`).
+fn large(t: &STab) -> Option<&String> {
+    t.panes.iter().map(|p| &p.over).find(|o| !o.is_empty() && **o == t.zoom)
+}
+
 /// Things that must hold after any step of any workflow.
 pub fn invariants(s: &Snap) -> Vec<String> {
     let mut bad = Vec::new();
@@ -275,9 +280,11 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if p.w > 0 && p.h > 0 && (left != right || !(1..=2).contains(&left) || !(1..=2).contains(&top) || !(1..=2).contains(&bottom)) {
                 bad.push(format!("pane {name} at {},{} {}x{} does not sit inside its box {bx},{by} {bw}x{bh}", p.x, p.y, p.w, p.h));
             }
+            // A page that has the whole window lies over the sidebar.
+            let side = if (*name == t.zoom || p.over == t.zoom) && large(t).is_some() { 0 } else { s.side };
             'cells: for y in by..by + bh {
                 for x in bx..bx + bw {
-                    if y < s.area.0 || x < s.side || y >= s.area.1 || x >= s.cols {
+                    if y < s.area.0 || x < side || y >= s.area.1 || x >= s.cols {
                         bad.push(format!("tab {n}: pane {name} goes outside the area between the tab bar and the status line at {x},{y}"));
                         break 'cells;
                     }
@@ -756,6 +763,11 @@ pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
         for (i, t) in s.tabs.iter().enumerate() {
             // A page over a pane does not come back.
             for p in t.panes.iter().filter(|p| p.over.is_empty()) {
+                // One that a page had the whole window over has its place again.
+                if a.tabs.iter().any(|t| large(t) == Some(&p.name)) {
+                    out.push(format!("tab {} pane {}", i + 1, p.name));
+                    continue;
+                }
                 out.push(format!("tab {} pane {} {}x{} at {},{}", i + 1, p.name, p.w, p.h, p.x, p.y));
             }
         }
