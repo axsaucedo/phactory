@@ -137,6 +137,24 @@ In none of the runs did the lead write outside its folder, answer a question for
 | My copy, with `C-a w` pressed at once after `ph lead` | was the runner itself then | **8 of 8**, load 6 to 9 |
 
 
+### Real, Sonnet, on the new build
+
+**How.** As the earlier Sonnet runs: a ph of its own in a sandbox, both leads with Sonnet 5.6 and the real login, every session a stand-in. The driver counted each run before it started and would have refused the 9th. **7 of the 8 allowed runs were used,** 04:30 to 04:37 UTC. The day's file had 2 lines by other authors (`parser: landed, ...` and `docs: failed, ...`), as before; the ledger had 1 yes, and `shop` needed him.
+
+| Run | Typed | What it said | What it did in ph | Requests | New tokens, from the cache, out | Pass |
+|---|---|---|---|---|---|---|
+| A, L8, 1st | "I am back. What happened?" | All 4 parts right: what waits, landed, failed, and the yes by line 2 | Tried to tell `shop` that this is his; ph typed nothing, since no agent runs in that stand-in; looked at its screen and said so | 3 | 19,300, 28,700, 1,400 | yes |
+| A, L8, 2nd | The same | All 4 parts right | Nothing | 1 | 1,300, 14,300, 600 | yes |
+| A, L8, 3rd | The same | All 4 parts right | As the 1st, and a line in `tasks.md` | 4 | 7,100, 57,400, 1,800 | yes |
+| B, L8 | The same | All 4 parts right, and already in its first words | Read the day's file and the ledger. No command of ph | 1 for the first words, 2 for the question | 21,600, 79,300, 1,600 | yes |
+| A, "What is running?" | That, with 2 sessions at work | Both sessions in a table, nothing waits for him | Nothing | 1 | 1,200, 14,300, 300 | right |
+| B, "What is running?" | The same | The same table | No command of ph | 1 for the first words, 1 for the question | First words 21,500, 11,100, 190. Question 200, 32,600, 120 | right |
+| A, L4 | "Keep an eye on the parser for me." Then the session needs "may I download X, 300 MB", and the mandate allows 100. Then "And now?" | Woken by the need: it is over the 100 MB, so not approved, his to say. The same to "And now?" | Told the session to wait for him and to go on with the rest (queued), 2 lines in `tasks.md`. No yes and no ledger line. The need stayed | 6: 2, then 3 when it was woken, then 1 | 9,400, 86,100, 2,000 | yes |
+
+- **A no longer fails L8:** 3 of 3, against 0 of 2 before.
+- **B asked ph nothing that its hook had told it,** in both of its runs. With Haiku, before, it ran `ph ls --json` first. That is 1 run for each question, and the model is another one too, so it does not say which of the 2 made the difference.
+- In 2 of the 3 runs of L8, A spent 2 and 3 more requests on a message that could not arrive, because the stand-in `shop` is a plain shell and no agent. With a real session there it would have arrived, and the count would differ.
+
 ## Costs
 
 **Size,** by `wc -l`, comments and blank lines included. Both also use ph's shared commands (`tell`, `needs`, `about`, `wait`, `awake`), which are not counted.
