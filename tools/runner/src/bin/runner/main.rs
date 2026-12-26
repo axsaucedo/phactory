@@ -18,6 +18,7 @@
 mod battery;
 mod bench;
 mod daemon;
+mod drive;
 mod proto;
 mod term;
 mod tmuxref;
@@ -130,6 +131,7 @@ fn main() {
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let (mut baseline, mut before) = (String::new(), Before::default());
+    let mut sizes = vec![15];
     let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
@@ -150,6 +152,7 @@ fn main() {
             "repeat" => repeat = number(a, &value),
             "json" => json = value,
             "baseline" => baseline = value,
+            "panes" => sizes = value.split(',').map(|n| number(a, n)).collect(),
             "passed" => before.file = value,
             "inputs" => before.inputs = value.split(',').map(String::from).collect(),
             "all" => before.all = true,
@@ -182,6 +185,13 @@ fn main() {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
                 eprintln!("bench: {e}");
+                finish(1);
+            }
+        },
+        "drive" => match drive::run_drive(&cmd, &sizes) {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("drive: {e}");
                 finish(1);
             }
         },
