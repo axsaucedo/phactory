@@ -150,3 +150,17 @@ This is its own question, as you said. It is answered last, from 1 to 4.
 1. **Yes to the nine questions,** or what to cut or add.
 2. **Question 1, candidate (d):** build a small custom harness for the comparison, or judge it from running Hermes with Claude behind it? I recommend the second: it answers the question without 1,000 lines we may throw away.
 3. **Which knowledge bases** the global session may read, and whether it may write to any.
+
+## After your notes, 2026-12-26 10:24 UTC
+
+
+- **A tenth question: the global session runs your ph screen.** Which sessions are open in tabs and grouped, and which run hidden in the background, still found by search and opened when wanted. You wrote that your tabs are cluttered and that it should be "the master controller of my ph viewer for the human". With it comes how it keeps track: a database or not, and which pattern, such as reconciliation.
+- **A principle for all of it:** as much as possible goes through the agent's own loop and not through hard-coded parts. Tools are there to help it, for debugging and deep dives. They are built when needed, tested, and kept clear.
+- **Question 3 grows, and stays simple:** which session is the main one of a project, when a new one is started and when the previous one is continued, and when one is marked idle. Only what is actually needed.
+- **Question 5:** spikes on building our own, not only a reading.
+- **Question 6:** the mandate is "not a bad idea". The work is to see how other frameworks do it and not to reinvent it.
+- **Question 7:** the global session receives the notifications and decides what is shown to you. More signal may then come in, since it cuts it down to what matters.
+- **New, beside the questions:** how the automations and the other parts already built are used by the global session, and what in them needs mending or extending.
+- **For later, noted:** the global session as the way ph itself is improved. You will orchestrate development with it and want key capabilities for that.
+- **`claude -p` changing:** fine, we update when it does.
+- **Your three answers:** the questions stand with these additions; candidate (d) is judged both ways, a small harness of our own and Hermes with Claude behind it; any knowledge base may be read.
