@@ -1,0 +1,40 @@
+Where each block is in the public repository `axsaucedo/kaos`, at commit 4da3a114: file and line. Only the blocks were copied.
+
+| Block | Place |
+|---|---|
+| `kaos-01-instructions.mmd` | `.github/instructions/docs.instructions.md`:66 |
+| `kaos-02-readme.mmd` | `README.md`:186 |
+| `kaos-03-authorization.mmd` | `docs/examples/authorization.md`:24 |
+| `kaos-04-authorization.mmd` | `docs/examples/authorization.md`:132 |
+| `kaos-05-authorization.mmd` | `docs/examples/authorization.md`:159 |
+| `kaos-06-authorization.mmd` | `docs/examples/authorization.md`:364 |
+| `kaos-07-authorization.mmd` | `docs/examples/authorization.md`:420 |
+| `kaos-08-authorization.mmd` | `docs/examples/authorization.md`:446 |
+| `kaos-09-authorization.mmd` | `docs/examples/authorization.md`:492 |
+| `kaos-10-authorization.mmd` | `docs/examples/authorization.md`:550 |
+| `kaos-11-authorization.mmd` | `docs/examples/authorization.md`:634 |
+| `kaos-12-authorization.mmd` | `docs/examples/authorization.md`:744 |
+| `kaos-13-authorization.mmd` | `docs/examples/authorization.md`:821 |
+| `kaos-14-authorization.mmd` | `docs/examples/authorization.md`:907 |
+| `kaos-15-autonomous-agent.mmd` | `docs/examples/autonomous-agent.md`:30 |
+| `kaos-16-autonomous-agent.mmd` | `docs/examples/autonomous-agent.md`:220 |
+| `kaos-17-custom-agent.mmd` | `docs/examples/custom-agent.md`:22 |
+| `kaos-18-custom-mcp-server.mmd` | `docs/examples/custom-mcp-server.md`:22 |
+| `kaos-19-fastmcp-codemode.mmd` | `docs/examples/fastmcp-codemode.md`:50 |
+| `kaos-20-kaos-monkey.mmd` | `docs/examples/kaos-monkey.md`:24 |
+| `kaos-21-memory.mmd` | `docs/examples/memory.md`:26 |
+| `kaos-22-multi-agent-telemetry.mmd` | `docs/examples/multi-agent-telemetry.md`:24 |
+| `kaos-23-unified-mcp-gateway.mmd` | `docs/examples/unified-mcp-gateway.md`:59 |
+| `kaos-24-concepts.mmd` | `docs/getting-started/concepts.md`:13 |
+| `kaos-25-gateway-api.mmd` | `docs/operator/gateway-api.md`:9 |
+| `kaos-26-memory-architecture.mmd` | `docs/operator/memory-architecture.md`:11 |
+| `kaos-27-overview.mmd` | `docs/operator/overview.md`:7 |
+| `kaos-28-overview.mmd` | `docs/operator/overview.md`:138 |
+| `kaos-29-a2a-tasks.mmd` | `docs/python-framework/a2a-tasks.md`:24 |
+| `kaos-30-agentic-loop.mmd` | `docs/python-framework/agentic-loop.md`:7 |
+| `kaos-31-autonomous.mmd` | `docs/python-framework/autonomous.md`:201 |
+| `kaos-32-mcp-tools.mmd` | `docs/python-framework/mcp-tools.md`:7 |
+| `kaos-33-overview.mmd` | `docs/python-framework/overview.md`:32 |
+| `kaos-34-overview.mmd` | `docs/security/overview.md`:7 |
+| `kaos-35-walkthrough-auth.mmd` | `docs/security/walkthrough-auth.md`:7 |
+| `kaos-36-server-readme.mmd` | `pydantic-ai-server/README.md`:116 |
