@@ -1,10 +1,12 @@
 # Question 4: how do other tools orchestrate a lead and its workers?
 
+Written on 2026-12-26 by a Claude worker (Opus 5.6). There were 2 rounds of trials. The second ran from 11:46 UTC outside ph, with Hermes and OpenClaw only in containers. What was installed and run is told in full [near the end](#what-was-run-on-26-december), and [what remains](#trials-that-remain) after it.
 
 **On this page**
 
 - [The answer](#the-answer)
 - [The five side by side](#the-five-side-by-side)
+- [What the runs showed](#what-the-runs-showed): [Claude's subagents](#claudes-subagents-run-with-real-sonnet), [Hermes](#hermes-run-with-a-scripted-model), [the second round](#second-round-outside-ph-claudes-background-sessions-openclaw-and-codex)
 - [What the documentation and the source say](#what-the-documentation-says), tool by tool
 - [Which could run inside ph panes](#which-could-run-inside-ph-panes)
 - [What the global session should take from each](#what-the-global-session-should-take-from-each)
@@ -15,10 +17,12 @@
 ## The answer
 
 1. **All five hand out work the same way: the model writes a brief and calls one tool.** None has a planner in the program. What the programs add is around it: limits, delivery of the result, and a record of who works on what.
+2. **None of them knows that a worker is stuck.** A worker that stops and says "I am stuck" counts as "completed" or "ok", seen in Claude's subagents, Hermes and OpenClaw. Only its words say otherwise, and only the leading model reads them. 2 things do better, both seen. On Hermes' board a worker must say "complete" or "block" with a call, and is reminded when it does neither. And the list of `claude --bg` sessions says "blocked" for a question asked in words, though it said so once of a finished worker too.
 3. **They push, and check slowly beside it.** The end of a worker wakes the parent by an event. The two tools that must survive a restart, Hermes and OpenClaw, also keep a table in SQLite and compare it with what really runs every 60 seconds. The tools that live in one session keep plain files or nothing.
 
 ## The five side by side
 
+"Run" means seen by me today. "Read" means documentation or source, and so does a cell that says neither. Codex cells marked "yesterday" come from our run of 25 December with a scripted model.
 
 | | Claude subagents | Claude agent teams | Codex | Hermes | OpenClaw |
 |---|---|---|---|---|---|
@@ -248,6 +252,18 @@ Simpler option: none of the 4, only instructions. Today's runs show where that g
 | 10:58 | Hermes' background process ended with `kill -9`, 2 times | By its own number, once to stop the loop and once as the trial of a crash |
 
 
+
+
+### The second round, in containers
+
+
+| What | How |
+|---|---|
+| **The container machine** | `colima`, a profile of its own named `r3q4`: 2 CPUs, 4 GB, 20 GB disk. The only folder of the Mac inside it was `tmp/box` of this worktree |
+| **Hermes** | Built from the source of this morning on `python:3.14-slim`. Its package calls itself 1.0.6 |
+| **OpenClaw** | `openclaw@2026.12.21` from npm on `node:24-slim`, with `--ignore-scripts`. At its first start it asked for its own install step and did it by itself, inside the container. Its browser tool was switched off, and it never started one |
+| **Each trial** | One container with the case folder and nothing else. No name lookup, so no internet (checked). It reached only my stand-in for a model on the Mac |
+| **The stand-in** | A script on 127.0.0.1. It played the workers. The lead was a script too, or `claude -p` with Sonnet and no tools |
 
 
 ## What nobody ran
