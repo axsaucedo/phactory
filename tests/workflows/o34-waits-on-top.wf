@@ -3,6 +3,8 @@
 # selected stays selected when groups change places, and when the wait is over the group goes back.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own, "it is on top" of the page of features that the owner ordered
 term T 140 50
 expect clients=1 tabs=1
@@ -32,7 +34,7 @@ expect@5 T.row.7~="│ two *" T.row.10~="│ three " T.row.14~="│ misc "
 phrun K look group=tabs
 expect T.row.7~="│ 4 " T.row.11~="│ 5 " T.row.15~="│ 1 " T.row.18~="│ 2 "
 # While he moves a pane they stand by their numbers, which is how he picks one.
-termkeys T m
+termkeys T Down Up m
 expect T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 " T.row.16~="4 three "
 termkeys T Escape
 expect T.row.7~="│ 4 "

@@ -5,6 +5,8 @@
 # each says which folder it is in.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -18,7 +20,7 @@ tab 1
 termkeys T C-a w
 expect list_at=p1 T.row.10~="│ shop " T.row.13~="│ lamps "
 # From a pane of it, and from its heading.
-termkeys T j j j j *
+termkeys T Down j j j *
 expect list_at=L T.row.7~="│ lamps *" T.row.8~="▌ " T.row.5~="/  search"
 termkeys T k *
 expect list_at="heading lamps" T.row.13~="▌lamps  "
@@ -70,6 +72,6 @@ say Q $PH_BIN quick "help id=q-1"
 expect@5 tabs=5
 termkeys U C-a w
 expect U.screen~="│ misc · temporary, loose "
-termkeys U j j j j j j j j j j j j h *
+termkeys U Down j j j j j j j j j j j h *
 expect list_at="heading misc" U.row.39~="cannot pin it" U.screen!~="misc *"
 expect unhandled=0

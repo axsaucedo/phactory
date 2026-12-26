@@ -179,7 +179,7 @@ pub const KEYS: &[KeyRow] = &[
     k("quick prompt", On::Read, "ph move-pane PANE", "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
     k("palette", On::Read, "ph open ID --right", "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
     k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
-    k("overview", On::Read, "ph focus PANE", "every pane: j k move, l goes in and h out, / or a number searches, Enter goes there"),
+    k("overview", On::Read, "ph focus PANE", "every pane: type to search, Enter goes there; Down leaves the search, and then j k move, l goes in and h out, / searches again"),
     k("overview Tab", On::Read, "ph look group=tabs", "between projects and tabs, whatever is selected; Enter on a heading closes and opens it"),
     k("overview m", On::Read, "ph move-pane PANE TAB", "move the pane that is selected to another tab: j k, its number or the mouse, then Enter; so C-a m and m moves yours"),
     k("overview Space", On::Read, "ph ls --json", "show the subagents behind the agent that is selected, by name and how each is, and hide them again; a click on +N does it too"),

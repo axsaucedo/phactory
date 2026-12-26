@@ -430,6 +430,7 @@ impl Core {
         let has = |g: &&Group, id| g.id() == id || g.panes.iter().any(|o| o.row.id == id);
         let at = self.list_at().filter(|at| groups.iter().any(|g| has(&g, *at))).or(self.front()).unwrap_or(0);
         let (own, others): (Vec<&Group>, Vec<&Group>) = groups.iter().filter(|g| !g.panes.is_empty() && g.key != LEAD).partition(|g| has(g, at));
+        self.list.iter_mut().for_each(|l| (l.typing, l.filter) = (false, String::new()));
         let shut = others.iter().any(|g| !g.closed);
         for g in others.iter().filter(|_| shut) {
             self.closed.insert(g.key.clone());
@@ -481,7 +482,7 @@ impl Core {
         let alone = tab.is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)) && ![&folder, &folder_name(&p.cwd)].contains(&&tab_name));
         let session = !agent.is_empty() || state != "none";
         let of = |it: bool| if it && session { tab_name.clone() } else { String::new() };
-        let name = if self.lead() == Some(p.id) { LEAD.into() } else { [named, p.auto.clone(), p.called.clone(), of(alone), p.given().into(), of(true), if session { folder.clone() } else { fg.prog.clone() }].into_iter().find(|n| !n.is_empty()).unwrap_or_default() };
+        let name = if self.lead() == Some(p.id) { LEAD.into() } else { [named, p.auto.clone(), if p.feed.is_empty() { String::new() } else { p.called.clone() }, of(alone), p.given().into(), of(true), if session { folder.clone() } else { fg.prog.clone() }].into_iter().find(|n| !n.is_empty()).unwrap_or_default() };
         Row {
             tab: tab.unwrap_or(usize::MAX),
             lead: tab.is_some() && tab == self.lead_tab(),
@@ -530,14 +531,14 @@ impl Core {
         self.list.as_ref().map(|_| LIST.rect(self.area_all()))
     }
 
-    /// C-a w: the list in a popup, or away with it. Who is first in the sidebar is
-    /// selected, so Enter alone goes there.
+    /// C-a w: the list in a popup, or away with it. He is in the search at once. Who is first in the
+    /// sidebar is selected, so Enter alone goes there.
     pub(super) fn toggle_list(&mut self) {
         let open = self.list.as_ref().is_some_and(|l| l.what == What::Panes);
         self.close_popup();
         if !open && self.front().is_some() {
             let oldest = self.panes.values().filter(|p| Some(p.id) != self.front()).filter_map(|p| Some((self.urgency(p)?, p.id))).min().map(|w| w.1);
-            self.list = oldest.or(self.front()).map(|at| List { at, ..Default::default() });
+            self.list = oldest.or(self.front()).map(|at| List { at, from: at, typing: true, ..Default::default() });
         }
     }
 
@@ -641,6 +642,8 @@ impl Core {
             (_, 'j') if k.mods == Mods::CTRL => self.list_step(1),
             (_, 'k') if k.mods == Mods::CTRL => self.list_step(-1),
             _ if !popup => self.side_key(k),
+        // Nothing is typed yet: the arrows go from the search into the list, where letters are keys again.
+        let empty = searching && self.keyed_ref().is_some_and(|l| l.filter.is_empty());
             _ if !searching => self.move_key(k),
             (Key::Escape, _) => self.keyed().into_iter().for_each(|l| (l.typing, l.filter, l.at) = (false, String::new(), l.from)),
             _ => {
@@ -655,9 +658,17 @@ impl Core {
     /// nothing typed where he was.
     fn first_found(&mut self) {
         if let Some(l) = self.keyed() {
+        let steps = matches!((k.key, k.cp), (Key::ArrowDown | Key::ArrowUp, _)) || k.mods == Mods::CTRL && matches!(k.cp, 'j' | 'k');
+        if empty && steps {
+            self.keyed().into_iter().for_each(|l| l.typing = false);
+        }
             l.at = if l.filter.is_empty() { l.from } else { 0 };
         }
     }
+            (Key::Tab, _) if popup && k.mods.is_empty() => self.flip(),
+            (Key::Escape, _) if empty => self.close_popup(),
+            _ if empty && k.text == "/" => {} // he is in the search already, where C-a w has put him
+            _ if empty && k.text == " " => self.open_workers(self.list_at()), // no search begins with a blank
 
     /// A key in the sidebar. What is about panes and not about what waits is in the overview, which
     /// opens for it: a search, and moving a pane.
@@ -684,13 +695,13 @@ impl Core {
             // There letters are typed and not keys, but for `/`, which only begins.
             _ if self.list_at() == Some(SEARCH) && !k.text.is_empty() && k.text != "/" => self.search_for(&k.text),
             (Key::Escape, _) => self.close_popup(),
-            (Key::Tab, _) if k.mods.is_empty() => self.flip(),
             (Key::ArrowLeft, _) => self.side_out(),
             (Key::ArrowRight, _) => self.side_in(),
             _ => match k.text.as_str() {
                 "j" => self.list_step(1),
                 "k" => self.list_step(-1),
                 "h" => self.side_out(),
+            (Key::Tab, _) if k.mods.is_empty() => self.flip_side(),
                 "l" => self.side_in(),
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
@@ -1129,6 +1140,53 @@ impl Core {
             let mut icons = vec![0; (r.y + r.h).max(0) as usize];
             let mut rows_of = vec![0; icons.len()];
             for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
+    /// Every tab with its sessions, each in one line that stays where it is whatever happens in it: the list of what waits
+    /// is for news. The owner, 26 December 2026: "i dont want it to be moving around when something is ready". The hidden ones are last.
+    fn tab_lines(&self, at: PaneId, b: &Brush) -> Vec<Line> {
+        let plain = draw::fg;
+        let row = |o: &Open, before: String| {
+            let r = &o.row;
+            let (wash, state) = (if r.id == at { 2 } else { r.front as u8 }, b.state(&r.state));
+            let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
+            let ink = if wash > 0 || r.waits { draw::BRIGHT } else { draw::NAME };
+            let age = vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })];
+            Line { pane: Some(r.id), text: vec![(before, plain(draw::DIM)), sign, (r.name.clone(), Style { bold: true, ..plain(ink) })], right: age, wash, ..Default::default() }
+        };
+        let all = self.side_panes();
+        let (mut out, mut hidden) = (Vec::new(), Vec::new());
+        let lead = self.lead_tab();
+        for ti in lead.into_iter().chain((0..self.tabs.len()).filter(|t| Some(*t) != lead)) {
+            let of: Vec<&Open> = all.iter().filter(|o| o.row.tab == ti).collect();
+            let sign = if Some(ti) == lead { if b.ascii { "0" } else { "φ" }.into() } else { (ti + 1).to_string() };
+            if self.tabs[ti].hidden {
+                hidden.extend(of.into_iter().cloned());
+            } else if let [one] = of[..] {
+                let mut one = one.clone();
+                if one.row.name == one.row.program {
+                    one.row.name = one.row.tab_name.clone(); // a shell is known by its tab
+                }
+                out.push(row(&one, format!("{sign:>2} ")));
+            } else {
+                out.push(Line { head: true, text: vec![(format!("{sign:>2} {}", self.tabs[ti].name), plain(draw::DIM))], ..Default::default() });
+                out.extend(of.into_iter().map(|o| row(o, "   ".into())));
+            }
+        }
+        if !hidden.is_empty() {
+            self.as_tree(&mut hidden);
+            out.push(Line::default());
+            out.push(Line { head: true, text: vec![(format!(" {HIDDEN}"), Style { bold: true, ..plain(draw::DIM) })], right: vec![(hidden.len().to_string(), plain(draw::DIM))], ..Default::default() });
+            out.extend(hidden.iter().map(|o| row(o, " ".repeat(3 + 2 * o.depth.min(3)))));
+        }
+        out
+    }
+
+    /// Which list it has, and while he is in it the key to the other.
+    pub(super) fn side_title(&self) -> (String, String) {
+        let (now, other) = if self.side_tabs() { ("tabs", "waiting") } else { ("waiting", "tabs") };
+        let note = if self.side_keys.is_none() || self.list.is_some() { String::new() } else if self.side_width() < NARROW { "Tab".into() } else { format!("Tab: {other}") };
+        (now.into(), note)
+    }
+
                 icons[(r.y + y) as usize] = l.icon.number();
                 rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
             }

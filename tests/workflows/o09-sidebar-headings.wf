@@ -5,6 +5,8 @@
 # Typing finds what is under it. After a restart all are open.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -19,7 +21,7 @@ tab 1
 termkeys T C-a w
 # All of them, however many.
 expect T.row.10~="│ shop " T.row.11~="bash · tab 2" T.row.12~="tab 3" T.row.13~="tab 4" T.row.14~="tab 5" T.row.15~="tab 6"
-termkeys T j
+termkeys T Down
 expect list_at="heading shop" T.row.10~="▌shop"
 termkeys T Enter
 expect list_at="heading shop" T.row.10~="▌shop" T.row.10~=" 5 ▸ " T.row.11!~="bash" T.screen!~="tab 3" focus=p1
@@ -48,7 +50,7 @@ expect T.row.10~=" 5 ▸ "
 say B y
 phrun L look group=tabs
 expect B.state=working T.row.7~="1 o09" T.row.16~="│ 4 shop"
-termkeys T Escape C-a w k Enter
+termkeys T Escape C-a w Up Enter
 expect list_at="heading 3 shop" T.row.13~="▌3 shop" T.row.13~=" 1 ▸ " T.row.15~="│ 4 shop"
 # The tab before it goes, and its number changes.
 kill S
