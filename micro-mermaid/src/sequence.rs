@@ -1,11 +1,11 @@
 // Reads and places a sequence diagram: a column for each participant, and a row for each message.
-use crate::{Drawing, Error, HEAD, Label, Point, Role, Shape, Step, Stroke, Words, head, plain, wrong};
+use crate::{Drawing, Error, HEAD, Label, Point, Role, Shape, Step, Stroke, Words, head, plain, unended, wrong};
 
 enum Row {
     Message { from: usize, to: usize, text: String, stroke: Stroke, tip: Tip },
     /// Over one or more columns, or on one side of the first.
     Note { from: usize, to: usize, side: Side, text: String },
-    Open { word: String, text: String },
+    Open { word: String, text: String, line: usize },
     Else(String),
     End,
 }
@@ -47,14 +47,15 @@ pub struct Talk {
     /// The name in the source, and the words in the box.
     people: Vec<(String, String)>,
     rows: Vec<Row>,
+    left_out: Vec<Error>,
 }
 
 pub fn read(lines: &[(usize, &str)]) -> Result<Talk, Error> {
-    let mut t = Talk { people: Vec::new(), rows: Vec::new() };
+    let mut t = Talk { people: Vec::new(), rows: Vec::new(), left_out: Vec::new() };
     // The boxes that are open: which kind, and at which line.
     let mut open: Vec<(&str, usize)> = Vec::new();
     for &(n, l) in lines {
-        let l = l.trim_end_matches(';').trim_end();
+        let l = unended(l);
         let (word, rest) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
         let rest = rest.trim();
         match word {
@@ -63,7 +64,7 @@ pub fn read(lines: &[(usize, &str)]) -> Result<Talk, Error> {
                 if id.is_empty() || id.contains("@{") {
                     return wrong(n, format!("\"{word}\" needs a name, and \"{rest}\" is none that is read"));
                 }
-                let (i, name) = (t.person(id.trim()), plain(name, n)?);
+                let (i, name) = (t.person(id.trim()), plain(name, n, &mut t.left_out)?);
                 t.people[i].1 = name;
             }
             "Note" | "note" => {
@@ -74,20 +75,29 @@ pub fn read(lines: &[(usize, &str)]) -> Result<Talk, Error> {
                 };
                 let who: Vec<usize> = who.split(',').map(|w| t.person(w.trim())).collect();
                 let (from, to) = (*who.iter().min().unwrap(), *who.iter().max().unwrap());
-                t.rows.push(Row::Note { from, to, side, text: plain(text, n)? });
+                let text = t.words(text, n)?;
+                t.rows.push(Row::Note { from, to, side, text });
             }
             "alt" | "opt" | "loop" => {
                 open.push((word, n));
-                t.rows.push(Row::Open { word: word.into(), text: plain(rest, n)? });
+                let text = plain(rest, n, &mut t.left_out)?;
+                t.rows.push(Row::Open { word: word.into(), text, line: n });
             }
-            "else" if open.last().is_some_and(|o| o.0 == "alt") => t.rows.push(Row::Else(plain(rest, n)?)),
+            "else" if open.last().is_some_and(|o| o.0 == "alt") => {
+                let text = plain(rest, n, &mut t.left_out)?;
+                t.rows.push(Row::Else(text));
+            }
             "else" => return wrong(n, "\"else\" without an alt"),
             "end" if rest.is_empty() => {
-                if open.pop().is_none() {
-                    return wrong(n, "\"end\" without an alt, opt or loop");
+                let Some((word, from)) = open.pop() else { return wrong(n, "\"end\" without an alt, opt or loop") };
+                // It would have no place to stand, and its words with it.
+                let start = t.rows.iter().rposition(|r| matches!(r, Row::Open { line, .. } if *line == from)).unwrap_or(0);
+                if !t.rows[start..].iter().any(|r| matches!(r, Row::Message { .. } | Row::Note { .. })) {
+                    return wrong(from, format!("this \"{word}\" has no message in it"));
                 }
                 t.rows.push(Row::End);
             }
+            "activate" | "deactivate" if !rest.is_empty() && !rest.contains(':') => t.left_out.push(Error { line: n, text: BARS.into() }),
             _ => t.message(l, n)?,
         }
     }
@@ -108,6 +118,20 @@ impl Talk {
         })
     }
 
+    /// The words after the `:` of a message or a note.
+    fn words(&mut self, text: &str, n: usize) -> Result<String, Error> {
+        let mut text = text.trim();
+
+        if let Some(r) = text.strip_prefix("wrap:").or(text.strip_prefix("nowrap:")) {
+            self.left_out.push(Error { line: n, text: format!("\"{}\" is left out", &text[..text.len() - r.len()]) });
+            text = r;
+        }
+        let text = plain(text, n, &mut self.left_out)?;
+        // For Mermaid a `;` ends the words, and what comes then is one more line.
+        let more = text.split_once(';').and_then(|t| t.1.split_once(':')).is_some_and(|m| ["->", "--", "-)", "-x"].iter().any(|a| m.0.contains(a)));
+        if more { wrong(n, "a message after a \";\" is not read: each needs a line of its own") } else { Ok(text) }
+    }
+
     fn message(&mut self, l: &str, n: usize) -> Result<(), Error> {
         let word = l.split_whitespace().next().unwrap_or("");
         let (who, text) = l.split_once(':').unwrap_or((l, ""));
@@ -121,7 +145,12 @@ impl Talk {
             return wrong(n, format!("\"{word}\" is not read here: participant, actor, Note, alt, else, opt, loop, end and messages with ->>, -->>, ->, -->, -) and --) are"));
         };
         let (from, to) = (who[..i].trim(), who[i + arrow.len()..].trim());
-        let odd = |s: &str| s.is_empty() || s.starts_with(['+', '-', '>', ')', 'x']) && s.len() > 1 && !s.starts_with('x') || s.ends_with(['<', '-', '(', ')']) || s.contains("()");
+        let busy = to.strip_prefix(['+', '-']).filter(|t| t.starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+        if busy.is_some() {
+            self.left_out.push(Error { line: n, text: BARS.into() });
+        }
+        let to = busy.unwrap_or(to);
+        let odd = |s: &str| s.is_empty() || s.starts_with(['+', '-', '>', ')', 'x']) && s.len() > 1 && !s.starts_with('x') || s.ends_with(['<', '-', '(', ')']) || s.contains("()") || s.contains("->") || s.contains("--");
         if odd(from) || odd(to) {
             return wrong(n, format!("\"{}\" is not a message that is drawn: A->>B: words", who.trim()));
         }
@@ -129,10 +158,15 @@ impl Talk {
             return wrong(n, format!("the message \"{l}\" has no \":\" before its words"));
         }
         let (from, to) = (self.person(from), self.person(to));
-        self.rows.push(Row::Message { from, to, text: plain(text, n)?, stroke, tip });
+        let text = self.words(text, n)?;
+        self.rows.push(Row::Message { from, to, text, stroke, tip });
         Ok(())
     }
 }
+
+/// What is said for `activate`, `deactivate`, `->>+` and `->>-`: who does something meanwhile. Every
+/// message, its order and its two ends are the same without it.
+const BARS: &str = "the bar that shows who is active is left out";
 
 /// How far a message to oneself goes out.
 const LOOP: f64 = 30.0;
@@ -303,5 +337,6 @@ pub fn place(talk: &Talk, words: &Words) -> Drawing {
     }
     lines.extend(shapes);
     let shapes = lines.into_iter().map(|s| crate::layout::moved(s, (-min, 0.0))).collect();
-    Drawing { size: (max - min, y + high), shapes, left_out: Vec::new() }
+    Drawing { size: (max - min, y + high), shapes, left_out: talk.left_out.clone() }
+
 }

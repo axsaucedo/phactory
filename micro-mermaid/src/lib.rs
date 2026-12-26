@@ -3,7 +3,35 @@
 //! large a line of text is, and draws each shape by its role, and with the colours that the author of the
 //! diagram asked for.
 //!
-//! What it does not read is an error with its line, never a picture with something missing.
+//! # What is passed over, and what is refused
+//!
+//! The rule: what cannot change what a diagram says is passed over, and each time it is an entry in
+//! [`Drawing::left_out`], with its line. Whatever could change it is an [`Error`] with its line, and there is
+//! no picture. Nothing is guessed: a line that is not known is an error, and never read as something else.
+//!
+//! Passed over and said:
+//! - settings and a title above the diagram, between lines of `---` or in `%%{ }%%`
+//! - `accTitle:` and `accDescr:`, which are for those who hear the page
+//! - `click`, a link on a box
+//! - styling that is not known or is for something that is not there: in `classDef`, `class`, `style`, `linkStyle`
+//!   and `:::name`. In a state diagram, all styling
+//! - missing quotes round a label that has brackets or `|` in it, if the brackets are in pairs and no arrow is in it
+//! - bold, italic and underlined words inside of a line of a label. The words are drawn plain
+//! - in a sequence, the bars of `activate`, `deactivate`, `->>+` and `->>-`, and `wrap:` before the words
+//!
+//! Refused:
+//! - every kind of diagram but `flowchart`, `graph`, `sequenceDiagram`, `stateDiagram` and `stateDiagram-v2`
+//! - the directions `RL` and `BT`
+//! - shapes of boxes other than `[ ]`, `( )`, `([ ])`, `[( )]` and `{ }`, and `a@{ }`
+//! - arrows with a circle or a cross, with a name, and from a box to itself
+//! - a group, a box round rows or a note that does not end, that ends twice, or a second group of one name
+//! - states in states, `<<fork>>`, `<<choice>>` and `--`
+//! - in a sequence `par`, `critical`, `break`, `rect`, `box`, `create`, `destroy`, `autonumber`, `title`, `link`,
+//!   a message with `x` or with two heads, and a second message after a `;`
+//! - other HTML and Markdown in a label, such as `<sup>`, a link or a list
+//!
+//! Drawn, but not as Mermaid does: an `actor` is a box like others, a note stands under its state, and the
+//! colours are turned for a dark page. Lines that start with `%%` are comments and nothing is said of them.
 
 mod flow;
 mod layout;
@@ -69,8 +97,8 @@ pub struct Drawing {
     pub size: Point,
     /// In the order to draw them.
     pub shapes: Vec<Shape>,
-    /// What was read and is not in the shapes, each with its line: only ever something that `style`,
-    /// `classDef` or `linkStyle` ask for, or settings above the diagram. The caller should say so, since it can carry a meaning.
+    /// What was passed over, each with its line, in their order. The rule for it is at the top of this crate.
+    /// The caller should say so under the picture, since only the author knows what it was for.
     pub left_out: Vec<Error>,
 }
 
@@ -91,6 +119,20 @@ impl std::error::Error for Error {}
 
 pub(crate) fn wrong<T>(line: usize, text: impl Into<String>) -> Result<T, Error> {
     Err(Error { line, text: text.into() })
+}
+
+/// Its line without the `;` that may end it. One that ends a letter by its number or name is part of that.
+pub(crate) fn unended(l: &str) -> &str {
+    let bare = l.trim_end_matches(';').trim_end();
+    let letter = bare.rfind(['#', '&']).is_some_and(|i| bare.len() > i + 1 && bare[i + 1..].chars().all(|c| c.is_ascii_alphanumeric() || c == '#'));
+    if letter && l.len() > bare.len() { &l[..bare.len() + 1] } else { bare }
+}
+
+/// If a line that starts with a word for styling or links is one, and not a box of that name with an arrow.
+pub(crate) fn styles(l: &str) -> bool {
+    let mut words = l.split_whitespace();
+    let known = words.next().is_some_and(|w| ["classDef", "class", "style", "linkStyle", "click"].contains(&w));
+    known && words.next().is_some_and(|w| w.starts_with(|c: char| c.is_alphanumeric() || c == '_') && !["--", "==", "-.", ">"].iter().any(|a| w.contains(a)))
 }
 
 /// The lines with those made one that a label in quotes goes over.
@@ -127,7 +169,14 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
     // Lines with their number, without blank ones and comments.
     let lines = source.lines().enumerate().map(|(i, l)| (i + 1, l.trim())).filter(|l| !l.1.is_empty() && !l.1.starts_with("%%") || l.1.starts_with("%%{"));
     let mut lines: Vec<(usize, &str)> = lines.collect();
-    let set = settings(&mut lines);
+    let mut set = settings(&mut lines);
+    lines.retain(|&(line, l)| {
+        let heard = ["accTitle:", "accDescr:"].iter().any(|w| l.starts_with(w));
+        if heard {
+            set.push(Error { line, text: format!("\"{l}\" is left out") });
+        }
+        !heard
+    });
     let mut lines = lines.into_iter();
     let Some((n, first)) = lines.next() else { return wrong(1, "the diagram is empty") };
     let (kind, rest) = first.split_once(char::is_whitespace).unwrap_or((first, ""));
@@ -145,7 +194,7 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             let talk = sequence::read(&lines)?;
             Box::new(move |wrap| sequence::place(&talk, &Words { measure, wrap }))
         }
-        _ => return wrong(n, format!("\"{first}\" is not a kind of diagram that is drawn: flowchart, graph, sequenceDiagram and stateDiagram-v2 are")),
+        _ => return wrong(n, format!("\"{kind}\" is not a kind that is drawn: flowchart, sequence and state diagrams are")),
     };
     let mut best = place(200.0);
     for wrap in [165.0, 135.0, 110.0] {
@@ -158,7 +207,8 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
             best = next;
         }
     }
-    best.left_out.splice(0..0, set);
+    best.left_out.extend(set);
+    best.left_out.sort_by_key(|e| e.line);
     Ok(best)
 }
 
@@ -260,22 +310,28 @@ const BOLD: char = '\u{2}';
 const ITALIC: char = '\u{3}';
 
 /// The words between marks, as they are to be read: `<br/>` is a new line, `<b>` and `<i>` hold for
-/// whole lines, and what would be shown otherwise than it is written is an error.
-pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
+/// whole lines and are left out inside of one, and other marks are an error.
+pub(crate) fn plain(text: &str, line: usize, left_out: &mut Vec<Error>) -> Result<String, Error> {
+    let mut bare = |mark: &str| left_out.push(Error { line, text: format!("\"{mark}\" inside of a line is left out, its words are plain") });
+    let strong;
+    let mut open = 0;
     let mut out = String::new();
     let mut face: Option<(char, &str)> = None;
     let mut rest = text.trim();
     if let Some(r) = rest.strip_prefix('`') {
         let r = r.strip_suffix('`').unwrap_or("*");
+        let marks = r.matches("**").count();
+        strong = r.replace("**", "");
+        let r = if marks > 0 && marks % 2 == 0 { bare("**"); &strong } else { r };
         if r.contains(['*', '`']) || r.split_whitespace().any(|w| w.starts_with('_')) {
-            return wrong(line, "Markdown in a label is drawn only if nothing in it is bold, italic or code");
+            return wrong(line, "Markdown in a label is not drawn if something in it is italic, code or a list with *");
         }
         rest = r.trim();
     }
     while let Some(i) = rest.find(['<', '&', '#']) {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let known = [("<br/>", "\n"), ("<br>", "\n"), ("<br />", "\n"), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("<small>", ""), ("</small>", "")];
+        let known = [("<br/>", "\n"), ("<br>", "\n"), ("<br />", "\n"), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&nbsp;", "\u{a0}"), ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("<small>", ""), ("</small>", "")];
         if let Some((k, v)) = known.iter().find(|k| rest.starts_with(k.0)) {
             out.push_str(v);
             out.extend(face.filter(|_| *v == "\n").map(|f| f.0));
@@ -304,6 +360,21 @@ pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
         }
         if let Some(r) = face.and_then(|f| rest.strip_prefix(f.1)).filter(|r| r.trim_start().is_empty() || r.trim_start().starts_with("<br")) {
             (face, rest) = (None, r);
+            continue;
+        }
+        // Inside of a line they only say how words look, so the words stay, and the whole line is plain.
+        let inside = ["<b>", "</b>", "<strong>", "</strong>", "<i>", "</i>", "<em>", "</em>", "<u>", "</u>"];
+        if let Some(mark) = inside.iter().find(|m| rest.starts_with(**m)) {
+            if face.is_some_and(|f| f.1 == *mark) {
+                let from = out.rfind('\n').map_or(0, |i| i + 1);
+                let line = out.split_off(from);
+                out.push_str(line.trim_start_matches([BOLD, ITALIC]));
+                face = None;
+            }
+            // Said once for the two marks of a pair.
+            if mark.starts_with("</") && open > 0 { open -= 1 } else { bare(mark) }
+            open += !mark.starts_with("</") as usize;
+            rest = &rest[mark.len()..];
             continue;
         }
         let word = rest[1..].find(|c: char| !c.is_alphanumeric() && c != '/').map_or(rest, |n| &rest[..n + 1 + rest[n + 1..].starts_with(['>', ';']) as usize]);

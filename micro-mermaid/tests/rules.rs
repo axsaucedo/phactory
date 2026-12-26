@@ -158,7 +158,6 @@ fn colours_are_read_for_a_dark_page_and_what_is_not_read_is_said() {
     assert!(looks[2].line.unwrap().1 > 180 && looks[2].wide, "a dark green line is a light green one");
     assert_eq!(d.left_out.iter().map(|l| l.to_string()).collect::<Vec<_>>(), ["line 5: \"rx:5\" is left out"]);
     assert!(plain.left_out.is_empty());
-    assert!(error("flowchart TD\n a --> b\n class a dim").starts_with("line 3: there is no classDef"));
 }
 
 #[test]
@@ -205,12 +204,11 @@ fn an_error_names_its_line_and_the_word() {
     for (source, says) in [
         ("mindmap\n a", "line 1: \"mindmap\" is not"),
         ("flowchart TD\n a --> b\n\n b[no end --> c", "line 4: the label of \"b\" has no \"]\""),
-        ("flowchart TD\n a --> b\n click a call go()", "line 3: \"click\""),
         ("flowchart TD\n a --o b", "line 2: \"--o\""),
         ("flowchart TD\n subgraph x\n a --> b", "line 2: this subgraph has no \"end\""),
-        ("flowchart TD\n a[\"half <b>bold</b>\"]", "line 2: \"<b>\""),
+        ("flowchart TD\n a[\"x<sup>2</sup>\"]", "line 2: \"<sup>\""),
         ("flowchart TD\n a[\"<i>open\"]", "line 2: the label has no \"</i>\""),
-        ("sequenceDiagram\n A->>B: x\n activate B", "line 3: \"activate\""),
+        ("sequenceDiagram\n A->>B: x\n destroy B", "line 3: \"destroy\""),
         ("sequenceDiagram\n loop always\n A->>B: x", "line 2: this \"loop\" has no \"end\""),
     ] {
         let e = error(source);
@@ -351,7 +349,7 @@ fn settings_above_a_diagram_are_left_out_and_this_is_said() {
 fn labels_with_plain_markdown_and_letters_by_number() {
     let d = place("flowchart TD\n a[\"`Two\n   lines, one_word`\"] --> b[\"x<br/><small>small</small> #40;1&#41\"]\n c[\"<the name> &lt;b&gt; #40\"]");
     assert_eq!(words(&d), ["Two", "lines, one_word", "x", "small (1)", "<the name> <b> #40"]);
-    for bad in ["`**bold** words`", "`_this_ one`", "`open"] {
+    for bad in ["`*this* one`", "`_this_ one`", "`open"] {
         assert!(error(&format!("flowchart TD\n a[\"{bad}\"]")).starts_with("line 2: Markdown"), "{bad}");
     }
     assert!(error("flowchart TD\n a[\"<a href='x'>b</a>\"]").starts_with("line 2: \"<a\""));
@@ -390,4 +388,79 @@ fn a_note_hangs_on_its_state() {
 fn boxes_that_nothing_joins_stand_in_rows() {
     let d = place("flowchart TD\n a\n b\n c\n d\n e\n f");
     assert!(boxes(&d)[4].0.1 > boxes(&d)[0].1.1 && boxes(&d)[3].0.1 == boxes(&d)[0].0.1);
+}
+
+fn notes(d: &Drawing) -> Vec<String> {
+    d.left_out.iter().map(|l| l.to_string()).collect()
+}
+
+/// The first half of the rule at the top of `lib.rs`: what cannot change what a diagram says is passed
+/// over, all else is as it would be without it, and each time it is said.
+#[test]
+fn what_cannot_change_the_meaning_is_passed_over_and_said() {
+    let same = |with: &str, without: &str, says: &[&str]| {
+        let (a, b) = (place(with), place(without));
+        assert_eq!((words(&a), boxes(&a).len(), arrows(&a)), (words(&b), boxes(&b).len(), arrows(&b)), "{with}");
+        assert!(a.left_out.len() == says.len() && notes(&a).iter().zip(says).all(|(n, s)| n.starts_with(s)), "{with}\n{:?}", a.left_out);
+        assert!(b.left_out.is_empty());
+    };
+    for (line, says) in [
+        ("accTitle: x", "line 3: \"accTitle: x\""), ("accDescr: x", "line 3: \"accDescr: x\""),
+        ("click a call go()", "line 3: \"click a call go()\""), ("click a \"https://x\"", "line 3: \"click"),
+        ("classDef x", "line 3: \"classDef x\""), ("classDef x foo", "line 3: \"foo\""), ("classDef x fill:rgb(1,2,3)", "line 3: \"fill:rgb(1,2,3)\""),
+        ("class a x", "line 3: \"class a x\""), ("style zz fill:red", "line 3: \"style zz fill:red\""), ("linkStyle 9 stroke:red", "line 3: \"linkStyle 9"), ("linkStyle default stroke:red", "line 3: \"linkStyle default"),
+    ] {
+        same(&format!("flowchart TD\n a --> b\n {line}"), "flowchart TD\n a --> b", &[says]);
+    }
+    same("flowchart TD\n a:::my-class --> b", "flowchart TD\n a --> b", &["line 2: \":::my-class\""]);
+    for (label, clean) in [("x (y)", "x (y)"), ("x | y", "x | y"), ("\"x <i>y</i> z\"", "x y z"), ("\"<b>Name</b>: words\"", "Name: words"), ("\"`**x** y`\"", "x y"), ("\"<u>x</u>\"", "x")] {
+        let d = place(&format!("flowchart TD\n a[{label}]"));
+        assert_eq!((words(&d), d.left_out.is_empty()), (vec![clean], false), "{label}");
+        assert!(d.shapes.iter().all(|s| !matches!(s, Shape::Text { face, .. } if *face != Face::Plain)), "{label}");
+    }
+    same("flowchart TD\n a -->|x (y)| b", "flowchart TD\n a -->|\"x (y)\"| b", &["line 2: "]);
+    for line in ["accTitle: x", "classDef x fill:red", "class a x", "style a fill:red", "click a href \"x\""] {
+        same(&format!("stateDiagram-v2\n a --> b\n {line}"), "stateDiagram-v2\n a --> b", &[&format!("line 3: \"{line}\"")]);
+    }
+    for line in ["a:::x --> b", "a --> b:::x", "a:::x --> b:::y", "a --> b\n a:::x", "a:::x --> b: words"] {
+        let clean = line.replace("\n a:::x", "").replace(":::x", "").replace(":::y", "");
+        same(&format!("stateDiagram-v2\n {line}"), &format!("stateDiagram-v2\n {clean}"), if line.contains('y') { &["line 2: \":::x\"", "line 2: \":::y\""] } else { &["line "] });
+    }
+    for (with, without) in [("a->>+b: x", "a->>b: x"), ("a-->>-b: x", "a-->>b: x"), ("a->>b: x\n activate b\n deactivate b", "a->>b: x"), ("a->>b: nowrap: x", "a->>b: x"), ("accTitle: t\n a->>b: x", "a->>b: x")] {
+        same(&format!("sequenceDiagram\n {with}"), &format!("sequenceDiagram\n {without}"), &["line "].repeat(if with.contains("deactivate") { 2 } else { 1 }));
+    }
+}
+
+/// The other half: a line that could say something is never passed over, and never read as something else.
+#[test]
+fn what_could_change_the_meaning_is_refused() {
+    for (kind, lines) in [
+        ("flowchart TD\n a --> b", &[
+            "a@{ shape: cyl }", "a e1@--> c", "c[[x]]", "c((x))", "c>x]", "c[/x/]", "c{{x}}", "a --x c", "a --o c", "a <--x c", "a -.x c", "a --> a", "a --> c &", "a b", "end", "direction LR", "title x",
+            "click --> c", "style --> c", "class a-->c x", "class", "c[one --> d[two]", "c[one --> d(two)]", "c[5\" disk]", "c[\"x<sup>2</sup>\"]", "c[\"`_x_`\"]", "c[\"<i>x\"]", "subgraph g(foo)\n d\n end", "subgraph g\n d", "accDescr {\n x\n }",
+        ][..]),
+        ("stateDiagram-v2\n a --> b", &[
+            "note right of a\n one\n a --> c", "--", "state c <<fork>>", "state a {\n c --> d\n }", "note over a: x", "note \"x\" as N", "a --> c --> d", "a -> c", "a --> c: x; c --> d", "direction RL", "title x", "hide empty description", "a:::", "accDescr {\n x\n }",
+        ][..]),
+        ("sequenceDiagram\n a->>b: m", &[
+            "a->>b: x; b->>a: y", "a->b->c: x", "a-xb: x", "a<<->>b: x", "a->>b", "alt x\n else y\n end", "opt x\n a->>b: x\n else y\n end", "par x\n a->>b: x\n end", "critical x\n end", "break x\n end", "rect rgb(1,2,3)\n a->>b: x\n end", "box x\n participant c\n end",
+            "create participant c", "destroy b", "autonumber", "title: x", "link a: x @ y", "activate", "participant c@{ \"type\": \"x\" }", "Note above a: x", "and x", "end x",
+        ][..]),
+    ] {
+        for line in lines {
+            let source = format!("{kind}\n {line}");
+            assert!(error(&source).starts_with("line "), "{source}");
+        }
+    }
+    for kind in ["gantt", "gitGraph", "classDiagram", "erDiagram", "mindmap", "pie title x", "journey", "timeline", "block-beta"] {
+        assert!(error(&format!("{kind}\n a: 1")).contains("is not a kind"));
+    }
+}
+
+#[test]
+fn words_of_a_state_and_letters_at_the_end_of_a_line_are_all_there() {
+    assert_eq!(words(&place("stateDiagram-v2\n a: one\n a: two\n state \"W\" as b\n b: more")), ["one", "two", "W", "more"]);
+    assert_eq!(words(&place("sequenceDiagram\n a->>b: is #35;"))[2..3], ["is #"]);
+    assert_eq!(words(&place("sequenceDiagram\n a->>b: first; then a &lt; b-c;"))[2..3], ["first; then a < b-c"]);
+    assert_eq!(words(&place("flowchart TD\n a[\"x&nbsp;y\"]")), ["x\u{a0}y"]);
 }
