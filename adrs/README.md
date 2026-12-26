@@ -75,7 +75,7 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & proc & rows & temp
   fx --> auto & clock & draw & layout & look
-  heavy --> proc
+  heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
   layout
