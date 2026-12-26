@@ -24,9 +24,14 @@ expect A.mode=copy G.screen~="􎻮" H.programs="AAAABBBB"
 samescreen G H
 termkeys G / s h o w n Enter V k k y
 expect A.mode= G.clip~="first line\nsecond line\nshown 3"
-# Past 32 MB the oldest pictures are let go, and what they say is shown in their place.
+# Past 32 MB the oldest pictures are let go, and not before, and what they say is shown in
+# their place. In three parts, so that the wait is for a third of it and not for the machine.
 newtab B fake pictures
 type B "send 1 AAAA BBBB\nsay 1 the oldest\nshow 1 20 1\n"
 expect B.text~="the oldest\nshown 1" G.screen~="􎻮" G.screen!~="│the oldest"
-type B "flood 2 34\n"
-expect@20 B.text~="flooded 34" G.screen~="│the oldest"
+type B "flood 2 10\n"
+expect@20 B.text~="flooded 10"
+type B "flood 12 11\n"
+expect@20 B.text~="flooded 11" G.screen~="􎻮" G.screen!~="│the oldest"
+type B "flood 23 13\n"
+expect@20 B.text~="flooded 13" G.screen~="│the oldest"
