@@ -206,6 +206,7 @@ The window:
 | `looking` | A client is attached and its terminal window has focus (focus events): the owner can see the focused pane. |
 | `awake` | ph keeps the Mac awake now (section 6). `ph ls` says it in its first line. `ph ls --json`, a list of panes only, does not have it: ask `ph awake`. |
 | `mac` | Only while the Mac is in trouble (section 6): `needs`, the words, and `since`, in seconds since 1970. |
+| `since` | The number of the last event: `ph wait --any --since` it waits from here. |
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |

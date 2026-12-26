@@ -65,6 +65,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Go back to the pane you were in before, across tabs, and further back, and forward again, as `C-o` and `C-i` in Vim. | `C-a o`, `C-a O` | `w17`, `w18`. Fakes only. |
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
+| Find what you told it, and all that it saw, ran, told, approved and said, also after a new start. | `ph phantom log [WORD...] [--since 7d] [--json]`; your words also in `~/.ph/phantom/log.md` | `k32`. The form of Claude Code's record may change with a version. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 | Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
@@ -118,6 +119,8 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
 | See that a session needs you, and for what ("3 decisions wait for you"), until you have answered: looking at it does not end it. Also from one that goes on working. | automatic: the session runs `ph needs REASON`, which the skill tells it to | `a12`, `a13`. Fakes only. |
+| See how a session's work ended, with what shows it: "41 tests pass, committed abc123". A trial, to be looked at again. | automatic: the session runs `ph done PROOF`, which the skill tells it to | `k33`. Fakes only. |
+| Know what your yes and your no would change. | automatic: `ph needs REASON --yes TEXT --no TEXT`; for now in `ph ls --json` and in what the phantom is told, not yet on the row | `k33`. Fakes only. |
 | Be told of a prompt that Claude Code's own report leaves out, as that of its sandbox about a host. | automatic after `ph setup --notify` (`ph setup --again` if you had it) | `a14`. Fakes only. |
 | See how many subagents work behind a Claude Code session, and be told when one of them waits for a permission, and which. | `+3` on its row; the rest is automatic after `ph setup --notify` (`ph setup --again` if you had it) | `b01`, `b02`, `b03`. Fakes only, with the records of a real one. |
 | Let an agent see the subagents of another one: name, state, question, since when. | `children` in `ph ls --json`; `ph wait` ends when one asks | `b01`, `b02`. Fakes only. |
@@ -255,6 +258,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
+| Check that what a session calls done is there: the names in its folder, what is not committed, the last commits. | `ph files <pane> [FOLDER]` | `k33` |
 | Not find a session under "waits for you" that has had its yes in your name. | automatic; the line of the yes in the ledger says what it was for | `j23`. Fakes only. |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
 | Read a pane, with its history if you want it, or what was copied last. | `ph read <pane>... [--history]`, `ph copied` | `d09`, `j06`, `j29`. History: `f3a`, through the socket and not the command. |
