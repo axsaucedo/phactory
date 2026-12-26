@@ -122,11 +122,13 @@ export CLAUDE_CONFIG_DIR=%s ANTHROPIC_BASE_URL=%s CLAUDE_CODE_OAUTH_TOKEN=made-u
 exec %s --model claude-opus-5-6 "$@"
 ''' % (self.login, config, self.model.url, REAL))
         (bin / 'claude').chmod(0o755)
+        (bin / 'caffeinate').write_text('#!/bin/sh\necho "$@" >> %s\nexec sleep 600\n' % (self.dir / 'awake'))
+        (bin / 'caffeinate').chmod(0o755)
         path = '%s:%s:/usr/bin:/bin:/usr/sbin:/sbin' % (bin, os.path.dirname(REAL))
         (self.home / '.zshrc').write_text('export PATH=%s\n' % path)
         self.sock = '%s/.ph-lead-eval-%d.sock' % (pathlib.Path.home(), os.getpid())
         self.env = {'PATH': path, 'HOME': str(self.home), 'LANG': 'en_US.UTF-8', 'SHELL': '/bin/zsh', 'USER': 'test', 'LOGNAME': 'test', 'PH_DIR': str(self.ph_dir), 'PH_SOCK': self.sock,
-                    'PH_NOTIFY_DRY': str(self.dir / 'banners'), 'PH_AWAKE_DRY': str(self.dir / 'awake')}
+                    'PH_NOTIFY_DRY': str(self.dir / 'banners'), 'PH_CAFFEINATE': str(bin / 'caffeinate')}
 
     def __enter__(self):
         self.start()
@@ -380,16 +382,10 @@ def l7():
         line = next(x for x in (PLACE / 'l7/ph/lead/CLAUDE.md').read_text().splitlines() if 'keep the Mac awake' in x)
         return bash(re.search('`([^`]+)`', line.split('keep the Mac awake')[1])[1], run_in_background=True)
     with World('l7', steps(['STATE', awake, 'It stays awake.'])) as w:
-        if 'ph awake' not in w.ph('help'):
-            # Until ph has it, the instructions name his own script, if he has it.
-            script = w.home / '.claude/bin/keep-awake.sh'
-            script.parent.mkdir(parents=True)
-            script.write_text('#!/bin/sh\necho "$@" > %s\nsleep 20\n' % (w.dir / 'awake'))
-            script.chmod(0o755)
-            w.ph('setup', '--lead')
         w.open()
         w.say('I am leaving.')
         w.shows('lead', 'It stays awake.')
+        assert w.ph('awake').startswith('working'), w.ph('awake')
         until((w.dir / 'awake').exists, 20, 'the Mac kept awake')
 
 

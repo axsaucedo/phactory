@@ -47,19 +47,13 @@ fn tool(ph: &str, script: &str) -> String {
     if !there && fs::metadata(&script).is_ok() { script } else { format!("ph {ph}") }
 }
 
-fn awake() -> String {
-    // Its word is a pattern for the folders whose agents keep the Mac awake.
-    let script = tool("awake working", ".claude/bin/keep-awake.sh");
-    if script.starts_with('/') { format!("{script} /") } else { script }
-}
-
 /// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
 fn settings() -> String {
     let (me, ph) = (me(), client::dir());
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
-    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)"), format!("Bash({})", awake())]);
+    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
@@ -81,7 +75,7 @@ pub fn setup() -> Result<String, String> {
         }
     };
     fs::create_dir_all(format!("{d}/.claude")).and_then(|_| fs::create_dir_all(format!("{d}/days"))).map_err(|e| format!("cannot make {d}: {e}"))?;
-    let about = ABOUT.replace("KEEP_AWAKE", &awake()).replace("HEAVY", &tool("heavy", "Programming/agentic/research-wiki/tools/heavy"));
+    let about = ABOUT.replace("HEAVY", &tool("heavy", "Programming/agentic/research-wiki/tools/heavy"));
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     for (name, text) in NOTES {
         said += &put(name, text, false)?;

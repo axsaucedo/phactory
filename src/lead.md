@@ -59,7 +59,7 @@ The state of a session is ph's and stands in none of these. What a project knows
 
 ## When he leaves and comes back
 
-- **"I am leaving":** list in one go every yes you will need for the night. Then keep the Mac awake, in the background: `KEEP_AWAKE`. Start `ph wait --any` in the background, and end your turn.
+- **"I am leaving":** list in one go every yes you will need for the night. Then keep the Mac awake: `ph awake working`. Start `ph wait --any` in the background, and end your turn.
 - **"What happened?":** from the day's file, the ledger and `ph ls`: what landed, what waits for him, what was decided for him, what failed.
 
 ## The Mac
