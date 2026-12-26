@@ -196,11 +196,12 @@ pub fn list(as_json: bool) -> String {
         let shows: Vec<String> = shows.into_iter().filter(|s| !s.1.is_empty()).map(|s| format!("{}: {}", s.0, s.1)).collect();
         let (log, refused) = (format!("; its errors are in {dir}/plugins-data/{name}/feed.log"), text(&f["refused"]));
         let refused = if refused.is_empty() { refused } else { format!("refused last: {refused}{log}") };
-        let again = if feed.is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { &log } else { "" }) };
+        let again = if p.get("feed").is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { &log } else { "" }) };
         let lines = [format!("{name}: {}", p.get("about")), has.join(", "), shows.join("; "), refused, again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
         rows::keyed(&lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n    "), leader)
     };
-    let each: Vec<String> = names(&dir).iter().map(of).collect();
+    let others = now["feeds"].as_object().into_iter().flatten().map(|f| f.0.clone()); // of no plugin
+    let each: Vec<String> = names(&dir).into_iter().chain(others).collect::<std::collections::BTreeSet<_>>().iter().map(of).collect();
     match (as_json, each.is_empty()) {
         (true, _) => format!("[{}]", each.join(",")),
         (_, true) => format!("no plugins in {dir}/plugins"),

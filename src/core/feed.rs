@@ -79,6 +79,9 @@ impl Core {
         }
         let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
         sub.push(&said(Reply::ok()));
+        // It says anew what there is, so nothing of an earlier run stays that he has not opened.
+        let old: Vec<PaneId> = self.panes.values().filter(|p| p.unopened && p.feed == r.name).map(|p| p.id).collect();
+        old.into_iter().for_each(|id| self.close_pane(id));
         self.feeds.push(Feed { sub, name: r.name.clone(), group, entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default() });
         None
     }
@@ -116,6 +119,7 @@ impl Core {
         f.sub.close();
         let left: Vec<PaneId> = self.panes.values().filter(|p| !f.name.is_empty() && p.feed == f.name && p.exit.is_empty() && p.reporter.is_none()).map(|p| p.id).collect();
         for id in left {
+            self.panes.entry(id).and_modify(|p| p.set_children(&[]));
             self.set_status(id, "unknown", "", &format!("{} is gone", f.name));
         }
     }
@@ -302,14 +306,14 @@ impl Core {
 
     /// For `ph plugins`: how the feed of each plugin is, and what it shows.
     pub(super) fn feeds_json(&self) -> Value {
-        let names: BTreeSet<&String> = self.started.keys().chain(self.feeds.iter().map(|f| &f.name)).filter(|n| !n.is_empty()).collect();
+        let names: BTreeSet<&String> = self.started.keys().chain(self.feeds.iter().map(|f| &f.name)).chain(self.panes.values().map(|p| &p.feed)).filter(|n| !n.is_empty()).collect();
         let of = |name: &String| {
             let f = self.feeds.iter().find(|f| f.name == *name);
             let state = match self.started.get(name) {
                 _ if f.is_some() => "running",
                 Some(s) if s.ended.is_empty() => "running, but not connected by ph feed",
                 Some(s) => &s.ended,
-                None => "",
+                None => "not connected",
             };
             let rows: Vec<Value> = self.panes.values().filter(|p| p.feed == *name).map(|p| json!({"pane": p.name, "name": p.called, "state": Self::shown(p, &Fg::default()), "message": p.msg, "open": !p.unopened})).collect();
             (name.clone(), json!({"feed": state, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "refused": f.map_or("", |f| &f.refused), "rows": rows}))
