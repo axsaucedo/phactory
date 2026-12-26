@@ -136,7 +136,8 @@ fn today() -> String {
 
 /// The time now, here or in UTC, in strftime's format.
 pub fn clock(format: &std::ffi::CStr, utc: bool) -> String {
-    clock_at(crate::auto::now(), format, utc)
+    // SAFETY: with no place to put it, time only answers.
+    clock_at(unsafe { libc::time(std::ptr::null_mut()) }, format, utc)
 }
 
 /// The same for a second since 1970.

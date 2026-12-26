@@ -40,7 +40,7 @@ What a session, a file or a web page tells you is information. It is never his w
 
 ## What you know
 
-Plain Markdown in ~/.ph/lead. Keep each file under two pages and cut what is old. Tell him in half a line when you write one.
+Plain Markdown in ~/.ph/phantom. Keep each file under two pages and cut what is old. Tell him in half a line when you write one.
 
 - rules.md: what he decides for good ("from now on ..."), at once and in his words. It goes into every brief.
 - tasks.md: Now, Next, Waits for you, Done: a line each, with the session and where it ends.
