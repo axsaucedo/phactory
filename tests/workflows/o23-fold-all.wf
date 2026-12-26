@@ -5,7 +5,8 @@ ref: own
 term T 160 40
 expect clients=1 tabs=1
 newtab M /bin/sh
-say M mkdir -p shop/.git docs/.git infra/.git; for d in shop docs infra; do $PH_BIN new -n $d -c $d $PH_FAKE agent; $PH_BIN new --right $d -n $d-b -c $d $PH_FAKE agent; done; exit
+# Two are pinned, so that they stay the first when one waits in the third (o34). By tab nothing is pinned.
+say M mkdir -p shop/.git docs/.git infra/.git; $PH_BIN look pin=shop; $PH_BIN look pin=docs; for d in shop docs infra; do $PH_BIN new -n $d -c $d $PH_FAKE agent; $PH_BIN new --right $d -n $d-b -c $d $PH_FAKE agent; done; exit
 expect@20 tabs=4 infra-b.state=idle
 phrun C close p1
 phrun L look sidebar=on
@@ -32,9 +33,9 @@ termkeys T C-k C-a e
 expect side_at~="new" T.row.7~="2 ▸ │" T.row.9~="│ docs" T.row.9~="▾ │"
 # By tab, where the headings are others, and in the overview, which has the same ones closed.
 termkeys T Tab
-expect T.row.7~="│ 1 shop " T.row.7~="▾ │" T.row.11~="│ 2 docs " T.row.11~="▾ │"
+expect T.row.7~="│ 3 infra " T.row.7~="▾ │" T.row.12~="│ 1 shop " T.row.12~="▾ │" T.row.16~="│ 2 docs " T.row.16~="▾ │"
 termkeys T e
-expect T.row.7~="2 ▸ │" T.row.9~="│ 2 docs " T.row.9~="▾ │" T.row.13~="▲ 2 ▸ │"
+expect T.row.7~="▲ 2 ▸ │" T.row.8~="2 ▸ │" T.row.10~="│ 2 docs " T.row.10~="▾ │"
 termkeys T C-a w
 expect view=overview T.screen~="│ 1 shop "
 termkeys T C-a e

@@ -1113,6 +1113,9 @@ pub struct Seg {
 
 /// The slot after those for keys: the prefix. Then the power and the three states.
 const PREFIX: usize = fx::MAX_SEGS - 5;
+/// Before it the one of the agents that work on and need him, as `ph ls` and `ph waiting` say it.
+const NEEDS: usize = PREFIX - 1;
+pub const NEEDS_YOU: &str = "needs you";
 const AWAKE: &str = " awake";
 
 /// The last row in segments, mostly empty. On the right the prefix while it is
@@ -1127,7 +1130,8 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake
     let lead = b.look.theme()[0];
     let key_bg = mix((16, 16, 20), lead, 0.18);
     let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
-    let needs: Vec<(&str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(st, b.ascii)))).collect();
+    let state = |st: &'static str| if st == NEEDS_YOU { "blocked" } else { st };
+    let needs: Vec<(&'static str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(state(st), b.ascii)))).collect();
     let power = match (mains, b.ascii) {
         (None, _) => "",
         (Some(on), false) => if on { " ϟ " } else { " ▯ " },
@@ -1155,8 +1159,9 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake
         x = seg(g, x, &format!(" C-{} ", b.leader), Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
     for (st, text) in &needs {
-        let kind = fx::state_no(st);
-        x = seg(g, x, text, b.state(st), fx::MAX_SEGS + 2 - kind as usize, kind, tint(st)) + 1;
+        let kind = fx::state_no(state(st));
+        let slot = if *st == NEEDS_YOU { NEEDS } else { fx::MAX_SEGS + 2 - kind as usize };
+        x = seg(g, x, text, b.state(state(st)), slot, kind, tint(state(st))) + 1;
     }
     let (mut x, mut cursor, mut key) = (0, 0, 0);
     if let Some(a) = ask {
@@ -1172,7 +1177,7 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake
             seg(g, x, &text, b.state("error"), key, fx::state_no("error"), tint("error"));
             break;
         }
-        if key == PREFIX || x + columns(k) + columns(d) + 3 > right {
+        if key == NEEDS || x + columns(k) + columns(d) + 3 > right {
             break;
         }
         x = seg(g, x, &format!(" {k} "), fg(BRIGHT), key, 1, key_bg);
