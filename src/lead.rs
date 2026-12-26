@@ -56,23 +56,28 @@ fn settings() -> String {
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
 }
 
+fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
+    let path = format!("{}/{name}", dir());
+    match fs::read_to_string(&path) {
+        Ok(old) if old == text || !ours => Ok(format!("already there, not changed: {path}\n")),
+        _ => fs::write(&path, text).map(|_| format!("wrote {path}\n")).map_err(|e| format!("cannot write {path}: {e}")),
+    }
+}
+
+/// His notes, which both leads keep: this one and `ph harness`. What is there stays.
+pub fn notes() -> Result<String, String> {
+    fs::create_dir_all(format!("{}/days", dir())).map_err(|e| format!("cannot make {}: {e}", dir()))?;
+    NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
+}
+
 /// `ph setup --lead`. Again after an upgrade it changes what is ph's, and never his notes.
 pub fn setup() -> Result<String, String> {
     let d = dir();
-    let put = |name: &str, text: &str, ours: bool| {
-        let path = format!("{d}/{name}");
-        match fs::read_to_string(&path) {
-            Ok(old) if old == text || !ours => Ok(format!("already there, not changed: {path}\n")),
-            _ => fs::write(&path, text).map(|_| format!("wrote {path}\n")).map_err(|e| format!("cannot write {path}: {e}")),
-        }
-    };
-    fs::create_dir_all(format!("{d}/.claude")).and_then(|_| fs::create_dir_all(format!("{d}/days"))).map_err(|e| format!("cannot make {d}: {e}"))?;
+    fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
     // An instruction that names what is not there would make it fail at the worst time.
     let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
-    for (name, text) in NOTES {
-        said += &put(name, text, false)?;
-    }
+    said += &notes()?;
     client::ensure_daemon()?;
     let how = client::ask("", json!({"op": "lead", "text": format!("cmd='{}' lead-open", me())})).map_err(|e| format!("{said}{e}"))?;
     Ok(format!("{said}{how}\nClaude Code asks once whether you trust that folder.\n"))
@@ -121,7 +126,7 @@ pub fn run() -> i32 {
         // What a killed program leaves of the terminal's settings.
         let _ = Command::new("/bin/stty").arg("sane").status();
         if short > 1 {
-            eprintln!("\r\nph: the lead does not start: claude ended with {status}. {}", login().unwrap_or_default());
+            eprintln!("\r\nph: the lead does not start: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
             return 1;
         }
     }
@@ -129,13 +134,13 @@ pub fn run() -> i32 {
 
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
 /// ph had started are in no session of his any more: they have no name for him and no keychain.
-pub fn login() -> Option<String> {
+pub fn login(mut claude: Command) -> Option<String> {
     let cure = "He has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
     let say = |c: &str, a: &[&str]| Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
     if say("/usr/bin/id", &["-un"]).is_ok_and(|(_, name)| name.trim().parse::<u32>().is_ok()) {
         return Some(format!("ph has lost his login, as after a sign-out from the Mac. {cure}"));
     }
-    match say("claude", &["auth", "status"]) {
+    match claude.args(["auth", "status"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned())) {
         Ok((ok, text)) if !ok || text.replace(' ', "").contains("\"loggedIn\":false") => Some(format!("Claude Code is not logged in. If the owner was signed out of the Mac: {cure} Otherwise he logs in with `claude auth login`.")),
         _ => None,
     }
@@ -151,29 +156,20 @@ fn line(p: &Value) -> String {
     let folder = p["cwd"].as_str().unwrap_or("");
     let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
     let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
-    format!("- {} ({}{}{since}){}{said}\n", p["name"].as_str().unwrap_or(""), folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
+    // His word for it is the name of its tab.
+    let name = [p["name"].as_str().unwrap_or(""), p["tab"].as_str().unwrap_or("")];
+    let yours = if p["parent"] == "lead" { ", started by you" } else { "" };
+    format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
 /// How things stand, for the lead to read: from ph now, and from its notes.
 pub fn state() -> String {
     let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     let mut out = String::new();
-    if let Some(l) = login() {
+    if let Some(l) = login(Command::new("claude")) {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
     }
-    let state = client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
-    let mut panes: Vec<Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| t["panes"].as_array().cloned().unwrap_or_default()).filter(|p| p["name"] != "lead").collect();
-    panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
-    let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
-    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle")] {
-        let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(line).collect();
-        if !rows.is_empty() {
-            out += &format!("\n## {title}\n{rows}");
-        }
-    }
-    if panes.is_empty() {
-        out += "\nNo session is open.\n";
-    }
+    out += &sessions();
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
@@ -186,6 +182,29 @@ pub fn state() -> String {
         out += "\n(cut here. The files in your folder and ph ls --json have the rest. Shorten the files.)\n";
     }
     format!("# How things stand, from ph at {now} UTC\n{out}")
+}
+
+/// The sessions, by what they want of him, the longest wait first.
+pub fn sessions() -> String {
+    let mut out = String::new();
+    let state = client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
+    let mut panes: Vec<Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["lead"] != true).flat_map(|t| {
+        let mut panes = t["panes"].as_array().cloned().unwrap_or_default();
+        panes.iter_mut().for_each(|p| p["tab"] = t["name"].clone());
+        panes
+    }).filter(|p| p["name"] != "lead").collect();
+    panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
+    let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
+    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle")] {
+        let rows: String = panes.iter().filter(|p| if of.is_empty() { needs(p) } else { !needs(p) && p["shown"] == of }).map(line).collect();
+        if !rows.is_empty() {
+            out += &format!("\n## {title}\n{rows}");
+        }
+    }
+    if panes.is_empty() {
+        out += "\nNo session is open.\n";
+    }
+    out
 }
 
 /// `ph lead-state`, and with --hook what Claude Code runs at its starts, after a compaction and with

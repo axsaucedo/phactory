@@ -1,0 +1,41 @@
+# What wakes it: he writes, or a session stops. Each wake is one new claude, with no tools, no
+# settings and no memory of its own, and it is told everything again.
+ref: acceptance.md L3: "No call to a model while nothing happens. When it ends the lead says so within seconds"
+size 150 40
+newtab A fake:claude agent
+phrun R rename-tab 1 parser
+say A work
+expect A.state=working
+newtab S /bin/sh
+phrun H harness
+expect@10 lead.text~="1 is working: parser."
+write mind "{\"say\":\"I will tell you when parser is done.\",\"actions\":[]}\n{\"say\":\"parser is done, all tests pass.\",\"actions\":[]}\n"
+say lead tell me when the parser is done
+expect@10 lead.text~="› tell me when the parser is done" lead.text~="φ I will tell you when parser is done." mind.calls.lines=1
+expect mind.calls~="-p --model sonnet --output-format json" mind.calls~="--tools '' --setting-sources '' --strict-mcp-config --no-session-persistence" mind.log~="The owner: tell me when the parser is done" mind.log~="## At work\n- A \"parser\" ("
+sleep 2000
+expect mind.calls.lines=1 lead.state=idle
+say A finish
+expect@15 lead.text~="· parser (A) finished" lead.text~="φ parser is done, all tests pass." mind.calls.lines=2
+# What was said before is there for the new one.
+expect mind.log~="you: tell me when the parser is done\nlead: I will tell you when parser is done."
+# The end of a turn with work behind it is no end.
+say A task 2
+expect@5 A.msg="2 things still running"
+sleep 4000
+expect mind.calls.lines=2
+# Keys and screen go on while it thinks, and what he writes then is read after.
+write mind "slow {\"say\":\"first answer\",\"actions\":[]}\n{\"say\":\"second answer\",\"actions\":[]}\n"
+say lead one
+expect lead.state=working lead.text~="thinking"
+say lead two
+expect lead.text~="› two" lead.text!~="first answer"
+expect@15 lead.text~="φ first answer" lead.text~="φ second answer" lead.state=idle
+# Escape breaks a thought off.
+write mind "slow {\"say\":\"never said\",\"actions\":[]}\n"
+say lead three
+expect lead.state=working
+type lead "\x1b[27u"
+expect@5 lead.state=idle lead.text~="you broke it off"
+sleep 3500
+expect lead.text!~="never said"

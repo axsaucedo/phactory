@@ -106,7 +106,7 @@ pub const NEON_DEEP: Rgb = (55, 13, 77);
 /// program may paint its own selection in it, and then it is the same everywhere:
 /// the shader finds it and draws its look for a selection, and it does not rest with
 /// its row.
-const PICKED: Rgb = (50, 34, 77);
+pub const PICKED: Rgb = (50, 34, 77);
 
 fn is_neon(c: StyleColor) -> bool {
     matches!(c, StyleColor::Rgb(r, g, b) if (r, g, b) == NEON || (r, g, b) == NEON_DEEP)
