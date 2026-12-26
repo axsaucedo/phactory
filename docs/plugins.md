@@ -28,13 +28,16 @@ ph todo
 
 ## plugin.conf
 
+The folder is `~/.ph/plugins/NAME/`, or `$PH_DIR/plugins/NAME/` if that is set. NAME is letters, digits, `-` and `_`. `ph NAME` is ph's own if ph has a command of that name, so choose one that `ph help` does not list.
 
 | Line | Means |
 |---|---|
 | `about` | One line for `ph help` and `C-a ?` |
 | `run` | What `ph NAME ARGS` runs, with ARGS after it, in the folder and the terminal it is called from. Its exit code is the command's |
 | `view` | A program that draws in a terminal. The key opens it in the folder of the pane in front |
+| `key` | One character, pressed after ph's prefix (`C-a`), but not Space or Tab. A key that ph has is not taken, and of two plugins with a `view` the first by name has it. `ph keys --json` lists ph's; they grow, so a capital letter is the safe choice |
 | `place` | Where the key opens the view: `popup` (when left out), `right`, `below` or `tab`. One in a popup is closed by the same key. Anywhere else it is there once, and the key goes to it |
+| `size` | Of the popup that the key opens, width x height in percent of the window: `80x60`. `ph view` has a size of its own |
 | `feed` | A program that ph starts when it starts, and that goes on: see below |
 
 Words are split at spaces and no shell reads them, so quotes, `~` and `$HOME` do not work: put those in a script. A word that begins with `./` is a file in the plugin's folder, and must be executable. Any other program is looked for on the `PATH`, for the key and the feed on the one that ph was started with. Those two do not get the variables of the person's shell either: write `view = /usr/bin/env NAME=VALUE program` for one that needs one. The files are read each time, so a change counts at once. A line that ph does not know is ignored, of two lines with the same name the first counts, and `ph plugins` says so.
