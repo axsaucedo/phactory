@@ -42,3 +42,5 @@ You decided to start with one file, `backlog.md`, that the phantom writes. Of a 
 3. An item may say how it is known to be finished. It is not required: some items are higher-level pieces.
 4. Not understood as it was asked. It is asked again in plain words.
 5. An item nobody has touched for long is a matter for triage, and triaging the backlog is the phantom's job.
+
+4. Answered, 2026-12-26 17:51 UTC: "ok i see, q4, id' say that i f it finds something it shoul dprobaly just act normal, as its' quite common that you'd just have a ession that progresses and more is found. so it should continue". A session that finds more work in the course of its task goes on with it. It does not stop to ask. The backlog is for work that is not started and belongs to no running task.
