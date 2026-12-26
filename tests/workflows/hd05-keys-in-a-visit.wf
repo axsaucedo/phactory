@@ -1,7 +1,7 @@
 # The other keys in a hidden session that he visits. C-a x ends it, and says so, since it is easily pressed by one who only
 # wants to go: walk-through, step 8. Zoom, a page of ph view and a popup are as in any tab, and none of them is a way to lose it.
 # 26 December 2026: C-a b in a hidden session that he visits gives it its tab again. Before, it only led away from it, and C-a ! gave the tab. The owner, after his first trial: "when i hit c-a b i dont understand why  it sends me to the phantom c-a 0", and "what is this c-a !; these two do not make sense at all".
-ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
+ref: own, after the walk-through of hidden sessions that the owner agreed to on 26 December 2026
 size 100 30
 term T 100 30
 newtab A fake:claude agent --session-id s-a

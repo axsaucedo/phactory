@@ -1,6 +1,6 @@
 # What is hidden is hidden again after a restart of ph, after a kill, and from a layout that was kept from before panes were
 # lost (r12, r13). A document for ph apply can say "hidden": true, in the word of ph ls --json.
-ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
+ref: own, after the walk-through of hidden sessions that the owner agreed to on 26 December 2026
 size 100 30
 term T 100 30
 newtab A fake:claude agent --session-id s-a

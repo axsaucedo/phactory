@@ -263,6 +263,7 @@ Why: the owner keeps his muscle memory while he migrates; a new key scheme is fo
 
 ## A hidden session is a tab that is out of the row
 
+`ph hide` and `C-a b` take a session out of the tab row while it runs on (`core/hidden.rs`). The owner, 26 December 2026, of a walk-through that showed each step before it was built: "ok lets try this."
 
 - **It is a field of the tab, `hidden`, and nothing else is different:** same size, same splits, same place in the saved layout. So everything that finds a pane by its tab (focus, the trail of `C-a o`, pages, zoom, restore) works on it without knowing. Rejected: a second list of sessions beside `Core::tabs`, which each of these would have to ask too.
 - **It has no number,** as the phantom's tab: `Core::order_tabs` keeps the tabs with a number first, then the hidden ones, then the phantom's, and `Core::number_of` is 0 for the last two. The place of every other tab stays its number.
