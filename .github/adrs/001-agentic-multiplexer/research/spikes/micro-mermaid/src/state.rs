@@ -1,16 +1,31 @@
 // Reads a state diagram as a chart: its states are round boxes, and `[*]` is a dot where it starts
-// and a ring where it ends. States in states, notes and forks are errors.
+// and a ring where it ends. A note hangs on its state by a dashed line, under it and not beside it.
+// States in states and forks are errors.
 use crate::flow::{Chart, Edge, Kind, to_right};
 use crate::{Error, Look, Stroke, plain, wrong};
 
 pub fn read(n: usize, lines: &[(usize, &str)]) -> Result<Chart, Error> {
     let mut c = Chart::default();
-    for &(n, l) in lines {
+    let mut lines = lines.iter();
+    while let Some(&(n, l)) = lines.next() {
         let l = l.trim_end_matches(';').trim_end();
+        if let Some(who) = l.strip_prefix("note right of ").or(l.strip_prefix("note left of ")) {
+            let (who, text) = match who.split_once(':') {
+                Some((who, text)) => (who, text.to_string()),
+                None => {
+                    let text: Vec<&str> = lines.by_ref().map(|l| l.1).take_while(|l| *l != "end note").collect();
+                    (who, text.join("\n"))
+                }
+            };
+            let (from, to) = (state(&mut c, who, Kind::Round, n)?, c.node(&format!("note {n}"), None));
+            (c.nodes[to].kind, c.nodes[to].text) = (Kind::Note, plain(&text, n)?);
+            c.edges.push(Edge { from, to, text: String::new(), stroke: Stroke::Dashed, heads: [false; 2], seen: true, look: Look::default(), long: 0, line: n });
+            continue;
+        }
         let (what, text) = l.split_once(':').unwrap_or((l, ""));
         if let Some((from, to)) = what.split_once("-->") {
             let (from, to) = (state(&mut c, from, Kind::Start, n)?, state(&mut c, to, Kind::End, n)?);
-            c.edges.push(Edge { from, to, text: plain(text, n)?, stroke: Stroke::Solid, heads: [false, true], seen: true, look: Look::default(), line: n });
+            c.edges.push(Edge { from, to, text: plain(text, n)?, stroke: Stroke::Solid, heads: [false, true], seen: true, look: Look::default(), long: 0, line: n });
         } else if let Some(way) = l.strip_prefix("direction ") {
             c.right = to_right(way, n)?;
         } else {

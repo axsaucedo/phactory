@@ -67,8 +67,15 @@ fn light(c: Rgb, to: f64) -> Rgb {
     (mix(c.0).round() as u8, mix(c.1).round() as u8, mix(c.2).round() as u8)
 }
 
-/// `#rgb` or `#rrggbb`.
+/// `#rgb` or `#rrggbb`, or one of the names that people use.
 fn colour(text: &str) -> Option<Rgb> {
+    let names = [
+        ("white", (255, 255, 255)), ("black", (0, 0, 0)), ("gray", (128, 128, 128)), ("grey", (128, 128, 128)), ("red", (255, 0, 0)), ("green", (0, 128, 0)),
+        ("blue", (0, 0, 255)), ("yellow", (255, 255, 0)), ("orange", (255, 165, 0)), ("purple", (128, 0, 128)), ("pink", (255, 192, 203)),
+    ];
+    if let Some(n) = names.iter().find(|n| n.0 == text) {
+        return Some(n.1);
+    }
     let hex = text.strip_prefix('#').filter(|h| h.is_ascii())?;
     let part = |i: usize| if hex.len() == 3 { u8::from_str_radix(&hex[i..i + 1], 16).map(|v| v * 17) } else { u8::from_str_radix(&hex[2 * i..2 * i + 2], 16) };
     if hex.len() != 3 && hex.len() != 6 {
