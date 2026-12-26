@@ -6,6 +6,7 @@
 use super::list::List;
 use super::pane::env_of;
 use super::{Core, Tab, size};
+use crate::clock::Instant;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::plug::Plugin;
 use crate::proto::Req;
@@ -123,32 +124,41 @@ impl Core {
         self.panes.get(&id).and_then(|p| p.over.as_ref()).map_or(id, |o| o.on)
     }
 
-    /// `ph view`: a page over the pane that asks, and with its focus if it has that.
+    /// `ph view`: a page over the pane that asks, and with its focus if it has that. If he is
+    /// not there the page waits, and the pane says so as one does that needs him (`Core::settle`).
     pub(super) fn request_page(&mut self, r: &Req, on: PaneId) -> Result<PaneId, String> {
         let on = self.under(on);
-        let Some(ti) = self.tab_of(on).filter(|_| self.focus() == Some(self.top(on))) else { return self.request_popup(r) };
+        let Some(ti) = self.tab_of(on) else { return Err(format!("{} is in the popup, and a page opens over a pane of a tab; there are --split, --tab and --print", self.name_of(Some(on)))) };
         if let Some(p) = self.page_on(on) {
             return Err(format!("a page is open over {} ({}); one at a time", self.name_of(Some(on)), self.name_of(Some(p))));
         }
         let (id, name) = self.fresh("");
         let at = self.rects(ti).get(&on).copied().unwrap_or_default();
         self.start_pane(id, name, r.argv.clone(), r.argv.clone(), (r.cwd.clone(), &env_of(r)?), size(at))?;
-        let zoomed = self.tabs[ti].zoom == Some(on);
+        let (zoomed, there, title) = (self.tabs[ti].zoom == Some(on), self.visible(on), plain(&r.title));
+        if let Some(p) = self.panes.get_mut(&on).filter(|_| !there) {
+            (p.page, p.waiting) = (format!("read {title}"), Instant::now());
+        }
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = true;
-            p.over = Some(Over { on, title: plain(&r.title), zoomed });
+            p.over = Some(Over { on, title, zoomed });
         }
+        self.settle(on);
         self.relayout();
         self.mark_seen();
         Ok(id)
     }
 
-    /// A page leaves the pane that it stands on, and a zoom that began with it ends. Says which
-    /// pane that was, if it was a page.
+    /// A page leaves the pane that it stands on, which waits for him no more, and a zoom that
+    /// began with it ends. Says which pane that was, if it was a page.
     pub(super) fn lift(&mut self, id: PaneId) -> Option<PaneId> {
         let o = self.panes.get_mut(&id)?.over.take()?;
         if let Some(t) = self.tab_of(o.on).map(|ti| &mut self.tabs[ti]).filter(|_| !o.zoomed) {
             t.zoom.take_if(|z| *z == o.on);
+        }
+        // Not when ph stops: that is no news of the pane.
+        if self.shutting.is_none() && self.panes.get_mut(&o.on).is_some_and(|p| !std::mem::take(&mut p.page).is_empty()) {
+            self.settle(o.on);
         }
         Some(o.on)
     }

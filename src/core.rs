@@ -1229,10 +1229,12 @@ impl Core {
     }
 
     /// He has this pane before him, with the focus or beside the one that has it: none is
-    /// announced (notify.rs). What is over it hides it: a popup, a zoomed pane, a page.
+    /// announced (notify.rs). What is over it hides it: a popup, a zoomed pane, a page, but for
+    /// the news that this page waits.
     fn sees(&self, id: PaneId) -> bool {
         let at = self.under(id);
-        let beside = self.popup.is_none() && self.page_on(id).is_none() && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(at), |z| z == at));
+        let hidden = self.page_on(id).is_some() && self.panes.get(&id).is_none_or(|p| p.page.is_empty() || p.msg != p.page);
+        let beside = self.popup.is_none() && !hidden && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(at), |z| z == at));
         self.focus().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
     }
 
@@ -1385,6 +1387,7 @@ impl Core {
             p.unseen = false;
             if self.came_to.replace(id) != Some(id) {
                 self.notify.seen(id);
+                self.notify.seen(self.under(id)); // that a page waits there
             }
         }
     }

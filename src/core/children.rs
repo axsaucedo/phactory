@@ -189,8 +189,9 @@ impl Core {
                 ("blocked".into(), c.kind.clone(), if msg.is_empty() { c.id.clone() } else { msg })
             }
             ("working" | "done" | "idle" | "none", None) if !p.prompt.is_empty() => ("blocked".into(), "permission".into(), p.prompt.clone()),
-            ("working" | "done" | "idle" | "none", None) if !p.needs.is_empty() => {
-                (if state == "working" { state } else { "blocked".into() }, NEEDS.into(), p.needs.clone())
+            // A page that waits for him is such a need, until it is closed.
+            ("working" | "done" | "idle" | "none", None) if !p.needs.is_empty() || !p.page.is_empty() => {
+                (if state == "working" { state } else { "blocked".into() }, NEEDS.into(), if p.needs.is_empty() { &p.page } else { &p.needs }.clone())
             }
             // He has answered something that runs behind it: it waits again, which is no news.
             ("done", None) if p.state == "blocked" && p.behind > 0 => {
