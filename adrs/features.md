@@ -242,6 +242,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
+| Not find a session under "waits for you" that has had its yes in your name. | automatic; the line of the yes in the ledger says what it was for | `j23`. Fakes only. |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
 | Bring a pane or a tab to the front, move, zoom, resize or close it. | `ph focus`, `move`, `zoom`, `resize`, `close` | `j05`, `e01`, `s01` |
 | Press any key of ph's own. | `ph press C-a w` | `j05` |

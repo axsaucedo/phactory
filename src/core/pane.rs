@@ -194,8 +194,8 @@ pub struct Pane {
     /// What waits for him apart from its agent's state: what its session said that it needs
     /// him for (`ph needs`), and a prompt that only a hook tells of. Empty for none.
     pub(super) needs: String,
-    /// A yes that is in its box: the line of the mandate, and the need that it answers.
-    pub(super) yes: Option<(String, String)>,
+    /// A yes that is in its box: the need that it answers.
+    pub(super) yes: Option<String>,
     pub(super) prompt: String,
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,

@@ -36,8 +36,9 @@ advance 2000
 expect banners.lines=1
 # A yes under the mandate: that is an answer, and the need is over. Until 26 December 2026 it stayed here as well, and this
 # step said so. The primary session's decision of that day overturns it: a session that has its yes waits for nobody.
+# It is one line in the ledger (j23).
 say lead sh yes.sh A go1
-expect@10 lead.text~="A taken\ncode=0 go1\n       2" A.text~="Yes, under line 2 of the owner's mandate"
+expect@10 lead.text~="A taken\ncode=0 go1\n       1" A.text~="Yes, under line 2 of the owner's mandate"
 expect A.state=working A.kind= A.msg=
 say A needs 4 downloads
 expect@5 A.state=working A.kind=needs

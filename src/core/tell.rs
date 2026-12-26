@@ -22,8 +22,8 @@ const HIS: Duration = Duration::from_secs(10);
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
-    /// For a yes: the line of the mandate, and what the session needed him for then.
-    yes: Option<(String, String)>,
+    /// For a yes: what the session needed him for then.
+    yes: Option<String>,
     step: Step,
     /// When that step is over.
     due: Instant,
@@ -50,7 +50,7 @@ impl Core {
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the lead".into() } else { program(p) };
         let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
-        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| (r.yes, p.needs.clone()));
+        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
         self.tells.push(Tell { pane: id, text, yes, step: Step::Wait, due: Instant::now(), reply });
         self.go_on_telling();
     }
