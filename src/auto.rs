@@ -216,9 +216,8 @@ fn check(name: &str, path: &Path, text: &str) -> Result<Auto, String> {
     if a.cmd.contains('\n') || a.cmd.len() > 900 {
         return Err("the command is one line of at most 900 characters; put more in a script".into());
     }
-    // An alias is another model after an update, and nobody notices.
-    if !a.model.is_empty() && !a.model.split('[').next().is_some_and(|m| m.contains(|c: char| c.is_ascii_digit())) {
-        return Err(format!("{:?} is a short name, which can mean another model tomorrow; say the whole id, like claude-opus-5-6", a.model));
+    if !a.model.is_empty() {
+        whole(&a.model)?;
     }
     let timeout = get("timeout");
     a.timeout = span(&timeout);
@@ -533,4 +532,12 @@ pub fn end(dir: &str, r: &mut Run, exit: Option<&str>, why: &str) {
     if r.reason.is_empty() {
         r.reason = bad;
     }
+}
+
+/// An alias is another model after an update, and nobody notices.
+pub fn whole(model: &str) -> Result<(), String> {
+    if model.split('[').next().is_some_and(|m| m.contains(|c: char| c.is_ascii_digit())) {
+        return Ok(());
+    }
+    Err(format!("{model:?} is a short name, which can mean another model tomorrow; say the whole id, like claude-opus-5-6"))
 }

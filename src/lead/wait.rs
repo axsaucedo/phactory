@@ -22,7 +22,7 @@ const KEPT: usize = 40;
 /// So much of the screens it is to look at: Claude Code puts more than 10,000 letters of a hook into a file.
 const SCREENS: usize = 7000;
 
-fn settings() -> Value {
+pub(super) fn settings() -> Value {
     serde_json::from_str(&fs::read_to_string(format!("{}/settings.json", client::dir())).unwrap_or_default()).unwrap_or_default()
 }
 

@@ -23,6 +23,8 @@ pub(super) struct Lead {
     pub(super) wakes: String,
     /// Every how many minutes it looks at sessions that ended a turn and did not say how (lead/wait.rs). 0: never.
     pub(super) check: i64,
+    /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
+    pub(super) model: String,
     /// The process that runs that line now.
     starting: Option<i32>,
     /// He has been with it since that line began: then the end of the line does not take him there again.
@@ -154,7 +156,7 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
         if let Some(w) = words.strip_prefix("wakes=") {
             let on = match w {
@@ -171,6 +173,12 @@ impl Core {
             self.relayout();
             let idle = if self.lead.wakes.is_empty() && self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code and that ph wakes does it: ph phantom claude, ph phantom wakes=on" };
             return Ok(if self.lead.check == 0 { format!("{words}: a session that ends a turn and does not say how wakes it not") } else { format!("{words}: {w} min after a session ended a turn and did not say how, ph wakes it to look{idle}") });
+        }
+        if let Some(m) = words.strip_prefix("model=") {
+            crate::auto::whole(m)?;
+            self.lead.model = if m == crate::lead::MODEL { String::new() } else { m.into() };
+            self.relayout();
+            return Ok(format!("{words}: from the next time the phantom starts (ph close phantom, then C-{} g)", self.leader));
         }
         let one = USE.into_iter().find(|w| *w == words);
         let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });
