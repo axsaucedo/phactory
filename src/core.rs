@@ -203,6 +203,8 @@ pub struct Core {
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
     notice: Option<(String, String, Instant)>,
+    /// Files that could not be read at the start, for the first window to say.
+    unread: Vec<String>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
@@ -310,6 +312,7 @@ impl Core {
             jumped: None,
             notify: Notify::new(None, ""),
             notice: None,
+            unread: Vec::new(),
             facts: Facts::default(),
             fx: Fx::new(Look::default(), None),
             logos: Logos::default(),
@@ -782,15 +785,15 @@ impl Core {
         if !name.is_empty() && self.panes.values().any(|p| p.name == name) {
             return Err(format!("a pane named {name} exists"));
         }
-        let explicit = !argv.is_empty();
-        let argv = if argv.is_empty() { self.cfg.default_argv.clone() } else { argv };
-        let cwd = if !cwd.is_empty() {
         if !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()) {
             return Err(format!("a pane cannot be named {name}: a number means the pane p{name}"));
         }
         if name.chars().any(char::is_control) || name.chars().count() > LONGEST {
             return Err(format!("a pane's name has at most {LONGEST} characters, all on one line"));
         }
+        let explicit = !argv.is_empty();
+        let argv = if argv.is_empty() { self.cfg.default_argv.clone() } else { argv };
+        let cwd = if !cwd.is_empty() {
             cwd.to_string()
         } else if let Some(p) = at.and_then(|a| self.panes.get(&a)) {
             p.cwd.clone()
