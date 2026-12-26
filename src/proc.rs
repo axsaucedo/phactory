@@ -1,5 +1,5 @@
 // Looking at processes: name, folder, command line, start time, the members of
-// a group; and at what powers the machine. Straight on libc and read-only; starting, signalling and reaping a
+// a group; at what powers the machine, and how busy it is. Straight on libc and read-only; starting, signalling and reaping a
 // pane's program is in pty.rs.
 
 /// Start time of a process in microseconds since the epoch, or None if it
@@ -122,4 +122,26 @@ pub fn mains() -> Option<bool> {
         let ask = if kit.is_null() { kit } else { libc::dlsym(kit, c"IOPSGetTimeRemainingEstimate".as_ptr()) };
         (!ask.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, extern "C" fn() -> f64>(ask)() == -2.0)
     }
+}
+
+/// Whether macOS still knows who we are. After a sign-out it does not: what goes on running
+/// then has a number and no name, and no program in it can log in anywhere. This can take
+/// its time. PH_LOGIN_FILE names a file that says `gone` instead, for the tests.
+pub fn login() -> bool {
+    if let Some(f) = std::env::var_os("PH_LOGIN_FILE") {
+        return std::fs::read_to_string(f).map_or(true, |t| t.trim() != "gone");
+    }
+    // SAFETY: only asked whether there is an answer; nothing is read from it.
+    unsafe { !libc::getpwuid(libc::getuid()).is_null() }
+}
+
+/// The load of the last minute, if it can be told. PH_LOAD_FILE names a file with the
+/// number instead, for the tests; there no file is a machine that cannot tell.
+pub fn load() -> Option<f64> {
+    if let Some(f) = std::env::var_os("PH_LOAD_FILE") {
+        return std::fs::read_to_string(f).ok()?.trim().parse().ok();
+    }
+    let mut load = 0.0;
+    // SAFETY: getloadavg writes as many numbers as it is asked for, here one.
+    (unsafe { libc::getloadavg(&mut load, 1) } == 1).then_some(load)
 }

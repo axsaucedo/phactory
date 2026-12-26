@@ -9,6 +9,7 @@ mod core;
 mod draw;
 mod find;
 mod fx;
+mod heavy;
 mod index;
 mod input;
 mod layout;
@@ -302,6 +303,7 @@ fn main() {
         "keys" => find::finder(&a[1..], "?"),
         "lead" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
         "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
+        "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
@@ -599,6 +601,8 @@ fn waiting(as_json: bool) -> i32 {
         Err(e) => return fail(&e),
     };
     let mut all: Vec<Value> = panes(&s).into_iter().filter(|p| p["waiting_since"].is_number()).collect();
+    // The Mac under them all is no pane, so that is empty.
+    all.extend(s["mac"].as_object().map(|m| json!({"pane": "", "tab": 0, "tab_name": "the Mac", "state": "blocked", "kind": "needs", "message": m["needs"], "needs": m["needs"], "waiting_since": m["since"]})));
     all.sort_by_key(|p| std::cmp::Reverse(p["waiting_since"].as_i64()));
     if as_json {
         println!("{}", Value::Array(all));
@@ -662,7 +666,7 @@ fn ls(as_json: bool) -> i32 {
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
     println!("session: {}, {} ({attached}){}", count(count_tabs, "tab"), count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
-    if let Some(t) = rows::stuck(&stuck) {
+    for t in rows::stuck(&stuck).as_deref().into_iter().chain(s["mac"]["needs"].as_str()) {
         println!("{t}");
     }
     let home = std::env::var("HOME").unwrap_or_default();

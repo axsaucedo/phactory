@@ -62,6 +62,12 @@ impl Core {
         }
     }
 
+    /// What no pane needs him for, but the Mac under them (mac.rs).
+    pub(super) fn mac_event(&mut self, message: String) {
+        self.news.last += 1;
+        self.news.events.push_back(Event { number: self.news.last, pane: String::new(), by: String::new(), why: NEEDS, kind: String::new(), message });
+    }
+
     /// A pane goes from state `was` to the one it is in now.
     pub(super) fn turned(&mut self, id: PaneId, was: &str) {
         let Some(p) = self.panes.get(&id) else { return };

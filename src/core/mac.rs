@@ -1,9 +1,12 @@
-// The Mac under all the panes: keeping it awake (`ph awake`). Not here: what powers it
+// The Mac under all the panes: keeping it awake (`ph awake`), and saying so when it is in
+// trouble, which is a need as that of a session but of no pane. Not here: what powers it
 // (render.rs).
-use super::Core;
+use super::{Core, Msg};
+use super::children::NEEDS;
 use super::pane::Pane;
 use crate::clock::Instant;
-use crate::{proc, pty};
+use crate::notify::Event;
+use crate::{draw, index, proc, pty};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -11,6 +14,16 @@ use std::time::Duration;
 /// How often macOS is told that somebody is there. Without that the screen saver comes and
 /// locks the screen, whatever else is held; its shortest wait is a minute.
 const THERE: Duration = Duration::from_secs(60);
+
+/// How often its health is looked at.
+const LOOK: Duration = Duration::from_secs(60);
+/// The load that he is told of. `ph heavy` holds back from 40 on, so with more than twice
+/// that something goes round it. At 264 the Mac was hard to use, at 500 he was signed out.
+const BUSY: f64 = 100.0;
+const LOGIN: &str = "ph lost your login: run `ph restart` in a new window";
+/// To what decides about notifications, which knows panes by their number: none has this one,
+/// nor 0, which is what it writes for a run.
+pub(super) const NO_PANE: (u32, &str) = (u32::MAX, "+mac");
 
 /// A process of ours, by its pid and start time.
 pub(super) type Held = (i32, u64);
@@ -24,7 +37,85 @@ pub(super) struct Awake {
     due: Option<Instant>,
 }
 
+pub(super) struct Health {
+    /// What is wrong, `load` or `login`, the words for it, and since when.
+    needs: Option<(&'static str, String, i64)>,
+    /// How many looks in a row found nothing.
+    fine: u8,
+    due: Instant,
+    /// A look has begun and not ended.
+    looking: bool,
+}
+
+impl Default for Health {
+    fn default() -> Self {
+        Health { needs: None, fine: 0, due: Instant::now(), looking: false }
+    }
+}
+
 impl Core {
+    pub(super) fn health_due(&self) -> Option<Instant> {
+        (!self.health.looking).then_some(self.health.due)
+    }
+
+    /// Look at the load and the login. Not here: macOS can take long to say who we are when
+    /// it is busy, and nothing may hold up the core.
+    pub(super) fn look_at_mac(&mut self) {
+        if !self.health.looking && Instant::now() >= self.health.due {
+            self.health.looking = true;
+            let tx = self.tx.clone();
+            std::thread::spawn(move || tx.send(Msg::Mac(proc::load().unwrap_or(0.0), proc::login())));
+        }
+    }
+
+    pub(super) fn mac_is(&mut self, load: f64, login: bool) {
+        (self.health.looking, self.health.due) = (false, Instant::now() + LOOK);
+        let wrong = if !login {
+            Some(("login", LOGIN.to_string()))
+        } else if load > BUSY {
+            Some(("load", format!("the load reached {load:.0}: stop some of the work, or macOS may sign you out")))
+        } else {
+            None
+        };
+        let was = self.health.needs.as_ref().map(|n| n.0);
+        match wrong {
+            None => {
+                self.health.fine = self.health.fine.saturating_add(1);
+                // The load goes up and down, a login does not.
+                if was == Some("load") && self.health.fine < 2 {
+                    return;
+                }
+                self.health.needs = None;
+                // Also at the first look, for a notification from before a restart of ph.
+                if was.is_some() || self.health.fine == 1 {
+                    self.tell_mac("", "working", "");
+                }
+            }
+            Some((what, says)) => {
+                self.health.fine = 0;
+                if was == Some(what) {
+                    return;
+                }
+                self.log(serde_json::json!({"mac": what, "load": load}));
+                self.mac_event(says.clone());
+                self.tell_mac(what, "working", "");
+                self.tell_mac(what, "blocked", &says);
+                self.health.needs = Some((what, says, index::now()));
+            }
+        }
+        self.dirty = true;
+    }
+
+    fn tell_mac(&mut self, what: &str, state: &str, msg: &str) {
+        let (id, pane) = NO_PANE;
+        self.notify.changed(id, Event { pane: pane.into(), tab: "the Mac".into(), agent: what.into(), state: state.into(), kind: if msg.is_empty() { "" } else { NEEDS }.into(), msg: msg.into(), face: draw::label(state), ..Default::default() });
+    }
+
+    /// What the Mac needs him for, and since when.
+    pub(super) fn mac_needs(&self) -> Option<(&str, i64)> {
+        self.health.needs.as_ref().map(|n| (n.1.as_str(), n.2))
+    }
+
     pub(super) fn awake_due(&self) -> Option<Instant> {
         self.awake.due
     }

@@ -98,6 +98,8 @@ pub enum Msg {
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
+    /// The load of the Mac, and whether it still knows who we are.
+    Mac(f64, bool),
     Shutdown,
 }
 
@@ -158,6 +160,7 @@ pub struct Core {
     cur: usize,
     lead: Lead,
     awake: mac::Awake,
+    health: mac::Health,
     ui_cols: u16,
     ui_rows: u16,
     clients: i64,
@@ -292,6 +295,7 @@ impl Core {
             cur: 0,
             lead: Lead::default(),
             awake: Default::default(),
+            health: Default::default(),
             ui_cols: 120,
             ui_rows: 40,
             clients: 0,
@@ -593,6 +597,7 @@ impl Core {
                     }
                 }
             }
+            Msg::Mac(load, login) => self.mac_is(load, login),
             Msg::PtyOut(..) => {}
         }
         self.note_place();
@@ -601,7 +606,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.awake_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -685,6 +690,7 @@ impl Core {
             self.tick_runs(now);
         }
         self.keep_awake();
+        self.look_at_mac();
         let evs = self.dec.flush_stale(now);
         self.input_events(evs);
         let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
