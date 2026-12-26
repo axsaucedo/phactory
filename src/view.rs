@@ -72,7 +72,8 @@ pub fn view(a: &[String]) -> Result<String, String> {
     if !r.file.is_empty() && r.diff.is_none() && !Path::new(&r.file).is_file() {
         return Err(format!("no file {}", r.file));
     }
-    let plugin = plug::opener(&client::dir(), &r.file).filter(|_| r.diff.is_none() && !r.print);
+    // A plugin that asks for a kind of its own hands it back to ph, and is not opened again.
+    let plugin = plug::opener(&client::dir(), &r.file).filter(|p| r.diff.is_none() && !r.print && std::env::var("PH_PLUGIN").as_ref() != Ok(&p.name));
     let page = r.diff.is_none() && plugin.is_none() && (is(&r.file, &["md", "markdown"]) || r.file.is_empty());
     if r.print {
         return Err(print(&r, page));
