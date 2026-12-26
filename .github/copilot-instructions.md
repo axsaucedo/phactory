@@ -23,6 +23,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `make view`: `ph-view`, the reader of Markdown, from the crate in `view/`, which knows nothing of ph and must stay so. Its tests compare pages with the pictures in `view/golden/`; `GOLDEN=write make test` accepts a new look, and then you look at them.
 - `make battery-quick`, `make battery`: the robustness battery, short and full.
 - `make bench`: speed against tmux, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
+- `make bench-drive`: how fast an agent can open, arrange, tell, read and wait for 15 panes, with limits on time and on the number of programs and requests. `make bench-drive-table` shows where the time goes.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
 - `make skill`: write `skills/ph/SKILL.md` again, after a change of `rows::COMMANDS` or `src/skill.md`; `make lint` fails when it is stale. A new command goes into that table first, or ph does not run it.
 - `make skill-eval`: small tasks for a model with only the skill, in a ph of its own. It costs tokens, so only when a person asks.

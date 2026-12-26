@@ -112,7 +112,7 @@ flowchart TD
 - `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
-- `tell`: `ph tell` for several panes. The typing is in `core`.
+- `tell`: `ph tell` for several panes, all at the same time. The typing is in `core`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
 - `rows`: what a list shows of a pane and how typing picks from it, for the overview, the sidebar and the palette, and the one list of ph's keys and the one of its commands.
 - `index`: the index of past agent sessions, made from the agents' own files.

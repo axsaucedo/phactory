@@ -1,5 +1,6 @@
 # Verification
 
+Scope: `tests/workflows/`, `tools/runner/src/bin/runner`, `tools/runner/src/bin/phfake`, `tools/shadercheck.py`, the `test`, `test-quick`, `lint`, `battery`, `battery-quick`, `bench`, `bench-update`, `bench-drive` and `shader-check` targets in `Makefile`, and the two unit tests, at the end of `src/vt.rs` and of `src/notify.rs`. `make skill-eval` (a model that has only the skill, `agents.md`) is a check of its own.
 
 We know phactory works by driving the real `ph` binary the way the owner and his agents do and checking what it does and how its state changes across many steps, then by abusing it for minutes with the battery. The runner talks to the daemon only through its socket and looks at it only from outside. The reasoning is in ADR-002 ("How we know it is right") in the design record, and in its `research/spikes/verification.md`.
 
@@ -78,6 +79,10 @@ For times the fast tenth of the samples is judged. On a busy machine the median 
 Memory is the physical footprint, which Activity Monitor shows. The resident size that `ps` shows leaves out what macOS has compressed, so it says anything from 14 to 160 MB for a daemon whose footprint is 156 MB. CPU is read once the daemon has been left alone for more than a second, because it looks at what a new pane runs a second after its output.
 
 Why: features make a terminal slow a little at a time, and nobody notices the day it happens. A number in milliseconds depends on the machine and on what else it is doing; the ratio to a program that did the same work a moment ago does not.
+
+## Driving ph from a program has a bench of its own
+
+
 
 ## What the owner expects of our speed
 

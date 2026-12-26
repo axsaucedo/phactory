@@ -6,6 +6,9 @@
 //!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
+//!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
+//!   runner drive-update --daemon-cmd 'CMD' --baseline FILE                 write its baseline
+//!   runner drive-table --daemon-cmd 'CMD' [--panes 5,15,30]                its long table, which judges nothing
 //!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
 //! --passed is where `run` keeps what each workflow last passed with: the workflow and every
@@ -18,6 +21,7 @@
 mod battery;
 mod bench;
 mod daemon;
+mod drive;
 mod proto;
 mod term;
 mod tmuxref;
@@ -130,6 +134,7 @@ fn main() {
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let (mut baseline, mut before) = (String::new(), Before::default());
+    let mut sizes = vec![5, 15, 30];
     let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
@@ -150,6 +155,7 @@ fn main() {
             "repeat" => repeat = number(a, &value),
             "json" => json = value,
             "baseline" => baseline = value,
+            "panes" => sizes = value.split(',').map(|n| number(a, n)).collect(),
             "passed" => before.file = value,
             "inputs" => before.inputs = value.split(',').map(String::from).collect(),
             "all" => before.all = true,
@@ -182,6 +188,13 @@ fn main() {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
                 eprintln!("bench: {e}");
+                finish(1);
+            }
+        },
+        "drive" | "drive-update" | "drive-table" => match if command == "drive-table" { drive::run_table(&cmd, &sizes) } else { drive::run_drive(&cmd, &baseline, command == "drive-update") } {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("drive: {e}");
                 finish(1);
             }
         },
