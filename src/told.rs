@@ -1,4 +1,4 @@
-// What ph adds to the system prompt of an agent that it starts: the text of its level (levels/), who its master is and
+// What ph adds to the system prompt of an agent that it starts: the text of its level (levels/), who started it and
 // where its brief is. The owner, 26 December 2026: "this MUST be on the agent md and honestly also in the system prompt
 // append", and of one text for all: "each of these should be diff levels". Not here: writing the standing rules, which
 // hold on every level, into his instruction files (setup.rs).
@@ -7,43 +7,43 @@ use std::path::Path;
 
 pub const RULES: &str = include_str!("rules.md");
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
-pub const MASTER: &str = "PH_MASTER";
+pub const STARTED_BY: &str = "PH_STARTED_BY";
 
-/// The level of a session below the Phantom, `master` (it leads a project) or `slave`.
+/// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
 pub const LEVEL: &str = "PH_LEVEL";
-/// The phantom's own, which lead.rs and the wrapper give it.
-pub const PHANTOM: &str = include_str!("levels/phantom.md");
-const LEADS: &str = include_str!("levels/master.md");
-const SLAVE: &str = include_str!("levels/slave.md");
+/// The master's own, the Phantom's, which lead.rs and the wrapper give it.
+pub const PHANTOM: &str = include_str!("levels/master.md");
+const COORDINATOR: &str = include_str!("levels/coordinator.md");
+const WORKER: &str = include_str!("levels/worker.md");
 
 /// What the pane of a new session says of its place: none for one that he starts himself, which has only the rules in
-/// his own file. What the phantom starts with a name leads a project, unless it says otherwise; a quick prompt has none
+/// his own file. What the phantom starts with a name is a coordinator, unless it says otherwise; a quick prompt has none
 /// and is one piece of work. Not a line in the brief: ph would have to understand it, and the text comes before it.
-pub fn place(master: Option<String>, name: &str, level: &str) -> Vec<(&'static str, String)> {
-    let level = match (level, &master) {
+pub fn place(by: Option<String>, name: &str, level: &str) -> Vec<(&'static str, String)> {
+    let level = match (level, &by) {
         ("", None) => return Vec::new(),
-        ("", Some(m)) if m == client::PHANTOM && !name.is_empty() => "master",
-        ("", Some(_)) => "slave",
+        ("", Some(m)) if m == client::PHANTOM && !name.is_empty() => "coordinator",
+        ("", Some(_)) => "worker",
         (l, _) => l,
     };
-    [(LEVEL, level.into())].into_iter().chain(master.map(|m| (MASTER, m))).collect()
+    [(LEVEL, level.into())].into_iter().chain(by.map(|b| (STARTED_BY, b))).collect()
 }
 
 /// The text of its level and what ph knows of this one session, or nothing without a level. `var` reads its environment.
 fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
-    let (auto, master) = (var("PH_AUTO_NAME"), var(MASTER));
+    let (auto, by) = (var("PH_AUTO_NAME"), var(STARTED_BY));
     let level = match var(LEVEL).as_str() {
-        "master" => LEADS,
+        "coordinator" => COORDINATOR,
         "" if auto.is_empty() => return String::new(),
-        _ => SLAVE,
+        _ => WORKER,
     };
     let who = if !auto.is_empty() {
-        format!("The user's automation `{auto}` started this session at its set time, and nobody watches it. Its prompt says how it wants to be told how it ended: do that in place of `ph done` and `ph needs`.")
-    } else if master.is_empty() {
-        "The user started this session himself.".into()
+        format!("The host user's automation `{auto}` started this session at its set time, and nobody watches it. Its prompt says how to tell how it ended: do that in place of `ph done` and `ph needs`.")
+    } else if by.is_empty() {
+        "The host user started this session themselves.".into()
     } else {
-        let name = if master == client::PHANTOM { "the Phantom".into() } else { format!("the session in pane `{master}`") };
-        format!("Your master is {name}. To tell or ask it something while you work: `ph tell {master} \"TEXT\"`.")
+        let who = if by == client::PHANTOM { "Your master is the Phantom".into() } else { format!("Your coordinator is the session in pane `{by}`") };
+        format!("{who}. To tell or ask it something while you work: `ph tell {by} \"TEXT\"`.")
     };
     let brief = brief.map(|b| format!(" Your brief is `{b}`: read all of it before you do anything else.")).unwrap_or_default();
     format!("{level}\n**This session:** {who}{brief}\n")

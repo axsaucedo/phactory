@@ -1,14 +1,13 @@
-# An agent that ph starts has the text of its level at the end of its system prompt, with who its master is and where its
+# An agent that ph starts has the text of its level at the end of its system prompt, with who started it and where its
 # brief is. There are three: master (the phantom), coordinator and worker. What a person starts has none, only the standing rules of their own file.
 # Claude Code takes it as a flag, Codex as a setting, and Copilot has nothing of the kind.
-# "alternative is to use diff sysp append? but each of these should be diff levels". So there are three: the phantom, the
-# project master, and a worker session. What he starts himself has none, only the standing rules of his own file.
+#   the phantom   master.md. What it starts with a name is a coordinator, unless it says --level worker
 # Claude Code takes it as a flag, Codex as a setting, and Copilot has nothing of the kind.
-#   the phantom   phantom.md. What it starts with a name is a project master, unless it says --level worker
-# Each says first what phactory is and the levels by name, in the same words, which the standing rules have too: "the
+#   the phantom   master.md. What it starts with a name is a coordinator, unless it says --level worker
+# Each says first what phactory is and the levels by name, in the same words: "the
 # hierarchy should be introduced. let's give them explicit names that are repeated" (the owner, 26 December 2026).
-#   any session   what it starts is a worker, also a quick prompt, unless it says --level master
-#   automation    a worker with no master, told by its prompt how to end
+#   any session   what it starts is a worker, also a quick prompt, unless it says --level coordinator
+#   automation    a worker with no coordinator, told by its prompt how to end
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -16,31 +15,31 @@ newtab M /bin/sh
 say M claude --session-id main-1
 expect@5 M.session=main-1
 write shop.md "fix the cart"
-# From a session: that one is the master, and the brief is the file that the prompt names.
+# From a session: that one is the coordinator, and the brief is the file that the prompt names.
 say M quit
 expect M.text~="bye"
 write go.sh "sleep 1; $PH_BIN new -n W claude --session-id kid-1 \"Read your brief at $PH_DIR/shop.md and follow it.\"; $PH_BIN quick \"count the words id=q-1\"; $PH_BIN new -n X codex \"count the lines\""
 say M sh go.sh & claude --resume main-1
 expect@8 W.session=kid-1
-expect@5 told-W~="You are a worker session" told-W~="IDE that orchestrates agent sessions" told-W~="**What you have been given:**" told-W~="ph skill" told-W~="Your master is the session in pane `M`" told-W~="ph tell M" told-W~="/shop.md`: read all of it"
-expect@5 p4.session=q-1 told-p4~="You are a worker session" told-p4~="Your master is the session in pane `M`" told-p4!~="Your brief is" p4.text~="told)\""
-expect@5 told-X~="developer_instructions=\"# You are a worker session" told-X~="pane `M`"
+expect@5 told-W~="You are a worker session" told-W~="IDE that orchestrates agent sessions" told-W~="**What you have been given:**" told-W~="ph skill" told-W~="Your coordinator is the session in pane `M`" told-W~="ph tell M" told-W~="/shop.md`: read all of it"
+expect@5 p4.session=q-1 told-p4~="You are a worker session" told-p4~="Your coordinator is the session in pane `M`" told-p4!~="Your brief is" p4.text~="told)\""
+expect@5 told-X~="developer_instructions=\"# Important: Global Instructions for Worker Session" told-X~="pane `M`"
 # What it was started with is told as it was given, so a restart and ph ls --json have no word of ours.
 phrun J ls --json
 expect J.out!~="append-system-prompt" J.out!~="developer_instructions"
-# An automation has no master to report to, and its prompt says how it ends.
+# An automation has no coordinator to report to, and its prompt says how it ends.
 phrun U auto add scan --when "weekly sat 09:00" "look for dead links id=a-1"
 phrun U auto run scan
-expect@8 scan.session=a-1 told-scan~="automation `scan` started this session" told-scan!~="Your master is the"
+expect@8 scan.session=a-1 told-scan~="automation `scan` started this session" told-scan!~="Your master is the" told-scan!~="Your coordinator is the"
 # What he starts himself has no level, unless he says one.
-say S clear; $PH_BIN new -n Y claude --session-id his-1; $PH_BIN new -n YY --level master claude --session-id his-2; $PH_BIN new --level top claude; ls told-Y
-expect@5 Y.session=his-1 told-YY~="You are a project master" told-YY~="The user started this session himself" S.text~="told-Y: No such file" S.text~="the level is master or worker, not \"top\""
-# The phantom has its own, and what it starts is a project master or, if it says so, a worker.
+say S clear; $PH_BIN new -n Y claude --session-id his-1; $PH_BIN new -n YY --level coordinator claude --session-id his-2; $PH_BIN new --level top claude; ls told-Y
+expect@5 Y.session=his-1 told-YY~="You are the coordinator session of this project" told-YY~="The host user started this session themselves" S.text~="told-Y: No such file" S.text~="the level is coordinator or worker, not \"top\""
+# The phantom has its own, and what it starts is a coordinator or, if it says so, a worker.
 term T 140 40
 termkeys T C-a g
-expect@15 phantom.text~="ready" told-phantom~="You are the master (aka the Phantom)" told-phantom~="own instruction file reaches you too"
+expect@15 phantom.text~="ready" told-phantom~="You are the master session (aka the Phantom)" told-phantom~="# Important: Global Instructions for Master Orchestrator Session"
 say S clear; PH_PANE=phantom $PH_BIN new -n shop claude; PH_PANE=phantom $PH_BIN new -n look --level worker claude
-expect@5 told-shop~="You are a project master" told-shop~="Your master is the Phantom" told-look~="You are a worker session" told-look~="Your master is the Phantom"
+expect@5 told-shop~="You are the coordinator session of this project" told-shop~="Your master is the Phantom" told-look~="You are a worker session" told-look~="Your master is the Phantom"
 # A text of the caller's own stays, and an agent's own command gets none.
 phrun N new -n Z claude --append-system-prompt MINE
 expect@5 told-Z=MINE
@@ -48,6 +47,6 @@ expect@5 told-Z=MINE
 say S clear; mkdir -p codex; echo "developer_instructions = 'mine'" >> codex/config.toml; $PH_BIN new -n V codex --yolo; sleep 1; ls told-V
 expect@5 S.text~="told-V: No such file"
 # The same words on every level: from what phactory is to what the levels are for.
-write same.sh "cd ${PH_BIN%/target/release/ph}/src; for f in rules.md levels/*.md; do sed -n '/^[*][*]phactory (the command/,/^[*][*]The purpose/p' $f | shasum; done | sort | uniq -c | tr -s ' ' | cut -d' ' -f2; sed -n '/^[*][*]phactory/,/^[*][*]The purpose/p' rules.md | grep -c '^[1-4][.] '; echo en''d"
+write same.sh "cd ${PH_BIN%/target/release/ph}/src; for f in levels/*.md; do sed -n '/^[*][*]phactory (the command/,/^[*][*]The purpose/p' $f | shasum; done | sort | uniq -c | tr -s ' ' | cut -d' ' -f2; sed -n '/^[*][*]phactory/,/^[*][*]The purpose/p' levels/master.md | grep -c '^[1-4][.] '; echo en''d"
 say S clear; sh same.sh
-expect@5 S.text~="4\n4\nend"
+expect@5 S.text~="3\n4\nend"

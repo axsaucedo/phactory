@@ -246,7 +246,7 @@ fn line(p: &Value) -> String {
     let yours = match p["parent"].as_str().unwrap_or("") {
         "" => String::new(),
         by if by == client::my_pane() => ", started by you".into(),
-        by => format!(", slave of {by}"),
+        by => format!(", worker of {by}"),
     };
     format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
