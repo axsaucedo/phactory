@@ -280,6 +280,12 @@ pub struct Pane {
     pub(super) asked: Option<Instant>,
     /// When the owner last typed in it.
     pub(super) typed: Option<Instant>,
+    /// What he typed there and has not sent, as far as ph can know it from his keys (tell.rs).
+    /// None: there may be something, and ph does not know what.
+    pub(super) line: Option<String>,
+    /// Until then a message is being typed there, and what he types waits in `later`.
+    pub(super) telling: Option<Instant>,
+    pub(super) later: Vec<Vec<u8>>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -607,6 +613,9 @@ impl Core {
                 quit: false,
                 asked: None,
                 typed: None,
+                line: Some(String::new()),
+                telling: None,
+                later: Vec::new(),
                 fg: None,
                 fg_old: false,
                 project,
@@ -713,6 +722,9 @@ impl Core {
                 _ => p.had && !runs,
             };
             (p.had, p.quit) = (runs, (p.quit || left) && !runs);
+            if left && !runs {
+                p.line = Some(String::new()); // its box went with it
+            }
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
