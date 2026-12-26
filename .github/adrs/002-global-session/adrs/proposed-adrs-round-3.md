@@ -301,6 +301,7 @@ Defaults, not laws. His word goes first, and use your judgement.
 
 - **Below about 60,000 tokens the words cost more, above it the reading does.** Gathering saves both.
 - **The first wake after an hour of silence is the dear one:** the cache is gone, and 60,000 tokens cost about 48 cents to write again (worked out). At night, events 90 minutes apart would each pay that. So it shortens its conversation when you leave.
+- **Notices of small things add up.** In one run with Claude's subagents, 4 of the 7 requests of the leading session only answered notices, each 23,000 to 27,000 tokens (Q4, measured).
 - **Seeing more together also judges better.** Haiku got 49 of 60 right in groups of 10, and 54 and 55 with the whole night at once (Q7, measured; the whole night is flattered, since it sees what comes later).
 
 **A day, for 40 turns of which 25 are events** (worked out with Q8's sum, Haiku reading the screens, shortened at 100,000 tokens; the first two are Q8's, the third is mine and takes a gathered wake for an ordinary one, so it is on the low side):
@@ -627,6 +628,7 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 
 ## 16. Left for later, on purpose
 
+**The question.** Does the first version need it? Each was held against that alone. **Recommended** is what the second column says, and you can pull any of them forward.
 
 | What | Now or later | Why, and the first step |
 |---|---|---|
@@ -638,6 +640,8 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 | **Your own knowledge-base project** | Later, as you said | Decision 11 leaves the map open for it |
 
 **The trade-off.** The first version will not surprise you with ideas of its own. That was what people loved in two of the products read, and also what cost them trust.
+
+**Not known.** What each of them would bring. **What it takes** now: nothing, but the line on your phone taken off the to-do list.
 
 ---
 
