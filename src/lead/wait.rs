@@ -36,7 +36,7 @@ pub fn on() -> bool {
 }
 
 /// What Claude Code runs at the start and the end of each turn. At the start too, since a turn that he breaks off with Escape has
-/// no end that a hook hears of. Its limit is the longest that a timer of 32 bits in ms can have, 24 days.
+/// no end that a hook hears of. And at the start of a talk that goes on, which begins with no turn. Its limit is the longest that a timer of 32 bits in ms can have, 24 days.
 pub fn hooked(me: &str) -> Value {
     json!({"hooks": [{"type": "command", "command": format!("exec '{me}' phantom-wait"), "asyncRewake": true, "timeout": 2_000_000}]})
 }
@@ -121,7 +121,9 @@ fn screens(of: &[&Value]) -> String {
 
 /// `ph phantom-wait`: until there is something, and then 2, with what it is on stderr. 0 if it is not to wait any more.
 pub fn hook() -> i32 {
-    let _ = std::io::stdin().read_to_string(&mut String::new());
+    let mut given = String::new();
+    let _ = std::io::stdin().read_to_string(&mut given);
+    let given: Value = serde_json::from_str(&given).unwrap_or_default();
     if !on() {
         return 0;
     }
@@ -130,7 +132,8 @@ pub fn hook() -> i32 {
         w.turn = me.clone();
         w.since
     }) else { return 0 };
-    if since == 0 {
+    // At a start the hook that tells the state runs beside this one, and may not have said yet that what was before is no news.
+    if since == 0 || given["hook_event_name"] == "SessionStart" {
         since = snapshot()["since"].as_u64().unwrap_or(0);
     }
     let ask = |since: u64, ms: i64| client::ask(&client::my_pane(), json!({"op": "wait", "any": true, "since": since, "stall_ms": 1_800_000, "timeout_ms": ms}));
