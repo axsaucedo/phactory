@@ -537,6 +537,24 @@ def l15():
             assert 'Your wait has ended' in got and 'MARK-' + name in got, got[-1500:]
 
 
+def l18():
+    """woken before its time it is handed the time again, with its day, and the command is not refused"""
+    def again(body):
+        said = ' '.join(c if isinstance(c, str) else ' '.join(b.get('text', '') for b in c) for c in (m['content'] for m in body['messages'][-3:]))
+        return bash(re.search(r'ph wait --any --since \d+ --until "[^"]+"', said)[0], run_in_background=True)
+    with World('l18', steps(['STATE', bash('ph wait --any --until 23:59', run_in_background=True), 'I watch.', again, 'I watch again.', 'Forgot it.', 'I was held.'])) as w:
+        w.open()
+        w.say('Wake me at 23:59 as well.')
+        w.shows('lead', 'I watch.')
+        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I"; sleep 600')
+        w.shows('lead', 'I watch again.', 30)
+        assert 'running in background' in told(w.model.of()[4]) and re.search(r'--until \S+\d{4}-\d\d-\d\d 23:59', json.dumps(w.model.of()[4]['messages'][-2])), told(w.model.of()[4])
+        # Nobody is left, but the time is still to come: so it is held all the same.
+        w.ph('close', 'shop')
+        w.shows('lead', 'I was held.', 30)
+        assert '--until' in told(w.model.of()[-1]), told(w.model.of()[-1])
+
+
 def l16():
     """woken, it cannot end its turn without a wait: it is held once and told why, and never when he typed, when it waits, or when nobody is left"""
     def again(body):
@@ -664,7 +682,7 @@ def v2():
             until(lambda: w.front() == 'lead', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, v1, v2)}
 
 
 def main():

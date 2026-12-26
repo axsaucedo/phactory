@@ -224,19 +224,22 @@ fn woken(prompt: &str) -> Option<(String, String)> {
     let said = fs::read_to_string(path).ok()?;
     // Claude Code adds a line of its own with the exit code.
     let (what, since) = said.rsplit_once("\nsince ")?;
-    let since = since.lines().next()?.parse::<u64>().ok()?;
-    Some((what.into(), format!("ph wait --any --since {since}")))
+    let mut rest = since.lines();
+    let since = rest.next()?.parse::<u64>().ok()?;
+    // Its alarm and its stall, if it gave them.
+    let with = rest.next().and_then(|l| l.strip_prefix("with ")).map(|w| format!(" {w}")).unwrap_or_default();
+    Some((what.into(), format!("ph wait --any --since {since}{with}")))
 }
 
 /// It was woken and is about to end its turn. With no wait behind it it would hear of nothing more, which a model
-/// forgets: so it is held, once. Not when he has typed since, and not when no session works or waits for him: nothing would come.
+/// forgets: so it is held, once. Not when he has typed since, and not when no session works or waits for him and no time is to come: nothing would.
 fn held(given: &Value) -> Option<Value> {
     let path = format!("{}/.woken", dir());
     let again = fs::read_to_string(&path).ok()?;
     let _ = fs::remove_file(&path);
     let waits = given["background_tasks"].as_array().into_iter().flatten().any(|t| t["command"].as_str().is_some_and(|c| c.contains("wait --any")));
     let any = panes().iter().any(|p| p["shown"] == "working" || p["shown"] == "blocked");
-    (any && !waits && given["stop_hook_active"] != true).then(|| json!({"decision": "block", "reason": format!("I was woken and do not wait again yet, so I would hear of nothing more. I run this in the background (run_in_background) and then end my turn: {again}")}))
+    ((any || again.contains("--until")) && !waits && given["stop_hook_active"] != true).then(|| json!({"decision": "block", "reason": format!("I was woken and do not wait again yet, so I would hear of nothing more. I run this in the background (run_in_background) and then end my turn: {again}")}))
 }
 
 /// `ph lead-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
