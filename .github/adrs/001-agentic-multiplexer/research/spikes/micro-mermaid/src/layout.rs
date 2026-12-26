@@ -202,6 +202,10 @@ fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &
         }
     }
     let mut layers = layers(ids.len(), &mut runs);
+    if runs.is_empty() && gates.is_empty() && ids.len() > 4 {
+        // Boxes that no arrow joins stand in rows of 4, and not all in one.
+        layers.iter_mut().enumerate().for_each(|(i, l)| *l = i / 4);
+    }
     // The gates after the parts. One at the start goes to layer 0, and what is there moves on.
     let shift = gates.iter().any(|g| !g.1) as usize;
     layers.iter_mut().for_each(|l| *l += shift);
