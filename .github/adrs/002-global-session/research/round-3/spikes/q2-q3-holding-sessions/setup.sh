@@ -3,7 +3,7 @@
 mkdir -p $B/ph $B/work $B/heavy $B/out; touch $B/count.txt
 cat > $B/c <<X
 #!/bin/sh
-exec $HOME/.local/bin/claude --model sonnet --setting-sources project --strict-mcp-config "\$@"
+exec $HOME/.local/bin/claude --model sonnet --setting-sources project --strict-mcp-config --allowedTools=Bash,Edit,Write,Read "\$@"
 X
 chmod +x $B/c
 echo "claude * $B/c --resume {id}" > $B/ph/resume.conf
