@@ -82,8 +82,10 @@ pub(super) fn caffeinate(args: &[&str]) -> Option<Held> {
     Some((pid, proc::start_time(pid)?))
 }
 
+/// With SIGKILL: it has inherited the daemon's mask, in which SIGTERM is blocked. macOS
+/// forgets what a process held once that is gone.
 pub(super) fn let_go((pid, start): Held) {
     if proc::start_time(pid) == Some(start) {
-        pty::kill_group(pid, libc::SIGTERM);
+        pty::kill_group(pid, libc::SIGKILL);
     }
 }

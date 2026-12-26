@@ -27,8 +27,8 @@ expect awake.lines=5
 say S clear; sh up.sh
 expect S.text~="held\n"
 # It is on again after a restart of ph and after a crash, and the old one is gone.
-say S clear; cp awake.pid old.pid; ls old.pid
-expect S.text~="old.pid\n"
+say S clear; cp awake.pid old.pid; w=copied; echo $w-it
+expect S.text~="copied-it"
 restart
 expect@8 awake.lines=7
 term U 100 30
