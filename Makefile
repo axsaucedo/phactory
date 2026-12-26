@@ -199,7 +199,7 @@ shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
 	python3 tools/modgraph.py
 
-skill: build ## Write skills/ph/SKILL.md again from the table of commands (src/rows.rs) and src/skill.md
+skill: build ## Write skills/ph/SKILL.md again from src/skill.md
 	$(PH) skill > $(SKILL)
 
 # It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of

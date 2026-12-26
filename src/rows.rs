@@ -231,10 +231,9 @@ pub fn taken(key: &str) -> Option<&'static str> {
     KEYS.iter().find(|k| of(k)).map(|k| k.does)
 }
 
-/// A command of ph's. One list again: `ph help` and the skill for agents
-/// (`ph skill`) are made from it, and main.rs runs no command that is not in it.
+/// A command of ph's. One list again: `ph help` is made from it, and main.rs runs no command that is not in it.
 pub struct Command {
-    /// The heading it has in the skill.
+    /// The heading it has in ph help.
     pub group: &'static str,
     /// Its arguments. Two rows can be one command.
     pub usage: &'static str,
@@ -385,13 +384,21 @@ pub fn usage(name: &str) -> String {
     format!("usage: {}", all.join(", or "))
 }
 
-/// `ph help`: what each command does, beside it, or under it if it is long. Of
+/// `ph help`: what each command does, beside it, or under it if it is long, by what one wants to do. Of
 /// only one command also what it prints.
 pub fn help(only: &str) -> String {
     const LEFT: usize = 30;
     const WIDTH: usize = 88;
-    let mut out = String::new();
-    for c in COMMANDS.iter().filter(|c| only.is_empty() || c.name() == only) {
+    let (mut out, mut group) = (String::new(), "");
+    let mut all: Vec<&Command> = COMMANDS.iter().filter(|c| only.is_empty() || c.name() == only).collect();
+    if only.is_empty() {
+        all.sort_by_key(|c| GROUPS.iter().position(|g| *g == c.group));
+    }
+    for c in all {
+        if only.is_empty() && group != c.group {
+            out += &format!("{}{}\n\n", if group.is_empty() { "" } else { "\n" }, c.group);
+            group = c.group;
+        }
         // Not broken inside brackets.
         let mut depth = 0;
         let whole = |c: char| {
@@ -427,27 +434,8 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// `ph skill`: skill.md with the commands in it, by what one wants to do.
-pub fn skill() -> String {
-    let mut all = String::new();
-    for g in GROUPS {
-        all += &format!("### {g}\n\n");
-        if g == PERSON {
-            let mut names: Vec<String> = COMMANDS.iter().filter(|c| c.group == g).map(|c| format!("`ph {}`", c.name())).collect();
-            names.dedup();
-            all += &format!("{}. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.\n\n", names.join(", "));
-            continue;
-        }
-        for c in COMMANDS.iter().filter(|c| c.group == g) {
-            let prints = if c.prints.is_empty() { String::new() } else { format!(" Prints {}.", c.prints) };
-            let json = match c.json {
-                "" => String::new(),
-                j if j.starts_with(['[', '{']) => format!(" `--json`: `{j}`"),
-                j => format!(" `--json`: {j}."),
-            };
-            all += &format!("- `ph {}`: {}.{prints}{json}\n", c.usage, c.does);
-        }
-        all += "\n";
-    }
-    include_str!("skill.md").replace("{{commands}}\n", &all)
+/// `ph skill`: how to do each job, as steps. The commands are not listed in it: `ph help` does that, and one in full costs
+/// an agent only what it needs. With the list it was 36,717 letters, which Claude Code cut off.
+pub fn skill() -> &'static str {
+    include_str!("skill.md")
 }

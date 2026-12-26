@@ -7,7 +7,7 @@
   eval.py run [KIND] [TASK...]         all of that with `claude -p`, once for each task; it costs tokens
   eval.py list
 
-KIND is what the model is given. `ph`: the skill. `lines`: only the few lines that
+KIND is what the model is given. `ph`: the skill. `lines`: only the 5 rules that
 `ph setup --agents` adds, so it has to find the skill. `tmux`: no text at all and a private
 tmux server, to compare with what every model knows.
 
@@ -242,7 +242,7 @@ class Box:
         if self.kind == "ph":
             text = f"This is the manual of the terminal multiplexer you are in:\n\n<manual>\n{self.skill()}</manual>\n\n"
         elif self.kind == "lines":
-            text = f"Your instructions say:\n\n<instructions>\n{(ROOT / 'src/setup.rs').read_text().split('const ABOUT: &str = ' + chr(34))[1].split(chr(34) + ';')[0]}\n</instructions>\n\n"
+            text = f"Your instructions say:\n\n<instructions>\n{(ROOT / 'src/rules.md').read_text()}\n</instructions>\n\n"
         else:
             text = "You run in a pane of tmux (TMUX and TMUX_PANE are set). `claude` and `codex` on the PATH are coding agents that take a prompt as their argument.\n\n"
         return text + f"""Rules for your shell. Run every command through this script, with the whole command line as its one argument:
