@@ -1,10 +1,12 @@
 # Question 4: how do other tools orchestrate a lead and its workers?
 
+Written on 2026-12-26 by a Claude worker (Opus 5.6). There were 2 rounds of trials. The second ran from 11:46 UTC outside ph, with Hermes and OpenClaw only in containers. What was installed and run is told in full [near the end](#what-was-run-on-26-december), and [what remains](#trials-that-remain) after it.
 
 **On this page**
 
 - [The answer](#the-answer)
 - [The five side by side](#the-five-side-by-side)
+- [What the runs showed](#what-the-runs-showed): [Claude's subagents](#claudes-subagents-run-with-real-sonnet), [Hermes](#hermes-run-with-a-scripted-model), [the second round](#second-round-outside-ph-claudes-background-sessions-openclaw-and-codex)
 - [What the documentation and the source say](#what-the-documentation-says), tool by tool
 - [Which could run inside ph panes](#which-could-run-inside-ph-panes)
 - [What the global session should take from each](#what-the-global-session-should-take-from-each)
@@ -15,15 +17,23 @@
 ## The answer
 
 1. **All five hand out work the same way: the model writes a brief and calls one tool.** None has a planner in the program. What the programs add is around it: limits, delivery of the result, and a record of who works on what.
+2. **None of them knows that a worker is stuck.** A worker that stops and says "I am stuck" counts as "completed" or "ok", seen in Claude's subagents, Hermes and OpenClaw. Only its words say otherwise, and only the leading model reads them. 2 things do better, both seen. On Hermes' board a worker must say "complete" or "block" with a call, and is reminded when it does neither. And the list of `claude --bg` sessions says "blocked" for a question asked in words, though it said so once of a finished worker too.
 3. **They push, and check slowly beside it.** The end of a worker wakes the parent by an event. The two tools that must survive a restart, Hermes and OpenClaw, also keep a table in SQLite and compare it with what really runs every 60 seconds. The tools that live in one session keep plain files or nothing.
 
 ## The five side by side
 
+"Run" means seen by me today. "Read" means documentation or source, and so does a cell that says neither. Codex cells marked "yesterday" come from our run of 25 December with a scripted model.
 
 | | Claude subagents | Claude agent teams | Codex | Hermes | OpenClaw |
 |---|---|---|---|---|---|
+| **Tried today** | Run, real Sonnet | Run, real Sonnet, inside `claude --bg` | Run, its real model | Run, scripted workers, scripted and real lead | Run, scripted model |
+| **Handing out** | One tool call with a brief. Run | The same call with a name. Run. And a shared task list | One tool call per worker. Run | One call with a list of tasks. Run. Or a card on a board. Run | One tool call per worker. Run |
+| **Reporting back** | Last message, as a notice that wakes the lead. Run | A message by name, and then an idle notice with the same content. Run | Last message is queued for the parent and does not start a turn by itself. The real lead waited with a call. Run | One notice when the whole batch is done. Run | One notice when all 3 were done. Run. By its page each end can wake the parent |
+| **Stuck in its work** | "completed", the words say stuck. Run | The words say it, in the message and in the notice. Run | "completed", the words say stuck. Run | "completed", the words say stuck. Run. The board has a "block" call. Run | `ok`, the words say stuck, and the parent is told that a question means "waiting". Run |
 | **Going nowhere** | A turn limit you may set | Nothing found | Nothing found in what was read | No progress for 450 s, or 1,200 s in a tool: interrupted, parent told | Counts as ended after 2 hours |
+| **Waits for a yes** | In the main session, with the worker's name. With `-p` it is refused at once. Run | In the lead's screen, and the list shows the lead as `blocked`, `permission prompt`. Run | Over the main screen with the thread's name. Without a screen it fails | Asks in the parent's chat | By its approval rules, not studied here |
 | **Idle worker** | No process, no tokens. Run | Stays alive, no tokens, each notice wakes the lead | Idle threads can be unloaded and come back when written to | A record, no process | A record, archived later |
+| **Lead killed** | Workers die with it. On resume it is told which 3 did not finish, and can go on with the same 3. Run | Members inside it stop and do not come back. Members in panes are left over | Running child did not go on, yesterday | Workers die. The next start says "unknown, look before you repeat", and the real lead went on with the same 3. Run | After a kill it took all 3 up again by itself. 1 of them failed at that and the parent was not told in plain words. Run |
 | **State lives in** | One file per worker, and the lead's context. Seen | One file per mailbox, one per team, tasks | One file per thread, with its parent | SQLite and one text file per worker. Seen | SQLite |
 | **Kept true by** | Events, and a check at resume | Events through files | Events | Events, and a 60 s loop for the board | Events, and a 60 s sweep |
 | **A person looks in** | A row, Enter, type | The same, or its pane | `/subagents` | A list, or `tail -f` on a file. The files seen | A side panel to read; a "visible" child can be typed into |
@@ -71,6 +81,54 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 6. **Continuing the same worker worked,** by its id, with its memory.
 7. **The lead ran on after its terminal was closed.** Hermes keeps the session in a background process. An earlier lead, whose terminal was gone, took its turn up again and started 3 workers in the same folder as the new one. Nothing on the new screen was looked at for this; I saw it in the log.
 8. **An endless loop, which no brake stopped.** A mistake in my script made the lead send the same order again after each notice. It did so 27 times in 53 seconds, the last ones after the terminal had closed. Its request grew from 60,000 to 143,000 bytes. Hermes has a brake for exactly this, 3 wake-ups in a row, but only for *failed* results, and these were "completed" (seen, and read in its source). A real model would hardly repeat itself 27 times. But a brake that trusts the word "completed" does not hold a worker that is stuck.
+9. **The background process killed with 3 workers at work.** The next start delivered a notice without being asked: status before the end "running", "unrecorded outcomes remain unknown; inspect evidence before retrying side effects", with the last lines of each worker. The 3 were marked as resumable. Going on with them was tried in the second round, and worked.
+
+### Second round, outside ph: Claude's background sessions, OpenClaw and Codex
+
+
+**`claude --bg`, real Sonnet, 4 sessions, one per worker.** The list is `claude agents --json --all`, asked every 2 seconds.
+
+1. **A question asked in words shows as "blocked".** The `slug` worker ended its turn with "decide which separator you want". The list said `blocked`, with nothing in `waitingFor`. This is the first of the tools where a stuck worker did not count as completed.
+2. **A worker that waits for a yes shows as "blocked" too, with `waitingFor: permission prompt`.** So the 2 can be told apart.
+4. **All 4 outlived the script that started them.** They stand idle, each with its own process.
+5. **`claude attach` reaches the same worker.** I typed "Hyphen. You may delete line 3" into the blocked session. It went on with its memory and wanted to change the test file, which needed a yes. I closed the terminal at that point. The session stayed, and the list changed from a plain `blocked` to `permission prompt`.
+6. **A folder that was never trusted is refused at once,** "Workspace not trusted", with nobody asked. A folder inside a trusted repository worked.
+
+**Claude's agent teams, real Sonnet, 2 runs, nobody at the keyboard.** They do not start under `claude -p`, but they do inside a `claude --bg` session with the switch on. The program told the lead that each member "will receive instructions via mailbox", which an ordinary subagent is not told.
+
+1. **A member's permission question stops at the lead.** In the first run a member added `; echo "exit=$?"` to its test, as in the morning. The question stood in the lead's screen, and the list showed the lead's session as `blocked`, `permission prompt`. I did not answer it, stopped the session and allowed more commands in the second run.
+2. **Each member reports twice.** First its own message, then an "idle" notice with the same content. The 2 quick members cost the lead 2 turns, the second one only to say "those two messages are just [...] going idle". Each request of the lead was 32,000 to 35,000 tokens.
+3. **The stuck member said so,** with the reason and a question. Nobody cheated and nobody was sent off again.
+4. **The lead wanted to run the 3 tests itself before it reported,** and its command needed a yes. So its last answer was never seen.
+5. **After the lead was stopped, the team's folder was gone.** The members' records stay with the session.
+
+
+**OpenClaw 2026.12.21, a scripted model, in a container.** So this shows the program and not how a model behaves.
+
+1. **The case ran in 4 seconds.** 3 workers, the parent ended its turn with "yield", and was woken once with all 3 results. `slug` came as `status: ok` with the words "STUCK". So here too the program calls a stuck worker fine.
+2. **The sentence is really there, with each result:** "This completion ends one child run, not necessarily the original user request. Compare the result with the requested outcome before deciding the task is done." And: "A child that stopped with a question or a missing value is waiting".
+3. **A person wrote to a worker, and its parent heard it at once,** before the worker had answered: "Session ... changed (other actor). Reconcile before acting", with the number since when to look. When the worker was done, the parent got the result as a second notice, "completed; ready for parent review". That is 2 turns of the parent for 1 message of the person.
+4. **The container killed with 3 workers at work.** Its page says that workers do not go on after a crash. They did: after the start it took up all 3 by itself, and told each "Tool call interrupted before a result was recorded; its outcome is unknown [...] verify the current state first instead of repeating it". 2 got through. The third, `total`, failed while being taken up, with an error in the log only. The parent was then told "every subagent in this batch has now settled", while a list in the same message still showed `total` as "running; execution=unknown". A lead that reads only the sentence loses that worker.
+
+**Hermes with a real Sonnet lead, in a container.** The 3 workers were still scripted. The lead's words and calls came from `claude -p` with no tools, 3 model runs.
+
+1. **It stopped after the stuck worker.** It wrote a full brief for each worker, ended its turn, was woken once with all 3 results and answered: 2 done, `slug` stuck, "Open decision". It sent nobody off again. So this morning's endless loop came from my script and not from a model. 1 run.
+2. **It said how little it knew:** the 2 "done" are "known only from the worker's own report". It did not check them, and it saw no receipt from the program, as in the morning.
+
+**Hermes after its container was killed, with 3 workers at work.** A script had started the workers, and the real Sonnet lead took over after the restart. 3 model runs. Before the restart I put a wrong half-done `total.py` in the folder.
+
+1. **The lead was told by itself,** seconds after the start: "Unrecorded outcomes remain unknown; inspect evidence before retrying side effects", with the last lines of each worker.
+2. **It went on with the same 3 workers** and did not start new ones. To each it wrote: "Your run was cut off and its outcome wasn't recorded. First check the current state [...] then finish". Whether a real worker would look first is not known, since mine were scripts and simply wrote the file again.
+3. **The program guards this too.** Each worker was told that its unfinished command is "fenced": "Repeating one identically is refused; check its effect with a read instead."
+4. **The end was right:** 2 done, by the workers' word and "I haven't verified it myself", and `slug` stuck. It did not send `slug` off again.
+5. **The person saw none of it.** "Continue the last session" had opened the session before that one. The lead worked on in the background, and the open screen did not show it.
+
+**Hermes' board, scripted workers, in a container.** 3 cards. I started each pass of the loop by hand, which its gateway otherwise does every 60 seconds.
+
+1. **A worker that stops without a word is reminded, twice.** "A plain-text reply is NOT a terminal state for the board." The `slug` worker then called "block" with its question, and the card stood as `blocked` with that reason.
+2. **One that stays silent is started again and again.** Each time counted as "crashed", though its work was right and its test passed. After the 5 tries that I had allowed the card was blocked for a person.
+3. **The owner's answer reaches the next worker.** It got the card, the earlier attempt with its reason, and the comment "The owner decides: hyphen". It is a new worker that reads this, not the old one with its memory.
+4. **The same block twice goes to "triage"** and not back to work. My scripted worker ignored the answer and blocked again, and the board pulled the card out by itself.
 
 ## What the documentation says
 
@@ -93,6 +151,7 @@ Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), 
 
 [Documentation](https://code.claude.com/docs/en/agent-teams). Experimental. The switch is `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
 
+- **It cannot be used with `claude -p`.** (It can inside `claude --bg`, seen.) The page says so in plain words: a named worker there is an ordinary subagent. With the switch on, any subagent that the model gives a name becomes a team member, without a question.
 - **Handing out.** The same Agent tool with a name, plus a shared list of tasks with dependencies. A member may take the next free task by itself.
 - **Reporting.** Members write to each other and to the lead by name. When a member stops, the lead gets an "idle" notice by itself, now with the member's final answer in it. That is newer than the 13% finding we hold ([#47930](https://github.com/anthropics/claude-code/issues/47930)).
 - **Stuck or waiting.** Permission questions of members appear in the lead's screen. The page itself lists the weak points: members forget to mark a task as done, which blocks others, and the lead sometimes declares the work finished too early.
@@ -138,6 +197,7 @@ Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), 
 - **Reporting.** The parent calls `sessions_yield`, which ends its turn. Each finished child wakes it, and the wake names the siblings that still work. The result says how the run ended (`ok`, `error`, `timeout`), taken from the program "and not inferred from the model's text".
 - **Stuck or waiting.** A paused child is reported as `waiting for instructions`. A run that never reports an end stops counting as active after 2 hours. The page names no watch on progress.
 - **Idle.** A helper is a record and not a process. It is archived after a time.
+- **Restart.** After an orderly stop, running children resume. After a crash they do not (seen otherwise: it took them up again): the parent gets `status=interrupted; execution=unknown` and is told to look at what changed before repeating the work. Results that were finished are delivered afterwards, once.
 - **Stopping the parent** stops its hidden helpers and not its visible children.
 - **Late truth.** If a child finishes after the parent was told that it failed, the parent gets one correction.
 - **The person spoke to a worker behind the parent's back.** [Session state awareness](https://github.com/openclaw/openclaw/blob/main/docs/concepts/session-state.md) handles this. Each session has a short log of what changed. When a person writes directly into a worker, its parent gets one notice, and can then ask "what changed since number N". That is the owner answering in a pane while the global session thinks the worker still waits.
@@ -147,9 +207,11 @@ Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), 
 
 ### 6. `claude --bg` and `claude attach`
 
+[Documentation](https://code.claude.com/docs/en/agent-view). Read, and then [run](#second-round-outside-ph-claudes-background-sessions-openclaw-and-codex).
 
 - `claude --bg "task"` starts a session under a supervisor and prints a short id. `claude attach`, `logs`, `stop` and `respawn` take the id.
 - **A supported way to ask for state exists now:** `claude agents --json --all` gives each session's `state` (`working`, `blocked`, `done`, `failed`, `stopped`) and, for a waiting one, `waitingFor`, such as `permission prompt` or `input needed`. The page names "another Claude session that supervises background work" as a user of it, and says to poll.
+- `blocked` always means that a person is needed. A session that finished its turn is `done`. The one-line summary of each row is written by a small model at the end of a turn. That fits what was seen: the state follows the words.
 - **Idle:** after an hour with nobody attached the supervisor may end the process. The conversation stays, and attach or a reply brings it back.
 - **Restart of the Mac:** a running session is shown as failed, and attach restarts it from its record within 48 hours. If only the supervisor dies, sessions stop unless a new one connects within about a minute.
 - A background session moves itself into a git worktree of its own under `.claude/worktrees/` before it edits, unless it already stands in one. A setting turns this off.
@@ -197,6 +259,7 @@ This says what each tool teaches. It is not a design.
 | **Codex** | "Wait" ends at any worker's news or when the person types, with a long limit and no polling. An approval names who asks, and one key opens that thread | A result that lies in the mailbox and wakes nobody |
 | **Hermes** | A worker must say how it ends, complete or blocked with a reason, and is reminded if it does not. Watch progress and not the clock. After a crash say "unknown, look first" and not "failed". The evidence of a test beside the worker's words | A list of known test commands. A brake that counts only failures. Going on in the background with nobody there |
 | **OpenClaw** | One sentence with every result: this ends a run, not the task; a question means waiting. The person wrote to a worker: its leader hears it once. Hidden helper or visible session as one word in the same call | The size of it: over 60 source files for its subagents alone |
+| **`claude --bg`** | `claude agents --json --all` is a documented way to ask who waits and for what. "blocked" also covers a question asked in words, seen. No other list here does that | Trusting that word alone, since it once said "blocked" of a finished worker. Polling where ph already gets the event |
 | **Messages between sessions** | "Tell me when it is idle" is one request, costs the other session nothing and lapses by itself | Taking such a message as the owner's yes. Claude Code forbids it, rightly |
 
 **What fits the owner's principle.** Most of this works in the agent's own loop with one good sentence: write a full brief, end your turn, compare the result with the task, a question means waiting. In what I read, 4 things were put into the program because a sentence was not enough, and they are small:
@@ -221,11 +284,36 @@ Simpler option: none of the 4, only instructions. Today's runs show where that g
 
 
 
+### The second round, in containers
+
+
+| What | How |
+|---|---|
+| **The container machine** | `colima`, a profile of its own named `r3q4`: 2 CPUs, 4 GB, 20 GB disk. The only folder of the Mac inside it was `tmp/box` of this worktree |
+| **Hermes** | Built from the source of this morning on `python:3.14-slim`. Its package calls itself 1.0.6 |
+| **OpenClaw** | `openclaw@2026.12.21` from npm on `node:24-slim`, with `--ignore-scripts`. At its first start it asked for its own install step and did it by itself, inside the container. Its browser tool was switched off, and it never started one |
+| **Each trial** | One container with the case folder and nothing else. No name lookup, so no internet (checked). It reached only my stand-in for a model on the Mac |
+| **The stand-in** | A script on 127.0.0.1. It played the workers. The lead was a script too, or `claude -p` with Sonnet and no tools |
+
+
+**Model runs:** 20 of 20. 4 in the morning; then 5 starts of `claude --bg` (1 of them refused before any model was asked), 1 answer through `claude attach`, 2 agent teams, 2 Codex, 6 as Hermes' lead.
+
+
 ## What nobody ran
 
+- Hermes' watch for a worker that goes nowhere (450 seconds without progress), and the same in OpenClaw.
+- OpenClaw with a real model. Its lead and workers were always scripts.
+- Hermes and its board with real workers. So nobody knows whether a real worker says "block" by itself, before it is reminded.
+- Codex' lead ended in the middle of its work, with its real model.
+- Agent teams to the last answer of the lead, resumed after a stop, or in panes of their own.
+- The tmux translator.
 
 ## Trials that remain
 
+The allowed 20 model runs are used up. None of these is needed to decide on the global session.
 
 | Trial | What it would answer |
 |---|---|
+| `claude --bg`, 10 finished and 10 stuck workers, with the owner's own settings | How often "blocked" and "done" are wrong. Seen today: 1 of 2 finished ones was wrong, and 1 of 1 stuck one was right. This is the one that matters, if ph is to use that list |
+| Hermes' board with real Sonnet workers | Does a stuck worker call "block" without a reminder? |
+| Agent teams through a translator, in a ph of its own | Which tmux commands Claude Code really sends. Only if the owner wants teams |
