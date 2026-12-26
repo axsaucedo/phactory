@@ -1,6 +1,6 @@
 # "Start a session on the parser": a tab of that name, a line of what it is about and where it
 # ends, and a brief that begins with who leads, has his rules and names the mandate of this very ph, which may live
-# elsewhere than in ~/.ph. He stays where he is.
+# elsewhere than in ~/.ph. Its pane has that name too, so that a command finds it by it. He stays where he is.
 ref: acceptance.md L2, L6, L13
 size 150 40
 newtab S /bin/sh
@@ -19,8 +19,11 @@ say S sh start.sh
 sleep 300
 say lead start a session on the parser, research first, stop at the ADRs
 expect@15 lead.text~="φ It runs." tabs=3 tab.2.name=parser focus=lead
-expect@10 tab.2.shown=working lead/tasks.md~="## Now\n\n- parser (p3): research first, ends at the ADRs" lead.text~="research first, ends at the ADRs"
-expect p3.session=parser-1
+expect@10 tab.2.shown=working lead/tasks.md~="## Now\n\n- parser: research first, ends at the ADRs" lead.text~="research first, ends at the ADRs"
+expect parser.session=parser-1
+phrun Q about parser round 3
+phrun P ls --json
+expect Q.code=0 P.out~="\"about\":\"round 3\""
 write brief.sh "cat claude/projects/*/parser-1.jsonl"
 phrun Q ls --json
 expect Q.out~="\"parent\":\"lead\""

@@ -157,13 +157,13 @@ fn start(me: &str, a: &Action, tx: &Sender<Msg>) -> Result<String, String> {
         return Err(format!("there is a session {name} already: tell it, or take another name"));
     }
     let agent = if a.line.is_empty() { "claude" } else { agents::kind(&a.line).ok_or_else(|| format!("{:?} is not one of {}", a.line, agents::ALL.join(", ")))? };
-    let pane = temp::start(&temp::Start { agent, prompt: &brief(me, a), project: Some(&dir), place: "--tab", at: me, from: me, no_focus: true })?;
+    let pane = temp::start(&temp::Start { agent, name: &name, prompt: &brief(me, a), project: Some(&dir), place: "--tab", at: me, from: me, no_focus: true })?;
     if let Some(p) = fleet::now(me)?.get(&pane) {
         client::ask(me, json!({"op": "rename-tab", "tab": p.tab, "name": name}))?;
     }
     let about = one_line(&a.about);
     client::ask(me, json!({"op": "about", "pane": pane, "text": about}))?;
-    known::change("tasks.md", "Now", "", &format!("{name} ({pane}): {about}"))?;
+    known::change("tasks.md", "Now", "", &if pane == name { format!("{name}: {about}") } else { format!("{name} ({pane}): {about}") })?;
     let _ = tx.send(Msg::Did(format!("started {name} in {}: {about}", find::short(&dir))));
     Ok(format!("it runs in {pane}. If Claude Code has not seen that folder, it asks the owner once whether to trust it"))
 }
