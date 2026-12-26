@@ -293,6 +293,7 @@ fn main() {
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
             [p] => told(client::ask(&me, json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
                 let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(&me, json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
