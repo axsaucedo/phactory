@@ -6,7 +6,7 @@ newtab A fake:claude agent
 newtab phantom /bin/sh
 newtab S /bin/sh
 say A needs 4 downloads
-expect A.kind=needs
+expect@5 A.kind=needs
 write mandate.md "**Who:** the `phactory creation` session and the `master` session.\n\n1. A plan that spends nothing.\n2. Downloads, up to 5.\n"
 say phantom $PH_BIN tell A --yes 2 'go1'
 # The message holds the full path of the mandate, so where its line breaks depends on the folder the suite runs in:
