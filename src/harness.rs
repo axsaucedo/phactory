@@ -38,7 +38,6 @@ enum Msg {
     Say(String),
     Did(String),
     Needs(String),
-    Wake(i64, String),
     Failed { why: String, error: String, login: bool },
     End,
 }
@@ -56,8 +55,6 @@ struct Lead {
     first: Option<(usize, Instant)>,
     /// They stay as they are now.
     greeted: bool,
-    /// When it wakes itself, and what for.
-    alarm: Option<(i64, String)>,
     tasks: String,
     /// Who and what, as in the file of the day.
     said: Vec<(String, String)>,
@@ -151,7 +148,7 @@ fn ended(me: &str) -> bool {
 impl Lead {
     fn new(me: String, model: String, tx: Sender<Msg>) -> Lead {
         let now = Instant::now();
-        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), first: None, greeted: false, alarm: None, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: None, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
+        Lead { me, model, tx, colours: Lead::theme(), fleet: Default::default(), titles: BTreeMap::new(), events: Vec::new(), first: None, greeted: false, tasks: known::read("tasks.md"), said: known::said(200), pending: Vec::new(), thinking: None, retry: now, failures: 0, login: true, asked_login: now, need: None, reported: "", load: None, input: Field::default(), at: None, open: BTreeSet::new(), back: 0, targets: Vec::new() }
     }
 
     /// Until its terminal goes away. Reading keys, asking ph and thinking each have a thread of
@@ -210,6 +207,7 @@ impl Lead {
                 self.titles.extend(f.panes.iter().map(|p| (p.name.clone(), p.title.clone())));
                 let news = fleet::news(&mut self.events, &f);
                 self.fleet = f;
+                let rings = known::rings();
                 self.tasks = known::read("tasks.md");
                 if !self.greeted {
                     // Not in the file of the day: it is only how things stood.
@@ -219,7 +217,6 @@ impl Lead {
                     // One that has only just started has not said yet how it is, and some never do.
                     self.greeted = !self.fleet.sessions().any(|p| p.shown == "unknown") || since.elapsed() > Duration::from_secs(60);
                 }
-                let rings = self.alarm.take_if(|a| crate::auto::now() >= a.0).map(|(t, why)| format!("it is {}: {why}", crate::auto::clock(t)));
                 for n in news.into_iter().chain(rings) {
                     self.say("ph", &n);
                     self.pending.push(n);
@@ -243,7 +240,6 @@ impl Lead {
                 self.say("lead", &t);
                 self.needs(Some(t));
             }
-            Msg::Wake(at, why) => self.alarm = Some((at, why)),
             Msg::Failed { why, error, login } => {
                 self.thinking = None;
                 // Nothing is lost: it is thought about once that works again.
