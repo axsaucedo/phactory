@@ -10,7 +10,7 @@ term G 160 40 +shader
 expect clients=1 tabs=1
 phrun V view doc.md --tab
 phrun W view doc.md --tab
-expect tabs=3 V.out~="p2\n/" V.out~="/notes/doc-1.txt" W.out~="p3\n/" W.out~="/notes/doc-2.txt" G.screen~="c note"
+expect tabs=3 V.out~="p2\n/" V.out~="/notes/doc-1.txt" W.out~="p3\n/" W.out~="/notes/doc-2.txt" G.screen~="c note" p2.text~="c note"
 type p3 "cin the second\r"
 expect G.screen~="noted at line 1 in doc-2.txt"
 type p2 "cin the first\r"
@@ -57,8 +57,12 @@ expect S.text~="code-1.txt\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\nopen\nlooked-7"
 phrun V view doc.md
 expect popup=p7 V.out~="/notes/doc-4.txt" G.screen~="c note"
 restart
-say S clear; i=0; while [ -e notes/code-1.txt ] && [ $i -lt 150 ]; do i=$((i+1)); sleep 0.1; done; cat notes/doc-4.txt; ls -1 notes; echo looked-$((4+4))
-expect@20 S.text~="closed early: ph stopped\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\ndoc-4.txt\nopen\nlooked-8"
+# First that the shell is back, then that the old answer goes, then the rest.
+expect S.text~="$"
+say S clear; while [ -e notes/code-1.txt ]; do sleep 0.1; done; echo old-$((1+1))
+expect@20 S.text~="old-2"
+say S clear; cat notes/doc-4.txt; ls -1 notes; echo looked-$((4+4))
+expect S.text~="closed early: ph stopped\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\ndoc-4.txt\nopen\nlooked-8"
 term H 160 40 +shader
 expect clients=2
 phrun V view doc.md
@@ -66,5 +70,6 @@ expect popup=p8 V.out~="/notes/doc-5.txt" H.screen~="c note"
 type p8 "cbefore it died\r"
 expect H.screen~="noted at line 1"
 crash
+expect S.text~="$"
 say S clear; cat notes/doc-5.txt notes/doc-3.txt; echo looked-$((4+5))
 expect S.text~="doc.md:1: before it died\n    > Plan\nclosed early: ph stopped\nclosed early: the reader ended with 1\nlooked-9"
