@@ -32,6 +32,14 @@ termkeys T Escape Escape
 termkeys T C-a w / w a t e r
 termkeys T Enter
 expect focus=water T.row.0~="3 apples" T.row.0~="· water" T.row.0!~="4 "
+# The shader has it as the last tab, in front, and draws no number over its dot. Under the phantom's φ or any tab it knows of none.
+term G 140 44 +shader
+expect G.fx.tabs=4 G.fx.front=4 G.fx.tab.4.hidden=1 G.fx.tab.3.hidden=0 G.fx.tab.4.state=idle
+tab 3
+expect G.fx.tabs=3 G.fx.front=3
+focus water
+expect G.fx.front=4
+termclose G
 # The number keys and C-Tab pass it over. He leaves by any way, and it is not there any more.
 termkeys T C-a 3
 expect focus=A T.row.0!~="water" T.row.43~="water is hidden again · C-a o goes back to it"
