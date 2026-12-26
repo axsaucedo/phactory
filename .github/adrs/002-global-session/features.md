@@ -149,6 +149,7 @@ Each fails before and passes after. `phfake` stands in for the agents.
 |---|---|---|
 | The lead writes only in its own folder | The master did pages and tools itself, and its context filled | A line in that folder's settings |
 | A stall is 30 minutes | The master used it, and it found two real ones | A number |
+| The status line says "1 needs you" for a session that works on and needs you, beside "1 blocked" for one that has stopped (26 December 2026). Before, both were "blocked" | One word everywhere: `ph ls` and `ph waiting` say it already, and the row says that it works | `counts[1]` back to `counts[0]` in `src/core/render.rs`, and one line of `a12` |
 | A and B share folder, files and instructions | The comparison is fair, and either can go | Two folders |
 
 **One thing is only yours:** the Who line of the mandate. "The pane that ph calls the lead" would do.

@@ -1,6 +1,7 @@
 // The layout file: what is saved, when it is written, and starting everything
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
+use super::mac::NO_PANE;
 use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
@@ -84,7 +85,7 @@ struct SavedPane {
     plugin: String,
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`, `ph awake`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -103,6 +104,9 @@ pub struct Settings {
     /// What starts the lead; empty without one.
     #[serde(default)]
     lead: String,
+    /// `on` or `working`; empty while ph does not keep the Mac awake.
+    #[serde(default)]
+    awake: String,
 }
 
 impl Core {
@@ -116,8 +120,33 @@ impl Core {
     /// the layout is restored and applied after: restoring saves, and that save
     /// would write the layout's older copy over the file (it did, and `glow=low`
     /// came back as `high`). Without the file, what the layout said stays.
-    pub fn read_settings(&self) -> Option<Settings> {
-        serde_json::from_slice(&std::fs::read(self.settings_path()?).ok()?).ok()
+    pub fn read_settings(&mut self) -> Option<Settings> {
+        let path = self.settings_path()?;
+        self.read_or_set_aside(&path, "settings", "what it set is as in the layout, or back at its default")
+    }
+
+    /// A file of ours, or None if there is none or it cannot be read. The next save would
+    /// write over that one, and it may be all there is of what he had: it is kept under
+    /// another name, and the log and the first window say so.
+    fn read_or_set_aside<T: serde::de::DeserializeOwned>(&mut self, path: &str, what: &str, then: &str) -> Option<T> {
+        let read = std::fs::read(path);
+        if read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            return None;
+        }
+        let e = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
+            Ok(v) => return Some(v),
+            Err(e) => e,
+        };
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let aside = format!("{path}.unreadable-{secs}");
+        let base = |p: &str| p.rsplit('/').next().unwrap_or_default().to_string();
+        let (kept, short) = match std::fs::rename(path, &aside) {
+            Ok(()) => (format!("the old file is kept as {aside}"), format!("is kept as {}", base(&aside))),
+            Err(r) => (format!("cannot keep the old file as {aside}: {r}"), "cannot be kept".into()),
+        };
+        eprintln!("ph: cannot read the saved {what} ({e}); {then}; {kept}");
+        self.unread.push(format!("{} could not be read and {short}: {then}", base(path)));
+        None
     }
 
     pub fn apply_settings(&mut self, kept: Option<Settings>) {
@@ -127,11 +156,12 @@ impl Core {
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
         self.lead.cmd = s.lead;
+        self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -209,28 +239,8 @@ impl Core {
     }
 
     pub fn restore(&mut self) {
-        let path = &self.cfg.state_path;
-        let read = std::fs::read(path);
-        if let Err(e) = &read
-            && e.kind() == std::io::ErrorKind::NotFound
-        {
-            eprintln!("ph: nothing to restore: {e}");
-            return;
-        }
-        let s: Saved = match read.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
-            Ok(s) => s,
-            Err(e) => {
-                // The next save would write over it, and it may be all there
-                // is of the owner's layout: keep it for him to look at.
-                let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-                let aside = format!("{path}.unreadable-{secs}");
-                match std::fs::rename(path, &aside) {
-                    Ok(()) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, the old file is kept as {aside}"),
-                    Err(r) => eprintln!("ph: cannot read the saved layout ({e}); starting empty, and cannot keep the old file as {aside}: {r}"),
-                }
-                return;
-            }
-        };
+        let path = self.cfg.state_path.clone();
+        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", "ph starts empty") else { return };
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
         self.fx.look = Look::restored(&s.look);
@@ -326,7 +336,7 @@ impl Core {
                 }
             }
         }
-        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())));
+        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())).chain([(NO_PANE.0, NO_PANE.1.into())]));
         // Panes that failed to start, and those of runs, leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
         for id in gone {
@@ -346,6 +356,10 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// An agent started with --session-id X comes back with --resume X, or as it
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
+    // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
+    if argv.get(1).is_some_and(|a| a == "lead-run" || a == "harness") {
+        return Some(argv.to_vec());
+    }
     let i = argv.iter().position(|a| a == "--session-id")?;
     let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
     let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });

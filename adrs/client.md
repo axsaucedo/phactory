@@ -1,6 +1,7 @@
 # Client and look
 
 
+This area is everything the owner sees and types: tabs and splits drawn inside his own terminal (Ghostty first, iTerm2 kept working), his tmux keys, scrollback, copy mode, the mouse and zoom. Typing must feel like a plain terminal, frames must never tear, and every program in a pane must get its keys encoded the way it asked. The reasoning is in ADR-002 ("The client", "The look") and the phase learnings in the design record.
 
 
 ## The client is a thin pipe; the daemon composes every frame
@@ -136,6 +137,7 @@ Why: he wants his prompt to be part of the look, and to differ in the pane he is
 The owner, 2026-12-25: "the select from the popup as well as from claude is still not in the same rainbow form. And it also can be more neon-rainbow-colour-shader-y." So all of it is a dark band in the colour of its place (`field`), with a neon line round the whole run and white letters (`chosen` in the shader). `docs/look.md` has the numbers.
 
 - **ph's own,** with the mouse or in copy mode, is told in numbers as before.
+- **A program's own** is found by its ground, `#32224d` (`draw::PICKED`), in exactly that colour. That is the convention: a program whose theme selects on it matches. `docs/guide.md` says so, and not `ph look`, whose list fills a window of 30 rows already (`l14`). One with another colour keeps that. A program that paints this very colour for something else gets a neon box there, which we accept: it is one colour of 16 million, and nothing of the text is lost.
 - **What the shader is told** is whether there is such a selection and in which rows (`draw::sought`), so nothing is looked for anywhere else.
 - **Letters are white,** as in ph's own: the shader tells a letter from the ground by how bright it is, and a dim grey one could not be read on the band. So a selection loses the colours of its text. Without the shader it keeps them, on the flat purple.
 - **It is a state and no motion.** Its colours turn as those of all lines do, with `colours`, `motion=off` and rest as there. It asks for no picture of its own.

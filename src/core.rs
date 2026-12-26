@@ -8,7 +8,7 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// children.rs, pane.rs, keys.rs, lead.rs, list.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, lead.rs, list.rs, mac.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
@@ -16,6 +16,7 @@ mod children;
 mod keys;
 mod lead;
 mod list;
+mod mac;
 mod news;
 mod pane;
 mod popup;
@@ -62,6 +63,8 @@ fn still(n: usize) -> String {
     format!("{n} {} still running", if n == 1 { "thing" } else { "things" })
 }
 
+/// The most characters that a name given to a pane or a tab can have.
+const LONGEST: usize = 100;
 /// How long the status line shows a notice instead of who waits.
 const NOTICE: Duration = Duration::from_secs(2);
 /// Requests to stop whose answer is not written yet: server.rs writes it on a thread of its own.
@@ -95,6 +98,8 @@ pub enum Msg {
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
+    /// The load of the Mac, and whether it still knows who we are.
+    Mac(f64, bool),
     Shutdown,
 }
 
@@ -154,6 +159,8 @@ pub struct Core {
     tabs: Vec<Tab>,
     cur: usize,
     lead: Lead,
+    awake: mac::Awake,
+    health: mac::Health,
     ui_cols: u16,
     ui_rows: u16,
     clients: i64,
@@ -213,6 +220,8 @@ pub struct Core {
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
     notice: Option<(String, String, Instant)>,
+    /// Files that could not be read at the start, for the first window to say.
+    unread: Vec<String>,
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
     /// A pane rang the bell since the last frame.
@@ -285,6 +294,8 @@ impl Core {
             tabs: Vec::new(),
             cur: 0,
             lead: Lead::default(),
+            awake: Default::default(),
+            health: Default::default(),
             ui_cols: 120,
             ui_rows: 40,
             clients: 0,
@@ -324,6 +335,7 @@ impl Core {
             jumped: None,
             notify: Notify::new(None, ""),
             notice: None,
+            unread: Vec::new(),
             facts: Facts::default(),
             fx: Fx::new(Look::default(), None),
             logos: Logos::default(),
@@ -585,6 +597,7 @@ impl Core {
                     }
                 }
             }
+            Msg::Mac(load, login) => self.mac_is(load, login),
             Msg::PtyOut(..) => {}
         }
         self.note_place();
@@ -593,7 +606,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -676,6 +689,8 @@ impl Core {
         if self.runs_due().is_some_and(|t| now >= t) {
             self.tick_runs(now);
         }
+        self.keep_awake();
+        self.look_at_mac();
         let evs = self.dec.flush_stale(now);
         self.input_events(evs);
         let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
@@ -802,6 +817,12 @@ impl Core {
     fn open(&mut self, at: Option<PaneId>, dir: Dir, name: &str, argv: Vec<String>, cwd: &str, env: &[(&str, String)]) -> Result<PaneId, String> {
         if !name.is_empty() && self.panes.values().any(|p| p.name == name) {
             return Err(format!("a pane named {name} exists"));
+        }
+        if !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!("a pane cannot be named {name}: a number means the pane p{name}"));
+        }
+        if name.chars().any(char::is_control) || name.chars().count() > LONGEST {
+            return Err(format!("a pane's name has at most {LONGEST} characters, all on one line"));
         }
         let explicit = !argv.is_empty();
         let argv = if argv.is_empty() { self.cfg.default_argv.clone() } else { argv };
@@ -1153,7 +1174,7 @@ impl Core {
     /// Name tab `ti`. Control characters go, since the name is drawn and put
     /// in the window title; an empty name takes its first pane's folder.
     fn rename_tab(&mut self, ti: usize, name: &str) {
-        let name: String = name.chars().filter(|c| !c.is_control()).collect();
+        let name: String = name.chars().filter(|c| !c.is_control()).take(LONGEST).collect();
         let name = if name.trim().is_empty() { self.tab_name_of(self.tabs[ti].root.first()) } else { name.trim().to_string() };
         self.tabs[ti].name = name;
     }

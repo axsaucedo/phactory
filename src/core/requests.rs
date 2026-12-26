@@ -67,9 +67,13 @@ pub(super) fn one_line(s: &str) -> String {
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
-    pub(super) fn wait(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+    pub(super) fn wait(&mut self, mut r: Req, reply: SyncSender<Option<Reply>>) {
         let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
         if r.any {
+            // Events of the asking pane are left out, and those of the Mac have no pane either.
+            if r.from.is_empty() {
+                r.from = "no pane".into();
+            }
             self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(self.any(&r)), deadline, reply });
             return self.end_waits();
         }
@@ -480,7 +484,9 @@ impl Core {
                 }
                 // What is not set up outside ph (setup.rs) must not stay unseen.
                 let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
-                if let Some((key, text)) = r.hint.clone().or_else(app).filter(|_| pane.is_none()) {
+                let unread = if pane.is_none() { std::mem::take(&mut self.unread).join("; ") } else { String::new() };
+                let unread = Some(("ph".to_string(), unread)).filter(|u| !u.1.is_empty());
+                if let Some((key, text)) = unread.or(r.hint.clone()).or_else(app).filter(|_| pane.is_none()) {
                     self.notice = Some((key, text, Instant::now() + Duration::from_secs(10)));
                 }
                 if r.other_shader && pane.is_none() {
@@ -592,6 +598,11 @@ impl Core {
             // `ph lead`: to the lead and back, or with `text` = cmd=COMMAND what starts it.
             "lead" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
                 Ok(said) => Reply::text(said),
+                Err(e) => Reply::err(e),
+            },
+            // `ph awake`: `text` is on, off or working, or nothing to only say which it is.
+            "awake" => match self.change_awake(&r.text) {
+                Ok(said) => Reply::text(said.into()),
                 Err(e) => Reply::err(e),
             },
             // `ph notify`: what is set about notifications (`text`: mode=on wait=10
@@ -784,7 +795,7 @@ impl Core {
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients, "pictures": self.ui.iter().any(|c| c.pictures),
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
-            "looking": self.clients > 0 && self.term_focus,
+            "looking": self.clients > 0 && self.term_focus, "awake": self.is_awake(),
         });
         // The overview: the columns of the sidebar, and what is selected in it
         // and in the popup while they have the keys, and which list that popup has.
@@ -794,6 +805,9 @@ impl Core {
         if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
+        }
+        if let Some((needs, since)) = self.mac_needs() {
+            s["mac"] = json!({"needs": needs, "since": since});
         }
         let stuck = self.stuck();
         if !stuck.is_empty() {

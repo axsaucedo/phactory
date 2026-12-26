@@ -493,7 +493,7 @@ impl Core {
         let mut top = draw::grid(cols, 1);
         let mut tabs = Vec::new();
         let unknown = Fg::default(); // never drawn: render() looked every pane up
-        let mut counts = [("blocked", 0), ("error", 0), ("done", 0), ("working", 0)];
+        let mut counts = [("blocked", 0), (draw::NEEDS_YOU, 0), ("error", 0), ("done", 0), ("working", 0)];
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
@@ -504,14 +504,15 @@ impl Core {
                     c.1 += 1;
                 }
             }
-            // One that needs him while it works counts as both.
-            counts[0].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
+            // One that needs him while it works counts as both, and is not blocked.
+            counts[1].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
-        // The φ is the lead's tab. It calls him as well while the lead needs him and works on.
-        let needs = self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
+        // The φ is the lead's tab. It calls him as well while the lead needs him and works on,
+        // and when the Mac does, which is the lead's to see to.
+        let needs = self.mac_needs().is_some() || self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
         let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (if needs { "blocked" } else { draw::roll(&t) }, t.active));
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
@@ -524,7 +525,7 @@ impl Core {
         self.logo = bar.logo;
         let in_lead = lead.is_some_and(|l| l.1);
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: if in_lead { fx::IN_LEAD } else { self.cur }, lead: lead.map(|l| l.0), row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1 + counts[1].1], tab: if in_lead { fx::IN_LEAD } else { self.cur }, lead: lead.map(|l| l.0), row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = draw::roll(v);
             // The two columns of `+3` have the place of one logo or of two.
@@ -684,7 +685,7 @@ impl Core {
         self.over[kind] = last;
         let mut bottom = draw::grid(cols, 1);
         // It stays until that program is gone, but for what he types or is told for a moment.
-        let stuck = rows::stuck(&self.stuck());
+        let stuck = rows::stuck(&self.stuck()).or(self.mac_needs().map(|n| n.0.into()));
         let alarm;
         if let Some(t) = &stuck {
             alarm = [("", t.as_str())];
@@ -709,10 +710,10 @@ impl Core {
             ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(&now), typed: name.is_some() };
             says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
-            (scene.segs, x) = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, Some(&ask), &brush);
+            (scene.segs, x) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            scene.segs = draw::status_line(&mut bottom, &counts, self.fx.power(), self.prefix, says, None, &brush).0;
+            scene.segs = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, says, None, &brush).0;
         }
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));

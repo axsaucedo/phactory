@@ -80,6 +80,12 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
+The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites, benches and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. It can wait long for its turn, so run it in the background if your shell tool has a limit.
+
+The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
+
+`ph wait --any` and `ph waiting` also name no pane when the Mac itself is in trouble: `needs: the load reached 113`. Then start nothing new, and have the sessions stop what they can. A login that is lost is the owner's to get back: `git push` and the agents' own logins fail until he has run `ph restart` in a new window.
+
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
 
 ```sh
@@ -102,10 +108,10 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
-He says "scan the jobs every Saturday at 9". That is one command:
+He says "check the dependencies every Saturday at 9". That is one command:
 
 ```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h "Run the weekly dependency check skill"
 # deps-check: every Saturday at 09:00, next 2026-12-26 09:00
 ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
 ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'
@@ -147,7 +153,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 ### Look around
 
 - `ph ls`: every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether it is the lead, the session behind the φ (lead; its tab is 0), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart. Prints the tabs and their panes, laid out for a person. `--json`: `[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","waiting_since":1798229289,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","lead":false,"focused":false,"zoomed":false,"temporary":false}]`
-- `ph waiting`: who waits for the owner, the newest first: what he was told of and has not settled. It asks something, says that it needs him (ph needs), has failed, or has finished and he has not looked yet. C-a N goes to one after the other. Prints a line for each: pane, tab, state, for how long, and what it says. `--json`: as ph ls for these, with waiting_since in seconds, as date +%s.
+- `ph waiting`: who waits for the owner, the newest first: what he was told of and has not settled. It asks something, says that it needs him (ph needs), has failed, or has finished and he has not looked yet. The Mac itself is among them, with no pane, while its load is above 100 or ph has lost the login. C-a N goes to one after the other. Prints a line for each: pane, tab, state, for how long, and what it says. `--json`: as ph ls for these, with waiting_since in seconds, as date +%s.
 - `ph about [<pane>] TEXT`: say in one line what the session in a pane (default: this one) is about and where it ends: "round 3, ends at the ADRs". It stands under the pane in the sidebar, the overview and ph ls until it is changed; an empty TEXT takes it away. TEXT in quotes.
 - `ph plugins`: the plugins in ~/.ph/plugins (docs/plugins.md): the command, the key and the kinds of file that each one has, and what is wrong with its plugin.conf, its programs or its key, with what to do about it. Prints for each its name and about line, what it has, and a line for each problem. `--json`: `[{"name":"todo","about":"...","folder":"/path","command":"ph todo","key":"C-a t","opens":["gltf"],"problems":["..."]}]`
 - `ph skill`: print the skill that teaches an agent to use ph; ph --skill too. Prints the skill.
@@ -169,7 +175,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph read <pane> [--history]`: the pane's visible text (--history: scrollback too). Prints the text. `--json`: `{"text":"..."}`
 - `ph wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]`: wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. A session that needs the owner (ph needs) is blocked to it, also while it works, and the reason is printed. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout. Prints the state or the text that ended it; with several panes a line for each, its name first. `--json`: `[{"pane":"p5","state":"done","text":false,"ok":true}]`
 - `ph needs REASON | --done`: say that your session needs the owner, and for what, in one line: he is told, and REASON stands on your row until he types Enter in your pane. Also while you go on working. --done takes it back, when it is settled in another way.
-- `ph wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]`: wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed, needs the owner (p5 needs: 3 decisions wait, also while it works) or is stalled, which is that it works for 1800 seconds, or SECS, with no turn ended, no commit in the repository or worktree it is in, and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits. Prints a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000. `--json`: `{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}`
+- `ph wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]`: wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed, needs the owner (p5 needs: 3 decisions wait, also while it works) or the Mac itself is in trouble (no pane; needs: the load reached 113), or an agent is stalled, which is that it works for 1800 seconds, or SECS, with no turn ended, no commit in the repository or worktree it is in, and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits. Prints a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000. `--json`: `{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}`
 - `ph copied`: what was last copied in ph, with the mouse or in copy mode. Prints the text. `--json`: `{"text":"..."}`
 
 ### Arrange and close
@@ -177,7 +183,7 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph close <pane>...`: close panes and end their programs; a temporary one is discarded, and held for a day.
 - `ph close-tab <tab>`: close every pane in a tab, by its number.
 - `ph focus <pane> | --tab N|next|previous | --waiting`: bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks. Prints the pane's name. `--json`: `{"pane":"p5"}`
-- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim).
+- `ph move left|right|up|down [<pane>]`: focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim).
 - `ph zoom <pane> [--off]`: a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed.
 - `ph resize <pane> left|right|up|down [CELLS]`: move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40.
 - `ph move-pane <pane> [<tab>] [--below]`: move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there. Prints the number of its tab. `--json`: `{"tab":3}`
@@ -213,13 +219,19 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 - `ph auto log NAME [RUN]`: how its runs went. Outcomes: ok, nothing-to-do, failed, blocked-on-owner; interrupted when ph was stopped; missed and skipped when it was due and did not run. Prints its runs, the latest last; with RUN what was on the screen of that one. `--json`: `[{"run_id":"deps-check-20261226-0900","name":"deps-check","trigger":"clock","scheduled_at":1790000000,"start":1790000000,"end":1790000300,"exit":0,"outcome":"ok","reason":"","agent":"claude","model":"","session":"<id>","folder":"/path","log":"/path","report":"/path","counters":{},"resumed_from":""}]`
 - `ph auto rm NAME`: forget it. What its runs left stays, and so does a file in a repository. `--json`: `{"name":"deps-check"}`
 
+### The Mac
+
+- `ph heavy COMMAND ARGS...`: run a build, a test suite, a bench or a render so that the Mac stays usable: it waits while the load is above 40 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot. Prints what the command prints.
+- `ph awake [on | off | working]`: keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep. Prints on, off or working, and with working whether it is awake now.
+
 ### For the person at the screen
 
-`ph attach`, `ph finder`, `ph keys`, `ph lead`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph restart`, `ph setup`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
+`ph attach`, `ph finder`, `ph keys`, `ph lead`, `ph project`, `ph look`, `ph notify`, `ph kill-server`, `ph restart`, `ph setup`, `ph version`. They need a person, change how ph looks and works for him, or end it: leave them unless he asks. `ph help COMMAND` says what each does, and `ph setup --check` and `ph notify log` change nothing.
 
 ## When something goes wrong
 
 - `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
 - `no daemon on ...`: you are not inside ph. Do not start one.
+- `the name of the pane is empty`: the command before, which should have printed the name, has failed. Nothing was done.
 - `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
 - An agent you started is `blocked`: read what it asks (`ph read`). `message` in `ph ls --json` often says more than the screen, as the name of a file. If the answer is within your task, send what the screen offers (`ph send p7 y --enter`, or `--key Down --key Enter` in a menu). If not, tell the owner the pane and the question.

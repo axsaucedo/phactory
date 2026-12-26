@@ -1,7 +1,7 @@
 # A commit is a step forward: an agent that works on and commits has not stalled, and its limit starts again from the
 # commit. One that works as long without a commit has, also beside it: a worktree has commits of its own.
 # The times are real ones, since a file has no other.
-ref: .github/adrs/002-global-session/acceptance.md, S4
+ref: the design record, the acceptance page of the global session, S4
 size 160 40
 newtab S /bin/sh
 newtab A /bin/sh

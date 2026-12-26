@@ -37,6 +37,8 @@ pub struct Row {
     pub age: String,
     /// How many subagents work behind its agent.
     pub children: usize,
+    /// They by name, how each is and for how long, once he has opened the row.
+    pub workers: Vec<(String, String, String)>,
 }
 
 impl Row {
@@ -179,6 +181,7 @@ pub const KEYS: &[KeyRow] = &[
     k("sidebar /", On::Read, "ph press C-a m", "search in it, also by a tab's number, which needs no /: Enter goes to the match, Escape ends it"),
     k("sidebar Tab", On::Read, "ph look group=tabs", "between projects and tabs, as the switch"),
     k("sidebar m", On::Read, "ph move-pane PANE TAB", "move the pane that is selected to another tab: j k, its number or the mouse, then Enter; so C-a m and m moves yours"),
+    k("sidebar Space", On::Read, "ph ls --json", "show the subagents behind the agent that is selected, by name and how each is, and hide them again; a click on +N does it too"),
     k("sidebar p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
@@ -247,8 +250,9 @@ const ARRANGE: &str = "Arrange and close";
 const FIND: &str = "Find past sessions and projects";
 const TEMP: &str = "Temporary work";
 const AUTO: &str = "Automations";
+const MAC: &str = "The Mac";
 const PERSON: &str = "For the person at the screen";
-const GROUPS: [&str; 8] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, PERSON];
+const GROUPS: [&str; 9] = [LOOK, OPEN, TYPE, ARRANGE, FIND, TEMP, AUTO, MAC, PERSON];
 
 const fn c(group: &'static str, usage: &'static str, prints: &'static str, json: &'static str, does: &'static str) -> Command {
     Command { group, usage, does, prints, json }
@@ -264,7 +268,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "attach", "", "", "attach, starting the daemon if it is not running; so does ph alone"),
     c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
     c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","waiting_since":1798229289,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","lead":false,"focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether it is the lead, the session behind the φ (lead; its tab is 0), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
-    c(LOOK, "waiting", "a line for each: pane, tab, state, for how long, and what it says", "as ph ls for these, with waiting_since in seconds, as date +%s", "who waits for the owner, the newest first: what he was told of and has not settled. It asks something, says that it needs him (ph needs), has failed, or has finished and he has not looked yet. C-a N goes to one after the other"),
+    c(LOOK, "waiting", "a line for each: pane, tab, state, for how long, and what it says", "as ph ls for these, with waiting_since in seconds, as date +%s", "who waits for the owner, the newest first: what he was told of and has not settled. It asks something, says that it needs him (ph needs), has failed, or has finished and he has not looked yet. The Mac itself is among them, with no pane, while its load is above 100 or ph has lost the login. C-a N goes to one after the other"),
     c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--about TEXT] [--env NAME=VALUE]... [--no-focus] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --about is as ph about. --env gives the program a variable, which the pane has again after a restart: the value is saved in plain text in layout.json, so never a password or a key. Its own options come before COMMAND; -- ends them"),
     c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [--env NAME=VALUE]... [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
     c(OPEN, "view [--split | --tab] [--line N] FILE", VIEWED, VIEWED_JSON, "a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line \"no notes\", or, if he did not close it himself, with \"closed early: \" and why as the last line. HTML and pictures open outside of ph"),
@@ -277,12 +281,12 @@ pub const COMMANDS: &[Command] = &[
     c(TYPE, "read <pane> [--history]", "the text", r#"{"text":"..."}"#, "the pane's visible text (--history: scrollback too)"),
     c(TYPE, "wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]", "the state or the text that ended it; with several panes a line for each, its name first", r#"[{"pane":"p5","state":"done","text":false,"ok":true}]"#, "wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. A session that needs the owner (ph needs) is blocked to it, also while it works, and the reason is printed. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout"),
     c(TYPE, "needs REASON | --done", "", "", "say that your session needs the owner, and for what, in one line: he is told, and REASON stands on your row until he types Enter in your pane. Also while you go on working. --done takes it back, when it is settled in another way"),
-    c(TYPE, "wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]", "a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000", r#"{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}"#, "wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed, needs the owner (p5 needs: 3 decisions wait, also while it works) or is stalled, which is that it works for 1800 seconds, or SECS, with no turn ended, no commit in the repository or worktree it is in, and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits"),
+    c(TYPE, "wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]", "a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000", r#"{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}"#, "wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed, needs the owner (p5 needs: 3 decisions wait, also while it works) or the Mac itself is in trouble (no pane; needs: the load reached 113), or an agent is stalled, which is that it works for 1800 seconds, or SECS, with no turn ended, no commit in the repository or worktree it is in, and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits"),
     c(TYPE, "copied", "the text", r#"{"text":"..."}"#, "what was last copied in ph, with the mouse or in copy mode"),
     c(ARRANGE, "close <pane>...", "", "", "close panes and end their programs; a temporary one is discarded, and held for a day"),
     c(ARRANGE, "close-tab <tab>", "", "", "close every pane in a tab, by its number"),
     c(ARRANGE, "focus <pane> | --tab N|next|previous | --waiting", PANE, PANE_JSON, "bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks"),
-    c(ARRANGE, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim)"),
+    c(ARRANGE, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim)"),
     c(ARRANGE, "zoom <pane> [--off]", "", "", "a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed"),
     c(ARRANGE, "resize <pane> left|right|up|down [CELLS]", "", "", "move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40"),
     c(ARRANGE, "move-pane <pane> [<tab>] [--below]", "the number of its tab", r#"{"tab":3}"#, "move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there"),
@@ -308,6 +312,8 @@ pub const COMMANDS: &[Command] = &[
     c(FIND, "find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]", "one a line, its id first, the best match first", r#"[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]"#, "agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open)"),
     c(FIND, "show <id>", "the text", r#"as find for this one, with "prompts" and "reply"; a project has "all", its sessions"#, "what a session was about, or what happened in a project"),
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
+    c(MAC, "heavy COMMAND ARGS...", "what the command prints", "", "run a build, a test suite, a bench or a render so that the Mac stays usable: it waits while the load is above 40 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot"),
+    c(MAC, "awake [on | off | working]", "on, off or working, and with working whether it is awake now", "", "keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep"),
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
@@ -327,14 +333,16 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; before you have set anything up also what each would change. Changes nothing"),
     c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify four hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
+    c(PERSON, "setup --lead", "", "", "make the lead: the one session behind the φ that runs your others, which is Claude Code in a folder of its own, ~/.ph/lead, with its instructions, one hook that tells it how things stand, and the notes it keeps in Markdown. Nothing outside that folder is changed; --undo lead leaves the notes"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "plugins", "for each its name and about line, what it has, and a line for each problem", r#"[{"name":"todo","about":"...","folder":"/path","command":"ph todo","key":"C-a t","opens":["gltf"],"problems":["..."]}]"#, "the plugins in ~/.ph/plugins (docs/plugins.md): the command, the key and the kinds of file that each one has, and what is wrong with its plugin.conf, its programs or its key, with what to do about it"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
+    c(PERSON, "version", "", "", "which version of ph this is, as ph 0.1.0; so does ph --version"),
     c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 8] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window"];
+pub const HIDDEN: [&str; 11] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "lead-open", "lead-run", "lead-state"];
 
 impl Command {
     pub fn name(&self) -> &'static str {

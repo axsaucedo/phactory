@@ -80,6 +80,12 @@ Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 
+The Mac is shared by all sessions, and enough of them building at once have brought it down. Builds, test suites, benches and renders go through `ph heavy`: `ph heavy make test`. A command that mostly waits for a model does not, since it would keep one of the few slots from the others. It can wait long for its turn, so run it in the background if your shell tool has a limit.
+
+The owner leaves and work goes on: `ph awake working` keeps the Mac awake and its screen unlocked while any agent works. `ph awake off` when he is back, if it was off before.
+
+`ph wait --any` and `ph waiting` also name no pane when the Mac itself is in trouble: `needs: the load reached 113`. Then start nothing new, and have the sessions stop what they can. A login that is lost is the owner's to get back: `git push` and the agents' own logins fail until he has run `ph restart` in a new window.
+
 You lead several sessions: do not ask each how it is. Leave one wait for all of them running in the background, end your turn, and its end wakes you:
 
 ```sh
@@ -102,10 +108,10 @@ ph ls --json | jq -r '.[] | select(.parent == env.PH_PANE) | .pane'
 
 Work a program with a menu: `ph wait p7 --text production` until it is there, since keys sent before that are lost (a new shell is fine, it gets them when it is ready), `ph send p7 --key Down`, `ph wait p7 --text '> staging'` to see that it moved, `ph send p7 --key Enter`.
 
-He says "scan the jobs every Saturday at 9". That is one command:
+He says "check the dependencies every Saturday at 9". That is one command:
 
 ```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/Programming/shop --timeout 2h "Run the weekly dependency check skill"
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h "Run the weekly dependency check skill"
 # deps-check: every Saturday at 09:00, next 2026-12-26 09:00
 ph auto --json | jq -r '.[] | select(.overdue) | "\(.name): \(.last.outcome) \(.last.reason)"'
 ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report, counters, log}'
@@ -149,5 +155,6 @@ Wait with `ph wait`, never with `sleep` and `ph read` in a loop. Give it a `--ti
 
 - `no such pane`: it was closed, or the name is wrong. `ph ls --json` has them all.
 - `no daemon on ...`: you are not inside ph. Do not start one.
+- `the name of the pane is empty`: the command before, which should have printed the name, has failed. Nothing was done.
 - `the agent in p7 has quit`: its pane is a shell again. `ph read p7` shows what it said last.
 - An agent you started is `blocked`: read what it asks (`ph read`). `message` in `ph ls --json` often says more than the screen, as the name of a file. If the answer is within your task, send what the screen offers (`ph send p7 y --enter`, or `--key Down --key Enter` in a menu). If not, tell the owner the pane and the question.

@@ -22,7 +22,7 @@ expect A.out~="next 2028-02-29 00:00, then 2032-02-29 00:00"
 phrun A auto add both --when "0,30 6 1 * 0" "Say hello"
 expect A.out~="next 2026-12-27 06:00, then 2026-12-27 06:30 and 2027-01-01 06:00"
 phrun L auto
-expect L.out~="deps-check every Saturday at 09:00" L.out~="2026-12-26 09:00" L.out!~="overdue"
+expect L.out~="deps-check  every Saturday at 09:00" L.out~="2026-12-26 09:00" L.out!~="overdue"
 phrun B auto add bad --when "weekly someday 09:00" "x y"
 expect B.code=1 B.err~="is no day of the week"
 phrun B auto add bad --when "daily 25:00" "x y"
