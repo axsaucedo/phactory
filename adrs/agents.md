@@ -35,12 +35,21 @@ The owner, 2026-12-25: "when you run multiple subagents here, they are actually 
 Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
 
 
+## A session says that it needs him
+
+
+- **It does not stop the work.** While the agent works the pane stays `working`, in its colour, with the reason on its row, and counts as waiting all the same: "I go on, but I want 4 downloads".
+- **What we could not tell:** Enter with something else than the answer ends it too. ph does not read what he types.
+
+**A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
+
 ## One state per pane, and what the owner sees of it
 
 
 Why: "nothing to report" and "idle" mean different things to someone deciding where to look, and a shell is not a problem to flag.
 
 ## Next-needs-me picks the pane waiting longest
+
 
 
 
@@ -216,6 +225,8 @@ Why: "where did this come from" is the one question he had; a tree of kinds of r
 
 ## A pane remembers the pane whose command opened it
 
+`Pane::about` is one line of what a session is for and where it ends, set by `ph about` or `ph new --about`, by whoever leads it or by itself. ph never makes it up from the screen or the prompt. It is saved with the layout and belongs to the pane, not to the agent's session, so it stays when that is over. The sidebar and the overview cut it to one dim line, over the agent's own message; the JSON has all of it.
+
 `Pane::by` is the pane that asked for a new one, whatever the command was: `ph new`, `quick`, `open`, `popup`, `tmp restore`. For the box of the quick prompt, which has no pane of its own to name, it is the pane under it. It is saved with the layout. `ph ls --json` has its name as `parent` while it is open, and the sidebar and the overview say it on the row, `← factory`. Closing a pane does not close what it opened.
 
 Why: with agents that start agents, "who started this" is the first question about a pane he does not know, and the first an agent has when it cleans up after itself. This link is between panes. The one above is between sessions, and outlives them.
@@ -266,6 +277,7 @@ Why: one small command set that an agent and the owner share is easier to teach 
 `ph wait` takes several panes and ends with the first, or with `--all` when every one is there. It is answered when a pane's state or screen changes, never by polling, and means the states that `ph ls` shows (`Core::shown`); only `done` also matches after the owner has seen it, so an agent waiting for another does not miss the end because he was watching. Without `--state` or `--text` it waits for `done`, `blocked` or `error`, which is every way for an agent to need somebody.
 
 - **It ends when nothing more can come,** with exit 1: the pane is `closed`, its agent has `quit`, or its program failed (`Core::met`). A timeout says what each pane is doing.
+- **A stall is 30 minutes of `working` with no turn ended, no commit and no worker started or finished.** The screen is no measure, since Claude Code's clock runs on over a command that hangs. For a commit ph looks once, when the 30 minutes have passed, at the time of one file of git's in the folder the agent is in (`committed` in `src/core/news.rs`): no clock and no git command. So a commit that another session makes in the same folder counts for both, and one that an agent makes in a worktree it is not in counts for nothing.
 - **The state from before is no answer.** After `ph send` or a key from a command, an agent's state does not count until it has reported another, for at most 3 seconds (`REACTS`). An agent that was done would otherwise end the wait for its next answer at once.
 
 Why: an agent that waits for ever, or that reads an old answer as the new one, is the most expensive mistake there is here, and a model cannot see either.

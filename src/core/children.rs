@@ -1,11 +1,15 @@
 // What runs behind a pane's agent and has a record of its own: its subagents, for
 // Claude Code also its background shells, and a question that Codex asks before it has
-// a state. The pane shows how many there are, and waits for him when one of them does.
+// a state. And what its session says it needs him for. The pane shows how many there are, and waits for him when one of these does.
 // Not here: the agent's own state (core.rs), and what the row looks like (list.rs).
 use super::Core;
 use super::pane::{Pane, Report};
+use crate::clock::Instant;
 use crate::layout::PaneId;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The kind of what a session itself says it needs him for (`ph needs`).
+pub(super) const NEEDS: &str = "needs";
 
 /// No more than this many for one pane, whatever a program prints.
 const MOST: usize = 256;
@@ -51,6 +55,8 @@ impl Pane {
                 c.turn("working", "", "", false);
             }
         }
+        // A prompt that only the hook told of is over when the agent speaks again.
+        self.prompt.clear();
         // Claude Code says `working` as long as anything runs behind it.
         if matches!(state, "done" | "idle") {
             self.children.clear();
@@ -64,10 +70,14 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         let at = p.children.iter().position(|c| c.id == r.id);
         if matches!(r.state, "none" | "done" | "error") {
-            at.map(|i| p.children.remove(i));
+            if let Some(i) = at {
+                p.children.remove(i);
+                p.worker = Some(Instant::now());
+            }
         } else if at.is_some() || p.children.len() < MOST {
             let i = at.unwrap_or(p.children.len());
             if at.is_none() {
+                p.worker = Some(Instant::now());
                 p.children.push(Child { id: r.id, name: String::new(), state: String::new(), kind: String::new(), question: String::new(), hooked: false, since: SystemTime::now() });
             }
             let c = &mut p.children[i];
@@ -88,7 +98,55 @@ impl Core {
         self.settle(id);
     }
 
-    /// The pane shows its agent's own state, but `blocked` while a child waits for him.
+    /// Its session needs him (`ph needs`), for as long as it takes; without a reason it does
+    /// not any more.
+    pub(super) fn needs(&mut self, id: PaneId, reason: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        // The next reason waits from now on, the same one since it was said first.
+        let news = p.needs != reason;
+        if news {
+            p.waiting = Instant::now();
+        }
+        p.needs = reason.into();
+        self.settle(id);
+        // Also while it works on, or behind another question.
+        if news && !reason.is_empty() {
+            self.event(id, NEEDS, reason.into());
+        }
+        self.save();
+    }
+
+    /// `ph hook`: Claude Code shows a prompt, which it says six seconds late, and mostly its
+    /// own record has said it already. Not of the one of its sandbox, about a host.
+    pub(super) fn prompts(&mut self, id: PaneId, what: &str) {
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.at_prompt()) else { return };
+        p.prompt = what.into();
+        self.settle(id);
+    }
+
+    /// Something was typed in the pane, `enter` with that key, `he` if it was not another
+    /// pane. Any key can answer a prompt. What a session needs him for is answered by
+    /// Enter, and by nobody else, but not by the Enter that answers another question there.
+    pub(super) fn typed_in(&mut self, id: PaneId, enter: bool, he: bool) {
+        if enter {
+            self.notify.asked(id);
+        }
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        match p.kind.as_str() {
+            "permission" if !p.prompt.is_empty() => p.prompt.clear(),
+            NEEDS if enter && he && !p.needs.is_empty() => p.needs.clear(),
+            _ => return,
+        }
+        // The end of that turn is no news any more.
+        if p.own.0 == "done" {
+            p.own.0 = "idle".into();
+        }
+        self.settle(id);
+        self.save();
+    }
+
+    /// The pane shows its agent's own state, but `blocked` while a child waits for him, or
+    /// while its session needs him and does not work.
     pub(super) fn settle(&mut self, id: PaneId) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.count = p.children.iter().filter(|c| !c.name.is_empty()).count();
@@ -104,6 +162,10 @@ impl Core {
             (_, Some(c)) => {
                 let msg = of(&c.name, &c.question);
                 ("blocked".into(), c.kind.clone(), if msg.is_empty() { c.id.clone() } else { msg })
+            }
+            ("working" | "done" | "idle" | "none", None) if !p.prompt.is_empty() => ("blocked".into(), "permission".into(), p.prompt.clone()),
+            ("working" | "done" | "idle" | "none", None) if !p.needs.is_empty() => {
+                (if state == "working" { state } else { "blocked".into() }, NEEDS.into(), p.needs.clone())
             }
             // He has answered something that runs behind it: it waits again, which is no news.
             ("done", None) if p.state == "blocked" && p.behind > 0 => {

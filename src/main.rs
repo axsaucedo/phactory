@@ -27,6 +27,7 @@ mod screen;
 mod server;
 mod setup;
 mod stream;
+mod tell;
 mod temp;
 mod view;
 mod vt;
@@ -166,13 +167,14 @@ fn main() {
             Err(e) => fail(&e),
         },
         "ls" => ls(json),
+        "waiting" => waiting(json),
         "new" => {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
-            let (mut dir, mut name, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), false, "", me.clone(), false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--env" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
+            let (mut dir, mut name, mut about, mut as_json, mut split, mut at, mut no_focus) = (".".to_string(), String::new(), String::new(), false, "", me.clone(), false);
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--env" | "--json" | "--no-focus" | "--tab" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -184,6 +186,7 @@ fn main() {
                     }
                     _ => match rest.next() {
                         Some(v) if o == "-c" => dir = v.clone(),
+                        Some(v) if o == "--about" => about = v.clone(),
                         Some(v) if o == "--env" => env.extend([variable(v)]),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
@@ -193,7 +196,7 @@ fn main() {
             // From where it was typed: the daemon is in another folder.
             let cwd = std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned());
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
+            opened(call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus, "env": env})), as_json)
         }
         "popup" => {
             let mut rest = a[1..].iter().peekable();
@@ -214,6 +217,13 @@ fn main() {
             r["cwd"] = json!(std::fs::canonicalize(&dir).map_or(dir, |d| d.to_string_lossy().into_owned()));
             (r["argv"], r["env"]) = (json!(rest.collect::<Vec<_>>()), json!(env));
             opened(call(r), as_json)
+        }
+        "about" if a.len() > 1 => {
+            let (pane, text) = if a.len() > 2 && client::is_pane(&a[1]) { (client::pane(&a[1]), &a[2..]) } else { (me, &a[1..]) };
+            if pane.is_empty() {
+                fail_exit("not in a pane of ph, so say which one: ph about <pane> TEXT");
+            }
+            quiet(json!({"op": "about", "pane": pane, "text": text.join(" ")}))
         }
         "send" if a.len() > 2 => {
             let (mut words, mut keys) = (Vec::new(), Vec::new());
@@ -238,9 +248,15 @@ fn main() {
             let text = Some(("send", words.as_str())).filter(|t| !t.1.is_empty());
             text.into_iter().chain(keys).map(|(op, d)| quiet(json!({"op": op, "pane": client::pane(&arg(1)), "data": client::b64(d)}))).find(|c| *c != 0).unwrap_or(0)
         }
+        "tell" if a.len() > 2 => tell::tell(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().find(|w| !w.starts_with("--")) {
             Some(p) => told(client::ask(&me, json!({"op": "read", "pane": client::pane(p), "history": flag("--history")})), json, "text"),
             None => wrong(),
+        },
+        "needs" if a.len() > 1 => match (me.is_empty(), a[1..].join(" ")) {
+            (true, _) => fail("ph needs is for a session in a pane of ph, and this is none"),
+            (_, reason) if reason.trim().is_empty() => wrong(),
+            (_, reason) => quiet(json!({"op": "needs", "pane": me, "text": if reason == "--done" { String::new() } else { client::one_line(reason.trim()) }})),
         },
         "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
@@ -257,6 +273,7 @@ fn main() {
             0
         }
         "keys" => find::finder(&a[1..], "?"),
+        "lead" => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
         "quick" => match quick::quick(&a[1..]) {
@@ -404,6 +421,7 @@ fn direction(word: &str) -> Option<&'static str> {
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
     let (mut state, mut text) = (String::new(), String::new());
+    let (mut any, mut since, mut stall) = (false, 0, 1800.0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
         let mut value = || it.next().cloned().unwrap_or_else(|| fail_exit(&format!("{w} needs a value")));
@@ -412,11 +430,16 @@ fn wait(a: &[String]) -> i32 {
             "--text" => text = value(),
             "--timeout" => secs = value().parse::<f64>().unwrap_or_else(|_| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
-            "--any" => all = false,
+            "--any" => (all, any) = (false, true),
+            "--since" => since = value().parse::<u64>().unwrap_or_else(|_| fail_exit("--since is the number that the last ph wait --any printed")),
+            "--stall" => stall = value().parse::<f64>().ok().filter(|s| *s > 0.0).unwrap_or_else(|| fail_exit("--stall is in seconds, like 1800")),
             "--json" => as_json = true,
             o if o.starts_with("--") => fail_exit(&format!("unknown option {o}; {}", rows::usage("wait"))),
             _ => panes.push(client::pane(w)),
         }
+    }
+    if panes.is_empty() && any && state.is_empty() && text.is_empty() {
+        return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
@@ -436,17 +459,35 @@ fn wait(a: &[String]) -> i32 {
         let name = m["pane"].as_str().unwrap_or("");
         let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
-            println!("{}{got}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
+            let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the owner: {n}"));
+            println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
+                "blocked" => format!("{name} waits for the owner and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });
         }
     }
     code
+}
+
+/// `ph wait --any`: a line for each thing that happened, and the number to go on from.
+fn wait_any(req: Value, as_json: bool) -> i32 {
+    say(client::ask(&client::my_pane(), req).map(|r| {
+        let v: Value = serde_json::from_str(&r).unwrap_or_default();
+        if as_json {
+            return r;
+        }
+        let line = |e: &Value| {
+            let said: Vec<&str> = ["kind", "message"].iter().filter_map(|k| e[k].as_str()).filter(|t| !t.is_empty()).collect();
+            let [pane, why] = ["pane", "why"].map(|k| e[k].as_str().unwrap_or(""));
+            format!("{pane} {why}{}{}\n", if said.is_empty() { "" } else { ": " }, said.join(": ")).trim_start().to_string()
+        };
+        v["events"].as_array().into_iter().flatten().map(line).collect::<String>() + &format!("since {}", v["since"])
+    }))
 }
 
 /// The reply to a request that opens a pane, with its name under that name too.
@@ -481,6 +522,58 @@ fn done(r: Result<Value, String>, as_json: bool, f: impl Fn(&Value) -> String) -
     }
 }
 
+/// What a pane asks or says, for a person.
+fn says(kind: &Value, msg: &Value) -> String {
+    let kind = kind.as_str().unwrap_or("").replace("needs", "needs you");
+    [kind.as_str(), msg.as_str().unwrap_or("")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ")
+}
+
+/// `ph waiting`: what he was told of and has not settled, by the state of the panes and
+/// not by the log, so that it is the same round as C-a N. The newest first.
+fn waiting(as_json: bool) -> i32 {
+    let s: Value = match client::ask(&client::my_pane(), json!({"op": "state"})) {
+        Ok(t) => serde_json::from_str(&t).unwrap_or_default(),
+        Err(e) => return fail(&e),
+    };
+    let mut all: Vec<Value> = panes(&s).into_iter().filter(|p| p["waiting_since"].is_number()).collect();
+    all.sort_by_key(|p| std::cmp::Reverse(p["waiting_since"].as_i64()));
+    if as_json {
+        println!("{}", Value::Array(all));
+        return 0;
+    }
+    if all.is_empty() {
+        println!("no pane is waiting for you");
+    }
+    for p in &all {
+        let text = |k: &str| p[k].as_str().unwrap_or("").to_string();
+        println!("{:<6} {:<21} {:<8} {:>4}  {}", text("pane"), text("tab_name"), text("state"), find::age(p["waiting_since"].as_i64().unwrap_or(0)), says(&p["kind"], &p["message"]));
+    }
+    0
+}
+
+/// The state's panes as `ls --json` lists them.
+fn panes(s: &Value) -> Vec<Value> {
+    let count = s["tabs"].as_array().map_or(0, Vec::len);
+    // The popup is in no tab: it comes last, as tab 0.
+    let popup = Some(json!({"active": true, "name": "popup", "panes": [s["popup"]]})).filter(|_| s["popup"].is_object());
+    let mut rows = Vec::new();
+    for (i, t) in s["tabs"].as_array().into_iter().flatten().chain(&popup).enumerate() {
+        for p in t["panes"].as_array().into_iter().flatten() {
+            let mut row = json!({
+                "tab": if i < count && t["lead"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true && p["name"] == "lead",
+                "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
+            });
+            // The list has only panes, and this is about one that is gone, so each says it.
+            if !s["stuck"].is_null() {
+                row["stuck"] = s["stuck"].clone();
+            }
+            rows.push(row);
+        }
+    }
+    rows
+}
+
 /// `ph ls`: the session, its tabs and their panes for a person to read, or
 /// with --json a flat list of panes for an agent.
 fn ls(as_json: bool) -> i32 {
@@ -490,33 +583,18 @@ fn ls(as_json: bool) -> i32 {
         Err(e) => return fail(&e),
     };
     let s: Value = serde_json::from_str(v["text"].as_str().unwrap_or("{}")).unwrap_or_default();
+    if as_json {
+        println!("{}", Value::Array(panes(&s)));
+        return 0;
+    }
     // The popup is in no tab: it comes last, as tab 0.
     let popup = Some(json!({"active": true, "name": "popup", "shown": s["popup"]["shown"], "panes": [s["popup"]]})).filter(|_| s["popup"].is_object());
     let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&popup).collect();
     let tabs: Vec<(&Value, &Vec<Value>)> = all.iter().filter_map(|t| Some((*t, t["panes"].as_array()?))).collect();
     let count_tabs = tabs.len() - popup.is_some() as usize;
-    let number = |i: usize| if i < count_tabs { i + 1 } else { 0 };
+    let number = |i: usize| if i < count_tabs && tabs[i].0["lead"] != true { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();
-    if as_json {
-        let stuck = &stuck;
-        let rows = tabs.iter().enumerate().flat_map(|(i, (t, panes))| {
-            panes.iter().map(move |p| {
-                let mut row = json!({
-                    "tab": number(i), "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                    "state": p["shown"], "kind": p["kind"], "message": p["msg"], "children": p["children"], "session": p["session"], "parent": p["parent"],
-                    "focused": focused(t, p), "zoomed": t["zoom"] == p["name"], "temporary": p["temporary"] != "",
-                });
-                // The list has only panes, and this is about one that is gone, so each says it.
-                if !stuck.is_empty() {
-                    row["stuck"] = json!(stuck);
-                }
-                row
-            })
-        });
-        println!("{}", Value::Array(rows.collect()));
-        return 0;
-    }
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
@@ -527,14 +605,17 @@ fn ls(as_json: bool) -> i32 {
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     for (i, (t, panes)) in tabs.iter().enumerate() {
-        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
+        println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["lead"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]));
         for p in panes.iter() {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" });
+            if p["about"] != "" {
+                println!("            {}", text(&p["about"]));
+            }
             // On its own line, so a long question does not hide the columns.
-            let msg: Vec<String> = [text(&p["kind"]), text(&p["msg"])].into_iter().filter(|x| !x.is_empty()).collect();
+            let msg = says(&p["kind"], &p["msg"]);
             if !msg.is_empty() {
-                println!("            {}", msg.join(": "));
+                println!("            {msg}");
             }
         }
     }

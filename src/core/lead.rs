@@ -1,0 +1,137 @@
+// The way in to the lead: the one session that is always a key away, behind the φ at the
+// left of the tab row. ph knows only the command that starts it (`ph lead cmd=...`); what
+// the lead is and what it can do is that command's business.
+//
+// The lead is the pane called `lead`, once there is such a command. The command opens it
+// itself, with `ph new -n lead`, and is over then: so the program can choose its folder and
+// arguments anew each time, or find that the pane is open.
+use super::{Core, PaneId};
+use crate::pty;
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
+
+const LEAD: &str = "lead";
+const UNSET: &str = "no command starts the lead yet: ph lead cmd=COMMAND sets it";
+
+#[derive(Default)]
+pub(super) struct Lead {
+    /// The line for /bin/sh that opens it. Empty: ph has no lead, and a pane of that name is like any other.
+    pub(super) cmd: String,
+    /// The process that runs that line now.
+    starting: Option<i32>,
+    /// The pane he was in before he came to it.
+    from: Option<PaneId>,
+}
+
+impl Core {
+    pub(super) fn lead(&self) -> Option<PaneId> {
+        if self.lead.cmd.is_empty() {
+            return None;
+        }
+        self.panes.values().find(|p| p.name == LEAD).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+    }
+
+    /// Its tab, which is always the last one, and has no number.
+    pub(super) fn lead_tab(&self) -> Option<usize> {
+        self.tab_of(self.lead()?)
+    }
+
+    /// How many tabs have a number: all but the lead's.
+    pub(super) fn numbered(&self) -> usize {
+        self.tabs.len() - self.lead_tab().is_some() as usize
+    }
+
+    /// A new tab goes to the end, and the lead's is behind it again, so that no number changes.
+    pub(super) fn lead_last(&mut self) {
+        if let Some(ti) = self.lead_tab().filter(|ti| ti + 1 < self.tabs.len()) {
+            let front = self.front();
+            let t = self.tabs.remove(ti);
+            self.tabs.push(t);
+            self.cur = front.and_then(|f| self.tab_of(f)).unwrap_or(self.cur);
+        }
+    }
+
+    /// Where he is while that is not the lead, to lead him back there.
+    pub(super) fn note_place(&mut self) {
+        if self.lead_tab() != Some(self.cur) {
+            self.lead.from = self.front();
+        }
+    }
+
+    /// Where he goes if the lead's pane `id` closes in front of him.
+    pub(super) fn after_lead(&self, id: PaneId) -> Option<PaneId> {
+        self.lead.from.filter(|_| self.lead() == Some(id) && self.front() == Some(id))
+    }
+
+    /// A click on φ, `C-a g`, `M-0` and `ph lead`: to the lead, which is started if it is not
+    /// open, and from it back to where he was. Says what is in front then.
+    pub(super) fn go_lead(&mut self) -> Result<String, String> {
+        if self.lead.cmd.is_empty() {
+            self.say(LEAD, UNSET.into());
+            return Err(UNSET.into());
+        }
+        self.close_popup();
+        self.note_place();
+        let to = match self.lead() {
+            None => return self.start_lead().inspect_err(|e| self.say(LEAD, e.clone())),
+            Some(id) if self.lead_tab() != Some(self.cur) => id,
+            Some(_) => match self.lead.from.filter(|p| self.tab_of(*p).is_some()).or(self.tabs.first().filter(|_| self.numbered() > 0).map(|t| t.active)) {
+                Some(p) => p,
+                None => return Err("there is no other tab to go back to".into()),
+            },
+        };
+        self.focus_pane(to);
+        Ok(self.name_of(Some(to)))
+    }
+
+    fn start_lead(&mut self) -> Result<String, String> {
+        if self.lead.starting.is_some() {
+            return Err("the lead is being started".into());
+        }
+        let dir = self.dir().ok_or("ph has no folder to start the lead from")?;
+        let failed = |e: std::io::Error| format!("cannot start the lead: {e}");
+        let out = std::fs::File::create(format!("{dir}/lead.log")).map_err(failed)?;
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", &self.lead.cmd]).current_dir(&self.cfg.dir).process_group(0);
+        cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
+        cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
+        self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);
+        self.say(LEAD, "starting the lead".into());
+        Ok("starting the lead".into())
+    }
+
+    /// A program ended: was it what starts the lead? Then he is with the lead, or hears why not.
+    pub(super) fn lead_started(&mut self, pid: i32, status: &str) -> bool {
+        if self.lead.starting != Some(pid) {
+            return false;
+        }
+        self.lead.starting = None;
+        if let Some(id) = self.lead() {
+            if self.lead_tab() != Some(self.cur) {
+                self.focus_pane(id);
+            }
+        } else {
+            let said = self.dir().and_then(|d| std::fs::read(format!("{d}/lead.log")).ok()).unwrap_or_default();
+            let said = String::from_utf8_lossy(&said).lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.chars().filter(|c| !c.is_control()).collect());
+            let why: String = said.unwrap_or_else(|| format!("its command ended with {status} and opened no pane called {LEAD}"));
+            self.say(LEAD, format!("the lead did not start: {why}"));
+        }
+        self.dirty = true;
+        true
+    }
+
+    pub(super) fn stop_starting_lead(&mut self) {
+        if let Some(pid) = self.lead.starting.take() {
+            pty::kill_group(pid, libc::SIGKILL);
+        }
+    }
+
+    /// `cmd=COMMAND`, kept with the other settings; empty for no lead.
+    pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
+        let cmd = words.strip_prefix("cmd=").ok_or_else(|| format!("{words:?} is not a setting of the lead; there is cmd=COMMAND"))?;
+        self.stop_starting_lead(); // one that never ends would keep this one from starting
+        self.lead.cmd = cmd.trim().into();
+        self.relayout();
+        Ok(if self.lead.cmd.is_empty() { "ph has no lead now".into() } else { format!("a click on φ, C-{} g, M-0 or ph lead starts it: {}", self.leader, self.lead.cmd) })
+    }
+}

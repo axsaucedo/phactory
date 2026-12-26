@@ -330,7 +330,7 @@ impl Core {
     /// does not exit.
     pub(super) fn run_turns(&mut self, id: PaneId) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let (state, behind) = (p.state.as_str(), p.behind);
+        let (state, behind) = (p.own.0.as_str(), p.behind);
         let Some(l) = p.run.as_mut().filter(|l| l.exit.is_none()) else { return };
         // Not idle: that is a turn he broke off, to tell it something else.
         let ended = behind == 0 && matches!(state, "done" | "error");

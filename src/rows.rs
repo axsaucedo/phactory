@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct Row {
     /// Which tab, from 0, and what it is called. The popup is in none.
     pub tab: usize,
+    /// It is the lead's, which has the number 0.
+    pub lead: bool,
     pub tab_name: String,
     pub id: PaneId,
     pub pane: String,
@@ -27,6 +29,8 @@ pub struct Row {
     pub temporary: bool,
     pub state: String,
     pub waits: bool,
+    /// What its session is about and where it ends (`ph about`).
+    pub about: String,
     /// What it asks or is doing, in its own words.
     pub says: String,
     /// How long it has been in its state.
@@ -36,6 +40,11 @@ pub struct Row {
 }
 
 impl Row {
+    /// The number of its tab, as he sees it.
+    pub fn number(&self) -> usize {
+        if self.lead { 0 } else { self.tab.wrapping_add(1) }
+    }
+
     /// Whether it is of the kind asked for and has every word.
     pub fn is(&self, f: &Filter) -> bool {
         self.is_in("", f)
@@ -44,7 +53,7 @@ impl Row {
     /// The same, where the project it is in can have the words too.
     pub fn is_in(&self, project: &str, f: &Filter) -> bool {
         let temporary = if self.temporary { "temporary" } else { "" };
-        let all = [self.name.as_str(), &self.tab_name, &self.pane, &self.program, &self.folder, &self.state, &self.says, temporary, project].join(" ").to_lowercase();
+        let all = [self.name.as_str(), &self.tab_name, &self.pane, &self.program, &self.folder, &self.state, &self.about, &self.says, temporary, project].join(" ").to_lowercase();
         f.fits(&self.agent, &self.path) && f.words.iter().all(|w| all.contains(w.as_str()))
     }
 }
@@ -141,6 +150,8 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a n", On::Any, "ph focus --tab next", "next tab"),
     k("C-a 1 .. 9", On::Read, "ph focus --tab N", "go to a tab by its number"),
     k("M-1 .. 9", On::Read, "ph focus --tab N", "the same without the prefix"),
+    k("C-a g", On::Any, "ph lead", "the lead: open it or go to it, and from it back to where you were; a click on φ too"),
+    k("M-0", On::Any, "ph lead", "the same without the prefix"),
     k("C-Tab", On::Any, "ph focus --tab next", "next tab, without the prefix"),
     k("C-S-Tab", On::Any, "ph focus --tab previous", "previous tab, without the prefix"),
     k("C-h", On::Any, "ph move left PANE", "go to the pane on the left (Vim's splits first), round through the sidebar if it is open"),
@@ -252,15 +263,21 @@ const VIEWED_JSON: &str = r#"{"pane":"p5","notes":"/path/notes/plan-1.txt"}"#;
 pub const COMMANDS: &[Command] = &[
     c(PERSON, "attach", "", "", "attach, starting the daemon if it is not running; so does ph alone"),
     c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
-    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
-    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--env NAME=VALUE]... [--no-focus] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --env gives the program a variable, which the pane has again after a restart: the value is saved in plain text in layout.json, so never a password or a key. Its own options come before COMMAND; -- ends them"),
+    c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","waiting_since":1798229289,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","lead":false,"focused":false,"zoomed":false,"temporary":false}]"#, "every pane: its tab, program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether it is the lead, the session behind the φ (lead; its tab is 0), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
+    c(LOOK, "waiting", "a line for each: pane, tab, state, for how long, and what it says", "as ph ls for these, with waiting_since in seconds, as date +%s", "who waits for the owner, the newest first: what he was told of and has not settled. It asks something, says that it needs him (ph needs), has failed, or has finished and he has not looked yet. C-a N goes to one after the other"),
+    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--about TEXT] [--env NAME=VALUE]... [--no-focus] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --about is as ph about. --env gives the program a variable, which the pane has again after a restart: the value is saved in plain text in layout.json, so never a password or a key. Its own options come before COMMAND; -- ends them"),
     c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [--env NAME=VALUE]... [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
     c(OPEN, "view [--split | --tab] [--line N] FILE", VIEWED, VIEWED_JSON, "a file for him to read, in a popup or beside this pane: Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line \"no notes\", or, if he did not close it himself, with \"closed early: \" and why as the last line. HTML and pictures open outside of ph"),
     c(OPEN, "view --diff REF [FILE]", VIEWED, VIEWED_JSON, "what has changed since a commit, in the same way. A diff and code take no notes, so their file only says that he has closed them"),
     c(OPEN, "view --print [--all] [FILE]", "the page", "", "Markdown as a page into the output here, as cat would, also from a pipe; the first 240 rows, or --all. In a terminal without pictures it is coloured text"),
+    c(LOOK, "about [<pane>] TEXT", "", "", "say in one line what the session in a pane (default: this one) is about and where it ends: \"round 3, ends at the ADRs\". It stands under the pane in the sidebar, the overview and ph ls until it is changed; an empty TEXT takes it away. TEXT in quotes"),
     c(TYPE, "send <pane> [TEXT] [--key KEY]... [--enter]", "", "", "type TEXT into a pane, then press the keys, then Enter with --enter. KEY is Enter, Escape, Tab, Space, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown or a character, with C-, M- or S- before it: C-c, S-Tab"),
+    c(TYPE, "tell <pane>... TEXT", "for each pane its name and taken (its agent began a turn with it) or queued (it was busy, and has it when its turn ends)", r#"[{"pane":"p7","answer":"taken","why":""},{"pane":"p9","answer":"","why":"no such pane p9"}]"#, "a message for the agents in these panes, typed and submitted in one step, with who sends it on its first line. Nothing is typed where a question is open, where the owner typed in the last 10 seconds, or where no agent runs: that pane is named with the reason, the others get it, and the exit code is 1. A session that needs the owner (ph needs) gets it, and needs him still. TEXT in quotes, of any length"),
+    c(TYPE, "tell <pane> --yes LINE TEXT", "the same", "the same", "a yes in the owner's name, only from the lead's own pane, and only if the Who line of mandate.md in ph's folder names \"the lead\" and it has a line with that number; only the owner writes that file. It adds a line to mandate-ledger.md beside it (when, who asked, what, which line) and tells that session to read the mandate for itself. Else nothing is sent"),
     c(TYPE, "read <pane> [--history]", "the text", r#"{"text":"..."}"#, "the pane's visible text (--history: scrollback too)"),
-    c(TYPE, "wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]", "the state or the text that ended it; with several panes a line for each, its name first", r#"[{"pane":"p5","state":"done","text":false,"ok":true}]"#, "wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout"),
+    c(TYPE, "wait <pane>... [--state S[,S2]] [--text TEXT] [--any | --all] [--timeout SECS]", "the state or the text that ended it; with several panes a line for each, its name first", r#"[{"pane":"p5","state":"done","text":false,"ok":true}]"#, "wait until one of the panes (--all: every one) is in one of the states (default: done,blocked,error), or has TEXT on its screen. A session that needs the owner (ph needs) is blocked to it, also while it works, and the reason is printed. The states are those of ph ls: working blocked done idle error unknown none. After ph send it waits for what comes of that, not for the state from before. It ends at once, with exit 1, if a pane is closed, its agent quit or its program failed; and on the timeout"),
+    c(TYPE, "needs REASON | --done", "", "", "say that your session needs the owner, and for what, in one line: he is told, and REASON stands on your row until he types Enter in your pane. Also while you go on working. --done takes it back, when it is settled in another way"),
+    c(TYPE, "wait --any [--since NUMBER] [--stall SECS] [--timeout SECS]", "a line for each thing that happened (p5 done, p7 blocked: permission: edit main.go), then a line with the number to go on from: since 1798229289000", r#"{"since":1798229289000,"events":[{"pane":"p7","why":"blocked","kind":"permission","message":"edit main.go"}]}"#, "wait for all other panes at once, for whoever leads other sessions: until an agent is done, blocked, failed, quit, closed, needs the owner (p5 needs: 3 decisions wait, also while it works) or is stalled, which is that it works for 1800 seconds, or SECS, with no turn ended, no commit in the repository or worktree it is in, and no worker of its own started or finished. With --since and the number of the last answer it ends at once if something has happened after that, so nothing is lost between two waits"),
     c(TYPE, "copied", "the text", r#"{"text":"..."}"#, "what was last copied in ph, with the mouse or in copy mode"),
     c(ARRANGE, "close <pane>...", "", "", "close panes and end their programs; a temporary one is discarded, and held for a day"),
     c(ARRANGE, "close-tab <tab>", "", "", "close every pane in a tab, by its number"),
@@ -294,10 +311,12 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
     c(PERSON, "keys prefix=C-b", "the prefix", "", "the key before most of ph's own, kept for next time: ctrl and a letter, but for h i j k l m. Pressed twice it goes to the program"),
+    c(PERSON, "lead", "the pane in front then", "", "go to the lead, the one session that is always behind the φ at the left of the tab row, or start it; from it, back to where you were. The same as C-a g, M-0 and a click on φ"),
+    c(PERSON, "lead cmd=COMMAND", "what it is now", "", "the command that starts the lead, kept for next time; without one there is none. It runs outside of any pane, has to open the pane called lead (cmd='ph new -n lead claude') and then end. An empty one takes it away"),
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "look [glow=high sidebar=on ...]", "every setting", r#"{"sidebar":"on","theme":"...","pins":["/path"]}"#, "how ph looks: what is set and what there is to choose from, or change some of it at once, kept for next time"),
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),
-    c(PERSON, "notify [mode=on wait=10 ...]", "every setting", r#"{"settings":{"mode":"log"},"sent":3}"#, "notifications when an agent needs you: what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither. Where you are and what you look at makes no difference"),
+    c(PERSON, "notify [mode=on wait=10 ...]", "every setting", r#"{"settings":{"mode":"log"},"sent":3}"#, "notifications when an agent needs you: what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither. What is in the tab in front of you has none"),
     c(PERSON, "notify log [--since 7d]", "one a line", "a list of them", "what was sent or would have been, and what not and why"),
     c(PERSON, "notify install [APP]", "", "", "is ph setup --notify; with APP, the app from there"),
     c(PERSON, "notify test", "", "", "one notification now"),
@@ -307,7 +326,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup minimal|standard|full", "", "", "the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is"),
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; before you have set anything up also what each would change. Changes nothing"),
-    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify three hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
+    c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify four hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "plugins", "for each its name and about line, what it has, and a line for each problem", r#"[{"name":"todo","about":"...","folder":"/path","command":"ph todo","key":"C-a t","opens":["gltf"],"problems":["..."]}]"#, "the plugins in ~/.ph/plugins (docs/plugins.md): the command, the key and the kinds of file that each one has, and what is wrong with its plugin.conf, its programs or its key, with what to do about it"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),

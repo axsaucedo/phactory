@@ -504,22 +504,29 @@ impl Core {
                     c.1 += 1;
                 }
             }
+            // One that needs him while it works counts as both.
+            counts[0].1 += ids.iter().filter_map(|id| self.panes.get(id)).filter(|p| p.state == "working" && p.waits()).count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
+        // The φ is the lead's tab. It calls him as well while the lead needs him and works on.
+        let needs = self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
+        let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (if needs { "blocked" } else { draw::roll(&t) }, t.active));
         let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
         // The tab in front comes into view when another one is, or the row is another one.
         let now = (self.cur, tabs.len(), cols);
         let show = self.row.last.take().or((self.row.shown != now).then_some(self.cur));
-        let bar = draw::tab_bar(&mut top, &tabs, self.prefix, (self.row.first, show), &brush);
+        let bar = draw::tab_bar(&mut top, &tabs, lead, self.prefix, (self.row.first, show), &brush);
         (self.row.first, self.row.end, self.row.shown) = (bar.seen.0, bar.seen.1, now);
         self.tab_spans = bar.tabs.iter().map(|t| (t.from, t.to)).collect();
+        self.logo = bar.logo;
+        let in_lead = lead.is_some_and(|l| l.1);
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: self.cur, row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1], tab: if in_lead { fx::IN_LEAD } else { self.cur }, lead: lead.map(|l| l.0), row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
-            let state = v.marks.iter().map(|m| m.0).max_by_key(|s| draw::rank(s)).unwrap_or("none");
+            let state = draw::roll(v);
             // The two columns of `+3` have the place of one logo or of two.
             let more = if v.more == 0 { 0 } else if bar.apart { 1 } else { 2 };
             let mut marks: Vec<_> = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n("none", more)).collect();
@@ -533,7 +540,7 @@ impl Core {
         let focus = if self.list.is_some() { None } else if self.side_keys.is_some() { Some(SIDE) } else { self.focus() };
         let mut glide = None;
         if !shader || self.cur >= fx::MAX_TABS {
-            let span = self.tab_spans.get(self.cur).copied().unwrap_or_default();
+            let span = if in_lead { (0, bar.logo) } else { self.tab_spans.get(self.cur).copied().unwrap_or_default() };
             if self.row.rolled {
                 self.front.1 = span;
             }

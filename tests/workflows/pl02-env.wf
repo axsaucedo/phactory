@@ -31,4 +31,4 @@ term U 120 40
 phrun N popup --env WORDS=pop /bin/sh -c "echo got $WORDS; read x"
 expect N.code=0 U.screen~="got pop"
 phrun H help new
-expect H.out~="the value is saved in plain"
+expect H.out~="layout.json"

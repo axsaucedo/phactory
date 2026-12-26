@@ -153,7 +153,7 @@ fn recent(changed: i64) -> f64 {
     8.0 * 0.5f64.powf((index::now() - changed).max(0) as f64 / (30.0 * 86400.0))
 }
 
-fn age(t: i64) -> String {
+pub fn age(t: i64) -> String {
     let s = (index::now() - t).max(0);
     match s {
         0..60 => "now".into(),
@@ -407,7 +407,7 @@ fn palette(q: &Query) -> Vec<Hit> {
             }
             live.sort_by_key(|r| (!r.waits, r.front, r.tab)); // he is in the one in front
             let row = |r: &Row| {
-                let tab = if r.tab == usize::MAX { "in the popup".into() } else { format!("tab {}", r.tab + 1) };
+                let tab = if r.tab == usize::MAX { "in the popup".into() } else { format!("tab {}", r.number()) };
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
                 let many = if r.children > 0 { format!("+{}", r.children) } else { String::new() };
                 let more: Vec<&str> = [&r.folder, &tab, &r.says, &many, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();

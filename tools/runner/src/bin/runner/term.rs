@@ -461,6 +461,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".popup.works".into(), (w[23] >> 2 & 1).to_string());
     key(".chosen".into(), (w[23] >> 3 & 1).to_string());
     key(".logo".into(), (w[16] & 0x3f).to_string());
+    key(".lead".into(), if w[229] >> 5 & 1 == 0 { "none".into() } else { format!("{}{}", name_of(w[229]), if w[229] >> 4 & 1 == 1 { " in front" } else { "" }) });
     key(".roll".into(), if w[16] >> 6 & 1 == 1 { ((((w[20] << 8) as i32) >> 8) as f64 / 256.0).to_string() } else { "0".into() });
     key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".counts".into(), format!("{} {}", (w[231] >> 14) as f64 / 64.0, (w[231] >> 4 & 0x3ff) as f64 / 64.0));

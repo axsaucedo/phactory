@@ -8,18 +8,21 @@
 // stream output through a per-client queue with a byte budget.
 //
 // The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
-// children.rs, pane.rs, keys.rs, list.rs, popup.rs, render.rs, requests.rs, saved.rs, temp.rs, views.rs. Same struct, same thread; they
+// children.rs, pane.rs, keys.rs, lead.rs, list.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
 mod keys;
+mod lead;
 mod list;
+mod news;
 mod pane;
 mod popup;
 mod render;
 mod requests;
 mod saved;
+mod tell;
 mod temp;
 mod views;
 
@@ -37,6 +40,8 @@ use crate::vt::Mode;
 use crate::pty;
 use crate::rows;
 use keys::Drag;
+use lead::Lead;
+use children::NEEDS;
 use list::{List, Side};
 use pane::{LEARN_AFTER, Pane, cursor_shape};
 use popup::Popup;
@@ -145,8 +150,10 @@ pub struct Core {
     cfg: Config,
     tx: Sender<Msg>,
     panes: BTreeMap<PaneId, Pane>,
+    /// In the order of their numbers, and the lead's, which has none, at the end (lead.rs).
     tabs: Vec<Tab>,
     cur: usize,
+    lead: Lead,
     ui_cols: u16,
     ui_rows: u16,
     clients: i64,
@@ -191,8 +198,13 @@ pub struct Core {
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
     tab_spans: Vec<(i32, i32)>,
+    /// And the φ before them, the way in to the lead.
+    logo: i32,
     row: TabRow,
     waits: Vec<Wait>,
+    tells: Vec<tell::Tell>,
+    /// What happened to the agents, for `ph wait --any`.
+    news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
@@ -272,6 +284,7 @@ impl Core {
             panes: BTreeMap::new(),
             tabs: Vec::new(),
             cur: 0,
+            lead: Lead::default(),
             ui_cols: 120,
             ui_rows: 40,
             clients: 0,
@@ -301,8 +314,11 @@ impl Core {
             typist: None,
             repeat: None,
             tab_spans: Vec::new(),
+            logo: 0,
             row: TabRow::default(),
             waits: Vec::new(),
+            tells: Vec::new(),
+            news: news::News::new(),
             log: None,
             last: None,
             jumped: None,
@@ -507,6 +523,10 @@ impl Core {
                 self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
                 self.wait(*r, reply)
             }
+            Msg::Req(r, _, reply) if r.op == "tell" => {
+                self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": r.pane, "len": r.text.len()}));
+                self.tell(*r, reply)
+            }
             Msg::Req(r, _, reply) if r.op == "advance" && self.ahead.is_none() && std::env::var_os("PH_NOW_FILE").is_some() => {
                 self.ahead = Some((Duration::from_millis(r.a.max(0) as u64), r.data, reply));
             }
@@ -558,6 +578,7 @@ impl Core {
             Msg::Shutdown => {
                 if self.shutting.is_none() {
                     self.shutting = Some(Instant::now());
+                    self.stop_starting_lead();
                     let ids: Vec<PaneId> = self.panes.keys().copied().collect();
                     for id in ids {
                         self.close_pane(id);
@@ -566,12 +587,13 @@ impl Core {
             }
             Msg::PtyOut(..) => {}
         }
+        self.note_place();
         self.come_back();
     }
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -591,6 +613,7 @@ impl Core {
             self.learn(id);
         }
         self.end_waits();
+        self.go_on_telling();
         if self.behind_due.is_some_and(|t| now >= t) {
             self.behind_due = None;
             self.dirty = true;
@@ -602,7 +625,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id);
+                self.notify.judge(id, self.sees(id));
             }
             self.save(); // which notifications are up
         }
@@ -906,11 +929,15 @@ impl Core {
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.notify.closed(id);
+            if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+                self.event(id, "closed", String::new());
+            }
             self.end_run(id, None, "its pane was closed");
         } else {
             self.keep_log(id);
         }
         self.end_notes(id, self.shutting.map(|_| "ph stopped"));
+        let back = self.after_lead(id);
         let Some(p) = self.panes.remove(&id) else { return };
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
@@ -936,6 +963,9 @@ impl Core {
             return;
         }
         self.remove_from_layout(id);
+        if let Some(b) = back.filter(|b| self.tab_of(*b).is_some()) {
+            self.focus_pane(b);
+        }
         if self.tabs.is_empty() {
             self.close_popup(); // nothing is left for it to float over
             self.side_keys = None;
@@ -949,8 +979,9 @@ impl Core {
             self.tabs.remove(ti);
             if ti < self.cur {
                 self.cur -= 1;
+            } else if ti == self.cur {
+                self.cur = ti.min(self.numbered().saturating_sub(1)); // not to the lead, if there is another
             }
-            self.cur = self.cur.min(self.tabs.len().saturating_sub(1));
         } else if let Some(took) = t.root.remove(id)
             && t.active == id
         {
@@ -968,7 +999,7 @@ impl Core {
             }
             return;
         }
-        if self.checked(pid, &status) {
+        if self.lead_started(pid, &status) || self.checked(pid, &status) {
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
@@ -1051,8 +1082,11 @@ impl Core {
 
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
-        if tab < 0 || tab as usize > self.tabs.len() {
+        if tab < 0 || tab as usize > self.numbered() {
             return Err(format!("no tab {tab}"));
+        }
+        if tab > 0 && self.lead() == Some(id) {
+            return Err("the lead keeps a tab of its own".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {
@@ -1103,7 +1137,7 @@ impl Core {
 
     /// Move tab `tab` to position `to` (both 1-based); the tab in front stays in front.
     fn move_tab(&mut self, tab: i64, to: i64) -> Result<(), String> {
-        let n = self.tabs.len() as i64;
+        let n = self.numbered() as i64;
         if tab < 1 || tab > n || to < 1 || to > n {
             return Err(format!("tabs are numbered 1 to {n}"));
         }
@@ -1138,6 +1172,13 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
+    /// He has this pane before him, with the focus or beside the one that has it: none is
+    /// announced (notify.rs). What floats over a tab hides it: a popup, a zoomed pane.
+    fn sees(&self, id: PaneId) -> bool {
+        let beside = self.popup.is_none() && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(id), |z| z == id));
+        self.front().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
+    }
+
     /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
@@ -1149,7 +1190,9 @@ impl Core {
         // the titles of their panes do it.
         let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
         let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: p.state.clone(), kind: p.kind.clone(), msg, face: draw::label(&p.state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
+        // What it needs him for does not wait for the end of its turn.
+        let state = if p.kind == NEEDS { "blocked" } else { p.state.as_str() };
+        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: state.into(), kind: p.kind.clone(), msg, face: draw::label(state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
         self.notify.changed(id, e);
     }
 
@@ -1165,8 +1208,13 @@ impl Core {
             (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
             (_, "blocked") => self.set_status(id, state, kind, msg),
             _ => {
-                p.behind = 0;
-                self.set_status(id, state, kind, msg);
+                // All that ran behind it has ended and no turn came of that: the end of its
+                // work, which nobody was told of when it replied.
+                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, "done" | "idle");
+                if over {
+                    p.state = "working".into();
+                }
+                self.set_status(id, if over { "done" } else { state }, kind, msg);
             }
         }
         self.run_turns(id);
@@ -1199,6 +1247,11 @@ impl Core {
         p.own = (state.into(), msg.into(), kind.into());
         if state == "none" || p.pid == 0 {
             p.children.clear();
+            // Nobody is left to hear his answer, unless the agent is on its way back.
+            if !p.resuming {
+                p.needs.clear();
+                p.prompt.clear();
+            }
         }
         self.settle(id);
     }
@@ -1215,10 +1268,13 @@ impl Core {
         if p.state == state && p.kind == kind && p.msg == msg {
             return;
         }
+        // He was told of that already, while it still worked.
+        let same = kind == NEEDS && p.kind == kind && p.msg == msg;
         p.msg = msg.into();
         if p.state == state && p.kind == kind {
-            if state == "blocked" {
+            if state == "blocked" || kind == NEEDS {
                 self.tell_notify(id, false); // it asks something else
+                self.turned(id, "blocked");
             }
             return;
         }
@@ -1228,10 +1284,11 @@ impl Core {
             p.since = Instant::now();
         }
         p.asked = None;
-        p.state = state.into();
+        let was = std::mem::replace(&mut p.state, state.into());
         p.kind = kind.into();
         p.learn_due = Some(Instant::now());
         match state {
+            _ if kind == NEEDS => p.unseen = false, // it waits since it said so
             "blocked" => {
                 p.waiting = Instant::now();
                 p.unseen = false;
@@ -1251,7 +1308,10 @@ impl Core {
             }
         }
         self.drop_subs(dropped);
-        self.tell_notify(id, stranger);
+        if !same {
+            self.tell_notify(id, stranger);
+        }
+        self.turned(id, &was);
     }
 
     fn mark_seen(&mut self) {
@@ -1300,7 +1360,7 @@ impl Core {
 
     fn switch_tab(&mut self, a: i64, b: i64) {
         self.back = None;
-        let n = self.tabs.len() as i64;
+        let n = self.numbered() as i64;
         if n == 0 {
             return;
         }
@@ -1308,7 +1368,9 @@ impl Core {
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
-            self.cur = ((self.cur as i64 + b.signum()).rem_euclid(n)) as usize;
+            // From the lead, which is before the first and after the last.
+            let cur = if self.cur as i64 == n && b > 0 { -1 } else { self.cur as i64 };
+            self.cur = (cur + b.signum()).rem_euclid(n) as usize;
         }
         self.mark_seen();
         self.focus_moved(old);
@@ -1385,6 +1447,7 @@ impl Core {
     }
 
     fn relayout(&mut self) {
+        self.lead_last();
         // Zoom ends when the focus moves off the zoomed pane (a movement
         // key, a split, a close) or it is alone, as tmux unzooms.
         for t in &mut self.tabs {

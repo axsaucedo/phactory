@@ -1,0 +1,148 @@
+// What happened to the agents, numbered, and `ph wait --any`, which ends on the next of
+// it: how one session follows all others without asking again and again. Not here: the
+// wait itself and the one for panes that are named (requests.rs).
+use super::children::NEEDS;
+use super::pane::Pane;
+use super::requests::Wait;
+use super::Core;
+use crate::clock::Instant;
+use crate::layout::PaneId;
+use crate::proto::{Reply, Req};
+use std::collections::VecDeque;
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// More than happens between two waits.
+const KEPT: usize = 1000;
+
+struct Event {
+    number: u64,
+    pane: String,
+    /// Which pane closed it, if one did: that is no news to itself.
+    by: String,
+    why: &'static str,
+    kind: String,
+    message: String,
+}
+
+/// The events, the latest last. They are not saved. A daemon counts from the time it
+/// starts at, in ms, so a number from the one before it is older than all of its own.
+pub(super) struct News {
+    first: u64,
+    last: u64,
+    events: VecDeque<Event>,
+}
+
+impl News {
+    pub(super) fn new() -> News {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        News { first: now, last: now, events: VecDeque::new() }
+    }
+}
+
+/// `ph wait --any`: who asks, the number of the last event it knows, and after how long
+/// an agent that works without a step forward has stalled.
+pub(super) struct Any {
+    from: String,
+    since: u64,
+    stall: Duration,
+}
+
+impl Core {
+    pub(super) fn any(&self, r: &Req) -> Any {
+        Any { from: r.from.clone(), since: if r.since > 0 { r.since } else { self.news.last }, stall: Duration::from_millis(r.stall_ms.max(1) as u64) }
+    }
+
+    pub(super) fn event(&mut self, id: PaneId, why: &'static str, message: String) {
+        let Some(p) = self.panes.get(&id) else { return };
+        self.news.last += 1;
+        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: p.closer.clone(), why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
+        if self.news.events.len() > KEPT {
+            self.news.first = self.news.events.pop_front().map_or(0, |e| e.number);
+        }
+    }
+
+    /// A pane goes from state `was` to the one it is in now.
+    pub(super) fn turned(&mut self, id: PaneId, was: &str) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let why = match (was, p.state.as_str()) {
+            (_, "blocked") => "blocked",
+            (_, "error") => "failed",
+            (_, "done") | ("working", "idle") => "done",
+            ("working" | "blocked", "none") => "quit",
+            _ => return,
+        };
+        self.event(id, why, p.msg.clone());
+    }
+
+    /// What this wait has to tell, if anything: the events after the last it knows, and
+    /// the number to go on from.
+    pub(super) fn any_news(&self, a: &Any) -> Option<Reply> {
+        let of = |e: &Event| serde_json::json!({"pane": e.pane, "why": e.why, "kind": e.kind, "message": e.message});
+        let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (e.by.is_empty() || e.by != a.from)).map(of).collect();
+        if a.since < self.news.first {
+            events.insert(0, serde_json::json!({"pane": "", "why": "unknown", "kind": "", "message": "ph was restarted since that number, or too much has happened: look at ph ls"}));
+        }
+        (!events.is_empty()).then(|| Reply::text(serde_json::json!({"since": self.news.last, "events": events}).to_string()))
+    }
+
+    /// The number to go on from, for a wait that ran out of time.
+    pub(super) fn latest(&self) -> u64 {
+        self.news.last
+    }
+
+    /// Agents that have worked for as long as a wait allows, with no turn ended, no commit
+    /// and no worker started or finished, each told once. What they print is no measure: Claude
+    /// Code shows a clock that runs, also when nothing else does.
+    pub(super) fn find_stalled(&mut self) {
+        let Some(limit) = self.shortest() else { return };
+        let late: Vec<PaneId> = self.panes.values().filter(|p| stands(p).is_some_and(|t| Instant::now() >= t + limit)).map(|p| p.id).collect();
+        for id in late {
+            // Looked at only now: its limit starts again from a commit made since.
+            let commit = self.panes.get(&id).and_then(|p| committed(&self.fg_info(p).cwd));
+            let Some(p) = self.panes.get_mut(&id) else { continue };
+            if let Some(ago) = commit.filter(|ago| *ago < progress(p).elapsed()) {
+                p.worker = Some(progress(p) + (progress(p).elapsed() - ago));
+                if ago < limit {
+                    continue;
+                }
+            }
+            let for_ = progress(p).elapsed().as_secs();
+            p.stalled = Some(progress(p));
+            let how = if for_ < 120 { format!("{for_} seconds") } else { format!("{} minutes", for_ / 60) };
+            self.event(id, "stalled", format!("works for {how} with no turn ended and no worker started or finished"));
+        }
+    }
+
+    /// When the next one has stalled.
+    pub(super) fn stall_due(&self) -> Option<Instant> {
+        let limit = self.shortest()?;
+        self.panes.values().filter_map(stands).min().map(|t| t + limit)
+    }
+
+    fn shortest(&self) -> Option<Duration> {
+        self.waits.iter().filter_map(|w: &Wait| w.any.as_ref()).map(|a| a.stall).min()
+    }
+}
+
+/// How long ago the last commit was made in the repository or worktree that a folder is in:
+/// git writes a line in this log for each. It does for a checkout too, which is a step as well.
+fn committed(folder: &str) -> Option<Duration> {
+    let git = Path::new(folder).ancestors().map(|d| d.join(".git")).find(|g| g.exists())?;
+    // A worktree's .git is a file: "gitdir: <its own folder in the repository>".
+    let git = match std::fs::read_to_string(&git) {
+        Ok(t) => git.parent()?.join(t.trim().strip_prefix("gitdir: ")?),
+        Err(_) => git,
+    };
+    std::fs::metadata(git.join("logs/HEAD")).ok()?.modified().ok()?.elapsed().ok()
+}
+
+/// When its agent last took a step that ph can see.
+fn progress(p: &Pane) -> Instant {
+    p.worker.map_or(p.since, |w| w.max(p.since))
+}
+
+/// The same for one that works and was not told to have stalled since.
+fn stands(p: &Pane) -> Option<Instant> {
+    (p.state == "working" && p.stalled != Some(progress(p))).then(|| progress(p))
+}

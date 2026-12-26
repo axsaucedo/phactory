@@ -2,7 +2,7 @@
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
-use super::children::Child;
+use super::children::{Child, NEEDS};
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::agents::{self, Session};
@@ -190,6 +190,10 @@ pub struct Pane {
     /// What its agent said last of itself: state, message, kind.
     pub(super) own: (String, String, String),
     pub(super) children: Vec<Child>,
+    /// What waits for him apart from its agent's state: what its session said that it needs
+    /// him for (`ph needs`), and a prompt that only a hook tells of. Empty for none.
+    pub(super) needs: String,
+    pub(super) prompt: String,
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,
     pub unseen: bool,
@@ -198,6 +202,14 @@ pub struct Pane {
     pub(super) waiting: Instant,
     /// When it came into the state it reports.
     pub(super) since: Instant,
+    /// What the session in it is about and where it ends, in one line (`ph about`).
+    pub(super) about: String,
+    /// When a worker of its agent last came or went, or it was found to have committed, and
+    /// the step forward after which it was told to have stalled (news.rs).
+    pub(super) worker: Option<Instant>,
+    pub(super) stalled: Option<Instant>,
+    /// The pane that is closing it.
+    pub(super) closer: String,
     pub exit: String,
     pub(super) copy: Option<Copy>,
     /// What the mouse is selecting, or has just copied. Not a mode: no key
@@ -253,6 +265,8 @@ pub struct Pane {
     /// Something was sent to it, and it has not changed its state since: that is the
     /// state from before, which nobody who sent something waits for.
     pub(super) asked: Option<Instant>,
+    /// When the owner last typed in it.
+    pub(super) typed: Option<Instant>,
     /// What runs in front, for drawing. None until a frame needs it.
     pub(super) fg: Option<Fg>,
     /// The pane printed since `fg` was looked up, so it may be another now.
@@ -383,9 +397,15 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
+    /// Its agent shows a question, which anything typed there could answer. One whose session
+    /// only said that it needs him is at its usual input, or works.
+    pub(super) fn at_prompt(&self) -> bool {
+        self.state == "blocked" && self.kind != NEEDS
+    }
+
     /// It waits for the owner: what the status line counts and C-a N visits.
     pub(super) fn waits(&self) -> bool {
-        matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen)
+        matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen) || self.kind == NEEDS
     }
 
     /// While not live: how many rows back the view is, and of how many. A
@@ -517,11 +537,15 @@ impl Core {
                 state: "none".into(),
                 kind: String::new(),
                 own: ("none".into(), String::new(), String::new()),
-                children: Vec::new(),
+                children: Vec::new(), needs: String::new(), prompt: String::new(),
                 count: 0,
                 unseen: false,
                 waiting: Instant::now(),
                 since: Instant::now(),
+                about: String::new(),
+                worker: None,
+                stalled: None,
+                closer: String::new(),
                 exit: String::new(),
                 copy: None,
                 sel: None,
@@ -546,6 +570,7 @@ impl Core {
                 had: false,
                 quit: false,
                 asked: None,
+                typed: None,
                 fg: None,
                 fg_old: false,
                 project,

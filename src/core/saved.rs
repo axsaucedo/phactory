@@ -59,6 +59,8 @@ struct SavedPane {
     #[serde(default)]
     parent: String,
     #[serde(default)]
+    about: String,
+    #[serde(default)]
     by: PaneId,
     /// The automation it ran, and whether that run went on.
     #[serde(default)]
@@ -71,11 +73,14 @@ struct SavedPane {
     /// That of its agent, while one ran.
     #[serde(default)]
     agent_project: Option<String>,
+    /// What its session needs him for.
+    #[serde(default)]
+    needs: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
 }
 
-/// What the owner has set (`ph look`, `ph notify`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -91,6 +96,9 @@ pub struct Settings {
     /// `C-b`, or empty from a ph that did not keep it.
     #[serde(default)]
     prefix: String,
+    /// What starts the lead; empty without one.
+    #[serde(default)]
+    lead: String,
 }
 
 impl Core {
@@ -114,11 +122,12 @@ impl Core {
         self.notify.set(&s.notify);
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
+        self.lead.cmd = s.lead;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader) }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), lead: self.lead.cmd.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -145,7 +154,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), env: p.env.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone() }))
                 .collect(),
         }
     }
@@ -284,6 +293,7 @@ impl Core {
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
+                p.about = sp.about.clone();
                 p.by = sp.by;
                 p.auto = sp.auto.clone();
                 if let Some(project) = &sp.project {
@@ -300,6 +310,10 @@ impl Core {
                     // Until it is back, or its row would go to the shell's project and return.
                     p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
                     p.input.send(format!("{t}\r").into_bytes());
+                }
+                if sp.agent.is_some() && !sp.needs.is_empty() {
+                    p.needs = sp.needs.clone();
+                    self.settle(id);
                 }
             }
         }
