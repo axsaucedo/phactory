@@ -92,6 +92,7 @@ Both already use ph for: tell, needs, about, wait --any, awake, the lead mark, t
 
 ## What is not finished
 
+
 - Nothing wakes it at a time of day, such as when a plan limit ends.
 - After a yes the session stands under "waits for you" until it says `ph needs --done` itself.
 - What he wrote and had no answer to when ph stopped is in the day's file, but it is not thought about again by itself.
