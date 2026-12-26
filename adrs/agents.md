@@ -259,6 +259,9 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 **Cut off by a restart or a crash.** A line with a start and no end, when a daemon starts, is a run that nobody finished. It gets the outcome `interrupted`, and the run begins again once, as a run of its own with `resumed_from`: with the agent's session, by the command that resumes it anywhere in ph, and a prompt that tells it to go on, because a session that comes back alone waits for somebody to type. Without a session it starts from the beginning. `--resume no` leaves it. Its old pane does not come back with the layout. `ph kill-server` ends runs for good.
 
 
+**Continued is the same run** (`Core::continue_run`): its conversation, its folder and its line, with what was before in `trail`. So a question and its answer stand together, and the count of runs is right. When he writes in its pane himself that is the same (`Core::taken_up`), or his answer would be work that no record has and no restart resumes. What the run said of itself holds until it says something else, so that a question of his in that pane does not end the matter with `ok`. After he has continued a run, one more cut starts it again by itself.
+
+
 **Awake.** `caffeinate -i -w <pid of the run's shell>` for as long as a run goes on. It ends with that shell even if the daemon dies, and ph ends it when the agent's turn is over and the shell stays. It does not keep a Mac awake whose lid is closed.
 
 `Trigger` is `clock` or `manual`, a field of its own so that "after another run" and "try again" can come. They are not built. What he sees of automations besides the pane of a run is the list of `C-a a` and the count in the sidebar (`client.md`).

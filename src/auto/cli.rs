@@ -1,7 +1,7 @@
 // `ph auto`: what is typed becomes one request, and the answer a line or a table.
 // The runs of one are read from their files here. All that decides something is
 // in the daemon, the only one that writes.
-use super::{Run, ledger, runs, stamp};
+use super::{Run, ledger, runs, stamp, steps};
 use crate::client;
 use crate::quick;
 use crate::rows;
@@ -40,6 +40,11 @@ pub fn run(a: &[String]) -> Result<String, String> {
                 set["folder"] = json!(std::env::current_dir().map_err(|e| e.to_string())?);
             }
             tell(&ask(json!({"do": words[0], "name": name, "set": set}))?, as_json, false)
+        }
+        ["continue", name, ..] => tell(&ask(json!({"do": "continue", "name": name, "answer": words[2..].join(" ")}))?, as_json, false),
+        ["dismiss", name] => {
+            let v = ask(json!({"do": "dismiss", "name": name}))?;
+            Ok(if as_json { v.to_string() } else { format!("{name}: nothing of it waits for you any more; ph auto log {name} still has it") })
         }
         [what @ ("run" | "pause" | "resume" | "rm"), name] => {
             let v = ask(json!({"do": what, "name": name}))?;
@@ -123,6 +128,7 @@ fn table(v: &Value) -> String {
     for a in &all {
         let l = &a["last"];
         let last = if l.is_null() { "-".into() } else { format!("{} {}", day(l.get("start").filter(|t| !t.is_null()).unwrap_or(&l["scheduled_at"])), text(l, "outcome")) };
+        let open = a["unfinished"].as_array().cloned().unwrap_or_default();
         let mut more = Vec::new();
         if !text(a, "error").is_empty() {
             more.push(format!("cannot run: {}", text(a, "error")));
@@ -136,12 +142,21 @@ fn table(v: &Value) -> String {
         if a["overdue"] == true {
             more.push(format!("overdue{}", Some(text(l, "reason")).filter(|r| !r.is_empty()).map(|r| format!(": {r}")).unwrap_or_default()));
         }
+        if let Some(u) = open.last() {
+            // The end of a later run does not cover it up.
+            let late = u["run_id"] == l["run_id"];
+            let since = if late { String::new() } else { format!(" since {}", day(&u["end"])) };
+            let why = if late && a["overdue"] == true { String::new() } else { format!(": {}", text(u, "reason")) };
+            more.push(format!("unfinished{since}{}{why}", if open.len() > 1 { format!(", {} runs", open.len()) } else { String::new() }));
+        }
         rows.push(vec![text(a, "name").into(), text(a, "says").into(), last, if a["paused"] == true { "paused".into() } else { day(&a["next"]) }, more.join("; ")]);
     }
-    columns(&rows)
+    let hint = if all.iter().any(|a| a["unfinished"].as_array().is_some_and(|u| !u.is_empty())) { "\n\nph auto continue NAME [ANSWER] goes on with an unfinished run, ph auto dismiss NAME ends the matter" } else { "" };
+    columns(&rows) + hint
 }
 
-/// The runs of one, the latest last.
+/// The runs of one, the latest last, and under one that did not go straight to its end all
+/// that happened to it.
 fn log(name: &str, as_json: bool) -> Result<String, String> {
     let dir = client::dir();
     let mine: Vec<Run> = runs(&dir).into_iter().filter(|r| r.name == name).collect();
@@ -156,7 +171,17 @@ fn log(name: &str, as_json: bool) -> Result<String, String> {
         let more = [&r.report, &r.reason].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join("  ");
         vec![day(&json!(r.start.or(r.scheduled_at))), if r.going() { "running".into() } else { r.outcome.clone() }, r.took(), if r.run_id.is_empty() { "-".into() } else { r.run_id.clone() }, more]
     };
-    Ok(format!("{}\n\nph auto log {name} RUN prints what was on its screen; {} has them all", columns(&mine.iter().map(row).collect::<Vec<_>>()), ledger(&dir)))
+    let table = columns(&mine.iter().map(row).collect::<Vec<_>>());
+    let mut out = String::new();
+    for (l, r) in table.lines().zip(&mine) {
+        out += &format!("{l}\n");
+        let all = steps(&mine, r);
+        if all.len() > 2 && !mine.iter().any(|o| !r.run_id.is_empty() && o.resumed_from == r.run_id) {
+            let lines: Vec<_> = all.iter().map(|s| vec!["   ".into(), day(&json!(s.at)), s.what.clone(), s.why.clone()]).collect();
+            out += &format!("{}\n", columns(&lines));
+        }
+    }
+    Ok(format!("{out}\nph auto log {name} RUN prints what was on its screen; {} has them all", ledger(&dir)))
 }
 
 /// What a run had on its screen, or has now.

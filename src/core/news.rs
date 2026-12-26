@@ -100,6 +100,7 @@ impl Core {
         panes.sort_by_key(|p| p.waiting);
         let of = |pane: &str, why: &str, kind: &str, message: &str| serde_json::json!({"pane": pane, "why": why, "kind": kind, "message": message, "standing": true});
         let mut events: Vec<_> = self.mac_needs().map(|(what, _)| of("", NEEDS, "", what)).into_iter().collect();
+        events.extend(self.auto_needs().iter().map(|n| of(n["pane"].as_str().unwrap_or(""), NEEDS, "", &format!("{} is {}", n["name"].as_str().unwrap_or(""), n["needs"].as_str().unwrap_or("")))));
         for p in panes {
             if !p.needs.is_empty() {
                 events.push(of(&p.name, NEEDS, "", &p.needs));

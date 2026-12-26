@@ -12,7 +12,7 @@ use crate::{draw, pty, temp};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use crate::clock::Instant;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// The tab they are in, made when it is needed.
 const TAB: &str = "auto";
@@ -33,6 +33,10 @@ const BEFORE: &str = "-before";
 /// What an agent is told whose run was cut off. Its session alone would come back
 /// and wait for somebody to type.
 const GO_ON: &str = "ph was stopped while you worked on this, and has just started you again. See what is done already, then go on and finish it.";
+/// And one that he continues without a word.
+const FINISH: &str = "This run stopped before its end. See what is done already, then go on and finish it.";
+/// Behind what he says to it: what a run said of itself holds until it says something else.
+const AGAIN: &str = "(This continues the run of an automation. If it wrote $PH_RUN_DIR/outcome before, write that file again at the end.)";
 
 /// A run in a pane, while it goes on.
 pub(super) struct Live {
@@ -44,6 +48,19 @@ pub(super) struct Live {
     /// program ended, if that is why.
     over: Option<Instant>,
     exit: Option<String>,
+    /// When it was given its pane, by the clock of the files: what it said before is old.
+    since: SystemTime,
+}
+
+impl Live {
+    fn new(run: Run, pid: i32, limit: Option<u64>) -> Option<Box<Live>> {
+        Some(Box::new(Live { run, awake: caffeinate(&["-i", "-w", &pid.to_string()]), deadline: limit.map(|s| (Instant::now() + Duration::from_secs(s), s)), over: None, exit: None, since: SystemTime::now() }))
+    }
+
+    fn has_said(&self, dir: &str) -> bool {
+        let at = std::fs::metadata(format!("{}/outcome", auto::folder(dir, &self.run.run_id))).and_then(|m| m.modified());
+        at.is_ok_and(|t| t >= self.since) && auto::said(dir, &self.run.run_id).is_some()
+    }
 }
 
 /// A run whose `skip-if` is being asked.
@@ -58,17 +75,19 @@ impl Core {
     // ---- the clock ----
 
     /// At the start of the daemon: go on with the runs that the last one was
-    /// stopped in, each once, and look what is due.
+    /// stopped in, each once and once more after he has continued it, and look what is due.
     pub fn begin_auto(&mut self) {
         let Some(dir) = self.dir() else { return };
         let states = auto::states(&dir);
         for mut r in auto::runs(&dir).into_iter().filter(Run::going) {
-            let again = auto::read(&dir, &r.name).ok().filter(|a| a.resume && r.resumed_from.is_empty() && !states.get(&r.name).is_some_and(|s| s.paused));
+            let again = auto::read(&dir, &r.name).ok().filter(|a| a.resume && (r.resumed_from.is_empty() || !r.trail.is_empty()) && !states.get(&r.name).is_some_and(|s| s.paused));
             (r.end, r.outcome) = (Some(auto::now()), auto::INTERRUPTED.into());
             r.reason = format!("ph was stopped while it ran{}", if again.is_some() { ", and has started it again" } else { "" });
             self.record(&dir, &r);
             if let Some(a) = again {
                 let _ = self.start_run(&dir, a, r.trigger, r.scheduled_at, Some(&r.run_id));
+            } else {
+                self.tell_run(&r, "", &r.needs());
             }
         }
         self.auto_due = Some(Instant::now());
@@ -96,7 +115,7 @@ impl Core {
         }
         for c in self.checks.extract_if(.., |c| now >= c.until).collect::<Vec<_>>() {
             pty::kill_group(c.pid, libc::SIGKILL);
-            self.open_run(c.auto, c.run, None);
+            self.open_first(c.auto, c.run);
         }
         if ripe(self.auto_due) {
             self.look_at_clock();
@@ -110,7 +129,7 @@ impl Core {
         let Some(dir) = self.dir() else { return };
         // An agent that never says its state ends its run by what it wrote.
         for p in self.panes.values_mut().filter(|p| p.state == "none") {
-            if let Some(l) = p.run.as_mut().filter(|l| !l.run.agent.is_empty() && l.over.is_none() && auto::said(&dir, &l.run.run_id).is_some()) {
+            if let Some(l) = p.run.as_mut().filter(|l| !l.run.agent.is_empty() && l.over.is_none() && l.has_said(&dir)) {
                 l.over = Some(Instant::now() + SETTLE);
             }
         }
@@ -209,8 +228,12 @@ impl Core {
         self.record(dir, &run);
         // Only a session with something in it can be resumed; else from the start.
         let session = again.and_then(|r| auto::session(dir, r)).filter(|s| !s.transcripts().is_empty());
-        if a.skip_if.is_empty() || session.is_some() {
-            self.open_run(a, run, session);
+        if session.is_some() {
+            self.open_run(a, run, session, GO_ON);
+            return Ok(id);
+        }
+        if a.skip_if.is_empty() {
+            self.open_first(a, run);
             return Ok(id);
         }
         use std::os::unix::process::CommandExt;
@@ -238,7 +261,7 @@ impl Core {
         let Some(i) = self.checks.iter().position(|c| c.pid == pid) else { return false };
         let mut c = self.checks.remove(i);
         if status != "0" {
-            self.open_run(c.auto, c.run, None);
+            self.open_first(c.auto, c.run);
         } else if let Some(dir) = self.dir() {
             (c.run.end, c.run.outcome) = (Some(auto::now()), "nothing-to-do".into());
             self.record(&dir, &c.run);
@@ -247,10 +270,14 @@ impl Core {
         true
     }
 
+    fn open_first(&mut self, a: Auto, run: Run) {
+        let asked = if a.cmd.is_empty() { a.prompt.clone() } else { a.cmd.clone() };
+        self.open_run(a, run, None, &asked);
+    }
+
     /// Give a run its pane, or say in the ledger why it has none.
-    fn open_run(&mut self, a: Auto, mut run: Run, session: Option<Session>) {
+    fn open_run(&mut self, a: Auto, mut run: Run, session: Option<Session>, asked: &str) {
         let Some(dir) = self.dir() else { return };
-        let asked = if session.is_some() { GO_ON } else if a.cmd.is_empty() { &a.prompt } else { &a.cmd };
         if let Err(e) = self.run_pane(&dir, &a, &run, session.as_ref(), asked) {
             auto::end(&dir, &mut run, None, &e);
             self.record(&dir, &run);
@@ -265,7 +292,9 @@ impl Core {
         // The pane of the last run stayed for him to read. Not if he is at it,
         // its agent has gone on, or he has put it somewhere else.
         let old = self.panes.values().filter(|p| p.auto == a.name && p.run.is_none() && !matches!(p.state.as_str(), "working" | "blocked"));
-        let old: Vec<PaneId> = old.map(|p| p.id).filter(|id| Some(*id) != self.focus() && self.tab_of(*id).is_some_and(|t| self.tabs[t].name == TAB)).collect();
+        // One with the conversation that goes on goes in any case, or there would be two of it.
+        let same = |id: &PaneId| session.is_some_and(|s| self.panes[id].agent.as_ref().is_some_and(|a| a.id == s.id));
+        let old: Vec<PaneId> = old.map(|p| p.id).filter(|id| same(id) || Some(*id) != self.focus() && self.tab_of(*id).is_some_and(|t| self.tabs[t].name == TAB)).collect();
         // The shell leaves with the program, and so says how that ended.
         let line = if a.cmd.is_empty() {
             let file = format!("{}/prompt", auto::folder(dir, &run.run_id));
@@ -305,11 +334,68 @@ impl Core {
         old.into_iter().for_each(|id| self.discard(id));
         let Some(p) = self.panes.get_mut(&id) else { return Ok(()) };
         p.auto = a.name.clone();
-        p.run = Some(Box::new(Live { run: run.clone(), awake: caffeinate(&["-i", "-w", &p.pid.to_string()]), deadline: a.timeout.map(|s| (Instant::now() + Duration::from_secs(s), s)), over: None, exit: None }));
+        p.run = Live::new(run.clone(), p.pid, a.timeout);
         p.input.send(line.into_bytes());
         self.dirty = true;
         self.save(); // with the pid, or a daemon that dies now leaves it running
         Ok(())
+    }
+
+    /// Go on with a run that stopped short, in its own conversation.
+    fn continue_run(&mut self, dir: &str, name: &str, answer: &str) -> Result<String, String> {
+        let mut a = auto::read(dir, name)?;
+        if self.going(name).is_some() {
+            return Err(format!("a run of {name} goes on already; ph auto log {name} shows it"));
+        }
+        let mut run = auto::unfinished(&auto::runs(dir), name).last().map(|r| (*r).clone()).ok_or(format!("nothing of {name} is unfinished; ph auto log {name} lists its runs"))?;
+        let own = auto::folder(dir, &run.run_id);
+        let or = format!("ph auto run {name} starts from the beginning, ph auto dismiss {name} ends the matter");
+        if run.agent.is_empty() {
+            return Err(format!("{} was a command, which cannot go on where it stopped; {or}", run.run_id));
+        }
+        let session = auto::session(dir, &run.run_id).filter(|s| !s.transcripts().is_empty()).ok_or(format!("{} has no conversation to go on with; {or}", run.run_id))?;
+        if let Some(p) = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|s| s.id == session.id) && (p.auto != name || matches!(p.state.as_str(), "working" | "blocked"))) {
+            return Err(format!("its conversation is open in {}; answer it there", p.name));
+        }
+        // What it was asked and what it showed stay, under another name.
+        for f in ["prompt", "log"] {
+            let _ = std::fs::rename(format!("{own}/{f}"), format!("{own}/{f}-{}", run.trail.len() / 2 + 1));
+        }
+        (a.agent, a.model, a.folder) = (run.agent.clone(), run.model.clone(), run.folder.clone());
+        a.cmd.clear();
+        a.prompt = format!("{}\n\n{AGAIN}", if answer.is_empty() { FINISH } else { answer });
+        run.then(auto::CONTINUED, answer);
+        self.runs_on(dir, &mut run);
+        let id = run.run_id.clone();
+        let asked = a.prompt.clone();
+        self.open_run(a, run, Some(session), &asked);
+        Ok(id)
+    }
+
+    /// The line of a run that had ended is one that goes on again.
+    fn runs_on(&mut self, dir: &str, run: &mut Run) {
+        (run.end, run.exit, run.outcome, run.reason) = (None, None, String::new(), String::new());
+        self.record(dir, run);
+    }
+
+    /// The agent of a run that stopped short works again, since somebody wrote in its pane:
+    /// that is the run going on, and what comes of it counts.
+    fn taken_up(&mut self, id: PaneId) {
+        let at = |p: &super::Pane| Some((p.auto.clone(), p.agent.as_ref()?.id.clone(), p.pid));
+        let Some((name, session, pid)) = self.panes.get(&id).filter(|p| !p.auto.is_empty() && p.run.is_none() && p.own.0 == "working").and_then(at) else { return };
+        let Some(dir) = self.dir().filter(|_| self.going(&name).is_none()) else { return };
+        let Some(mut run) = auto::unfinished(&auto::runs(&dir), &name).last().filter(|r| r.session == session).map(|r| (*r).clone()) else { return };
+        run.then(auto::CONTINUED, "in its pane");
+        self.runs_on(&dir, &mut run);
+        // No time limit: he is there.
+        self.panes.entry(id).and_modify(|p| p.run = Live::new(run, pid, None));
+        self.save();
+    }
+
+    /// What the pane of a run that stopped short had in its environment, for when it comes back.
+    pub(super) fn run_env(&self, name: &str) -> Vec<(&'static str, String)> {
+        let Some(dir) = self.dir().filter(|_| !name.is_empty()) else { return Vec::new() };
+        auto::unfinished(&auto::runs(&dir), name).last().map_or(Vec::new(), |r| env(&dir, r).into())
     }
 
     /// ph has found the session of its agent, which a crash must not lose.
@@ -330,6 +416,7 @@ impl Core {
     /// of the run, with nothing left behind it: an agent that he can type to
     /// does not exit.
     pub(super) fn run_turns(&mut self, id: PaneId) {
+        self.taken_up(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         let (state, behind) = (p.own.0.as_str(), p.behind);
         let Some(l) = p.run.as_mut().filter(|l| l.exit.is_none()) else { return };
@@ -488,6 +575,24 @@ impl Core {
                 begun = json!(self.start_run(&dir, a, Trigger::Manual, None, None)?);
                 name.into()
             }
+            "continue" => {
+                begun = json!(self.continue_run(&dir, name, r["answer"].as_str().unwrap_or_default().trim())?);
+                name.into()
+            }
+            "dismiss" => {
+                let all: Vec<Run> = auto::unfinished(&auto::runs(&dir), name).into_iter().cloned().collect();
+                if all.is_empty() {
+                    return Err(format!("nothing of {name} is unfinished; ph auto log {name} lists its runs"));
+                }
+                for mut r in all {
+                    r.then(auto::DISMISSED, "");
+                    self.record(&dir, &r);
+                }
+                // One whose program is gone would say its failure for ever. Its log is kept.
+                let dead: Vec<PaneId> = self.panes.values().filter(|p| p.auto == name && p.run.is_none() && !p.exit.is_empty()).map(|p| p.id).collect();
+                dead.into_iter().for_each(|id| self.discard(id));
+                name.into()
+            }
             o => return Err(format!("no such thing to do: {o:?}")),
         };
         self.auto_due = Some(Instant::now()); // there may have been none until now
@@ -521,7 +626,7 @@ impl Core {
             "next": when.as_ref().filter(|_| !s.paused).and_then(|w| w.next(now)), "paused": s.paused, "error": error,
             "agent": a.agent, "model": a.model, "folder": a.folder, "prompt": a.prompt, "cmd": a.cmd, "skip_if": a.skip_if, "timeout": a.timeout, "resume": a.resume,
             "registered": file.is_ok(), "file": file.map_or(link, |f| f.to_string_lossy().into_owned()),
-            "last": last, "running": live, "overdue": last.is_some_and(Run::bad),
+            "last": last, "running": live, "unfinished": auto::unfinished(runs, name), "overdue": last.is_some_and(Run::bad),
             "pane": pane.map(|p| &p.name), "state": pane.map(|p| Self::shown(p, &self.fg_info(p))),
         })
     }

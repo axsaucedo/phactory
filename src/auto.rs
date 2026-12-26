@@ -336,6 +336,19 @@ pub const INTERRUPTED: &str = "interrupted";
 pub const MISSED: &str = "missed";
 pub const SKIPPED: &str = "skipped";
 
+/// What he did with a run that had stopped, in its trail.
+pub const CONTINUED: &str = "continued";
+pub const DISMISSED: &str = "dismissed";
+
+/// Something that happened to a run, and when.
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct Step {
+    pub at: i64,
+    pub what: String,
+    pub why: String,
+}
+
 /// A line of `auto/runs.jsonl`: a run, or one that should have been and was not,
 /// which has no id and no start. A run that goes on has no end and no outcome.
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -359,6 +372,10 @@ pub struct Run {
     pub report: String,
     pub counters: Value,
     pub resumed_from: String,
+    /// What was before the outcome above, if it was continued or dismissed: each end it had
+    /// come to, and what he did then.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<Step>,
 }
 
 impl Run {
@@ -366,9 +383,10 @@ impl Run {
         self.start.is_some() && self.outcome.is_empty()
     }
 
-    /// How long it took, once it is over.
+    /// How long it took, once it is over, since it was last continued.
     pub fn took(&self) -> String {
-        self.start.zip(self.end).map_or(String::new(), |(s, e)| match e - s {
+        let again = self.trail.iter().rfind(|s| s.what == CONTINUED).map(|s| s.at);
+        again.or(self.start).zip(self.end).map_or(String::new(), |(s, e)| match e - s {
             n @ 0..60 => format!("{n} s"),
             n => format!("{} min", (n + 30) / 60),
         })
@@ -377,7 +395,23 @@ impl Run {
     /// It did not do what it was due for. That it found nothing to do, or waits
     /// for him, is something else.
     pub fn bad(&self) -> bool {
-        ["failed", INTERRUPTED, MISSED, SKIPPED].contains(&self.outcome.as_str())
+        ["failed", INTERRUPTED, MISSED, SKIPPED].contains(&self.outcome.as_str()) && !self.dismissed()
+    }
+
+    pub fn dismissed(&self) -> bool {
+        self.trail.last().is_some_and(|s| s.what == DISMISSED)
+    }
+
+    /// He has done something about how it ended: that goes into its trail.
+    pub fn then(&mut self, what: &str, why: &str) {
+        let end = Step { at: self.end.unwrap_or_default(), what: self.outcome.clone(), why: self.reason.clone() };
+        self.trail.extend([end, Step { at: now(), what: what.into(), why: why.into() }]);
+    }
+
+    /// Why it needs him, in words.
+    pub fn needs(&self) -> String {
+        let how = if self.outcome == "failed" { "unfinished, it failed" } else { "unfinished" };
+        if self.reason.is_empty() { how.into() } else { format!("{how}: {}", self.reason) }
     }
 }
 
@@ -387,6 +421,26 @@ pub fn ledger(dir: &str) -> String {
 
 pub fn runs(dir: &str) -> Vec<Run> {
     fs::read_to_string(ledger(dir)).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+}
+
+/// The runs of one that stopped short, and that nobody has finished or dismissed since, the
+/// latest last. What came after them does not settle it.
+pub fn unfinished<'a>(runs: &'a [Run], name: &str) -> Vec<&'a Run> {
+    let short = |r: &Run| !r.run_id.is_empty() && ["failed", INTERRUPTED, "blocked-on-owner"].contains(&r.outcome.as_str()) && !r.dismissed();
+    runs.iter().filter(|r| r.name == name && short(r) && !runs.iter().any(|o| o.resumed_from == r.run_id)).collect()
+}
+
+/// All that happened to a run, with the ones it was started again from.
+pub fn steps(runs: &[Run], r: &Run) -> Vec<Step> {
+    let before = runs.iter().find(|o| !o.run_id.is_empty() && o.run_id == r.resumed_from);
+    let mut all = before.map_or(Vec::new(), |b| steps(runs, b));
+    let (what, why) = if before.is_some() { ("started again", &r.run_id) } else { ("started", &String::new()) };
+    all.push(Step { at: r.start.unwrap_or_default(), what: what.into(), why: why.clone() });
+    all.extend(r.trail.clone());
+    if !r.going() && !r.dismissed() {
+        all.push(Step { at: r.end.unwrap_or_default(), what: r.outcome.clone(), why: r.reason.clone() });
+    }
+    all
 }
 
 /// The folder of one run.

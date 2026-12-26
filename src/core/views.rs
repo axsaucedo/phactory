@@ -133,6 +133,11 @@ fn late(a: &Value) -> bool {
     a["overdue"] == true && a["running"].is_null() && a["paused"] != true
 }
 
+/// A run of it stopped short and waits for him.
+fn open(a: &Value) -> bool {
+    a["unfinished"].as_array().is_some_and(|u| !u.is_empty()) && a["running"].is_null() && a["paused"] != true
+}
+
 /// The mark and the word of an outcome. That there was nothing to do is no failure: it
 /// differs from one in shape, colour and word.
 fn outcome(o: &str, b: &Brush) -> [(String, Style); 2] {
@@ -198,10 +203,22 @@ impl Core {
         self.autos.runs.iter().rev().filter(move |r| r.name == name)
     }
 
-    /// How many are late, and how many run now.
+    /// What the runs that stopped short need him for: one line for each automation, with the
+    /// pane its agent is still in and that pane's state, if there is one.
+    pub(super) fn auto_needs(&self) -> Vec<Value> {
+        let of = |a: &Value| {
+            let all = a["unfinished"].as_array()?;
+            let r: Run = serde_json::from_value(all.last()?.clone()).ok()?;
+            let pane = self.panes.values().find(|p| p.auto == r.name && p.run.is_none() && p.agent.as_ref().is_none_or(|s| s.id == r.session));
+            Some(json!({"name": r.name, "run_id": r.run_id, "needs": r.needs(), "since": r.end, "runs": all.len(), "pane": pane.map_or("", |p| &p.name), "state": pane.map_or("", |p| &p.state)}))
+        };
+        self.autos.list.iter().filter_map(of).collect()
+    }
+
+    /// How many are late or unfinished, and how many run now.
     pub(super) fn auto_late(&self) -> (usize, usize) {
         let of = |f: fn(&Value) -> bool| self.autos.list.iter().filter(|a| f(a)).count();
-        (of(late), of(|a| a["running"].is_object()))
+        (of(|a| late(a) || open(a)), of(|a| a["running"].is_object()))
     }
 
     /// The same for the sidebar: in words, or in a narrow one as a single number in the
@@ -430,8 +447,14 @@ impl Core {
         }
         let Some(s) = self.dir().and_then(|d| auto::session(&d, &r.run_id)) else { return self.say("cannot go on with it", "the run has no session of an agent".into()) };
         self.close_popup();
-        match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, &[]) {
-            Ok(id) => self.panes[&id].input.send((s.back() + "\r").into_bytes()),
+        // One that stopped short goes on in that pane, once he writes in it.
+        let env = self.run_env(&r.name);
+        let auto = if env.first().is_some_and(|e| e.1 == r.run_id) { r.name.clone() } else { String::new() };
+        match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, if auto.is_empty() { &[] } else { &env }) {
+            Ok(id) => {
+                self.panes.entry(id).and_modify(|p| p.auto = auto);
+                self.panes[&id].input.send((s.back() + "\r").into_bytes());
+            }
             Err(e) => self.say("ph open", e),
         }
     }
@@ -452,7 +475,7 @@ impl Core {
                     let (name, paused) = (text(a, "name"), a["paused"] == true);
                     let last = if a["running"].is_null() { text(&a["last"], "outcome") } else { "running" };
                     let broken = !text(a, "error").is_empty();
-                    let state = if broken { "cannot run" } else if paused { "paused" } else if late(a) { "overdue" } else { "" };
+                    let state = if broken { "cannot run" } else if paused { "paused" } else if late(a) { "overdue" } else if open(a) { "unfinished" } else { "" };
                     if !has(&[name, text(a, "says"), text(a, "agent"), last, state].join(" ")) {
                         continue;
                     }
@@ -472,6 +495,10 @@ impl Core {
                             let l = &a["last"];
                             let since = l["scheduled_at"].as_i64().or(l["start"].as_i64()).unwrap_or(0);
                             right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state("blocked")));
+                            right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
+                        }
+                        "unfinished" => {
+                            right.push((state.into(), b.state("blocked")));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         _ => right.push((next, dim)),

@@ -644,6 +644,10 @@ fn waiting(as_json: bool) -> i32 {
         Err(e) => return fail(&e),
     };
     let mut all: Vec<Value> = panes(&s).into_iter().filter(|p| p["waiting_since"].is_number()).collect();
+    // A run that stopped short, in place of the pane its agent is still in.
+    let runs = s["runs"].as_array().cloned().unwrap_or_default();
+    all.retain(|p| !runs.iter().any(|r| r["pane"] == p["pane"]));
+    all.extend(runs.iter().map(|r| json!({"pane": r["pane"], "tab": 0, "tab_name": r["name"], "state": "blocked", "kind": "needs", "message": r["needs"], "needs": r["needs"], "waiting_since": r["since"], "run_id": r["run_id"]})));
     // The Mac under them all is no pane, so that is empty.
     all.extend(s["mac"].as_object().map(|m| json!({"pane": "", "tab": 0, "tab_name": "the Mac", "state": "blocked", "kind": "needs", "message": m["needs"], "needs": m["needs"], "waiting_since": m["since"]})));
     all.sort_by_key(|p| std::cmp::Reverse(p["waiting_since"].as_i64()));
