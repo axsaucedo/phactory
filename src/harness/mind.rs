@@ -92,7 +92,7 @@ pub fn wake(me: &str, model: &str, why: &str, tx: &Sender<Msg>) {
         let sessions = lead::sessions();
         let said: String = known::said(40).iter().map(|(who, t)| format!("{who}: {t}\n")).collect();
         let mandate = Some(known::mandate()).filter(|m| !m.is_empty()).unwrap_or("There is none, so you may say yes to nothing.".into());
-        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n{sessions}\n\n# Why you are awake\n\n{why}\n", known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), crate::proc::load().unwrap_or_default());
+        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened, note: written there by another lead or by him)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n{sessions}\n\n# Why you are awake\n\n{why}\n", known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), crate::proc::load().unwrap_or_default());
         if !did.is_empty() {
             prompt += &format!("\n# What you have done about it already, and what came of it\n\n{did}\nSay only what is new. With no more actions you go back to sleep.\n");
         }

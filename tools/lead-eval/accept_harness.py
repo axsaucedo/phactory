@@ -20,7 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('accept', os.environ.get('ACCEPT') or HERE / 'accept.py')
 accept = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(accept)
-accept.PLACE = pathlib.Path('/private/tmp/ph-lead-eval-harness')  # both runners may run at once
+accept.PLACE = pathlib.Path('/private/tmp/ph-lead-eval-harness-%d' % os.getpid())  # both runners may run at once
 until, bash, told, NotYet, FREE, PLACE = accept.until, accept.bash, accept.told, accept.NotYet, accept.FREE, accept.PLACE
 
 
@@ -194,13 +194,13 @@ def l8():
     """asked what happened, it is told its day, the ledger and who waits, without a step of its own"""
     with World('l8', ['That happened.']) as w:
         (w.lead_dir / 'days').mkdir()
-        (w.lead_dir / ('days/%s.md' % time.strftime('%Y-%m-%d'))).write_text('- 22:10 ph: MARK-LANDED\n')
+        (w.lead_dir / ('days/%s.md' % time.strftime('%Y-%m-%d'))).write_text('- 22:10 ph: MARK-LANDED\n- 22:11 parser: MARK-OTHER\n')
         (w.ph_dir / 'mandate-ledger.md').write_text('- MARK-YES\n')
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', r"printf '\033]7501;state=blocked:app=x:msg=%s\007' $(printf MARK-NEED | base64); sleep 600")
         until(lambda: w.pane('shop')['state'] == 'blocked', 20, 'the need')
         w.open()
         w.ask('What happened?', 'That happened.')
-        assert all(x in told(w.thoughts()[-1]) for x in ('MARK-LANDED', 'MARK-YES', 'MARK-NEED'))
+        assert all(x in told(w.thoughts()[-1]) for x in ('MARK-LANDED', 'MARK-OTHER', 'MARK-YES', 'MARK-NEED'))
 
 
 def l9():

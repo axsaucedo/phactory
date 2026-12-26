@@ -67,7 +67,8 @@ pub fn day(who: &str, text: &str) {
     let _ = append(&path, &format!("- {} {who}: {}", clock(c"%H:%M", true), text.trim().replace('\n', "\n  ")));
 }
 
-/// The last lines of the days, the latest last: the conversation, also after a restart.
+/// The last lines of the days, the latest last: the conversation, also after a restart. The other lead writes there
+/// too, and he may, each in a form of their own: such a line is a note, and none is left out.
 pub fn said(most: usize) -> Vec<(String, String)> {
     let mut days: Vec<_> = fs::read_dir(format!("{}/days", dir())).into_iter().flatten().flatten().map(|e| e.path()).collect();
     days.sort();
@@ -76,8 +77,9 @@ pub fn said(most: usize) -> Vec<(String, String)> {
         let who = l.strip_prefix("- ").and_then(|l| l.get(6..)).and_then(|l| l.split_once(": ")).filter(|(w, _)| ["you", "lead", "ph"].contains(w));
         match (who, out.last_mut()) {
             (Some((w, t)), _) => out.push((w.into(), t.into())),
-            (None, Some(last)) => last.1 += &format!("\n{}", l.trim_start()),
-            _ => {}
+            (None, Some(last)) if l.starts_with("  ") => last.1 += &format!("\n{}", l.trim_start()),
+            _ if l.trim().is_empty() => {}
+            _ => out.push(("note".into(), l.trim().trim_start_matches("- ").into())),
         }
     }
     out.split_off(out.len().saturating_sub(most))
