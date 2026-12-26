@@ -52,14 +52,14 @@ const HOOK: usize = 2;
 const WAIT: usize = 3;
 pub const SETTINGS: [Setting; 4] = [
     set("mode", "on: send them; log: only write down what would be sent; off: neither", &["log", "on", "off"], "log"),
-    set("sound", "which notifications make a sound", &["none", "blocked", "all"], "none"),
+    set("sound", "which notifications make a sound; blocked: only those of an agent that needs you", &["none", "blocked", "all"], "blocked"),
     set("hook", "what a Claude Code hook of your own announces too: send it as well, or skip it", &["send", "skip"], "send"),
     set("wait", "seconds a blocked agent waits for you before the notification", &[], "6"),
 ];
 
 /// Settings there were: one that was saved is ignored, one that is typed says this.
 const GONE: [(&str, &str); 3] = [
-    ("inside", "ph sends a notification wherever you are"),
+    ("inside", "ph sends a notification wherever you are, but not of the tab in front of you"),
     ("work", "ph tells you of every agent that finishes, however short it worked"),
     ("cap", "there is no limit to the notifications of a day"),
 ];
@@ -129,12 +129,13 @@ pub struct Event {
     pub stranger: bool,
 }
 
-/// The rule: a reason to send a notification, or (Err) a reason not to. Where the owner
-/// is, in ph or at that very pane, is no part of it, nor how long the agent
-/// worked, nor how many there were today (his decisions). The reasons
+/// The rule: a reason to send a notification, or (Err) a reason not to. `front`: the
+/// pane is in the tab in front of a window that has the focus, so he sees it there (his
+/// decision of 2026-12-25). Where else he is, in ph or not, is no part of it, nor how long the agent
+/// worked, nor how many there were today (his decisions too). The reasons
 /// are fixed texts, so the log can count them. What only time can tell, a
 /// blocked agent answered within the wait, has been settled before this.
-fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'static str> {
+fn decide(s: &Settings, e: &Event, resumed: bool, front: bool) -> Result<&'static str, &'static str> {
     if e.stranger {
         return Err("not an agent");
     }
@@ -143,13 +144,19 @@ fn decide(s: &Settings, e: &Event, resumed: bool) -> Result<&'static str, &'stat
     }
     // His hook hears Claude Code's permission_prompt, which comes for a
     // question too, and idle_prompt, which comes a minute after the end.
-    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && e.kind != "auth")) {
+    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && !matches!(e.kind.as_str(), "auth" | "needs"))) {
         return Err("your own hook announces it");
+    }
+    if front {
+        return Err("it is in the tab in front of you");
+    }
+    // The end of the work is the news, not a first reply in the middle of it.
+    if e.state == "done" && e.behind > 0 {
+        return Err("replied, and work goes on behind it");
     }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
         "error" => "failed",
-        _ if e.behind > 0 => "replied",
         _ => "finished",
     })
 }
@@ -172,9 +179,8 @@ struct Watch {
     /// It came back with a restart of the daemon and has not worked since:
     /// what it says now is old news.
     resumed: bool,
-    /// He was told of the end of a turn, and has asked nothing since. An agent
-    /// with work behind it ends a turn each time a piece of that comes back,
-    /// and those are no news of their own.
+    /// He was told of the end of its work, and has asked nothing since. An agent that
+    /// wakes itself up ends a turn each time, and those are no news of their own.
     told: bool,
     /// He has been at the pane since he was told.
     came: bool,
@@ -238,12 +244,13 @@ impl Notify {
         let w = self.panes.entry(id).or_insert_with(Watch::new);
         let was = std::mem::replace(&mut w.event, e);
         let state = w.event.state.as_str();
-        if was.state == "working" {
+        // What runs behind it after a reply is its work too, and the next turn goes on with it.
+        if was.state == "working" || was.behind > 0 {
             w.worked += now - w.since;
         }
         if state == "working" {
             w.resumed = false;
-            if was.state != "blocked" {
+            if was.state != "blocked" && was.behind == 0 {
                 w.worked = Duration::ZERO;
             }
         }
@@ -277,12 +284,14 @@ impl Notify {
     pub fn asked(&mut self, id: PaneId) {
         if let Some(w) = self.panes.get_mut(&id) {
             w.told = false;
+            if w.event.state == "done" {
+                (w.event.behind, w.more) = (0, 0); // what it does now is for this
+            }
         }
     }
 
     /// The owner came to this pane from elsewhere, or typed in it: what is up has
-    /// done its work. That he was there already when it came says nothing. One
-    /// that is still to be decided is sent all the same.
+    /// done its work.
     pub fn seen(&mut self, id: PaneId) {
         if let Some(w) = self.panes.get_mut(&id) {
             w.came = true;
@@ -323,7 +332,7 @@ impl Notify {
         !go.is_empty()
     }
 
-    pub fn judge(&mut self, id: PaneId) {
+    pub fn judge(&mut self, id: PaneId, front: bool) {
         let today = local("%Y-%m-%d");
         if today != self.day {
             (self.day, self.sent) = (today, 0);
@@ -331,11 +340,10 @@ impl Notify {
         let Some(w) = self.panes.get_mut(&id) else { return };
         w.due = None;
         let e = w.event.clone();
-        match decide(&self.settings, &e, w.resumed) {
+        match decide(&self.settings, &e, w.resumed, front) {
             Err(why) => self.write(&e, "nothing", why, None, id),
-            // At most one that alerts until he asks again or comes to the pane,
-            // and then only when nothing runs behind it any more.
-            Ok(_) if e.state == "done" && w.told && !(w.came && e.behind == 0) => self.add(id, &e),
+            // At most one that alerts until he asks again or comes to the pane.
+            Ok(_) if e.state == "done" && w.told && !w.came => self.add(id, &e),
             Ok(why) => self.send(id, &e, why),
         }
     }
@@ -576,7 +584,7 @@ fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
         ("error", _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
-    let msg = if e.behind > 0 { format!("replied, {}", e.msg) } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = if e.kind == "needs" { e.msg.clone() } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
     let msg = match more {
         0 => msg,
         1 => format!("{msg}, 1 more reply since"),
@@ -635,6 +643,7 @@ mod tests {
             ("hook=skip",   "claude", "blocked", "question",   Err("your own hook announces it")),
             ("hook=skip",   "claude", "done",    "",           Err("your own hook announces it")),
             ("hook=skip",   "claude", "blocked", "auth",       Ok("waits for you")),
+            ("hook=skip",   "claude", "blocked", "needs",      Ok("waits for you")),
             ("hook=skip",   "claude", "error",   "",           Ok("failed")),
             ("hook=skip",   "codex",  "blocked", "permission", Ok("waits for you")),
         ];
@@ -642,9 +651,10 @@ mod tests {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, false), *want, "{set} {agent} {state} {kind}");
-            assert!(decide(&s, &e, true).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, false).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, false, false), *want, "{set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, false, true).is_err(), "he looks at it: {agent} {state}");
+            assert!(decide(&s, &e, true, false).is_err(), "old news after a restart: {agent} {state}");
+            assert!(decide(&s, &Event { stranger: true, ..e }, false, false).is_err(), "not an agent: {state}");
         }
     }
 }

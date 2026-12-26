@@ -1,12 +1,12 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
 // and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app
-// that shows notifications, three hooks by which Claude Code says when it has ended
+// that shows notifications, four hooks by which Claude Code says when it has ended
 // a turn and which subagent asks, his own hook that shows them too, and the folder that Claude Code must
 // trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is
 // changed only when he says so, by whole lines under a comment that names this
-// command (Claude Code's settings, which can have no comment, by three whole hooks), and every change is said and can be taken out again. Not here: what
+// command (Claude Code's settings, which can have no comment, by four whole hooks), and every change is said and can be taken out again. Not here: what
 // the shader is told (fx.rs), the app itself (notify/cli.rs), and what a logo is (marks.rs).
 use crate::client;
 use crate::fx;
@@ -918,10 +918,11 @@ fn trusted() -> Option<String> {
 }
 
 /// Claude Code reports `working` while anything runs behind it, also when it has
-/// ended its turn, and also of a subagent that waits for a permission. These events
+/// ended its turn, and also of a subagent that waits for a permission. It says nothing of
+/// a prompt of its sandbox. These events
 /// tell ph (client.rs, `hook`). In the
 /// background, so that a turn never waits for us; nothing outside a pane.
-const TURNS: [&str; 3] = ["UserPromptSubmit", "Stop", "PermissionRequest"];
+const TURNS: [&str; 4] = ["UserPromptSubmit", "Stop", "PermissionRequest", "Notification"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
 /// Claude Code's settings, if he has Claude Code and this is the real ph.
@@ -1029,7 +1030,11 @@ fn with_hooks(file: &str) -> Result<(String, Vec<&'static str>), String> {
 fn untold() -> Result<String, String> {
     let Some(file) = settings() else { return Ok(String::new()) };
     let (_, new) = with_hooks(&file)?;
-    let what = if new == ["PermissionRequest"] { "which subagent of Claude Code waits for you" } else { "that Claude Code waits for you while something runs behind it" };
+    let what = match new[..] {
+        ["Notification"] => "that a prompt of Claude Code's sandbox waits for you",
+        ["PermissionRequest", ..] => "which subagent of Claude Code waits for you",
+        _ => "that Claude Code waits for you while something runs behind it",
+    };
     Ok(if new.is_empty() { String::new() } else { format!("no hook of ph in {}, so ph cannot tell {what}", told(&file)) })
 }
 

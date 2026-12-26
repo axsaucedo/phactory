@@ -227,6 +227,7 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 
 
+**Everything that does something is after `C-a`,** and without it are only the keys that move: `C-h/j/k/l` and `C-\`, as in his tmux, which step through Vim's splits too, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` for tabs. Seven more were tried without the prefix from 23 to 25 December 2026 (`C-p` the palette, `C-Space` the quick prompt, and others), with a setting to give them back. The owner: "going back to removing the direct shortcuts and keeping them under the leader ... So we dont have any overlaps", and "completely remove the functionality and refactor so that it's setup clean". A key taken from every program had to be passed on by another key, and each hint had two forms. `C-a C-a` is the one key passed on so.
 
 
 
@@ -235,6 +236,9 @@ The terminal is still asked to say keys by name (the kitty protocol, or modifyOt
 What it takes from programs, known and accepted: ctrl+p and ctrl+n for the history in a shell and completion in Neovim, ctrl+i for forward in Neovim's jump list, ctrl+s in Claude Code, ctrl+enter in an agent.
 
 Why: the owner keeps his muscle memory while he migrates; a new key scheme is for later (ADR-001).
+
+
+
 
 ## Focus follows the owner, and programs hear about it
 

@@ -180,7 +180,9 @@ impl Core {
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
             self.notify.seen(p.id);
+            let (id, mut enter) = (p.id, false);
             p.quit = false;
+            p.typed = Some(Instant::now());
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
@@ -188,7 +190,7 @@ impl Core {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
-                        self.notify.asked(p.id);
+                        enter = true;
                     }
                     p.input.send(input::encode_for(&p.term, &k));
                 }
@@ -198,6 +200,7 @@ impl Core {
                 }
                 _ => self.unhandled += 1,
             }
+            self.typed_in(id, enter, true);
             passed += !held as usize;
         }
         self.come_back();
@@ -278,7 +281,7 @@ impl Core {
     }
 
     /// Keys bound without the prefix: C-h/j/k/l move between panes, M-1..9
-    /// pick a tab, C-Tab and C-S-Tab the next and the previous one.
+    /// pick a tab, M-0 the lead, C-Tab and C-S-Tab the next and the previous one.
     fn root_binding_do(&mut self, k: &KeyEv) -> bool {
         let dir = match k.cp {
             'h' => Some(b'L'),
@@ -309,6 +312,10 @@ impl Core {
             return true;
         }
         if let Some((to, by)) = tab_key(k) {
+            if (to, by) == TO_LEAD {
+                let _ = self.go_lead(); // it has said on the status line why not
+                return true;
+            }
             self.close_popup();
             self.switch_tab(to, by);
             return true;
@@ -394,7 +401,7 @@ impl Core {
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n", "g"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // In the sidebar the resize keys are about its width, the one size it has.
@@ -507,6 +514,8 @@ impl Core {
             self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();
+        } else if k.is('g', none) {
+            let _ = self.go_lead();
         } else if k.is('n', none) {
             self.switch_tab(0, 1);
         } else if k.is(self.leader, Mods::CTRL) {
@@ -587,7 +596,9 @@ impl Core {
             }
         }
         if m.y < area.y {
-            if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
+            if click && m.x < self.logo {
+                let _ = self.go_lead();
+            } else if click && let Some(i) = self.tab_spans.iter().position(|(a, b)| m.x >= *a && m.x < *b) {
                 // One out of the row has the columns of the mark at its side, which goes a page that way.
                 self.row.rolled = !(self.row.first..self.row.end).contains(&i);
                 if i < self.row.first {
@@ -800,11 +811,14 @@ fn is_vim(name: &str) -> bool {
     matches!(name, "vi" | "vim" | "nvim" | "view" | "vimdiff" | "nvimdiff" | "gvim")
 }
 
+/// What `tab_key` says for the lead, whose tab has no number.
+const TO_LEAD: (i64, i64) = (0, 0);
+
 /// A key that goes to another tab without the prefix: to which, or how many further. Only
 /// a terminal with kitty keys tells C-Tab from Tab.
 pub(super) fn tab_key(k: &KeyEv) -> Option<(i64, i64)> {
     match k.key {
-        _ if k.mods == Mods::ALT && ('1'..='9').contains(&k.cp) => Some((k.cp as i64 - '0' as i64, 0)),
+        _ if k.mods == Mods::ALT && k.cp.is_ascii_digit() => Some((k.cp as i64 - '0' as i64, 0)),
         Key::Tab if k.mods == Mods::CTRL => Some((0, 1)),
         Key::Tab if k.mods == Mods::CTRL | Mods::SHIFT => Some((0, -1)),
         _ => None,
