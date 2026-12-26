@@ -43,7 +43,7 @@ You have no tools. You answer with what you say to the owner (empty if there is 
 - needs: tell the owner that you need him or that he must know something now, with a banner. text, short. Not for what ph tells him itself: a session that asks, fails or finishes.
 - yes: say yes to a session in the owner's name. pane, line (the number of the line in his mandate that names it), text (your answer, with what it asked for). Only for what a line names word for word.
 - awake: the Mac stays awake and its screen unlocked. text is working (while a session works, which is what he needs when he leaves), on (always) or off.
-- wake: wake yourself at a time. line is the time, as 07:30 on the clock you are told; text is what for. Only one: a new one takes the place of the last. It is lost if you are started again.";
+- wake: wake yourself at a time. line is the time, as 07:30 on the clock you are told, or 2026-12-27 07:30; text is what for. ph writes it under Wake in tasks.md, also over a restart, and takes it out when it is time. To give one up, take its line out with write.";
 
 pub fn schema() -> Value {
     let s = json!({"type": "string"});
@@ -108,7 +108,7 @@ pub fn act(me: &str, a: &Action, tx: &Sender<Msg>) -> Result<String, String> {
         }
         "wake" => {
             let t = auto::until(a.line.trim())?;
-            let _ = tx.send(Msg::Wake(t, one_line(&a.text)));
+            known::wake_at(t, &one_line(&a.text))?;
             note(format!("wakes at {}: {}", auto::clock(t), one_line(&a.text)));
             Ok("set".into())
         }
