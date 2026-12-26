@@ -89,6 +89,18 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 3. **A person wrote to a worker, and its parent heard it at once,** before the worker had answered: "Session ... changed (other actor). Reconcile before acting", with the number since when to look. When the worker was done, the parent got the result as a second notice, "completed; ready for parent review". That is 2 turns of the parent for 1 message of the person.
 4. **The container killed with 3 workers at work.** Its page says that workers do not go on after a crash. They did: after the start it took up all 3 by itself, and told each "Tool call interrupted before a result was recorded; its outcome is unknown [...] verify the current state first instead of repeating it". 2 got through. The third, `total`, failed while being taken up, with an error in the log only. The parent was then told "every subagent in this batch has now settled", while a list in the same message still showed `total` as "running; execution=unknown". A lead that reads only the sentence loses that worker.
 
+**Hermes with a real Sonnet lead, in a container.** The 3 workers were still scripted. The lead's words and calls came from `claude -p` with no tools, 3 model runs.
+
+1. **It stopped after the stuck worker.** It wrote a full brief for each worker, ended its turn, was woken once with all 3 results and answered: 2 done, `slug` stuck, "Open decision". It sent nobody off again. So this morning's endless loop came from my script and not from a model. 1 run.
+2. **It said how little it knew:** the 2 "done" are "known only from the worker's own report". It did not check them, and it saw no receipt from the program, as in the morning.
+
+**Hermes' board, scripted workers, in a container.** 3 cards. I started each pass of the loop by hand, which its gateway otherwise does every 60 seconds.
+
+1. **A worker that stops without a word is reminded, twice.** "A plain-text reply is NOT a terminal state for the board." The `slug` worker then called "block" with its question, and the card stood as `blocked` with that reason.
+2. **One that stays silent is started again and again.** Each time counted as "crashed", though its work was right and its test passed. After the 5 tries that I had allowed the card was blocked for a person.
+3. **The owner's answer reaches the next worker.** It got the card, the earlier attempt with its reason, and the comment "The owner decides: hyphen". It is a new worker that reads this, not the old one with its memory.
+4. **The same block twice goes to "triage"** and not back to work. My scripted worker ignored the answer and blocked again, and the board pulled the card out by itself.
+
 ## What the documentation says
 
 Read on 2026-12-26 by plain fetch, with parts of the source of Codex (0.180.0), OpenClaw (2026.12.21) and Hermes (1.1.1). Claims are the makers' own unless it says "seen".
