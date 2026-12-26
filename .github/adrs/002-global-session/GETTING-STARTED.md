@@ -1,5 +1,6 @@
 # The global session
 
+Written 26 December 2026, in one pass, as Markdown only. Nothing in the product was changed for it. What I did not run again for this page is marked "not run". No fresh reader has read this version. The picture above each diagram was drawn from the Mermaid block under it, by the trial of the Mermaid library that you approved; ph view itself cannot draw Mermaid yet.
 
 ## 1. What it is
 
@@ -13,6 +14,8 @@ A word about a word: the commands still say `lead` (`ph lead`, `ph setup --lead`
 
 
 **How it is put together.** ph is a Rust program: a daemon that owns every pane, and a thin window that draws them. The global session adds three things to it, all in Rust, all ours: a set of commands that any session can call, a place for it in the screen (the φ, the top of the lists), and two programs that can sit in that place. What is borrowed: Claude Code, on your plan, does the thinking in both.
+
+![The parts: you, the mandate, the global session, ph, your sessions, the notes and the ledger](guide/parts.png)
 
 ```mermaid
 flowchart TD
@@ -101,6 +104,8 @@ Not run for this page; steps 2 to 5 were run by two fresh readers on 26 December
 
 **How an agent does it.** A session that is led has two things to do: say what it is about, and say when it needs you. The global session's loop is this:
 
+![The loop: a session is started, the global session sleeps, is woken when it is needed, and says yes or comes to you](guide/loop.png)
+
 ```mermaid
 sequenceDiagram
     participant You
@@ -127,6 +132,8 @@ sequenceDiagram
 What it gets back at each step is text: the pane and the reason from the wait, `taken` or `queued` from a tell, a refusal with its reason from a yes that the mandate does not allow.
 
 ## 5. How its work is verified
+
+![What checks the global session: ph's own tests, the acceptance list run with a scripted and a real model, a worker that built neither, and two readers](guide/verified.png)
 
 ```mermaid
 flowchart TD
