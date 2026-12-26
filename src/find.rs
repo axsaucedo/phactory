@@ -14,7 +14,7 @@ use crate::rows::{self, Filter, KEYS, On, Row};
 use crate::temp;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -838,6 +838,11 @@ fn setting(name: &str) -> Option<String> {
 /// fzf, in the colours of the theme. The owner's own fzf options are for his
 /// other lists and could change what comes back.
 fn fzf(theme: &str, args: &[&str]) -> Result<Command, String> {
+    // It draws on stderr and reads the keys from the terminal itself. Without one it waits
+    // for ever, also after ph is gone. Stdout is no sign: `d=$(ph project)` is how it is used.
+    if !std::io::stderr().is_terminal() || std::fs::File::open("/dev/tty").is_err() {
+        return Err("this list is to pick from and needs a terminal; ph keys --json and ph find --projects print theirs".into());
+    }
     let c = Paint::new(Some(theme)).0.unwrap_or_default();
     let hex = |c: Rgb| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
     let dark = |c: Rgb| hex(look::mix((16, 14, 24), c, 0.22));
