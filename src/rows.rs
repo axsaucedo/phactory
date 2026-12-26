@@ -324,13 +324,14 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --again", "", "", "once more what you chose before, for after an upgrade"),
     c(PERSON, "setup --check", "how each piece stands", r#"[{"piece":"shader","state":"missing","about":"...","fix":"ph setup --shader"}]"#, "how each piece stands, and what would put it right; before you have set anything up also what each would change. Changes nothing"),
     c(PERSON, "setup --all, or --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust", "", "", "do these at once. --ghostty and --zshrc add lines to your own configs, --neovim a file to yours, --agents a few lines to what Claude Code, Codex and Copilot read at every start, so that they know ph, --notify four hooks to Claude Code's settings, by which ph knows when it waits for you, and which of its subagents does"),
+    c(PERSON, "setup --lead", "", "", "make the lead: the one session behind the φ that runs your others, which is Claude Code in a folder of its own, ~/.ph/lead, with its instructions, one hook that tells it how things stand, and the notes it keeps in Markdown. Nothing outside that folder is changed; --undo lead leaves the notes"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
     c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 8] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window"];
+pub const HIDDEN: [&str; 11] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "lead-open", "lead-run", "lead-state"];
 
 impl Command {
     pub fn name(&self) -> &'static str {
