@@ -32,3 +32,16 @@ expect S.text~="the plugin good has C-a t; choose another key\ngo " S.text!~="ra
 phrun K keys prefix=C-b
 phrun P plugins
 expect P.out~="ph good, C-b t" P.out~="problem: C-b s is ph's own"
+# What a plugin.conf is when it is no file, lines that are empty or there twice, and no control character on his terminal.
+write more.sh "cd plugins; mkdir -p folder/plugin.conf link pipe shut twice; ln -s nowhere link/plugin.conf; mkfifo pipe/plugin.conf; echo 'run = /bin/cat' > shut/plugin.conf; chmod 000 shut/plugin.conf; echo rea''dy"
+say S clear; /bin/sh more.sh
+expect S.text~="ready"
+write plugins/twice/plugin.conf "about = \x1b[31mred\x07\nrun = /bin/echo one\nrun = /bin/echo two\nview = /bin/cat\nkey ="
+phrun P plugins
+expect P.out~="/plugins/folder/plugin.conf is not a file" P.out~="/plugins/pipe/plugin.conf is not a file" P.out~="/plugins/link/plugin.conf is a link that leads to no file" P.out~="problem: cannot read /" P.out~="/plugins/shut/plugin.conf: Permission denied"
+expect P.out~="problem: the line key is empty; say what, or take it out" P.out~="problem: there is more than one line run, and only the first counts" P.out~="[31mred" P.out!~="\x1b" P.out!~="\x07"
+phrun H help
+expect H.out~="[31mred" H.out!~="\x1b"
+# Its folder is `ls`, which the disk of a Mac also finds as `LS`.
+phrun L LS
+expect L.code=2 L.err~="unknown command \"LS\""

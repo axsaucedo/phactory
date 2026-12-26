@@ -34,17 +34,22 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     }
     let dir = std::path::absolute(format!("{ph_dir}/plugins/{name}")).map_err(|e| e.to_string())?;
     let conf = dir.join("plugin.conf");
-    if !conf.is_file() {
-        return Err(format!("there is no file {}", conf.display())); // a pipe would hold us
+    match conf.metadata() {
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(format!("{} is not a file", conf.display())), // a pipe would hold us
+        Err(_) if conf.is_symlink() => return Err(format!("{} is a link that leads to no file", conf.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(format!("there is no file {}", conf.display())),
+        Err(e) => return Err(format!("cannot read {}: {e}", conf.display())),
     }
     let text = std::fs::read_to_string(&conf).map_err(|e| format!("cannot read {}: {e}", conf.display()))?;
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    Ok(Plugin { name: name.into(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().into())).collect() })
+    Ok(Plugin { name: name.into(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
 }
 
 /// Whether ph has a command of this name, which no plugin can take.
 pub fn owned(name: &str) -> bool {
-    rows::COMMANDS.iter().any(|c| c.name() == name) || rows::HIDDEN.contains(&name)
+    // In any case, since the disk of a Mac finds the folder `ls` as `LS` too.
+    rows::COMMANDS.iter().map(|c| c.name()).chain(rows::HIDDEN.iter().copied()).any(|c| c.eq_ignore_ascii_case(name))
 }
 
 impl Plugin {
@@ -105,6 +110,11 @@ impl Plugin {
     /// What keeps a part of it from working, and what to do about it.
     fn problems(&self, all: &[Plugin]) -> Vec<String> {
         let mut out: Vec<String> = self.lines.iter().filter(|l| !LINES.contains(&l.0.as_str())).map(|l| format!("the line {:?} is ignored: ph knows {}", l.0, LINES.join(", "))).collect();
+        for key in LINES {
+            let said: Vec<_> = self.lines.iter().filter(|l| l.0 == key).collect();
+            out.extend(said.first().filter(|l| l.1.is_empty()).map(|_| format!("the line {key} is empty; say what, or take it out")));
+            out.extend(said.get(1).map(|_| format!("there is more than one line {key}, and only the first counts")));
+        }
         if owned(&self.name) {
             out.push(format!("ph {} is ph's own command; rename the folder", self.name));
         }
