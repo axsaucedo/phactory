@@ -529,6 +529,11 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             1
         }
     }
+            // A daemon that stops takes its socket with it, and one that was killed leaves it.
+            if msg == DETACHED && self::raw(&sock, r#"{"op":"version"}"#).is_empty() && std::path::Path::new(&sock).exists() {
+                eprintln!("ph: the daemon has died, and with it the programs in its panes; type ph to have the tabs and folders back ({}/daemon.log may say why)", dir());
+                return 1;
+            }
 }
 
 /// Copy bytes both ways until the daemon closes (a detach) or a signal.
@@ -539,6 +544,8 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
     let mut b = [0u8; 16 << 10];
     loop {
         let mut p = [
+const DETACHED: &str = "[detached]";
+
             libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: s.as_raw_fd(), events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: sig_r, events: libc::POLLIN, revents: 0 },
@@ -569,12 +576,12 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
                 return Ok("ph: the terminal went away".into());
             }
             if s.write_all(&frame(b'I', &b[..n as usize])).is_err() {
-                return Ok("[detached]".into());
+                return Ok(DETACHED.into());
             }
         }
         if p[1].revents != 0 {
             let n = match s.read(&mut b) {
-                Ok(0) | Err(_) => return Ok("[detached]".into()),
+                Ok(0) | Err(_) => return Ok(DETACHED.into()),
                 Ok(n) => n,
             };
             inb.extend_from_slice(&b[..n]);
