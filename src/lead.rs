@@ -4,10 +4,12 @@
 // start and after each compaction (`state`), so that he never has to brief it, and starts it
 // again in its old conversation when it was killed (`run`). Not here: a loop of our own, and
 // anything that a session of a project does.
+pub mod log;
+
 use crate::client;
 use serde_json::{Value, json};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -55,7 +57,7 @@ fn settings() -> String {
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
-    let deny = ["ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
+    let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
     let v = json!({
         "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()},
         "hooks": {"SessionStart": hook, "UserPromptSubmit": turn, "Stop": turn},
@@ -174,7 +176,10 @@ pub fn login(mut claude: Command) -> Option<String> {
 fn line(p: &Value) -> String {
     let text = |k: &str| p[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let waits = p["children"].as_array().map_or(0, Vec::len);
-    let mut parts = vec![text("about"), text("needs"), text("msg")];
+    // Of one that has ended: with ph done its message is what shows it.
+    let silent = if p["shown"] == "done" && p["done"] == "" { "it did not say how it ended" } else { "" };
+    let either = [("yes", text("yes")), ("no", text("no"))].iter().filter(|e| !e.1.is_empty()).map(|(k, t)| format!("{k}: {t}")).collect::<Vec<_>>().join(", ");
+    let mut parts = vec![text("about"), text("needs"), either, text("msg"), silent.into()];
     parts.dedup(); // a need is the message too, while nothing else is
     let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
@@ -189,6 +194,8 @@ fn line(p: &Value) -> String {
 /// How things stand, for the lead to read: from ph now, and from its notes.
 pub fn state() -> String {
     let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    // Asked for before the sessions, so that nothing falls between the two.
+    let since = snapshot()["since"].as_u64().unwrap_or(0);
     let mut out = String::new();
     if let Some(l) = login(Command::new("claude")) {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
@@ -209,13 +216,16 @@ pub fn state() -> String {
         out.truncate(end);
         out += "\n(cut here. The files in your folder and ph ls --json have the rest. Shorten the files.)\n";
     }
-    format!("# How things stand, from ph at {now} UTC\n{out}")
+    format!("# How things stand, from ph at {now} UTC. To wait from here: ph wait --any --since {since}\n{out}")
+}
+
+fn snapshot() -> Value {
+    client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 /// All panes but the lead's.
 fn panes() -> Vec<Value> {
-    let state = client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
-    state["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true).flat_map(|t| {
+    snapshot()["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true).flat_map(|t| {
         let mut panes = t["panes"].as_array().cloned().unwrap_or_default();
         panes.iter_mut().for_each(|p| p["tab"] = t["name"].clone());
         panes
@@ -264,7 +274,18 @@ fn held(given: &Value) -> Option<Value> {
     ((any || again.contains("--until")) && !waits && given["stop_hook_active"] != true).then(|| json!({"decision": "block", "reason": format!("I was woken and do not wait again yet, so I would hear of nothing more. I run this in the background (run_in_background) and then end my turn: {again}")}))
 }
 
-/// `ph lead-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
+/// What he typed goes into its log.md, by ph and not by the model, which forgets: a new start then still knows what he
+/// said. Not what another session or a program put in the box.
+fn note(given: &Value) {
+    let said = given["prompt"].as_str().unwrap_or("");
+    if given["hook_event_name"] != "UserPromptSubmit" || log::who(said) != "he" {
+        return;
+    }
+    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(said));
+    let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
+}
+
+/// `ph phantom-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
 /// his words. With his words it speaks only when something is different from the last time.
 pub fn tell(hook: bool) {
     let mut given = String::new();
@@ -272,6 +293,11 @@ pub fn tell(hook: bool) {
         let _ = std::io::stdin().read_to_string(&mut given);
     }
     let given: Value = serde_json::from_str(&given).unwrap_or_default();
+    if hook {
+        // Of the talk before too, if this is the start of another. A log that fails must not stop a turn.
+        let _ = log::gather();
+        note(&given);
+    }
     if given["hook_event_name"] == "Stop" {
         return held(&given).into_iter().for_each(|v| println!("{v}"));
     }

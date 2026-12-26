@@ -136,10 +136,14 @@ fn today() -> String {
 
 /// The time now, here or in UTC, in strftime's format.
 pub fn clock(format: &std::ffi::CStr, utc: bool) -> String {
+    clock_at(crate::auto::now(), format, utc)
+}
+
+/// The same for a second since 1970.
+pub fn clock_at(t: i64, format: &std::ffi::CStr, utc: bool) -> String {
     let mut buf = [0u8; 64];
     // SAFETY: localtime_r and gmtime_r fill a tm we own, strftime writes at most the size.
     let n = unsafe {
-        let t = libc::time(std::ptr::null_mut());
         let mut tm: libc::tm = std::mem::zeroed();
         if utc { libc::gmtime_r(&t, &mut tm) } else { libc::localtime_r(&t, &mut tm) };
         libc::strftime(buf.as_mut_ptr().cast(), buf.len(), format.as_ptr(), &tm)

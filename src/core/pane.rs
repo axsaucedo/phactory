@@ -194,6 +194,10 @@ pub struct Pane {
     /// What waits for him apart from its agent's state: what its session said that it needs
     /// him for (`ph needs`), and a prompt that only a hook tells of. Empty for none.
     pub(super) needs: String,
+    /// What a yes and a no to that would change, if it said so.
+    pub(super) either: [String; 2],
+    /// How its session said that this turn's work ended (`ph done`), until the next one begins.
+    pub(super) proof: String,
     /// A yes that is in its box: the need that it answers.
     pub(super) yes: Option<String>,
     pub(super) prompt: String,
@@ -559,7 +563,7 @@ impl Core {
                 state: "none".into(),
                 kind: String::new(),
                 own: ("none".into(), String::new(), String::new()),
-                children: Vec::new(), needs: String::new(), yes: None, prompt: String::new(),
+                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), yes: None, prompt: String::new(),
                 count: 0,
                 opened: false,
                 unseen: false,

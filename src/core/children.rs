@@ -133,6 +133,16 @@ impl Core {
         self.save();
     }
 
+    /// Its session says that the work is done, and what shows it (`ph done`). A trial of 26 December 2026, to be looked at
+    /// again in a day or two: with `Pane::proof` and the request `done` it is all there is of it.
+    pub(super) fn says_done(&mut self, id: PaneId, proof: &str) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.proof = proof.into();
+        let e = serde_json::json!({"pane": p.name, "done": proof});
+        self.log(e);
+        self.needs(id, "");
+    }
+
     /// The lead has said yes in his name and the agent has it, so its session does not need him
     /// any more, unless by now for something else. The line of the yes in the ledger names the need.
     pub(super) fn answered(&mut self, id: PaneId, need: Option<String>) {
@@ -198,6 +208,7 @@ impl Core {
                 p.own.0 = "idle".into();
                 ("idle".into(), kind, msg)
             }
+            ("done" | "idle", None) if !p.proof.is_empty() => (state, kind, p.proof.clone()),
             _ => (state, kind, msg),
         };
         self.show_status(id, &state, &kind, &msg);

@@ -319,7 +319,24 @@ fn main() {
         "needs" if a.len() > 1 => match (me.is_empty(), a[1..].join(" ")) {
             (true, _) => fail("ph needs is for a session in a pane of ph, and this is none"),
             (_, reason) if reason.trim().is_empty() => wrong(),
-            (_, reason) => quiet(json!({"op": "needs", "pane": me, "text": if reason == "--done" { String::new() } else { client::one_line(reason.trim()) }})),
+            (_, reason) if reason == "--done" => quiet(json!({"op": "needs", "pane": me})),
+            _ => {
+                let (mut why, mut yes, mut no) = (Vec::new(), String::new(), String::new());
+                let mut words = a[1..].iter();
+                while let Some(w) = words.next() {
+                    match w.as_str() {
+                        "--yes" => yes = words.next().cloned().unwrap_or_default(),
+                        "--no" => no = words.next().cloned().unwrap_or_default(),
+                        _ => why.push(w.as_str()),
+                    }
+                }
+                let why = client::one_line(why.join(" ").trim());
+                if why.is_empty() { wrong() } else { quiet(json!({"op": "needs", "pane": me, "text": why, "yes": client::one_line(&yes), "no": client::one_line(&no)})) }
+            }
+        },
+        "done" if !a[1..].join(" ").trim().is_empty() => match me.is_empty() {
+            true => fail("ph done is for a session in a pane of ph, and this is none"),
+            _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
         },
         "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
@@ -336,6 +353,8 @@ fn main() {
             0
         }
         "keys" => find::finder(&a[1..], "?"),
+        "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
+        "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
         "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
         "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
@@ -500,6 +519,25 @@ fn folder(dir: &str) -> String {
         Ok(d) if d.is_dir() => d.to_string_lossy().into_owned(),
         _ => fail_exit(&format!("no such folder: {dir}")),
     }
+}
+
+/// `ph files`: what is in the folder that a pane works in, and what git says of it. Only names, and only there: with it the
+/// phantom, which may run nothing but ph, sees whether what a session calls done is in its project.
+fn files(pane: &str, sub: &str) -> Result<String, String> {
+    let cwd = client::panes().into_iter().find(|p| p["pane"] == pane).and_then(|p| p["folder"].as_str().map(String::from)).ok_or_else(|| format!("no such pane {pane}"))?;
+    let top = std::fs::canonicalize(&cwd).map_err(|e| format!("cannot read {cwd}: {e}"))?;
+    let dir = std::fs::canonicalize(top.join(sub)).map_err(|_| format!("{sub} is not in {cwd}"))?;
+    if !dir.starts_with(&top) {
+        return Err(format!("{sub} is not in {cwd}"));
+    }
+    let all = std::fs::read_dir(&dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
+    let mut names: Vec<String> = all.flatten().map(|e| e.file_name().to_string_lossy().into_owned() + if e.path().is_dir() { "/" } else { "" }).collect();
+    names.sort();
+    let git = |words: &[&str]| {
+        let out = std::process::Command::new("git").arg("-C").arg(&dir).args(["-c", "core.fsmonitor=false"]).args(words).output();
+        out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).lines().take(20).map(|l| format!("  {l}\n")).collect::<String>()).unwrap_or_default()
+    };
+    Ok(format!("{}\n{}\nnot committed:\n{}last commits:\n{}", dir.display(), names.join("\n"), git(&["status", "--short", "--branch"]), git(&["log", "-5", "--format=%h %cr: %s"])).trim_end().into())
 }
 
 /// How many words a command takes at most, and which options, if it does something or
@@ -723,7 +761,7 @@ fn panes(s: &Value) -> Vec<Value> {
             let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
                 "tab": if i < count && t["phantom"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "phantom": phantom,
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "done": p["done"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.

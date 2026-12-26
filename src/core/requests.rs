@@ -384,7 +384,18 @@ impl Core {
             // `ph needs`: its session needs him for `text`, or with none does not any more.
             "needs" => match need(target) {
                 Ok(id) => {
+                    if let Some(p) = self.panes.get_mut(&id) {
+                        p.either = [r.yes, r.no];
+                    }
                     self.needs(id, &r.text);
+                    Reply::ok()
+                }
+                Err(e) => e,
+            },
+            // `ph done`: the work of this turn is done, and `text` shows it.
+            "done" => match need(target) {
+                Ok(id) => {
+                    self.says_done(id, &r.text);
                     Reply::ok()
                 }
                 Err(e) => e,
@@ -794,7 +805,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "about": p.about, "children": children::json(p),
+                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "done": p.proof, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
@@ -861,6 +872,7 @@ impl Core {
         // The rows of feeds that he has not gone to.
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
         s["runs"] = json!(self.auto_needs());
+        s["since"] = json!(self.latest()); // to wait from here
         if let Some((needs, since)) = self.mac_needs() {
             s["mac"] = json!({"needs": needs, "since": since});
         }
