@@ -51,6 +51,7 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 ## Next-needs-me picks the pane waiting longest
 
 
+**`ph waiting` is the sidebar's list,** the newest first, with the reason and since when. It is made from the rows of `src/core/inbox.rs`, which outlive the state of the panes, and not from the log of notifications: that says what was sent, and not whether he has settled it since, and what the tab in front kept quiet has to be there too. `ph notify log` stays the log.
 
 
 

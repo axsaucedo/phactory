@@ -3,6 +3,8 @@
 # them back. The owner, 2026-12-25: "going back to removing the direct shortcuts and keeping them under the leader ... So
 # we dont have any overlaps", and "completely remove the functionality". So each goes to the program in the pane, from a
 # terminal that tells it from Tab and Enter and from one that can't, and each does its work after C-a.
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 160 40
 expect clients=1 tabs=1
@@ -23,7 +25,7 @@ termkeys G C-a d
 expect clients=1
 # In the sidebar and the overview they are nothing.
 termkeys T C-a m C-p C-n C-s
-expect side_at=K popup= tab.3.panes=K
+expect side_at=search popup= tab.3.panes=K
 termkeys T Escape
 phrun L look sidebar=off
 # After C-a each does what it did, and with ctrl held it is no key of ph's.

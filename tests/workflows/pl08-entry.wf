@@ -1,6 +1,8 @@
 # A program that stays connected (ph feed) has an entry in the sidebar, under ph's own, with a short text at its right.
 # Enter opens the plugin's view, and closing that leads back to the entry. The entry goes with the program. A second one
 # of the same name is refused, and what is wrong is answered. Any number without a name may listen, and show nothing.
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 newtab S /bin/sh
@@ -26,8 +28,8 @@ expect F.text~="bad request"
 type L "{\"op\":\"entry\",\"text\":\"x\"}\r"
 expect L.text~="without a name only listens"
 termkeys T C-a m C-a m
-expect side_at=M
-termkeys T C-k j j j
+expect side_at=search
+termkeys T j j j j
 expect side_at="entry shop"
 termkeys T Enter
 expect popup=p6 T.screen~="shop"

@@ -62,6 +62,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Use the same keys across Neovim's splits and ph's panes. | the same keys, after `ph setup --neovim` | `e01`, `s02`. Real: Neovim. Owner: works. |
 | Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
 | Go back to the pane you were in before, across tabs, and further back, and forward again, as `C-o` and `C-i` in Vim. | `C-a o`, `C-a O` | `w17`, `w18`. Fakes only. |
+| Move a pane to another tab, or one of its own, by pointing at it. | `m` on its row in the overview, then `j` `k`, a number or the mouse, and Enter; for the pane you are in `C-a m`, `m` | `o24`. Fakes only. |
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
@@ -119,15 +120,21 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | See that a session needs you, and for what ("3 decisions wait for you"), until you have answered: looking at it does not end it. Also from one that goes on working. | automatic: the session runs `ph needs REASON`, which the skill tells it to | `a12`, `a13`. Fakes only. |
 | Be told of a prompt that Claude Code's own report leaves out, as that of its sandbox about a host. | automatic after `ph setup --notify` (`ph setup --again` if you had it) | `a14`. Fakes only. |
 | See how many subagents work behind a Claude Code session, and be told when one of them waits for a permission, and which. | `+3` on its row; the rest is automatic after `ph setup --notify` (`ph setup --again` if you had it) | `b01`, `b02`, `b03`. Fakes only, with the records of a real one. |
+| See which subagents work behind a session and how each is, under its row. | Space on the row, or a click on its `+3`, in the overview; again to close | `b04`. Fakes only. |
 | Let an agent see the subagents of another one: name, state, question, since when. | `children` in `ph ls --json`; `ph wait` ends when one asks | `b01`, `b02`. Fakes only. |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
 | See who waits, what each one asks and since when, beside the end of its screen, and go there. | `C-a w`, then Enter; `/` to search | `o01`, `o18`, `l23`. Fakes only. Owner: keep it. |
 | Have the same list in view all the time. | `C-a m` opens it and closes it from inside; `C-h` and `C-l` go in and out | `o02`, `o03`, `k03`, `l23`. Fakes only. Owner: keep it. |
+| Start something new, open your automations, a project, the settings or the list of keys from the sidebar, and see there how many automations are late or run now. | the fixed entries of the sidebar: `C-k`, `C-j` and Enter, a click | `o05`, `o06`, `o16` |
 | Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
+| Shrink the list to a line for each project or tab, but your own, and expand it again. | `C-a e`, or `e` in the overview | `o23`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
 | Find a tab past the ninth by its number. | a number in the overview or the sidebar, then Enter: `C-a w 1 2` | `o19`. Fakes only. |
+| See what each session is for and where it ends, in a line under it, and set that line. | `ph about [PANE] TEXT`, `ph new --about TEXT`; the overview, `ph ls`, `about` in `ph ls --json` | `o32`. Fakes only. |
+| See who opened what: a small mark, `← factory`, names the pane whose command opened this one. | the overview; `parent` in `ph ls --json` | `j04`. Fakes only. |
 | Close a project or a tab to its heading. It says how many panes it has and shows the mark of one that waits. | Enter or a click on the heading | `o09`. Fakes only. |
+| Find a shell under the project it was opened in, wherever it has gone since, an agent under the one it was started in, and what belongs to none under `misc`. | the overview by project; `project` in `ph ls --json` | `o15`, `o20`, `o07`, `q04`. Fakes only. |
 | Know an agent by the name you gave it with its own `/rename`, a second later. | automatic, in every list | `k01`, `k03`. Real: Claude Code, Codex and Copilot, renamed while they ran, and after a restart. |
 | Have the official logos in place of ph's own marks. | your files in `~/.ph/logos/`; `ph setup` says which | `l28`, `s08` |
 
@@ -139,6 +146,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 |---|---|---|
 | Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |
 | Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
+| Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
 | See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
 | Get one notification and not two when a Claude Code hook of your own shows them too. | `ph setup --hook` | `s06`, with a throwaway `~/.claude` |
 | Install the app that shows them, signed on your Mac. Without it notifications can't be switched on, and ph says so. | `ph setup --notify` | `a05`, `a06`, `s05`, with stand-ins for signing. Owner: built, signed and installed. |

@@ -53,6 +53,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.1` to `.5` are the ones from before panes were lost. |
 | `settings.json` | What he set with `ph look`, `ph notify` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
+| `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
 | `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
 | `auto/` | Automations: `<name>.conf` declares one, or is a link to the file that does; `state.json`, `runs.jsonl` and `runs/` are what ph remembers of them and of their runs. |
@@ -71,14 +72,14 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view
+  main --> apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view & waiting
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & view & vt
+  core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & view & vt & waiting
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & plug & proc & rows & temp
   fx --> auto & clock & draw & layout & look
@@ -107,6 +108,7 @@ flowchart TD
   temp --> agents & client
   view --> client & find & look & notes & plug & rows
   vt
+  waiting --> agents & client & find & rows
 ```
 <!-- /modgraph -->
 
@@ -141,6 +143,7 @@ flowchart TD
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
 - `view`: `ph view`: which program shows a file, and where.
 - `notes`: the file that his notes on a page come in, which is there once the page is closed.
+- `waiting`: the file of what waits for him, and `ph waiting`. What puts a row there is in `core`.
 - `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
 
 ## How to run it

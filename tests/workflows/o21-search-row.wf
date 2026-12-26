@@ -1,8 +1,11 @@
 # C-a / searches from anywhere, and the row of the search can be selected and typed into. The owner, 2026-12-25: "having
 # ctrl+a + / should also open the search on the sidebar or if the sidebar is not visible, then it should be the popup",
 # and "that one is not editable with the selection so i cant just go there and start typing but that should be
-# supported". So j and k stop on it, over New, and there any letter begins the search with itself, also j and k; the
-# arrows and C-j go on. Elsewhere letters move (o13). The overview has the same row.
+# supported". So j and k stop on it, and there any letter begins the search with itself, also j and k; the
+# arrows go on. Elsewhere letters move (o13). Since 26 December 2026 the sidebar has only what waits, so a search from
+# there, from its first row too, is one in the overview.
+# Rewritten on 26 December 2026: a search from the sidebar is one in the overview, since the sidebar has no list of panes to search in. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 term G 140 40 +shader
@@ -22,48 +25,34 @@ termkeys T C-a / j a m
 expect view=overview list_at=B T.row.5~="/  jam"
 termkeys T Escape Escape
 expect view=
-# With it, the sidebar has the keys, from a pane, from a view and from inside.
+# With the sidebar it is the same: from a pane, from a view, from inside, and from its first row.
 phrun L look sidebar=on
 termkeys G C-a /
-expect view= side_at=A T.row.2~="│ /  search" T.cursor=5,2 G.fx.icon.2="search lit" G.fx.since.pressed~="2,2"
+expect view=overview T.row.5~="│ /  search" T.cursor=12,5
 termkeys T j a m
-expect side_at=B T.row.2~="│ /  jam" A.text!~="jam"
+expect list_at=B T.row.5~="│ /  jam" A.text!~="jam"
 termkeys T Enter
-expect side_at= focus=B
+expect view= focus=B
 termkeys T C-a S
 expect view=settings
 termkeys T C-a / 2
-expect view= side_at=A T.row.2~="│ /  2"
-termkeys T Escape C-a /
-expect side_at=B T.cursor=5,2
-termkeys T Escape
-# The row is a stop, over New. A letter there is typed.
-termkeys T C-k k
+expect view=overview list_at=A T.row.5~="│ /  2"
+termkeys T Escape Escape
+expect view=
+termkeys T C-a m
 expect side_at=search T.row.2~="▌/  search" G.fx.icon.2="search lit" G.fx.icon.3=new G.fx.row~="sidebar 2+1x32 selected" T.cursor_visible=false
-termkeys T k
-expect T.row.2~="│ /  k" T.cursor=6,2
-termkeys T C-u j a m
-expect side_at=B T.row.2~="│ /  jam" T.row.3~="│ 3 jam"
-# Escape leads back to it, and so on down with the arrow.
-termkeys T Escape
-expect side_at=search T.row.2~="▌/  search"
-termkeys T Down
+termkeys T k Down
 expect side_at=new
-termkeys T Up C-j
-expect side_at=B
-# Enter opens the empty field, and so does /; there a digit is a search as anywhere.
-termkeys T C-k k Enter
-expect side_at=search T.cursor=5,2 T.cursor_visible=true
-termkeys T Enter
-expect side_at=search T.cursor_visible=true
-termkeys T Escape /
-expect T.row.2~="/  search" T.cursor_visible=true
-termkeys T Escape 2
-expect T.row.2~="│ /  2" side_at=A
-termkeys T Escape Tab
-expect side_at=search T.row.35~="~  projects"
-termkeys T Escape
-expect side_at=
+termkeys T Up Enter
+expect view=overview T.cursor_visible=true
+termkeys T j a m
+expect list_at=B T.row.5~="│ /  jam"
+termkeys T Escape Escape
+expect view=
+termraw G "\x1b[<0;9;3M\x1b[<0;9;3m"
+expect view=overview T.cursor_visible=true
+termkeys T Escape Escape Escape
+expect view= side_at=
 # The same in the overview.
 termkeys T C-a w k k k k k k k
 termkeys T Escape

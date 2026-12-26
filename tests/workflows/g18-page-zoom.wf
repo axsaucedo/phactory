@@ -4,6 +4,8 @@
 # pane of a tab as well. The zoom ends with the page. The owner, 2026-12-26: "if I want I can hit
 # c-a z to make it the full screen", and "i should also be able to run c-a z to full screen the
 # pane (which includes the popup".
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 newtab S /bin/sh
 newtab T /bin/sh
@@ -60,7 +62,7 @@ termraw G "\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;236;412M\x1b[<0;236;412m"
 expect focus=p6 side_at= active=1 p6.box=0,1,160,38 side=30
 # To the sidebar the page goes back to its place, and Escape leads to the page again.
 termkeys G C-h
-expect side_at=S p6.box=30,1,130,38 tab.1.zoom= G.screen~="Automations"
+expect side_at=search p6.box=30,1,130,38 tab.1.zoom= G.screen~="Automations"
 termkeys G Escape
 expect side_at= focus=p6
 # C-a s from the whole window: a split in the pane's place, with the size of any.

@@ -1,10 +1,11 @@
 # What runs behind an agent is listed for no longer than it can run: until its record
 # ends, the agent is done, or is gone. A list that only grows would be worse than none.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 size 140 40
 newtab A fake:claude agent --session-id one
 term T 140 40
-termkeys T C-a m Escape
 say A work
 say A report state=working,id=a1,title=one
 say A report state=working,id=a1,title=one
@@ -32,8 +33,10 @@ expect A.text~="said: echo after" A.state=working A.children=
 newtab C fake:codex agent
 say C report state=clear
 expect C.state=none
+termkeys T C-a w
 say C report state=blocked,app=codex,kind=permission,id=startup/hooks
 expect C.state=blocked C.kind=permission C.msg="startup/hooks" T.screen~="permission: startup/hooks" T.screen!~="+1"
+termkeys T Escape
 say C report state=clear,id=startup/hooks
 expect C.state=none C.msg= C.children=
 say C report state=idle,app=codex
@@ -41,9 +44,11 @@ expect C.state=idle
 # However many a program names, the list has an end, and ph goes on.
 newtab M /bin/sh
 write m.sh "printf '\\033]7501;state=working\\033\\\\\\\\'\ni=0; while [ $i -lt 1000 ]; do printf '\\033]7501;state=working:id=x%d:title=eA==\\033\\\\\\\\' $i; i=$((i+1)); done; echo rea''dy; sleep 60"
+termkeys T C-a w
 say M sh m.sh
 expect@10 M.text~="ready" T.screen~="+256 "
 responsive 200
+termkeys T Escape
 kill M
 # The agent ends, in any way.
 say A report state=working,id=a5,title=five

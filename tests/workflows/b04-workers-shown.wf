@@ -1,7 +1,9 @@
-# Who works behind an agent, by name: its row says only how many. Space on the row, in the sidebar and in the overview,
+# Who works behind an agent, by name: its row says only how many. Space on the row, in the overview,
 # or a click on the number, opens them under it, each with how it is, and closes them again. They are part of the row
 # and no stops of their own, since the list is walked all day. Enter, l and h stay as they are (o13), a row without
 # workers has nothing to open, and in a search Space is a letter.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own, after the owner, 2026-12-25: "when you run multiple subagents here, they are actually not visible in phactory"
 size 140 40
 newtab S /bin/sh
@@ -13,32 +15,32 @@ term T 140 40
 term G 140 40 +shader
 focus S
 phrun L look group=tabs
-phrun L look sidebar=on
+termkeys T C-a w
 say A report state=working,app=claude-code
 say A report state=working,app=claude-code,id=a1,title=writer one
 say A report state=working,app=claude-code,id=a2,title=reader two
-expect A.state=working T.row.11~="lead" T.row.11~=" +2 │" T.screen!~="writer one"
-termkeys T C-a m j
-expect side_at="heading 2 lead"
+expect A.state=working T.row.11~="lead" T.row.11~=" +2 " T.screen!~=" writer one"
+termkeys T j
+expect list_at="heading 2 lead"
 termkeys T Space
-expect T.screen!~="writer one"
+expect T.screen!~=" writer one"
 termkeys T j Space
-expect side_at=A focus=S T.row.11~=" +2 │" T.screen~="writer one" T.screen~="reader two" G.screen~="writer one"
+expect list_at=A focus=S T.row.11~=" +2 " T.screen~=" writer one" T.screen~=" reader two"
 # In the order they began, and the next stop is the next tab.
 expect T.row.12~="writer one" T.row.13~="reader two" T.row.12~="│▌" T.row.13~="│▌"
 termkeys T j
-expect side_at="heading 3 last"
+expect list_at="heading 3 last"
 termkeys T k
-expect side_at=A
+expect list_at=A
 # It says how each is: one asks.
 say A asks a2 make all
-expect@5 A.state=blocked T.row.7~="│ 2 lead" T.screen~="▲ reader two" T.screen!~="▲ writer one" side_at=A
+expect@5 A.state=blocked T.row.7~="│ 2 lead" T.screen~="▲ reader two" T.screen!~="▲ writer one" list_at=A
 say A report state=working,app=claude-code,id=a2
 expect@5 A.state=working T.screen!~="▲ reader two"
 # One ends, another begins.
 say A report state=clear,id=a1
 say A report state=working,app=claude-code,id=a3,title=third
-expect T.row.12~="reader two" T.row.13~="third" T.screen!~="writer one"
+expect T.row.12~="reader two" T.row.13~="third" T.screen!~=" writer one"
 # The overview has the same open, and closes it. Beside it is the screen of A, with what this test types there: so
 # these look at the row under that of A.
 termkeys T Escape C-a w
@@ -54,18 +56,15 @@ expect view=overview T.row.12~=" reader two    "
 termraw T "\x1b[<0;58;12M\x1b[<0;58;12m"
 expect view=overview T.row.12!~="reader two"
 termkeys T Escape Escape
-# A click on the number, and one beside it goes to the pane.
-expect focus=S T.row.11~=" +2 │"
-termraw T "\x1b[<0;31;12M\x1b[<0;31;12m"
-expect focus=S T.row.12~="reader two"
-termraw T "\x1b[<0;31;12M\x1b[<0;31;12m"
-expect focus=S T.screen!~="reader two"
-termraw T "\x1b[<0;10;12M\x1b[<0;10;12m"
-expect focus=A
+# A click beside the number goes to the pane.
+termkeys T C-a w
+expect focus=S T.row.11~=" +2 "
+termraw T "\x1b[<0;20;12M\x1b[<0;20;12m"
+expect focus=A view=
 # A row with none has nothing to open.
 focus B
-termkeys T C-a m Space
-expect side_at=B focus=B T.screen!~="reader two" unhandled=0
+termkeys T C-a w Space
+expect list_at=B focus=B T.screen!~="reader two" unhandled=0
 # More than eight: the rest is a number.
 say A report state=working,app=claude-code,id=c1,title=w1
 say A report state=working,app=claude-code,id=c2,title=w2
@@ -75,7 +74,7 @@ say A report state=working,app=claude-code,id=c5,title=w5
 say A report state=working,app=claude-code,id=c6,title=w6
 say A report state=working,app=claude-code,id=c7,title=w7
 termkeys T k k Space
-expect side_at=A T.screen~="w6" T.screen!~="w7" T.screen~="1 more"
+expect list_at=A T.screen~=" w6" T.screen!~=" w7" T.screen~="1 more"
 # All of them end: nothing is left.
 say A report state=done,app=claude-code
-expect T.screen!~="w6" T.screen!~="1 more" unhandled=0
+expect T.screen!~=" w6" T.screen!~="1 more" unhandled=0

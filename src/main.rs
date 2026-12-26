@@ -35,6 +35,7 @@ mod tell;
 mod temp;
 mod view;
 mod vt;
+mod waiting;
 
 use serde_json::{Value, json};
 
@@ -206,7 +207,7 @@ fn main() {
             }
         }
         "ls" => ls(json),
-        "waiting" => waiting(json),
+        "waiting" => say(waiting::command(&a[1..], json, panes)),
         "new" => {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
@@ -496,7 +497,7 @@ fn folder(dir: &str) -> String {
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
-        "ls" | "waiting" | "copied" => (0, &["--json"]),
+        "ls" | "copied" => (0, &["--json"]),
         "kill-server" | "restart" | "version" => (0, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
@@ -666,35 +667,6 @@ fn done(r: Result<Value, String>, as_json: bool, f: impl Fn(&Value) -> String) -
 fn says(kind: &Value, msg: &Value) -> String {
     let kind = kind.as_str().unwrap_or("").replace("needs", "needs you");
     [kind.as_str(), msg.as_str().unwrap_or("")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ")
-}
-
-/// `ph waiting`: what he was told of and has not settled, by the state of the panes and
-/// not by the log, so that it is the same round as C-a N. The newest first.
-fn waiting(as_json: bool) -> i32 {
-    let s: Value = match client::ask(&client::my_pane(), json!({"op": "state"})) {
-        Ok(t) => serde_json::from_str(&t).unwrap_or_default(),
-        Err(e) => return fail(&e),
-    };
-    let mut all: Vec<Value> = panes(&s).into_iter().filter(|p| p["waiting_since"].is_number()).collect();
-    // A run that stopped short, in place of the pane its agent is still in.
-    let runs = s["runs"].as_array().cloned().unwrap_or_default();
-    all.retain(|p| !runs.iter().any(|r| r["pane"] == p["pane"]));
-    all.extend(runs.iter().map(|r| json!({"pane": r["pane"], "tab": 0, "tab_name": r["name"], "state": "blocked", "kind": "needs", "message": r["needs"], "needs": r["needs"], "waiting_since": r["since"], "run_id": r["run_id"]})));
-    // The Mac under them all is no pane, so that is empty.
-    all.extend(s["mac"].as_object().map(|m| json!({"pane": "", "tab": 0, "tab_name": "the Mac", "state": "blocked", "kind": "needs", "message": m["needs"], "needs": m["needs"], "waiting_since": m["since"]})));
-    all.sort_by_key(|p| std::cmp::Reverse(p["waiting_since"].as_i64()));
-    if as_json {
-        println!("{}", Value::Array(all));
-        return 0;
-    }
-    if all.is_empty() {
-        println!("no pane is waiting for you");
-    }
-    for p in &all {
-        let text = |k: &str| p[k].as_str().unwrap_or("").to_string();
-        println!("{:<6} {:<21} {:<8} {:>4}  {}", text("pane"), text("tab_name"), text("state"), find::age(p["waiting_since"].as_i64().unwrap_or(0)), says(&p["kind"], &p["message"]));
-    }
-    0
 }
 
 /// What is in no tab comes last, as tab 0: the rows of feeds that he has not opened, and the popup.

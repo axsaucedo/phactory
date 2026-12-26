@@ -2,6 +2,8 @@
 # who started it and what runs behind it, on the status line, in a notification, for C-a N, ph ls, ph waiting and ph wait.
 # To go to one opens it, as the same pane with its variables, in a new tab. Before that nothing can answer it: ph send,
 # ph key and ph tell are refused. When the program is gone its rows say unknown, open or not, and another one of its name has them back.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 phrun N notify wait=1
@@ -70,9 +72,10 @@ expect L.out!~="boss" L.out!~="not open" G.text!~="false"
 kill cart
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"the cart again\",\"state\":\"blocked\",\"text\":\"and now?\"}\r"
 expect T.row.39~="1 blocked" tabs=3
-termkeys T C-a m k k k k
+termkeys T C-a m
 expect side_at=cart T.screen~="the cart again"
-termkeys T C-a x
+termkeys T Escape
+kill cart
 expect T.row.39!~="blocked"
 phrun C close cart
 expect C.code=1

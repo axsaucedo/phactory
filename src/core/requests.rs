@@ -8,6 +8,7 @@ use super::popup::Kind;
 use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
+use crate::clock;
 use crate::draw;
 use crate::fx::Win;
 use crate::index;
@@ -157,7 +158,7 @@ impl Core {
     }
 
     /// The state that `ph ls` shows.
-    fn shown_now(&self, p: &Pane) -> &'static str {
+    pub(super) fn shown_now(&self, p: &Pane) -> &'static str {
         Self::shown(p, &self.fg_info(p))
     }
 
@@ -794,7 +795,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "about": p.about, "children": children::json(p),
+                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
@@ -860,6 +861,7 @@ impl Core {
         }
         // The rows of feeds that he has not gone to.
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
+        s["waiting"] = self.waiting_json();
         s["runs"] = json!(self.auto_needs());
         if let Some((needs, since)) = self.mac_needs() {
             s["mac"] = json!({"needs": needs, "since": since});

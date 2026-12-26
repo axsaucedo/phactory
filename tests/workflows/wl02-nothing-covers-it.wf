@@ -1,0 +1,91 @@
+# A row is never covered up. A question once went unseen, because a later state of the same session, a
+# second need or a look at another one took it out of every list. Now it leaves only when he deals with it: a question
+# when he answers in that session, or when the session or a yes settles it; what broke off when it goes on; what is to
+# read when he opens it. What waits is kept in a file, so neither a crash nor the end of the session loses it.
+ref: the second ADR page of round 3, "What puts a row there and takes it away"
+size 140 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+term T 140 40
+phrun L look sidebar=on
+phrun R rename-tab 2 parser
+focus S
+# What `say` types in a session is his answer to it, so what A does here is told by another agent.
+write cue.sh "to=$1; shift; PH_PANE=B $PH_BIN send $to \"$*\" --enter"
+# A second need does not cover the first, and neither does work, a permission in between, the end of a turn or another agent's message.
+say A work
+say S sh cue.sh A "needs a login for the shop"
+expect@5 A.kind=needs
+advance 61000
+say S sh cue.sh A "needs 3 decisions"
+expect@5 A.msg="3 decisions" T.row.7~="HOLDS UP WORK                2" T.row.9~="a login for the shop" T.row.11~="3 decisions"
+say S sh cue.sh A ask
+expect@5 A.kind=permission T.row.7~="HOLDS UP WORK                3" T.row.39~="▲ 3 blocked"
+say S sh cue.sh A y
+expect A.state=working T.row.7~="HOLDS UP WORK                2" T.row.39~="▲ 2 needs you"
+say S sh cue.sh A finish
+expect A.state=blocked T.row.7~="HOLDS UP WORK                2" T.row.39~="▲ 2 blocked"
+# Nor a look, at it or at another one.
+focus A
+focus B
+focus S
+expect T.row.7~="HOLDS UP WORK                2" T.row.9~="a login for the shop"
+# What is finished stays to be read though its session works again. It keeps its age and has the later words.
+say B work
+say B report state=done,msg=the first half
+expect B.state=done T.screen~="TO READ                      1" T.screen~="the first half"
+advance 120000
+say S sh cue.sh B work
+expect B.state=working T.screen~="TO READ                      1" T.screen~="the first half" T.row.39~="● 1 done"
+say S sh cue.sh B "report state=done,msg=all of it"
+expect B.state=done T.screen~="TO READ                      1" T.screen~="│   all of it " T.screen!~="the first half"
+# One that fails is there until it goes on.
+say C fail
+expect C.state=error T.screen~="BROKE OFF                    1"
+focus C
+focus S
+expect T.screen~="BROKE OFF                    1"
+say C work
+expect C.state=working T.screen!~="BROKE OFF"
+# The agent of a shell is gone while it worked: ph does not know why, and says when.
+newtab D fake sh
+say D agent --session-id s-d
+expect D.shown=idle
+focus S
+say D work
+expect D.state=working
+say D quit
+expect D.state=none T.screen~="BROKE OFF                    1" T.screen~="ended at " T.screen~=", work was" T.row.39~="✕ 1 error"
+# A crash of ph loses none of it, and what worked then has broken off too.
+crash
+term U 140 40
+expect U.row.7~="HOLDS UP WORK                2" U.screen~="a login for the shop" U.screen~="3 decisions" U.screen~="BROKE OFF                    2" U.screen~="ph stopped or was killed" U.screen~="TO READ                      1"
+# He answers in the session: all that it asked is over. He opens the other one: that is read.
+focus S
+say A go on with both
+expect U.screen!~="HOLDS UP WORK"
+focus B
+expect U.screen!~="TO READ"
+focus S
+# Another session closes a pane that asks: the question stays, without a pane. ph waiting has it as well.
+say C needs a name for it
+expect@5 C.kind=needs
+say S PH_PANE=B $PH_BIN close C
+gone C
+expect U.row.7~="HOLDS UP WORK                1" U.screen~="a name for it"
+phrun W waiting
+expect W.out~="gone " W.out~="needs you: a name for it"
+# Settled by the session itself.
+say S sh cue.sh A "needs one more thing"
+expect@5 U.row.7~="HOLDS UP WORK                2"
+say S sh cue.sh A "needs --done"
+expect@5 U.row.7~="HOLDS UP WORK                1" U.row.9~="a name for it" U.row.10~="│                                │" unhandled=0
+# Its program is killed while it asks: nobody has answered that, so the question stays, and that it ended is a row more.
+newtab K fake:claude agent --session-id s-k
+focus S
+say S sh cue.sh K ask
+expect@5 K.kind=permission U.row.7~="HOLDS UP WORK                2"
+signal K 9
+expect@5 K.state=error U.row.7~="HOLDS UP WORK                2" U.screen~="permission: edit main.go" U.screen~="ended with sig9"

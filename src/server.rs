@@ -115,6 +115,7 @@ pub fn run(a: Args) -> i32 {
     if a.restore {
         core.restore();
     }
+    core.check_items();
     core.apply_settings(kept);
     core.index();
     core.drop_held();

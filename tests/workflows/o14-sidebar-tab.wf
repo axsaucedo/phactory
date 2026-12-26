@@ -1,22 +1,22 @@
-# Tab in the sidebar changes between projects and tabs. The owner, 2026-12-25: "I want to be able to toggle with tab on
-# the side menu between project and tabs." It does what Enter on the switch does, from wherever he is in the list, and
-# he stays there. In the search, in the overview and in a pane Tab is what it was.
-ref: own
+# Tab changes between projects and tabs in the overview, from wherever he is in the list, and he stays there. In the
+# sidebar it did so too until 26 December 2026, when the lists left it: there it is nothing now, and in a pane what it was.
+ref: the owner, 2026-12-25: "I want to be able to toggle with tab on the side menu between project and tabs"; and on 2026-12-26, "projets view is completly uselessso we can probably drop that"
 term T 140 40
 expect clients=1 tabs=1
 newtab A fake agent
 newtab K fake keys
 expect K.text~="keys ready"
-termkeys T C-a m k
-expect side_at=A T.row.35~="~  projects"
+termkeys T C-a w k
+expect list_at=A T.screen!~="│ 2 "
 termkeys T Tab
-expect side_at=A T.row.35~="~  tabs" T.screen~="│ 2 "
+expect list_at=A T.screen~="│ 2 "
 termkeys T Tab
-expect side_at=A T.row.35~="~  projects" T.screen!~="│ 2 "
-termkeys T / Tab p r o j
-expect T.row.2~="│ /  proj " T.row.4~="~  projects" side_at=projects
+expect list_at=A T.screen!~="│ 2 "
 termkeys T Escape
-termkeys T Escape Tab
-expect side_at= K.text~="got \\t" T.row.35~="~  projects"
+expect view=
+termkeys T Tab
+expect K.text~="got \\t"
+termkeys T C-a m Tab
+expect side_at=search view= T.row.8~="Nothing waits for you."
 phrun L look
 expect L.out~="group    projects" unhandled=0

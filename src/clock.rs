@@ -39,6 +39,12 @@ impl Sub for Instant {
     }
 }
 
+/// The seconds of the calendar by that time, for what is kept in a file.
+pub fn epoch() -> i64 {
+    let real = time::SystemTime::now().duration_since(time::UNIX_EPOCH).unwrap_or_default();
+    (real + Duration::from_micros(AHEAD.load(Relaxed))).as_secs() as i64
+}
+
 pub fn skip(d: Duration) {
     AHEAD.fetch_add(d.as_micros() as u64, Relaxed);
 }

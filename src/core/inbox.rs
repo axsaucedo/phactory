@@ -1,0 +1,387 @@
+// What waits for him, as rows that nothing covers up: the one list that the sidebar, the
+// counts on the status line, C-a N and `ph waiting` have. A row comes when a pane begins to wait
+// and leaves when he has dealt with it, not when the pane shows something else: a
+// question has waited for hours, because the pane that had it had gone on to another state.
+// It is in a file (waiting.rs) and not only in memory, since what waits has to be there after
+// a restart, a crash and a kill. Not here: the state of a pane (children.rs), and the list the
+// rows are drawn in (list.rs).
+use super::children::NEEDS;
+use super::list::Line;
+use super::pane::Pane;
+use super::views::id_of;
+use super::{Core, Dir};
+use crate::agents::Session;
+use crate::auto;
+use crate::clock;
+use crate::draw::{self, Brush};
+use crate::layout::PaneId;
+use crate::look::{Rgb, mix};
+use crate::vt::{Style, columns};
+use crate::waiting::{self, BROKE, GROUPS, HOLDS, Item, READ};
+use serde_json::{Value, json};
+
+/// A page of `ph view` that stands over a pane until he closes it.
+const PAGE: &str = "page";
+/// The item of the Mac, which is of no pane.
+const MAC: &str = "mac";
+/// So many lines of its words a row has, and once it is selected.
+const WORDS: usize = 3;
+const ALL_WORDS: usize = 20;
+
+/// What waits, and the number of the last row.
+#[derive(Default)]
+pub(super) struct Inbox {
+    open: Vec<Item>,
+    last: u64,
+}
+
+impl Inbox {
+    pub(super) fn load(dir: Option<String>) -> Inbox {
+        let all = dir.map(|d| waiting::load(&d)).unwrap_or_default();
+        Inbox { last: all.last().map_or(0, |i| i.n), open: all.into_iter().filter(|i| i.left == 0).collect() }
+    }
+}
+
+impl Core {
+    // ---- what comes and what goes ----
+
+    fn keep_item(&self, i: &Item) {
+        if let Some(dir) = self.dir() {
+            waiting::write(&dir, i);
+        }
+    }
+
+    /// A row more, unless it is there: the same question twice is one, and so are two things to
+    /// read in one pane, or two times it broke off. Those keep their age and have the later words.
+    fn comes(&mut self, mut new: Item) {
+        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS || (&i.kind, &i.says) == (&new.kind, &new.says));
+        if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
+            if new.group == HOLDS || i.says == new.says || new.says.is_empty() {
+                return;
+            }
+            i.says = new.says;
+            let i = i.clone();
+            return self.keep_item(&i);
+        }
+        self.inbox.last += 1;
+        new.n = self.inbox.last;
+        self.keep_item(&new);
+        self.inbox.open.push(new);
+        self.dirty = true;
+    }
+
+    fn leaves_list(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
+        for mut i in self.inbox.open.extract_if(.., |i| which(i)).collect::<Vec<_>>() {
+            (i.left, i.how) = (clock::epoch(), how.into());
+            self.keep_item(&i);
+            self.dirty = true;
+        }
+    }
+
+    fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
+        let mut row = self.row(p);
+        // An agent that has just ended is still what broke off, and not the shell it leaves.
+        if let Some(s) = p.agent.as_ref().filter(|_| row.agent.is_empty()) {
+            let tab = if s.name.is_empty() { row.tab_name } else { s.name.clone() };
+            (row.agent, row.name) = (s.agent.clone(), if tab.is_empty() { row.folder } else { tab });
+        }
+        Item { group: group.into(), kind: kind.into(), says, pane: p.name.clone(), who: row.name, agent: row.agent, since: clock::epoch(), session: p.agent.clone(), folder: row.path, ..Default::default() }
+    }
+
+    /// A pane shows something new, after `was`, its state and its kind.
+    pub(super) fn waits_now(&mut self, id: PaneId, was: (&str, &str)) {
+        let Some(p) = self.panes.get(&id).filter(|_| self.shutting.is_none()) else { return };
+        let (name, state, msg) = (p.name.clone(), p.state.clone(), p.msg.clone());
+        let asks = p.at_prompt();
+        let new = match state.as_str() {
+            _ if p.kind == NEEDS => Some((HOLDS, if p.needs.is_empty() { PAGE } else { NEEDS }, msg.clone())),
+            "blocked" => Some((HOLDS, p.kind.as_str(), msg.clone())),
+            "error" if !p.exit.is_empty() && was.0 == "working" => Some((BROKE, "", broke(&p.exit))),
+            "error" if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
+            "error" => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
+            "done" if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
+            "none" if was.0 == "working" && p.run.is_none() => Some((BROKE, "", broke(""))),
+            _ => None,
+        };
+        let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
+        let read = p.page.is_empty();
+        // Its prompt is gone, or another one. When the agent itself is gone nobody has answered.
+        if was.0 == "blocked" && was.1 != NEEDS && !matches!(state.as_str(), "none" | "error") {
+            self.leaves_list("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE].contains(&i.kind.as_str()) && !(asks && i.says == msg));
+        }
+        if read {
+            self.leaves_list("read", |i| i.pane == name && i.kind == PAGE);
+        }
+        if state == "working" || was.0 == "error" && !matches!(state.as_str(), "none" | "unknown") {
+            self.leaves_list("went on", |i| i.pane == name && i.group == BROKE);
+        }
+        new.into_iter().for_each(|i| self.comes(i));
+        if (state == "working") != (was.0 == "working") {
+            self.save(); // whether it works, for the start after a kill
+        }
+    }
+
+    /// He is in this pane now, and reads what it says.
+    pub(super) fn opened_item(&mut self, id: PaneId) {
+        if self.shutting.is_some() {
+            return; // the panes close one by one, and each brings the next to the front
+        }
+        let name = self.name_of(Some(id));
+        self.leaves_list("opened", |i| i.pane == name && i.group == READ);
+    }
+
+    /// He has typed Enter in it, at no prompt: that answers all that its session asked. A run of
+    /// an automation has its own end (`ph auto`), and a page is there until it is closed.
+    pub(super) fn answers(&mut self, id: PaneId) {
+        let name = self.name_of(Some(id));
+        self.leaves_list("answered", |i| i.pane == name && i.group == HOLDS && i.run.is_empty() && i.kind != PAGE);
+    }
+
+    /// Its session has said that it needs him no more, or for `one` thing the lead has said yes.
+    /// Returns what it still needs.
+    pub(super) fn settled(&mut self, id: PaneId, one: Option<&str>) -> String {
+        let name = self.name_of(Some(id));
+        self.leaves_list(if one.is_some() { "settled by a yes" } else { "settled" }, |i| i.pane == name && i.kind == NEEDS && one.is_none_or(|o| i.says == o));
+        self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.says.clone()).unwrap_or_default()
+    }
+
+    /// The pane goes. If he closed it, so do its rows. If its program ended or another session
+    /// closed it they stay, and lead back to its session.
+    pub(super) fn item_pane_gone(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let (name, session) = (p.name.clone(), p.agent.clone());
+        let his = p.exit.is_empty() && p.closer.is_empty() || !p.auto.is_empty() || !p.feed.is_empty();
+        if p.state == "working" && !his {
+            let new = self.item(p, BROKE, "", if p.exit.is_empty() { format!("closed by {} at {}, work was running", p.closer, auto::clock(clock::epoch())) } else { broke(&p.exit) });
+            self.comes(new);
+        }
+        self.leaves_list("closed", |i| i.pane == name && i.run.is_empty() && (his || i.kind == PAGE || i.group != HOLDS && session.is_none()));
+        self.change_items(|i| i.pane == name, |i| {
+            i.pane.clear();
+            i.session = session.clone().or(i.session.take());
+        });
+    }
+
+    fn change_items(&mut self, which: impl Fn(&Item) -> bool, how: impl Fn(&mut Item)) {
+        for at in 0..self.inbox.open.len() {
+            if which(&self.inbox.open[at]) {
+                how(&mut self.inbox.open[at]);
+                self.keep_item(&self.inbox.open[at]);
+            }
+        }
+    }
+
+    /// ph itself stopped while the agent in this pane worked, which is back and at rest.
+    pub(super) fn broke_off(&mut self, id: PaneId, session: Option<Session>) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let new = self.item(p, BROKE, "", "ph stopped or was killed, work was running".into());
+        self.comes(Item { agent: session.as_ref().map(|s| s.agent.clone()).unwrap_or(new.agent), session, ..new });
+    }
+
+    /// After a start: the rows of panes that have not come back.
+    pub fn check_items(&mut self) {
+        let here: Vec<String> = self.panes.values().map(|p| p.name.clone()).collect();
+        self.change_items(|i| !i.pane.is_empty() && !here.contains(&i.pane), |i| i.pane.clear());
+        self.leaves_list("closed", |i| i.kind == PAGE);
+    }
+
+    /// The runs that stopped short and the Mac say themselves what waits: the rows are made to be
+    /// as `now`, those of runs or that of the Mac.
+    fn match_items(&mut self, mac: bool, now: Vec<Item>) {
+        let runs: Vec<String> = now.iter().map(|i| i.run.clone()).collect();
+        self.leaves_list("settled", |i| !i.run.is_empty() && (i.run == MAC) == mac && !runs.contains(&i.run));
+        now.into_iter().for_each(|i| self.comes(i));
+    }
+
+    pub(super) fn match_runs(&mut self) {
+        let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+        let since = |v: &Value| clock::epoch() - (auto::now() - v.as_i64().unwrap_or(0)).max(0);
+        let now: Vec<Item> = self.auto_needs().iter().map(|r| Item { group: HOLDS.into(), kind: NEEDS.into(), says: text(&r["needs"]), who: text(&r["name"]), run: text(&r["run_id"]), since: since(&r["since"]), ..Default::default() }).collect();
+        // That the agent of a run finished a turn is no news of its own once the run is settled.
+        let over: Vec<String> = self.inbox.open.iter().filter(|i| !i.run.is_empty() && !now.iter().any(|n| n.run == i.run)).map(|i| i.who.clone()).collect();
+        let panes: Vec<String> = self.panes.values().filter(|p| over.contains(&p.auto)).map(|p| p.name.clone()).collect();
+        self.leaves_list("settled", |i| i.group == READ && panes.contains(&i.pane));
+        self.match_items(false, now);
+    }
+
+    pub(super) fn match_mac(&mut self) {
+        let now = self.mac_needs().map(|(says, _)| Item { group: HOLDS.into(), kind: NEEDS.into(), says: says.into(), who: "the Mac".into(), run: MAC.into(), since: clock::epoch(), ..Default::default() });
+        self.match_items(true, now.into_iter().collect());
+    }
+
+    // ---- what the lists ask ----
+
+    /// All that waits, by group and in each the longest first. A run stands for the pane its agent is still in.
+    pub(super) fn waiting(&self) -> Vec<Item> {
+        let mut all = self.inbox.open.clone();
+        for r in self.auto_needs().iter().filter(|r| r["pane"] != "") {
+            let pane = r["pane"].as_str().unwrap_or("");
+            all.retain(|i| i.pane != pane);
+            all.iter_mut().filter(|i| i.run == r["run_id"].as_str().unwrap_or("")).for_each(|i| i.pane = pane.into());
+        }
+        // As its tab is called now, for as long as its agent is there.
+        for i in &mut all {
+            if let Some(row) = self.pane_named(&i.pane).filter(|_| i.run.is_empty()).map(|p| self.row(p)).filter(|r| !r.agent.is_empty()) {
+                i.who = row.name;
+            }
+        }
+        all.sort_by_key(|i| (GROUPS.iter().position(|g| g.0 == i.group), i.since, i.n));
+        all
+    }
+
+    /// When what a pane waits for began, and its number, if it does wait: the oldest of it.
+    pub(super) fn waits_since(&self, p: &Pane) -> Option<(i64, u64)> {
+        self.inbox.open.iter().filter(|i| i.pane == p.name).map(|i| (i.since, i.n)).min()
+    }
+
+    fn pane_named(&self, name: &str) -> Option<&Pane> {
+        self.panes.values().find(|p| p.name == name && !name.is_empty())
+    }
+
+    /// As what the status line counts it.
+    pub(super) fn counted_as(&self, i: &Item) -> &'static str {
+        match i.group.as_str() {
+            BROKE => "error",
+            READ => "done",
+            _ if !i.run.is_empty() || self.pane_named(&i.pane).is_some_and(|p| p.state == "working") => draw::NEEDS_YOU,
+            _ => "blocked",
+        }
+    }
+
+    /// For the snapshot, the newest first.
+    pub(super) fn waiting_json(&self) -> Value {
+        let mut all = self.waiting();
+        all.sort_by_key(|i| std::cmp::Reverse((i.since, i.n)));
+        // Its clock is ahead of the machine's in a test.
+        let ahead = clock::epoch() - crate::index::now();
+        all.iter().map(|i| {
+            let p = self.pane_named(&i.pane);
+            let state = if !i.run.is_empty() { "blocked" } else { p.map_or("gone", |p| self.shown_now(p)) };
+            let mut v = json!({"pane": i.pane, "tab": 0, "group": i.group, "who": i.who, "state": state, "kind": i.kind, "message": i.says, "waiting_since": i.since - ahead});
+            if let Some((p, t)) = p.and_then(|p| Some((p, self.tab_of(p.id)?))).filter(|_| i.run.is_empty()) {
+                (v["tab"], v["tab_name"], v["needs"]) = (json!(if self.lead_tab() == Some(t) { 0 } else { t + 1 }), json!(self.tabs[t].name), json!(p.needs));
+            } else {
+                (v["tab_name"], v["needs"]) = (json!(i.who), json!(if i.kind == NEEDS { &i.says } else { "" }));
+            }
+            if !i.run.is_empty() && i.run != MAC {
+                v["run_id"] = json!(i.run);
+            }
+            v
+        }).collect()
+    }
+
+    // ---- the rows of the sidebar ----
+
+    pub(super) fn item_at(&self, id: PaneId) -> Option<Item> {
+        self.waiting().into_iter().find(|i| line_id(i) == id)
+    }
+
+    /// The row of the pane he is in.
+    pub(super) fn item_line(&self, pane: Option<PaneId>) -> PaneId {
+        let name = self.name_of(pane);
+        self.waiting().iter().find(|i| i.pane == name && !name.is_empty()).map_or(0, line_id)
+    }
+
+    /// Enter: its session is in front of him, in its pane, or resumed in a new tab if that is gone.
+    pub(super) fn open_item(&mut self, i: &Item) {
+        if let Some(id) = self.pane_named(&i.pane).map(|p| p.id) {
+            (self.list, self.side_keys) = (None, None);
+            return self.focus_pane(id);
+        }
+        if i.run == MAC {
+            return self.say(&i.who, i.says.clone());
+        }
+        if !i.run.is_empty() {
+            return self.go_on_with(&i.who, &i.run);
+        }
+        let Some(s) = &i.session else { return self.say(&i.who, "its pane is gone, and no session is known to resume: x takes it off".into()) };
+        let there = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|a| a.id == s.id)).map(|p| p.id);
+        let id = match there.map_or_else(|| self.open(None, Dir::H, "", Vec::new(), &i.folder, &[]), Ok) {
+            Ok(id) => id,
+            Err(e) => return self.say(&i.who, e),
+        };
+        if there.is_none() {
+            self.panes[&id].input.send((s.back() + "\r").into_bytes());
+        }
+        let name = self.name_of(Some(id));
+        self.change_items(|o| o.pane.is_empty() && o.session.as_ref().is_some_and(|o| o.id == s.id), |o| o.pane = name.clone());
+        (self.list, self.side_keys) = (None, None);
+        self.focus_pane(id);
+        self.mark_seen();
+    }
+
+    /// `x`: he needs it no more. Not a question that can still be answered: it would hold up its session unseen. Returns whether it is gone.
+    pub(super) fn dismiss(&mut self, i: &Item) -> bool {
+        let gone = i.group != HOLDS || i.pane.is_empty() && i.run.is_empty();
+        if gone {
+            self.leaves_list("dismissed", |o| o.n == i.n);
+        } else {
+            self.say(&i.who, "waits for your answer: Enter goes there".into());
+        }
+        gone
+    }
+
+    /// The groups, and in each its rows: the logo or the sign, who, for how long, and the words, the
+    /// whole of them once it is selected. Made for 20 columns, and roomier in more.
+    pub(super) fn item_lines(&self, all: &[Item], at: PaneId, front: &str, w: i32, b: &Brush) -> Vec<Line> {
+        let mut out = Vec::new();
+        if all.is_empty() {
+            let words = super::list::wrap("Nothing waits for you.", w - 2, 2).into_iter().map(|l| Line { text: vec![(format!(" {l}"), draw::fg(draw::DIM))], ..Default::default() });
+            return std::iter::once(Line::default()).chain(words).collect();
+        }
+        let narrow = w < super::list::NARROW;
+        for (group, title, short) in GROUPS {
+            let of: Vec<&Item> = all.iter().filter(|i| i.group == group).collect();
+            if of.is_empty() {
+                continue;
+            }
+            if !out.is_empty() {
+                out.push(Line::default());
+            }
+            // Red is what stands still, and green what is done.
+            let state = if group == READ { "done" } else { "error" };
+            out.push(Line { head: true, text: b.light(&format!(" {}", if narrow { short } else { title }), state), right: vec![(of.len().to_string(), Style { bold: true, ..b.state(state) })], ..Default::default() });
+            for i in of {
+                let id = line_id(i);
+                let wash = if id == at { 2 } else { (i.pane == front && !front.is_empty()) as u8 };
+                let sign = if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(if group == HOLDS { "blocked" } else { state }, true)), b.state(state)) };
+                let secs = clock::epoch() - i.since;
+                let age = if narrow { super::list::span(secs.max(0) as u64) } else { waiting::long(secs) };
+                // The blank and the sign before the name, and 2 blanks round the age.
+                let who = told_apart(i, all, w - 6 - columns(&age));
+                out.push(Line { pane: Some(id), text: vec![(" ".into(), Style::default()), sign, (who, draw::fg(draw::BRIGHT))], right: vec![(age, if group == READ { b.state(state) } else { draw::fg(warmth(secs)) })], wash, ..Default::default() });
+                let ink = draw::fg(if group == HOLDS || id == at { draw::BRIGHT } else { draw::DIM });
+                let (indent, most) = (if narrow { 2 } else { 3 }, if id == at { ALL_WORDS } else { WORDS });
+                out.extend(super::list::wrap(&i.words(), w - 1 - indent as i32, most).into_iter().map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), ink)], wash, ..Default::default() }));
+            }
+        }
+        out
+    }
+}
+
+/// Its name in `room` columns. One that has to be cut, and begins as another one that waits
+/// does, keeps its end, which is what tells the two apart.
+fn told_apart(i: &Item, all: &[Item], room: i32) -> String {
+    let (n, room) = (i.who.chars().count(), room.max(2) as usize);
+    let start: String = i.who.chars().take(room - 1).collect();
+    if columns(&i.who) <= room as i32 || !all.iter().any(|o| o.who != i.who && o.who.starts_with(&start)) {
+        return i.who.clone();
+    }
+    format!("…{}", i.who.chars().skip(n + 1 - room).collect::<String>())
+}
+
+pub(super) fn line_id(i: &Item) -> PaneId {
+    id_of(&format!("waits {}", i.n))
+}
+
+/// With how its program ended, if ph knows.
+fn broke(exit: &str) -> String {
+    let how = if exit.starts_with("sig") { "killed" } else { "ended" };
+    format!("{how} at {}, work was running", auto::clock(clock::epoch()))
+}
+
+/// The colour of the age of what holds up work or broke off: grey, after an hour amber, after 4 red, and between them what is between.
+fn warmth(secs: i64) -> Rgb {
+    let (h, amber) = (secs.max(0) as f32 / 3600.0, draw::state_color("blocked"));
+    if h < 1.0 { mix(draw::GREY, amber, h) } else { mix(amber, draw::state_color("error"), ((h - 1.0) / 3.0).min(1.0)) }
+}

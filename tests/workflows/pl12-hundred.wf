@@ -1,4 +1,6 @@
 # A hundred rows and no more, all feeds together. They come and go with what a feed says, and ph stays quick with them.
+# Rewritten on 26 December 2026: the sidebar has a row lit only when the pane in front has one there, or for what is selected. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 newtab S /bin/sh
@@ -11,7 +13,7 @@ expect@20 T.row.39~="100 blocked" F.text~="there are 100 rows already"
 phrun J ls --json
 expect J.code=0 J.out~="\"pane\":\"r100\"" J.out!~="r101"
 termkeys T C-a m
-expect T.screen~="more above"
+expect T.screen~="more below" side_at=r1
 termkeys T Escape
 focus S
 say S echo go > go

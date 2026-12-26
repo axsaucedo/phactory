@@ -1,6 +1,7 @@
-# The overview is the sidebar's list in a popup: the same rows, headings, marks and keys, by project or by tab as the
-# sidebar is. The owner, 2026-12-25: "I thought we were going to keep those 1-1 no?" It has more room, the selected
-# pane's screen beside it, and not the fixed entries. What is closed in one is closed in the other.
+# The overview has every pane, by project or by tab, with the selected pane's screen beside the list. What is closed in it
+# is still closed when it opens again.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 200 40
 expect clients=1 tabs=1
@@ -8,7 +9,7 @@ newtab M /bin/sh
 say M mkdir -p shop/.git docs/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
 expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN new -n D -c ../docs $PH_FAKE agent; $PH_BIN new -n U -c /usr /bin/sh; $PH_BIN look pin=../docs sidebar=on; clear
+say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN new -n D -c ../docs $PH_FAKE agent; $PH_BIN new -n U -c /usr /bin/sh; $PH_BIN look pin=../docs; clear
 expect@5 tabs=5 A.state=idle D.state=idle
 tab 2
 termkeys T C-a w
@@ -20,7 +21,7 @@ expect list_at="heading shop"
 termkeys T Enter
 expect list_at="heading shop" T.row.13~="▌shop " T.row.13~=" 2 ▸ "
 termkeys T Escape
-expect view= focus=S T.row.13~="│ shop " T.row.13~=" 2 ▸ │"
+expect view= focus=S
 termkeys T C-a w
 expect list_at="heading shop"
 termkeys T l l
@@ -30,9 +31,9 @@ expect T.row.8~="phfake · tab 4" T.row.10~="shop * "
 termkeys T p x
 expect T.row.13~="shop " T.row.5~="/  search"
 termkeys T Tab
-expect list_at=S T.screen~="│ 2 desk " T.screen~="│ 5 usr" T.row.35~="~  tabs"
+expect list_at=S T.screen~="│ 2 desk " T.screen~="│ 5 usr"
 termkeys T Tab
-expect list_at=S T.row.35~="~  proje"
+expect list_at=S T.screen!~="│ 2 desk "
 # A search, and Escape from it, which leaves the overview open. Then Escape closes it.
 termkeys T / d e s k
 expect T.row.5~="/  desk " list_at=S
