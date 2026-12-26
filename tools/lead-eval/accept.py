@@ -23,7 +23,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PH = str(pathlib.Path(os.environ.get('PH') or ROOT / 'target/release/ph').resolve())
 # Outside of every repository: Claude Code asks for trust by repository, and reads the instructions of all folders above.
-PLACE = pathlib.Path('/private/tmp/ph-lead-eval')
+# One for each run, since it is deleted at the end: with one for all, a run took the folders of another away.
+PLACE = pathlib.Path('/private/tmp/ph-lead-eval-%d' % os.getpid())
 REAL = shutil.which('claude')
 # For a session that runs its commands: the check of auto mode, its default, is on a server that a scripted model has not.
 FREE = ['--permission-mode', 'acceptEdits', '--allowedTools', 'Bash']
@@ -685,7 +686,9 @@ def main():
             said, failed = 'FAIL    ', failed + 1
             f.__doc__ += '\n              %s: %s' % (type(e).__name__, str(e)[:1500])
         print('%s %-4s %5.1fs  %s' % (said, name, time.time() - at, f.__doc__), flush=True)
-    shutil.rmtree(PLACE, ignore_errors=True)
+    # Claude Code keeps what ran in the background in a folder with our name in its own.
+    for left in (PLACE, *pathlib.Path('/private/tmp/claude-%d' % os.getuid()).glob(str(PLACE).replace('/', '-') + '-*')):
+        shutil.rmtree(left, ignore_errors=True)
     return 1 if failed else 0
 
 
