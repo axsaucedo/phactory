@@ -9,6 +9,7 @@ use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
 use crate::look;
+use crate::plug;
 use crate::rows;
 use crate::vt::{self, Key, Mode, Mods};
 use crate::clock::Instant;
@@ -181,7 +182,7 @@ impl Core {
             self.fx.typed();
             self.notify.seen(p.id);
             let (id, mut enter) = (p.id, false);
-            p.quit = false;
+            (p.quit, p.keyed) = (false, true);
             p.typed = Some(Instant::now());
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
@@ -325,9 +326,9 @@ impl Core {
 
     /// A key of ph's by its name ("C-a s", "C-l"), as if he had pressed it on
     /// what was in front before the palette he picked it in.
-    pub(super) fn press(&mut self, spec: &str) -> bool {
-        let keys: Option<Vec<KeyEv>> = spec.split(' ').map(input::named_key).collect();
-        let Some(keys) = keys else { return false };
+    pub(super) fn press(&mut self, spec: &str) -> Result<(), String> {
+        let unknown = || format!("no key of ph's: {spec:?}");
+        let keys: Vec<KeyEv> = spec.split(' ').map(input::named_key).collect::<Option<_>>().ok_or_else(unknown)?;
         if self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own('f' | '?'))) {
             self.close_top();
         }
@@ -338,11 +339,13 @@ impl Core {
             // `C-a` is what the prefix is called in our own list, whichever it is.
             [a, k] if a.is('a', Mods::CTRL) || a.is(self.leader, Mods::CTRL) => {
                 let k = if k.is('a', Mods::CTRL) { input::named_key(&format!("C-{}", self.leader)).unwrap_or(k.clone()) } else { k.clone() };
-                self.binding(&Ev::Key(k));
-                self.unhandled == was
+                self.plugin_key(&k).unwrap_or_else(|| {
+                    self.binding(&Ev::Key(k));
+                    if self.unhandled == was { Ok(()) } else { Err(unknown()) }
+                })
             }
-            [k] => self.root_binding(k),
-            _ => false,
+            [k] if self.root_binding(k) => Ok(()),
+            _ => Err(unknown()),
         };
         self.from = None;
         known
@@ -368,7 +371,7 @@ impl Core {
     }
 
     /// The folder the focused pane's program is in now (not where it started).
-    fn here(&self) -> String {
+    pub(super) fn here(&self) -> String {
         self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
     }
 
@@ -381,11 +384,28 @@ impl Core {
         }
     }
 
+    /// A plugin's key: its view is there, or why not. None for a key that no plugin has.
+    fn plugin_key(&mut self, k: &KeyEv) -> Option<Result<(), String>> {
+        if !Mods::SHIFT.contains(k.mods) || k.text.is_empty() || rows::taken(&k.text).is_some() {
+            return None;
+        }
+        // The files are read at each press of a key that ph has not, so a new plugin needs no restart.
+        let all = plug::all(&self.dir().unwrap_or_default());
+        // One without a view only has the key if no other wants it: then it says what is missing.
+        let p = all.iter().find(|p| p.wants() == k.text).or_else(|| all.iter().find(|p| p.get("key") == k.text))?;
+        self.log_key(&format!("C-{}", self.leader), k);
+        self.back = None; // a key goes where it says
+        Some(self.open_plugin(p).inspect_err(|e| self.say(&p.name, e.clone())).map_err(|e| format!("{}: {e}", p.name)))
+    }
+
     pub(super) fn binding(&mut self, e: &Ev) {
         let Ev::Key(k) = e else {
             self.unhandled += 1;
             return;
         };
+        if self.plugin_key(k).is_some() {
+            return;
+        }
         self.log_key(&format!("C-{}", self.leader), k);
         self.back = None; // a key goes where it says
         let none = Mods::empty();

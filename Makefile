@@ -34,7 +34,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check skill-eval start serve tests
+.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update run clean ffi modgraph skill skill-check kill-check skill-eval start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -175,13 +175,14 @@ test-quick: build tools ## Run only the workflows whose names start with ONLY, f
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
-lint: build ## Clippy with warnings as errors, the module graph and the skill, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph, the skill and no kills by name, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	cargo clippy --all-targets --locked $(VIEWER) -- -D warnings
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
+	@$(MAKE) -s kill-check
 
 # Not part of `make test`: it needs OpenGL and Python packages, which it puts
 # in tmp/venv. Run it after every change to the shader or to src/fx.rs.
@@ -204,6 +205,14 @@ skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
 	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
+
+# On 26 December 2026 a test ended every agent on the Mac: it stopped its daemon by a pattern, and the
+# pattern lost its quotes. The brackets keep this line from finding itself. The design
+# record tells of such lines and may.
+KILLS_IN := .
+kill-check:
+	@! git -C $(KILLS_IN) grep -n -I -E '[p]kill|[k]illall|[p]grep' -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
+		|| { echo "These lines find processes by name or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

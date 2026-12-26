@@ -85,11 +85,13 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("restart", restart_loop),
 ];
 
-/// Copy phfake to a folder of this run's own, so every pgrep by its path (the
-/// restart part counts and kills by it) sees only programs this run started,
-/// and two batteries on one machine cannot kill each other's panes.
+/// Copy phfake to a folder of this run's own, where each of its programs writes down its
+/// pid. The restart part counts and ends those, so two batteries on one machine cannot
+/// kill each other's panes.
 fn run_fake() -> String {
-    let dst = make_temp("fake-") + "/phfake";
+    let dir = make_temp("fake-");
+    mkdir_all(&(dir.clone() + "/pids"), 0o700);
+    let dst = dir + "/phfake";
     if std::fs::copy(fake_path(), &dst).is_ok() { dst } else { fake_path() }
 }
 

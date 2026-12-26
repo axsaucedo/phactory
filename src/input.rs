@@ -433,8 +433,8 @@ pub fn named_key(spec: &str) -> Option<KeyEv> {
         "PageDown" => f(Key::PageDown),
         "Space" => Some(text_key(' ', Key::Space, mods)),
         "Backslash" => Some(text_key('\\', Key::Backslash, mods)),
-        _ if s.len() == 1 && s.as_bytes()[0].is_ascii_graphic() => {
-            let c = s.as_bytes()[0] as char;
+        _ if s.chars().count() == 1 && !s.contains(|c: char| c.is_control() || c.is_whitespace()) => {
+            let c = s.chars().next()?;
             let k = key_from_cp(c as u32, Mods::empty()).key;
             Some(text_key(c, k, mods))
         }

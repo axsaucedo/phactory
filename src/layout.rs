@@ -36,6 +36,16 @@ impl Rect {
     }
 }
 
+/// Two shares of the window in percent, `80x60`, or `or` for an empty text.
+pub fn shares(s: &str, or: (i32, i32), least: i32) -> Result<(i32, i32), String> {
+    if s.is_empty() {
+        return Ok(or);
+    }
+    let of = |n: &str| n.trim().parse().ok().filter(|n| (least..=100).contains(n));
+    let both = s.replace('%', "").split_once(['x', ',']).and_then(|(a, b)| Some((of(a)?, of(b)?)));
+    both.ok_or(format!("{s:?} is not two shares of the window in percent, like 80x60"))
+}
+
 impl Node {
     pub fn leaves(&self, out: &mut Vec<PaneId>) {
         match self {
