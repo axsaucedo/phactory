@@ -153,7 +153,7 @@ Most of it was there: it saw arrows through boxes, through words and through the
 
 It does not see what I saw by eye: names that run into their text, heads that lie over each other, and colours that are hard to read.
 
-To run it, from this folder: `cargo run --release --features check --manifest-path ../../../../../../micro-mermaid/draw/Cargo.toml -- draw OUT samples/kaos/*.mmd`
+To run it, from this folder: `cargo run --release --manifest-path ../../../../../../micro-mermaid/draw/Cargo.toml -- draw OUT samples/kaos/*.mmd`
 
 ## What was not checked
 

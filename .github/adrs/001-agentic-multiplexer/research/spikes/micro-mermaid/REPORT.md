@@ -420,7 +420,7 @@ From the root of the worktree. Nothing is downloaded. The crate and the tool tha
 ```sh
 export CARGO_TARGET_DIR=$PWD/tmp/target
 cargo test --offline --manifest-path micro-mermaid/Cargo.toml
-cargo build --release --offline --features check --manifest-path micro-mermaid/draw/Cargo.toml
+cargo build --release --offline --manifest-path micro-mermaid/draw/Cargo.toml
 cd .github/adrs/001-agentic-multiplexer/research/spikes/micro-mermaid
 $CARGO_TARGET_DIR/release/micro-mermaid-draw draw out samples/*.mmd
 $CARGO_TARGET_DIR/release/micro-mermaid-draw draw out/kaos samples/kaos/*.mmd

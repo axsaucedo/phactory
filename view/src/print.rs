@@ -20,7 +20,7 @@ const WIDEST: usize = 100;
 pub fn pictures(doc: &str, dir: &std::path::Path, theme: Theme, size: Size, all: bool) -> Result<(), String> {
     let size = Size { cols: size.cols.min(WIDEST), ..size };
     let (wide, high) = (size.cols * size.cell.0, ROWS * size.cell.1);
-    let md = Md::new(doc, dir, wide, size.unit(), theme).ok_or("no colours on this system")?;
+    let md = Md::new(doc, dir, wide, size.unit(), theme, false).ok_or("no colours on this system")?;
     let rows = (md.map.height / size.cell.1 as f64).ceil() as usize;
     let shown = if all || rows <= MOST + ROWS { rows } else { MOST };
     // Not the numbers of the page printed before, which is still in view. Never 80

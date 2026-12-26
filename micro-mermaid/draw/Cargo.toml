@@ -4,17 +4,10 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
-description = "Draws the shapes of micro-mermaid with ph-view's own code, for the pictures of the trial. Not part of ph."
-
-[features]
-default = ["engine"]
-# Without it the program draws each block as code, as ph-view does today: what the size is compared with.
-engine = ["dep:micro-mermaid"]
-# Counts and looks for faults; out of the build whose size is measured.
-check = ["engine"]
+description = "Draws blocks of Mermaid as ph-view does, into files, and looks for faults in them. Not part of ph."
 
 [dependencies]
-micro-mermaid = { path = "..", optional = true }
+micro-mermaid = { path = ".." }
 pulldown-cmark = { version = "0.13", default-features = false }
 libc = "0.2"
 base64 = "0.22"

@@ -9,14 +9,20 @@ use crate::page::Theme;
 use std::path::Path;
 
 fn same(name: &str) {
+    moved(name, name, 0.0);
+}
+
+/// The page `name` with its wide diagrams moved to the left by so much, as the picture `file`.
+fn moved(name: &str, file: &str, by: f64) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden");
     let source = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
     let theme = Theme { lead: [(176, 112, 255), (0, 176, 255), (255, 94, 135)] };
-    let md = Md::new(&source, &dir, 760, 1.0, theme).unwrap();
+    let mut md = Md::new(&source, &dir, 760, 1.0, theme, true).unwrap();
+    md.slide(0.0, f64::MAX, by, None);
     let high = md.map.height.ceil() as usize;
     // In strips, as it is shown: none may cut a letter that the next lacks.
     let now: Vec<u8> = (0..high.div_ceil(64)).flat_map(|n| md.strip(n as f64 * 64.0, 64, true)).take(760 * high * 4).collect();
-    let file = dir.join(format!("{name}.png"));
+    let file = dir.join(format!("{file}.png"));
     if std::env::var_os("GOLDEN").is_some() {
         std::fs::write(&file, crate::print::png(now, 760, high).unwrap()).unwrap();
         return;
@@ -41,3 +47,31 @@ fn tables() {
 fn headings() {
     same("headings");
 }
+
+#[test]
+fn flowchart() {
+    same("flowchart");
+}
+
+#[test]
+fn sequence() {
+    same("sequence");
+}
+
+#[test]
+fn state() {
+    same("state");
+}
+
+#[test]
+fn refused() {
+    same("refused");
+}
+
+#[test]
+fn wide() {
+    same("wide");
+    moved("wide", "wide-moved", 130.0);
+
+}
+
