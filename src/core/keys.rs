@@ -395,8 +395,7 @@ impl Core {
         let p = all.iter().find(|p| p.wants() == k.text).or_else(|| all.iter().find(|p| p.get("key") == k.text))?;
         self.log_key(&format!("C-{}", self.leader), k);
         self.back = None; // a key goes where it says
-        let opened = self.open_plugin(p).inspect_err(|e| self.say(&p.name, e.clone()));
-        Some(opened.map_err(|e| format!("{}: {e}", p.name)))
+        Some(self.open_plugin(p).inspect_err(|e| self.say(&p.name, e.clone())).map_err(|e| format!("{}: {e}", p.name)))
     }
 
     pub(super) fn binding(&mut self, e: &Ev) {

@@ -297,7 +297,7 @@ impl Core {
                 let Some(p) = self.panes.get_mut(&id) else { continue };
                 // A program that came back as the default shell is a shell now.
                 p.explicit = view.is_some() || sp.explicit && p.argv == sp.argv;
-                p.plugin = view.is_some().then(|| sp.plugin.clone()).unwrap_or_default();
+                p.plugin = if view.is_some() { sp.plugin.clone() } else { String::new() };
                 // One from an older ph can be temporary in a project, without
                 // a folder of its own.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
