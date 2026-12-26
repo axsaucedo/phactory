@@ -26,3 +26,5 @@ Pull request 2, branch `feat/plugins-feed`.
 - 2026-12-26. Main put the group in which one waits first in the sidebar, and two workflows of this branch that counted presses of `j` broke. A step that finds a row by its name would not.
 - 2026-12-26. A commit here said "all pl passed" while pl13 failed, because the script committed without looking at the result. The next commit says so. A commit step must stop on a failed test by itself.
 - 2026-12-26. ph with ten plugins, two feeds and three listeners is as fast as plain main: typing (1,500 keys, twice) and printing 400,000 lines (12 times), both phs side by side and in turn.
+- 2026-12-26. Breaking the feed: the states of rows agreed in every list after 840 random changes, and every fault of truth was at an edge that no list covers: a row that ph refused, a row that a feed no longer knows after a restart, a feed that ended before its first line. Test what is not there, not only what is.
+- 2026-12-26. A row of a feed is a pane by name, so a name that ph gives a meaning (`lead`) has it for a row too. A new kind of pane needs a look at every name that is special.
