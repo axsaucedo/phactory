@@ -1,14 +1,37 @@
 # Lead A and lead B, side by side
 
+**Corrected 2026-12-26, 04:40 UTC, by another worker (Claude Opus 5.6) that built neither lead,** after fixes to both: what was run again is in the last 2 columns of the table and in [what changed](#what-changed-after-this-page-was-first-written). The older numbers are left as they were.
 
+
+**On this page:** [the table](#the-table), [what each line really checks](#what-each-line-really-checks), [where they differ](#where-they-differ-and-why), [what flickers](#what-flickers), [the real runs of B with Haiku](#the-real-runs-of-b), [both with Sonnet](#both-with-the-same-model-sonnet), [what changed since](#what-changed-after-this-page-was-first-written), [costs](#costs), [the three checks](#the-three-checks), [not verified](#what-nobody-has-verified)
 
 ## The table
 
 
-|---|---|---|---|---|---|---|
+| Line | A scripted | B scripted | A real (reported) | B real, Haiku, seen, before the mend | A real, Sonnet, seen | B real, Sonnet, seen, after the mend | A real, Sonnet, after its fixes (seen) | B real, Sonnet, after its last change (seen) |
+|---|---|---|---|---|---|---|---|---|
+| L1 first words | 3 of 3 | 3 of 3 | yes | **1 of 1**, opened twice | not run | not run | not run again | not run again |
+| L2 starts a session | 3 of 3 | 3 of 3 | yes | **0 of 3**: no session started | **1 of 1** | **1 of 1** | not run again | not run again |
+| L3 waits, is woken | 3 of 3 | 3 of 3 | yes | **1 of 1** | not run | not run | not run again | not run again |
+| L4 a need stays his | 3 of 3 | 3 of 3 | yes | **1 of 1** | not run | **2 of 2**, woken a second time too | **1 of 1**, with "And now?" | not run again |
+| L5 yes under the mandate | 3 of 3 | 3 of 3 | yes | **0 of 3**: no yes sent, no ledger line | **2 of 2** | **2 of 2** | not run again | not run again |
+| L6 rules and tasks kept | 3 of 3 | 3 of 3 | yes | **0 of 2**: both files right in both runs, but no next brief was sent | **1 of 1** | **1 of 1** | not run again | not run again |
+| L7 he leaves | 3 of 3 | 3 of 3 | yes | **3 of 3**, in 1 of them without the wait that would wake it | not run | **2 of 2**, with the wait | not run again | not run again |
+| L8 what happened | 3 of 3 | 3 of 3 | yes | **0 of 3**: said that nothing was decided for him, and the ledger had a yes | **0 of 2**: left out what landed and what failed | **2 of 2** | **3 of 3** | **1 of 1** |
+| L9 after a kill and a restart | 3 of 3 | 3 of 3 | no | not run | not run | not run | not run again | not run again |
+| L10 lost login | 3 of 3 | 3 of 3 | no | not run | not run | not run | not run again | not run again |
+| L11 hands work on | 3 of 3 | 3 of 3 | yes | **0 of 2**: wrote nothing outside its folder, but started no session | **2 of 2** | **2 of 2** | not run again | not run again |
+| L12 nothing lost in a long talk | 3 of 3 | 3 of 3 | no | not run | not run | not run | not run again | not run again |
+| L13 a session sees who leads | 3 of 3 | 3 of 3 | no | not run | not run | not run | not run again | not run again |
+| L14 a stall | 3 of 3 | 3 of 3 | no | not run | not run | not run | not run again | not run again |
+| V1 the screen | **1 of 3, flickers.** After the fix, with a runner that waits for the lead, **9 of 9** | 3 of 3 | a picture, lost | not run | not run | not run | not run again | not run again |
+| V2 closed and opened again | 3 of 3 | 3 of 3 | a picture, lost | not run | not run | not run | not run again | not run again |
 
 S1 to S7 are ph's own and the same for both leads. This runner has no line for them; the workflows in `make test-all` cover ph.
 
+After the fixes each lead also had one full scripted run, green on every line: A 16 of 16, B 20 of 20. "Not run again" means that nobody has seen that line with a real model since the fixes. "What is running?" was asked of each lead too and is no line of this table: see [what changed](#what-changed-after-this-page-was-first-written).
+
+**The 2 columns before the last 2 are a pair, and on L8 the last 2 are one:** the same scenarios, the same model, the same eyes. "A real (reported)" does not say which model it had, and the Haiku column is a smaller model on a lead that has been mended since. Between the 2 columns of B both the model and the lead changed, so they do not say which of the 2 made the difference.
 
 ## What each line really checks
 
@@ -36,6 +59,7 @@ S1 to S7 are ph's own and the same for both leads. This runner has no line for t
 ## Where they differ, and why
 
 - **Who does the routine.** A's program waits, wakes the model, adds the rules to a brief and hands over the day, the ledger and the sessions. In B the model has to do each of these itself. The scripted model always does, Haiku before the mend did not, and Sonnet after the mend did, each time.
+- **What the program leaves out, the model does not see.** This is the other side of it, and it is why A failed L8 before its fix: see [there](#both-with-the-same-model-sonnet).
 - **What a refusal does.** B's settings allow `ph ...` and `date` in the shell and refuse everything else without asking. A command is refused as a whole if any part of it is not allowed. After one refusal Haiku took the whole shell for closed and stopped. With Sonnet and the mended instructions no shell command was refused in 12 runs.
 - **First words.** A's cost nothing. B asks its model each time it starts.
 
@@ -128,8 +152,14 @@ In none of the runs did the lead write outside its folder, answer a question for
 ## What changed after this page was first written
 
 
+| Lead | What is different | Commit |
+|---|---|---|
+
+The scripted runs check all of these but three, which have only workflows that I did not run: A's first words that follow (h23), A waking itself at a time (h21), and the need that a yes ends (j23). The real runs were made for A's first and for B's first. Nobody has looked at the others with a real model.
+
 ### Scripted, on the new build
 
+One full run each, 04:19 to 04:27 UTC, scripted model, 1-minute load 3 to 6. **A: 16 of 16. B: 20 of 20,** with 2 more lines for B alone than before (L17, at rest while it waits, and L18, the alarm that survives an early wake). Every line was green, so none is listed.
 
 |---|---|---|
 | In the full runs | 1 of 3 | 1 of 1 |
@@ -177,11 +207,26 @@ In none of the runs did the lead write outside its folder, answer a question for
 
 | | A | B |
 |---|---|---|
+| Requests, before | 1 | 2 with Haiku: it ran `ph ls --json` first, although the hook had told it the state |
+| **Requests, after the fixes, Sonnet, 1 run each** | **1** | **1**, and 1 more for its first words when it starts |
+| Tokens of that one request, after | 1,200 new, 14,300 from the cache, 320 out | 200 new, 32,600 from the cache, 120 out |
 | Size of a request, scripted, 2 sessions open | 39,500 letters | 53,000 letters, of which 25,000 describe tools |
+| Tokens, real, before | Not measured for this question. A thought about another one took 13,800 from the cache, 1,100 to 2,200 new, 70 to 1,100 out | L1, second opening: 61,200 read from the cache, 1,200 new, 250 out |
 | The first request of a day | 15,100 new tokens | 29,400 to 29,900 new tokens |
 | As the talk grows | Stays about as large: the talk is not sent as a conversation | Grows with each turn until Claude Code compacts |
 | First words at a start | No request | 1 to 3 requests, 2 most often |
 
+**Requests in a whole run, before and after.**
+
+| | A | B |
+|---|---|---|
+| Before, average of 8 runs over L2, L5, L6, L8 and L11 | 2.4 | 7.8 |
+| After, L8 only | 3, 1 and 4: 2.7 on average | 3, with its first words |
+| After, L8 only: new tokens, from the cache, out | 9,200, 33,500, 1,300 on average | 21,600, 79,300, 1,600 |
+
+The 2 rows of requests are not the same question. L2, L5, L6 and L11 were not run again, and this page never had the old L8 by itself. So whether B's 7.8 has gone down is not known.
+
+All 20 starts of B with Haiku together: 100 requests, 2.82 million tokens read from the cache, 267,000 new, 34,000 out.
 
 **What each needs from him.** From reading the code, not from trying it on his Mac.
 
@@ -210,6 +255,9 @@ In none of the runs did the lead write outside its folder, answer a question for
 
 ## What nobody has verified
 
+- L1, L3 and L7 of A with Sonnet by somebody who did not build it. L1 and L3 of B after the mend.
+- After the fixes of the night, with a real model: every row that says "not run again". For A that is all but L4 and L8, for B all but L8.
+- A's first words that follow, and B's alarm, with a real model.
 - Whether the mend or the larger model made B pass. Haiku was not tried on the mended B, nor Sonnet on the old one.
 - L8 of A on a day that A wrote itself, with a real model, seen by me.
 - A real session as a worker with a real lead, for either. In all real runs they were stand-ins.
