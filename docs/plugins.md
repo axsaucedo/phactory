@@ -40,6 +40,7 @@ The folder is `~/.ph/plugins/NAME/`, or `$PH_DIR/plugins/NAME/` if that is set. 
 | `place` | Where the key opens the view: `popup` (when left out), `right`, `below` or `tab`. One in a popup is closed by the same key. Anywhere else it is there once, and the key goes to it |
 | `size` | Of the popup that the key opens, width x height in percent of the window: `80x60`. `ph view` has a size of its own |
 | `feed` | A program that ph starts when it starts, and that goes on: see below |
+| `test` | A program that shows that the plugin works, for `ph plugins test NAME`: see "Give it a test" |
 
 Words are split at spaces and no shell reads them, so quotes, `~` and `$HOME` do not work: put those in a script. A word that begins with `./` is a file in the plugin's folder, and must be executable. Any other program is looked for on the `PATH`, for the key and the feed on the one that ph was started with. Those two do not get the variables of the person's shell either: write `view = /usr/bin/env NAME=VALUE program` for one that needs one. The files are read each time, so a change counts at once. A line that ph does not know is ignored, of two lines with the same name the first counts, and `ph plugins` says so.
 
@@ -66,6 +67,7 @@ while :; do
 done | "$PH_BIN" feed "$PH_PLUGIN" > /dev/null
 ```
 
+ph starts it in the plugin's folder, once, when ph starts, and ends it and all that it started when ph ends, but not a program that makes a session of its own (`setsid`, a daemon): that one outlives ph, one more at each start, so do not. What it prints to its error output is in `$PH_DIR/plugins-data/NAME/feed.log`. If it ends, the sidebar says `ended`, and a minute later ph starts it once more. If it ends again it stays ended, so that a broken one cannot loop. `ph plugins restart NAME` starts it at once, also one that was just written or changed, and gives it that one more start again. There is one feed of a name at a time. It ends when its input ends. A line has at most 16 MB: a longer one ends the connection.
 
 You write:
 
@@ -91,8 +93,12 @@ You read:
 {"event":"focus","pane":"p4", ...}
 {"event":"closed","pane":"p4"}
 {"event":"run","name":"nightly","pane":"p9","run_id":"...","outcome":"ok"}
+{"event":"waiting","rows":[{"pane":"p4","who":"fix the cart","group":"holds","state":"blocked","kind":"permission","message":"run make?","needs":"","tab":2,"tab_name":"shop","waiting_since":1798247540}]}
 ```
 
+`waiting` is who waits for the person now, the whole list with the newest first: at the start, also when it is empty, and whenever it changes. It is that of `ph waiting --json`, without what `ph ls` says of each pane. So do not ask for it again and again. What the Mac itself needs, such as less load, is a row with an empty `pane`.
+
+All of these are about all panes, for a feed with a name too. A blocked pane that asks something else is another `state` event. `since` is when it came into that state, in seconds since 1970, and another question does not change it. At the start there is one `opened` for each pane, so a program that only listens has the whole picture without asking again and again. For that leave the name out: any number of programs may, and it goes on when its input ends. A row of yours comes back as an event too, also when the person closed it. A line with `"ok":false` is about a wrong line of yours, and `err` says why. Read the output or send it away: a feed that has 8 MB unread is dropped. When it ends, so has ph.
 
 This keeps a map of all panes:
 
@@ -108,11 +114,27 @@ for line in feed.stdout:
         panes.pop(e["pane"], None)
 ```
 
+## Give it a test
+
+`test = ./check` names a program of any kind, and `ph plugins test NAME` runs it. It ends with 0 if the plugin works. ph starts another ph for it, that nobody sees and that ends with the test: with a folder of its own, a copy of only this plugin in it, its feed started, and one tab with a shell. So a test may press keys, open and close what it likes, and nothing of it reaches the person's ph.
+
+```sh
+#!/bin/sh
+# The entry says how many are open, and the key shows the list.
+until "$PH_BIN" plugins | grep -q 'entry: 3 open'; do sleep 0.2; done
+"$PH_BIN" press "C-a t" || exit 1
+P=$("$PH_BIN" ls --json | jq -r '.[] | select(.tab_name == "popup") | .pane')
+"$PH_BIN" wait "$P" --text 'write the docs' --timeout 5
+```
+
+It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK` of that other ph, and no input. It stands for the person, so it has no `PH_PLUGIN` and may open what a plugin may not. After 120 seconds it has failed. The rest is as always: the person's home folder, their files and their network are the real ones, so give the plugin made-up data, best in `$PH_DIR/plugins-data/NAME/`, and let a test change nothing outside of `$PH_DIR`. If `ph plugins` has a problem with the plugin, its test does not begin. When a test fails, what the feed wrote to its errors is shown.
+
 ## Check it
 
 ```sh
 ph plugins              # its command, its key, its kinds of file, its feed, what that shows now and its last wrong line, and each problem with what to do
 ph plugins --json       # the same for a program
+ph plugins test todo    # its own test, if it has one
 ph help todo            # its about line
 ph todo; echo $?
 ph press "C-a t"        # opens the view as the key does, or says why not; also with no window of ph open

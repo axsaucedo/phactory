@@ -422,6 +422,8 @@ fn main() {
         },
         "plugins" if arg(1) == "restart" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
         "plugins" if arg(1) == "restart" => say(client::ask(&client::my_pane(), json!({"op": "plugins", "name": arg(2)}))),
+        "plugins" if arg(1) == "test" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
+        "plugins" if arg(1) == "test" => say(plug::test(&arg(2))),
         "plugins" => say(Ok(plug::list(json))),
         "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
         "rename-tab" if a.len() > 1 => match tab(&arg(1)) {
