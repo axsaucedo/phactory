@@ -40,6 +40,13 @@ pub enum Step {
     Curve(Point, Point, Point),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Face {
+    Plain,
+    Bold,
+    Italic,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Shape {
     Rect { at: Point, size: Point, radius: f64, role: Role, stroke: Stroke },
@@ -47,7 +54,7 @@ pub enum Shape {
     Polygon { points: Vec<Point>, role: Role },
     Path { from: Point, steps: Vec<Step>, role: Role, stroke: Stroke },
     /// One line of words, with this point in its middle.
-    Text { middle: Point, text: String, role: Role },
+    Text { middle: Point, text: String, face: Face, role: Role },
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -81,19 +88,20 @@ pub(crate) fn wrong<T>(line: usize, text: impl Into<String>) -> Result<T, Error>
 }
 
 /// How wide and high one line of text is.
-pub type Measure<'a> = &'a dyn Fn(&str) -> Point;
+pub type Measure<'a> = &'a dyn Fn(&str, Face) -> Point;
 
 /// Read a diagram and place its parts. If it is wider than `width`, its words are broken into
 /// shorter lines, as far as that goes: the result can still be wider, and is then the caller's to shrink.
 pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error> {
     // To measure is the slow part, and the same words are asked for again at each width.
     let known = std::cell::RefCell::new(std::collections::HashMap::new());
-    let measure: Measure = &|text| {
-        if let Some(size) = known.borrow().get(text) {
+    let measure: Measure = &|text, face| {
+        let key = (text.to_string(), face);
+        if let Some(size) = known.borrow().get(&key) {
             return *size;
         }
-        let size = measure(text);
-        known.borrow_mut().insert(text.to_string(), size);
+        let size = measure(text, face);
+        known.borrow_mut().insert(key, size);
         size
     };
     // Lines with their number, without blank ones and comments.
@@ -128,7 +136,7 @@ pub fn draw(source: &str, width: f64, measure: Measure) -> Result<Drawing, Error
 /// The words of a label in its lines, and how large they are together.
 #[derive(Clone, Default)]
 pub(crate) struct Label {
-    lines: Vec<(String, f64)>,
+    lines: Vec<(String, f64, Face)>,
     pub w: f64,
     pub h: f64,
     line: f64,
@@ -141,38 +149,45 @@ pub(crate) struct Words<'a> {
 
 impl Words<'_> {
     pub fn label(&self, text: &str) -> Label {
+        if text.is_empty() {
+            return Label::default();
+        }
         let mut lines = Vec::new();
         for part in text.split('\n') {
-            let words: Vec<&str> = part.split_whitespace().collect();
-            let mut now = self.fill(&words, self.wrap);
+            let face = if part.starts_with(BOLD) { Face::Bold } else if part.starts_with(ITALIC) { Face::Italic } else { Face::Plain };
+            let words: Vec<&str> = part.trim_start_matches([BOLD, ITALIC]).split_whitespace().collect();
+            let mut now = self.fill(&words, self.wrap, face);
             // As narrow as it gets without one more line, so that no word is left alone.
             let (count, mut w) = (now.len(), self.wrap);
             while count > 1 && w > self.wrap / 2.0 {
                 w -= 6.0;
-                let next = self.fill(&words, w);
+                let next = self.fill(&words, w, face);
                 if next.len() > count || next.iter().any(|l| l.1 > w) {
                     break;
                 }
                 now = next;
             }
+            if now.is_empty() {
+                now.push((String::new(), 0.0, face));
+            }
             lines.extend(now);
         }
-        let line = (self.measure)("Mg").1 * 1.05;
+        let line = (self.measure)("Mg", Face::Plain).1 * 1.05;
         Label { w: lines.iter().map(|l| l.1).fold(0.0, f64::max), h: line * lines.len() as f64, line, lines }
     }
 
-    fn fill(&self, words: &[&str], width: f64) -> Vec<(String, f64)> {
-        let mut lines: Vec<(String, f64)> = Vec::new();
+    fn fill(&self, words: &[&str], width: f64, face: Face) -> Vec<(String, f64, Face)> {
+        let mut lines: Vec<(String, f64, Face)> = Vec::new();
         for w in words {
             if let Some(last) = lines.last_mut() {
                 let more = format!("{} {w}", last.0);
-                let wide = (self.measure)(&more).0;
+                let wide = (self.measure)(&more, face).0;
                 if wide <= width {
-                    *last = (more, wide);
+                    *last = (more, wide, face);
                     continue;
                 }
             }
-            lines.push((w.to_string(), (self.measure)(w).0));
+            lines.push((w.to_string(), (self.measure)(w, face).0, face));
         }
         lines
     }
@@ -182,16 +197,21 @@ impl Label {
     /// Its lines, one under the other, with the middle of all of them at a point.
     pub fn put(&self, middle: Point, role: Role, out: &mut Vec<Shape>) {
         let top = middle.1 - self.h / 2.0;
-        for (i, (text, _)) in self.lines.iter().enumerate() {
-            out.push(Shape::Text { middle: (middle.0, top + self.line * (i as f64 + 0.5)), text: text.clone(), role });
+        for (i, (text, _, face)) in self.lines.iter().enumerate().filter(|l| !l.1.0.is_empty()) {
+            out.push(Shape::Text { middle: (middle.0, top + self.line * (i as f64 + 0.5)), text: text.clone(), face: *face, role });
         }
     }
 }
 
-/// The words between marks, as they are to be read: `<br/>` is a new line, and what would be shown
-/// otherwise than it is written is an error.
+/// What a line starts with that is all bold or italic. No source has these letters.
+const BOLD: char = '\u{2}';
+const ITALIC: char = '\u{3}';
+
+/// The words between marks, as they are to be read: `<br/>` is a new line, `<b>` and `<i>` hold for
+/// whole lines, and what would be shown otherwise than it is written is an error.
 pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
     let mut out = String::new();
+    let mut face: Option<(char, &str)> = None;
     let mut rest = text.trim();
     if rest.starts_with('`') {
         return wrong(line, "Markdown in a label is not drawn");
@@ -202,16 +222,34 @@ pub(crate) fn plain(text: &str, line: usize) -> Result<String, Error> {
         let known = [("<br/>", "\n"), ("<br>", "\n"), ("<br />", "\n"), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("#35;", "#")];
         if let Some((k, v)) = known.iter().find(|k| rest.starts_with(k.0)) {
             out.push_str(v);
+            out.extend(face.filter(|_| *v == "\n").map(|f| f.0));
             rest = &rest[k.len()..];
+            continue;
+        }
+        let marks = [("<b>", "</b>", BOLD), ("<strong>", "</strong>", BOLD), ("<i>", "</i>", ITALIC), ("<em>", "</em>", ITALIC)];
+        let starts = out.rsplit('\n').next().is_some_and(|l| l.trim().is_empty());
+        if let Some((open, close, mark)) = marks.iter().find(|m| rest.starts_with(m.0)).filter(|_| starts && face.is_none()) {
+            face = Some((*mark, close));
+            // It has to be the first letter of its line.
+            out.truncate(out.trim_end_matches(' ').len());
+            out.push(*mark);
+            rest = &rest[open.len()..];
+            continue;
+        }
+        if let Some(r) = face.and_then(|f| rest.strip_prefix(f.1)).filter(|r| r.trim_start().is_empty() || r.trim_start().starts_with("<br")) {
+            (face, rest) = (None, r);
             continue;
         }
         let word = rest[1..].find(|c: char| !c.is_alphanumeric() && c != '/').map_or(rest, |n| &rest[..n + 1 + rest[n + 1..].starts_with(['>', ';']) as usize]);
         let tag = word.starts_with('<') && word[1..].starts_with(|c: char| c.is_alphabetic() || c == '/');
         if tag || word.len() > 2 && word.ends_with(';') {
-            return wrong(line, format!("\"{word}\" in a label is not drawn"));
+            return wrong(line, format!("\"{word}\" here in a label is not drawn: <br/> is, and <b> and <i> round whole lines"));
         }
         out.push_str(&rest[..1]);
         rest = &rest[1..];
+    }
+    if let Some((_, close)) = face {
+        return wrong(line, format!("the label has no \"{close}\""));
     }
     out.push_str(rest);
     Ok(out)

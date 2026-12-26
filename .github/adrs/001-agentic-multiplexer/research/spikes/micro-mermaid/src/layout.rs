@@ -522,7 +522,7 @@ pub fn moved(s: Shape, by: Point) -> Shape {
     match s {
         Shape::Rect { at, size, radius, role, stroke } => Shape::Rect { at: go(at), size, radius, role, stroke },
         Shape::Polygon { points, role } => Shape::Polygon { points: points.into_iter().map(go).collect(), role },
-        Shape::Text { middle, text, role } => Shape::Text { middle: go(middle), text, role },
+        Shape::Text { middle, text, face, role } => Shape::Text { middle: go(middle), text, face, role },
         Shape::Path { from, steps, role, stroke } => {
             let steps = steps.into_iter().map(|s| match s {
                 Step::Line(p) => Step::Line(go(p)),

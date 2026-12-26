@@ -1,10 +1,10 @@
 // Faults a program can see in a drawing: words out of the picture, over words or over a border, and
 // arrows through boxes or words that they do not belong to. How often arrows cross, too.
-use micro_mermaid::{Drawing, Point, Role, Shape, Step};
+use micro_mermaid::{Drawing, Face, Point, Role, Shape, Step};
 
 type Area = (f64, f64, f64, f64);
 
-pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str) -> Point) -> String {
+pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str, Face) -> Point) -> String {
     let (mut boxes, mut words, mut lines, mut heads) = (Vec::<Area>::new(), Vec::<(String, Area, Role)>::new(), Vec::<Vec<Point>>::new(), 0);
     for s in &d.shapes {
         match s {
@@ -15,8 +15,8 @@ pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str) -> Point) -> String {
                 boxes.push((points[3].0 + w, points[0].1 + h, points[1].0 - w, points[2].1 - h));
             }
             Shape::Polygon { .. } => heads += 1,
-            Shape::Text { middle, text, role } => {
-                let (w, h) = measure(text);
+            Shape::Text { middle, text, face, role } => {
+                let (w, h) = measure(text, *face);
                 words.push((text.clone(), (middle.0 - w / 2.0, middle.1 - h * 0.35, middle.0 + w / 2.0, middle.1 + h * 0.35), *role));
             }
             Shape::Path { from, steps, role: Role::Edge, .. } => {

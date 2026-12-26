@@ -1,13 +1,13 @@
 // The rules of the layout, which are decisions of this crate and hold for every diagram, so they are
 // checked on random ones too. Each letter is 8 wide and 17 high here: no font is needed.
-use micro_mermaid::{Drawing, Point, Role, Shape, Step, draw};
+use micro_mermaid::{Drawing, Face, Point, Role, Shape, Step, draw};
 
 fn place(source: &str) -> Drawing {
-    draw(source, 700.0, &|t| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
+    draw(source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
 }
 
 fn error(source: &str) -> String {
-    draw(source, 700.0, &|_| (8.0, 17.0)).expect_err(source).to_string()
+    draw(source, 700.0, &|_, _| (8.0, 17.0)).expect_err(source).to_string()
 }
 
 /// The boxes, each with its corners.
@@ -142,6 +142,14 @@ fn colours_are_left_out_and_it_says_so() {
 }
 
 #[test]
+fn whole_lines_are_bold_or_italic() {
+    let d = place("flowchart TD\n a[\"one<br/> <i>two<br/>three</i><br><br><b>four</b>\"]");
+    let lines: Vec<(&str, Face, f64)> = d.shapes.iter().filter_map(|s| match s { Shape::Text { middle, text, face, .. } => Some((text.as_str(), *face, middle.1)), _ => None }).collect();
+    assert_eq!(lines.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(), [("one", Face::Plain), ("two", Face::Italic), ("three", Face::Italic), ("four", Face::Bold)]);
+    assert!(lines[3].2 - lines[2].2 > 1.9 * (lines[1].2 - lines[0].2), "an empty line keeps its room");
+}
+
+#[test]
 fn an_error_names_its_line_and_the_word() {
     for (source, says) in [
         ("mindmap\n a", "line 1: \"mindmap\" is not"),
@@ -149,6 +157,8 @@ fn an_error_names_its_line_and_the_word() {
         ("flowchart TD\n a --> b\n click a call go()", "line 3: \"click\""),
         ("flowchart TD\n a --o b", "line 2: \"--o\""),
         ("flowchart TD\n subgraph x\n a --> b", "line 2: this subgraph has no \"end\""),
+        ("flowchart TD\n a[\"half <b>bold</b>\"]", "line 2: \"<b>\""),
+        ("flowchart TD\n a[\"<i>open\"]", "line 2: the label has no \"</i>\""),
         ("sequenceDiagram\n A->>B: x\n activate B", "line 3: \"activate\""),
         ("sequenceDiagram\n loop always\n A->>B: x", "line 2: this \"loop\" has no \"end\""),
     ] {
@@ -166,10 +176,10 @@ fn a_broken_source_is_an_error_and_not_a_crash() {
             let (a, b) = (&source[..i], &source[i + 1..]);
             for odd in ["", "\n", "\"", "é→&a→<", "end", "["] {
                 let text: String = a.iter().copied().chain(odd.chars()).chain(b.iter().copied()).collect();
-                let _ = draw(&text, 1e6, &|t| (t.len() as f64, 17.0));
+                let _ = draw(&text, 1e6, &|t, _| (t.len() as f64, 17.0));
             }
         }
-        let _ = draw(&source.iter().collect::<String>(), 1.0, &|_| (0.0, 0.0)).unwrap();
+        let _ = draw(&source.iter().collect::<String>(), 1.0, &|_, _| (0.0, 0.0)).unwrap();
     }
     assert_eq!(boxes(&place("flowchart TD\n a-->order")).len(), 2);
 }

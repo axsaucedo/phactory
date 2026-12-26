@@ -242,7 +242,7 @@ pub fn place(talk: &Talk, words: &Words) -> Drawing {
                 shapes.extend(f.cuts.iter().map(|c| Shape::Path { from: (a, *c), steps: vec![Step::Line((b, *c))], role: Role::Frame, stroke: Stroke::Dashed }));
                 shapes.extend(f.shapes.into_iter().map(|s| match s {
                     Shape::Rect { at, size, radius, role, stroke } => Shape::Rect { at: (at.0 + a, at.1), size, radius, role, stroke },
-                    Shape::Text { middle, text, role } => Shape::Text { middle: (middle.0 + a, middle.1), text, role },
+                    Shape::Text { middle, text, face, role } => Shape::Text { middle: (middle.0 + a, middle.1), text, face, role },
                     s => s,
                 }));
                 wide = (a, b);
@@ -260,8 +260,8 @@ pub fn place(talk: &Talk, words: &Words) -> Drawing {
     let mut lines = Vec::new();
     for at in x {
         let mut holes: Vec<Point> = shapes.iter().filter_map(|s| match s {
-            Shape::Text { middle, text, role } if *role != Role::Node => {
-                let (w, h) = (words.measure)(text);
+            Shape::Text { middle, text, face, role } if *role != Role::Node => {
+                let (w, h) = (words.measure)(text, *face);
                 ((middle.0 - at).abs() < w / 2.0 + 3.0).then_some((middle.1 - h / 2.0, middle.1 + h / 2.0))
             }
             _ => None,

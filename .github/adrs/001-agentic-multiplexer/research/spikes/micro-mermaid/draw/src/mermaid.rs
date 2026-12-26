@@ -4,11 +4,15 @@ use micro_mermaid::{Drawing, Error, Role, Shape, Step, Stroke};
 
 const LETTERS: f64 = 14.0;
 
+fn style(face: micro_mermaid::Face) -> Style {
+    Style { bold: face == micro_mermaid::Face::Bold, italic: face == micro_mermaid::Face::Italic, ..Default::default() }
+}
+
 /// Read a block and place its parts, measured with the very code that draws them.
 pub fn read(source: &str, width: f64, u: f64) -> Result<Drawing, Error> {
     let ruler = std::cell::RefCell::new(Md::new("", Path::new("."), 100, u, Theme { lead: [INK; 3] }).unwrap());
-    micro_mermaid::draw(source, width, &|text| {
-        let l = ruler.borrow_mut().lines(&vec![(text.into(), Style::default())], LETTERS * u, INK, 1e6, false);
+    micro_mermaid::draw(source, width, &|text, face| {
+        let l = ruler.borrow_mut().lines(&vec![(text.into(), style(face))], LETTERS * u, INK, 1e6, false);
         l.first().map_or((0.0, LETTERS), |l| (l.xs.last().unwrap_or(&0.0) / u, (l.up + l.down) / u))
     })
 }
@@ -38,9 +42,9 @@ impl Md {
             self.draws.push((at.y, at.y + at.h, Draw::Image(i, at)));
         }
         for shape in &d.shapes {
-            let Shape::Text { middle, text, role } = shape else { continue };
+            let Shape::Text { middle, text, face, role } = shape else { continue };
             self.block += 1;
-            let style = Style { ink: Some(colours(*role).2), ..Default::default() };
+            let style = Style { ink: Some(colours(*role).2), ..style(*face) };
             for l in self.lines(&vec![(text.clone(), style)], LETTERS * s, INK, 1e6, false) {
                 let height = l.up + l.down;
                 let x = at.x + (middle.0 + 1.0) * s - l.xs.last().unwrap_or(&0.0) / 2.0;
@@ -119,7 +123,7 @@ pub fn failed(e: &Error, source: &str, width: usize, u: f64, theme: Theme) -> Md
 }
 
 #[cfg(feature = "check")]
-pub fn size(text: &str) -> (f64, f64) {
+pub fn size(text: &str, face: micro_mermaid::Face) -> (f64, f64) {
     let mut ruler = Md::new("", Path::new("."), 100, 2.0, Theme { lead: [INK; 3] }).unwrap();
-    ruler.lines(&vec![(text.into(), Style::default())], LETTERS * 2.0, INK, 1e6, false).first().map_or((0.0, 0.0), |l| (*l.xs.last().unwrap_or(&0.0) / 2.0, (l.up + l.down) / 2.0))
+    ruler.lines(&vec![(text.into(), style(face))], LETTERS * 2.0, INK, 1e6, false).first().map_or((0.0, 0.0), |l| (*l.xs.last().unwrap_or(&0.0) / 2.0, (l.up + l.down) / 2.0))
 }
