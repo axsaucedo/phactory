@@ -843,10 +843,10 @@ fn moves(dir: &Path, deep: usize) -> Option<String> {
 
 const BEGIN: &str = "<!-- Added by `ph setup --agents`. `ph setup --undo agents` takes it out again. -->";
 const END: &str = "<!-- /ph -->";
-/// A few lines that every session has from its start, and no copy of the skill:
-/// that comes from the ph that runs, so it is never out of date. A skill in the
-/// tools' own folders is not always looked at (Codex lists only its name).
-const ABOUT: &str = "When the environment variable PH_PANE is set, you run in a pane of ph, a terminal multiplexer for agents. Use the `ph` command, and not tmux, to open panes or tabs, run something beside you, start other agents and wait for them, read or type into another pane, see which agent is blocked or done, or find and resume a past session. Run `ph skill` before the first of these: it prints every command and how to use them.";
+/// The 5 standing rules that every session has from its start: how it behaves, which must always be in front of it,
+/// and no copy of the skill, which says how a job is done: that comes from the ph that runs, so it is never out of
+/// date. Rule 5 is what loads it, since Codex lists only the name of a skill. In all sessions, so keep them short.
+const RULES: &str = include_str!("rules.md");
 
 /// The instructions that each agent he has reads in every project, whether they
 /// are there or not. Codex reads one of two.
@@ -868,17 +868,22 @@ fn section(text: &str) -> Option<(usize, usize)> {
     Some((from, from + lines[from..].iter().position(|l| *l == END)?))
 }
 
+/// The rules as ph setup prints them.
+fn shown() -> String {
+    RULES.lines().map(|l| if l.is_empty() { "\n".into() } else { format!("  {l}\n") }).collect()
+}
+
 /// Whether he has them there as this ph writes them. None: not at all.
 fn knows(file: &str) -> Result<Option<bool>, String> {
     let text = read(file)?;
     match section(&text) {
         None if text.contains(BEGIN) => Err(format!("{} has the first line of what ph setup adds and not the last, {END}. Put that back, or take the rest out", told(file))),
-        s => Ok(s.map(|(a, b)| text.split('\n').skip(a + 1).take(b - a - 1).eq([ABOUT]))),
+        s => Ok(s.map(|(a, b)| text.split('\n').skip(a + 1).take(b - a - 1).eq(RULES.lines()))),
     }
 }
 
 fn tell(file: &str) -> Result<String, String> {
-    let new = [BEGIN, ABOUT, END].map(String::from);
+    let new = [BEGIN].into_iter().chain(RULES.lines()).chain([END]).map(String::from);
     let had = knows(file)?;
     if had == Some(true) {
         return Ok(format!("already there, not changed: {}\n", told(file)));
@@ -893,7 +898,7 @@ fn tell(file: &str) -> Result<String, String> {
             lines.extend(new);
         }
     }))?;
-    Ok(format!("{} {}:\n\n  {ABOUT}\n\n{copy}", if had.is_some() { "changed in" } else { "added to the end of" }, told(file)))
+    Ok(format!("{} {}:\n\n{}\n{copy}", if had.is_some() { "changed in" } else { "added to the end of" }, told(file), shown()))
 }
 
 fn untell(file: &str) -> Result<String, String> {
@@ -1410,7 +1415,7 @@ fn plan(p: Piece) -> String {
             _ => String::new(),
         },
         Neovim => format!("write {}/after/plugin/ph.lua", short(&nvim())),
-        Agents => format!("add to {}:\n\n  {BEGIN}\n  {ABOUT}\n  {END}\n", instructions().iter().filter(|f| knows(f) != Ok(Some(true))).map(|f| told(f)).collect::<Vec<_>>().join("\nand to ")),
+        Agents => format!("add to {}:\n\n  {BEGIN}\n{}  {END}\n", instructions().iter().filter(|f| knows(f) != Ok(Some(true))).map(|f| told(f)).collect::<Vec<_>>().join("\nand to "), shown()),
         Notify => format!("{}copy it to {}, sign it, and start it once, so that macOS asks you whether it may send notifications{}", if notify::cli::source().is_none() { "build the app (make helper), " } else { "" }, short(&notify::cli::app()), settings().map(|f| format!(".\nAdd to the hooks {} in {}:\n\n  {TELL}\n", TURNS.join(" and "), told(&f))).unwrap_or_default()),
         Hook => hook_plan(&own_hooks()),
         Trust => format!("start claude once in {}, where you say yes to its question and leave with /exit", short(&client::dir())),
