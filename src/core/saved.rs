@@ -1,7 +1,6 @@
 // The layout file: what is saved, when it is written, and starting everything
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
-use super::children::NEEDS;
 use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
@@ -157,7 +156,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: if p.needs.0 == NEEDS { p.needs.1.clone() } else { String::new() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone() }))
                 .collect(),
         }
     }
@@ -314,7 +313,7 @@ impl Core {
                     p.input.send(format!("{t}\r").into_bytes());
                 }
                 if sp.agent.is_some() && !sp.needs.is_empty() {
-                    p.needs = (NEEDS.into(), sp.needs.clone());
+                    p.needs = sp.needs.clone();
                     self.settle(id);
                 }
             }

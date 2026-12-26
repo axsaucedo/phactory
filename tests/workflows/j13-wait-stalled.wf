@@ -3,6 +3,8 @@
 # that runs on, also over a command that hangs. It is told once, until it goes on.
 ref: own
 size 120 40
+# The folder of the test is in ph's own repository, where a commit of this minute would count as a step (j19).
+write .git "none"
 newtab A fake agent
 expect A.state=idle
 say A work

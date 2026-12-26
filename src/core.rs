@@ -1253,7 +1253,8 @@ impl Core {
             p.children.clear();
             // Nobody is left to hear his answer, unless the agent is on its way back.
             if !p.resuming {
-                p.needs = Default::default();
+                p.needs.clear();
+                p.prompt.clear();
             }
         }
         self.settle(id);

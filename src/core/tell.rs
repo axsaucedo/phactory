@@ -2,7 +2,6 @@
 // sends it on its first line. It answers once the agent has it, or why not. Not here: the
 // words of a yes under the owner's mandate (tell.rs beside main.rs).
 use super::Core;
-use super::children::NEEDS;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
 use crate::clock::Instant;
@@ -87,7 +86,7 @@ impl Core {
                 (t.step, t.due) = (Step::Typed { busy: p.state == "working" }, Instant::now() + PAUSE);
                 p.input.send(vt::paste(text.as_bytes(), whole));
             }
-            Step::Typed { .. } if over && p.state == "blocked" => return Some(Err("it asked something just now; the text was typed, but not submitted".into())),
+            Step::Typed { .. } if over && p.at_prompt() => return Some(Err("it asked something just now; the text was typed, but not submitted".into())),
             Step::Typed { busy } if over => {
                 let enter = input::named_key("Enter")?;
                 let sent = self.type_into(t.pane, false, |p| input::encode_for(&p.term, &enter));
@@ -112,10 +111,7 @@ impl Core {
         if !p.exit.is_empty() {
             return Some("its program has ended".into());
         }
-        if p.needs.0 == NEEDS {
-            return Some(format!("it needs the owner ({})", p.needs.1));
-        }
-        if p.state == "blocked" {
+        if p.at_prompt() {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
         }
@@ -124,8 +120,8 @@ impl Core {
         }
         match self.fg_info(p).agent {
             // It may be at a question, and we would not know. Copilot never says a state.
-            Some(_) if p.state == "none" => Some("its agent has not said its state, and may be asking something".into()),
-            None if p.state == "none" => Some("no agent runs there (ph send types into any program)".into()),
+            Some(_) if p.own.0 == "none" => Some("its agent has not said its state, and may be asking something".into()),
+            None if p.own.0 == "none" => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
         }
     }
