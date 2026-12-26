@@ -520,6 +520,7 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 
 **Recommended:** Opus 5.6 on top, Fable 5.2 as a setting for the days you want it, Haiku 5.5 to read screens and endings, and for the sessions whatever you choose in each. Tell it to look at **all** screens that changed. **Claude only at first,** as you found fine. The first place for another maker is a second opinion by Codex on finished work: it cannot write unless told, and needs no code.
 
+**The trade-off.** You save about half of the day's cost and accept that a small model can overlook something. That is why Haiku may add to your list and never take away.
 
 
 **What it takes.** One file that describes the reader, one sentence, one setting for shortening. No code (Q8).
@@ -637,3 +638,242 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 | **Your own knowledge-base project** | Later, as you said | Decision 11 leaves the map open for it |
 
 **The trade-off.** The first version will not surprise you with ideas of its own. That was what people loved in two of the products read, and also what cost them trust.
+
+---
+
+## Where is what you asked
+
+You wrote: "mising insights on many things i had asked. Where are they?" This is every topic you raised: the 75 of the inventory by their number there, and 22 that you added on 26 December. **97 topics:**
+
+| State | Count | Means |
+|---|---|---|
+| Decided here | 65 | An option is recommended in the decision named. Yours to accept |
+| Settled by you | 13 | You said it. It only had to be put in its place |
+| Researched | 10 | Something was found and it needs no decision of its own |
+| **NOT RESEARCHED** | 9 | Nobody looked, or not at the part you asked for |
+
+### What it is
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 1 | One session that steers everything | Settled by you | You want it. Decision 1 gives it a shape |
+| 2 | An ordinary session with a fixed place | Decided here | Decision 1, option A. 34 of 51 |
+| 3 | Claude directly, all batteries included | Decided here | Decision 1, recommended |
+| 4 | The wrapper on `claude -p`, with its tools | Decided here | Decision 1, option C. Built, second choice |
+| 5 | A harness of our own | Decided here | Decision 1, option D and the table of harness forms |
+| 6 | A meta-harness that thinks and lets others work | Decided here | Decision 1, table of harness forms |
+| 7 | The first harness that hands out and checks work | Decided here | Decision 1, 3. No real model ever led with it |
+| 8 | The older harness that a worker cannot fool | Decided here | Decision 1, 3. Kept as a tool for one job with a check |
+| 9 | Joining the two: checked work handed to that runner | Decided here | Decision 3. Nobody has tried the paragraph of text it may need |
+| 10 | Which version wins the A/B test | Decided here | Decision 1. Claude Code and the wrapper tie, the first has a quarter of the code |
+| 11 | Better than your master session of now (was dropped) | Decided here | Decision 1. 49 against 34, on a made-up day |
+| 12 | Opus 5.6 or Fable 5.2 on top, always | Decided here | Decision 12. Opus was run 4 times on the case, Fable never |
+| 13 | Codex, Copilot or a local model in the mix (was dropped) | Decided here | Decision 12. Read, none run. You found "Claude only at first" fine |
+| 14 | A2A as the bridge for a custom harness | **NOT RESEARCHED** | Decision 1. Half a day to read and one small trial |
+| 15 | Is an orchestration framework needed | Decided here | Decision 2. No |
+| 16 | What to call it: never "the lead" | Decided here | Decision 14. "global" in the commands too |
+
+### How agents are run and seen
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 17 | Only sessions in a pane were visible | Decided here | Decision 4, 13. The number of subagents is built |
+| 18 | Every agent headless and detached | Decided here | Decision 4, option D. 2 of 2 were cut by a restart |
+| 19 | Every agent in a pane, perhaps an invisible one | Decided here | Decision 4, option B, recommended |
+| 20 | Built-in subagents, shown | Decided here | Decision 4, for short work |
+| 21 | A rule that forces agents to one way | Decided here | Decision 4. No rule is tight |
+| 22 | Background sessions that open when wanted | Decided here | Decision 4, option C. Run with a real model |
+| 23 | A row for a session with no pane | Decided here | Decision 4. A real source fed it once by hand |
+| 24 | How many subagents, and which one asks | Researched | Built for Claude Code. Codex and Copilot tell ph nothing. See the subagents trial |
+| 25 | The full trace, down to sub-subagents (was dropped) | **NOT RESEARCHED** | Decision 13. That the records are on disk is known, the page is not drawn or sized. Half a day |
+| 26 | How main sessions and workers are held, and why | Decided here | Decision 4. Open until you choose |
+| 27 | Idle sessions: reuse, stop, start again | Decided here | Decision 5 |
+| 28 | Active, paused, dormant (was dropped) | Decided here | Decision 5. Now idle and inactive, your words |
+| 29 | How Claude's teams, subagents and Codex do it | Researched | Q4, all run. Used in decisions 2, 3 and 7 |
+| 30 | A session typed by hand is recognised | Settled by you | Built |
+
+### Acting for you
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 31 | It acts fully on your behalf | Decided here | Decision 10 |
+| 32 | The mandate | Decided here | Decision 10. Kept, compared with the others |
+| 33 | The ledger | Decided here | Decision 10 |
+| 34 | One place that answers, as Copilot does with a port | Decided here | Decision 10. A hook to ph's own connection, no port. Read, not run |
+| 35 | Answering a permission from outside | Decided here | Decision 10. Measured for 5 minutes, scripted |
+| 36 | Restart without losing work | Decided here | Decision 5. The safe restart is not built |
+
+### What reaches you
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 37 | Told when it is your turn | Decided here | Decision 3, 8 |
+| 38 | A session says itself that it needs you | Decided here | Decision 3. 8 of 8 in short runs, and not by the engine on the 26th |
+| 39 | It gets the notifications and decides | Decided here | Decision 8. You decided that it gets them |
+| 40 | Cheap models that decide what to bring up | Decided here | Decision 7, 8. Haiku may add and never remove |
+| 41 | Notifications on your phone | Settled by you | "Not for now". Decision 16 |
+| 42 | A prompt that ph took for "done" | Researched | Mended in ph, 6 seconds late. See the notes of round 2 of the meta-harness |
+
+### What it knows
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 43 | No memory system, but Markdown | Settled by you | You said so. Decision 11 names the files |
+| 44 | Are these the right files, who else has them | Decided here | Decision 11. They came from your own two days |
+| 45 | Linked to your knowledge bases (was dropped) | Decided here | Decision 11. The list is proposed, you say what is missing |
+| 47 | Your own knowledge-base project | Settled by you | Later. Decision 16 |
+| 48 | A profile of you that builds itself | Decided here | Decision 11, option D. Not recommended |
+| 49 | What survives when a long talk is shortened | Decided here | Decision 5, 11. 15 of 15 after two |
+| 50 | It knows it is the master, and the others know too | Settled by you | You asked, it is built. Decision 14 adds how agents learn of it |
+| 51 | The slow brain (was dropped) | **NOT RESEARCHED** | Decision 16. First step: one evening automation that only proposes |
+| 52 | A smarter agent that finds a session | **NOT RESEARCHED** | Decision 16. First step: ask the global session |
+
+### What it costs
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 53 | What a session costs to keep | Researched | Idle asks nothing of the model, about 85 MB. Q2 and Q8 |
+| 54 | Efficient in context, cache and tokens | Decided here | Decision 7, 12 |
+| 55 | It orchestrates and does not work itself | Settled by you | Built as a rule. Decision 2 |
+| 56 | What subagents cost against own sessions | Researched | Q2, Q4 and the rules trial. Used in decision 4 |
+
+### What you see, and how it is there
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 57 | The hierarchy: global, main sessions, workers | Settled by you | "yes this hierarchy looks correct". Drawn at the top |
+| 58 | More than one global session | Decided here | Decision 16. No |
+| 59 | A dashboard with pinned open decisions | Decided here | Decision 9. It becomes the sidebar |
+| 60 | The picture of the fleet, the map and the orb | Decided here | Decision 13 |
+| 61 | Embedded in ph's screen | Decided here | Decision 13 |
+| 62 | Always open, no setup | Decided here | Decision 14. Reasoned: question 9 of the round had no report |
+| 63 | Plugin or native | Decided here | Decision 14. Part of ph |
+| 64 | Automations, the dependency check as the trial | Decided here | Decision 15 |
+| 65 | Keeping the Mac awake, holding heavy work back | Settled by you | Built. One gap in decision 15 |
+| 66 | Commands in a practical case | Decided here | "In practice", above. A drawing, nobody ran it |
+
+### Other tools, and evidence
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 67 | Hermes | Decided here | Decision 1, option E. Run, Q1 and Q4 |
+| 68 | OpenClaw | Researched | Q4, run with a scripted model. Decision 2 |
+| 69 | Muse, Instinct, Grok | Researched | Read only, closed products. See the desk research |
+| 70 | Honcho and Gas Town | Researched | Read only. See the desk research |
+| 71 | Pydantic's harness, the SDKs, mini-swe-agent | Decided here | Decision 1, table of harness forms |
+| 72 | How the agents and their managers show subagents | Researched | See round 1 of the meta-harness. Decision 4, 13 |
+| 73 | The bench of ten harnesses | Researched | Scripted part run, used in decision 3. The part with a real model waits for one command from you |
+| 74 | Your own two days as the evidence | Decided here | Decision 3, 8, 12 |
+| 75 | The night of 25 to 26 December as a case | **NOT RESEARCHED** | A made-up day was used in its place. To write it down from the records: about 2 hours |
+
+### What you added on 26 December
+
+| # | Topic | State | Where, and what is missing |
+|---|---|---|---|
+| 76 | It is the master of your screen: tabs, groups, hidden | Decided here | Decision 13 |
+| 77 | How it keeps track: a database, reconciliation or what | Decided here | Decision 2. Neither |
+| 78 | Describing the tabs in one document | Decided here | Decision 2, 15. One-off, built |
+| 79 | Through the agent's loop, not hard-coded | Settled by you | Your principle. Decision 2 applies it |
+| 80 | Which session is the main one, when a new one, when idle | Decided here | Decision 5 |
+| 81 | The global session as the way ph is improved | **NOT RESEARCHED** | Decision 16 |
+| 82 | What in the built parts needs mending | Decided here | Decision 15 |
+| 83 | More than advice: it has the permissions, and at times acts as you | Decided here | Decision 10. "As you" is not tried |
+| 84 | All notifications go to it, with exceptions, unless off | Settled by you | You decided. Decision 8 words the exceptions |
+| 85 | Three notes files for now | Settled by you | You decided. Decision 11 |
+| 86 | A main session in the background, attached when needed | Decided here | Decision 4. Open. The two were not compared over days |
+| 87 | A view or panel of what is running | Decided here | Decision 13 |
+| 88 | Where the rules for main sessions are | Decided here | Decision 5. Five defaults, the six are withdrawn |
+| 89 | A separate history, branching a session | **NOT RESEARCHED** | Decision 5. About 6 runs |
+| 90 | Which folder, who keeps it up to date, worktrees | **NOT RESEARCHED** | Decision 6. An hour of reading and a week of counting |
+| 91 | Batched wakes against many small ones | Decided here | Decision 7. Worked out, no run compared them |
+| 92 | Haiku in front before the main session wakes | Decided here | Decision 7 |
+| 93 | What the insights on the harness are | Decided here | Decision 1 |
+| 94 | A long real day with it | **NOT RESEARCHED** | Decision 1. Two real days of use, or about 40 runs |
+| 96 | The dependency check goes on where it stopped | Decided here | Decision 15. Built, not yet used on the real one |
+| 97 | The load warning says the wrong thing | Settled by you | You corrected it. The wording in ph is still to change |
+
+### Your seven notes on the full report
+
+| At | You wrote | Answered in |
+|---|---|---|
+| "ph tells it when a session ends, asks or stalls" | Batch them? Haiku before? | Decision 7 |
+| "What is not settled" | "ok give me these as adr decisions then" | Its six points: decisions 4, 5, 6, 5, 1 and 12, in that order |
+| "Your picture is the second" | "so why not the second?" | Decision 4, and 13 for the view |
+| "The rules for main sessions" | "ok where are they?" | Decision 5 |
+| "What is weak in this research" | "whats teh insights on the harness?" | Decision 1 |
+| "Other models" | "fine" | Decision 12 takes it as said |
+| "Your decisions" | "give them in adr. with design decisions. pros cons, tradeoffs and reco" | This page |
+
+### The 18 things the inventory said a proposal must hold
+
+| # | What | Where |
+|---|---|---|
+| 1 | How it starts and holds the others | Decision 4 |
+| 2 | Background sessions with a real model, a real source for their rows | Decision 4. Run; the source fed rows once |
+| 3 | Idle main sessions | Decision 5 |
+| 4 | Claude's subagents and teams, Codex's | Decisions 2 and 3, report Q4 |
+| 5 | Is a framework needed | Decision 2 |
+| 6 | A2A beside Pydantic's bridge | Decision 1. **NOT RESEARCHED**, the second only read |
+| 7 | Your master session as the baseline | Decision 1, option A |
+| 8 | What the three earlier harnesses bring, and checked work | Decisions 1 and 3 |
+| 9 | One place for approvals, and who writes the mandate | Decision 10 |
+| 10 | What reaches you, and may it hold something back | Decision 8 |
+| 11 | Other models, and Fable beside Opus | Decision 12. Fable and the others were not run |
+| 12 | Your knowledge bases, and the profile | Decision 11 |
+| 13 | The picture beside it, and the full trace | Decision 13. The trace: **NOT RESEARCHED** |
+| 14 | Plugin or native | Decision 14. Reasoned |
+| 15 | Automations that report to it | Decision 15 |
+| 16 | Restart, and work that must survive it | Decisions 4 and 5 |
+| 17 | The slow brain and the session finder | Decision 16. **NOT RESEARCHED** |
+| 18 | The night of 25 to 26 December as a case | Topic 75. **NOT RESEARCHED**: a made-up day took its place |
+
+### Found earlier and never put to you
+
+| What | Where now |
+|---|---|
+| Believing "done" is the common fault: 8 of 10 tools | Decision 3 |
+| A later `claude -p` may not use your plan | Decision 1. You said: "this is fine. we then update" |
+| Three decisions of the harness session | Decision 3 |
+| The bench with a real model waits for one command from you | Decision 3 |
+| Killing an agent leaves what it started | Decision 5 |
+| Which Claude profile a session belongs to | Dropped by you: "we are not supporting profiles explicitly" |
+| Claude's teams could open in ph panes | Decision 16 |
+| Two sessions writing in one conversation | Decision 5 |
+| A model broke a rule by quoting you | Decisions 1 and 2 |
+
+---
+
+## What to build first
+
+In this order if you accept the recommendations. Sizes are guesses. Nothing here has been started.
+
+| # | What | Size | Decision |
+|---|---|---|---|
+| 1 | The page of text into the φ session, with the five defaults in place of the six rules, and "one question, alone and first". One more pass of the same case | About 50 lines of text, 6 runs | 1, 5, 8 |
+| 2 | Every end says done, stuck or asks; the reader for the ends that do not | About 30 lines, and text for the skill | 3 |
+| 3 | The sidebar as the list, kept apart from the state of a pane, with the repeats | About 250 lines | 8, 9 |
+| 4 | Your words into the log, and three notes files | About 10 lines, and text | 11 |
+| 6 | **Use it for two real days,** and count what decisions 1, 3, 4 and 7 leave open | None | 1 |
+| 7 | Hidden sessions, and the real rows for background ones | About 105 lines | 4, 13 |
+| 8 | Gathered wakes | About 30 lines | 7 |
+| 9 | There when ph starts, a setting, the name "global" | About 100 lines | 14 |
+| 10 | The waiting hook for permissions, after its trial | About 250 lines | 10 |
+| 11 | The picture beside the talk; the page with a subagent's record | About 50 lines; not sized | 13 |
+
+
+**What I need from you:** a yes, a no or another option for each of the 16. The three that shape the rest are **4** (hidden, or in Claude's background), **9** (the sidebar) and **10** (what may be done as you).
+
+## The records
+
+| Name here | File, from the folder of this page |
+|---|---|
+| The full report | `../research/ROUND-3-REPORT.md` |
+| Q1, with every answer in full | `../research/round-3/q1-which-shape.md` |
+| Q2 | `../research/round-3/q2-q3-holding-sessions.md` |
+| Q8, Q10 | `q8-cost-and-memory.md`, `q10-screen-and-state.md` in the same folder |
+| The desk research | `../research/desk-research.md` |
+| The meta-harness trial, the loop on a cheap model | `../research/spikes/meta-harness/REPORT.md` |
+| The comparison of the night of 25 December | `../REPORT.md`, `../reports/parity.md` |
+| The features page | `../features.md` |
+| Driving ph from a program; automations that end unfinished | `../../001-agentic-multiplexer/research/` |
+| The plugins record | `../../003-plugins/research/round-1-findings.md` |
