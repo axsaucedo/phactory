@@ -31,6 +31,7 @@ What stays on the screen belongs to the connection, so it cannot outlive its pro
 | Detached agent sessions | Plugin `detached`: a feed with rows. A row opens the session and never answers a question | The feed. Its real source is the work of the meta-harness session; until that is there, it runs on made-up sessions |
 | 3D renderer (`e3d`) | Plugin `models`: `ph view model.gltf` opens it | `opens`. Its session confirmed that `view FILE` stays; only the program's name is open |
 | 2D engine (`e2d`) | Stays an engine. Its four projects (the always-on tab, disk explorer, session time line, build monitor) become plugins when they are built | Nothing that blocks. Its session confirmed it: the command is `e2d /path/app.js` or `e2d run PROGRAM`. It asked for the view that opens once, and for events with the same fields as `ph ls --json`; both are in |
+| The ghost (`ph-mascot`), which floats over the panes and speaks when a session waits. On the list by the owner's word of 2026-12-26 | Plugin `mascot`, in its own repository: a feed, a command and a view, with a macOS window of its own | To do without that window: a layer over the panes, a click that counts as his, and the list of who waits as an event. Not decided. See `research/the-ghost-as-a-plugin.md` |
 | `ph-view`, the Markdown reader | See decision 7 | `opens`, and the line, the colours and the file for notes |
 
 7. **`ph-view`.** He asked for it as a plugin, and here I differ a little:
