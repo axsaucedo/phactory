@@ -1,7 +1,7 @@
 # A session can be hidden: its tab leaves the row and has no number, and nothing else about it changes. Its program runs on
 # at the size of the window. The owner, 26 December 2026, of the walk-through of hidden sessions: "ok lets try this."
 # And of the mark, the word hidden: "thas ok".
-ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
+ref: own, after the walk-through of hidden sessions that the owner agreed to on 26 December 2026
 size 100 30
 term T 100 30
 newtab A fake:claude agent --session-id s-a

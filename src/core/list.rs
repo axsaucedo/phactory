@@ -183,7 +183,9 @@ struct Group {
 /// The sidebar as last drawn, and what from. `top`: the first line in view.
 #[derive(Default)]
 pub(super) struct Side {
-    from: Option<(Vec<Item>, PaneId, Rect, Brush, usize)>,
+    from: Option<(Vec<Item>, Rect, Brush, usize)>,
+    /// The selected row: none while the keys are elsewhere, and 0 with nothing to stand on. Two pictures, since then the search is marked.
+    sel: Option<PaneId>,
     /// The tabs, if it lists those.
     tabs: Option<Vec<Open>>,
     /// The sessions, and the row of the pane in front. When the ages were made.
@@ -1193,11 +1195,11 @@ impl Core {
     pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>, Vec<u32>)> {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
-        let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
+        let sel = self.side_keys.as_ref().map(|l| l.at);
         let (items, tally, front) = (self.waiting(), self.tally(), self.side_front());
         let tabs = self.side_tabs().then(|| self.side_panes());
         let (late, feeds, aged) = (self.auto_late(), self.feed_entries(), clock::epoch() / AGES.as_secs() as i64);
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && (s.late, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, self.prefix, tally, front, aged, &feeds, &tabs);
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3) == (r, *brush, s.top)) && s.sel == sel && (s.late, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, self.prefix, tally, front, aged, &feeds, &tabs);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
             let mut zones = self.side_zones(&items, tally, at, r, brush);
@@ -1230,7 +1232,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((items, sel, r, *brush, top)), tabs, tally, front, aged, late, prefix: self.prefix, cells: g, top, shown, row, icons, rows: rows_of, feeds };
+            self.side = Side { from: Some((items, r, *brush, top)), sel, tabs, tally, front, aged, late, prefix: self.prefix, cells: g, top, shown, row, icons, rows: rows_of, feeds };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }
