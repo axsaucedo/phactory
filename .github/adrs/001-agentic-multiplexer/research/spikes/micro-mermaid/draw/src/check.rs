@@ -1,22 +1,27 @@
 // Faults a program can see in a drawing: words out of the picture, over words or over a border, and
 // arrows through boxes or words that they do not belong to. How often arrows cross, too.
-use micro_mermaid::{Drawing, Point, Role, Shape, Step};
+use micro_mermaid::{Drawing, Face, Point, Role, Shape, Step};
 
 type Area = (f64, f64, f64, f64);
 
-pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str) -> Point) -> String {
+pub fn report(d: &Drawing, k: f64, measure: impl Fn(&str, Face) -> Point) -> String {
     let (mut boxes, mut words, mut lines, mut heads) = (Vec::<Area>::new(), Vec::<(String, Area, Role)>::new(), Vec::<Vec<Point>>::new(), 0);
     for s in &d.shapes {
         match s {
             Shape::Rect { at, size, role: Role::Node | Role::Note, .. } => boxes.push((at.0, at.1, at.0 + size.0, at.1 + size.1)),
+            Shape::Polygon { points, role: Role::Node } if points.len() > 4 => {
+                // A cylinder, without its curves.
+                let (a, b) = (points[0], points[points.len() - 1]);
+                boxes.push((a.0, a.1, points[24].0, b.1));
+            }
             Shape::Polygon { points, role: Role::Node } => {
                 // The part of a diamond that is a rectangle: at its corners is nothing.
                 let (w, h) = ((points[1].0 - points[3].0) / 4.0, (points[2].1 - points[0].1) / 4.0);
                 boxes.push((points[3].0 + w, points[0].1 + h, points[1].0 - w, points[2].1 - h));
             }
             Shape::Polygon { .. } => heads += 1,
-            Shape::Text { middle, text, role } => {
-                let (w, h) = measure(text);
+            Shape::Text { middle, text, face, role } => {
+                let (w, h) = measure(text, *face);
                 words.push((text.clone(), (middle.0 - w / 2.0, middle.1 - h * 0.35, middle.0 + w / 2.0, middle.1 + h * 0.35), *role));
             }
             Shape::Path { from, steps, role: Role::Edge, .. } => {

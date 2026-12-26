@@ -68,7 +68,7 @@ fn draw(out: &Path, blocks: &[(String, String)]) {
                 let mut md = empty();
                 let _k = md.diagram(&d);
                 #[cfg(feature = "check")]
-                println!("== {name}: {}", check::report(&d, _k, |t| md::size(t)));
+                println!("== {name}: {}", check::report(&d, _k, md::size));
                 md
             }
             Err(e) => {

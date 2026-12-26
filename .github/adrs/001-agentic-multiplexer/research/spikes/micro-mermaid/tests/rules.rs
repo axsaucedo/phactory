@@ -1,13 +1,13 @@
 // The rules of the layout, which are decisions of this crate and hold for every diagram, so they are
 // checked on random ones too. Each letter is 8 wide and 17 high here: no font is needed.
-use micro_mermaid::{Drawing, Point, Role, Shape, Step, draw};
+use micro_mermaid::{Drawing, Face, Point, Role, Shape, Step, draw};
 
 fn place(source: &str) -> Drawing {
-    draw(source, 700.0, &|t| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
+    draw(source, 700.0, &|t, _| (t.chars().count() as f64 * 8.0, 17.0)).unwrap_or_else(|e| panic!("{e}\n{source}"))
 }
 
 fn error(source: &str) -> String {
-    draw(source, 700.0, &|_| (8.0, 17.0)).expect_err(source).to_string()
+    draw(source, 700.0, &|_, _| (8.0, 17.0)).expect_err(source).to_string()
 }
 
 /// The boxes, each with its corners.
@@ -133,13 +133,63 @@ fn a_sequence_has_a_row_for_each_message() {
 }
 
 #[test]
+fn colours_are_left_out_and_it_says_so() {
+    let plain = place("flowchart TD\n a --> b");
+    let d = place("flowchart TD\n a --> b\n classDef dim fill:#eee\n class a dim\n style b fill:#f00\n linkStyle 0 stroke:#ddd");
+    assert_eq!((&d.shapes, d.size), (&plain.shapes, plain.size));
+    assert_eq!(d.left_out.iter().map(|l| l.line).collect::<Vec<_>>(), [3, 4, 5, 6]);
+    assert!(plain.left_out.is_empty());
+}
+
+#[test]
+fn whole_lines_are_bold_or_italic() {
+    let d = place("flowchart TD\n a[\"one<br/> <i>two<br/>three</i><br><br><b>four</b>\"]");
+    let lines: Vec<(&str, Face, f64)> = d.shapes.iter().filter_map(|s| match s { Shape::Text { middle, text, face, .. } => Some((text.as_str(), *face, middle.1)), _ => None }).collect();
+    assert_eq!(lines.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(), [("one", Face::Plain), ("two", Face::Italic), ("three", Face::Italic), ("four", Face::Bold)]);
+    assert!(lines[3].2 - lines[2].2 > 1.9 * (lines[1].2 - lines[0].2), "an empty line keeps its room");
+}
+
+#[test]
+fn arrows_end_on_the_border_of_each_shape() {
+    for way in ["TD", "LR"] {
+        let d = place(&format!("flowchart {way}\n a --> x([a stadium]) --> y[(\"some<br/>rows\")] --> z{{is it so?}} --> w(round)\n a --> y\n a --> z\n a --> w\n x --> w"));
+        // The outline of each shape as short lines, and how near to it each head ends.
+        let mut outlines: Vec<Vec<Point>> = Vec::new();
+        for s in &d.shapes {
+            match s {
+                Shape::Rect { at, size, radius: r, role: Role::Node, .. } => outlines.push((0..=360).map(|i| {
+                    let t = (i as f64).to_radians();
+                    let side = |c: f64, wide: f64, from: f64| from + if c > 0.0 { wide - r } else { *r } + r * c;
+                    (side(t.cos(), size.0, at.0), side(t.sin(), size.1, at.1))
+                }).collect()),
+                Shape::Polygon { points, role: Role::Node } => outlines.push(points.iter().chain(points.first()).copied().collect()),
+                _ => {}
+            }
+        }
+        let far = |p: Point| outlines.iter().flat_map(|o| o.windows(2)).map(|w| {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
+            (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+        }).fold(f64::MAX, f64::min);
+        let tips: Vec<Point> = d.shapes.iter().filter_map(|s| match s { Shape::Polygon { points, role: Role::Edge } => Some(points[0]), _ => None }).collect();
+        assert_eq!((outlines.len(), tips.len()), (5, 8));
+        for tip in tips {
+            assert!(far(tip) < 0.3, "{way}: a head ends {} from the border", far(tip));
+        }
+    }
+}
+
+#[test]
 fn an_error_names_its_line_and_the_word() {
     for (source, says) in [
         ("mindmap\n a", "line 1: \"mindmap\" is not"),
         ("flowchart TD\n a --> b\n\n b[no end --> c", "line 4: the label of \"b\" has no \"]\""),
-        ("flowchart TD\n a --> b\n style a fill:#f00", "line 3: \"style\""),
+        ("flowchart TD\n a --> b\n click a call go()", "line 3: \"click\""),
         ("flowchart TD\n a --o b", "line 2: \"--o\""),
         ("flowchart TD\n subgraph x\n a --> b", "line 2: this subgraph has no \"end\""),
+        ("flowchart TD\n a[\"half <b>bold</b>\"]", "line 2: \"<b>\""),
+        ("flowchart TD\n a[\"<i>open\"]", "line 2: the label has no \"</i>\""),
         ("sequenceDiagram\n A->>B: x\n activate B", "line 3: \"activate\""),
         ("sequenceDiagram\n loop always\n A->>B: x", "line 2: this \"loop\" has no \"end\""),
     ] {
@@ -157,10 +207,10 @@ fn a_broken_source_is_an_error_and_not_a_crash() {
             let (a, b) = (&source[..i], &source[i + 1..]);
             for odd in ["", "\n", "\"", "é→&a→<", "end", "["] {
                 let text: String = a.iter().copied().chain(odd.chars()).chain(b.iter().copied()).collect();
-                let _ = draw(&text, 1e6, &|t| (t.len() as f64, 17.0));
+                let _ = draw(&text, 1e6, &|t, _| (t.len() as f64, 17.0));
             }
         }
-        let _ = draw(&source.iter().collect::<String>(), 1.0, &|_| (0.0, 0.0)).unwrap();
+        let _ = draw(&source.iter().collect::<String>(), 1.0, &|_, _| (0.0, 0.0)).unwrap();
     }
     assert_eq!(boxes(&place("flowchart TD\n a-->order")).len(), 2);
 }
