@@ -75,7 +75,7 @@ flowchart TD
   copy --> input & screen & vt
   core --> agents & auto & clock & copy & draw & find & fx & index & input & layout & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & view & vt & waiting
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
-  find --> agents & client & draw & index & look & plug & proc & rows & temp
+  find --> agents & client & draw & index & look & plug & proc & rows & temp & waiting
   fx --> auto & clock & draw & layout & look
   harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & rows & temp & vt
   heavy --> client & proc
@@ -102,7 +102,7 @@ flowchart TD
   temp --> agents & client
   view --> client & find & look & notes & plug & rows
   vt
-  waiting --> agents & client & find & rows
+  waiting --> agents & auto & client & find & rows
 ```
 <!-- /modgraph -->
 
