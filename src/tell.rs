@@ -26,12 +26,12 @@ pub fn tell(a: &[String]) -> i32 {
     // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
     let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
     for pane in panes {
-        let (answer, why) = match client::ask(&me, json!({"op": "tell", "pane": pane, "text": text})) {
+        let (answer, why) = match client::ask(&me, json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")})) {
             Ok(answer) => (answer, String::new()),
             Err(why) => (String::new(), why),
         };
         if !why.is_empty() {
-            if yes.is_some() && let Err(e) = note(&format!("{pane} did not get the yes above: {why}")) {
+            if yes.is_some() && let Err(e) = note(&client::dir(), &format!("{pane} did not get the yes above: {why}")) {
                 errors += &format!("ph: {e}\n");
             }
             errors += &format!("ph: {pane} did not get it: {why}\n");
@@ -64,8 +64,8 @@ fn allowed(n: &str, me: &str, panes: &[String], text: &str) -> Result<String, St
     }
     let number = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
     let line = all.lines().find_map(|l| l.trim().strip_prefix(n)?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
-    note(&format!("{pane} asked, {me} said yes: {} (line {n}: {})", one(text), one(line)))?;
-    Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", ledger()))
+    note(&client::dir(), &format!("{pane} asked, {me} said yes: {} (line {n}: {})", one(text), one(line)))?;
+    Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", ledger(&client::dir())))
 }
 
 /// Whether pane `me` is the lead's: its pane is called `lead`, and its tab has the mark of
@@ -76,12 +76,12 @@ fn caller_is_lead(me: &str) -> bool {
     me == "lead" && tabs.filter(|t| t["lead"] == true).any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == me)))
 }
 
-fn ledger() -> String {
-    format!("{}/mandate-ledger.md", client::dir())
+fn ledger(dir: &str) -> String {
+    format!("{dir}/mandate-ledger.md")
 }
 
 /// One more line in the ledger, with the time of the clock, in UTC.
-fn note(what: &str) -> Result<(), String> {
+pub fn note(dir: &str, what: &str) -> Result<(), String> {
     use std::io::Write;
     let mut buf = [0u8; 32];
     // SAFETY: gmtime_r fills a tm we own, and strftime writes at most the size it is given.
@@ -91,5 +91,5 @@ fn note(what: &str) -> Result<(), String> {
         libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d %H:%M:%S UTC".as_ptr(), &tm)
     };
     let line = format!("- {}: {what}\n", String::from_utf8_lossy(&buf[..n]));
-    std::fs::OpenOptions::new().create(true).append(true).open(ledger()).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {}: {e}", ledger()))
+    std::fs::OpenOptions::new().create(true).append(true).open(ledger(dir)).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {}: {e}", ledger(dir)))
 }

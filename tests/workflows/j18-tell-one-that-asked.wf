@@ -1,6 +1,6 @@
 # Who leads can tell a session that asked for the owner with `ph needs` "this is his, he knows", or give it a yes that
 # the mandate names. That session is at its usual input, or works on. It is no answer of his: the need stays until he
-# types there or the session takes it back. At a prompt nothing is typed, also when the session has asked for him before.
+# types there, the session takes it back, or the lead says yes under the mandate (j23). At a prompt nothing is typed, also when the session has asked for him before.
 ref: the design record, the acceptance page of the global session, L4 and L5
 size 200 40
 phrun K lead cmd=true
@@ -34,10 +34,13 @@ say S sh cue.sh finish
 expect@5 A.state=blocked A.kind=needs A.msg="4 downloads"
 advance 2000
 expect banners.lines=1
-# A yes under the mandate: one line in the ledger, and the need is still there.
+# A yes under the mandate: that is an answer, and the need is over. Until 26 December 2026 it stayed here as well, and this
+# step said so. The primary session's decision of that day overturns it: a session that has its yes waits for nobody.
 say lead sh yes.sh A go1
-expect@10 lead.text~="A taken\ncode=0 go1\n       1" A.text~="Yes, under line 2 of the owner's mandate"
-expect A.state=working A.kind=needs A.msg="4 downloads"
+expect@10 lead.text~="A taken\ncode=0 go1\n       2" A.text~="Yes, under line 2 of the owner's mandate"
+expect A.state=working A.kind= A.msg=
+say A needs 4 downloads
+expect@5 A.state=working A.kind=needs
 # At a prompt after that: neither is typed.
 say S sh cue.sh ask
 expect@5 A.state=blocked A.kind=permission

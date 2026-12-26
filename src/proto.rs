@@ -124,6 +124,8 @@ pub struct Req {
     pub all: bool,
     /// `newtab`, `split`: one line of what the pane is for.
     pub about: String,
+    /// `tell`: the line of the mandate that it is a yes under, if it is one.
+    pub yes: String,
     /// `wait`: for whatever happens to any other pane (core/news.rs), after the event of
     /// this number, and when an agent that works has stalled.
     pub any: bool,
