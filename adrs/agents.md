@@ -272,6 +272,8 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 
 
+**Not for what is timed.** The low priority stretches ph's own waits, so a bench through `ph heavy` measures that and not ph. The skill says so, and ph's benches refuse to run there.
+
 
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 
