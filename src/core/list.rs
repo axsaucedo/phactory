@@ -1,7 +1,7 @@
 // Two lists. The overview, in a popup (C-a w): every pane under its project or its tab, as he
 // likes (`Group`), who waits for him first in each, with the end of the selected pane's screen
-// beside it. And the sidebar (C-a m), which is there all the time: what waits for him and nothing
-// else (inbox.rs), between a few fixed entries that open something else. Lines, scrolling and
+// beside it. And the sidebar (C-a m), which is there all the time: what waits for him (inbox.rs), or
+// with Tab every tab in its place, between a few fixed entries that open something else. Lines, scrolling and
 // the mouse are the same code for both. Not here: where the two are in the window (core.rs)
 // and in the frame (render.rs), and what the other lists in the same popup have in them
 // (views.rs).
@@ -37,9 +37,10 @@ const BOTH: i32 = 70;
 /// the name, and the row of `rows::KEYS` that does the same. The shader can draw an icon
 /// over the sign (`ICONS`), and these are for everybody else.
 /// That of the sessions says how many there are, and has no sign (`Core::side_zones`).
-const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a p"), ("~", "Sessions", "C-a w"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
-/// The numbers of their icons in the shader, which has 13 and 14 for a switch that is gone.
-const ICONS: [u32; 6] = [10, 11, 12, 0, 15, 16];
+/// History is only under what waits, and is the palette with its `!`.
+const ENTRIES: [(&str, &str, &str); 7] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a p"), ("!", "History", ""), ("~", "Sessions", "C-a w"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
+/// The numbers of their icons in the shader, which has 14 for a switch that is gone.
+const ICONS: [u32; 7] = [10, 11, 12, 13, 0, 15, 16];
 /// The row at the top to search in, which is that of the overview: from the sidebar it opens that. Selected, all that he types goes in it.
 const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
 /// The first and the last row of a list that goes on there. A click turns the page.
@@ -56,7 +57,8 @@ const NEW_TAB: PaneId = SEARCH - 3;
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
-const SESSIONS: usize = 3;
+const HISTORY: usize = 3;
+const SESSIONS: usize = 4;
 /// With fewer columns there is one number for the counts of the automations.
 pub(super) const NARROW: i32 = 28;
 /// In a sidebar of fewer rows they scroll with the list, or it would have none.
@@ -157,7 +159,7 @@ pub(super) struct Line {
 /// A pane in the overview: its row, the project it is in, and what the pane is
 /// called whose command opened it, while that is open.
 #[derive(Clone, PartialEq)]
-struct Open {
+pub(super) struct Open {
     row: Row,
     project: String,
     by: String,
@@ -182,6 +184,8 @@ struct Group {
 #[derive(Default)]
 pub(super) struct Side {
     from: Option<(Vec<Item>, PaneId, Rect, Brush, usize)>,
+    /// The tabs, if it lists those.
+    tabs: Option<Vec<Open>>,
     /// The sessions, and the row of the pane in front. When the ages were made.
     tally: Tally,
     front: PaneId,
@@ -426,11 +430,11 @@ impl Core {
         if self.list.as_ref().is_none_or(|l| l.what != What::Panes) {
             self.toggle_list();
         }
+        self.list.iter_mut().for_each(|l| (l.typing, l.filter) = (false, String::new()));
         let groups = self.groups(&self.side_panes(), "");
         let has = |g: &&Group, id| g.id() == id || g.panes.iter().any(|o| o.row.id == id);
         let at = self.list_at().filter(|at| groups.iter().any(|g| has(&g, *at))).or(self.front()).unwrap_or(0);
         let (own, others): (Vec<&Group>, Vec<&Group>) = groups.iter().filter(|g| !g.panes.is_empty() && g.key != LEAD).partition(|g| has(g, at));
-        self.list.iter_mut().for_each(|l| (l.typing, l.filter) = (false, String::new()));
         let shut = others.iter().any(|g| !g.closed);
         for g in others.iter().filter(|_| shut) {
             self.closed.insert(g.key.clone());
@@ -479,7 +483,7 @@ impl Core {
         let named = p.agent.as_ref().map(|a| a.name.clone()).unwrap_or_default();
         // As he knows it, whatever program it is: a session is never called `claude`, and a shell only if nobody named it.
         // The name of a tab is that of the one session in it, if somebody gave it, and else a folder's.
-        let alone = tab.is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)) && ![&folder, &folder_name(&p.cwd)].contains(&&tab_name));
+        let alone = tab.is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)) && ![&folder, &folder_name(&p.cwd), &folder_name(&p.project)].contains(&&tab_name));
         let session = !agent.is_empty() || state != "none";
         let of = |it: bool| if it && session { tab_name.clone() } else { String::new() };
         let name = if self.lead() == Some(p.id) { LEAD.into() } else { [named, p.auto.clone(), if p.feed.is_empty() { String::new() } else { p.called.clone() }, of(alone), p.given().into(), of(true), if session { folder.clone() } else { fg.prog.clone() }].into_iter().find(|n| !n.is_empty()).unwrap_or_default() };
@@ -566,7 +570,29 @@ impl Core {
             self.relayout();
         }
         // On the row of the pane in front, or the first there is.
-        self.side_keys = self.front().map(|f| List { at: self.item_line(Some(f)), ..Default::default() });
+        self.side_keys = self.front().map(|_| List { at: self.side_front(), ..Default::default() });
+    }
+
+    /// Whether the sidebar lists the tabs, and not what waits.
+    fn side_tabs(&self) -> bool {
+        self.fx.look.choice(look::SIDE) == "tabs"
+    }
+
+    /// The row in the sidebar of the pane he is in, or 0.
+    fn side_front(&self) -> PaneId {
+        if self.side_tabs() { self.front().unwrap_or(0) } else { self.item_line(self.front()) }
+    }
+
+    /// Tab in the sidebar, or a click on its title: what waits, or the tabs. The session that was selected stays so.
+    fn flip_side(&mut self) {
+        let was = self.list_at().filter(|_| self.list.is_none());
+        let pane = was.and_then(|at| self.item_at(at).map_or(Some(at), |i| self.panes.values().find(|p| p.name == i.pane).map(|p| p.id)));
+        let to = if self.side_tabs() { "side=waiting" } else { "side=tabs" };
+        self.log(serde_json::json!({"op": "look", "text": to, "from": format!("client {}", self.from.unwrap_or(0))}));
+        let _ = self.change_look(to);
+        let at = pane.filter(|id| self.panes.contains_key(id)).map(|id| if self.side_tabs() { id } else { self.item_line(Some(id)) });
+        let at = [at.unwrap_or(0), self.side_front(), was.unwrap_or(0)].into_iter().find(|at| *at != 0).unwrap_or(0);
+        self.side_keys.iter_mut().for_each(|l| l.at = at);
     }
 
     /// The sidebar is in the round of C-h and C-l like one more pane at the
@@ -616,6 +642,8 @@ impl Core {
         }
         let popup = self.list.is_some();
         let searching = self.keyed_ref().is_some_and(|l| l.typing);
+        // Nothing is typed yet: the arrows go from the search into the list, where letters are keys again.
+        let empty = searching && self.keyed_ref().is_some_and(|l| l.filter.is_empty());
         let k = match e {
             Ev::Paste(b) if searching => {
                 let text = String::from_utf8_lossy(b);
@@ -630,9 +658,17 @@ impl Core {
         if tab_key(k).is_some() {
             return false;
         }
+        let steps = matches!((k.key, k.cp), (Key::ArrowDown | Key::ArrowUp, _)) || k.mods == Mods::CTRL && matches!(k.cp, 'j' | 'k');
+        if empty && steps {
+            self.keyed().into_iter().for_each(|l| l.typing = false);
+        }
         match (k.key, k.cp) {
             (Key::ArrowDown, _) => self.list_step(1),
             (Key::ArrowUp, _) => self.list_step(-1),
+            (Key::Tab, _) if popup && k.mods.is_empty() => self.flip(),
+            (Key::Escape, _) if empty => self.close_popup(),
+            _ if empty && k.text == "/" => {} // he is in the search already, where C-a w has put him
+            _ if empty && k.text == " " => self.open_workers(self.list_at()), // no search begins with a blank
             (Key::Enter, _) => {
                 let at = self.list_at();
                 self.jump(at);
@@ -642,8 +678,6 @@ impl Core {
             (_, 'j') if k.mods == Mods::CTRL => self.list_step(1),
             (_, 'k') if k.mods == Mods::CTRL => self.list_step(-1),
             _ if !popup => self.side_key(k),
-        // Nothing is typed yet: the arrows go from the search into the list, where letters are keys again.
-        let empty = searching && self.keyed_ref().is_some_and(|l| l.filter.is_empty());
             _ if !searching => self.move_key(k),
             (Key::Escape, _) => self.keyed().into_iter().for_each(|l| (l.typing, l.filter, l.at) = (false, String::new(), l.from)),
             _ => {
@@ -658,17 +692,9 @@ impl Core {
     /// nothing typed where he was.
     fn first_found(&mut self) {
         if let Some(l) = self.keyed() {
-        let steps = matches!((k.key, k.cp), (Key::ArrowDown | Key::ArrowUp, _)) || k.mods == Mods::CTRL && matches!(k.cp, 'j' | 'k');
-        if empty && steps {
-            self.keyed().into_iter().for_each(|l| l.typing = false);
-        }
             l.at = if l.filter.is_empty() { l.from } else { 0 };
         }
     }
-            (Key::Tab, _) if popup && k.mods.is_empty() => self.flip(),
-            (Key::Escape, _) if empty => self.close_popup(),
-            _ if empty && k.text == "/" => {} // he is in the search already, where C-a w has put him
-            _ if empty && k.text == " " => self.open_workers(self.list_at()), // no search begins with a blank
 
     /// A key in the sidebar. What is about panes and not about what waits is in the overview, which
     /// opens for it: a search, and moving a pane.
@@ -676,6 +702,7 @@ impl Core {
         match (k.key, k.text.as_str()) {
             _ if !(k.mods.is_empty() || k.mods == Mods::SHIFT) => {}
             (Key::Escape, _) => self.close_popup(),
+            (Key::Tab, _) if k.mods.is_empty() => self.flip_side(),
             (_, "j") => self.list_step(1),
             (_, "k") => self.list_step(-1),
             (Key::ArrowRight, _) | (_, "l") => self.jump(self.list_at()),
@@ -701,7 +728,6 @@ impl Core {
                 "j" => self.list_step(1),
                 "k" => self.list_step(-1),
                 "h" => self.side_out(),
-            (Key::Tab, _) if k.mods.is_empty() => self.flip_side(),
                 "l" => self.side_in(),
                 "/" => self.search(),
                 "*" | "p" => self.pin_key(),
@@ -781,7 +807,7 @@ impl Core {
         let mut pane = self.list_at();
         if self.list.is_none() {
             let of = pane.and_then(|at| self.item_at(at)).and_then(|i| self.panes.values().find(|p| p.name == i.pane)).map(|p| p.id);
-            pane = of.or(self.front());
+            pane = of.or(pane.filter(|id| self.panes.contains_key(id))).or(self.front());
             self.toggle_list();
         }
         let Some(pane) = pane else { return };
@@ -899,10 +925,12 @@ impl Core {
             Some(_) => 2,
             None => (at != Some(SEARCH)) as i32,
         };
+        let foot = entry_id(if self.side_tabs() { SESSIONS } else { TOP });
+        let first = if self.side_tabs() { self.lead().or(self.tabs.first().map(|t| t.root.first())) } else { self.waiting().first().map(super::inbox::line_id) };
         let to = match (zone, down) {
-            (0, true) | (2, false) => Some(self.waiting().first().map_or(entry_id(if down { TOP } else { 0 }), super::inbox::line_id)),
+            (0, true) | (2, false) => Some(first.unwrap_or(if down { foot } else { entry_id(0) })),
             (1, false) => Some(entry_id(0)),
-            (1, true) => Some(entry_id(TOP)),
+            (1, true) => Some(foot),
             _ => None,
         };
         if let (Some(to), Some(l)) = (to, &mut self.side_keys) {
@@ -940,7 +968,9 @@ impl Core {
         if let Some(i) = to.and_then(|id| self.item_at(id)) {
             self.open_item(&i);
         } else if let Some(i) = to.and_then(entry) {
-            if let Some(k) = ENTRIES[i].2.strip_prefix("C-a ").and_then(input::named_key) {
+            if i == HISTORY {
+                self.toggle_popup('f', "waited", "history", LIST);
+            } else if let Some(k) = ENTRIES[i].2.strip_prefix("C-a ").and_then(input::named_key) {
                 self.binding(&Ev::Key(k));
             }
             self.back = to.map(|id| (id, self.front()));
@@ -979,6 +1009,10 @@ impl Core {
             } else {
                 self.side.top = if up { self.side.top.saturating_sub(1) } else { self.side.top + 1 };
             }
+        }
+        if click && popup.is_none() && m.y == bx.y {
+            self.flip_side();
+            return true;
         }
         if click || points {
             let r = layout::inner(bx, self.pad());
@@ -1094,8 +1128,8 @@ impl Core {
             vec![Line { pane, text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash, icon: fx::Icon { kind: 1, which, lit: on || press.is_some() }, ..Default::default() }]
         };
         let some = |from: usize, to: usize| (from..to).flat_map(line).collect::<Vec<_>>();
-        let body = self.item_lines(items, at, &self.name_of(self.front()), r.w, b);
-        let (mut head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
+        let body = if self.side_tabs() { self.tab_lines(at, b) } else { self.item_lines(items, at, &self.name_of(self.front()), r.w, b) };
+        let (mut head, foot) = (some(0, TOP), some(if self.side_tabs() { SESSIONS } else { TOP }, ENTRIES.len()));
         for (id, name, says) in self.feed_entries() {
             let on = id == at;
             head.push(Line { pane: Some(id), text: vec![(" : ".into(), if on { ink_of(true) } else { lead }), (format!(" {name}"), ink_of(on))], right: vec![(says, plain)], wash: if on { 2 } else { 0 }, ..Default::default() });
@@ -1106,40 +1140,6 @@ impl Core {
         Zones { head, body, foot }
     }
 
-    /// The sidebar's box and cells. They are made again only if something in
-    /// them is new: every key that is echoed asks for them.
-    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>, Vec<u32>)> {
-        let bx = self.side_box()?;
-        let r = layout::inner(bx, self.pad());
-        let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
-        let (items, tally, front) = (self.waiting(), self.tally(), self.item_line(self.front()));
-        let (late, feeds, aged) = (self.auto_late(), self.feed_entries(), clock::epoch() / AGES.as_secs() as i64);
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && (s.late, s.prefix, s.tally, s.front, s.aged, &s.feeds) == (late, self.prefix, tally, front, aged, &feeds);
-        if !same(&self.side) {
-            let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
-            let mut zones = self.side_zones(&items, tally, at, r, brush);
-            let shown = if at > 0 { at } else { front };
-            // What is selected, or in front, is in view when that changes, and
-            // the wheel moves away from it.
-            let (_, h) = zones.body(r.h);
-            let top = if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
-            let top = top.min(zones.body.len().saturating_sub(h));
-            let mut g = draw::grid(r.w as u16, r.h as u16);
-            zones.turn_to(r.h, top, brush);
-            let mut seen = zones.placed(r.h, top);
-            let search = search_line(None, at, self.prefix);
-            seen.insert(0, (0, &search));
-            for (y, l) in &seen {
-                l.draw(&mut g, *y, 0, r.w, brush);
-            }
-            let rules = [(&zones.head, zones.head.len() as i32 + 1), (&zones.foot, r.h - zones.foot.len() as i32 - 1)];
-            for (_, y) in rules.into_iter().filter(|(l, _)| !l.is_empty()) {
-                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
-            }
-            let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
-            let mut icons = vec![0; (r.y + r.h).max(0) as usize];
-            let mut rows_of = vec![0; icons.len()];
-            for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
     /// Every tab with its sessions, each in one line that stays where it is whatever happens in it: the list of what waits
     /// is for news. The owner, 26 December 2026: "i dont want it to be moving around when something is ready". The hidden ones are last.
     fn tab_lines(&self, at: PaneId, b: &Brush) -> Vec<Line> {
@@ -1187,6 +1187,41 @@ impl Core {
         (now.into(), note)
     }
 
+    /// The sidebar's box and cells. They are made again only if something in
+    /// them is new: every key that is echoed asks for them.
+    pub(super) fn side_cells(&mut self, brush: &Brush) -> Option<(Rect, Grid, Option<fx::RowAt>, Vec<u32>)> {
+        let bx = self.side_box()?;
+        let r = layout::inner(bx, self.pad());
+        let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
+        let (items, tally, front) = (self.waiting(), self.tally(), self.side_front());
+        let tabs = self.side_tabs().then(|| self.side_panes());
+        let (late, feeds, aged) = (self.auto_late(), self.feed_entries(), clock::epoch() / AGES.as_secs() as i64);
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && (s.late, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, self.prefix, tally, front, aged, &feeds, &tabs);
+        if !same(&self.side) {
+            let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
+            let mut zones = self.side_zones(&items, tally, at, r, brush);
+            let shown = if at > 0 { at } else { front };
+            // What is selected, or in front, is in view when that changes, and
+            // the wheel moves away from it.
+            let (_, h) = zones.body(r.h);
+            let top = if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
+            let top = top.min(zones.body.len().saturating_sub(h));
+            let mut g = draw::grid(r.w as u16, r.h as u16);
+            zones.turn_to(r.h, top, brush);
+            let mut seen = zones.placed(r.h, top);
+            let search = search_line(None, at, self.prefix);
+            seen.insert(0, (0, &search));
+            for (y, l) in &seen {
+                l.draw(&mut g, *y, 0, r.w, brush);
+            }
+            let rules = [(&zones.head, zones.head.len() as i32 + 1), (&zones.foot, r.h - zones.foot.len() as i32 - 1)];
+            for (_, y) in rules.into_iter().filter(|(l, _)| !l.is_empty()) {
+                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
+            }
+            let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
+            let mut icons = vec![0; (r.y + r.h).max(0) as usize];
+            let mut rows_of = vec![0; icons.len()];
+            for (y, l) in seen.iter().filter(|_| self.side_icons(brush)) {
                 icons[(r.y + y) as usize] = l.icon.number();
                 rows_of[(r.y + y) as usize] = l.pane.filter(|_| l.icon.kind > 0).unwrap_or(0);
             }
@@ -1194,7 +1229,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((items, sel, r, *brush, top)), tally, front, aged, late, prefix: self.prefix, cells: g, top, shown, row, icons, rows: rows_of, feeds };
+            self.side = Side { from: Some((items, sel, r, *brush, top)), tabs, tally, front, aged, late, prefix: self.prefix, cells: g, top, shown, row, icons, rows: rows_of, feeds };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }

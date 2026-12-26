@@ -573,7 +573,8 @@ impl Core {
         if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
             (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
-            views.push(named(bx, focused, lit(SIDE)));
+            let (prog, mode) = self.side_title();
+            views.push(draw::PaneView { prog, mode, ..named(bx, focused, lit(SIDE)) });
             contents.push(cells);
             ids.push((SIDE, bx, "none", false, false));
             if focused {

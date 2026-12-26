@@ -144,7 +144,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a x", On::Pane, "ph close PANE", "close it"),
     k("C-a b", On::Pane, "ph hide PANE", "hide the tab: it runs on, asks you as before, and stands under hidden in the overview; in a hidden one, give it its tab again"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
-    k("C-a m", On::Pane, "ph look sidebar=on", "sidebar, what waits for you: open it and go to it, from inside close it"),
+    k("C-a m", On::Pane, "ph look sidebar=on", "sidebar, what waits for you or your tabs: open it and go to it, from inside close it"),
     k("C-a e", On::Any, "ph press C-a e", "the overview with every heading closed but that of the pane in front, and again with all open; in it e alone"),
     k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
     k("C-a p", On::Pane, "ph press C-a p", "projects: pick one, for a new tab in it"),
@@ -185,7 +185,8 @@ pub const KEYS: &[KeyRow] = &[
     k("overview Space", On::Read, "ph ls --json", "show the subagents behind the agent that is selected, by name and how each is, and hide them again; a click on +N does it too"),
     k("overview p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("sidebar", On::Read, "ph waiting", "what waits for you: j k move, C-j C-k go from zone to zone, Enter or l opens that session, or New, Automations, Projects, the overview, Settings, Keys"),
-    k("sidebar x", On::Read, "ph waiting --history", "take off a row that broke off or is to read; a question stays until it is answered. What has left is in the palette, after !"),
+    k("sidebar Tab", On::Read, "ph look side=tabs", "between what waits and the tabs, which stay in their places, the hidden sessions after them; a click on its title too"),
+    k("sidebar x", On::Read, "ph waiting --history", "take off a row that broke off or is to read; a question stays until it is answered. What has left is under History, and in the palette after !"),
     k("sidebar /", On::Read, "ph press C-a /", "/ or a number searches all panes, in the overview; m moves the pane of the row there, or yours"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
@@ -360,7 +361,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 13] = ["daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
+pub const HIDDEN: [&str; 14] = ["waited", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {

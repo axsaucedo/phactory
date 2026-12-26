@@ -5,6 +5,7 @@
 # to 64, and at most half of the window. It is the setting `width`, so it is kept.
 # Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
 ref: own
 term T 140 40
 split p1 h A /bin/sh
@@ -21,7 +22,7 @@ expect side=40 focus=A
 termraw T "\x1b[<0;40;10M\x1b[<32;3;10M"
 expect side=20
 termraw T "\x1b[<32;130;10M\x1b[<0;130;10m"
-expect side=64 T.row.1~="╭─ overview ─"
+expect side=64 T.row.1~="╭─ waiting ─"
 # On the line between the panes the divider moves, and a click on a row of the list still goes there.
 phrun L look width=34
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
