@@ -38,6 +38,15 @@ S1 to S7 are ph's own and the same for both leads. This runner has no line for t
 
 ## What flickers
 
+**V1 of A, and nothing else.** It is always the first check that fails, that the lead stands over all others in ph's overview. V1 of B was green 3 of 3.
+
+| V1 of A | Green | 1-minute load |
+|---|---|---|
+| In the 3 full runs | 1 of 3 | 16 to 23 |
+| Alone, as the runner is | 1 of 8 | 56 at the end |
+| Alone again, later | 3 of 8, the first 3 | 8 at the start, rising |
+| My copy, with a pause of 2 s between `ph lead` and `C-a w` | 7 of 7, and an 8th that did not start | 59 at the end |
+
 
 ```
 FAIL     V1     4.0s  with the lead and three sessions with workers, its screen says ...
@@ -45,6 +54,7 @@ FAIL     V1     4.0s  with the lead and three sessions with workers, its screen 
               (and then only empty rows)
 ```
 
+I looked at the terminal at the moment of the failure. There was no overview: the lead's pane was in front and still empty. 2 seconds later the pane was complete and right. The runner types `ph lead` and at once `C-a w`, sees the word "overview", and reads the screen a second time. By then the overview had closed, since the lead's pane opened just then and took the front. With the pause it does not happen, so the order in the runner is the cause. A person who types that fast would see the same. The picture of A's own pane, 2 seconds later, had everything that V1 asks for.
 
 ## The real runs of B
 
@@ -104,3 +114,18 @@ FAIL     V1     4.0s  with the lead and three sessions with workers, its screen 
 | His own Claude Code settings | None come in (`--setting-sources ""`), no hook needed | Not changed by `ph setup --lead`. But his settings, hooks, plugins and `CLAUDE.md` load into the lead |
 | To choose it | `ph lead cmd='ph harness'` | `ph setup --lead` |
 | Talks kept by Claude Code | None (`--no-session-persistence`) | In `~/.claude/projects` |
+
+## The three checks
+
+
+| Check | How | Result |
+|---|---|---|
+| `make test-all` | Normal priority, load 14.9 at the start and 25 at the end | **310 passed, 1 failed** in 55 s, exit 2. Red: `a12-needs-him`, line 45, expected `A.state="idle"`, got `"done"` |
+| `make bench` | Normal priority, load 14.1 at the start and 9 at the end | 15 passed, 0 failed, 126 s. "echo, 1 pane" was over its limit at first and was measured again by the bench: 1.94 times tmux, the limit is 2 |
+| `make battery-quick` | Through the load wrapper | 7 passed, 0 failed, 110 s |
+
+`a12` alone, right after: 5 of 5 green, at a load of 63. So it is red once in 6. I did not look for the cause. `l32` and `w14`, which were red for the builders under the wrapper, were green here at normal priority.
+
+## What nobody has verified
+
+- A real session as a worker with a real lead, for either. In all real runs they were stand-ins.
