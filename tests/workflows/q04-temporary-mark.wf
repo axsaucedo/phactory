@@ -37,7 +37,8 @@ expect p2.text~="bye"
 say p2 claude --resume other-1
 expect@5 p2.session=other-1
 newtab S /bin/sh
-say S clear; grep -c other-1 sessions.json; grep -c tmp-1 sessions.json
+# In brackets, or sh can say something between the two (n05).
+say S clear; (grep -c other-1 sessions.json; grep -c tmp-1 sessions.json)
 expect S.text~="0\n1\n"
 # In a project it is not temporary: it has no folder of its own to go with it.
 say S mkdir -p shop/.git; echo ma''de
