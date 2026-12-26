@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# How many worktrees are finished: looked at again when something happens in ph, at most once a minute.
+# How many worktrees are finished: looked at when ph starts, and again when something has happened in ph, but at most every
+# 15 minutes, since a look at many worktrees takes seconds of processor time.
 import json, os, subprocess, threading, time
 
 def hear():
@@ -16,4 +17,4 @@ while heard.wait():
     out = subprocess.run(["wtt", "list", "--json"], stdout=subprocess.PIPE, check=True).stdout
     n = sum(w["finished"] for w in json.loads(out)["worktrees"])
     print(json.dumps({"op": "entry", "text": f"{n} finished"}), file=ph.stdin, flush=True)
-    time.sleep(60)
+    time.sleep(15 * 60)
