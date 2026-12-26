@@ -91,6 +91,7 @@ One main session, after 3 jobs handed out and a context of 70,000 tokens. The sa
 | **Stopped, and a fresh one with a handover** | 7 of 8 | 8 s | 61,000, of which 10,300 new | 0.056, and 0.075 to write the handover | 30,800 |
 
 - **The one that was missed** was not in the handover: what the worker in the pane had not accepted. It said "not known" and did not guess.
+- **The handover was good.** 23 lines, where I had asked for 25 at most. Before writing it, the session looked what was still true. It found that the background worker had finished meanwhile, that it had pushed unasked, and that the shop's clock was dead, and started that again. It is kept as [handover-it-wrote.md](spikes/q2-q3-holding-sessions/handover-it-wrote.md). It wrote it before it saw the questions.
 - **After more than an hour the picture turns** (worked out, not run): the cache is gone, and idle and resumed both send the whole 71,500 tokens new, 0.29 dollars on Sonnet and twice that on Opus. The fresh one sends 31,000, about 0.12. So for a very long conversation a fresh start is cheaper, and a compaction in the evening does the same without a new session.
 - **Idle costs no tokens,** only 85 MB. Nothing was asked of the model in the 10 minutes. 10 idle main sessions are under 1 GB. So stopping is for order, as question 10 said.
 
