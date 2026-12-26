@@ -899,7 +899,7 @@ impl Fx {
         for (i, (id, p)) in order.iter().enumerate() {
             let o = PANE + i * 6;
             w[o] = two(p.new.x, p.new.y);
-            w[o + 1] = size(p.new, p.ghost as u32 | ((**id == SIDE) as u32) << 1 | (p.neon as u32) << 2 | (s.filled == Some(**id)) as u32 * 8);
+            w[o + 1] = size(p.new, p.ghost as u32 | ((**id == SIDE) as u32) << 1 | (p.neon as u32) << 2 | ((s.filled == Some(**id)) as u32) << 3);
             w[o + 2] = two(p.old.x, p.old.y);
             w[o + 3] = size(p.old, p.was);
             w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
