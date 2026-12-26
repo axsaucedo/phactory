@@ -592,7 +592,7 @@ impl Core {
         // The sidebar's edge is its line and that of the pane beside it, as between
         // two panes, but not under something that floats there.
         let edge = self.area().x;
-        if click && left && edge > 0 && self.covers().is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
+        if click && left && self.side_width() > 0 && self.covers().is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
             self.drag = Some(Drag::Side { grab: m.x - edge });
             return;
         }
@@ -768,7 +768,7 @@ impl Core {
 
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
-            Drag::Side { grab } => self.set_side_width(m.x - grab),
+            Drag::Side { grab } => self.set_side_width(m.x - grab - self.rail(self.cur)),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };
