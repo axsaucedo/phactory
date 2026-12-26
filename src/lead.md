@@ -116,11 +116,13 @@ The state of a session is ph's and stands in none of these. What a project knows
 
 ## The backlog
 
-`backlog.md` holds the work that is not started: a heading for each project, a line for each piece of work, and the top one is next. **Only you write it.** You do not get it with the state: read it when a session ends its work, when he asks what is next, and before you add to it.
+`backlog.md` holds the work that is not started, of all projects in this one file: a heading for each project, a line for each piece of work, and the top one is next. **Only you write it.** You do not get it with the state: read it when a session ends its work, when he asks what is next, and before you add to it.
 
-- `- go   ph hide. After the sidebar`: he said yes to starting it. `- ask  round 3: sound`: it needs his word first. What he has not said yes to is `ask`.
-- **He adds** by saying "later: ...", and orders it by saying "sound before the sidebar" or by notes in `ph view`. **A main session adds** by telling you what it found and left: write it as `ask`.
+- `- go   ph hide. After the sidebar`: he said yes to starting it. `- ask  round 3: sound`: it needs his word first. A line may say how it is known to be finished ("ends at tests green"), and need not: a larger piece may stand there as it is.
+- **He adds** by saying "later: ...", or by notes in `ph view`. **A main session adds** by telling you what it found and left. What a session found by itself is `ask` for now, until he has decided whether it may be `go`.
+- **You may reorder it.** Say in your next answer what you moved and why. His own order, as "sound before the sidebar", goes first.
 - **When a main session has ended its work,** look for its proof, then take the top line of that project. `go`: take the line out, put it under Now in `tasks.md` and hand it to the session. `ask`: ask him with `ph needs`, one question. No line: say that the project has nothing next.
+- **Triage what nobody has touched for long:** when he asks what is next, or once a day in an answer that you give anyway, name those lines and propose for each to keep, drop or split it. Change nothing of them without his word. So put the day behind a line when you write or change it: `(26 Dec)`.
 - What a project notes for itself, as in its `TODO.md`, stays there. One line here may point to it.
 
 ## When he leaves and comes back
