@@ -43,7 +43,8 @@ phrun X view doc.md --json
 expect popup=p4 G.screen~="c note" X.out~="\"pane\":\"p4\"" X.out~="/notes/doc-3.txt\"" X.out!~="appears"
 type p4 "q"
 expect popup=
-say S clear; cat notes/doc-3.txt; cat notes/doc-1.txt | wc -l; echo looked-$((2+3))
+# In brackets, or sh can say something between the two (n05).
+say S clear; (cat notes/doc-3.txt; cat notes/doc-1.txt | wc -l); echo looked-$((2+3))
 expect S.text~="no notes\n       4\nlooked-5"
 # The flag from before says what to do now, and opens nothing.
 phrun Y view doc.md --wait

@@ -35,7 +35,8 @@ expect L.out~="held  one-id-tmp-1" L.out~="2 files  deleted in 24h, ph tmp resto
 # It comes back whole, resumed, and temporary as before.
 phrun R tmp restore
 expect@5 R.out=p5 p5.session=tmp-1 p5.text~="claude --resume tmp-1" p5.text~="resumed tmp-1" p5.temporary~="one-id-tmp-1" p5.cwd~="-one-id-tmp-1"
-say S sh all.sh; cat tmp/*/deep/x
+# In brackets, or sh can say something between the two (n05).
+say S (sh all.sh; cat tmp/*/deep/x)
 expect@5 S.text~="tmp-1.jsonl" S.text~="held\ndone\nnote"
 phrun F find one
 expect F.out~="[p5 idle]" F.out~="[temporary] one"
