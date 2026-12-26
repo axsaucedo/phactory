@@ -71,6 +71,7 @@ Measured, one run each. The last two had rules 1 to 4 and found the new skill by
 
 | Option | For | Against |
 |---|---|---|
+| **The 5 rules in your file** | All three agents, typed or started by ph, also resumed. `ph setup` already writes there | Read outside ph too, where the first line switches it off |
 | A hook at the start | Only in ph, and always today's text | Three formats, and Codex asks you to trust it |
 | ph appends when it starts an agent | Nothing of yours is changed | Not when you type `claude`. On a resumed talk it counts only after the next compaction (read) |
 
@@ -95,6 +96,7 @@ Seven jobs: run something beside you, start agents, ask one that is open, open m
 
 **Recommended: the agent.** If lines go stale, the next step is a hook that shows the agent its own line with your message and asks nothing of a model. ph can show the age of a line, so a stale one is seen.
 
+**Not known:** Codex and Copilot (only read), a talk of many hours, and a compaction: Claude Code says that it reads a project's file again then, and does not name yours. **It takes:** the paragraph in `ph setup`, about 10 lines, and the shorter skill.
 
 ## 2. A talk without wake-ups
 
