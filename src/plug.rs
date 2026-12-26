@@ -55,6 +55,10 @@ impl Plugin {
     /// The words of a command, where `./` is the plugin's folder and no shell reads them. Its program is
     /// looked for here, or what is said of a missing one would not say where.
     pub fn argv(&self, key: &str) -> Result<Vec<String>, String> {
+        self.argv_on(key, &std::env::var("PATH").unwrap_or_default())
+    }
+
+    fn argv_on(&self, key: &str, path: &str) -> Result<Vec<String>, String> {
         let mut argv: Vec<String> = self.get(key).split_whitespace().map(|w| w.strip_prefix("./").map_or(w.into(), |f| self.dir.join(f).display().to_string())).collect();
         let Some(program) = argv.first_mut() else { return Err(format!("no line {key} = COMMAND in {}/plugin.conf", self.dir.display())) };
         use std::os::unix::fs::PermissionsExt;
@@ -62,8 +66,7 @@ impl Plugin {
         if program.contains('/') {
             return if runs(Path::new(program)) { Ok(argv) } else { Err(format!("not there, or not executable: {program}")) };
         }
-        let path = std::env::var("PATH").unwrap_or_default();
-        let found = std::env::split_paths(&path).map(|d| d.join(&*program)).find(|p| runs(p));
+        let found = std::env::split_paths(path).map(|d| d.join(&*program)).find(|p| runs(p));
         *program = found.ok_or(format!("no program {program} on the PATH ({path})"))?.display().to_string();
         Ok(argv)
     }
@@ -97,8 +100,9 @@ impl Plugin {
         }
     }
 
-    /// What keeps a part of it from working, and what to do about it.
-    fn problems(&self, all: &[Plugin]) -> Vec<String> {
+    /// What keeps a part of it from working, and what to do about it. `path` is the PATH of the ph
+    /// that runs, where a key and a feed look.
+    fn problems(&self, all: &[Plugin], path: Option<&str>) -> Vec<String> {
         let mut out: Vec<String> = self.lines.iter().filter(|l| !LINES.contains(&l.0.as_str())).map(|l| format!("the line {:?} is ignored: ph knows {}", l.0, LINES.join(", "))).collect();
         if owned(&self.name) {
             out.push(format!("ph {} is ph's own command; rename the folder", self.name));
@@ -109,7 +113,7 @@ impl Plugin {
         for key in ["key", "opens"].into_iter().filter(|k| !self.get(k).is_empty() && self.get("view").is_empty()) {
             out.push(format!("{key} needs a line view = COMMAND, the program to open"));
         }
-        out.extend(["run", "view", "feed"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| self.argv(k).err().map(|e| format!("{k}: {e}"))));
+        out.extend(["run", "view", "feed"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| k != "run").map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
         out.extend(self.key(all).err().into_iter().chain(self.place().err()));
         out.extend(layout::shares(self.get("size"), (0, 0), 1).err().map(|e| format!("size: {e}")));
         for k in self.opens() {
@@ -159,14 +163,14 @@ pub fn list(as_json: bool) -> String {
     let (dir, leader) = (client::dir(), client::leader());
     let all = all(&dir);
     // Without a ph that runs there is no feed either.
-    let feeds: Value = client::ask("", json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let now: Value = client::ask("", json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let of = |name: &String| {
         let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), lines: vec![(String::new(), e)] });
-        let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all) };
+        let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all, now["path"].as_str()) };
         let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
         let key = p.key(&all).ok().filter(|k| !k.is_empty() && !p.get("view").is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
         let opens: Vec<String> = p.opens().collect();
-        let (f, text) = (&feeds[name], |v: &Value| v.as_str().unwrap_or_default().to_string());
+        let (f, text) = (&now["feeds"][name], |v: &Value| v.as_str().unwrap_or_default().to_string());
         let feed = if f["feed"].is_null() && !p.get("feed").is_empty() { "not started".into() } else { text(&f["feed"]) };
         if as_json {
             return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "entry": f["entry"], "status": f["status"], "rows": f["rows"], "problems": problems}).to_string(), leader);

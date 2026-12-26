@@ -297,7 +297,7 @@ impl Core {
             let rows: Vec<Value> = self.panes.values().filter(|p| p.feed == *name).map(|p| json!({"pane": p.name, "name": p.called, "state": Self::shown(p, &Fg::default()), "message": p.msg, "open": !p.unopened})).collect();
             (name.clone(), json!({"feed": state, "entry": f.and_then(|f| f.entry.as_ref()), "status": f.map_or("", |f| &f.line), "rows": rows}))
         };
-        names.into_iter().map(of).collect::<serde_json::Map<_, _>>().into()
+        json!({"path": std::env::var("PATH").unwrap_or_default(), "feeds": names.into_iter().map(of).collect::<serde_json::Map<_, _>>()})
     }
 
     // ---- its entry in the sidebar ----
