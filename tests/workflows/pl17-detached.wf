@@ -20,7 +20,7 @@ expect X.code=1
 termkeys T C-a N
 expect@5 cart.text~="/tmp/claude-work asks: which shop?"
 type cart "ours\r"
-expect cart.text~="you said ours"
+expect cart.text~="you said ours" cart.state=done
 say S grep -v docs plugins/detached/sessions.jsonl > plugins-data/detached/sessions.jsonl; echo cu''t
 expect S.text~="cut"
 sleep 2500
