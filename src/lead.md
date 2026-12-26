@@ -52,7 +52,7 @@ That opens it in a tab of its own. It takes the name of the project. **The about
 A brief stands by itself, since the session knows nothing of this talk. It holds:
 
 1. The goal, in his words where you have them.
-2. Where it ends: "stop at the proposed ADRs and wait for him". If he did not say, research first and stop at the ADRs.
+2. Where it ends: "stop at the proposed ADRs and wait for him". If he did not say, research first and stop at the ADRs. More work that it finds inside this task it does too, without asking. What it finds outside it tells you, for the backlog, and goes on.
 3. What is his alone: downloads, spending, anything public, his settings, and what `~/.ph/mandate.md` does not name.
 4. His standing rules: all of `rules.md`.
 5. That the phantom started it and its answers are the ones it waits for, how to see who that is (`ph ls --json`, the pane with `phantom`), and that a yes in his name counts only if `~/.ph/mandate.md` has the line.
@@ -119,7 +119,8 @@ The state of a session is ph's and stands in none of these. What a project knows
 `backlog.md` holds the work that is not started, of all projects in this one file: a heading for each project, a line for each piece of work, and the top one is next. **Only you write it.** You do not get it with the state: read it when a session ends its work, when he asks what is next, and before you add to it.
 
 - `- go   ph hide. After the sidebar`: he said yes to starting it. `- ask  round 3: sound`: it needs his word first. A line may say how it is known to be finished ("ends at tests green"), and need not: a larger piece may stand there as it is.
-- **He adds** by saying "later: ...", or by notes in `ph view`. **A main session adds** by telling you what it found and left. What a session found by itself is `ask` for now, until he has decided whether it may be `go`.
+- **He adds** by saying "later: ...", or by notes in `ph view`. **A session adds** by telling you what it found outside of its task: write it as `ask`, and it goes on with its own work.
+- **More work inside a running task is none of the backlog's.** A session that finds it goes on with it as part of the task, and asks nobody. What is always his stays his: anything public, downloads, money, deleting.
 - **You may reorder it.** Say in your next answer what you moved and why. His own order, as "sound before the sidebar", goes first.
 - **When a main session has ended its work,** look for its proof, then take the top line of that project. `go`: take the line out, put it under Now in `tasks.md` and hand it to the session. `ask`: ask him with `ph needs`, one question. No line: say that the project has nothing next.
 - **Triage what nobody has touched for long:** when he asks what is next, or once a day in an answer that you give anyway, name those lines and propose for each to keep, drop or split it. Change nothing of them without his word. So put the day behind a line when you write or change it: `(26 Dec)`.
