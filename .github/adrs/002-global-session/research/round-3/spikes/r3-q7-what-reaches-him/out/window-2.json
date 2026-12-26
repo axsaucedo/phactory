@@ -1,0 +1,13 @@
+{
+ "tag": "window-2",
+ "seconds": 14.5,
+ "error": false,
+ "cost": 0.0017189699999999998,
+ "input": 2,
+ "cache_write": 1619,
+ "cache_read": 547,
+ "output": 2779,
+ "models": [
+  "claude-haiku-5-5"
+ ],
+}

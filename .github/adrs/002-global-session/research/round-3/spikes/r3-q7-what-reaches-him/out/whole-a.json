@@ -1,0 +1,13 @@
+{
+ "tag": "whole-a",
+ "seconds": 49.4,
+ "error": false,
+ "cost": 0.00686147,
+ "input": 2,
+ "cache_write": 4399,
+ "cache_read": 547,
+ "output": 11952,
+ "models": [
+  "claude-haiku-5-5"
+ ],
+}

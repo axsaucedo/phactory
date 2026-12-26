@@ -100,6 +100,7 @@ def rules(front_quiet=True):
                 if st != "done": listed[s] = i
             else:
                 listed[s] = i
+                if st == "done" and s in told and not s.startswith("automation"): silent_updates += 1  # each run is a new pane
                 else:
                     h = "now"; sound += st in ("needs", "blocked")
                     if st == "done": told.add(s)
