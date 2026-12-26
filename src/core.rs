@@ -187,6 +187,8 @@ pub struct Core {
     next_id: PaneId,
     dying: Vec<Dying>,
     last_saved: Vec<u8>,
+    /// How many panes the layout on disk has, and when one that had more was kept.
+    on_disk: (usize, Option<Instant>),
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
     unsaved: Option<Instant>,
     last_settings: Vec<u8>,
@@ -324,6 +326,7 @@ impl Core {
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
+            on_disk: (0, None),
             unsaved: None,
             last_settings: Vec::new(),
             save_err: String::new(),

@@ -16,7 +16,12 @@ use crate::pty;
 use crate::rows;
 use crate::temp;
 use serde::{Deserialize, Serialize};
+use crate::clock::Instant;
 use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// So many layouts from before panes were lost are kept.
+const KEPT: usize = 5;
 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
@@ -209,10 +214,12 @@ impl Core {
         if self.unsaved.is_some() {
             return;
         }
-        let Ok(b) = serde_json::to_vec(&self.saved()) else { return };
+        let s = self.saved();
+        let Ok(b) = serde_json::to_vec(&s) else { return };
         if b == self.last_saved && self.save_err.is_empty() {
             return;
         }
+        self.keep_layout(s.panes.len());
         let tmp = format!("{}.tmp", self.cfg.state_path);
         let res = std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &self.cfg.state_path));
         match res {
@@ -233,6 +240,23 @@ impl Core {
         }
     }
 
+    /// The layout on disk is about to be written over by one of `panes` panes. If those are fewer
+    /// it is kept, as `.1`, with the ones before it. Once a minute at most: of panes that
+    /// go one after the other, the layout from before the first is the one to have.
+    fn keep_layout(&mut self, panes: usize) {
+        let had = std::mem::replace(&mut self.on_disk.0, panes);
+        if panes >= had || self.on_disk.1.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        self.on_disk.1 = Some(Instant::now());
+        let at = |n: usize| format!("{}.{n}", self.cfg.state_path);
+        for n in (1..KEPT).rev() {
+            let _ = std::fs::rename(at(n), at(n + 1));
+        }
+        // A link and no copy: the save puts a new file in its place and writes nothing into this one.
+        let _ = std::fs::hard_link(&self.cfg.state_path, at(1));
+    }
+
     /// Programs left running by a daemon that died without closing them:
     /// recognised by pid and start time from the state file, and killed.
     pub fn kill_orphans(state_path: &str) {
@@ -250,6 +274,7 @@ impl Core {
     pub fn restore(&mut self) {
         let path = self.cfg.state_path.clone();
         let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", "ph starts empty") else { return };
+        self.on_disk.0 = s.panes.len();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
         self.fx.look = Look::restored(&s.look);
