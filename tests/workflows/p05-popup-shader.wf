@@ -3,7 +3,7 @@
 # cells under the popup are sent as they are, since it dims them itself.
 ref: own
 term G 100 30 +shader
-expect clients=1 tabs=1 G.fx=on G.fx.version=16 G.fx.popup=none G.fx.active=1
+expect clients=1 tabs=1 G.fx=on G.fx.version=18 G.fx.popup=none G.fx.active=1
 split p1 h B
 expect G.fx.moving=0 G.fx.ring~="rest"
 phrun P popup --title hi fake sh

@@ -1,0 +1,19 @@
+# The demo that the owner tries things with in the staging copy, tools/demo: what it says will come does come. In his first trial it
+# did not, and it was the demo: the stand-in found no ph to run `ph needs` with, ph did not know it as an agent, and the one that died
+# took its row along.
+ref: the owner, 2026-12-26, after his first trial: "on the sidebar i can only see wha hold up, but didnt add more things" and "i ran water and got two, none whihc ewer sound"
+size 110 40
+term T 110 40
+write demo.sh "export PH_DEMO=$PH_BIN PH_DEMO_DIR=$PWD/d PH_DEMO_PAUSE=0; sh ${PH_BIN%/target/release/ph}/tools/demo/$1.sh > $1.out 2>&1; echo $1 en''ded"
+newtab S /bin/sh
+say S clear; sh demo.sh setup
+expect@30 S.text~="setup ended"
+phrun L look width=20
+expect@5 water.state=working harness.state=working engine.kind=needs T.screen~="│ HOLDS UP       1 │" T.screen~="✻ engine     now │" T.screen~="│ TO READ        1 │" T.screen~="seed-shop… now │" T.screen~="│ 2 hidden"
+say S clear; sh demo.sh later
+expect@10 S.text~="later ended" T.screen~="│ HOLDS UP       2 │" T.screen~="✻ water      now │" T.screen~="│ BROKE OFF      1 │" T.screen~="✻ harness    now │" T.screen~="│ TO READ        2 │" T.screen~="✻ sound      now │" T.screen!~="claude "
+advance 4000
+expect@5 banners~="post	water	water	" banners~="	water · claude	"
+# Run again it begins anew.
+say S clear; sh demo.sh setup
+expect@30 S.text~="setup ended" T.screen~="│ HOLDS UP       1 │" T.screen!~="BROKE OFF" unhandled=0

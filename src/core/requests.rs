@@ -238,8 +238,8 @@ impl Core {
                 // Beside the popup is beside what it floats over.
                 let at = at.map(|a| if self.tab_of(a).is_some() { a } else { self.front().unwrap_or(a) });
                 let was = self.view();
-                if !["", "main", "slave"].contains(&r.level.as_str()) {
-                    return Some(Reply::err(format!("the level is main or worker, not {:?}", r.level)));
+                if !["", "master", "slave"].contains(&r.level.as_str()) {
+                    return Some(Reply::err(format!("the level is master or worker, not {:?}", r.level)));
                 }
                 // Who gave the command, if that is a session and not a shell of his: the new one's master.
                 let master = self.panes.values().find(|p| p.name == r.from && (p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some())).map(|p| p.name.clone());
@@ -865,7 +865,7 @@ impl Core {
                 }
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti), "hidden": t.hidden}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti), "hidden": t.hidden, "rail": self.rail(ti)}));
         }
         let area = self.area();
         let mut s = json!({
@@ -877,7 +877,7 @@ impl Core {
         // and in the popup while they have the keys, and which list that popup has.
         let at = |on: bool| self.list_at().filter(|_| on).and_then(|id| self.list_name(id));
         s["view"] = json!(self.list.as_ref().map(|l| l.what.title(true)));
-        (s["side"], s["side_at"], s["list_at"]) = (json!(area.x), json!(at(self.side_keys.is_some() && self.list.is_none())), json!(at(self.list.is_some())));
+        (s["side"], s["side_at"], s["list_at"]) = (json!(self.side_width()), json!(at(self.side_keys.is_some() && self.list.is_none())), json!(at(self.list.is_some())));
         if let Some((p, b)) = self.popup_box().and_then(|(id, b)| Some((self.panes.get(&id)?, b))) {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));

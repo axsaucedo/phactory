@@ -9,11 +9,11 @@ pub const RULES: &str = include_str!("rules.md");
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
 pub const MASTER: &str = "PH_MASTER";
 
-/// The level of a session below the phantom, `main` or `slave`.
+/// The level of a session below the Phantom, `master` (it leads a project) or `slave`.
 pub const LEVEL: &str = "PH_LEVEL";
 /// The phantom's own, which lead.rs and the wrapper give it.
 pub const PHANTOM: &str = include_str!("levels/phantom.md");
-const MAIN: &str = include_str!("levels/main.md");
+const LEADS: &str = include_str!("levels/master.md");
 const SLAVE: &str = include_str!("levels/slave.md");
 
 /// What the pane of a new session says of its place: none for one that he starts himself, which has only the rules in
@@ -22,7 +22,7 @@ const SLAVE: &str = include_str!("levels/slave.md");
 pub fn place(master: Option<String>, name: &str, level: &str) -> Vec<(&'static str, String)> {
     let level = match (level, &master) {
         ("", None) => return Vec::new(),
-        ("", Some(m)) if m == client::PHANTOM && !name.is_empty() => "main",
+        ("", Some(m)) if m == client::PHANTOM && !name.is_empty() => "master",
         ("", Some(_)) => "slave",
         (l, _) => l,
     };
@@ -33,16 +33,16 @@ pub fn place(master: Option<String>, name: &str, level: &str) -> Vec<(&'static s
 fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
     let (auto, master) = (var("PH_AUTO_NAME"), var(MASTER));
     let level = match var(LEVEL).as_str() {
-        "main" => MAIN,
+        "master" => LEADS,
         "" if auto.is_empty() => return String::new(),
         _ => SLAVE,
     };
     let who = if !auto.is_empty() {
-        format!("The owner's automation `{auto}` started this session at its set time, and nobody watches it. Its prompt says how it wants to be told how it ended: do that in place of `ph done` and `ph needs`.")
+        format!("The user's automation `{auto}` started this session at its set time, and nobody watches it. Its prompt says how it wants to be told how it ended: do that in place of `ph done` and `ph needs`.")
     } else if master.is_empty() {
-        "The owner started this session himself.".into()
+        "The user started this session himself.".into()
     } else {
-        let name = if master == client::PHANTOM { "the phantom".into() } else { format!("the session in pane `{master}`") };
+        let name = if master == client::PHANTOM { "the Phantom".into() } else { format!("the session in pane `{master}`") };
         format!("Your master is {name}. To tell or ask it something while you work: `ph tell {master} \"TEXT\"`.")
     };
     let brief = brief.map(|b| format!(" Your brief is `{b}`: read all of it before you do anything else.")).unwrap_or_default();

@@ -31,6 +31,7 @@ What stays on the screen belongs to the connection, so it cannot outlive its pro
 | Detached agent sessions | Plugin `detached`: a feed with rows. A row opens the session and never answers a question | The feed. Its real source is the work of the meta-harness session; until that is there, it runs on made-up sessions |
 | 3D renderer (`e3d`) | Plugin `models`: `ph view model.gltf` opens it | `opens`. Its session confirmed that `view FILE` stays; only the program's name is open |
 | 2D engine (`e2d`) | Stays an engine. Its four projects (the always-on tab, disk explorer, session time line, build monitor) become plugins when they are built | Nothing that blocks. Its session confirmed it: the command is `e2d /path/app.js` or `e2d run PROGRAM`. It asked for the view that opens once, and for events with the same fields as `ph ls --json`; both are in |
+| The ghost (`ph-mascot`), which floats over the panes and speaks when a session waits. On the list by the owner's word of 2026-12-26 | Plugin `mascot`, in its own repository: a feed, a command and a view, with a macOS window of its own | To do without that window: a layer over the panes, a click that counts as his, and the list of who waits as an event. Not decided. See `research/the-ghost-as-a-plugin.md` |
 | `ph-view`, the Markdown reader | See decision 7 | `opens`, and the line, the colours and the file for notes |
 
 7. **`ph-view`.** He asked for it as a plugin, and here I differ a little:
@@ -47,6 +48,7 @@ These come from `engine-2d/PH-FEEDBACK.md` and from the answers of both engine s
 | A word when nobody looks at a pane | **No.** The feed says which pane has the focus, not which are shown or whether he is away. engine-3d adds that it must reach any program in a pane, also one that does not know ph | Both engines draw for nobody. The 3D view stops after 10 minutes without a key for this reason alone. engine-2d wants "hidden" and "shown", since a pane can be seen without having the focus |
 | A popup that can be zoomed, and that lives on when it is closed | No. A view that must live on takes a tab | A treemap wants the whole window, and a scan of a disk takes seconds to make again |
 | Repeating the cells of a picture | No, this is drawing | 31 KB a picture at full size, about 5 with a repeat (worked out by engine-2d, not built) |
+| One thing that floats over all panes, with a bubble, dragged by ph and never cut by the shader | No. Proposed as one more line of a feed, and not decided: `research/the-ghost-as-a-plugin.md` | The ghost, and nobody else so far |
 | A drag that leaves the pane | No, this is input | Its release is lost or goes to another pane |
 
 ## What it changes on record

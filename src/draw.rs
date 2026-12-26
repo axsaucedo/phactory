@@ -349,6 +349,68 @@ pub fn wash(g: &mut Grid, from: i32, to: i32, y: i32, bg: Rgb) {
     }
 }
 
+// ---- what is filled while the phantom is in front ----
+
+/// The letters on a fill.
+const ON_FILL: Rgb = (16, 12, 24);
+/// The columns of the strip down the left edge.
+pub const RAIL: i32 = 2;
+
+fn filled(bg: Rgb) -> Style {
+    Style { bold: true, bg_color: rgb(bg), ..fg(ON_FILL) }
+}
+
+/// Where one fill ends and the next begins, if there is one: an arrow, as in a status line. Ghostty draws that
+/// itself, whatever the font has; another terminal may have no such character, so there the end is square.
+fn joint(g: &mut Grid, x: i32, y: i32, from: Rgb, to: Option<Rgb>, b: &Brush) {
+    let bg_color = to.map_or(StyleColor::None, rgb);
+    let (text, st) = if b.shader && !b.ascii { ("\u{e0b0}", Style { bg_color, ..fg(from) }) } else { (" ", filled(from)) };
+    put(g, x, y, text, st, x + 1);
+}
+
+/// The phantom's tab, the first `to` columns of the tab bar.
+pub fn fill_tab(g: &mut Grid, to: i32, b: &Brush) {
+    let at = |x: i32| b.look.fill(x as f32 / to as f32 * 0.35);
+    for x in 0..to - 1 {
+        if let Some(c) = cell(g, x, 0) {
+            c.st = filled(at(x));
+        }
+    }
+    joint(g, to - 1, 0, at(to - 1), None, b);
+}
+
+/// The strip down the left edge, under that tab. It goes on along the last row if there is a `corner`.
+pub fn fill_rail(g: &mut Grid, corner: bool, b: &Brush) {
+    let rows = g.len() as i32;
+    for y in 1..rows {
+        let u = (y - 1) as f32 / (rows - 2).max(1) as f32;
+        put(g, 0, y, "  ", filled(b.look.fill(if corner { u / 2.0 } else { u })), RAIL);
+    }
+}
+
+/// The last row, whose segments are `segs`: the counts stand on their own colours, and a key on a dark cap.
+pub fn fill_last(g: &mut Grid, segs: &[Seg], b: &Brush) {
+    let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return };
+    let w = g[y as usize].len() as i32;
+    let counts = |s: &&Seg| matches!(s.kind, 3..=5);
+    let mut under: Vec<Rgb> = (0..w).map(|x| b.look.fill(0.5 + x as f32 / w as f32 / 2.0)).collect();
+    for s in segs {
+        let c = if counts(&s) { state_color(["blocked", "done", "error"][s.kind as usize - 3]) } else if s.kind == 7 { continue } else { ON_FILL };
+        (s.from.max(0)..(s.from + s.width).min(w)).for_each(|x| under[x as usize] = c);
+    }
+    for (x, bg) in under.iter().enumerate() {
+        let Some(c) = cell(g, x as i32, y) else { break };
+        let hint = c.st.fg_color == rgb(GREY);
+        c.st = if *bg == ON_FILL { Style { bold: true, bg_color: rgb(*bg), ..fg(BRIGHT) } } else { filled(*bg) };
+        if hint {
+            c.st.fg_color = rgb(mix(ON_FILL, *bg, 0.35));
+        }
+    }
+    for x in segs.iter().filter(counts).flat_map(|s| [s.from - 1, s.from + s.width]).filter(|x| *x > 0 && *x < w - 1) {
+        joint(g, x, y, under[x as usize - 1], Some(under[x as usize + 1]), b);
+    }
+}
+
 /// Write `s` at x,y in one style; returns the column after it. Clipped at
 /// `max_x`. An agent's message can hold any character: a wide one takes two
 /// cells, a control character is a space, and a combining one with nothing to
@@ -563,6 +625,8 @@ pub struct PaneView {
     pub exit: String,
     pub matches: Vec<(i32, i32, i32)>,
     pub picked: Vec<Picked>,
+    /// Its title is one filled bar.
+    pub filled: bool,
 }
 
 /// The panes of the last frame of one kind, to make the next one from. It
@@ -1013,6 +1077,9 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let st = brush.state(p.state);
     let end = right - 2;
     let sep = if ascii { " - " } else { " · " };
+    if p.filled {
+        return title_bar(g, p, sep, brush);
+    }
     // A pane with no agent (a shell, an editor) has no face and no mark.
     let mut x = put(g, b.x + 2, b.y, " ", text, end);
     if p.state != "none" {
@@ -1037,6 +1104,31 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         put(g, (end - note).max(b.x + 1), b.y, &format!(" {} ", p.mode), Style { bold: true, ..fg(MODE) }, end);
     }
     Title { label: x - b.x - 2, note, name }
+}
+
+/// The title of the phantom's pane: the whole of its first row in the theme's three colours, one each for how it
+/// is, its program and the rest. If it needs him or is done the first has the colour of that. The shader leaves
+/// that row as it is, so it is told of no label.
+fn title_bar(g: &mut Grid, p: &PaneView, sep: &str, b: &Brush) -> Title {
+    let (y, right) = (p.bx.y, p.bx.x + p.bx.w);
+    let state = if p.state == "none" { String::new() } else { format!("{} {}", face(p.state, b.ascii), p.state) };
+    let first = if matches!(p.state, "blocked" | "error" | "done") { state_color(p.state) } else { b.look.fill(0.0) };
+    let rest: Vec<&str> = [&p.msg, &p.folder].into_iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
+    let last = b.look.fill(1.0);
+    let note = if p.mode.is_empty() { 0 } else { columns(&p.mode) + 2 };
+    let mut x = p.bx.x;
+    for (text, bg, next) in [(state, first, b.look.fill(0.5)), (p.prog.clone(), b.look.fill(0.5), last)].into_iter().filter(|t| !t.0.is_empty()) {
+        x = put(g, x, y, &format!(" {} ", cut(&text, right - x - 3, b.ascii)), filled(bg), right - 1);
+        joint(g, x, y, bg, Some(next), b);
+        x += 1;
+    }
+    let text = format!(" {}", cut(&rest.join(sep), right - note - x - 2, b.ascii));
+    x = put(g, x, y, &text, filled(last), right);
+    put(g, x, y, &" ".repeat((right - x).max(0) as usize), filled(last), right);
+    if note > 0 {
+        put(g, (right - note).max(x), y, &format!(" {} ", p.mode), filled(last), right);
+    }
+    Title::default()
 }
 
 /// Colour a box's line anew: from the colour a cell has and how far it is from

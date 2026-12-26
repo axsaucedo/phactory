@@ -463,6 +463,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
     key(".chosen".into(), (w[23] >> 3 & 1).to_string());
     key(".logo".into(), (w[16] & 0x3f).to_string());
     key(".lead".into(), if w[229] >> 5 & 1 == 0 { "none".into() } else { format!("{}{}", name_of(w[229]), if w[229] >> 4 & 1 == 1 { " in front" } else { "" }) });
+    key(".fill".into(), when(w[229]));
     key(".roll".into(), if w[16] >> 6 & 1 == 1 { ((((w[20] << 8) as i32) >> 8) as f64 / 256.0).to_string() } else { "0".into() });
     key(".apart".into(), (w[16] >> 7 & 1).to_string());
     key(".counts".into(), format!("{} {}", (w[231] >> 14) as f64 / 64.0, (w[231] >> 4 & 0x3ff) as f64 / 64.0));
@@ -480,7 +481,7 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         // Past 11 panes the places of these have other panes in them.
         let n = if panes <= 11 && w[15] >> 9 & 1 == 1 { w[154 + y / 2] >> (12 * (y % 2)) & 0xfff } else { 0 };
         let what = match n >> 1 & 7 {
-            1 => ["new", "automations", "projects", "by-project", "by-tab", "settings", "keys", "search", "letter", "letter", "space"].get((n >> 4 & 15) as usize).unwrap_or(&"?"),
+            1 => ["new", "automations", "projects", "history", "by-tab", "settings", "keys", "search", "letter", "letter", "space"].get((n >> 4 & 15) as usize).unwrap_or(&"?"),
             2 => "closed",
             3 => "open",
             _ => "?",
@@ -970,7 +971,7 @@ impl Daemon {
             // The logo as far as it has room, a slope or a blank, and the first tab.
             let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);
             // Scrolled, `‹3` says that the first one here is the 4th.
-            let tabs = tabs.trim_start_matches([' ', '◢']);
+            let tabs = tabs.trim_start_matches([' ', '◢', '\u{e0b0}']);
             let (gone, tabs) = tabs.strip_prefix(['‹', '<']).and_then(|t| t.split_once(' ')).unwrap_or(("0", tabs));
             // With all of them hidden there is none, or only the one he visits, which has a dot.
             let none = row0.contains(['φ', 'p']) && (tabs.is_empty() || tabs.starts_with("· ") || tabs.starts_with(". "));
@@ -987,7 +988,12 @@ impl Daemon {
                 at(&shows.cells, &|c| c == ch) && at(&shows.styles, &|s| s.contains(active))
             };
             let cells = (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y)));
-            let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, "╭")).collect();
+            // The phantom's title is a filled row, with dark letters, where the upper corners would be: then it is the
+            // cell of it over a left line that ends in a lit corner.
+            let has = |x: i64, y: i64, ch: &str| shows.cells.get(y as usize).and_then(|r| r.get(x as usize)).is_some_and(|c| c == ch);
+            let filled = |x: i64, y: i64| y > 0 && has(x, y + 1, "│") && shows.styles.get(y as usize).and_then(|r| r.get(x as usize)).is_some_and(|s| s.contains("38;2;16;12;24;48;2;"))
+                && (y + 1..rows).find(|y| !has(x, *y, "│")).is_some_and(|y| is(x, y, "╰"));
+            let corners: Vec<(i64, i64)> = cells.filter(|(x, y)| is(*x, *y, "╭") || filled(*x, *y)).collect();
             let [(x0, y0)] = corners[..] else {
                 bad.push(if corners.is_empty() { format!("client {name}{NO_FOCUS}") } else { format!("client {name}: {} focused borders drawn, want 1", corners.len()) });
                 continue;

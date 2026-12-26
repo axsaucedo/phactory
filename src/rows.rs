@@ -21,8 +21,8 @@ pub struct Row {
     pub front: bool,
     /// Which agent runs in it, if one does.
     pub agent: String,
-    /// What to call it: the name he gave an agent's session, else its tab's,
-    /// else its folder. Without an agent, the program.
+    /// What to call it: the name he gave an agent's session, else that he gave its tab, else that
+    /// it was opened with (`ph new -n`), else its folder's. A shell that nobody named is its program.
     pub name: String,
     pub program: String,
     pub folder: String,
@@ -142,9 +142,9 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a K", On::Pane, "ph keep PANE --to DIR", "move its temporary session to a folder"),
     k("C-a z", On::Pane, "ph zoom PANE", "zoom, and back"),
     k("C-a x", On::Pane, "ph close PANE", "close it"),
-    k("C-a b", On::Pane, "ph hide PANE", "hide the tab: it runs on without one, asks you as before, and stands under hidden in the overview"),
+    k("C-a b", On::Pane, "ph hide PANE", "hide the tab: it runs on, asks you as before, and stands under hidden in the overview; in a hidden one, give it its tab again"),
     k("C-a ,", On::Pane, "ph rename-tab TAB NAME", "rename the tab"),
-    k("C-a m", On::Pane, "ph look sidebar=on", "sidebar, what waits for you: open it and go to it, from inside close it"),
+    k("C-a m", On::Pane, "ph look sidebar=on", "sidebar, what waits for you or your tabs: open it and go to it, from inside close it"),
     k("C-a e", On::Any, "ph press C-a e", "the overview with every heading closed but that of the pane in front, and again with all open; in it e alone"),
     k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
     k("C-a p", On::Pane, "ph press C-a p", "projects: pick one, for a new tab in it"),
@@ -152,7 +152,6 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
     k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
     k("C-a c", On::Any, "ph new", "new tab"),
-    k("C-a n", On::Any, "ph focus --tab next", "next tab"),
     k("C-a 1 .. 9", On::Read, "ph focus --tab N", "go to a tab by its number"),
     k("M-1 .. 9", On::Read, "ph focus --tab N", "the same without the prefix"),
     k("C-a g", On::Any, "ph phantom", "the phantom: open it or go to it, and from it back to where you were; a click on φ too"),
@@ -167,7 +166,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a h j k l", On::Read, "ph resize PANE left", "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
     k("C-a o", On::Any, "ph press C-a o", "back to the pane you were in before, in any tab; again, one further back"),
     k("C-a O", On::Any, "ph press C-a O", "forward again, after C-a o"),
-    k("C-a N", On::Any, "ph focus --waiting", "go to the next pane that waits for you"),
+    k("C-a n", On::Any, "ph focus --waiting", "go to the next session that waits for you, and round them all"),
     k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
     k("C-a /", On::Any, "ph press C-a /", "search the panes, by a word or a tab's number, in the overview"),
     k("C-a f", On::Any, "ph press C-a f", "palette: panes and sessions, @ agents (project= harness=), / files, ! what waited, > commands, ? keys"),
@@ -180,13 +179,14 @@ pub const KEYS: &[KeyRow] = &[
     k("quick prompt", On::Read, "ph move-pane PANE", "while it runs: C-a s, i or c take it out, C-o moves it to a folder"),
     k("palette", On::Read, "ph open ID --right", "Enter a new tab, C-s right, C-i below, C-o in the pane in front"),
     k("palette", On::Read, "ph find --project DIR --all", "C-t projects, C-r only this project, C-e what agents ran themselves"),
-    k("overview", On::Read, "ph focus PANE", "every pane: j k move, l goes in and h out, / or a number searches, Enter goes there"),
+    k("overview", On::Read, "ph focus PANE", "every pane: type to search, Enter goes there; Down leaves the search, and then j k move, l goes in and h out, / searches again"),
     k("overview Tab", On::Read, "ph look group=tabs", "between projects and tabs, whatever is selected; Enter on a heading closes and opens it"),
     k("overview m", On::Read, "ph move-pane PANE TAB", "move the pane that is selected to another tab: j k, its number or the mouse, then Enter; so C-a m and m moves yours"),
     k("overview Space", On::Read, "ph ls --json", "show the subagents behind the agent that is selected, by name and how each is, and hide them again; a click on +N does it too"),
     k("overview p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("sidebar", On::Read, "ph waiting", "what waits for you: j k move, C-j C-k go from zone to zone, Enter or l opens that session, or New, Automations, Projects, the overview, Settings, Keys"),
-    k("sidebar x", On::Read, "ph waiting --history", "take off a row that broke off or is to read; a question stays until it is answered. What has left is in the palette, after !"),
+    k("sidebar Tab", On::Read, "ph look side=tabs", "between what waits and the tabs, which stay in their places, the hidden sessions after them; a click on its title too"),
+    k("sidebar x", On::Read, "ph waiting --history", "take off a row that broke off or is to read; a question stays until it is answered. What has left is under History, and in the palette after !"),
     k("sidebar /", On::Read, "ph press C-a /", "/ or a number searches all panes, in the overview; m moves the pane of the row there, or yours"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
@@ -273,8 +273,8 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "attach <pane>", "", "", "one pane on its own, passed straight through"),
     c(LOOK, "ls", "the tabs and their panes, laid out for a person", r#"[{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","yes":"","no":"","why_done":"","waiting_since":1798229289,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","phantom":false,"focused":false,"zoomed":false,"over":"","temporary":false,"hidden":false}]"#, "every pane: its tab (0 and hidden for one that ph hide took out of the row), program, folder, state, and what its agent asks or does. With --json also the command it was opened with (command, an array as it was given; for a shell the default one), how its program ended if the pane is still there (exit: 3 for that status, sig9 for a signal, empty while it runs; one that ends with 0 closes its pane), the project it is in (project: a repository's folder, that the shell or the agent in it was started in; it stays when the folder changes; empty if that was none), the pane whose command opened it (parent, empty if that was none), whether its shell waits for a command (shell), whether it is the phantom, the session behind the φ (phantom; its tab is 0), and the subagents that its agent reports (children, since: the second it came into its state). Every pane also has stuck, a list of pids, while a program of a closed pane does not end: open no more panes then and tell the owner, since macOS may need a restart"),
     c(LOOK, "ls --screens", "the sessions by what they want of him, each with its subagents, the last commit where it works (and the files there, of one that has ended) and the last lines of its screen, then the automations", "", "what is running, in one look and one call: to answer that question, or before you say how the sessions that you lead are doing. Of one that is at rest the last 3 lines, of the others 12; ph read has the whole screen"),
-    c(LOOK, "waiting [--history [TEXT]]", "a line for each: pane, tab, state, for how long, and what it says", "as ph ls for these, with waiting_since in seconds, as date +%s, who, and group: holds (it holds up work), broke (it broke off), read (to read)", "what waits for the owner, the newest first, the same rows as his sidebar. It asks something, says that it needs him (ph needs), has failed or ended while it worked, or has finished and he has not looked yet. A row stays whatever its pane shows next, until he answers there, the need is settled, it goes on, or he opens what is to read; its state is gone if its pane is. --history: what has left the list, the last first, with TEXT only what has these words; its --json has since, left and how. A run of ph auto that stopped short is among them until it is finished or dismissed, also when its pane is gone (pane is empty then, and run_id says which). The Mac itself is among them, with no pane, while its load is above 100 or ph has lost the login. C-a N goes to one after the other"),
-    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--about TEXT] [--level main|slave] [--env NAME=VALUE]... [--no-focus] [--hidden] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --hidden is ph hide at once. --about is as ph about. --level says which text of ph's an agent gets at the end of its system prompt: main for the one that leads a project, slave for one piece of work. Without it, what the phantom starts with a name is main, all else that a session starts is worker, and what the owner starts gets none. --env gives the program a variable, which the pane has again after a restart: the value is saved in plain text in layout.json, so never a password or a key. Its own options come before COMMAND; -- ends them"),
+    c(LOOK, "waiting [--history [TEXT]]", "a line for each: pane, tab, state, for how long, and what it says", "as ph ls for these, with waiting_since in seconds, as date +%s, who, and group: holds (it holds up work), broke (it broke off), read (to read)", "what waits for the owner, the newest first, the same rows as his sidebar. It asks something, says that it needs him (ph needs), has failed or ended while it worked, or has finished and he has not looked yet. A row stays whatever its pane shows next, until he answers there, the need is settled, it goes on, or he opens what is to read; its state is gone if its pane is. --history: what has left the list, the last first, with TEXT only what has these words; its --json has since, left and how. A run of ph auto that stopped short is among them until it is finished or dismissed, also when its pane is gone (pane is empty then, and run_id says which). The Mac itself is among them, with no pane, while its load is above 100 or ph has lost the login. C-a n goes to one after the other"),
+    c(OPEN, "new [--right [PANE] | --below [PANE]] [-c DIR] [-n NAME] [--about TEXT] [--level master|slave] [--env NAME=VALUE]... [--no-focus] [--hidden] [COMMAND ARGS...]", PANE, PANE_JSON, "a pane in DIR (default: here) running COMMAND (default: your shell), in a new tab, or right of or below PANE (default: this one). From a pane it leaves the owner where he is; a program outside of any pane says --no-focus for that. --hidden is ph hide at once. --about is as ph about. --level says which text of ph's an agent gets at the end of its system prompt: master for the one that leads a project, slave for one piece of work. Without it, what the phantom starts with a name is master, all else that a session starts is worker, and what the owner starts gets none. --env gives the program a variable, which the pane has again after a restart: the value is saved in plain text in layout.json, so never a password or a key. Its own options come before COMMAND; -- ends them"),
     c(OPEN, "apply [--dry] FILE | -", "what it did, as JSON, and [] if there was nothing to do", "", r#"open and arrange many panes in one call, from one JSON document (- is the standard input): {"tabs":[{"name":"shop","panes":[{"name":"shop-main","folder":"~/shop","about":"ends at the ADRs","session":"<id>"},{"name":"shop-tests","folder":"~/shop","command":"make test","place":"below"}]}]}. Tabs in their order, and in each its panes. A pane needs a name; folder (default: here, or that of its session), about, and session to resume or command to type into its shell are optional; place is right (the default) or below, seen from the pane before it, and with "hidden":true it is in no tab of the row (ph hide). What is open already, by its session or else its name, is not opened again, but moved to its tab if it is in another. A tab is known by its name, or by its panes. Nothing is ever closed, tabs that it does not name stay, and ph does not keep it: the same document again does nothing, unless something was closed or moved since. --dry only says what it would do. It returns before the agents are ready: ph wait P1 P2 --all --state idle"#),
     c(OPEN, "popup [--size 80x80] [--at 50x50] [--title TEXT] [-c DIR] [--env NAME=VALUE]... [COMMAND ARGS...]", PANE, PANE_JSON, "a pane that floats over the tab in front and takes the keys until COMMAND ends (default: your shell) or Escape closes it. Size and place in percent. One at a time"),
     c(OPEN, "view [--split | --tab | --full] [--line N] FILE", VIEWED, VIEWED_JSON, "a file for him to read, over this pane while its program runs on, or beside it, in a tab, or over the whole tab (--full). It never comes in front of him: if he is in another pane it waits over yours, and your row says so until he closes it. Markdown as a page, code with its colours. In a page he can leave notes with c. The file it names appears once the page is closed, with each note, its line and the text it is about, or with the line \"no notes\", or, if he did not close it himself, with \"closed early: \" and why as the last line. HTML and pictures open outside of ph"),
@@ -362,7 +362,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 14] = ["told", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
+pub const HIDDEN: [&str; 15] = ["told", "waited", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {

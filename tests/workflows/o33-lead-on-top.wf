@@ -3,6 +3,8 @@
 # needs from him is the first thing to see.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own, after a look at the lists with real sessions on 2026-12-26
 term T 140 40
 expect clients=1 tabs=1
@@ -27,7 +29,7 @@ phrun K look group=projects
 termkeys T M-0
 termkeys T C-a w
 expect list_at=phantom
-termkeys T j
+termkeys T Down
 expect list_at="heading docs"
 termkeys T k
 expect list_at=phantom

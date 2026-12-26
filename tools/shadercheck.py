@@ -360,7 +360,7 @@ def icons(d, c, sh):
     for y in range(ROWS):
         w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
         if w: at(2, y)
-    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 6 and least > 20           # the tabs, and search, New, Automations, Projects, Settings and Keys
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 7 and least > 20           # the tabs, and search, New, Automations, Projects, History, Settings and Keys
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
     out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
@@ -391,6 +391,33 @@ def icons(d, c, sh):
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
     c.type(b"\x1b[27u"); d.look("sidebar=off colours=always"); c.run(0.6)
+    return out
+
+def phantom(d, c, sh, out_=None):
+    """What is filled while the phantom is in front is cells, and the shader leaves them as they are, in every form and theme; the
+    letters on it can be read, and it runs in from the tab. With out_, a picture of each form instead."""
+    out, low = {}, 99.0
+    d.look("colours=off motion=on sidebar=on width=34 pad=0"); d.agent("newtab", "phantom"); d.say("phantom", "work"); c.run(1.2)
+    def draw(pal, ms=None): p = list(pal); p[16 + 229] = p[16 + 229] & 0xff | (0 if ms is None else (((p[17] - ms) // 4 & 0xffff) or 1) << 8); return np.asarray(sh.run(c.image(), p)).astype(int)
+    for form in ("off", "title", "rail", "corner", "title+corner"):
+        for theme in ("purple", "three", "ice"):
+            d.look(f"phantom-look={form} theme={theme}"); c.run(0.9)
+            if out_:
+                if theme == "purple" or form == "title+corner": sh.run(c.image(), c.pal).save(out_ / f"phantom-look-{form}{'' if theme == 'purple' else '-' + theme}.png")
+                continue
+            left, title, foot = form not in ("off", "title"), "title" in form, "corner" in form
+            want = np.zeros((ROWS, COLS), bool); want[0, :10] = form != "off"; want[1:, :2] = left; want[1, 34 + 2 * left:] = title; want[-1] |= foot
+            raw, a = np.asarray(c.image()).astype(int), draw(c.pal)
+            is_ = np.array([[c.screen.buffer[y][x].bg != "default" for x in range(COLS)] for y in range(ROWS)]); is_[0, 9] = want[0, 9]      # the arrow at the end of the tab
+            out[f"the phantom, {form}, {theme}: filled is what should be, and nothing else"] = bool((is_ == want).all())
+            out[f"the phantom, {form}, {theme}: the shader leaves it as it is"] = np.abs(a - raw).max(axis=2)[np.kron(want, np.ones((CH, CW), bool))].max(initial=0) == 0
+            for y, x in zip(*np.nonzero(want)):
+                g = c.screen.buffer[y][x]
+                if g.data.strip() and g.data != "\ue0b0": low = min(low, contrast(*(tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for v in (g.fg, g.bg))))
+    if not out_:
+        out[f"the phantom: what is on a fill can be read (contrast {low:.1f}, 4.5 is the least of WCAG AA)"] = low > 4.5
+        n = [int((draw(c.pal, ms)[-CH + 2, :].max(axis=1) > 25).sum()) for ms in (4, 60, 120, 200, 520)]; out[f"the phantom: it runs along the foot {n}"] = n == sorted(n) and n[0] < n[-1] == COLS * CW
+    d.look("theme=purple phantom-look=title+corner sidebar=off"); d.do("kill", pane="phantom"); d.do("focus", pane="a"); c.run(0.8)
     return out
 
 def presses(d, c, sh):
@@ -453,7 +480,7 @@ def check(d, c, sh):
     for what, ok in cursors(d, c, sh).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
-    for what, ok in (icons(d, c, sh) | presses(d, c, sh)).items():
+    for what, ok in (icons(d, c, sh) | presses(d, c, sh) | phantom(d, c, sh)).items():
         print(("ok    " if ok else "FAIL  ") + what)
         if not ok: bad.append(what)
     d.look("colours=active")
@@ -559,6 +586,7 @@ def main():
             d.look(look); c.run(wait); im = sh.run(c.image(), c.pal); im = im.crop(crop) if crop else im; im.save(out / f"{name}.png"); return im
         if len(sys.argv) > 3: shot("look", " ".join(sys.argv[3:])); return
         full = (0, 0, COLS * CW, ROWS * CH)
+        phantom(d, c, sh, out)
         def sheet(name, key, choices, crop, back):
             ims = [shot(f"{name}-{k}", f"{key}={k}", crop) for k in choices]; h = ims[0].height + 12
             o = Image.new("RGB", (ims[0].width, h * len(ims)), "#333333")

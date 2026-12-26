@@ -177,7 +177,7 @@ pub struct Req {
     pub plugin: String,
     /// `newtab`, `split`: he stays where he is, as if a pane had asked.
     pub no_focus: bool,
-    /// Of a new session: `main` or `slave`, or empty for what its master makes it (told.rs).
+    /// Of a new session: `master` or `slave`, or empty for what its master makes it (told.rs).
     pub level: String,
     /// `newtab`, `split`, `popup`: variables for its program, beside those of the daemon.
     pub env: std::collections::BTreeMap<String, String>,

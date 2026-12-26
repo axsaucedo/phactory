@@ -33,7 +33,7 @@ class World(accept.World):
 
     def __init__(self, name, lead=(), session=('Working on it.',), **env):
         def answer(who, n, body):
-            if '# You are the phantom' not in json.dumps(body.get('system')):
+            if '# You are the Phantom' not in json.dumps(body.get('system')):
                 of = [b for w, b in self.asked if w == 'session'] + [body]
                 self.asked.append(('session', body))
                 if callable(session):
@@ -257,7 +257,7 @@ def l12():
             w.ph('send', 'phantom', 'word %d ' % n + 'x' * 3000, '--enter')
             until(lambda: len(w.thoughts()) == n + 1 and w.pane('phantom')['state'] == 'idle', 60, 'its answer')
         last = w.thoughts()[-1]
-        assert '# You are the phantom' in json.dumps(last['system']) and all(x in told(last) for x in ('MARK-RULE', 'MARK-TASK', '# The sessions now')) and len(told(last)) < 40000
+        assert '# You are the Phantom' in json.dumps(last['system']) and all(x in told(last) for x in ('MARK-RULE', 'MARK-TASK', '# The sessions now')) and len(told(last)) < 40000
 
 
 def l13():

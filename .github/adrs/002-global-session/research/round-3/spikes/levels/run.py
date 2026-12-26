@@ -40,6 +40,7 @@ def model(name, prompt, args, cwd, env):
     e['TASKS']['two'] = {'ask': '', 'says': [], 'state': lambda p: True}
     box = e['Box']('two', when)
     rules = (OLD if when == 'before' else ROOT / 'src') / 'rules.md'
+    system = f"{(ROOT / 'src/levels/master.md').read_text()}\n**This session:** Your master is the phantom.\n" if when == 'after' else ''
     done = threading.Event()
 
     work = box.dir / 'work'

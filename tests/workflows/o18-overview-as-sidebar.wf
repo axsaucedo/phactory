@@ -2,6 +2,9 @@
 # is still closed when it opens again.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
+# 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 ref: own
 term T 200 40
 expect clients=1 tabs=1
@@ -13,10 +16,10 @@ say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN new -n D -c ../docs $PH_FAKE agen
 expect@5 tabs=5 A.state=idle D.state=idle
 tab 2
 termkeys T C-a w
-expect view=overview list_at=S T.screen~="│ docs * " T.screen~="phfake · tab 4 ← desk" T.screen~="│ shop " T.screen~="bash · tab 2 " T.screen~="phfake · tab 3 ← desk" T.screen~="│ misc · temporary, loose" T.screen~="│    bash · tab 5 ← desk · usr"
-expect T.row.4~="╭─ overview ─" T.row.5~="/  search" T.row.7~="docs *" T.row.8~="phfake · tab 4 ← desk" T.row.13~="shop " T.row.14~="▌   bash · tab 2"
+expect view=overview list_at=S T.screen~="│ docs * " T.screen~="phfake · tab 4 ← desk" T.screen~="│ shop " T.screen~="bash · tab 2 " T.screen~="phfake · tab 3 ← desk" T.screen~="│ misc · temporary, loose" T.screen~="│    U · bash · tab 5 ← desk · usr"
+expect T.row.4~="╭─ overview ─" T.row.5~="/  search" T.row.7~="docs *" T.row.8~="phfake · tab 4 ← desk" T.row.13~="shop " T.row.14~="▌   S · bash · tab 2"
 # Its keys: h out to the heading and closed, l in again, Tab the other grouping, p a pin, and no letter searches.
-termkeys T h
+termkeys T Down Up h
 expect list_at="heading shop"
 termkeys T Enter
 expect list_at="heading shop" T.row.13~="▌shop " T.row.13~=" 2 ▸ "
@@ -24,7 +27,7 @@ termkeys T Escape
 expect view= focus=S
 termkeys T C-a w
 expect list_at="heading shop"
-termkeys T l l
+termkeys T Down Up l l
 expect list_at=S T.row.13~=" ▾ "
 termkeys T p
 expect T.row.8~="phfake · tab 4" T.row.10~="shop * "

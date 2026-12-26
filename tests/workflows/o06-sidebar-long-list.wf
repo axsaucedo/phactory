@@ -2,6 +2,7 @@
 # entries stay. What is selected is kept in view, and the wheel moves only the list.
 # Rewritten on 26 December 2026: what is long is the list of what waits. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
 ref: own
 term T 140 24
 expect clients=1 tabs=1
@@ -23,11 +24,11 @@ expect E.state=blocked
 say F ask
 expect F.state=blocked
 termkeys T C-a m
-expect side_at=B T.row.3~="+  New" T.row.7~="│ HOLDS UP WORK                5 │" T.row.18~="5 sessions" T.row.17~="│ ────" T.row.20~="=  Settings" T.row.21~="?  Keys" T.row.16~="more below"
+expect side_at=B T.row.3~="+  New" T.row.7~="│ HOLDS UP WORK                5 │" T.row.18~="5 sessions" T.row.16~="│ ────" T.row.17~="│ !  History" T.row.20~="=  Settings" T.row.21~="?  Keys" T.row.15~="more below"
 termkeys T j j j j
-expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.17~="│ ────" T.row.16~="▌" T.row.7~="more above" T.row.20~="=  Settings" T.screen!~="HOLDS UP"
-termkeys T j
-expect side_at=sessions T.row.18~="▌5 sessions" T.row.16~="permission"
+expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.16~="│ ────" T.row.15~="▌" T.row.7~="more above" T.row.20~="=  Settings" T.screen!~="HOLDS UP"
+termkeys T j j
+expect side_at=sessions T.row.18~="▌5 sessions" T.row.15~="permission"
 termkeys T C-k
 expect side_at=B T.row.7~="HOLDS UP WORK"
 termraw T "\x1b[<65;6;10M\x1b[<65;6;10M\x1b[<65;6;10M"

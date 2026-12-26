@@ -102,7 +102,7 @@ impl Core {
     /// The box of a zoomed pane. With a page over it that is the whole window: he reads, and has
     /// no use for what is round it.
     pub(super) fn zoom_box(&self, id: PaneId) -> Rect {
-        if self.page_on(id).is_some() { FULL.rect(self.area_all()) } else { ZOOMED.rect(self.area()) }
+        if self.page_on(id).is_some() { FULL.rect(self.area_all()) } else { ZOOMED.rect(self.area_of(self.tab_of(id).unwrap_or(self.cur))) }
     }
 
     /// What lies over the sidebar too: the popup, or a page that has the whole window.

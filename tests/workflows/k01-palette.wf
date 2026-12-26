@@ -5,6 +5,7 @@
 # its tool in place of its name, in the colour of its state (here a character: this
 # terminal shows no pictures), and what he called it, else its tab, else its folder. Where it is
 # comes after that. Among agents, project= and harness= (or tool=) pick as well.
+# 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 ref: own
 term T 160 40
 expect clients=1 tabs=1
@@ -30,7 +31,7 @@ say S clear; cd shop
 expect S.cwd~="/shop"
 termkeys T C-a f
 # Who waits comes first, the pane he is in last, then what is past.
-expect@20 popup=p5 T.sgr.12.10~="38;2;251;183;41" T.row.10~="  ✻ lamps  k01-palette-" T.row.10~=" · tab 3 · permission: edit main.go · " T.row.11~="phfake  k01-palette-" T.row.12~="  ✻ blue fan  k01-palette-" T.row.13~="bash  shop · tab 2" T.row.14~="  ✻ plant the beans  shop · 3d" T.row.15~="  ⬢ count the seeds  shop · 4d" p5.text~="Allow edit?"
+expect@20 popup=p5 T.sgr.12.10~="38;2;251;183;41" T.row.10~="  ✻ lamps  k01-palette-" T.row.10~=" · tab 3 · permission: edit main.go · " T.row.11~="phfake  k01-palette-" T.row.12~="  ✻ blue fan  k01-palette-" T.row.13~="S  shop · tab 2" T.row.14~="  ✻ plant the beans  shop · 3d" T.row.15~="  ⬢ count the seeds  shop · 4d" p5.text~="Allow edit?"
 termkeys T @
 expect@20 T.row.11~="  ✻ blue fan" T.row.12~="plant the beans" p5.text!~="phfake"
 termkeys T Space

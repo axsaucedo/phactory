@@ -286,6 +286,9 @@ They were chosen to pull at different parts of the system. To see one, use step 
 - **At most 100 rows wait unopened for all plugins together.** More are refused. Each costs a small idle program, so it is a guard against a faulty plugin and not something you should meet.
 - **Speed is not a limit that we have found.** With ten plugins and two feeds, typing and printing were as fast as without.
 
+- **Nothing of a plugin can float over your panes.** It has its own pane, a popup, and words in ph's frame. The ghost gets round it with a macOS window, which works only over Ghostty, and there a click on the ghost cannot take you to the session that waits.
+- **If you drag something in a pane and let go over another pane, the program does not hear that you let go.** The thing you dragged goes on sticking to the pointer. It concerns the 2D views, and it is a fault to mend.
+
 ## 8. What we learned
 
 - **The simplest form was enough.** We tried herdr, tmux, `gh`, git, DuckDB, Claude Code and Codex first. In none of those that are nearest to ph did a plugin need a library.
@@ -303,12 +306,14 @@ They were chosen to pull at different parts of the system. To see one, use step 
 | Anyone can write a plugin, for commands and for the screen | Built |
 | Real uses built in, to prove it | Built, eight of them |
 | The link to each kind of agent could be a plugin too | Partly. An agent can report its own name and state from outside. Finding its old sessions and its logo are still part of ph |
+| The ghost as a use case for plugins | Written as a plugin by its own session, with a macOS window of its own. Without that window it cannot be done today, see below |
 | The Markdown reader as a plugin | Not done, with your yes. It comes with ph, and a plugin for Markdown files can take its place |
 
 **Candidates, in the order I would take them:**
 
 1. **The signal that nobody looks,** decided and in work.
 3. **Real background agents** in place of the made-up ones. This waits for the meta-harness, your project that runs agents in the background.
+6. **A new kind of agent as a plugin,** with its logo and its old sessions.
 
 **What would test it hardest:** the real background agents, since there a wrong row costs you a decision. After that, a plugin that changes its rows many times a second, such as a run of hundreds of tests. We have not measured where that becomes slow.
 
@@ -333,6 +338,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 | Worktrees are counted at most every 15 minutes | each minute, at a quarter of a processor core all day | change the number in the last line of its feed |
 | After a restart of ph, a job that still waits notifies you again | silence, which could hide a new question | a small change in ph |
 | The words of several plugins in the status line stand in the order of their names | the order in which they started, which changes | a small change in ph |
+| Capital keys `W D B H T` for our plugins | any key that ph does not use | the `key` line of each plugin |
 
 ## 11. Where to read more
 
@@ -340,4 +346,5 @@ They were chosen to pull at different parts of the system. To see one, use step 
 - [The decisions in full](adrs/ADR-001-plugins.md), and [what we tried first](research/round-1-findings.md) in seven other systems.
 - [What surprised us while building](learnings/build-learnings.md), one line each.
 - [The 2D views as plugins](research/plugins-of-the-2d-engine.md).
+- [The ghost as a plugin](research/the-ghost-as-a-plugin.md): what it needs, and which of that is worth adding for all.
 - [The plugins that come with ph](../../../plugins), each a small folder.

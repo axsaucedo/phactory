@@ -4,6 +4,8 @@
 # goes to what was found. h and l go out of and into what is selected, as in a tree of files.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 26 December 2026: C-a w opens with the cursor in the search now, so an arrow comes first here, which leads into the list, where
+# letters are keys. The owner, after his first trial: "when i press c-a w, itshould autmoatically be on the search, unlike the sidebar".
 ref: own
 term T 140 40
 term G 140 40 +shader
@@ -17,7 +19,7 @@ tab 3
 termkeys T C-a w
 expect list_at=A
 # Letters are no search, and those without a use do nothing.
-termkeys T x d s
+termkeys T Down Up x d s
 expect list_at=A T.row.5~="│ /  search"
 # l goes on: from a pane to it. h goes back: from a pane to its heading, and that closes; l opens it and goes in.
 termkeys T h

@@ -43,7 +43,7 @@ expect focus=S tab.1.zoom= p5.size=59x36 p5.over=B
 newtab T /bin/sh
 tab 2
 expect focus=T tab.1.zoom=
-termkeys G C-a N
+termkeys G C-a n
 expect focus=p5 active=1 tab.1.zoom=B p5.size=121x36
 # From the sidebar he comes to it as from anywhere.
 phrun R look group=tabs sidebar=on width=30

@@ -479,9 +479,7 @@ impl Core {
             }
         } else if k.is('b', none) {
             self.close_popup();
-            let mut ids = Vec::new();
-            self.tabs.get(self.cur).into_iter().for_each(|t| t.root.leaves(&mut ids));
-            if let Err(e) = self.hide(&ids) {
+            if let Err(e) = self.hide_key() {
                 self.say(&rows::keyed("C-a b", self.leader), e);
             }
         } else if k.text == "K" {
@@ -511,8 +509,11 @@ impl Core {
             // C-a z: the focused pane floats over the tab, and again back.
             let _ = self.zoom(f.unwrap_or_default(), ""); // alone in its tab it has nothing to get
         } else if k.text == "!" && f.is_some() {
-            if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
-                self.unhandled += 1;
+            // Alone in its tab it only put that last, without a word, and he: "c-a ! doesnt work" (26 December 2026).
+            let alone = self.tabs.get(self.cur).is_some_and(|t| !t.hidden && matches!(t.root, layout::Node::Leaf(_)));
+            let done = if alone { Err("it has a tab of its own already".into()) } else { self.move_pane(f.unwrap_or_default(), 0, Dir::H) };
+            if let Err(e) = done {
+                self.say(&rows::keyed("C-a !", self.leader), e);
             }
         } else if (k.text == "{" || k.text == "}") && f.is_some() {
             // With one pane in the tab there is nothing to change places with: the key
@@ -545,14 +546,13 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.text == "N" {
+        } else if k.is('n', none) || k.text == "N" {
+            // `N` was this key until 26 December 2026, and is it for one version more. It is in no list.
             self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");
         } else if k.is('g', none) {
             let _ = self.go_lead();
-        } else if k.is('n', none) {
-            self.switch_tab(0, 1);
         } else if k.is(self.leader, Mods::CTRL) {
             self.type_key(None, k); // pressed twice it is the program's
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
@@ -592,7 +592,7 @@ impl Core {
         // The sidebar's edge is its line and that of the pane beside it, as between
         // two panes, but not under something that floats there.
         let edge = self.area().x;
-        if click && left && edge > 0 && self.covers().is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
+        if click && left && self.side_width() > 0 && self.covers().is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
             self.drag = Some(Drag::Side { grab: m.x - edge });
             return;
         }
@@ -768,7 +768,7 @@ impl Core {
 
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
-            Drag::Side { grab } => self.set_side_width(m.x - grab),
+            Drag::Side { grab } => self.set_side_width(m.x - grab - self.rail(self.cur)),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };

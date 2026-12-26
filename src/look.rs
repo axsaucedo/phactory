@@ -30,20 +30,24 @@ pub const FLOW: usize = 9;
 pub const GROUP: usize = 10;
 pub const ICONS: usize = 11;
 pub const LIGHTS: usize = 12;
-pub const SETTINGS: [Setting; 13] = [
+pub const SIDE: usize = 13;
+pub const PHANTOM: usize = 14;
+pub const SETTINGS: [Setting; 15] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
     set("colours", "lights rest when you are idle: auto in a minute (battery 5 s), active in 5 s", &["off", "always", "active", "auto"], 3),
     set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0),
     set("motion", "whether anything moves by itself", &["off", "on"], 1),
     set("pad", "blank cells between things: 0 none, 2 most", &["0", "1", "2"], 0),
-    set("sidebar", "what waits for you, at the left", &["off", "on"], 0),
+    set("sidebar", "what waits for you or your tabs, at the left", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("cursor", "a smear behind the cursor, and sparks as you type and click, or nothing", &["plain", "sparks"], 1),
     set("flow", "the waves at the right of the tab bar", &["off", "on"], 1),
     set("group", "what the panes of the overview are under: their project or their tab", &["projects", "tabs"], 0),
     set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "on"], 1),
     set("lights", "how often a second what always moves is drawn; 20-slow is a slower light too", &["60", "30", "20-slow"], 2),
+    set("side", "the list at the left: what waits for you, or every tab in its place (Tab in it)", &["waiting", "tabs"], 0),
+    set("phantom-look", "what is filled while the phantom is in front: its title, the left edge, that and the last row", &["off", "title", "rail", "corner", "title+corner"], 4),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader
@@ -107,6 +111,18 @@ impl Look {
 
     pub fn theme(&self) -> [Rgb; 3] {
         THEMES[self.0[THEME]]
+    }
+
+    /// What is filled while the phantom is in front: its title, a strip down the left edge, and the last row.
+    pub fn filled(&self) -> (bool, bool, bool) {
+        let at = self.0[PHANTOM];
+        (at == 1 || at == 4, at >= 2, at >= 3)
+    }
+
+    /// The colour of such a fill, at 0 to 1 of the way through the theme: from its blue through pink to purple.
+    pub fn fill(&self, u: f32) -> Rgb {
+        let blue = if self.choice(THEME) == "three" { 0.0 } else { 1.0 };
+        cycle(self.theme(), (blue + 2.0 * u) / 3.0)
     }
 
     /// `glow=high pad=2`: all of it, or nothing and what is wrong.

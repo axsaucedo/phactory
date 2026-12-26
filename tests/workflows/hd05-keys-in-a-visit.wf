@@ -1,5 +1,6 @@
 # The other keys in a hidden session that he visits. C-a x ends it, and says so, since it is easily pressed by one who only
 # wants to go: walk-through, step 8. Zoom, a page of ph view and a popup are as in any tab, and none of them is a way to lose it.
+# 26 December 2026: C-a b in a hidden session that he visits gives it its tab again. Before, it only led away from it, and C-a ! gave the tab. The owner, after his first trial: "when i hit c-a b i dont understand why  it sends me to the phantom c-a 0", and "what is this c-a !; these two do not make sense at all".
 ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
 size 100 30
 term T 100 30
@@ -53,19 +54,23 @@ expect@10 S.text~="opened" Z.kind=needs
 phrun W waiting
 expect W.out~="Z"
 tab 2
-termkeys T C-a N
+termkeys T C-a n
 expect@10 T.screen~="A page" T.row.0~="· "
 termkeys T C-a b
+expect focus=p10 T.screen~="A page" T.row.29~="has a tab again · C-a b hides it" T.row.0!~="· "
+termkeys T C-a b
 expect focus=A T.screen!~="A page"
-termkeys T C-a N
+termkeys T C-a n
 expect@10 T.screen~="A page"
 termkeys T C-a x
 expect focus=Z Z.state=idle T.row.0~="· " T.row.29!~="has ended"
-# 4. With a popup open over a visit, C-a b closes that and leaves. One in a popup is in no tab, and cannot be hidden.
+# 4. With a popup open over a visit, C-a b closes that, and it is for the session under it. One in a popup is in no tab, and cannot be hidden.
 termkeys T C-a f
 expect@10 T.screen~="find>"
 termkeys T C-a b
-expect popup= focus=A T.row.0!~="· "
+expect popup= focus=Z T.row.0!~="· " T.row.29~="has a tab again"
+termkeys T C-a b
+expect focus=A
 phrun P popup /bin/sh
 expect P.code=0
 write hide.sh "$PH_BIN hide $1"

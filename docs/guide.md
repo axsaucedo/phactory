@@ -66,9 +66,11 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 
 A pane that you only step through with `C-h/j/k/l` is left out: one you are in for less than half a second, without typing. So after a jump to another tab and a few quick steps there, one `C-a o` is back where you jumped from, and `C-a O` where your steps ended. Each pane is in the list once, at your last visit, and one that you closed is skipped. All your windows share the list, as they share the pane you are in, and a restart of ph empties it. When there is nowhere left to go, the status line says so.
 
+A page of `ph view` belongs to the pane it covers, so going back to that pane shows the page. The popup, the overview and the sidebar are no places in the list. From one of them `C-a o` closes it, or leaves the sidebar, and goes to the pane before the one you were in, as `C-a 2` goes to that tab from there. Escape leads to the one you were in.
 
 ## Who is waiting
 
+`C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The cursor is in the search, so type what you look for. The first one that `C-a n` would go to is selected, so Enter goes straight to it. An arrow leads into the list, and there `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, and `/` searches again. Escape closes it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
 
 In the overview the panes are by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Tab changes to the tabs, where each has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
 
@@ -78,6 +80,14 @@ In the overview the panes are by project, whichever tab they are in. A project i
 ### Hidden sessions
 
 
+What hiding is for: work that you do not watch.
+
+- A session starts five others. You need to hear from them, and not to have five more tabs.
+- `C-a b` puts one away. It works on, and you are back in the tab you came from.
+- It comes to you when it needs you: `C-a n`, the sidebar, a notification. When it has finished it is to read, and it stays under `hidden` until you close it.
+- `C-a b` while you visit it brings it back as a tab.
+
+They are in the sidebar's tabs and in the overview under `hidden`, there by project, each worker under the session that opened it, and in the palette with the word `hidden`. Enter there or on its row in the sidebar, or `C-a n`, visits it: it fills the window and stands at the end of the tab row with a dot. To leave, go anywhere else, and it is hidden again. What you open beside it is hidden with it. `C-a b` there, or `ph show p3`, gives it a tab for good. `C-a x` ends it, as everywhere. After a restart it is hidden as before.
 
 
 Over the list are the search, New (the quick prompt), Automations and Projects (a project in a new tab), and under it how many sessions you have and how many work and are idle (Enter there opens the overview), Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, and all that can be pressed shines until you press it. Beside Automations is how many are late and how many run now. `/` or a number searches all panes in the overview.
@@ -105,6 +115,7 @@ ph view notes.md --json           # the pane, and the file that your notes will 
 
 
 
+The page covers only the pane that you opened it from, and the program there runs on. Your other panes stay in view: go to them with `C-h/j/k/l` or a click as always, and come back to the page in the same way. When you close it the pane is there as it was. Over a pane of under 60 columns it has the whole window as soon as you are in it, since it could not be read there. `C-a z` gives the page the whole window, and again its pane's place. `C-a s` and `C-a i` move the page beside or below the pane, and `C-a c` into a tab of its own, so you can put it aside. The page stays where you were, with your notes. When an agent opens a page for you and you are somewhere else, nothing comes in front of you. The page waits over the agent's own pane, its row says `read plan.md`, you get the notification of an agent that needs you, and `C-a n` takes you there. The row says it until you close the page.
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
@@ -200,6 +211,7 @@ Everything is in `~/.ph/auto/`: a file for each automation, a line for each run 
 | `>` | commands on the pane you came from, each with its key |
 | `?` | all keys, as `C-a ?` |
 
+A line begins with the name: what you called the agent with its `/rename`, else what you called its tab, else the name it was opened with (`ph new -n`), else its folder. The logo before it says which agent it is and, by its colour, how it is (grey for a past session), and where it runs comes after. On the right (below, in a narrow window) you see the pane's screen, what a session was about, or the file. The overview and the sidebar show the same rows, and after `/` you search in them the same way.
 
 | Key | What it does |
 |---|---|

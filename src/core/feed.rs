@@ -266,6 +266,7 @@ impl Core {
         let mut log = std::fs::File::create(format!("{data}/feed.log")).map_err(failed)?;
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..]).current_dir(&p.dir).envs(p.env()).env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
+        pty::take_signals(&mut cmd);
         let mut c = cmd.process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(failed)?;
         let (pid, mut err) = (c.id() as i32, c.stderr.take().ok_or("it has no output")?);
         std::thread::spawn(move || {

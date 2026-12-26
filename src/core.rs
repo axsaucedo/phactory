@@ -252,7 +252,7 @@ pub struct Core {
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
-    /// The pane `C-a N` went to last, and since when it was waiting then.
+    /// The pane `C-a n` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
     /// When to interrupt him with a notification.
     notify: Notify,
@@ -1162,7 +1162,7 @@ impl Core {
         if named.is_none() && how != "next" {
             return Err(format!("no layout {how:?}; there are next, {}", names.join(", ")));
         }
-        let area = self.area();
+        let area = self.area_of(ti);
         let t = &mut self.tabs[ti];
         if matches!(t.root, Node::Leaf(_)) {
             return Err("it is the only pane of its tab".into());
@@ -1296,8 +1296,8 @@ impl Core {
     /// Say what a pane's agent wants now to what decides about notifications.
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
-        // A run is known by its automation: they are all in one tab.
-        let tab = if p.unopened { p.feed.clone() } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
+        // A run is known by its automation: they are all in one tab. A hidden session is known by its name, since its tab is nowhere to be seen.
+        let tab = if p.unopened { p.feed.clone() } else if self.is_hidden(id) { self.called(id) } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
         let msg = self.run_says(p).unwrap_or(p.msg.clone());
         let fg = self.fg_info(p);
         // Two of the same agent in one tab are told apart by their folders, as
@@ -1508,7 +1508,7 @@ impl Core {
         self.focus_moved(old);
     }
 
-    /// `C-a N`: go to the next pane that waits for the owner, as the status
+    /// `C-a n`: go to the next session that waits for the owner, as the status
     /// line counts them, in the order of the sidebar, and round again. The place in
     /// the round is what the pane jumped to last waits for and since when, not which
     /// panes still wait, since looking at a finished one takes it off.
@@ -1523,7 +1523,7 @@ impl Core {
         } else {
             let here = f.and_then(|id| since(self.panes.get(&id)?)).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.say(&rows::keyed("C-a N", self.leader), say.into());
+            self.say(&rows::keyed("C-a n", self.leader), say.into());
         }
     }
 
@@ -1589,12 +1589,22 @@ impl Core {
 
     /// Where the panes go in the window.
     fn area(&self) -> Rect {
-        layout::area(self.ui_cols, self.ui_rows, self.side_width())
+        self.area_of(self.cur)
+    }
+
+    /// The same for a tab: the phantom's is narrower, also behind others, so that nothing is resized when he comes to it.
+    fn area_of(&self, ti: usize) -> Rect {
+        layout::area(self.ui_cols, self.ui_rows, self.side_width() + self.rail(ti))
+    }
+
+    /// The columns that the strip down the left edge takes from a tab.
+    fn rail(&self, ti: usize) -> i32 {
+        if self.fx.look.filled().1 && self.lead_tab() == Some(ti) { crate::draw::RAIL } else { 0 }
     }
 
     /// The same with the sidebar: where a popup floats.
     fn area_all(&self) -> Rect {
-        layout::area(self.ui_cols, self.ui_rows, 0)
+        layout::area(self.ui_cols, self.ui_rows, self.rail(self.cur))
     }
 
     /// Every pane's terminal in a tab. A zoomed pane has a box of its own;
@@ -1602,7 +1612,7 @@ impl Core {
     /// pane under it, which so has only to be shown again when that closes.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         let t = &self.tabs[ti];
-        let mut r = layout::tab_rects(&t.root, self.area(), self.pad());
+        let mut r = layout::tab_rects(&t.root, self.area_of(ti), self.pad());
         if let Some(z) = t.zoom {
             r.insert(z, layout::inner(self.zoom_box(z), self.pad()));
         }
@@ -1613,7 +1623,7 @@ impl Core {
 
     /// The boxes of every pane in a tab, as if it was not zoomed.
     fn tab_boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        layout::tab_boxes(&self.tabs[ti].root, self.area())
+        layout::tab_boxes(&self.tabs[ti].root, self.area_of(ti))
     }
 
     /// The boxes drawn in a tab: a zoomed pane's lies over the others, and a page has the
