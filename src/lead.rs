@@ -299,7 +299,7 @@ fn under(p: &Value, commits: &mut std::collections::BTreeMap<String, String>) ->
     let mut out = String::new();
     for c in p["children"].as_array().into_iter().flatten() {
         let text = |k: &str| client::one_line(c[k].as_str().unwrap_or(""));
-        out += &cut(&format!("    subagent {}: {} since {} {}", text("name"), text("state"), crate::auto::clock(c["since"].as_i64().unwrap_or(0)), text("question"))).trim_end().to_string();
+        out += cut(&format!("    subagent {}: {} since {} {}", text("name"), text("state"), crate::auto::clock(c["since"].as_i64().unwrap_or(0)), text("question"))).trim_end();
         out.push('\n');
     }
     let folder = p["cwd"].as_str().unwrap_or("").to_string();

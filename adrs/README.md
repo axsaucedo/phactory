@@ -72,23 +72,23 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & view & waiting
+  main --> apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
   client --> fx & proc & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & view & vt & waiting
+  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & told & view & vt & waiting
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & plug & proc & rows & temp & waiting
   fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & vt
+  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & told & vt
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> auto & client & notify & rows & temp
+  lead --> auto & client & notify & rows & temp & told
   look
   marks --> look
   notes
@@ -97,15 +97,16 @@ flowchart TD
   plug --> client & layout & rows
   proc
   proto
-  pty
+  pty --> told
   quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
   rows --> layout
   screen --> vt
   server --> core & proto & pty
-  setup --> client & fx & lead & marks & notify & proc
+  setup --> client & fx & lead & marks & notify & proc & told
   stream --> layout
   tell --> client & rows
-  temp --> agents & client
+  temp --> agents & client & told
+  told --> agents & client
   view --> client & find & look & notes & plug & rows
   vt
   waiting --> agents & auto & client & find & rows
@@ -121,6 +122,7 @@ flowchart TD
 - `copy`: copy mode's cursor, selection, search and vi keys.
 - `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
+- `told`: what an agent that ph starts gets at the end of its system prompt: the text of its level, its master and its brief.
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `tell`: `ph tell` for several panes, all at the same time. The typing is in `core`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.

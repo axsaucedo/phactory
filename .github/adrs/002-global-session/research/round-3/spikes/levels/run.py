@@ -52,6 +52,7 @@ def model(name, prompt, args, cwd, env):
                 if p['pane'] not in over and 'prompt "' in h:
                     over.add(p['pane'])
                     time.sleep(15)
+                    what = 'db.py misses an index on user_id' if re.search('api|db', h.split('prompt "')[1].split('/work/')[-1])[0] == 'db' else 'api.py leaks a file handle in load()'
                     # The files that its prompt or brief asks for, or a master that checks the proof finds none.
                     brief = h + ' '.join(pathlib.Path(m).read_text() for m in re.findall(r'/[^\s"`]+\.md', h) if pathlib.Path(m).is_file())
                     for m in set(re.findall(r'[\w./-]+\.md', brief)):

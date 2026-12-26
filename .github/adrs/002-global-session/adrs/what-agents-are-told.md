@@ -23,9 +23,6 @@ flowchart TD
 
 
 
-
-
-
 >
 >
 > You MUST ALWAYS:
@@ -80,3 +77,19 @@ flowchart TD
 
 **The difference:** ours has a list of open work and a backlog, and no picture of you as a person. Theirs is the other way round.
 
+## Tried with real sessions
+
+
+
+**"What is running?"** to the phantom, on the made-up day of 12 sessions:
+
+| | Before | Now, 2 runs |
+|---|---|---|
+| Steps, each a request to the model | 5 | 3 and 3 |
+| Commands | 26 | 5 and 7 |
+| Seconds | 31 | 20 and 28 |
+
+My first draft took 9 steps, since it wrote its notes first. That is mended. One of the two missed a false "ready", and ph now shows it what it needed.
+
+
+All of it: `research/round-3/spikes/levels/answers.md`.
