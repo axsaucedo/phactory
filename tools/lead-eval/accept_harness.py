@@ -294,6 +294,8 @@ def v1():
         w.person()
         w.ph('lead', 'cmd=ph harness')
         w.ph('lead')
+        until(lambda: w.pane('lead'), 30, 'the pane of the lead')  # `ph lead` does not wait for it
+        w.shows('lead', 'waits for you')
         w.press('C-a', 'w')
         until(lambda: 'overview' in w.seen(), 10, 'the overview')
         list_ = [l.split('│')[2] if l.count('│') > 2 else '' for l in w.seen().splitlines()]
