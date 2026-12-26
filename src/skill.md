@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Start another agent as a session in ph and wait for it, and do every other job that needs more than your own pane, whenever PH_PANE is set. Use it when you want to delegate work to a worker, a subagent or another Claude, Codex or Copilot that may outlast your turn, or run several agents in parallel; run a server, a build, tests or another long command beside you and learn how it ended; ask, steer or read a session that is open; find and resume a past session; open and arrange many sessions or tabs at once; hide a session or show it again; show the owner a page or a plan and act on his comments; lead several sessions and see which is blocked, stuck or done; or run something at set times, as every morning. Also when anyone says coordinator, worker, worker, delegate, spawn, in the background, in parallel, beside you, pane, tab, split or tmux.
+description: Start another agent as a session of its own in ph, wait for it, and do every other job that needs more than your own pane, whenever PH_PANE is set. Use it when you want to delegate work to a worker, a subagent or another Claude, Codex or Copilot that may outlast your turn, or run several agents in parallel; run a server, a build, tests or another long command beside you and learn how it ended; ask, steer or read a session that is open; find and resume a past session; open and arrange many sessions or tabs at once; hide a session or show it again; show the owner a page or a plan and act on his comments; lead several sessions and see which is blocked, stuck or done; or run something at set times, as every morning. Also when anyone says coordinator, worker, worker, delegate, spawn, in the background, in parallel, beside you, pane, tab, split or tmux.
 ---
 
 # Do a job in ph
@@ -23,7 +23,7 @@ In all of them:
 - Do in one shell call what needs no look in between: open everything, wait once for all, read all. Wait with `ph wait`, never with `sleep` and never by reading in a loop. Give it a `--timeout` below the limit of your shell tool, and wait again if it says `ph: timed out`.
 - A command that fails exits with 1 and says why in one line. Put that right before you run it again.
 - Never run plain `ph` or `ph attach`: that is the whole window, for a person. Leave `ph setup`, `ph look`, `ph keys` and `ph kill-server` to the owner.
-- Your job is none of these, or a command does not do what you expect: `ph help` lists every command, and `ph help COMMAND` is one in full, with the shape of its `--json`.
+- For anything else: `ph help` lists every command, and `ph help COMMAND` is one in full, with the shape of its `--json`.
 
 ## Start a worker and wait for it
 
@@ -47,7 +47,7 @@ ph read login docs                   # each after a line: --- login
    If your shell tool can run in the background, run `ph wait` there and end your turn: its end wakes you. If `ph read` shows that Claude Code asks whether to trust the folder, that is the owner's to answer: `ph needs "Do you trust FOLDER? login waits for it"`.
 4. Go by what `ph wait` printed:
    - `login done` is only what it says. Check the commit, run the test, read the diff. If it does not hold, `ph tell login "That test still fails: ..."` and wait again. If it does not hold the second time, it is stuck.
-   - `login blocked`: `ph read login` shows what it asks. If the answer is within your task, give it (`ph send login y --enter`, or the keys of its menu) and wait again. If only the owner can answer, tell him what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
+   - `login blocked`: `ph read login` shows what it asks. Within your task, answer it (`ph send login y --enter`, or the keys of its menu) and wait again. If only the owner can, tell him what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
    - `ph: the agent in login has quit`: report its last words, from `ph read login`.
 5. `ph close login docs` once you have what you need, unless he wants them open.
 

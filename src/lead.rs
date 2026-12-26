@@ -254,7 +254,10 @@ pub fn state(since: u64) -> String {
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
     let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
-    out += &format!("\n## Yes in his name\nBy {}.{new} The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
+    // With its lines, or it reads the file before each yes, which is a step more.
+    let mandate = fs::read_to_string(client::mandate()).unwrap_or_default();
+    let lines: String = mandate.lines().filter(|l| l.contains("Who:") || l.starts_with(|c: char| c.is_ascii_digit())).map(|l| format!("{l}\n")).collect();
+    out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
@@ -306,6 +309,13 @@ fn under(p: &Value, commits: &mut std::collections::BTreeMap<String, String>) ->
     });
     if !commit.is_empty() {
         out += &format!("    last commit there: {commit}\n");
+    }
+    // What a "done" is held against: a file that it names and that is not there is how a false one is found.
+    if p["shown"] == "done" {
+        let mut names: Vec<String> = fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned() + if e.path().is_dir() { "/" } else { "" }).filter(|n| !n.starts_with('.')).collect();
+        names.sort();
+        names.truncate(40);
+        out += &format!("    in its folder: {}\n", names.join(" "));
     }
     let lines: Vec<&str> = p["text"].as_str().unwrap_or("").lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
     let most = if p["shown"] == "idle" { 3 } else { 12 };
