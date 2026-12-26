@@ -44,3 +44,13 @@ Recommended: yes to both.
 ## What it does not change
 
 `ph view --split` and `--tab` stay as they are. Other popups of ph (the finder, the keys, the quick prompt) stay over the tab.
+
+## What he answered, 26 December 2026
+
+He read this page in ph view and left notes.
+
+- Over the agent's own pane, and never in front of him: **"yes"**.
+- This is how every `ph view` behaves: **"yes"**.
+- On `--split` and `--tab`: "ok i see they split and tab. i mean yes that makes sense. and also as i had stated if in the popup i run the shortcuts it would open it in the other respective location. I should also have a --fullscreen or --full option that has this behaviour of global. then i should also be able to run c-a z to full screen the pane (which includes the popup."
+
+So, added to the proposal: an option, `--full`, opens a page over the whole tab as it does today; and `C-a z` on a pane that has a page over it gives the pane with its page the whole window, as zoom does for any pane. The keys that move a page to a split or a tab stay as built this morning. Next: a worker reads the code and says what it takes, in lines, before it is built.
