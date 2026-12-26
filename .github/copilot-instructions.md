@@ -1,5 +1,7 @@
 # Working in phactory
 
+phactory is the Phantom Factory, a factory of agent sessions that runs in your terminal (command `ph`); the phantom is the one session that is always there, from which you run all the others, and the mascot is a friendly ghost.
+
 - **Keep it simple.** Do the simplest thing that works: no frameworks, no abstractions for a future nobody asked for, no configuration systems. Fewer files and fewer lines win. If you reach for machinery, write down the simpler option you rejected and why.
 - **Read the decisions first, and only the ones you need.** `adrs/README.md` is the index: read it, then the one area file for what you are changing (`engine.md`, `client.md`, `agents.md`, `verification.md`), not all of them. The design record behind them, `.github/adrs/001-agentic-multiplexer/`, is for when you need to know why a decision was made. Build only what your task names. `docs/protocol.md` is the daemon's contract; change it in the same commit as the behaviour.
 - **Use the knowledge base when it applies.** Only before building a feature that another tool already has: read that tool's page in `kb/` (found through `kb/index.md`), and update the page when you learn something durable.
