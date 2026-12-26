@@ -189,6 +189,9 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Tell "nothing to do" from "failed", and wake no agent for nothing. | the job writes `$PH_RUN_DIR/outcome`; `--skip-if CMD` | `u03`, `u04` |
 | Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
 | Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |
+| Never lose sight of a run that stopped short: one that needs your answer, failed, or was cut off twice stays with who waits for you until it is finished or dismissed, also without a pane and after a restart. | automatic: `ph waiting`, the count in the status line, `ph auto`; `ph auto dismiss NAME` | `u10`, `u12`. Fakes only. |
+| Give it your answer, and it goes on where it stopped, as the same run. | `ph auto continue NAME [ANSWER]`, or type in its pane | `u11`. Fakes only. |
+| See all that happened to a run: started, cut off, started again, blocked and why, continued, ended. | `ph auto log NAME` | `u11`, `u12` |
 | Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07` |
 | Type a new one, or change one, and see what ph makes of the time while you type it. | `n` and `e` in `C-a a`; `ph auto add`, `ph auto edit NAME` | `y03` |
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |

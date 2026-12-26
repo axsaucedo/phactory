@@ -515,6 +515,9 @@ impl Core {
                 c.1 += 1;
             }
         }
+        // A run that stopped short needs him, whatever has become of its pane. One that shows
+        // its failure is counted by that.
+        counts[1].1 += self.auto_needs().iter().filter(|n| n["state"] != "error").count();
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         // The φ is the lead's tab. It calls him as well while the lead needs him and works on,
         // and when the Mac does, which is the lead's to see to.

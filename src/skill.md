@@ -127,6 +127,8 @@ echo 'ok reports/2026-12-26.md {"new": 3}' > "$PH_RUN_DIR/outcome"
 
 Without it a run is `ok` when the agent's turn is over, or its command exits with 0.
 
+A run that ended with `failed` or `blocked-on-owner`, or was cut off twice, is unfinished: `ph waiting` has it until it is settled. With his answer, and only with his, `ph auto continue deps-check "the second one"` goes on in the run's own conversation; `ph auto dismiss deps-check` ends the matter. Do not start a fresh run for it. A continued run writes its `outcome` again, or it stays as it was.
+
 Stop what runs in a pane, and go on in its shell: `ph send p7 --key C-c`.
 
 ## States

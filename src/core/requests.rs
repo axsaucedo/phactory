@@ -81,6 +81,7 @@ impl Core {
             if r.from.is_empty() {
                 r.from = "no pane".into();
             }
+            self.load_autos();
             let any = self.any(&r);
             if let Some(stands) = Some(&any).filter(|_| r.since == 0).and_then(|a| self.standing(a)) {
                 let _ = reply.send(Some(stands));
@@ -424,7 +425,10 @@ impl Core {
                 Ok(id) => Reply { ok: true, data: screen::redraw(&self.panes[&id].term), ..Default::default() },
                 Err(e) => e,
             },
-            "state" => Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default()),
+            "state" => {
+                self.load_autos();
+                Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default())
+            }
             // For the tests: what each client that draws the window should show.
             "frames" => {
                 // What waits for its frame is drawn first, or a test looks at a window that is
@@ -855,6 +859,7 @@ impl Core {
         }
         // The rows of feeds that he has not gone to.
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
+        s["runs"] = json!(self.auto_needs());
         if let Some((needs, since)) = self.mac_needs() {
             s["mac"] = json!({"needs": needs, "since": since});
         }

@@ -336,7 +336,7 @@ impl Core {
                     let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
-                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(view.iter().flat_map(|v| v.1.clone())).collect();
+                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
                     continue;

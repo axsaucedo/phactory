@@ -171,6 +171,7 @@ Request fields (all optional except `op`):
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `awake` | Keep the Mac awake (section 6): `text` = `on`, `off` or `working`, kept in `settings.json`; empty changes nothing. | `text` = `on`, `off`, or `working: ` and whether an agent works now |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
+| `auto` | Automations (section 12). `text` = JSON: `{"do":"list"}`; `{"do":"add","name":N,"set":{KEY:VALUE}}`, with the keys of the file; `{"do":"add","file":PATH}`; `{"do":"edit","name":N,"set":{...}}`, where an empty value takes a key out; `{"do":"continue","name":N,"answer":TEXT}`, where `answer` may be empty; and `run`, `dismiss`, `pause`, `resume` or `rm` with a `name`. An error changes nothing. | `text` = JSON: the automation as `list` has it, for `run` and `continue` with `run_id`, for `rm` only its `name`; for `list` all of them |
 | `move-focus` | Focus the pane next to `pane` (the asking pane: `ph move` sends its `PH_PANE`) in direction `dir` (`L`, `R`, `U`, `D`), wrapping like the keys, through the sidebar if it is open. An error if there is none. | `text` = the pane now focused, or `overview` for the sidebar |
 
 A request naming a pane that does not exist gets `{"ok":false,"err":"no such pane X"}`. A request that needs a pane when there is none gets an error, never a crash.
@@ -462,6 +463,7 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 
 **The pane** of a run is opened as `split` in a tab called `auto`, or in a new one, without moving the focus. It runs the default program, with the agent's command line or `cmd` typed into it, and `; exit`. Its name is that of the automation, with `_` if there is such a pane. Its environment has `PH_RUN_ID`, `PH_AUTO_NAME` and `PH_RUN_DIR`, as that of `skip-if`. A pane of an earlier run that is over is closed for it, unless it has the focus, its agent works or asks, or it is in another tab.
 
+**A run is over** when its agent is `done` or in `error` for 2 s with nothing behind it; when its program ended (a pane that ended with 0 is closed, any other stays in `error`); for an agent that reports no state, when `outcome` is there; at its `timeout`; when its pane is closed; and with `kill-server`. A run that is in the ledger without an outcome when a daemon starts was cut off: it becomes `interrupted`, and unless it was itself such a second try that nobody has continued since, is paused, or has `resume = no`, a new run with `resumed_from` begins, by the agent's resume command with a prompt to go on if its session has a transcript.
 
 **A line of `runs.jsonl`**, and each of `ph auto log NAME --json`. Times are seconds since 1970.
 
@@ -479,8 +481,12 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `log`, `report` | Paths. `report` is a file that `outcome` named. |
 | `counters` | The JSON that `outcome` had, else null. |
 | `resumed_from` | The `run_id` of the run that was cut off, else empty. |
+| `trail` | Only if it was continued or dismissed: what happened before the end above, as `at`, `what` and `why`. Each time that is the end it had come to (`what` is an outcome, `why` its reason), then `continued` (`why` is the answer, or `in its pane`) or `dismissed`. |
 
 
+
+
+**Each of `ph auto --json`** has `name`, `when`, `says` and `preview` (in words, the second with the next time), `next` (null while paused), `paused`, `error` (why it cannot run, else empty), `agent`, `model`, `folder`, `prompt`, `cmd`, `skip_if`, `timeout` (seconds or null), `resume`, `file` and `registered` (whether that is somewhere else), `last` and `running` (a line of `runs.jsonl`, or null), `overdue` (`last` is `failed`, `interrupted`, `missed` or `skipped`, and not dismissed), `unfinished` (those runs, the latest last), and `pane` with its `state` (of the run that goes on, or that was the last).
 
 ## 13. Feeds
 
