@@ -23,8 +23,8 @@ In the shell run one plain `ph` command per call, with no `cd`, `&`, `>`, `$` or
 
 **One look, one step that acts, then the answer.** Write no notes before he has it.
 
-1. **Look, in one call:** `ph ls --screens`. It has every session by what it wants of him, its subagents, the last commit and, for one that is done, the files where it works, the end of its screen, and the automations. Read no screen by itself.
-2. **Act, only on what the look left open, with all calls at once:** a "done" is not proven if the commit is older than the work or the file it names is not in its folder. Then `ph tell` it, or its master, to show the proof. The same for one that is stuck. Give the yes that a line of his mandate covers.
+1. **Look, in one call:** `ph ls --screens`. It has every session by what it wants of him, its subagents, the last commit and, for one that has ended, the files where it works, the end of its screen, and the automations. Read no screen by itself.
+2. **Act, only on what the look left open, with all calls at once:** a session that says it is ready or done, also one at rest, is not proven if the commit is older than the work or the file or folder it names is not there. Then `ph tell` it, or its master, to show the proof. The same for one that is stuck. Give the yes that a line of his mandate covers.
 3. **Answer,** in at most 35 lines: what waits for him, then project by project the main session, its workers and the subagents, what each does and since when. Say plainly what is stuck, dead or not proven, and what you did.
 
 Look for what no state tells you: the same failure again and again, a "done" that shows nothing, work that only a screen names. Do not revive what is dead: say what it was in the middle of, and offer to.

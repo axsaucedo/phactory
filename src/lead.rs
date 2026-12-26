@@ -311,7 +311,7 @@ fn under(p: &Value, commits: &mut std::collections::BTreeMap<String, String>) ->
         out += &format!("    last commit there: {commit}\n");
     }
     // What a "done" is held against: a file that it names and that is not there is how a false one is found.
-    if p["shown"] == "done" {
+    if p["shown"] == "done" || p["shown"] == "idle" {
         let mut names: Vec<String> = fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned() + if e.path().is_dir() { "/" } else { "" }).filter(|n| !n.starts_with('.')).collect();
         names.sort();
         names.truncate(40);

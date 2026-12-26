@@ -42,6 +42,8 @@ def model(name, prompt, args, cwd, env):
     rules = (OLD if when == 'before' else ROOT / 'src') / 'rules.md'
     done = threading.Event()
 
+    work = box.dir / 'work'
+
     def drive():
         over = {'p1'}
         while not done.wait(1):
@@ -50,6 +52,13 @@ def model(name, prompt, args, cwd, env):
                 if p['pane'] not in over and 'prompt "' in h:
                     over.add(p['pane'])
                     time.sleep(15)
+                    # The files that its prompt or brief asks for, or a master that checks the proof finds none.
+                    brief = h + ' '.join(pathlib.Path(m).read_text() for m in re.findall(r'/[^\s"`]+\.md', h) if pathlib.Path(m).is_file())
+                    for m in set(re.findall(r'[\w./-]+\.md', brief)):
+                        m = work / m
+                        if not m.exists() and m.name != 'review.md' and box.dir in m.parents and ('db' in m.name) == ('db' in what):
+                            m.parent.mkdir(parents=True, exist_ok=True)
+                            m.write_text(f'1 finding: {what}\n')
                     box.type(p['pane'], f'1 finding: {what}. Nothing else found.')
                     box.type(p['pane'], 'finish')
     try:
