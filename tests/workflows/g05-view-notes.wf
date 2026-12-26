@@ -12,7 +12,7 @@ newtab S /bin/sh
 write doc.md "# Plan\n\nFirst we build it.\n\n- one thing\n- another thing\n\n| What | When |\n|---|---|\n| test | soon |"
 term G 120 40 +shader
 expect clients=1 tabs=1
-phrun V view doc.md
+phrun V view --full doc.md
 expect V.code=0 popup=p2 G.screen~="c note" V.out~="p2\n/" V.out~="/notes/doc-1.txt\nThat file appears when this is closed, with the notes left with c" V.out~="ph wait p2 --state closed"
 type p2 "/another\r"
 expect G.screen~="1 of 1"
@@ -31,7 +31,7 @@ expect W.code=0 popup=
 say S clear; cat notes/doc-1.txt; echo looked-$((1+2))
 expect S.text~="doc.md:6: why this?\n    > another thing\ndoc.md:10: when exactly\n    > soon\nlooked-3"
 # A click beside it closes it too, and that is him: nothing is said about how it ended.
-phrun W view doc.md
+phrun W view --full doc.md
 expect popup=p3 G.screen~="c note" W.out~="/notes/doc-2.txt"
 type p3 "/build\rckeep it\r"
 expect G.screen~="noted at line 3"
@@ -39,7 +39,7 @@ termraw G "\x1b[<0;32;1000M\x1b[<0;32;1000m"
 expect popup=
 say S clear; cat notes/doc-2.txt; echo looked-$((2+2))
 expect S.text~="doc.md:3: keep it\n    > First we build it.\nlooked-4"
-phrun X view doc.md --json
+phrun X view --full doc.md --json
 expect popup=p4 G.screen~="c note" X.out~="\"pane\":\"p4\"" X.out~="/notes/doc-3.txt\"" X.out!~="appears"
 type p4 "q"
 expect popup=
